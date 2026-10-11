@@ -42,5 +42,9 @@ func openURL(u string) error {
 	return exec.Command(opener, u).Run()
 }
 
-// quiet prepares a background child process; nothing to do off Windows.
-func quiet(*exec.Cmd) {}
+// child puts a loop's command in its own process group, so a timeout or a
+// stop kills what it started too (sh -c spawns grandchildren).
+func child(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+}

@@ -77,6 +77,11 @@ func startDaemon(dir string) (*daemon, error) {
 		return nil, err
 	}
 	os.Chmod(d.sock, 0o600)
+	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
+	if d.loops, err = startLoops(ctx, st); err != nil {
+		log.Printf("loops: %v", err)
+	}
 	mux := d.routes()
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go d.api.Serve(ln)
@@ -98,13 +103,8 @@ func startDaemon(dir string) (*daemon, error) {
 		d.ui = &http.Server{Handler: guard(mux, token, d.uiAddr), ReadHeaderTimeout: 5 * time.Second}
 		go d.ui.Serve(tl)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	d.cancel = cancel
 	if err := d.startPeers(ctx); err != nil {
 		log.Printf("peers: %v", err)
-	}
-	if d.loops, err = startLoops(ctx, st); err != nil {
-		log.Printf("loops: %v", err)
 	}
 	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
 	return d, nil

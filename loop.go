@@ -235,8 +235,8 @@ func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
 	cmd.Dir = lp.Dir
 	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room)
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
-	quiet(cmd)
-	var out, errb bytes.Buffer
+	child(cmd)
+	var out, errb capped
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
@@ -309,6 +309,17 @@ func isStop(v View) bool {
 	}
 	t := strings.ToLower(strings.TrimSpace(mentionRe.ReplaceAllString(" "+b.Text, "")))
 	return t == "stop" || t == "стоп"
+}
+
+// capped keeps the first maxOutput+1 bytes and drops the rest, so a chatty
+// command cannot grow the daemon.
+type capped struct{ bytes.Buffer }
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := maxOutput + 1 - c.Len(); room > 0 {
+		c.Buffer.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
 }
 
 func firstLine(s string) string {

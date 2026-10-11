@@ -389,3 +389,22 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		t.Fatalf("seen notices came back: %+v", later)
 	}
 }
+
+func TestBrokenAgentKeyIsSetAside(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("bot")
+	key := filepath.Join(dir, "keys", "bot.json")
+	os.WriteFile(key, nil, 0o600) // a crash right after creating it
+	s = openTest(t, dir)
+	if _, err := os.Stat(key + ".broken"); err != nil {
+		t.Fatal("the broken key was not set aside")
+	}
+	if _, err := s.Join("bot"); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "keys", "alice.json"), []byte("{"), 0o600)
+	if _, err := Open(dir); err == nil {
+		t.Fatal("opened without the human's key")
+	}
+}

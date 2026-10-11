@@ -307,7 +307,7 @@ function renderFeed(st) {
   const answers = {}, titles = {};
   for (const t of st.tasks) titles[t.id] = t.title;
   for (const v of st.entries) {
-    if (v.kind === 'answer') answers[v.body.ask] = v;
+    if (v.kind === 'answer') answers[v.body.ask] ??= v; // the first answer counts, as in the store
     if (v.kind === 'task' && !v.body.task) titles[v.id] = v.body.text;
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));

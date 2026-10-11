@@ -357,22 +357,35 @@ func (s *Store) loadKeys() error {
 	if err != nil {
 		return err
 	}
+	var broken []string
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
 			return err
 		}
 		id := &ident{}
-		if err := json.Unmarshal(b, id); err != nil {
-			return fmt.Errorf("%s: %w", f, err)
+		seed := []byte(nil)
+		if err = json.Unmarshal(b, id); err == nil {
+			if seed, err = hex.DecodeString(id.Seed); err == nil && len(seed) != ed25519.SeedSize {
+				err = errors.New("bad seed")
+			}
 		}
-		seed, err := hex.DecodeString(id.Seed)
-		if err != nil || len(seed) != ed25519.SeedSize {
-			return fmt.Errorf("%s: bad seed", f)
+		if err != nil {
+			broken = append(broken, f)
+			log.Printf("%s: %v", f, err)
+			continue
 		}
 		id.key = ed25519.NewKeyFromSeed(seed)
 		id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
 		s.addIdent(id)
+	}
+	// A key cut short by a crash: an agent's is set aside and the agent
+	// joins again under a new key. The human's cannot be replaced quietly.
+	if len(broken) > 0 && s.owner == nil {
+		return fmt.Errorf("cannot read %s; if it is the human's key, restore it from a backup", strings.Join(broken, ", "))
+	}
+	for _, f := range broken {
+		os.Rename(f, f+".broken")
 	}
 	return nil
 }
@@ -398,7 +411,9 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, err = f.Write(b)
+	if _, err = f.Write(b); err == nil {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -657,6 +672,9 @@ func (s *Store) join(name, kind string) (string, error) {
 			return "", fmt.Errorf("%q is already taken (%s)", name, id.Kind)
 		}
 		return id.pub, nil
+	}
+	if s.known(name) {
+		return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
 	}
 	id, err := s.newIdent(name, kind)
 	if err != nil {
@@ -1010,13 +1028,20 @@ func (s *Store) room(name string) *Room {
 }
 
 func (s *Store) createRoom(name string, by *ident) (*Room, error) {
-	room := newRoom(roomID(name))
-	if err := os.MkdirAll(filepath.Join(s.dir, "rooms", room.ID), 0o700); err != nil {
-		return nil, err
+	// Entries from a peer can arrive before their room's own entry: the room
+	// is already here, nameless, and keeps them.
+	room, fresh := s.rooms[roomID(name)], false
+	if room == nil {
+		room, fresh = newRoom(roomID(name)), true
+		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", room.ID), 0o700); err != nil {
+			return nil, err
+		}
+		s.rooms[room.ID] = room
 	}
-	s.rooms[room.ID] = room
 	if _, err := s.append(room, by, "room", roomBody{Name: name}); err != nil {
-		delete(s.rooms, room.ID)
+		if fresh {
+			delete(s.rooms, room.ID)
+		}
 		return nil, err
 	}
 	return room, nil
@@ -1078,12 +1103,14 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 // appendLine writes a whole line or nothing: a failed write is cut back so the
 // feed never holds garbage in the middle.
 func appendLine(path string, line []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	// Not O_APPEND: on Windows such a handle cannot truncate. One daemon
+	// writes, so seeking to the end is as good.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	end, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
 	}
@@ -1091,7 +1118,7 @@ func appendLine(path string, line []byte) error {
 		err = f.Sync()
 	}
 	if err != nil {
-		f.Truncate(fi.Size())
+		f.Truncate(end)
 	}
 	return err
 }

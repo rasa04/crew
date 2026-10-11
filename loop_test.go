@@ -112,3 +112,13 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	default:
 	}
 }
+
+func TestCappedOutput(t *testing.T) {
+	var c capped
+	for range 100 {
+		c.Write(make([]byte, 1000))
+	}
+	if c.Len() != maxOutput+1 {
+		t.Fatalf("kept %d bytes", c.Len())
+	}
+}

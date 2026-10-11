@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"os/exec"
+	"strconv"
 	"syscall"
 )
 
@@ -53,7 +54,18 @@ func openURL(u string) error {
 	return exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Run()
 }
 
-// quiet keeps a child of the detached daemon from opening a console window.
-func quiet(cmd *exec.Cmd) {
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x08000000, HideWindow: true} // CREATE_NO_WINDOW
+// child keeps a loop's command from opening a console window (the daemon has
+// none), and makes a timeout or a stop kill its whole tree (cmd /c spawns
+// grandchildren).
+func child(cmd *exec.Cmd) {
+	cmd.SysProcAttr = noWindow()
+	cmd.Cancel = func() error {
+		kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(cmd.Process.Pid))
+		kill.SysProcAttr = noWindow()
+		return kill.Run()
+	}
+}
+
+func noWindow() *syscall.SysProcAttr {
+	return &syscall.SysProcAttr{CreationFlags: 0x08000000, HideWindow: true} // CREATE_NO_WINDOW
 }

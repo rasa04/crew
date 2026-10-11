@@ -211,3 +211,44 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 		t.Fatalf("leases %+v", st.Leases)
 	}
 }
+
+// feedOf is every line of one author's feed in a room of s.
+func feedOf(s *Store, room, name string) [][]byte {
+	return s.FeedAfter(roomID(room), s.pubOf(name), 0, 1000)
+}
+
+func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
+	dirB := t.TempDir()
+	a, b := openTest(t, t.TempDir()), openTest(t, dirB)
+	a.Join("pa")
+	mustPost(t, a, "pa", "r", "msg", msgBody{Text: "from a"})
+	// The owner's member entries arrive before pa's feed, which holds the room entry.
+	if _, err := b.Ingest(feedOf(a, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "from b"})
+	if _, err := b.Ingest(feedOf(a, "r", "pa"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := b.RoomState("r", 50); len(st.Entries) != 2 {
+		t.Fatalf("entries %+v", st.Entries)
+	}
+	verifyFeeds(t, dirB)
+	if st, _ := openTest(t, dirB).RoomState("r", 50); len(st.Entries) != 2 {
+		t.Fatalf("after reopen %+v", st.Entries)
+	}
+}
+
+func TestJoinRefusesAnotherDevicesName(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	b.Join("builder")
+	mustPost(t, b, "builder", "r", "msg", msgBody{Text: "hi"})
+	for _, n := range []string{"alice", "builder"} {
+		if _, err := a.Ingest(feedOf(b, "r", n), "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Join("builder"); err == nil {
+		t.Fatal("joined under a name another device uses")
+	}
+}
