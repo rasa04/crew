@@ -408,3 +408,21 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 		t.Fatal("opened without the human's key")
 	}
 }
+
+func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.mu.Lock()
+	room := newRoom("0123456789abcdef0123456789abcdef") // ids were random before they came from names
+	os.MkdirAll(filepath.Join(dir, "rooms", room.ID), 0o700)
+	s.rooms[room.ID] = room
+	_, err := s.append(room, s.owner, "room", roomBody{Name: "legacy"})
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, s, "", "legacy", "msg", msgBody{Text: "still here"})
+	if st, err := openTest(t, dir).RoomState("legacy", 10); err != nil || len(st.Entries) != 1 {
+		t.Fatalf("after reopen: %v %+v", err, st)
+	}
+}

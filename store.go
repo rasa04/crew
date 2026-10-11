@@ -624,7 +624,9 @@ func (s *Store) apply(r *rec) {
 	switch r.Kind {
 	case "room":
 		var b roomBody
-		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" && roomID(b.Name) == room.ID {
+		// The first room entry names it. Not checked against roomID(name):
+		// rooms from before ids came from names keep theirs.
+		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
 			room.Name = b.Name
 			if _, taken := s.byName[b.Name]; !taken {
 				s.byName[b.Name] = room
