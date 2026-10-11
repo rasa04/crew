@@ -195,6 +195,7 @@ type View struct {
 	Body json.RawMessage `json:"body"`
 	raw  []byte
 	via  string
+	solo bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it
 }
 
 type LeaseView struct {
@@ -1402,7 +1403,7 @@ func (s *Store) Unsubscribe(sb *sub) {
 			if !ok {
 				return
 			}
-			if v.Kind == "notice" {
+			if v.Kind == "notice" && v.solo { // another listener has it otherwise
 				s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
 			}
 		default:
@@ -1544,11 +1545,15 @@ func (s *Store) notice(room *Room, pub, text string) {
 	b, _ := json.Marshal(msgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: room.Name, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
-	heard := false
+	var to []*sub
 	for sb := range s.subs {
-		if sb.f.For != name || (sb.f.Room != "" && sb.f.Room != room.Name) {
-			continue
+		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room.Name) {
+			to = append(to, sb)
 		}
+	}
+	v.solo = len(to) == 1
+	heard := false
+	for _, sb := range to {
 		select {
 		case sb.ch <- v:
 			heard = true

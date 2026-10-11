@@ -388,11 +388,16 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
 	cursor := s.Pos()
 	mustPost(t, s, "a1", "other", "msg", msgBody{Text: "unread, in another room", To: []string{"a2"}})
-	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, cursor)
+	poll := func(f Filter, after uint64) []View { // what one wait gets
+		backlog, sb := s.Subscribe(f, after)
+		s.Unsubscribe(sb)
+		return backlog
+	}
+	backlog := poll(Filter{For: "a2", Room: "r"}, cursor)
 	if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != cursor {
 		t.Fatalf("backlog %+v (a notice dated past the cursor would skip the other room)", backlog)
 	}
-	if again, _ := s.Subscribe(Filter{For: "a2"}, s.Pos()); len(again) != 0 {
+	if again := poll(Filter{For: "a2"}, s.Pos()); len(again) != 0 {
 		t.Fatalf("the notice came back: %+v", again)
 	}
 	// A wait returns the first event and leaves; a notice queued behind it
@@ -406,8 +411,24 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		t.Fatalf("first event %s", v.Kind)
 	}
 	s.Unsubscribe(sb)
-	if next, _ := s.Subscribe(Filter{For: "a2"}, s.Pos()); len(next) != 1 || next[0].Kind != "notice" {
+	if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 1 || next[0].Kind != "notice" {
 		t.Fatalf("after the wait: %+v", next)
+	}
+	// With a second listener (the mod's watch) the notice reached it, so a
+	// wait that leaves does not put it back for a second delivery.
+	_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
+	_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done again", To: []string{"a2"}})
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	<-sb.ch
+	s.Unsubscribe(sb)
+	if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 0 {
+		t.Fatalf("delivered twice: %+v", next)
+	}
+	if <-watch.ch; len(watch.ch) != 1 {
+		t.Fatal("the watch did not get the notice")
 	}
 }
 

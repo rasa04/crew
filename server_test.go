@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
@@ -139,5 +140,24 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 	var st RoomState
 	if err := c.get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
 		t.Fatalf("leases %v %+v", err, st.Leases)
+	}
+}
+
+func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{"s", "r"} {
+		if _, err := c.write("", room, "msg", msgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in r") {
+		t.Fatalf("wait r: %q %v", got, err)
+	}
+	if got, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in s") {
+		t.Fatalf("wait after it skipped room s: %q %v", got, err)
 	}
 }

@@ -551,8 +551,14 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 
 	errs := make(chan error, 2)
 	go func() { errs <- p.stream(ctx, remote.Pos, bad) }()
+	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
+	if len(bad) > 0 {
+		retry = time.After(5 * time.Minute)
+	}
 	for {
 		select {
+		case <-retry:
+			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
 		case v, ok := <-sb.ch:
 			if !ok {
 				return errors.New("fell behind; resyncing")
