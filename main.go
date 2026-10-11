@@ -484,6 +484,9 @@ func roomText(st *RoomState) string {
 			if m.Muted {
 				n += " (muted)"
 			}
+			if m.Remote {
+				n += " (another device)"
+			}
 			names = append(names, n)
 		}
 		fmt.Fprintf(&s, "here: %s\n", strings.Join(names, ", "))

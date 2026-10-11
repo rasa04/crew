@@ -172,7 +172,7 @@ const T = RU ? {
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
   pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем',
-  human: 'человек', agent: 'агент', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте',
+  human: 'человек', agent: 'агент', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
@@ -182,7 +182,7 @@ const T = RU ? {
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
   pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone',
-  human: 'human', agent: 'agent', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted',
+  human: 'human', agent: 'agent', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
@@ -366,7 +366,7 @@ function renderInfo(st) {
   $('#people').replaceChildren(...st.members.map(m => el('li', 'person', avatar(m.name, m.kind),
     el('span', 'name', m.name + (m.name === me ? ` (${T.you})` : '')),
     m.kind === 'agent'
-      ? el('span', 'status', m.muted ? '🔕 ' + T.muted : el('span', '', el('i', 'dot' + (m.listening ? ' on' : '')), m.listening ? T.listening : T.deaf))
+      ? el('span', 'status', m.muted ? '🔕 ' + T.muted : m.remote ? '↗ ' + T.remote : el('span', '', el('i', 'dot' + (m.listening ? ' on' : '')), m.listening ? T.listening : T.deaf))
       : el('span', 'status', T.human))));
   $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening).length);
 

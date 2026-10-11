@@ -238,6 +238,7 @@ type MemberView struct {
 	Kind      string `json:"kind"`
 	Muted     bool   `json:"muted,omitempty"`
 	Listening bool   `json:"listening,omitempty"`
+	Remote    bool   `json:"remote,omitempty"` // an agent on another device: its listening is not visible here
 }
 
 type RoomInfo struct {
@@ -1164,8 +1165,16 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	now := s.now().UnixMilli()
 	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}}
+	people := map[string]bool{}
 	for pub := range room.members {
 		m := MemberView{Name: s.name(pub), Kind: s.kinds[pub], Muted: room.muted[pub]}
+		if m.Kind == "human" {
+			if people[m.Name] {
+				continue // the same person from another device
+			}
+			people[m.Name] = true
+		}
+		m.Remote = m.Kind == "agent" && s.idents[m.Name] == nil
 		for sb := range s.subs {
 			if sb.f.For == m.Name && (sb.f.Room == "" || sb.f.Room == name) {
 				m.Listening = true
