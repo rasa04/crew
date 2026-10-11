@@ -1,0 +1,468 @@
+package main
+
+import (
+	"bufio"
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+//go:embed ui.html
+var uiPage []byte
+
+type ctxKey struct{}
+
+// daemon serves one store on two listeners: a unix socket for local tools
+// (guarded by file permissions) and a TCP port for the browser (guarded by a token).
+type daemon struct {
+	store  *Store
+	lock   *os.File
+	sock   string
+	api    *http.Server
+	ui     *http.Server
+	uiAddr string
+}
+
+func startDaemon(dir string) (*daemon, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	// ponytail: flock and unix sockets are macOS/Linux only; Windows needs named pipes.
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		lock.Close()
+		return nil, errors.New("another veche daemon is running on " + dir)
+	}
+	st, err := Open(dir)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "veche.sock")}
+	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
+	ln, err := net.Listen("unix", d.sock)
+	if err != nil {
+		lock.Close()
+		return nil, err
+	}
+	os.Chmod(d.sock, 0o600)
+	mux := d.routes()
+	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	go d.api.Serve(ln)
+
+	addr := os.Getenv("VECHE_UI_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:7878"
+	}
+	if tl, err := net.Listen("tcp", addr); err != nil {
+		log.Printf("ui: %v; the web page is off, tools still work", err)
+	} else {
+		token, err := uiToken(dir)
+		if err != nil {
+			tl.Close()
+			d.close()
+			return nil, err
+		}
+		d.uiAddr = tl.Addr().String()
+		d.ui = &http.Server{Handler: guard(mux, token, d.uiAddr), ReadHeaderTimeout: 5 * time.Second}
+		go d.ui.Serve(tl)
+	}
+	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
+	return d, nil
+}
+
+func (d *daemon) close() {
+	d.api.Close()
+	if d.ui != nil {
+		d.ui.Close()
+	}
+	os.Remove(d.sock)
+	d.lock.Close()
+}
+
+func serve(dir string) error {
+	d, err := startDaemon(dir)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+	d.close()
+	return nil
+}
+
+func uiToken(dir string) (string, error) {
+	path := filepath.Join(dir, "ui.token")
+	if b, err := os.ReadFile(path); err == nil && len(b) > 0 {
+		return strings.TrimSpace(string(b)), nil
+	}
+	b := make([]byte, 16)
+	rand.Read(b)
+	t := hex.EncodeToString(b)
+	return t, os.WriteFile(path, []byte(t), 0o600)
+}
+
+// guard lets only our own page in: right Host (no DNS rebinding), the token
+// cookie, and a same-origin Origin on writes. Browser writes are the human's.
+func guard(next http.Handler, token, addr string) http.Handler {
+	_, port, _ := net.SplitHostPort(addr)
+	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hosts[r.Host] {
+			http.Error(w, "bad host", http.StatusForbidden)
+			return
+		}
+		if t := r.URL.Query().Get("t"); t != "" && r.URL.Path == "/" {
+			if subtle.ConstantTimeCompare([]byte(t), []byte(token)) != 1 {
+				http.Error(w, "bad token", http.StatusForbidden)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "veche", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		c, err := r.Cookie("veche")
+		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
+			http.Error(w, "open this page with `veche ui`", http.StatusUnauthorized)
+			return
+		}
+		if r.Method != http.MethodGet {
+			if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+				http.Error(w, "bad origin", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, true)))
+	})
+}
+
+func fromUI(r *http.Request) bool { return r.Context().Value(ctxKey{}) != nil }
+
+func (d *daemon) routes() *http.ServeMux {
+	s := d.store
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(uiPage)
+	})
+	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos()})
+	})
+	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.Rooms())
+	})
+	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
+		to := r.URL.Query().Get("to")
+		if to == "" {
+			to = s.Owner()
+		}
+		writeJSON(w, s.OpenAsks(to))
+	})
+	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 || limit > 1000 {
+			limit = 50
+		}
+		st, err := s.RoomState(r.URL.Query().Get("name"), limit)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, st)
+	})
+	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Name string }
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("agents join over the local socket"))
+			return
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		pub, err := s.Join(q.Name)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Pos()})
+	})
+	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
+		var q PostReq
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if fromUI(r) {
+			q.As = ""
+		}
+		v, err := s.Post(q)
+		var busy *BusyError
+		switch {
+		case errors.As(err, &busy):
+			writeErr(w, http.StatusConflict, err)
+		case err != nil:
+			writeErr(w, http.StatusBadRequest, err)
+		default:
+			writeJSON(w, v)
+		}
+	})
+	mux.HandleFunc("GET /api/wait", func(w http.ResponseWriter, r *http.Request) {
+		f, after := filterOf(r, s)
+		timeout := 30 * time.Second
+		if t, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && t >= 0 {
+			timeout = min(time.Duration(t)*time.Second, 50*time.Second)
+		}
+		backlog, sb := s.Subscribe(f, after)
+		defer s.Unsubscribe(sb)
+		if len(backlog) == 0 {
+			select {
+			case v, ok := <-sb.ch:
+				if ok {
+					backlog = append(backlog, v)
+				}
+			case <-time.After(timeout):
+			case <-r.Context().Done():
+				return
+			}
+		}
+		writeJSON(w, backlog)
+	})
+	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
+		f, after := filterOf(r, s)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		rc := http.NewResponseController(w)
+		backlog, sb := s.Subscribe(f, after)
+		defer s.Unsubscribe(sb)
+		send := func(v View) error {
+			b, _ := json.Marshal(v)
+			_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
+			return err
+		}
+		for _, v := range backlog {
+			if send(v) != nil {
+				return
+			}
+		}
+		if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
+			return
+		}
+		ping := time.NewTicker(25 * time.Second)
+		defer ping.Stop()
+		for {
+			select {
+			case v, ok := <-sb.ch:
+				if !ok || send(v) != nil {
+					return
+				}
+			case <-ping.C:
+				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+					return
+				}
+			case <-r.Context().Done():
+				return
+			}
+			if rc.Flush() != nil {
+				return
+			}
+		}
+	})
+	return mux
+}
+
+// filterOf reads for/room/after; no after (or Last-Event-ID) means "from now".
+func filterOf(r *http.Request, s *Store) (Filter, uint64) {
+	q := r.URL.Query()
+	after := s.Pos()
+	a := q.Get("after")
+	if a == "" {
+		a = r.Header.Get("Last-Event-ID")
+	}
+	if n, err := strconv.ParseUint(a, 10, 64); err == nil {
+		after = n
+	}
+	return Filter{For: q.Get("for"), Room: q.Get("room")}, after
+}
+
+func readJSON(r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20)).Decode(v)
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+// client talks to the daemon over its unix socket, starting it if needed.
+type client struct {
+	dir string
+	hc  *http.Client
+}
+
+func dial(dir string) (*client, error) {
+	sock := filepath.Join(dir, "veche.sock")
+	c := &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		},
+	}}}
+	if c.alive() {
+		return c, nil
+	}
+	if err := spawnDaemon(dir); err != nil {
+		return nil, err
+	}
+	for range 60 {
+		time.Sleep(50 * time.Millisecond)
+		if c.alive() {
+			return c, nil
+		}
+	}
+	return nil, fmt.Errorf("daemon did not start, see %s", filepath.Join(dir, "veche.log"))
+}
+
+func (c *client) alive() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return c.do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
+}
+
+func spawnDaemon(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	logf, err := os.OpenFile(filepath.Join(dir, "veche.log"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer logf.Close()
+	cmd := exec.Command(exe, "serve")
+	cmd.Dir = dir
+	cmd.Stdout, cmd.Stderr = logf, logf
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
+}
+
+func (c *client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = strings.NewReader(string(b))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, "http://veche"+path, body)
+	if err != nil {
+		return err
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		var e struct{ Error string }
+		json.NewDecoder(resp.Body).Decode(&e)
+		if e.Error == "" {
+			e.Error = resp.Status
+		}
+		return errors.New(e.Error)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (c *client) get(path string, out any) error {
+	return c.do(context.Background(), http.MethodGet, path, nil, out)
+}
+
+func (c *client) post(path string, in, out any) error {
+	return c.do(context.Background(), http.MethodPost, path, in, out)
+}
+
+func (c *client) write(as, room, kind string, body any) (View, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return View{}, err
+	}
+	var v View
+	err = c.post("/api/post", PostReq{As: as, Room: room, Kind: kind, Body: b}, &v)
+	return v, err
+}
+
+func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
+	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "timeout": {strconv.Itoa(timeout)}}
+	var out []View
+	err := c.get("/api/wait?"+q.Encode(), &out)
+	return out, err
+}
+
+// watch streams events to fn until the stream breaks; it returns the last pos seen.
+func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
+	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://veche/api/watch?"+q.Encode(), nil)
+	if err != nil {
+		return after, err
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return after, err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	for sc.Scan() {
+		data, ok := strings.CutPrefix(sc.Text(), "data: ")
+		if !ok {
+			continue
+		}
+		var v View
+		if json.Unmarshal([]byte(data), &v) == nil {
+			after = v.Pos
+			fn(v)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return after, err
+	}
+	return after, io.ErrUnexpectedEOF
+}

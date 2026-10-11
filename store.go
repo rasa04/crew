@@ -1,0 +1,1284 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	maxBody    = 64 << 10
+	defaultTTL = 30 * 60
+	maxTTL     = 24 * 3600
+)
+
+var (
+	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	mentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)`)
+)
+
+var taskStates = []string{"submitted", "working", "input-required", "completed", "failed", "canceled"}
+
+// Entry is one record in an author's per-room feed. Its JSON encoding is what
+// gets signed and hashed, so the field set and order are the wire format.
+type Entry struct {
+	V       int             `json:"v"`
+	Room    string          `json:"room"`
+	Author  string          `json:"author"`
+	Seq     uint64          `json:"seq"`
+	Prev    string          `json:"prev,omitempty"`
+	Lamport uint64          `json:"lamport"`
+	TS      int64           `json:"ts"`
+	Kind    string          `json:"kind"`
+	Body    json.RawMessage `json:"body"`
+}
+
+// stored is one line of a feed file: the entry bytes exactly as signed, plus the signature.
+type stored struct {
+	E   json.RawMessage `json:"e"`
+	Sig string          `json:"sig"`
+}
+
+type msgBody struct {
+	Text   string   `json:"text"`
+	To     []string `json:"to,omitempty"`
+	Thread string   `json:"thread,omitempty"`
+}
+
+type askBody struct {
+	Text    string   `json:"text"`
+	To      []string `json:"to"`
+	Options []string `json:"options,omitempty"`
+	Thread  string   `json:"thread,omitempty"`
+}
+
+type answerBody struct {
+	Ask  string `json:"ask"`
+	Text string `json:"text"`
+}
+
+type cardBody struct {
+	Fields map[string]string `json:"fields"`
+}
+
+type taskBody struct {
+	Task     string `json:"task,omitempty"`
+	State    string `json:"state"`
+	Progress string `json:"progress,omitempty"`
+	Text     string `json:"text,omitempty"`
+}
+
+type leaseBody struct {
+	Res  string `json:"res"`
+	Op   string `json:"op"`
+	TTL  int64  `json:"ttl,omitempty"`
+	Note string `json:"note,omitempty"`
+}
+
+type roomBody struct {
+	Name string `json:"name"`
+}
+
+type memberBody struct {
+	Pub   string `json:"pub"`
+	Name  string `json:"name"`
+	Kind  string `json:"kind"`
+	Owner string `json:"owner,omitempty"`
+}
+
+type muteBody struct {
+	On bool `json:"on"`
+}
+
+type rec struct {
+	Entry
+	ID   string
+	Pos  uint64
+	room *Room
+	to   []string
+}
+
+type feedHead struct {
+	seq    uint64
+	id     string
+	broken bool
+}
+
+type cardVal struct {
+	val     string
+	lamport uint64
+	author  string
+}
+
+type leaseState struct {
+	holder string
+	until  int64
+	note   string
+}
+
+type askState struct {
+	id, author, text, answer, answeredBy string
+	to, options                          []string
+	ts                                   int64
+}
+
+type taskState struct {
+	id, author, title, state, progress, text string
+	updated                                  int64
+	lamport                                  uint64
+	lwwAuthor                                string
+}
+
+type Room struct {
+	ID      string
+	Name    string
+	log     []*rec
+	feeds   map[string]feedHead
+	members map[string]bool
+	card    map[string]cardVal
+	leases  map[string]*leaseState
+	asks    map[string]*askState
+	tasks   map[string]*taskState
+	muted   map[string]bool
+}
+
+func newRoom(id string) *Room {
+	return &Room{
+		ID:      id,
+		feeds:   map[string]feedHead{},
+		members: map[string]bool{},
+		card:    map[string]cardVal{},
+		leases:  map[string]*leaseState{},
+		asks:    map[string]*askState{},
+		tasks:   map[string]*taskState{},
+		muted:   map[string]bool{},
+	}
+}
+
+type ident struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+	Seed string `json:"seed"`
+	pub  string
+	key  ed25519.PrivateKey
+}
+
+// View is an entry as clients see it: names instead of keys.
+type View struct {
+	Pos  uint64          `json:"pos"`
+	ID   string          `json:"id"`
+	Room string          `json:"room"`
+	From string          `json:"from"`
+	Kind string          `json:"kind"`
+	TS   int64           `json:"ts"`
+	Body json.RawMessage `json:"body"`
+}
+
+type LeaseView struct {
+	Res    string `json:"res"`
+	Holder string `json:"holder"`
+	Until  int64  `json:"until"`
+	Note   string `json:"note,omitempty"`
+}
+
+type AskView struct {
+	ID      string   `json:"id"`
+	Room    string   `json:"room,omitempty"`
+	From    string   `json:"from"`
+	To      []string `json:"to"`
+	Text    string   `json:"text"`
+	Options []string `json:"options,omitempty"`
+	TS      int64    `json:"ts"`
+}
+
+type TaskView struct {
+	ID       string `json:"id"`
+	From     string `json:"from"`
+	Title    string `json:"title"`
+	State    string `json:"state"`
+	Progress string `json:"progress,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Updated  int64  `json:"updated"`
+}
+
+type RoomState struct {
+	Name    string            `json:"name"`
+	Members []MemberView      `json:"members"`
+	Card    map[string]string `json:"card"`
+	Leases  []LeaseView       `json:"leases"`
+	Asks    []AskView         `json:"asks"`
+	Tasks   []TaskView        `json:"tasks"`
+	Entries []View            `json:"entries"`
+}
+
+type MemberView struct {
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Muted     bool   `json:"muted,omitempty"`
+	Listening bool   `json:"listening,omitempty"`
+}
+
+type RoomInfo struct {
+	Name    string `json:"name"`
+	Preview string `json:"preview,omitempty"`
+	Entries int    `json:"entries"`
+	Last    int64  `json:"last"`
+	Leases  int    `json:"leases"`
+	Asks    int    `json:"asks"`
+	Tasks   int    `json:"tasks"`
+}
+
+// PostReq is a write request. As names a local identity; empty means the human.
+type PostReq struct {
+	As   string          `json:"as,omitempty"`
+	Room string          `json:"room,omitempty"`
+	Kind string          `json:"kind"`
+	Body json.RawMessage `json:"body"`
+}
+
+type BusyError struct{ LeaseView }
+
+func (e *BusyError) Error() string {
+	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
+	if e.Note != "" {
+		s += " (" + e.Note + ")"
+	}
+	return s
+}
+
+type Filter struct {
+	For  string
+	Room string
+}
+
+type sub struct {
+	f  Filter
+	ch chan View
+}
+
+// Store owns the feeds on disk and the state derived from them.
+// ponytail: one mutex and everything in memory; chat volume is megabytes a year.
+// Split the lock per room or page old entries out if a room ever reaches ~1e6 entries.
+type Store struct {
+	mu      sync.Mutex
+	dir     string
+	now     func() time.Time
+	owner   *ident
+	idents  map[string]*ident
+	names   map[string]string
+	kinds   map[string]string // pub -> human | agent
+	ownerOf map[string]string // agent pub -> its human's pub
+	rooms   map[string]*Room
+	byName  map[string]*Room
+	all     []*rec
+	lamport uint64
+	subs    map[*sub]struct{}
+}
+
+func Open(dir string) (*Store, error) {
+	for _, d := range []string{dir, filepath.Join(dir, "keys"), filepath.Join(dir, "rooms")} {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return nil, err
+		}
+	}
+	s := &Store{
+		dir:     dir,
+		now:     time.Now,
+		idents:  map[string]*ident{},
+		names:   map[string]string{},
+		kinds:   map[string]string{},
+		ownerOf: map[string]string{},
+		rooms:   map[string]*Room{},
+		byName:  map[string]*Room{},
+		subs:    map[*sub]struct{}{},
+	}
+	if err := s.loadKeys(); err != nil {
+		return nil, err
+	}
+	if s.owner == nil {
+		if _, err := s.newIdent(ownerName(), "human"); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.loadRooms(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+func ownerName() string {
+	for _, n := range []string{os.Getenv("VECHE_OWNER"), os.Getenv("USER")} {
+		if nameRe.MatchString(n) {
+			return n
+		}
+	}
+	return "human"
+}
+
+func (s *Store) loadKeys() error {
+	files, err := filepath.Glob(filepath.Join(s.dir, "keys", "*.json"))
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		id := &ident{}
+		if err := json.Unmarshal(b, id); err != nil {
+			return fmt.Errorf("%s: %w", f, err)
+		}
+		seed, err := hex.DecodeString(id.Seed)
+		if err != nil || len(seed) != ed25519.SeedSize {
+			return fmt.Errorf("%s: bad seed", f)
+		}
+		id.key = ed25519.NewKeyFromSeed(seed)
+		id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
+		s.addIdent(id)
+	}
+	return nil
+}
+
+func (s *Store) addIdent(id *ident) {
+	s.idents[id.Name] = id
+	s.names[id.pub] = id.Name
+	s.kinds[id.pub] = id.Kind
+	if id.Kind == "human" {
+		s.owner = id
+	}
+}
+
+func (s *Store) newIdent(name, kind string) (*ident, error) {
+	seed := make([]byte, ed25519.SeedSize)
+	rand.Read(seed)
+	id := &ident{Name: name, Kind: kind, Seed: hex.EncodeToString(seed)}
+	b, err := json.Marshal(id)
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(s.dir, "keys", name+".json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
+	id.key = ed25519.NewKeyFromSeed(seed)
+	id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
+	s.addIdent(id)
+	return id, nil
+}
+
+func (s *Store) loadRooms() error {
+	dirs, err := os.ReadDir(filepath.Join(s.dir, "rooms"))
+	if err != nil {
+		return err
+	}
+	var recs []*rec
+	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
+		room := newRoom(d.Name())
+		s.rooms[room.ID] = room
+		feeds, err := filepath.Glob(filepath.Join(s.dir, "rooms", room.ID, "*.jsonl"))
+		if err != nil {
+			return err
+		}
+		for _, f := range feeds {
+			rs, err := readFeed(f, room)
+			if err != nil {
+				log.Printf("feed %s: %v; writes to it are blocked until it is fixed", f, err)
+			}
+			recs = append(recs, rs...)
+		}
+	}
+	// One global (lamport, author) order makes replay deterministic on every node.
+	sort.Slice(recs, func(i, j int) bool { return before(recs[i], recs[j]) })
+	for _, r := range recs {
+		s.lamport = max(s.lamport, r.Lamport)
+		r.Pos = uint64(len(s.all)) + 1
+		s.all = append(s.all, r)
+		r.room.log = append(r.room.log, r)
+		s.apply(r)
+	}
+	return nil
+}
+
+func before(a, b *rec) bool {
+	return a.Lamport < b.Lamport || (a.Lamport == b.Lamport && a.Author < b.Author)
+}
+
+func newer(l uint64, a string, curL uint64, curA string) bool {
+	return l > curL || (l == curL && a > curA)
+}
+
+// readFeed loads one author's feed. A partial last line is what a crash
+// mid-append leaves behind, so it is cut off; any other damage stops the read
+// and marks the feed broken.
+func readFeed(path string, room *Room) ([]*rec, error) {
+	author := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var (
+		out  []*rec
+		off  int64
+		head feedHead
+	)
+	defer func() { room.feeds[author] = head }()
+	br := bufio.NewReaderSize(f, 64<<10)
+	for {
+		b, err := br.ReadBytes('\n')
+		if err == io.EOF {
+			if len(b) > 0 {
+				log.Printf("feed %s: dropping %d-byte partial tail", path, len(b))
+				if err := f.Truncate(off); err != nil {
+					head.broken = true
+					return out, err
+				}
+			}
+			return out, nil
+		}
+		if err != nil {
+			head.broken = true
+			return out, err
+		}
+		r, err := parseLine(b, room.ID, author, head)
+		if err != nil {
+			head.broken = true
+			return out, fmt.Errorf("byte %d: %w", off, err)
+		}
+		r.room = room
+		out = append(out, r)
+		head = feedHead{seq: r.Seq, id: r.ID}
+		off += int64(len(b))
+	}
+}
+
+// parseLine decodes one feed line and checks it continues the chain.
+// ponytail: signatures are not re-verified on load, the files are our own;
+// entries arriving from other nodes must be verified before they are stored.
+func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
+	var st stored
+	if err := json.Unmarshal(b, &st); err != nil {
+		return nil, err
+	}
+	var e Entry
+	if err := json.Unmarshal(st.E, &e); err != nil {
+		return nil, err
+	}
+	if e.Room != roomID || e.Author != author {
+		return nil, errors.New("entry belongs to another feed")
+	}
+	if e.Seq != head.seq+1 || e.Prev != head.id {
+		return nil, fmt.Errorf("chain breaks at seq %d", e.Seq)
+	}
+	sum := sha256.Sum256(st.E)
+	return &rec{Entry: e, ID: hex.EncodeToString(sum[:])}, nil
+}
+
+// apply folds one entry into the room's derived state. It must give the same
+// result for the same log order, so every rule here depends only on entries.
+func (s *Store) apply(r *rec) {
+	room := r.room
+	if r.Kind != "mute" && !service(r.Kind) {
+		delete(room.muted, r.Author) // writing in a room is coming back to it
+	}
+	switch r.Kind {
+	case "room":
+		var b roomBody
+		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
+			room.Name = b.Name
+			if _, taken := s.byName[b.Name]; !taken {
+				s.byName[b.Name] = room
+			}
+		}
+	case "member":
+		var b memberBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			room.members[b.Pub] = true
+			if _, known := s.names[b.Pub]; !known {
+				s.names[b.Pub] = b.Name
+				s.kinds[b.Pub] = b.Kind
+			}
+			if b.Owner != "" && b.Owner != b.Pub {
+				s.ownerOf[b.Pub] = b.Owner
+			}
+		}
+	case "mute":
+		var b muteBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			if b.On {
+				room.muted[r.Author] = true
+			} else {
+				delete(room.muted, r.Author)
+			}
+		}
+	case "msg":
+		var b msgBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			r.to = b.To
+		}
+	case "ask":
+		var b askBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			r.to = b.To
+			room.asks[r.ID] = &askState{id: r.ID, author: r.Author, text: b.Text, to: b.To, options: b.Options, ts: r.TS}
+		}
+	case "answer":
+		var b answerBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" {
+				a.answer, a.answeredBy = b.Text, r.Author
+			}
+		}
+	case "card":
+		var b cardBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			for k, v := range b.Fields {
+				if cur, ok := room.card[k]; !ok || newer(r.Lamport, r.Author, cur.lamport, cur.author) {
+					room.card[k] = cardVal{val: v, lamport: r.Lamport, author: r.Author}
+				}
+			}
+		}
+	case "task":
+		var b taskBody
+		if json.Unmarshal(r.Body, &b) != nil {
+			return
+		}
+		id := b.Task
+		if id == "" {
+			id = r.ID
+		}
+		t := room.tasks[id]
+		if t == nil {
+			t = &taskState{id: id, author: r.Author, title: b.Text}
+			room.tasks[id] = t
+		}
+		if newer(r.Lamport, r.Author, t.lamport, t.lwwAuthor) {
+			t.state, t.progress, t.updated, t.lamport, t.lwwAuthor = b.State, b.Progress, r.TS, r.Lamport, r.Author
+			if b.Text != "" {
+				t.text = b.Text
+			}
+		}
+	case "lease":
+		// Expiry is judged by the entry's own timestamp, so replay ignores the
+		// current clock. A take that lands on someone else's live lease loses.
+		var b leaseBody
+		if json.Unmarshal(r.Body, &b) != nil {
+			return
+		}
+		l := room.leases[b.Res]
+		active := l != nil && l.until > r.TS
+		switch b.Op {
+		case "take":
+			if !active || l.holder == r.Author {
+				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + b.TTL*1000, note: b.Note}
+			}
+		case "release":
+			if active && l.holder == r.Author {
+				delete(room.leases, b.Res)
+			}
+		}
+	}
+}
+
+func (s *Store) Owner() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.owner.Name
+}
+
+func (s *Store) Pos() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return uint64(len(s.all))
+}
+
+// Join creates (or returns) a local agent identity.
+func (s *Store) Join(name string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !nameRe.MatchString(name) {
+		return "", fmt.Errorf("bad name %q: letters, digits, . _ -, up to 64", name)
+	}
+	if id := s.idents[name]; id != nil {
+		if id.Kind == "human" {
+			return "", fmt.Errorf("%q is the human's name; join with your session name", name)
+		}
+		return id.pub, nil
+	}
+	id, err := s.newIdent(name, "agent")
+	if err != nil {
+		return "", err
+	}
+	return id.pub, nil
+}
+
+func (s *Store) Post(q PostReq) (View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.owner
+	if q.As != "" {
+		if id = s.idents[q.As]; id == nil {
+			return View{}, fmt.Errorf("unknown identity %q: join first", q.As)
+		}
+		// The human writes with an empty As (terminal, page); naming the human
+		// explicitly is how an agent would impersonate them.
+		if id == s.owner {
+			return View{}, fmt.Errorf("%q is the human; agents write under their own name", q.As)
+		}
+	}
+	if len(q.Body) > maxBody {
+		return View{}, errors.New("body is over 64 KiB")
+	}
+	room, body, err := s.prepare(id, q)
+	if err != nil {
+		return View{}, err
+	}
+	if room == nil {
+		if room, err = s.createRoom(strings.TrimSpace(q.Room), id); err != nil {
+			return View{}, err
+		}
+	}
+	if err := s.ensureMember(room, id); err != nil {
+		return View{}, err
+	}
+	r, err := s.append(room, id, q.Kind, body)
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(r), nil
+}
+
+// prepare validates a write and returns its normalized body. The room is nil
+// when it does not exist yet and the write is allowed to create it.
+func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
+	if q.Kind == "answer" {
+		var b answerBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		room, a, err := s.findAsk(q.Room, b.Ask)
+		if err != nil {
+			return nil, nil, err
+		}
+		if a.answeredBy != "" {
+			return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
+		}
+		if !slices.Contains(a.to, id.Name) && !slices.Contains(a.to, "all") {
+			return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
+		}
+		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+			return nil, nil, errors.New("empty answer")
+		}
+		b.Ask = a.id
+		return room, b, nil
+	}
+
+	name := strings.TrimSpace(q.Room)
+	if err := checkRoomName(name); err != nil {
+		return nil, nil, err
+	}
+	room := s.byName[name]
+	switch q.Kind {
+	case "msg":
+		var b msgBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+			return nil, nil, errors.New("empty message")
+		}
+		if len(b.To) == 0 {
+			b.To = mentions(b.Text)
+		}
+		var err error
+		if b.To, err = s.checkNames(b.To); err != nil {
+			return nil, nil, err
+		}
+		if len(b.To) == 0 && id.Kind == "human" {
+			b.To = []string{"all"}
+		}
+		if b.Thread != "" {
+			if b.Thread, err = s.resolve(room, b.Thread); err != nil {
+				return nil, nil, err
+			}
+		}
+		return room, b, nil
+	case "ask":
+		var b askBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+			return nil, nil, errors.New("empty question")
+		}
+		if len(b.To) == 0 {
+			b.To = mentions(b.Text)
+		}
+		var err error
+		if b.To, err = s.checkNames(b.To); err != nil {
+			return nil, nil, err
+		}
+		if len(b.To) == 0 {
+			return nil, nil, errors.New("ask needs a recipient")
+		}
+		if len(b.Options) > 10 {
+			return nil, nil, errors.New("at most 10 options")
+		}
+		if b.Thread != "" {
+			if b.Thread, err = s.resolve(room, b.Thread); err != nil {
+				return nil, nil, err
+			}
+		}
+		return room, b, nil
+	case "card":
+		var b cardBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if len(b.Fields) == 0 {
+			return nil, nil, errors.New("no card fields")
+		}
+		for k, v := range b.Fields {
+			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
+				return nil, nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
+			}
+		}
+		return room, b, nil
+	case "task":
+		var b taskBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if !slices.Contains(taskStates, b.State) {
+			return nil, nil, fmt.Errorf("task state must be one of %s", strings.Join(taskStates, ", "))
+		}
+		b.Text = strings.TrimSpace(b.Text)
+		if b.Task == "" {
+			if b.Text == "" {
+				return nil, nil, errors.New("a new task needs a text")
+			}
+		} else {
+			var err error
+			if b.Task, err = s.resolveTask(room, b.Task); err != nil {
+				return nil, nil, err
+			}
+		}
+		return room, b, nil
+	case "lease":
+		var b leaseBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
+			b.Res = name
+		}
+		now := s.now().UnixMilli()
+		var l *leaseState
+		if room != nil {
+			if l = room.leases[b.Res]; l != nil && l.until <= now {
+				l = nil
+			}
+		}
+		switch b.Op {
+		case "take":
+			if b.TTL == 0 {
+				b.TTL = defaultTTL
+			}
+			if b.TTL < 1 || b.TTL > maxTTL {
+				return nil, nil, errors.New("lease ttl must be 1s..24h")
+			}
+			if l != nil && l.holder != id.pub {
+				return nil, nil, &BusyError{LeaseView{Res: b.Res, Holder: s.name(l.holder), Until: l.until, Note: l.note}}
+			}
+		case "release":
+			if l == nil || l.holder != id.pub {
+				return nil, nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
+			}
+			b.TTL, b.Note = 0, ""
+		default:
+			return nil, nil, errors.New(`lease op must be "take" or "release"`)
+		}
+		return room, b, nil
+	case "mute":
+		var b muteBody
+		if err := strict(q.Body, &b); err != nil {
+			return nil, nil, err
+		}
+		if room == nil {
+			return nil, nil, fmt.Errorf("no room %q", name)
+		}
+		return room, b, nil
+	}
+	return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
+}
+
+// mentions pulls @names out of a text; trailing dots and dashes are
+// punctuation, and an address like user@host is not a mention.
+func mentions(text string) []string {
+	var out []string
+	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
+		if n := strings.TrimRight(m[1], ".-_"); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func strict(raw json.RawMessage, v any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return fmt.Errorf("bad body: %w", err)
+	}
+	return nil
+}
+
+func checkRoomName(name string) error {
+	if name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/'
+	}) {
+		return fmt.Errorf("bad room name %q: 1-64 chars, no spaces or slashes", name)
+	}
+	return nil
+}
+
+// checkNames normalizes recipients and rejects unknown ones: a typo must not
+// silently send a message nobody will read.
+func (s *Store) checkNames(to []string) ([]string, error) {
+	var out []string
+	for _, n := range to {
+		n = strings.TrimPrefix(strings.TrimSpace(n), "@")
+		if n == "" || slices.Contains(out, n) {
+			continue
+		}
+		if n != "all" && !s.known(n) {
+			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(s.knownNames(), ", "))
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+func (s *Store) known(n string) bool {
+	for _, v := range s.names {
+		if v == n {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Store) knownNames() []string {
+	var out []string
+	for _, v := range s.names {
+		out = append(out, v)
+	}
+	sort.Strings(out)
+	return slices.Compact(out)
+}
+
+// resolve expands a short entry id within a room.
+func (s *Store) resolve(room *Room, prefix string) (string, error) {
+	prefix = strings.TrimPrefix(prefix, "#")
+	if room == nil || len(prefix) < 4 {
+		return "", fmt.Errorf("no entry #%s here", prefix)
+	}
+	var found string
+	for _, r := range room.log {
+		if strings.HasPrefix(r.ID, prefix) {
+			if found != "" {
+				return "", fmt.Errorf("#%s is ambiguous", prefix)
+			}
+			found = r.ID
+		}
+	}
+	if found == "" {
+		return "", fmt.Errorf("no entry #%s in %s", prefix, room.Name)
+	}
+	return found, nil
+}
+
+func (s *Store) resolveTask(room *Room, prefix string) (string, error) {
+	id, err := s.resolve(room, prefix)
+	if err != nil {
+		return "", err
+	}
+	if room.tasks[id] == nil {
+		return "", fmt.Errorf("#%s is not a task", short(id))
+	}
+	return id, nil
+}
+
+// findAsk finds an ask by short id, in one room or across all of them.
+func (s *Store) findAsk(roomName, prefix string) (*Room, *askState, error) {
+	prefix = strings.TrimPrefix(prefix, "#")
+	if len(prefix) < 4 {
+		return nil, nil, errors.New("ask id needs at least 4 characters")
+	}
+	var (
+		room *Room
+		ask  *askState
+	)
+	for _, r := range s.rooms {
+		if roomName != "" && r.Name != roomName {
+			continue
+		}
+		for id, a := range r.asks {
+			if strings.HasPrefix(id, prefix) {
+				if ask != nil {
+					return nil, nil, fmt.Errorf("#%s is ambiguous", prefix)
+				}
+				room, ask = r, a
+			}
+		}
+	}
+	if ask == nil {
+		return nil, nil, fmt.Errorf("no question #%s", prefix)
+	}
+	return room, ask, nil
+}
+
+func (s *Store) createRoom(name string, by *ident) (*Room, error) {
+	b := make([]byte, 16)
+	rand.Read(b)
+	room := newRoom(hex.EncodeToString(b))
+	path := filepath.Join(s.dir, "rooms", room.ID)
+	if err := os.Mkdir(path, 0o700); err != nil {
+		return nil, err
+	}
+	s.rooms[room.ID] = room
+	if _, err := s.append(room, by, "room", roomBody{Name: name}); err != nil {
+		delete(s.rooms, room.ID)
+		os.RemoveAll(path)
+		return nil, err
+	}
+	return room, nil
+}
+
+// ensureMember records, signed by the human, that an identity belongs to the
+// room. The human goes first so agents always have a known owner.
+func (s *Store) ensureMember(room *Room, id *ident) error {
+	if id != s.owner {
+		if err := s.ensureMember(room, s.owner); err != nil {
+			return err
+		}
+	}
+	if room.members[id.pub] {
+		return nil
+	}
+	_, err := s.append(room, s.owner, "member", memberBody{Pub: id.pub, Name: id.Name, Kind: id.Kind, Owner: s.owner.pub})
+	return err
+}
+
+// append signs an entry, makes it durable and only then updates memory.
+func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, error) {
+	head := room.feeds[id.pub]
+	if head.broken {
+		return nil, fmt.Errorf("feed %s/%s is damaged, see the daemon log", room.ID, id.pub)
+	}
+	b, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	e := Entry{V: 1, Room: room.ID, Author: id.pub, Seq: head.seq + 1, Prev: head.id,
+		Lamport: s.lamport + 1, TS: s.now().UnixMilli(), Kind: kind, Body: b}
+	raw, err := json.Marshal(e)
+	if err != nil {
+		return nil, err
+	}
+	sig := ed25519.Sign(id.key, raw)
+	line := make([]byte, 0, len(raw)+160)
+	line = append(line, `{"e":`...)
+	line = append(line, raw...)
+	line = append(line, `,"sig":"`...)
+	line = hex.AppendEncode(line, sig)
+	line = append(line, "\"}\n"...)
+	if err := appendLine(filepath.Join(s.dir, "rooms", room.ID, id.pub+".jsonl"), line); err != nil {
+		return nil, err
+	}
+
+	sum := sha256.Sum256(raw)
+	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room}
+	s.lamport = e.Lamport
+	s.all = append(s.all, r)
+	room.log = append(room.log, r)
+	room.feeds[id.pub] = feedHead{seq: e.Seq, id: r.ID}
+	s.apply(r)
+	s.publish(r)
+	return r, nil
+}
+
+// appendLine writes a whole line or nothing: a failed write is cut back so the
+// feed never holds garbage in the middle.
+func appendLine(path string, line []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(line); err == nil {
+		err = f.Sync()
+	}
+	if err != nil {
+		f.Truncate(fi.Size())
+	}
+	return err
+}
+
+func (s *Store) name(pub string) string {
+	if n, ok := s.names[pub]; ok {
+		return n
+	}
+	return short(pub)
+}
+
+func short(id string) string { return id[:min(8, len(id))] }
+
+func (s *Store) view(r *rec) View {
+	return View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body}
+}
+
+func service(kind string) bool { return kind == "room" || kind == "member" || kind == "mute" }
+
+// OpenAsks lists unanswered questions addressed to name, across rooms, oldest first.
+func (s *Store) OpenAsks(name string) []AskView {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []AskView{}
+	for _, r := range s.rooms {
+		for _, a := range r.asks {
+			if a.answeredBy == "" && (slices.Contains(a.to, name) || slices.Contains(a.to, "all")) {
+				out = append(out, AskView{ID: a.id, Room: r.Name, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts})
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].TS < out[j].TS })
+	return out
+}
+
+func terminal(state string) bool {
+	return state == "completed" || state == "failed" || state == "canceled"
+}
+
+func (s *Store) Rooms() []RoomInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now().UnixMilli()
+	out := []RoomInfo{}
+	for _, r := range s.rooms {
+		if r.Name == "" {
+			continue
+		}
+		info := RoomInfo{Name: r.Name, Entries: len(r.log)}
+		if n := len(r.log); n > 0 {
+			info.Last = r.log[n-1].TS
+		}
+		for _, l := range r.leases {
+			if l.until > now {
+				info.Leases++
+			}
+		}
+		for _, a := range r.asks {
+			if a.answeredBy == "" {
+				info.Asks++
+			}
+		}
+		for _, t := range r.tasks {
+			if !terminal(t.state) {
+				info.Tasks++
+			}
+		}
+		for i := len(r.log) - 1; i >= 0; i-- {
+			if e := r.log[i]; e.Kind == "msg" || e.Kind == "ask" {
+				var b msgBody
+				json.Unmarshal(e.Body, &b)
+				first, _, _ := strings.Cut(b.Text, "\n")
+				if utf8.RuneCountInString(first) > 140 {
+					first = string([]rune(first)[:140]) + "…"
+				}
+				info.Preview = s.name(e.Author) + ": " + first
+				break
+			}
+		}
+		out = append(out, info)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
+	return out
+}
+
+func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.byName[name]
+	if room == nil {
+		return nil, fmt.Errorf("no room %q", name)
+	}
+	now := s.now().UnixMilli()
+	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}}
+	for pub := range room.members {
+		m := MemberView{Name: s.name(pub), Kind: s.kinds[pub], Muted: room.muted[pub]}
+		for sb := range s.subs {
+			if sb.f.For == m.Name && (sb.f.Room == "" || sb.f.Room == name) {
+				m.Listening = true
+			}
+		}
+		st.Members = append(st.Members, m)
+	}
+	sort.Slice(st.Members, func(i, j int) bool {
+		a, b := st.Members[i], st.Members[j]
+		if a.Kind != b.Kind {
+			return a.Kind == "human"
+		}
+		return a.Name < b.Name
+	})
+	for k, v := range room.card {
+		if v.val != "" {
+			st.Card[k] = v.val
+		}
+	}
+	for res, l := range room.leases {
+		if l.until > now {
+			st.Leases = append(st.Leases, LeaseView{Res: res, Holder: s.name(l.holder), Until: l.until, Note: l.note})
+		}
+	}
+	sort.Slice(st.Leases, func(i, j int) bool { return st.Leases[i].Res < st.Leases[j].Res })
+	for _, a := range room.asks {
+		if a.answeredBy == "" {
+			st.Asks = append(st.Asks, AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts})
+		}
+	}
+	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
+	for _, t := range room.tasks {
+		st.Tasks = append(st.Tasks, TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated})
+	}
+	sort.Slice(st.Tasks, func(i, j int) bool {
+		a, b := st.Tasks[i], st.Tasks[j]
+		if terminal(a.State) != terminal(b.State) {
+			return !terminal(a.State)
+		}
+		return a.Updated > b.Updated
+	})
+	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
+	// room and member entries are bookkeeping; Members already shows who is here.
+	st.Entries = []View{}
+	for i := len(room.log) - 1; i >= 0 && len(st.Entries) < limit; i-- {
+		if r := room.log[i]; !service(r.Kind) {
+			st.Entries = append(st.Entries, s.view(r))
+		}
+	}
+	slices.Reverse(st.Entries)
+	return st, nil
+}
+
+// Subscribe returns what matched after pos and registers for what comes next,
+// atomically, so nothing slips between the two.
+func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var backlog []View
+	for _, r := range s.all[min(after, uint64(len(s.all))):] {
+		if s.match(f, r) {
+			backlog = append(backlog, s.view(r))
+		}
+	}
+	sb := &sub{f: f, ch: make(chan View, 256)}
+	s.subs[sb] = struct{}{}
+	return backlog, sb
+}
+
+func (s *Store) Unsubscribe(sb *sub) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.subs, sb)
+}
+
+// publish never blocks the writer: a subscriber that fell 256 events behind is
+// dropped and reconnects from its last pos.
+func (s *Store) publish(r *rec) {
+	for sb := range s.subs {
+		if !s.match(sb.f, r) {
+			continue
+		}
+		select {
+		case sb.ch <- s.view(r):
+		default:
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+}
+
+// match decides what wakes a participant: messages and questions addressed to
+// it or to all, and answers to its own questions. A room the participant muted
+// only lets through its own human and answers to its questions.
+func (s *Store) match(f Filter, r *rec) bool {
+	if f.Room != "" && r.room.Name != f.Room {
+		return false
+	}
+	if f.For == "" {
+		return true
+	}
+	me := s.pubOf(f.For)
+	if r.Author == me {
+		return false
+	}
+	switch r.Kind {
+	case "msg", "ask":
+		if !slices.Contains(r.to, f.For) && !(slices.Contains(r.to, "all") && r.room.members[me]) {
+			return false
+		}
+		return !r.room.muted[me] || r.Author == s.ownerOf[me]
+	case "answer":
+		var b answerBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			a := r.room.asks[b.Ask]
+			return a != nil && a.author == me
+		}
+	}
+	return false
+}
+
+func (s *Store) pubOf(name string) string {
+	if id := s.idents[name]; id != nil {
+		return id.pub
+	}
+	for pub, n := range s.names {
+		if n == name {
+			return pub
+		}
+	}
+	return ""
+}

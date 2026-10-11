@@ -1,0 +1,431 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strings"
+	"time"
+)
+
+const version = "0.1.0"
+
+const usage = `veche — a chat where people, agents and loops work together.
+
+Usage:
+  veche ui                                   open the web page
+  veche rooms                                rooms with open questions, leases, tasks
+  veche read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
+  veche send ROOM TEXT [--to a,b] [--thread ID]
+  veche ask ROOM TEXT --to NAME[,NAME] [--options yes,no]
+  veche answer ID TEXT
+  veche card ROOM [key=value ...]            show the card, or set fields (empty value clears)
+  veche task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
+  veche lease ROOM [RES] [--ttl 30m] [--note TEXT]   exit 1 if someone else holds it
+  veche release ROOM [RES]
+  veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
+  veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
+  veche join NAME                            create an agent identity
+  veche mcp                                  MCP server on stdio (Claude Code, Codex)
+  veche serve                                run the daemon (other commands start it)
+
+Writes go out as the local human unless --as NAME or VECHE_AS names a joined agent.
+Task states: submitted, working, input-required, completed, failed, canceled.
+Data lives in $VECHE_HOME or ~/.veche.`
+
+func main() {
+	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "veche:", err)
+		os.Exit(1)
+	}
+}
+
+func home() string {
+	if d := os.Getenv("VECHE_HOME"); d != "" {
+		return d
+	}
+	h, err := os.UserHomeDir()
+	if err != nil {
+		return ".veche"
+	}
+	return filepath.Join(h, ".veche")
+}
+
+// parseArgs splits positionals from --flags, which may appear anywhere.
+func parseArgs(args []string) ([]string, map[string]string) {
+	var pos []string
+	fl := map[string]string{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		k, ok := strings.CutPrefix(a, "--")
+		if !ok || k == "" {
+			pos = append(pos, a)
+			continue
+		}
+		if name, val, ok := strings.Cut(k, "="); ok {
+			fl[name] = val
+		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+			fl[k] = args[i+1]
+			i++
+		} else {
+			fl[k] = "true"
+		}
+	}
+	return pos, fl
+}
+
+func list(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		fmt.Println(usage)
+		return nil
+	}
+	cmd := args[0]
+	pos, fl := parseArgs(args[1:])
+	dir := home()
+	switch cmd {
+	case "help", "-h", "--help":
+		fmt.Println(usage)
+		return nil
+	case "version", "--version":
+		fmt.Println("veche", version)
+		return nil
+	case "serve":
+		return serve(dir)
+	case "mcp":
+		return runMCP(dir)
+	}
+	need := func(n int) error {
+		if len(pos) < n {
+			return fmt.Errorf("%s needs %d argument(s); see veche help", cmd, n)
+		}
+		return nil
+	}
+	c, err := dial(dir)
+	if err != nil {
+		return err
+	}
+	as := fl["as"]
+	if as == "" {
+		as = os.Getenv("VECHE_AS")
+	}
+	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true}
+	if writes[cmd] && as == "" && inAgent() {
+		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join), or use the veche MCP tools; the human writes from a terminal or the page")
+	}
+	wrote := func(v View, err error) error {
+		if err == nil {
+			fmt.Println(lineOf(v))
+		}
+		return err
+	}
+	switch cmd {
+	case "ui":
+		token, err := os.ReadFile(filepath.Join(dir, "ui.token"))
+		if err != nil {
+			return err
+		}
+		addr := os.Getenv("VECHE_UI_ADDR")
+		if addr == "" {
+			addr = "127.0.0.1:7878"
+		}
+		u := "http://" + addr + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token)))
+		opener := "xdg-open"
+		if runtime.GOOS == "darwin" {
+			opener = "open"
+		}
+		return exec.Command(opener, u).Run()
+	case "join":
+		if err := need(1); err != nil {
+			return err
+		}
+		var out struct{ Pub string }
+		if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
+			return err
+		}
+		fmt.Println(pos[0], out.Pub)
+		return nil
+	case "rooms":
+		var rooms []RoomInfo
+		if err := c.get("/api/rooms", &rooms); err != nil {
+			return err
+		}
+		for _, r := range rooms {
+			fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
+				r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+		}
+		return nil
+	case "read":
+		if err := need(1); err != nil {
+			return err
+		}
+		n := fl["n"]
+		if n == "" {
+			n = "30"
+		}
+		var st RoomState
+		if err := c.get("/api/room?name="+url.QueryEscape(pos[0])+"&limit="+url.QueryEscape(n), &st); err != nil {
+			return err
+		}
+		fmt.Print(roomText(&st))
+		return nil
+	case "send":
+		if err := need(2); err != nil {
+			return err
+		}
+		return wrote(c.write(as, pos[0], "msg", msgBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Thread: fl["thread"]}))
+	case "ask":
+		if err := need(2); err != nil {
+			return err
+		}
+		return wrote(c.write(as, pos[0], "ask", askBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Options: list(fl["options"])}))
+	case "answer":
+		if err := need(2); err != nil {
+			return err
+		}
+		return wrote(c.write(as, "", "answer", answerBody{Ask: pos[0], Text: strings.Join(pos[1:], " ")}))
+	case "card":
+		if err := need(1); err != nil {
+			return err
+		}
+		if len(pos) == 1 {
+			var st RoomState
+			if err := c.get("/api/room?limit=1&name="+url.QueryEscape(pos[0]), &st); err != nil {
+				return err
+			}
+			fmt.Print(cardText(st.Card))
+			return nil
+		}
+		fields := map[string]string{}
+		for _, kv := range pos[1:] {
+			k, v, ok := strings.Cut(kv, "=")
+			if !ok {
+				return fmt.Errorf("card fields go as key=value, got %q", kv)
+			}
+			fields[k] = v
+		}
+		return wrote(c.write(as, pos[0], "card", cardBody{Fields: fields}))
+	case "task":
+		if err := need(2); err != nil {
+			return err
+		}
+		return wrote(c.write(as, pos[0], "task", taskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: strings.Join(pos[2:], " ")}))
+	case "lease", "release":
+		if err := need(1); err != nil {
+			return err
+		}
+		b := leaseBody{Op: "take", Note: fl["note"]}
+		if cmd == "release" {
+			b.Op = "release"
+		}
+		if len(pos) > 1 {
+			b.Res = pos[1]
+		}
+		if t := fl["ttl"]; t != "" && cmd == "lease" {
+			d, err := time.ParseDuration(t)
+			if err != nil {
+				return err
+			}
+			b.TTL = int64(d / time.Second)
+		}
+		return wrote(c.write(as, pos[0], "lease", b))
+	case "mute", "unmute":
+		if err := need(1); err != nil {
+			return err
+		}
+		if _, err := c.write(as, pos[0], "mute", muteBody{On: cmd == "mute"}); err != nil {
+			return err
+		}
+		fmt.Printf("%sd %s\n", cmd, pos[0])
+		return nil
+	case "watch":
+		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]})
+	}
+	return fmt.Errorf("unknown command %q; see veche help", cmd)
+}
+
+// inAgent spots shells that coding agents spawn, so their writes are never
+// taken for the human's.
+// ponytail: env markers of Claude Code and Codex only; other harnesses can set VECHE_AGENT=1.
+func inAgent() bool {
+	if os.Getenv("CLAUDECODE") != "" || os.Getenv("VECHE_AGENT") != "" {
+		return true
+	}
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "CODEX_") {
+			return true
+		}
+	}
+	return false
+}
+
+// watchCmd prints one line per event and reconnects from the last pos, so a
+// daemon restart loses nothing.
+func watchCmd(c *client, f Filter) error {
+	var me struct{ Pos uint64 }
+	if err := c.get("/api/whoami", &me); err != nil {
+		return err
+	}
+	after := me.Pos
+	for {
+		var err error
+		after, err = c.watch(context.Background(), f, after, func(v View) {
+			if !service(v.Kind) {
+				fmt.Println(lineOf(v))
+			}
+		})
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		time.Sleep(time.Second)
+		if !c.alive() {
+			if nc, err := dial(c.dir); err == nil {
+				c = nc
+			}
+		}
+	}
+}
+
+type anyBody struct {
+	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind string
+	To, Options                                                         []string
+	Fields                                                              map[string]string
+	TTL                                                                 int64
+}
+
+// lineOf renders an event as a single line: a watcher sees one event per line.
+func lineOf(v View) string {
+	var b anyBody
+	json.Unmarshal(v.Body, &b)
+	var s strings.Builder
+	fmt.Fprintf(&s, "%s [%s] ", time.UnixMilli(v.TS).Format("15:04"), v.Room)
+	to := ""
+	if len(b.To) > 0 {
+		to = " → " + strings.Join(b.To, ", ")
+	}
+	switch v.Kind {
+	case "msg":
+		fmt.Fprintf(&s, "%s%s: %s", v.From, to, b.Text)
+		if b.Thread != "" {
+			fmt.Fprintf(&s, " (re #%s)", short(b.Thread))
+		}
+	case "ask":
+		fmt.Fprintf(&s, "? %s%s: %s", v.From, to, b.Text)
+		if len(b.Options) > 0 {
+			fmt.Fprintf(&s, " [%s]", strings.Join(b.Options, " / "))
+		}
+		fmt.Fprintf(&s, " #%s", short(v.ID))
+	case "answer":
+		fmt.Fprintf(&s, "✓ %s on #%s: %s", v.From, short(b.Ask), b.Text)
+	case "card":
+		fmt.Fprintf(&s, "card by %s: %s", v.From, strings.ReplaceAll(strings.TrimSpace(cardText(b.Fields)), "\n", "; "))
+	case "task":
+		id := b.Task
+		if id == "" {
+			id = v.ID
+		}
+		fmt.Fprintf(&s, "task #%s %s: %s", short(id), v.From, b.State)
+		if b.Progress != "" {
+			fmt.Fprintf(&s, " %s", b.Progress)
+		}
+		if b.Text != "" {
+			fmt.Fprintf(&s, " — %s", b.Text)
+		}
+	case "lease":
+		if b.Op == "take" {
+			fmt.Fprintf(&s, "lease: %s took %s until %s", v.From, b.Res, time.UnixMilli(v.TS+b.TTL*1000).Format("15:04"))
+			if b.Note != "" {
+				fmt.Fprintf(&s, " (%s)", b.Note)
+			}
+		} else {
+			fmt.Fprintf(&s, "lease: %s released %s", v.From, b.Res)
+		}
+	case "room":
+		fmt.Fprintf(&s, "room created by %s", v.From)
+	case "member":
+		fmt.Fprintf(&s, "+ %s (%s)", b.Name, b.Kind)
+	default:
+		fmt.Fprintf(&s, "%s %s", v.From, v.Kind)
+	}
+	return strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ").Replace(s.String())
+}
+
+func cardText(card map[string]string) string {
+	keys := make([]string, 0, len(card))
+	for k := range card {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var s strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&s, "%s=%s\n", k, card[k])
+	}
+	return s.String()
+}
+
+func roomText(st *RoomState) string {
+	var s strings.Builder
+	fmt.Fprintf(&s, "# %s\n", st.Name)
+	if len(st.Members) > 0 {
+		var names []string
+		for _, m := range st.Members {
+			n := m.Name
+			if m.Muted {
+				n += " (muted)"
+			}
+			names = append(names, n)
+		}
+		fmt.Fprintf(&s, "here: %s\n", strings.Join(names, ", "))
+	}
+	if len(st.Card) > 0 {
+		s.WriteString("card:\n")
+		for _, l := range strings.Split(strings.TrimSpace(cardText(st.Card)), "\n") {
+			fmt.Fprintf(&s, "  %s\n", l)
+		}
+	}
+	for _, l := range st.Leases {
+		fmt.Fprintf(&s, "lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
+		if l.Note != "" {
+			fmt.Fprintf(&s, " (%s)", l.Note)
+		}
+		s.WriteString("\n")
+	}
+	for _, a := range st.Asks {
+		fmt.Fprintf(&s, "open question #%s %s → %s: %s", short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
+		if len(a.Options) > 0 {
+			fmt.Fprintf(&s, " [%s]", strings.Join(a.Options, " / "))
+		}
+		s.WriteString("\n")
+	}
+	for _, t := range st.Tasks {
+		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", short(t.ID), t.From, t.State, t.Progress, t.Title)
+		if t.Text != "" && t.Text != t.Title {
+			fmt.Fprintf(&s, " (%s)", t.Text)
+		}
+		s.WriteString("\n")
+	}
+	s.WriteString("---\n")
+	for _, v := range st.Entries {
+		s.WriteString(lineOf(v))
+		s.WriteString("\n")
+	}
+	return s.String()
+}

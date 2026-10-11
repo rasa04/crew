@@ -1,0 +1,341 @@
+package main
+
+import (
+	"bufio"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func openTest(t *testing.T, dir string) *Store {
+	t.Helper()
+	t.Setenv("VECHE_OWNER", "alice")
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func mustPost(t *testing.T, s *Store, as, room, kind string, body any) View {
+	t.Helper()
+	v, err := tryPost(s, as, room, kind, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func tryPost(s *Store, as, room, kind string, body any) (View, error) {
+	b, _ := json.Marshal(body)
+	return s.Post(PostReq{As: as, Room: room, Kind: kind, Body: b})
+}
+
+// verifyFeeds checks every line under dir: signature by the author named in
+// the file name, and an unbroken seq/prev chain.
+func verifyFeeds(t *testing.T, dir string) int {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
+	n := 0
+	for _, f := range files {
+		pub, _ := hex.DecodeString(strings.TrimSuffix(filepath.Base(f), ".jsonl"))
+		fh, err := os.Open(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var head feedHead
+		sc := bufio.NewScanner(fh)
+		for sc.Scan() {
+			var st stored
+			if err := json.Unmarshal(sc.Bytes(), &st); err != nil {
+				t.Fatalf("%s: %v", f, err)
+			}
+			sig, _ := hex.DecodeString(st.Sig)
+			if !ed25519.Verify(pub, st.E, sig) {
+				t.Fatalf("%s: bad signature at seq %d", f, head.seq+1)
+			}
+			var e Entry
+			json.Unmarshal(st.E, &e)
+			if e.Seq != head.seq+1 || e.Prev != head.id {
+				t.Fatalf("%s: chain breaks at seq %d", f, e.Seq)
+			}
+			sum := sha256.Sum256(st.E)
+			head = feedHead{seq: e.Seq, id: hex.EncodeToString(sum[:])}
+			n++
+		}
+		fh.Close()
+	}
+	return n
+}
+
+func TestFeedsSurviveReopen(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	if _, err := s.Join("bot"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		mustPost(t, s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"bot"}})
+		mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "yo"})
+	}
+	// room + 2 members + 6 messages
+	if n := verifyFeeds(t, dir); n != 9 {
+		t.Fatalf("lines = %d, want 9", n)
+	}
+
+	s2 := openTest(t, dir)
+	mustPost(t, s2, "bot", "r1", "msg", msgBody{Text: "after reopen"})
+	st, err := s2.RoomState("r1", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Entries) != 7 {
+		t.Fatalf("entries = %d, want 7 messages (room and member entries are hidden)", len(st.Entries))
+	}
+	for i := 1; i < len(st.Entries); i++ {
+		if st.Entries[i].Pos <= st.Entries[i-1].Pos {
+			t.Fatal("entries out of order")
+		}
+	}
+	if last := st.Entries[6]; last.From != "bot" || !strings.Contains(string(last.Body), "after reopen") {
+		t.Fatalf("last entry = %+v", last)
+	}
+	verifyFeeds(t, dir)
+}
+
+func TestPartialTailIsCut(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	f, _ := os.OpenFile(files[0], os.O_WRONLY|os.O_APPEND, 0)
+	f.WriteString(`{"e":{"v":1,"room"`)
+	f.Close()
+
+	s2 := openTest(t, dir)
+	mustPost(t, s2, "", "r1", "msg", msgBody{Text: "two"})
+	if n := verifyFeeds(t, dir); n != 4 {
+		t.Fatalf("lines = %d, want 4", n)
+	}
+}
+
+func TestDamagedFeedRefusesWrites(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "two"})
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	b, _ := os.ReadFile(files[0])
+	os.WriteFile(files[0], []byte(strings.Replace(string(b), `"seq":2`, `"seq":7`, 1)), 0o600)
+
+	s2 := openTest(t, dir)
+	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Fatalf("err = %v, want damaged feed", err)
+	}
+}
+
+func TestLease(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("bot")
+	base := time.Now()
+	s.now = func() time.Time { return base }
+
+	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "take", TTL: 60, Note: "build"})
+	_, err := tryPost(s, "bot", "stand", "lease", leaseBody{Op: "take"})
+	var busy *BusyError
+	if !errors.As(err, &busy) || busy.Holder != "alice" || busy.Res != "stand" {
+		t.Fatalf("err = %v, want busy by alice", err)
+	}
+	if _, err := tryPost(s, "bot", "stand", "lease", leaseBody{Op: "release"}); err == nil {
+		t.Fatal("bot released alice's lease")
+	}
+	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "release"})
+	mustPost(t, s, "bot", "stand", "lease", leaseBody{Op: "take", TTL: 60})
+
+	s.now = func() time.Time { return base.Add(2 * time.Minute) }
+	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "take", TTL: 3600})
+
+	// Replay must land on the same holder.
+	s2 := openTest(t, dir)
+	st, _ := s2.RoomState("stand", 1)
+	if len(st.Leases) != 1 || st.Leases[0].Holder != "alice" {
+		t.Fatalf("leases after reopen = %+v", st.Leases)
+	}
+}
+
+func TestAnswers(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}, Options: []string{"yes", "no"}})
+	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
+		t.Fatal("carl answered a question addressed to alice")
+	}
+	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"})
+	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {
+		t.Fatal("answered twice")
+	}
+	st, _ := s.RoomState("r1", 10)
+	if len(st.Asks) != 0 {
+		t.Fatalf("open asks = %d", len(st.Asks))
+	}
+}
+
+func TestRecipientsAreChecked(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
+		t.Fatalf("err = %v, want unknown recipient listing bot", err)
+	}
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"@bot"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Join("alice"); err == nil {
+		t.Fatal("an agent took the human's name")
+	}
+	if _, err := tryPost(s, "alice", "r1", "msg", msgBody{Text: "as the human"}); err == nil {
+		t.Fatal("wrote as the human by naming them")
+	}
+}
+
+func TestCardLastWriterWins(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "", "r1", "card", cardBody{Fields: map[string]string{"branch": "a", "mr": "1"}})
+	mustPost(t, s, "bot", "r1", "card", cardBody{Fields: map[string]string{"branch": "b", "mr": ""}})
+	st, _ := s.RoomState("r1", 1)
+	if st.Card["branch"] != "b" || len(st.Card) != 1 {
+		t.Fatalf("card = %v", st.Card)
+	}
+}
+
+func TestTasks(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	v := mustPost(t, s, "bot", "r1", "task", taskBody{State: "working", Text: "e2e", Progress: "0/5"})
+	mustPost(t, s, "bot", "r1", "task", taskBody{Task: v.ID[:6], State: "working", Progress: "3/5"})
+	if _, err := tryPost(s, "bot", "r1", "task", taskBody{State: "done"}); err == nil {
+		t.Fatal("accepted an unknown state")
+	}
+	st, _ := s.RoomState("r1", 1)
+	if len(st.Tasks) != 1 || st.Tasks[0].Progress != "3/5" || st.Tasks[0].Title != "e2e" {
+		t.Fatalf("tasks = %+v", st.Tasks)
+	}
+}
+
+func TestSubscribeWakesAddressee(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "go?", To: []string{"alice"}})
+	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	defer s.Unsubscribe(sb)
+
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "not for you", To: []string{"carl"}})
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "own", To: []string{"bot"}})
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "for you", To: []string{"bot"}})
+	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID, Text: "go"})
+
+	var got []string
+	for len(sb.ch) > 0 {
+		v := <-sb.ch
+		got = append(got, v.Kind)
+	}
+	if strings.Join(got, ",") != "msg,answer" {
+		t.Fatalf("woken by %v, want msg,answer", got)
+	}
+
+	backlog, sb2 := s.Subscribe(Filter{For: "bot"}, 0)
+	s.Unsubscribe(sb2)
+	if len(backlog) != 2 {
+		t.Fatalf("backlog = %d, want 2", len(backlog))
+	}
+}
+
+func TestMentionsRoute(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "in"})
+	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	_, sc := s.Subscribe(Filter{For: "carl"}, s.Pos())
+	defer s.Unsubscribe(sc)
+
+	if v := mustPost(t, s, "", "r1", "msg", msgBody{Text: "@bot, rebuild please"}); !strings.Contains(lineOf(v), "→ bot:") {
+		t.Fatalf("mention not routed: %s", lineOf(v))
+	}
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "everyone stop; mail me at a@carl.io"})
+	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "just a note"})
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "@bott hi"}); err == nil {
+		t.Fatal("unknown mention accepted")
+	}
+	if len(sb.ch) != 2 {
+		t.Fatalf("bot woken %d times, want 2 (mention + human to all)", len(sb.ch))
+	}
+	if len(sc.ch) != 0 {
+		t.Fatalf("carl woken %d times; he is not in r1 and the email is not a mention", len(sc.ch))
+	}
+	st, _ := s.RoomState("r1", 1)
+	var names []string
+	for _, m := range st.Members {
+		names = append(names, m.Name+"/"+m.Kind)
+	}
+	if strings.Join(names, ",") != "alice/human,bot/agent,carl/agent" {
+		t.Fatalf("members = %v", names)
+	}
+}
+
+func TestMute(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("bot")
+	s.Join("carl")
+	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "go?", To: []string{"alice"}})
+	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	woken := func() int {
+		n := len(sb.ch)
+		for len(sb.ch) > 0 {
+			<-sb.ch
+		}
+		return n
+	}
+
+	mustPost(t, s, "bot", "r1", "mute", muteBody{On: true})
+	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "@bot spam"})
+	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "spam", To: []string{"all"}})
+	if n := woken(); n != 0 {
+		t.Fatalf("muted bot woken %d times by carl", n)
+	}
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "stop everything"})
+	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID, Text: "go"})
+	if n := woken(); n != 2 {
+		t.Fatalf("muted bot woken %d times, want 2: its human and the answer", n)
+	}
+	st, _ := s.RoomState("r1", 1)
+	for _, m := range st.Members {
+		if m.Name == "bot" && (!m.Muted || !m.Listening) {
+			t.Fatalf("bot = %+v, want muted and listening", m)
+		}
+	}
+
+	// Muted state survives a restart; writing in the room ends it.
+	s2 := openTest(t, dir)
+	_, sb2 := s2.Subscribe(Filter{For: "bot"}, s2.Pos())
+	defer s2.Unsubscribe(sb2)
+	mustPost(t, s2, "carl", "r1", "msg", msgBody{Text: "@bot spam"})
+	mustPost(t, s2, "bot", "r1", "msg", msgBody{Text: "back"})
+	mustPost(t, s2, "carl", "r1", "msg", msgBody{Text: "@bot welcome"})
+	if n := len(sb2.ch); n != 1 {
+		t.Fatalf("bot woken %d times after reopen, want 1 (only after it came back)", n)
+	}
+}
