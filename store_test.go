@@ -339,3 +339,53 @@ func TestMute(t *testing.T) {
 		t.Fatalf("bot woken %d times after reopen, want 1 (only after it came back)", n)
 	}
 }
+
+func TestLeaseWaitersHearWhenFree(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	for _, n := range []string{"a1", "a2"} {
+		if _, err := s.Join(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
+	notice := func() string {
+		t.Helper()
+		select {
+		case v := <-sb.ch:
+			if v.Kind != "notice" {
+				t.Fatalf("got %s", v.Kind)
+			}
+			var b msgBody
+			json.Unmarshal(v.Body, &b)
+			return b.Text
+		case <-time.After(3 * time.Second):
+			t.Fatal("no notice")
+		}
+		return ""
+	}
+	var busy *BusyError
+	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+		t.Fatalf("want busy, got %v", err)
+	}
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
+		t.Fatalf("release notice %q", got)
+	}
+	// A lease nobody releases still frees its waiters when it runs out.
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
+	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+		t.Fatalf("want busy, got %v", err)
+	}
+	if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
+		t.Fatalf("expiry notice %q", got)
+	}
+	// A participant that polls with wait gets the notices it was not there for.
+	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, 0)
+	if n := len(backlog); n != 2 || backlog[0].Kind != "notice" || backlog[1].Kind != "notice" {
+		t.Fatalf("backlog %+v", backlog)
+	}
+	if later, _ := s.Subscribe(Filter{For: "a2"}, backlog[1].Pos); len(later) != 0 {
+		t.Fatalf("seen notices came back: %+v", later)
+	}
+}

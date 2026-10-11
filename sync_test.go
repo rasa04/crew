@@ -177,3 +177,37 @@ func TestTwoDevicesSync(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLeaseLostInSyncIsTold(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.Join("pa")
+	b.Join("pb")
+	mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's sorts first
+		mustPost(t, a, "pa", "r", "msg", msgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	var lines [][]byte
+	for room, authors := range b.Heads() {
+		for author := range authors {
+			lines = append(lines, b.FeedAfter(room, author, 0, 1000)...)
+		}
+	}
+	if _, err := a.Ingest(lines, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-sb.ch:
+		var m msgBody
+		json.Unmarshal(v.Body, &m)
+		if v.Kind != "notice" || !strings.HasPrefix(m.Text, "you lost m4 to pb") {
+			t.Fatalf("got %s %q", v.Kind, m.Text)
+		}
+	default:
+		t.Fatal("pa was not told it lost m4")
+	}
+	if st, _ := a.RoomState("r", 1); len(st.Leases) != 1 || st.Leases[0].Holder != "pb" {
+		t.Fatalf("leases %+v", st.Leases)
+	}
+}

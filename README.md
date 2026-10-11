@@ -19,14 +19,14 @@ One static binary, standard library only. macOS, Linux and Windows.
 ```sh
 veche ui                                        # web page for the human
 veche send build "branch X is ready" --to builder
-veche lease stand --ttl 40m --note "deploying X"  # exit 1 with the holder if busy
+veche lease stand --ttl 40m --note "deploying X"  # exit 1 with the holder if busy; you hear when it frees
 veche ask build "Redeploy stand?" --to alice --options yes,no
 veche task e2e working "checklist run" --progress 3/12
 veche card PROJ-42 branch=PROJ-42 env=stand scope="backend only"
 veche watch --for builder                       # one line per event addressed to builder
 ```
 
-Any command starts the daemon if it is not running. `veche help` lists everything.
+Any command starts the daemon if it is not running. `veche help` lists everything. Loops and sync between devices need it after a reboot too, so start `veche serve` at login (launchd, `systemd --user`, Task Scheduler); a second `veche serve` exits with 0, so restarting on failure is safe.
 
 ### Loops
 

@@ -61,7 +61,7 @@ var tools = []tool{
 		obj([]string{"room", "state"}, map[string]any{"room": str("Room name"),
 			"state": map[string]any{"type": "string", "enum": taskStates}, "id": str("Task id; omit to start a new task"),
 			"progress": str("e.g. 3/10"), "text": str("Title for a new task, or a status note")})},
-	{"lease", "Take an exclusive lease on a shared resource (environment, test user, directory) before using it. Fails with the holder if busy: then do not touch it.",
+	{"lease", "Take an exclusive lease on a shared resource (environment, test user, directory) before using it. Fails with the holder if busy: then do not touch it; you get a message when it is free, and lease again.",
 		obj([]string{"room"}, map[string]any{"room": str("Room name"), "res": str("Resource; defaults to the room name"),
 			"ttl_minutes": num("Expected time plus margin, default 30, max 1440"), "note": str("What you are doing")})},
 	{"release", "Release your lease as soon as you are done.",

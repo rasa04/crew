@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -29,7 +30,8 @@ Usage:
   veche answer ID TEXT
   veche card ROOM [key=value ...]            show the card, or set fields (empty value clears)
   veche task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
-  veche lease ROOM [RES] [--ttl 30m] [--note TEXT]   exit 1 if someone else holds it
+  veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
+                                             exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
@@ -83,7 +85,7 @@ func parseArgs(args []string) ([]string, map[string]string) {
 		}
 		if name, val, ok := strings.Cut(k, "="); ok {
 			fl[name] = val
-		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") {
+		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" { // --wait takes no value
 			fl[k] = args[i+1]
 			i++
 		} else {
@@ -123,7 +125,14 @@ func run(args []string) error {
 		fmt.Println("veche", version)
 		return nil
 	case "serve":
-		return serve(dir)
+		// A second daemon has nothing to do: exit cleanly, so a service
+		// manager that restarts failures does not retry forever.
+		if err := serve(dir); errors.Is(err, errLocked) {
+			fmt.Fprintln(os.Stderr, "veche:", err)
+		} else if err != nil {
+			return err
+		}
+		return nil
 	case "gitlab":
 		if len(pos) != 1 {
 			return errors.New("usage: veche gitlab MR_URL")
@@ -265,6 +274,9 @@ func run(args []string) error {
 			}
 			b.TTL = int64(d / time.Second)
 		}
+		if cmd == "lease" && fl["wait"] != "" {
+			return leaseWait(c, as, pos[0], b)
+		}
 		return wrote(c.write(as, pos[0], "lease", b))
 	case "mute", "unmute":
 		if err := need(1); err != nil {
@@ -354,6 +366,48 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 	}
 	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
 	return nil
+}
+
+// leaseWait takes a lease, and while it is busy waits for Veche to say it is
+// free and tries again.
+func leaseWait(c *client, as, room string, b leaseBody) error {
+	var who struct {
+		Name string
+		Pos  uint64
+	}
+	if err := c.get("/api/whoami", &who); err != nil {
+		return err
+	}
+	me, after, res := as, who.Pos, b.Res
+	if me == "" {
+		me = who.Name
+	}
+	if res == "" {
+		res = room
+	}
+	for {
+		v, err := c.write(as, room, "lease", b)
+		var busy *apiError
+		if !errors.As(err, &busy) || busy.code != http.StatusConflict {
+			if err == nil {
+				fmt.Println(lineOf(v))
+			}
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "veche: %v; waiting\n", err)
+		for free := false; !free; {
+			views, err := c.wait(Filter{For: me, Room: room}, after, 50)
+			if err != nil {
+				return err
+			}
+			for _, v := range views {
+				after = max(after, v.Pos)
+				var m msgBody
+				json.Unmarshal(v.Body, &m)
+				free = free || v.Kind == "notice" && strings.HasPrefix(m.Text, res+" is free")
+			}
+		}
+	}
 }
 
 // peerCmd shows or edits peers.json; edits restart the daemon to apply.
@@ -543,6 +597,8 @@ func lineOf(v View) string {
 		} else {
 			fmt.Fprintf(&s, "lease: %s released %s", v.From, b.Res)
 		}
+	case "notice":
+		fmt.Fprintf(&s, "veche: %s", b.Text)
 	case "room":
 		fmt.Fprintf(&s, "room created by %s", v.From)
 	case "member":

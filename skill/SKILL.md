@@ -27,7 +27,7 @@ Do not post "starting", "thinking" or status without news. The first line of a m
 
 ## Shared resources
 
-Before using a shared environment, test account or directory, `lease` it with a TTL of the expected time plus margin. If it is busy, do not touch it: message the holder or wait for the release event. `release` as soon as you are done.
+Before using a shared environment, test account or directory, `lease` it with a TTL of the expected time plus margin. If it is busy, do not touch it: Veche messages you when it is released or runs out, and then you lease it again (others waiting hear it too, the first take wins). A job in the background can queue for it instead: `veche lease <room> [res] --ttl 40m --wait --as <you> && <job>` waits until it is free and takes it. Need it sooner — message the holder. `release` as soon as you are done. A message that you lost a lease means another device's take came first: stop using the resource.
 
 ## Loops
 

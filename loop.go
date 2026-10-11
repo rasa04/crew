@@ -167,11 +167,12 @@ func (l *loops) launch(lr *loopRun) {
 	lr.stop = stop
 	l.m[lr.Name] = lr
 	l.save()
-	go l.run(ctx, lr)
+	// Subscribed before it runs, so a message right after the start is heard.
+	_, sb := l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+	go l.run(ctx, lr, sb)
 }
 
-func (l *loops) run(ctx context.Context, lr *loopRun) {
-	_, sb := l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 	defer func() { l.s.Unsubscribe(sb) }()
 	wait := time.Duration(0)
 	for {

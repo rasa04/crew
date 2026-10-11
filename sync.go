@@ -129,6 +129,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		fresh    []*rec
 		firstErr error
 		dirty    = map[*Room]bool{}
+		held     = map[*Room]map[string]string{} // own leases before this batch
 	)
 	for _, line := range lines {
 		r, err := s.ingestLine(line, via)
@@ -142,12 +143,28 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			continue
 		}
 		fresh = append(fresh, r)
+		if _, ok := held[r.room]; !ok {
+			held[r.room] = s.ownLeases(r.room)
+		}
 		if !s.place(r) {
 			dirty[r.room] = true
 		}
 	}
 	for room := range dirty {
 		s.rebuild(room)
+	}
+	for _, r := range fresh {
+		s.released(r)
+	}
+	// A take from another device that sorts first wins, and the local holder
+	// that already went ahead has to hear it.
+	now := s.now().UnixMilli()
+	for room, own := range held {
+		for res, pub := range own {
+			if l := room.leases[res]; l != nil && l.until > now && l.holder != pub {
+				s.notice(room, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
+			}
+		}
 	}
 	for _, r := range fresh {
 		s.publish(r)

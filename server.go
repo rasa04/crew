@@ -59,7 +59,7 @@ func startDaemon(dir string) (*daemon, error) {
 	}
 	lock, err := lockFile(filepath.Join(dir, "lock"))
 	if errors.Is(err, errLocked) {
-		return nil, errors.New("another veche daemon is running on " + dir)
+		return nil, fmt.Errorf("another veche daemon is running on %s (%w)", dir, errLocked)
 	}
 	if err != nil {
 		return nil, err
@@ -481,13 +481,21 @@ func (c *client) do(ctx context.Context, method, path string, in, out any) error
 		if e.Error == "" {
 			e.Error = resp.Status
 		}
-		return errors.New(e.Error)
+		return &apiError{resp.StatusCode, e.Error}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// apiError is a refusal from the daemon; code 409 means a busy lease.
+type apiError struct {
+	code int
+	msg  string
+}
+
+func (e *apiError) Error() string { return e.msg }
 
 func (c *client) get(path string, out any) error {
 	return c.do(context.Background(), http.MethodGet, path, nil, out)

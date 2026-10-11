@@ -111,3 +111,33 @@ func TestUIGuard(t *testing.T) {
 		t.Fatalf("join from browser: %d", code)
 	}
 }
+
+func TestLeaseWaitTakesWhenFree(t *testing.T) {
+	_, c := startTest(t)
+	for _, n := range []string{"a1", "a2"} {
+		if err := c.post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- leaseWait(c, "a2", "r", leaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "release"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("lease --wait did not take the freed lease")
+	}
+	var st RoomState
+	if err := c.get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
+		t.Fatalf("leases %v %+v", err, st.Leases)
+	}
+}
