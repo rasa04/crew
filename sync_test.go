@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -180,6 +181,7 @@ func TestTwoDevicesSync(t *testing.T) {
 
 func TestLeaseLostInSyncIsTold(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true // as peers.json would say
 	a.Join("pa")
 	b.Join("pb")
 	mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
@@ -241,6 +243,7 @@ func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
 
 func TestJoinRefusesAnotherDevicesName(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
 	b.Join("builder")
 	mustPost(t, b, "builder", "r", "msg", msgBody{Text: "hi"})
 	for _, n := range []string{"alice", "builder"} {
@@ -250,5 +253,84 @@ func TestJoinRefusesAnotherDevicesName(t *testing.T) {
 	}
 	if _, err := a.Join("builder"); err == nil {
 		t.Fatal("joined under a name another device uses")
+	}
+}
+
+func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	// b is not one of a's devices: its member entries name nobody, so its
+	// key cannot pass for the human.
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "hi"})
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if a.kinds[b.owner.pub] == "human" || a.sameHuman(b.owner.pub, a.owner.pub) {
+		t.Fatal("a stranger passes for the human")
+	}
+	// An entry dated a day ahead is refused (and accepted once the clock catches up).
+	c := openTest(t, t.TempDir())
+	c.now = func() time.Time { return time.Now().Add(24 * time.Hour) }
+	mustPost(t, c, "", "r2", "msg", msgBody{Text: "from tomorrow"})
+	if _, err := a.Ingest(feedOf(c, "r2", "alice"), "peer"); err == nil || !strings.Contains(err.Error(), "ahead of this clock") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestDialerChecksThePeersKey(t *testing.T) {
+	a, b, _, _ := pair(t)
+	p := &peerClient{d: a, conf: peerDial{Addr: b.peerAddr, Pub: a.store.owner.pub}, hc: &http.Client{Timeout: 5 * time.Second}}
+	err := p.syncOnce(t.Context(), func(func(*peerState)) {})
+	if err == nil || !strings.Contains(err.Error(), "does not hold the key") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestForkIsReported(t *testing.T) {
+	dirB := t.TempDir()
+	a, b := openTest(t, t.TempDir()), openTest(t, dirB)
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "before the copy"})
+	dirC := t.TempDir()
+	if err := os.CopyFS(dirC, os.DirFS(dirB)); err != nil {
+		t.Fatal(err)
+	}
+	c := openTest(t, dirC) // the same keys used on a second machine
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "on b"})
+	mustPost(t, c, "", "r", "msg", msgBody{Text: "on c"})
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Ingest(feedOf(c, "r", "alice"), "peer"); err == nil || !strings.Contains(err.Error(), "forked") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPositionsSurviveRestart(t *testing.T) {
+	dirA := t.TempDir()
+	a, b := openTest(t, dirA), openTest(t, t.TempDir())
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "early clock"})
+	for range 5 {
+		mustPost(t, a, "", "r", "msg", msgBody{Text: "local"})
+	}
+	// b's entries arrive last but sort first in the fold.
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, a, "", "r", "msg", msgBody{Text: "after"})
+	pos := func(s *Store) map[string]uint64 {
+		backlog, _ := s.Subscribe(Filter{}, 0)
+		out := map[string]uint64{}
+		for _, v := range backlog {
+			out[v.ID] = v.Pos
+		}
+		return out
+	}
+	before, after := pos(a), pos(openTest(t, dirA))
+	if len(before) == 0 || len(before) != len(after) {
+		t.Fatalf("%d entries before, %d after", len(before), len(after))
+	}
+	for id, p := range before {
+		if after[id] != p {
+			t.Fatalf("entry %s moved from %d to %d", short(id), p, after[id])
+		}
 	}
 }

@@ -38,6 +38,7 @@ import (
 const (
 	peerBatch   = 1000
 	peerSkew    = 2 * time.Minute
+	entrySkew   = 10 * time.Minute // how far ahead an entry from another device may be dated
 	maxPeerBody = 16 << 20
 )
 
@@ -194,6 +195,15 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	if err != nil || !ed25519.Verify(pub, st.E, sig) {
 		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, short(e.Author), e.Seq)
 	}
+	sum := sha256.Sum256(st.E)
+	id := hex.EncodeToString(sum[:])
+	// A clock far ahead would wrap ours or pin a lease for good.
+	if e.Lamport > s.lamport+1<<32 {
+		return nil, fmt.Errorf("%s/%s seq %d: lamport %d jumps too far", e.Room, short(e.Author), e.Seq, e.Lamport)
+	}
+	if e.TS > s.now().Add(entrySkew).UnixMilli() {
+		return nil, fmt.Errorf("%s/%s seq %d is dated %s, ahead of this clock", e.Room, short(e.Author), e.Seq, time.UnixMilli(e.TS).Format(time.DateTime))
+	}
 	room := s.rooms[e.Room]
 	if room == nil {
 		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", e.Room), 0o700); err != nil {
@@ -207,6 +217,11 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case head.broken:
 		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, short(e.Author))
 	case e.Seq <= head.seq:
+		for _, r := range room.log {
+			if r.Author == e.Author && r.Seq == e.Seq && r.ID != id {
+				return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.veche used on two devices?", e.Room, short(e.Author), e.Seq)
+			}
+		}
 		return nil, nil
 	case e.Seq != head.seq+1 || e.Prev != head.id:
 		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, short(e.Author), e.Seq, head.seq)
@@ -215,10 +230,10 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	if err := appendLine(filepath.Join(s.dir, "rooms", e.Room, e.Author+".jsonl"), raw); err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(st.E)
-	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room, raw: raw[:len(raw)-1], via: via}
+	r := &rec{Entry: e, ID: id, Pos: uint64(len(s.all)) + 1, room: room, raw: raw[:len(raw)-1], via: via}
 	s.lamport = max(s.lamport, e.Lamport)
 	s.all = append(s.all, r)
+	s.arrived(r)
 	room.feeds[e.Author] = feedHead{seq: e.Seq, id: r.ID}
 	return r, nil
 }
@@ -260,6 +275,11 @@ func requestDigest(method, uri, ts string, body []byte) []byte {
 	return []byte(method + "\n" + uri + "\n" + ts + "\n" + hex.EncodeToString(sum[:]))
 }
 
+func headsDigest(reqSig string, body []byte) []byte {
+	sum := sha256.Sum256(body)
+	return []byte("heads\n" + reqSig + "\n" + hex.EncodeToString(sum[:]))
+}
+
 type peerKey struct{}
 
 // peerAuth admits requests signed by an allowed key within the clock window.
@@ -268,16 +288,24 @@ func peerAuth(next http.Handler, allow []string) http.Handler {
 		pubHex := r.Header.Get("Veche-Key")
 		ts := r.Header.Get("Veche-Time")
 		sig, _ := hex.DecodeString(r.Header.Get("Veche-Sig"))
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPeerBody))
 		ms, _ := strconv.ParseInt(ts, 10, 64)
 		pub, _ := hex.DecodeString(pubHex)
+		// Key, clock and signature shape first: a stranger's body is never read.
+		switch {
+		case !slices.Contains(allow, pubHex) || len(pub) != ed25519.PublicKeySize:
+			http.Error(w, "unknown key", http.StatusForbidden)
+			return
+		case time.Since(time.UnixMilli(ms)).Abs() > peerSkew:
+			http.Error(w, "clock skew", http.StatusForbidden)
+			return
+		case len(sig) != ed25519.SignatureSize:
+			http.Error(w, "bad signature", http.StatusForbidden)
+			return
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPeerBody))
 		switch {
 		case err != nil:
 			http.Error(w, "body", http.StatusRequestEntityTooLarge)
-		case !slices.Contains(allow, pubHex) || len(pub) != ed25519.PublicKeySize:
-			http.Error(w, "unknown key", http.StatusForbidden)
-		case time.Since(time.UnixMilli(ms)).Abs() > peerSkew:
-			http.Error(w, "clock skew", http.StatusForbidden)
 		case !ed25519.Verify(pub, requestDigest(r.Method, r.URL.RequestURI(), ts, body), sig):
 			http.Error(w, "bad signature", http.StatusForbidden)
 		default:
@@ -290,8 +318,18 @@ func peerAuth(next http.Handler, allow []string) http.Handler {
 func (d *daemon) peerRoutes() *http.ServeMux {
 	s := d.store
 	mux := http.NewServeMux()
+	// The heads answer is signed over the request's own signature, so the
+	// dialer knows it reached the key it meant to before pushing anything.
 	mux.HandleFunc("GET /peer/heads", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"pos": s.Pos(), "heads": s.Heads()})
+		b, err := json.Marshal(map[string]any{"pos": s.Pos(), "heads": s.Heads()})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_, sig := s.sign(headsDigest(r.Header.Get("Veche-Sig"), b))
+		w.Header().Set("Veche-Sig", hex.EncodeToString(sig))
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
 	})
 	mux.HandleFunc("GET /peer/feed", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -399,12 +437,18 @@ func (p *peerClient) push(ctx context.Context, lines [][]byte) error {
 	}
 	defer resp.Body.Close()
 	var out struct{ Error string }
-	json.NewDecoder(resp.Body).Decode(&out)
+	json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
 	if out.Error != "" {
-		return errors.New("peer refused: " + out.Error)
+		return &refused{out.Error}
 	}
 	return nil
 }
+
+// refused is a push the peer took apart from some entries: the connection
+// is fine, those entries are not.
+type refused struct{ msg string }
+
+func (e *refused) Error() string { return "peer refused: " + e.msg }
 
 // syncOnce catches both sides up, then relays new entries both ways until
 // the connection breaks.
@@ -420,13 +464,21 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	if err != nil {
 		return err
 	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerBody))
+	resp.Body.Close()
+	if err != nil {
+		return err
+	}
+	pub, _ := hex.DecodeString(p.conf.Pub)
+	sig, _ := hex.DecodeString(resp.Header.Get("Veche-Sig"))
+	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Veche-Sig"), body), sig) {
+		return errors.New("the peer at this address does not hold the key it was dialed with")
+	}
 	var remote struct {
 		Pos   uint64
 		Heads map[string]map[string]uint64
 	}
-	err = json.NewDecoder(resp.Body).Decode(&remote)
-	resp.Body.Close()
-	if err != nil {
+	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
 	}
 	local := s.Heads()
@@ -438,14 +490,15 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if err != nil {
 					return err
 				}
-				body, err := io.ReadAll(resp.Body)
+				body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerBody))
 				resp.Body.Close()
 				if err != nil {
 					return err
 				}
 				lines := bytes.Split(bytes.TrimSpace(body), []byte{'\n'})
 				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
-					return err
+					// A bad feed stays behind; the others still sync.
+					log.Printf("peer %s: %v", p.conf.Addr, err)
 				}
 				next := s.Heads()[room][author]
 				if next == have {
@@ -458,7 +511,10 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	for room, authors := range s.Heads() {
 		for author, seq := range authors {
 			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
-				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); err != nil {
+				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); errors.As(err, new(*refused)) {
+					log.Printf("peer %s: %v", p.conf.Addr, err)
+					break
+				} else if err != nil {
 					return err
 				}
 			}
@@ -475,7 +531,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				return errors.New("fell behind; resyncing")
 			}
 			if v.via != p.conf.Pub {
-				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
+				if err := p.push(ctx, [][]byte{v.raw}); errors.As(err, new(*refused)) {
+					log.Printf("peer %s: %v", p.conf.Addr, err)
+				} else if err != nil {
 					return err
 				}
 				setState(func(st *peerState) { st.LastSync = time.Now().UnixMilli() })
@@ -521,7 +579,7 @@ func (d *daemon) startPeers(ctx context.Context) error {
 			return fmt.Errorf("peer listen %s: %w", cfg.Listen, err)
 		}
 		d.peerAddr = ln.Addr().String()
-		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second}
+		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute}
 		go d.peerSrv.Serve(ln)
 		log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
 	}

@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -301,6 +302,9 @@ type Store struct {
 	waiters map[leaseKey]map[string]bool
 	waitT   map[leaseKey]*time.Timer
 	notes   []note // recent notices, for listeners that poll with wait
+
+	devices map[string]bool // this person's other devices (peers.json): they vouch for members
+	order   *os.File        // arrival order of entries, so positions survive a restart
 }
 
 type note struct {
@@ -337,9 +341,25 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
+	s.devices = map[string]bool{}
+	if cfg, err := loadPeers(dir); err != nil {
+		log.Printf("peers.json: %v", err)
+	} else {
+		for _, k := range cfg.Allow {
+			s.devices[k] = true
+		}
+		for _, p := range cfg.Dial {
+			s.devices[p.Pub] = true
+		}
+	}
 	if err := s.loadRooms(); err != nil {
 		return nil, err
 	}
+	f, err := os.OpenFile(filepath.Join(dir, "order"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	s.order = f
 	return s, nil
 }
 
@@ -454,12 +474,69 @@ func (s *Store) loadRooms() error {
 	sort.Slice(recs, func(i, j int) bool { return before(recs[i], recs[j]) })
 	for _, r := range recs {
 		s.lamport = max(s.lamport, r.Lamport)
-		r.Pos = uint64(len(s.all)) + 1
-		s.all = append(s.all, r)
 		r.room.log = append(r.room.log, r)
 		s.apply(r)
 	}
+	// Positions follow arrival, as they did before the restart: cursors held
+	// by watchers stay valid.
+	s.all = s.arrival(recs)
+	for i, r := range s.all {
+		r.Pos = uint64(i) + 1
+	}
 	return nil
+}
+
+type entryKey struct {
+	room, author string
+	seq          uint64
+}
+
+// arrival orders recs as the order file saw them arrive. Entries it lacks
+// (from before it existed, or a line lost in a crash) follow in fold order,
+// and the file is rewritten to hold them.
+func (s *Store) arrival(recs []*rec) []*rec {
+	left := make(map[entryKey]*rec, len(recs))
+	for _, r := range recs {
+		left[entryKey{r.room.ID, r.Author, r.Seq}] = r
+	}
+	out := make([]*rec, 0, len(recs))
+	path := filepath.Join(s.dir, "order")
+	b, _ := os.ReadFile(path)
+	for _, line := range bytes.Split(b, []byte{'\n'}) {
+		f := strings.Fields(string(line))
+		if len(f) != 3 {
+			continue
+		}
+		seq, _ := strconv.ParseUint(f[2], 10, 64)
+		if k := (entryKey{f[0], f[1], seq}); left[k] != nil {
+			out = append(out, left[k])
+			delete(left, k)
+		}
+	}
+	if len(left) == 0 {
+		return out
+	}
+	for _, r := range recs {
+		if left[entryKey{r.room.ID, r.Author, r.Seq}] != nil {
+			out = append(out, r)
+		}
+	}
+	var w bytes.Buffer
+	for _, r := range out {
+		fmt.Fprintf(&w, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
+	}
+	if err := os.WriteFile(path+".tmp", w.Bytes(), 0o600); err == nil {
+		os.Rename(path+".tmp", path)
+	}
+	return out
+}
+
+// arrived records an entry's place in the arrival order. ponytail: no fsync;
+// a line lost in a crash puts its entry after the others on the next start.
+func (s *Store) arrived(r *rec) {
+	if s.order != nil {
+		fmt.Fprintf(s.order, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
+	}
 }
 
 func before(a, b *rec) bool {
@@ -547,15 +624,17 @@ func (s *Store) apply(r *rec) {
 	switch r.Kind {
 	case "room":
 		var b roomBody
-		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
+		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" && roomID(b.Name) == room.ID {
 			room.Name = b.Name
 			if _, taken := s.byName[b.Name]; !taken {
 				s.byName[b.Name] = room
 			}
 		}
 	case "member":
+		// Only this person's devices say who someone is. ponytail: teams need
+		// device keys certified by each person's key.
 		var b memberBody
-		if json.Unmarshal(r.Body, &b) == nil {
+		if (r.Author == s.owner.pub || s.devices[r.Author]) && json.Unmarshal(r.Body, &b) == nil {
 			room.members[b.Pub] = true
 			if _, known := s.names[b.Pub]; !known {
 				s.names[b.Pub] = b.Name
@@ -633,7 +712,7 @@ func (s *Store) apply(r *rec) {
 		switch b.Op {
 		case "take":
 			if !active || l.holder == r.Author {
-				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + b.TTL*1000, note: b.Note}
+				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + min(b.TTL, maxTTL)*1000, note: b.Note}
 			}
 		case "release":
 			if active && l.holder == r.Author {
@@ -1093,6 +1172,7 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room, raw: line[:len(line)-1]}
 	s.lamport = e.Lamport
 	s.all = append(s.all, r)
+	s.arrived(r)
 	room.log = append(room.log, r)
 	room.feeds[id.pub] = feedHead{seq: e.Seq, id: r.ID}
 	s.apply(r)
