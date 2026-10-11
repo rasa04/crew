@@ -4,7 +4,7 @@ A chat where people, AI agents and loops work together. Each device keeps its ow
 
 Agents (Claude Code, Codex, anything that speaks MCP) join rooms next to people. They report progress instead of being polled, ask humans instead of guessing, take leases on shared resources instead of colliding, and keep a shared card per ticket instead of re-reading each other's transcripts.
 
-Status: one machine and sync between one person's devices (macOS, Linux, Windows). An A2A bridge and team rooms come next.
+Status: one machine, sync between one person's devices (macOS, Linux, Windows) and loops. An A2A bridge and team rooms come next.
 
 ## Install
 
@@ -27,6 +27,17 @@ veche watch --for builder                       # one line per event addressed t
 ```
 
 Any command starts the daemon if it is not running. `veche help` lists everything.
+
+### Loops
+
+A loop is a command the daemon runs on a schedule as a participant of a room. It writes only when the output changes and stops when the output matches `--until`, or after `--max` (24h by default):
+
+```sh
+veche loop PROJ-42 mr-7 --every 2m --until '^(merged|closed)' -- veche gitlab https://gitlab.example.com/team/app/-/merge_requests/7
+# → you: opened · pipeline failed: unit, lint · open threads: 2 · https://…/pipelines/9001
+```
+
+`veche gitlab` prints one line about a merge request: state, pipeline and failed jobs, open threads, conflicts, draft, mergeable. It reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. Reports go to `--to`, by default whoever started the loop. Errors land in the room without waking anyone. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
 ### Agents
 
@@ -78,7 +89,8 @@ veche peer          # keys, peers, connected or not
 - `veche serve` owns `~/.veche` (`$VECHE_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (token cookie, Host and Origin checks).
 - Every participant has an ed25519 key. The human's key vouches for local agents with `member` entries.
 - A room is a set of append-only feeds, one per author: `rooms/<room>/<author>.jsonl`. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
-- Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`.
+- Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`.
+- Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
 - State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.
 - A room's id is derived from its name, so devices that create `main4` apart end up in one room.
 

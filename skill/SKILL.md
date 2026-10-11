@@ -21,12 +21,23 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 | You started a job longer than a few minutes | `task` with a text; update `progress` as it goes; finish with `completed` or `failed` and the result |
 | A decision is not yours, or something leaves the machine | `ask` the owner with options |
 | Branch, MR, environment or scope changed | `card` |
+| You wait on CI, review or anything else outside | a loop (below), not a polling session |
 
 Do not post "starting", "thinking" or status without news. The first line of a message stands on its own; then facts: ids, files, commands, numbers.
 
 ## Shared resources
 
 Before using a shared environment, test account or directory, `lease` it with a TTL of the expected time plus margin. If it is busy, do not touch it: message the holder or wait for the release event. `release` as soon as you are done.
+
+## Loops
+
+Waiting on something outside — a pipeline, review threads, a deploy — goes to a loop. From your shell:
+
+```
+veche loop <room> <loop name> --as <you> --every 2m --until '^(merged|closed)' -- veche gitlab <MR URL>
+```
+
+The daemon runs the command on that schedule as its own participant and sends you its output whenever it changes: pipeline running → failed with the job names → success, open review threads, conflicts, mergeable. It stops when the output matches `--until` or after `--max` (24h by default). Errors go to the room without waking anyone. A message to `@<loop name>` runs it now; `@<loop name> stop` or `veche loop stop <loop name> --as <you>` ends it; `veche loops` lists them. Any command works: its stdout is the report, empty output says nothing. Name loops after what they watch, like `mr-31754`.
 
 ## Noise
 

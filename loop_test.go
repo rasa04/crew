@@ -1,0 +1,114 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+)
+
+func startTestLoop(t *testing.T, s *Store, ctx context.Context) (*loops, string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	l, err := startLoops(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(t.TempDir(), "state")
+	os.WriteFile(state, []byte("opened · pipeline running\n"), 0o600)
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "^merged", Cmd: []string{"sh", "-c", "cat " + state}}); err != nil {
+		t.Fatal(err)
+	}
+	return l, state
+}
+
+func nextText(t *testing.T, sb *sub) string {
+	t.Helper()
+	select {
+	case v := <-sb.ch:
+		var b msgBody
+		json.Unmarshal(v.Body, &b)
+		return b.Text
+	case <-time.After(5 * time.Second):
+		t.Fatal("no report from the loop")
+	}
+	return ""
+}
+
+func waitGone(t *testing.T, l *loops) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the loop did not stop")
+		}
+	}
+}
+
+func loopTask(t *testing.T, s *Store) TaskView {
+	t.Helper()
+	st, err := s.RoomState("r", 50)
+	if err != nil || len(st.Tasks) != 1 {
+		t.Fatalf("tasks: %v %+v", err, st)
+	}
+	return st.Tasks[0]
+}
+
+func TestLoopReportsChangesUntilDone(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	l, state := startTestLoop(t, s, t.Context())
+	if got := nextText(t, sb); got != "opened · pipeline running" {
+		t.Fatalf("first report %q", got)
+	}
+	// A message to the loop runs it now; an unchanged output says nothing,
+	// so the next report is the new state whichever run sees it first.
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	os.WriteFile(state, []byte("opened · pipeline failed: unit\n"), 0o600)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "opened · pipeline failed: unit" {
+		t.Fatalf("second report %q", got)
+	}
+	os.WriteFile(state, []byte("merged · https://x\n"), 0o600)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "merged · https://x" {
+		t.Fatalf("last report %q", got)
+	}
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "completed" || task.From != "ci" {
+		t.Fatalf("task %+v", task)
+	}
+	if b, _ := os.ReadFile(l.path); string(b) != "[]" {
+		t.Fatalf("loops.json %s", b)
+	}
+}
+
+func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	ctx, down := context.WithCancel(t.Context())
+	startTestLoop(t, s, ctx)
+	nextText(t, sb)
+	down() // the daemon goes down: the loop pauses, it does not end
+	l, err := startLoops(t.Context(), s)
+	if err != nil || len(l.List()) != 1 {
+		t.Fatalf("after restart: %v %v", err, l.List())
+	}
+	if task := loopTask(t, s); task.State != "working" {
+		t.Fatalf("task %+v", task)
+	}
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci stop"})
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "canceled" || task.Text != "stopped by alice" {
+		t.Fatalf("task %+v", task)
+	}
+	select {
+	case v := <-sb.ch:
+		t.Fatalf("the restart repeated a report: %s", v.Body)
+	default:
+	}
+}

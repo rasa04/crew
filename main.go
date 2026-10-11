@@ -34,6 +34,11 @@ Usage:
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
   veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
+  veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
+                                             run CMD on a schedule as NAME; post its output to --to
+                                             (default: you) when it changes; stop when it matches RE
+  veche loop stop NAME | veche loops         stop a loop | list this device's loops
+  veche gitlab MR_URL                        one line on a merge request: state, pipeline, failed jobs, threads
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -119,6 +124,16 @@ func run(args []string) error {
 		return nil
 	case "serve":
 		return serve(dir)
+	case "gitlab":
+		if len(pos) != 1 {
+			return errors.New("usage: veche gitlab MR_URL")
+		}
+		line, err := gitlabLine(pos[0])
+		if err != nil {
+			return err
+		}
+		fmt.Println(line)
+		return nil
 	case "mcp":
 		return runMCP(dir)
 	}
@@ -136,7 +151,7 @@ func run(args []string) error {
 	if as == "" {
 		as = os.Getenv("VECHE_AS")
 	}
-	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true}
+	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true}
 	if writes[cmd] && as == "" && inAgent() {
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join), or use the veche MCP tools; the human writes from a terminal or the page")
 	}
@@ -277,12 +292,68 @@ func run(args []string) error {
 				fmt.Fprintln(os.Stderr, "veche on:", err)
 			}
 		})
+	case "loop":
+		if len(pos) == 2 && pos[0] == "stop" && len(tail) == 0 {
+			return c.post("/api/loop/stop", map[string]string{"name": pos[1], "by": as}, nil)
+		}
+		return loopCmd(c, as, pos, fl, tail)
+	case "loops":
+		var all []Loop
+		if err := c.get("/api/loops", &all); err != nil {
+			return err
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
+		for _, lp := range all {
+			ran := "not yet"
+			if lp.Ran > 0 {
+				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago"
+			}
+			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
+				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(lp.Last))
+		}
+		return nil
 	case "stop":
 		return c.post("/api/stop", nil, nil)
 	case "peer":
 		return peerCmd(c, dir, pos)
 	}
 	return fmt.Errorf("unknown command %q; see veche help", cmd)
+}
+
+func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
+	if len(pos) != 2 || len(tail) == 0 {
+		return errors.New("usage: veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
+	}
+	lp := Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
+	if len(lp.To) == 0 && as != "" {
+		lp.To = []string{as}
+	}
+	var err error
+	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max} {
+		if v := fl[k]; v != "" {
+			if *d, err = time.ParseDuration(v); err != nil {
+				return fmt.Errorf("--%s: %w", k, err)
+			}
+		}
+	}
+	if lp.Every == 0 {
+		lp.Every = 5 * time.Minute
+	}
+	// The daemon has its own PATH and directory: pin both to this shell's.
+	if lp.Cmd[0], err = exec.LookPath(lp.Cmd[0]); err != nil {
+		return err
+	}
+	if lp.Cmd[0], err = filepath.Abs(lp.Cmd[0]); err != nil {
+		return err
+	}
+	if lp.Dir, err = os.Getwd(); err != nil {
+		return err
+	}
+	if err := c.post("/api/loop", lp, &lp); err != nil {
+		return err
+	}
+	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
+	return nil
 }
 
 // peerCmd shows or edits peers.json; edits restart the daemon to apply.
@@ -502,6 +573,9 @@ func roomText(st *RoomState) string {
 		var names []string
 		for _, m := range st.Members {
 			n := m.Name
+			if m.Kind == "loop" {
+				n += " (loop)"
+			}
 			if m.Muted {
 				n += " (muted)"
 			}

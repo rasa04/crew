@@ -289,7 +289,7 @@ type Store struct {
 	owner   *ident
 	idents  map[string]*ident
 	names   map[string]string
-	kinds   map[string]string // pub -> human | agent
+	kinds   map[string]string // pub -> human | agent | loop
 	ownerOf map[string]string // agent pub -> its human's pub
 	rooms   map[string]*Room
 	byName  map[string]*Room
@@ -627,7 +627,9 @@ func (s *Store) Pos() uint64 {
 }
 
 // Join creates (or returns) a local agent identity.
-func (s *Store) Join(name string) (string, error) {
+func (s *Store) Join(name string) (string, error) { return s.join(name, "agent") }
+
+func (s *Store) join(name, kind string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !nameRe.MatchString(name) {
@@ -637,9 +639,12 @@ func (s *Store) Join(name string) (string, error) {
 		if id.Kind == "human" {
 			return "", fmt.Errorf("%q is the human's name; join with your session name", name)
 		}
+		if id.Kind != kind {
+			return "", fmt.Errorf("%q is already taken (%s)", name, id.Kind)
+		}
 		return id.pub, nil
 	}
-	id, err := s.newIdent(name, "agent")
+	id, err := s.newIdent(name, kind)
 	if err != nil {
 		return "", err
 	}
@@ -1174,7 +1179,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			}
 			people[m.Name] = true
 		}
-		m.Remote = m.Kind == "agent" && s.idents[m.Name] == nil
+		m.Remote = m.Kind != "human" && s.idents[m.Name] == nil
 		for sb := range s.subs {
 			if sb.f.For == m.Name && (sb.f.Room == "" || sb.f.Room == name) {
 				m.Listening = true
@@ -1302,6 +1307,22 @@ func (s *Store) match(f Filter, r *rec) bool {
 // certified by the person's key.
 func (s *Store) sameHuman(a, b string) bool {
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b])
+}
+
+// CheckNames rejects unknown recipients before a write that comes later.
+func (s *Store) CheckNames(to []string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.checkNames(to)
+}
+
+// Ours tells whether a participant is this device's human or one of their
+// agents and loops, on any of their devices.
+func (s *Store) Ours(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pub := s.pubOf(name)
+	return pub != "" && (s.sameHuman(pub, s.owner.pub) || s.sameHuman(s.ownerOf[pub], s.owner.pub))
 }
 
 func (s *Store) pubOf(name string) string {

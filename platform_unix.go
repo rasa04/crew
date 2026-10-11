@@ -41,3 +41,6 @@ func openURL(u string) error {
 	}
 	return exec.Command(opener, u).Run()
 }
+
+// quiet prepares a background child process; nothing to do off Windows.
+func quiet(*exec.Cmd) {}

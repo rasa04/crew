@@ -1,0 +1,327 @@
+package main
+
+// Loops: a command the daemon runs on a schedule as a participant of a room.
+// A loop speaks only when its command's output changes, and stops by itself
+// when the output matches its until pattern or its time is up. A message to
+// the loop runs it at once; "stop" from its human or their agents stops it.
+// Loops live on the device that started them; their room shows them as a task.
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+const (
+	minEvery   = 10 * time.Second
+	defaultMax = 24 * time.Hour
+	// ponytail: one run gets 10 minutes; add a per-loop timeout when a loop
+	// runs something longer, like an agent.
+	runTimeout = 10 * time.Minute
+	maxOutput  = 4000
+)
+
+type Loop struct {
+	Name  string        `json:"name"`
+	Room  string        `json:"room"`
+	To    []string      `json:"to"`
+	Cmd   []string      `json:"cmd"`
+	Dir   string        `json:"dir,omitempty"`
+	Every time.Duration `json:"every"`
+	Until string        `json:"until,omitempty"`
+	Max   time.Duration `json:"max,omitempty"` // in a start request; Ends after that
+	Ends  int64         `json:"ends,omitempty"`
+	Task  string        `json:"task,omitempty"`
+	Last  string        `json:"last,omitempty"`
+	Ran   int64         `json:"ran,omitempty"`
+}
+
+type loopRun struct {
+	Loop
+	until *regexp.Regexp
+	stop  context.CancelCauseFunc
+}
+
+type loops struct {
+	s    *Store
+	path string
+	ctx  context.Context // the daemon's: its end pauses loops until the next start
+	mu   sync.Mutex
+	m    map[string]*loopRun
+}
+
+func startLoops(ctx context.Context, s *Store) (*loops, error) {
+	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}}
+	b, err := os.ReadFile(l.path)
+	if errors.Is(err, os.ErrNotExist) {
+		return l, nil
+	}
+	if err != nil {
+		return l, err
+	}
+	var saved []Loop
+	if err := json.Unmarshal(b, &saved); err != nil {
+		return l, fmt.Errorf("%s: %w", l.path, err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, lp := range saved {
+		re, err := compileUntil(lp.Until)
+		if err != nil {
+			log.Printf("loop %s: %v", lp.Name, err)
+			continue
+		}
+		l.launch(&loopRun{Loop: lp, until: re})
+	}
+	return l, nil
+}
+
+func compileUntil(s string) (*regexp.Regexp, error) {
+	if s == "" {
+		return nil, nil // an empty pattern would match the first run
+	}
+	re, err := regexp.Compile(s)
+	if err != nil {
+		return nil, fmt.Errorf("until: %w", err)
+	}
+	return re, nil
+}
+
+// Start validates a loop, shows it in its room and runs it right away.
+func (l *loops) Start(lp Loop) (Loop, error) {
+	if len(lp.Cmd) == 0 {
+		return lp, errors.New("a loop needs a command")
+	}
+	if err := checkRoomName(lp.Room); err != nil {
+		return lp, err
+	}
+	if lp.Every < minEvery {
+		return lp, fmt.Errorf("every is %s at least", minEvery)
+	}
+	if lp.Max <= 0 {
+		lp.Max = defaultMax
+	}
+	re, err := compileUntil(lp.Until)
+	if err != nil {
+		return lp, err
+	}
+	if len(lp.To) == 0 {
+		lp.To = []string{l.s.Owner()}
+	}
+	if lp.To, err = l.s.CheckNames(lp.To); err != nil {
+		return lp, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.m[lp.Name]; ok {
+		return lp, fmt.Errorf("loop %s is running; veche loop stop %s first", lp.Name, lp.Name)
+	}
+	if _, err := l.s.join(lp.Name, "loop"); err != nil {
+		return lp, err
+	}
+	v, err := l.post(lp, "task", taskBody{State: "working", Text: describe(lp)})
+	if err != nil {
+		return lp, err
+	}
+	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, "", 0
+	l.launch(&loopRun{Loop: lp, until: re})
+	return lp, nil
+}
+
+// Stop asks a loop to end; it reports in its room once it has.
+func (l *loops) Stop(name, by string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	lr := l.m[name]
+	if lr == nil {
+		return fmt.Errorf("no loop %s here", name)
+	}
+	lr.stop(errors.New("stopped by " + by))
+	return nil
+}
+
+func (l *loops) List() []Loop {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	out := []Loop{}
+	for _, lr := range l.m {
+		out = append(out, lr.Loop)
+	}
+	return out
+}
+
+// launch registers and starts a loop; l.mu is held.
+func (l *loops) launch(lr *loopRun) {
+	ctx, stop := context.WithCancelCause(l.ctx)
+	lr.stop = stop
+	l.m[lr.Name] = lr
+	l.save()
+	go l.run(ctx, lr)
+}
+
+func (l *loops) run(ctx context.Context, lr *loopRun) {
+	_, sb := l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+	defer func() { l.s.Unsubscribe(sb) }()
+	wait := time.Duration(0)
+	for {
+		t := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			if cause := context.Cause(ctx); cause != context.Canceled { // not the daemon going down
+				l.finish(lr, "canceled", cause.Error(), false)
+			}
+			return
+		case v, ok := <-sb.ch:
+			t.Stop()
+			if !ok { // fell behind; whatever it missed only asked for a run
+				_, sb = l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+			} else if v.Kind == "msg" && isStop(v) && l.s.Ours(v.From) {
+				l.finish(lr, "canceled", "stopped by "+v.From, false)
+				return
+			}
+		case <-t.C:
+		}
+		if time.Now().UnixMilli() >= lr.Ends {
+			l.finish(lr, "canceled", "time is up", true)
+			return
+		}
+		out, failed := l.exec(ctx, lr.Loop)
+		if ctx.Err() != nil {
+			wait = 0
+			continue
+		}
+		var to []string // errors are for the room to see, not a reason to wake anyone
+		if failed {
+			out = "error: " + out
+		} else {
+			to = lr.To
+		}
+		l.mu.Lock()
+		last := lr.Last
+		lr.Last, lr.Ran = out, time.Now().UnixMilli()
+		l.save()
+		l.mu.Unlock()
+		if out != last && out != "" {
+			if _, err := l.post(lr.Loop, "msg", msgBody{Text: out, To: to}); err != nil {
+				log.Printf("loop %s: %v", lr.Name, err)
+			}
+		}
+		if !failed && lr.until != nil && lr.until.MatchString(out) {
+			l.finish(lr, "completed", firstLine(out), false)
+			return
+		}
+		wait = lr.Every
+	}
+}
+
+// exec runs the command once: its stdout, or the reason it failed.
+func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
+	cmd.Dir = lp.Dir
+	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room)
+	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
+	quiet(cmd)
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	err := cmd.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "ran longer than " + runTimeout.String(), true
+	}
+	if err != nil {
+		lines := strings.Split(strings.TrimSpace(errb.String()), "\n")
+		if reason := strings.TrimSpace(lines[len(lines)-1]); reason != "" {
+			return clip(reason), true
+		}
+		return err.Error(), true
+	}
+	return clip(strings.TrimSpace(out.String())), false
+}
+
+func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
+	if notify {
+		if _, err := l.post(lr.Loop, "msg", msgBody{Text: "loop stopped: " + text, To: lr.To}); err != nil {
+			log.Printf("loop %s: %v", lr.Name, err)
+		}
+	}
+	if _, err := l.post(lr.Loop, "task", taskBody{Task: lr.Task, State: state, Text: text}); err != nil {
+		log.Printf("loop %s: %v", lr.Name, err)
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.m, lr.Name)
+	l.save()
+}
+
+func (l *loops) post(lp Loop, kind string, body any) (View, error) {
+	b, err := json.Marshal(body)
+	if err != nil {
+		return View{}, err
+	}
+	return l.s.Post(PostReq{As: lp.Name, Room: lp.Room, Kind: kind, Body: b})
+}
+
+// save writes every loop down so they survive a daemon restart; l.mu is held.
+func (l *loops) save() {
+	all := make([]Loop, 0, len(l.m))
+	for _, lr := range l.m {
+		all = append(all, lr.Loop)
+	}
+	b, err := json.MarshalIndent(all, "", "  ")
+	if err == nil {
+		tmp := l.path + ".tmp"
+		if err = os.WriteFile(tmp, b, 0o600); err == nil {
+			err = os.Rename(tmp, l.path)
+		}
+	}
+	if err != nil {
+		log.Printf("loops: %v", err)
+	}
+}
+
+func describe(lp Loop) string {
+	argv := append([]string{filepath.Base(lp.Cmd[0])}, lp.Cmd[1:]...)
+	s := "↻ every " + lp.Every.String()
+	if lp.Until != "" {
+		s += " until " + lp.Until
+	}
+	return s + ": " + strings.Join(argv, " ")
+}
+
+func isStop(v View) bool {
+	var b msgBody
+	if json.Unmarshal(v.Body, &b) != nil {
+		return false
+	}
+	t := strings.ToLower(strings.TrimSpace(mentionRe.ReplaceAllString(" "+b.Text, "")))
+	return t == "stop" || t == "стоп"
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
+}
+
+func clip(s string) string {
+	if len(s) <= maxOutput {
+		return s
+	}
+	s = s[:maxOutput]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s + "…"
+}

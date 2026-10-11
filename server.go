@@ -49,6 +49,8 @@ type daemon struct {
 
 	peerMu sync.Mutex
 	peers  []*peerState
+
+	loops *loops
 }
 
 func startDaemon(dir string) (*daemon, error) {
@@ -100,6 +102,9 @@ func startDaemon(dir string) (*daemon, error) {
 	d.cancel = cancel
 	if err := d.startPeers(ctx); err != nil {
 		log.Printf("peers: %v", err)
+	}
+	if d.loops, err = startLoops(ctx, st); err != nil {
+		log.Printf("loops: %v", err)
 	}
 	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
 	return d, nil
@@ -208,6 +213,47 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		pub, _ := s.sign(nil)
 		writeJSON(w, map[string]any{"name": s.Owner(), "pub": pub, "config": cfg, "peers": d.peerStates()})
+	})
+	// Loops run commands, so only local tools start and stop them; the page
+	// stops a loop by writing "stop" to it.
+	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, d.loops.List())
+	})
+	mux.HandleFunc("POST /api/loop", func(w http.ResponseWriter, r *http.Request) {
+		var lp Loop
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("loops start from a terminal"))
+			return
+		}
+		if err := readJSON(r, &lp); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		lp, err := d.loops.Start(lp)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, lp)
+	})
+	mux.HandleFunc("POST /api/loop/stop", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Name, By string }
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("write stop to the loop instead"))
+			return
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if q.By == "" {
+			q.By = s.Owner()
+		}
+		if err := d.loops.Stop(q.Name, q.By); err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"stopping": true})
 	})
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())
