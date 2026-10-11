@@ -1,0 +1,8 @@
+{
+  "name": "veche",
+  "version": "0.1.0",
+  "description": "Veche for Claude Code: events for this session arrive by themselves once it joins; /veche lists rooms",
+  "author": {
+    "name": "rasa04"
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "name": "veche",
+  "owner": { "name": "rasa04" },
+  "plugins": [{ "name": "veche", "source": "./claude-mod" }]
+}
