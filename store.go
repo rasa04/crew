@@ -1367,12 +1367,17 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 			backlog = append(backlog, s.view(r))
 		}
 	}
-	// Waiting notices go out once, whatever the cursor, dated now: the
-	// backlog already holds every entry up to here, so no cursor skips one.
+	// Waiting notices go out once, whatever the cursor. They are dated at
+	// the cursor or the last entry handed out: a later date would move a
+	// cursor shared across rooms past entries it has not read.
 	if kept := s.mailbox[f.For][:0]; f.For != "" {
+		at := min(after, uint64(len(s.all)))
+		if len(backlog) > 0 {
+			at = backlog[len(backlog)-1].Pos
+		}
 		for _, v := range s.mailbox[f.For] {
 			if f.Room == "" || f.Room == v.Room {
-				v.Pos = uint64(len(s.all))
+				v.Pos = at
 				backlog = append(backlog, v)
 			} else {
 				kept = append(kept, v)
@@ -1389,6 +1394,21 @@ func (s *Store) Unsubscribe(sb *sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.subs, sb)
+	// A wait returns its first event and leaves: notices queued behind it go
+	// back to the mailbox (entries are found again by cursor).
+	for {
+		select {
+		case v, ok := <-sb.ch:
+			if !ok {
+				return
+			}
+			if v.Kind == "notice" {
+				s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
+			}
+		default:
+			return
+		}
+	}
 }
 
 // publish never blocks the writer: a subscriber that fell 256 events behind is

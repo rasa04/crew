@@ -386,12 +386,28 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
 	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
 	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
-	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, s.Pos())
-	if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != s.Pos() {
-		t.Fatalf("backlog %+v", backlog)
+	cursor := s.Pos()
+	mustPost(t, s, "a1", "other", "msg", msgBody{Text: "unread, in another room", To: []string{"a2"}})
+	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, cursor)
+	if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != cursor {
+		t.Fatalf("backlog %+v (a notice dated past the cursor would skip the other room)", backlog)
 	}
-	if again, _ := s.Subscribe(Filter{For: "a2"}, 0); len(again) != 0 {
+	if again, _ := s.Subscribe(Filter{For: "a2"}, s.Pos()); len(again) != 0 {
 		t.Fatalf("the notice came back: %+v", again)
+	}
+	// A wait returns the first event and leaves; a notice queued behind it
+	// is not lost.
+	_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done with m4", To: []string{"a2"}})
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	if v := <-sb.ch; v.Kind != "msg" {
+		t.Fatalf("first event %s", v.Kind)
+	}
+	s.Unsubscribe(sb)
+	if next, _ := s.Subscribe(Filter{For: "a2"}, s.Pos()); len(next) != 1 || next[0].Kind != "notice" {
+		t.Fatalf("after the wait: %+v", next)
 	}
 }
 

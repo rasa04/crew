@@ -395,16 +395,18 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 			return err
 		}
 		fmt.Fprintf(os.Stderr, "veche: %v; waiting\n", err)
-		for free := false; !free; {
-			views, err := c.wait(Filter{For: me, Room: room}, after, 50)
-			if err != nil {
-				return err
-			}
-			for _, v := range views {
-				after = max(after, v.Pos)
-				var m msgBody
-				json.Unmarshal(v.Body, &m)
-				free = free || v.Kind == "notice" && strings.HasPrefix(m.Text, res+" is free")
+		// Try again after every poll: another listener of the same name (the
+		// mod's watch) may have taken the "free" notice.
+		views, err := c.wait(Filter{For: me, Room: room}, after, 50)
+		if err != nil {
+			return err
+		}
+		for _, v := range views {
+			after = max(after, v.Pos)
+			var m msgBody
+			json.Unmarshal(v.Body, &m)
+			if v.Kind == "notice" && !strings.HasPrefix(m.Text, res+" is free") {
+				fmt.Fprintln(os.Stderr, lineOf(v)) // delivered once: do not swallow it
 			}
 		}
 	}

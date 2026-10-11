@@ -278,6 +278,16 @@ func requestDigest(method, uri, ts string, body []byte) []byte {
 	return []byte(method + "\n" + uri + "\n" + ts + "\n" + hex.EncodeToString(sum[:]))
 }
 
+// feedOfLine names the (room, author) feed a stored line belongs to.
+func feedOfLine(line []byte) [2]string {
+	var st stored
+	var e struct{ Room, Author string }
+	if json.Unmarshal(line, &st) == nil {
+		json.Unmarshal(st.E, &e)
+	}
+	return [2]string{e.Room, e.Author}
+}
+
 func headsDigest(reqSig string, body []byte) []byte {
 	sum := sha256.Sum256(body)
 	return []byte("heads\n" + reqSig + "\n" + hex.EncodeToString(sum[:]))
@@ -487,7 +497,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
 	}
-	var feedErr error // the first feed that would not sync; the rest go on
+	var feedErr error           // the first feed that would not sync; the rest go on
+	bad := map[[2]string]bool{} // feeds that would not sync this round: their live entries are skipped, not retried
 	local := s.Heads()
 	for room, authors := range remote.Heads {
 		for author, seq := range authors {
@@ -507,6 +518,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
+					bad[[2]string{room, author}] = true
 				}
 				next := s.Heads()[room][author]
 				if next == have {
@@ -522,6 +534,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); errors.As(err, new(*refused)) {
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
+					bad[[2]string{room, author}] = true
 					break
 				} else if err != nil {
 					return err
@@ -537,14 +550,14 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	})
 
 	errs := make(chan error, 2)
-	go func() { errs <- p.stream(ctx, remote.Pos) }()
+	go func() { errs <- p.stream(ctx, remote.Pos, bad) }()
 	for {
 		select {
 		case v, ok := <-sb.ch:
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if v.via != p.conf.Pub {
+			if v.via != p.conf.Pub && !bad[feedOfLine(v.raw)] {
 				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
 					return err // refused too: a feed is out of step, the next round catches it up
 				}
@@ -558,7 +571,10 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	}
 }
 
-func (p *peerClient) stream(ctx context.Context, after uint64) error {
+// stream ingests what the peer relays live. An entry that does not fit ends
+// the round so the next one catches its feed up — unless the feed already
+// failed this round; then it waits for the next one quietly.
+func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string]bool) error {
 	resp, err := p.do(ctx, http.MethodGet, "/peer/stream?after="+strconv.FormatUint(after, 10), nil)
 	if err != nil {
 		return err
@@ -568,8 +584,8 @@ func (p *peerClient) stream(ctx context.Context, after uint64) error {
 	sc.Buffer(make([]byte, 64<<10), 4*maxBody)
 	for sc.Scan() {
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok {
-			if _, err := p.d.store.Ingest([][]byte{bytes.Clone(line)}, p.conf.Pub); err != nil {
-				return err // a feed is out of step: the next round catches it up from heads
+			if _, err := p.d.store.Ingest([][]byte{bytes.Clone(line)}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
+				return err
 			}
 		}
 	}
