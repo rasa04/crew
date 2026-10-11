@@ -1,0 +1,554 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Sync between devices. A node may listen for peers; any node may dial peers.
+// A laptop behind NAT only dials: one connection carries both directions.
+// Requests are signed by the node's human key and accepted only from listed
+// keys; every entry is checked against its author's signature and feed chain,
+// so a peer can delay or drop entries but never forge them.
+//
+// ponytail: plain HTTP, meant for a tailnet or VPN that already encrypts.
+// Over an open network wrap it in TLS pinned to the node key.
+// ponytail: all rooms sync to every listed peer — fine for one person's
+// devices; teams need per-room membership checks on ingest.
+
+const (
+	peerBatch   = 1000
+	peerSkew    = 2 * time.Minute
+	maxPeerBody = 16 << 20
+)
+
+type peerDial struct {
+	Addr string `json:"addr"`
+	Pub  string `json:"pub"`
+}
+
+type peerConfig struct {
+	Listen string     `json:"listen,omitempty"`
+	Allow  []string   `json:"allow,omitempty"`
+	Dial   []peerDial `json:"dial,omitempty"`
+}
+
+func peersPath(dir string) string { return filepath.Join(dir, "peers.json") }
+
+func loadPeers(dir string) (peerConfig, error) {
+	var c peerConfig
+	b, err := os.ReadFile(peersPath(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return c, nil
+	}
+	if err != nil {
+		return c, err
+	}
+	return c, json.Unmarshal(b, &c)
+}
+
+func savePeers(dir string, c peerConfig) error {
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(peersPath(dir), append(b, '\n'), 0o600)
+}
+
+func isHexID(s string, n int) bool {
+	if len(s) != n {
+		return false
+	}
+	_, err := hex.DecodeString(s)
+	return err == nil
+}
+
+// Heads is room id -> author -> last seq.
+func (s *Store) Heads() map[string]map[string]uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]map[string]uint64{}
+	for id, r := range s.rooms {
+		m := map[string]uint64{}
+		for a, h := range r.feeds {
+			if h.seq > 0 {
+				m[a] = h.seq
+			}
+		}
+		if len(m) > 0 {
+			out[id] = m
+		}
+	}
+	return out
+}
+
+// FeedAfter returns up to limit stored lines of one author's feed after seq.
+func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.rooms[roomID]
+	if room == nil {
+		return nil
+	}
+	var out [][]byte
+	for _, r := range room.log {
+		if r.Author == author && r.Seq > after {
+			out = append(out, r.raw)
+		}
+	}
+	// room.log is in lamport order, and an author's lamport grows with its seq.
+	return out[:min(len(out), limit)]
+}
+
+// Ingest stores entries that came from a peer. Each must be signed by its
+// author and continue that author's feed; duplicates are skipped and anything
+// else is refused. via names the peer so its entries are not echoed back.
+func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var (
+		fresh    []*rec
+		firstErr error
+		dirty    = map[*Room]bool{}
+	)
+	for _, line := range lines {
+		r, err := s.ingestLine(line, via)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if r == nil {
+			continue
+		}
+		fresh = append(fresh, r)
+		if !s.place(r) {
+			dirty[r.room] = true
+		}
+	}
+	for room := range dirty {
+		s.rebuild(room)
+	}
+	for _, r := range fresh {
+		s.publish(r)
+	}
+	return len(fresh), firstErr
+}
+
+func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
+	line = bytes.TrimSpace(line)
+	if len(line) == 0 || len(line) > 4*maxBody {
+		return nil, errors.New("bad line size")
+	}
+	var st stored
+	if err := json.Unmarshal(line, &st); err != nil {
+		return nil, err
+	}
+	var e Entry
+	if err := json.Unmarshal(st.E, &e); err != nil {
+		return nil, err
+	}
+	// Room and author become path components: only hex gets that far.
+	if e.V != 1 || !isHexID(e.Room, 32) || !isHexID(e.Author, 64) || len(e.Body) > maxBody {
+		return nil, errors.New("malformed entry")
+	}
+	pub, _ := hex.DecodeString(e.Author)
+	sig, err := hex.DecodeString(st.Sig)
+	if err != nil || !ed25519.Verify(pub, st.E, sig) {
+		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, short(e.Author), e.Seq)
+	}
+	room := s.rooms[e.Room]
+	if room == nil {
+		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", e.Room), 0o700); err != nil {
+			return nil, err
+		}
+		room = newRoom(e.Room)
+		s.rooms[e.Room] = room
+	}
+	head := room.feeds[e.Author]
+	switch {
+	case head.broken:
+		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, short(e.Author))
+	case e.Seq <= head.seq:
+		return nil, nil
+	case e.Seq != head.seq+1 || e.Prev != head.id:
+		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, short(e.Author), e.Seq, head.seq)
+	}
+	raw := append(bytes.Clone(line), '\n')
+	if err := appendLine(filepath.Join(s.dir, "rooms", e.Room, e.Author+".jsonl"), raw); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(st.E)
+	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room, raw: raw[:len(raw)-1], via: via}
+	s.lamport = max(s.lamport, e.Lamport)
+	s.all = append(s.all, r)
+	room.feeds[e.Author] = feedHead{seq: e.Seq, id: r.ID}
+	return r, nil
+}
+
+// place inserts r into its room's log in (lamport, author) order and applies
+// it when it lands at the end; otherwise the room needs a rebuild.
+func (s *Store) place(r *rec) bool {
+	room := r.room
+	i := sort.Search(len(room.log), func(i int) bool { return before(r, room.log[i]) })
+	room.log = slices.Insert(room.log, i, r)
+	if i == len(room.log)-1 {
+		s.apply(r)
+		return true
+	}
+	return false
+}
+
+// rebuild replays a room's log from scratch, so every node with the same
+// entries derives the same leases, cards, questions and tasks.
+func (s *Store) rebuild(room *Room) {
+	fresh := newRoom(room.ID)
+	fresh.log, fresh.feeds = room.log, room.feeds
+	*room = *fresh
+	for _, r := range room.log {
+		r.to = nil
+		s.apply(r)
+	}
+}
+
+// sign returns the human key's signature, which is this node's identity.
+func (s *Store) sign(msg []byte) (pub string, sig []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.owner.pub, ed25519.Sign(s.owner.key, msg)
+}
+
+func requestDigest(method, uri, ts string, body []byte) []byte {
+	sum := sha256.Sum256(body)
+	return []byte(method + "\n" + uri + "\n" + ts + "\n" + hex.EncodeToString(sum[:]))
+}
+
+type peerKey struct{}
+
+// peerAuth admits requests signed by an allowed key within the clock window.
+func peerAuth(next http.Handler, allow []string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pubHex := r.Header.Get("Veche-Key")
+		ts := r.Header.Get("Veche-Time")
+		sig, _ := hex.DecodeString(r.Header.Get("Veche-Sig"))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPeerBody))
+		ms, _ := strconv.ParseInt(ts, 10, 64)
+		pub, _ := hex.DecodeString(pubHex)
+		switch {
+		case err != nil:
+			http.Error(w, "body", http.StatusRequestEntityTooLarge)
+		case !slices.Contains(allow, pubHex) || len(pub) != ed25519.PublicKeySize:
+			http.Error(w, "unknown key", http.StatusForbidden)
+		case time.Since(time.UnixMilli(ms)).Abs() > peerSkew:
+			http.Error(w, "clock skew", http.StatusForbidden)
+		case !ed25519.Verify(pub, requestDigest(r.Method, r.URL.RequestURI(), ts, body), sig):
+			http.Error(w, "bad signature", http.StatusForbidden)
+		default:
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), peerKey{}, pubHex)))
+		}
+	})
+}
+
+func (d *daemon) peerRoutes() *http.ServeMux {
+	s := d.store
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /peer/heads", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"pos": s.Pos(), "heads": s.Heads()})
+	})
+	mux.HandleFunc("GET /peer/feed", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		after, _ := strconv.ParseUint(q.Get("after"), 10, 64)
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		for _, l := range s.FeedAfter(q.Get("room"), q.Get("author"), after, peerBatch) {
+			w.Write(append(l, '\n'))
+		}
+	})
+	mux.HandleFunc("POST /peer/push", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		n, err := s.Ingest(bytes.Split(body, []byte{'\n'}), r.Context().Value(peerKey{}).(string))
+		out := map[string]any{"accepted": n}
+		if err != nil {
+			out["error"] = err.Error()
+			log.Printf("peer %s push: %v", short(r.Context().Value(peerKey{}).(string)), err)
+		}
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("GET /peer/stream", func(w http.ResponseWriter, r *http.Request) {
+		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		peer := r.Context().Value(peerKey{}).(string)
+		w.Header().Set("Content-Type", "text/event-stream")
+		rc := http.NewResponseController(w)
+		backlog, sb := s.Subscribe(Filter{}, after)
+		defer s.Unsubscribe(sb)
+		send := func(v View) error {
+			if v.via == peer {
+				return nil
+			}
+			_, err := fmt.Fprintf(w, "data: %s\n\n", v.raw)
+			return err
+		}
+		for _, v := range backlog {
+			if send(v) != nil {
+				return
+			}
+		}
+		ping := time.NewTicker(25 * time.Second)
+		defer ping.Stop()
+		for {
+			if rc.Flush() != nil {
+				return
+			}
+			select {
+			case v, ok := <-sb.ch:
+				if !ok || send(v) != nil {
+					return
+				}
+			case <-ping.C:
+				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+					return
+				}
+			case <-r.Context().Done():
+				return
+			}
+		}
+	})
+	return mux
+}
+
+type peerState struct {
+	Addr      string `json:"addr"`
+	Pub       string `json:"pub"`
+	Connected bool   `json:"connected"`
+	LastSync  int64  `json:"last_sync,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+type peerClient struct {
+	d    *daemon
+	conf peerDial
+	hc   *http.Client
+}
+
+func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.conf.Addr+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	pub, sig := p.d.store.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
+	req.Header.Set("Veche-Key", pub)
+	req.Header.Set("Veche-Time", ts)
+	req.Header.Set("Veche-Sig", hex.EncodeToString(sig))
+	resp, err := p.hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s %s: %s %s", method, path, resp.Status, strings.TrimSpace(string(b)))
+	}
+	return resp, nil
+}
+
+func (p *peerClient) push(ctx context.Context, lines [][]byte) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	resp, err := p.do(ctx, http.MethodPost, "/peer/push", bytes.Join(lines, []byte{'\n'}))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var out struct{ Error string }
+	json.NewDecoder(resp.Body).Decode(&out)
+	if out.Error != "" {
+		return errors.New("peer refused: " + out.Error)
+	}
+	return nil
+}
+
+// syncOnce catches both sides up, then relays new entries both ways until
+// the connection breaks.
+func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState))) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	s := p.d.store
+	// Subscribe first: whatever lands while catching up is relayed after it.
+	_, sb := s.Subscribe(Filter{}, s.Pos())
+	defer s.Unsubscribe(sb)
+
+	resp, err := p.do(ctx, http.MethodGet, "/peer/heads", nil)
+	if err != nil {
+		return err
+	}
+	var remote struct {
+		Pos   uint64
+		Heads map[string]map[string]uint64
+	}
+	err = json.NewDecoder(resp.Body).Decode(&remote)
+	resp.Body.Close()
+	if err != nil {
+		return err
+	}
+	local := s.Heads()
+	for room, authors := range remote.Heads {
+		for author, seq := range authors {
+			for have := local[room][author]; have < seq; {
+				q := url.Values{"room": {room}, "author": {author}, "after": {strconv.FormatUint(have, 10)}}
+				resp, err := p.do(ctx, http.MethodGet, "/peer/feed?"+q.Encode(), nil)
+				if err != nil {
+					return err
+				}
+				body, err := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				if err != nil {
+					return err
+				}
+				lines := bytes.Split(bytes.TrimSpace(body), []byte{'\n'})
+				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
+					return err
+				}
+				next := s.Heads()[room][author]
+				if next == have {
+					break // the peer had nothing new after all
+				}
+				have = next
+			}
+		}
+	}
+	for room, authors := range s.Heads() {
+		for author, seq := range authors {
+			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
+				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	setState(func(st *peerState) { st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), "" })
+
+	errs := make(chan error, 2)
+	go func() { errs <- p.stream(ctx, remote.Pos) }()
+	for {
+		select {
+		case v, ok := <-sb.ch:
+			if !ok {
+				return errors.New("fell behind; resyncing")
+			}
+			if v.via != p.conf.Pub {
+				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
+					return err
+				}
+				setState(func(st *peerState) { st.LastSync = time.Now().UnixMilli() })
+			}
+		case err := <-errs:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func (p *peerClient) stream(ctx context.Context, after uint64) error {
+	resp, err := p.do(ctx, http.MethodGet, "/peer/stream?after="+strconv.FormatUint(after, 10), nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 64<<10), 4*maxBody)
+	for sc.Scan() {
+		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok {
+			if _, err := p.d.store.Ingest([][]byte{bytes.Clone(line)}, p.conf.Pub); err != nil {
+				log.Printf("peer %s: %v", p.conf.Addr, err)
+			}
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return err
+	}
+	return io.ErrUnexpectedEOF
+}
+
+// startPeers opens the peer listener and keeps a connection to every dial peer.
+func (d *daemon) startPeers(ctx context.Context) error {
+	cfg, err := loadPeers(d.store.dir)
+	if err != nil {
+		return fmt.Errorf("peers.json: %w", err)
+	}
+	if cfg.Listen != "" {
+		ln, err := net.Listen("tcp", cfg.Listen)
+		if err != nil {
+			return fmt.Errorf("peer listen %s: %w", cfg.Listen, err)
+		}
+		d.peerAddr = ln.Addr().String()
+		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second}
+		go d.peerSrv.Serve(ln)
+		log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
+	}
+	for _, pd := range cfg.Dial {
+		st := &peerState{Addr: pd.Addr, Pub: pd.Pub}
+		d.peerMu.Lock()
+		d.peers = append(d.peers, st)
+		d.peerMu.Unlock()
+		set := func(f func(*peerState)) { d.peerMu.Lock(); f(st); d.peerMu.Unlock() }
+		p := &peerClient{d: d, conf: pd, hc: &http.Client{Transport: &http.Transport{
+			DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}).DialContext,
+			ResponseHeaderTimeout: 20 * time.Second,
+		}}}
+		go func() {
+			wait := time.Second
+			for ctx.Err() == nil {
+				err := p.syncOnce(ctx, set)
+				if ctx.Err() != nil {
+					return
+				}
+				set(func(st *peerState) {
+					if st.Connected {
+						wait = time.Second
+					}
+					st.Connected, st.Error = false, err.Error()
+				})
+				log.Printf("peer %s: %v; retry in %s", pd.Addr, err, wait)
+				select {
+				case <-time.After(wait):
+				case <-ctx.Done():
+				}
+				wait = min(wait*2, time.Minute)
+			}
+		}()
+	}
+	return nil
+}
+
+func (d *daemon) peerStates() []peerState {
+	d.peerMu.Lock()
+	defer d.peerMu.Unlock()
+	out := make([]peerState, 0, len(d.peers))
+	for _, p := range d.peers {
+		out = append(out, *p)
+	}
+	return out
+}

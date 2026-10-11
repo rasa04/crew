@@ -16,11 +16,11 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -32,34 +32,42 @@ type ctxKey struct{}
 
 // daemon serves one store on two listeners: a unix socket for local tools
 // (guarded by file permissions) and a TCP port for the browser (guarded by a token).
+var errLocked = errors.New("locked")
+
 type daemon struct {
-	store  *Store
-	lock   *os.File
-	sock   string
-	api    *http.Server
-	ui     *http.Server
-	uiAddr string
+	store    *Store
+	lock     *os.File
+	sock     string
+	api      *http.Server
+	ui       *http.Server
+	uiAddr   string
+	peerSrv  *http.Server
+	peerAddr string
+	cancel   context.CancelFunc
+	done     chan struct{}
+	stopOnce sync.Once
+
+	peerMu sync.Mutex
+	peers  []*peerState
 }
 
 func startDaemon(dir string) (*daemon, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	lock, err := os.OpenFile(filepath.Join(dir, "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := lockFile(filepath.Join(dir, "lock"))
+	if errors.Is(err, errLocked) {
+		return nil, errors.New("another veche daemon is running on " + dir)
+	}
 	if err != nil {
 		return nil, err
-	}
-	// ponytail: flock and unix sockets are macOS/Linux only; Windows needs named pipes.
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lock.Close()
-		return nil, errors.New("another veche daemon is running on " + dir)
 	}
 	st, err := Open(dir)
 	if err != nil {
 		lock.Close()
 		return nil, err
 	}
-	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "veche.sock")}
+	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "veche.sock"), done: make(chan struct{})}
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
 	if err != nil {
@@ -88,11 +96,22 @@ func startDaemon(dir string) (*daemon, error) {
 		d.ui = &http.Server{Handler: guard(mux, token, d.uiAddr), ReadHeaderTimeout: 5 * time.Second}
 		go d.ui.Serve(tl)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	d.cancel = cancel
+	if err := d.startPeers(ctx); err != nil {
+		log.Printf("peers: %v", err)
+	}
 	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
 	return d, nil
 }
 
 func (d *daemon) close() {
+	if d.cancel != nil {
+		d.cancel()
+	}
+	if d.peerSrv != nil {
+		d.peerSrv.Close()
+	}
 	d.api.Close()
 	if d.ui != nil {
 		d.ui.Close()
@@ -108,7 +127,10 @@ func serve(dir string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	<-ctx.Done()
+	select {
+	case <-ctx.Done():
+	case <-d.done:
+	}
 	d.close()
 	return nil
 }
@@ -169,6 +191,23 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos()})
+	})
+	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) {
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("stop from a terminal"))
+			return
+		}
+		writeJSON(w, map[string]bool{"stopping": true})
+		d.stopOnce.Do(func() { close(d.done) })
+	})
+	mux.HandleFunc("GET /api/peers", func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := loadPeers(s.dir)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		pub, _ := s.sign(nil)
+		writeJSON(w, map[string]any{"name": s.Owner(), "pub": pub, "config": cfg, "peers": d.peerStates()})
 	})
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())
@@ -369,14 +408,7 @@ func spawnDaemon(dir string) error {
 		return err
 	}
 	defer logf.Close()
-	cmd := exec.Command(exe, "serve")
-	cmd.Dir = dir
-	cmd.Stdout, cmd.Stderr = logf, logf
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return startDetached(exe, []string{"serve"}, dir, logf)
 }
 
 func (c *client) do(ctx context.Context, method, path string, in, out any) error {

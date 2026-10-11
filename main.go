@@ -8,9 +8,8 @@ import (
 	"log"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -35,6 +34,10 @@ Usage:
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
+  veche peer                                 this device's key, peers and their state
+  veche peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
+  veche peer allow PUB | dial ADDR PUB | drop PUB
+  veche stop                                 stop the daemon (the next command starts it)
   veche serve                                run the daemon (other commands start it)
 
 Writes go out as the local human unless --as NAME or VECHE_AS names a joined agent.
@@ -147,12 +150,7 @@ func run(args []string) error {
 		if addr == "" {
 			addr = "127.0.0.1:7878"
 		}
-		u := "http://" + addr + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token)))
-		opener := "xdg-open"
-		if runtime.GOOS == "darwin" {
-			opener = "open"
-		}
-		return exec.Command(opener, u).Run()
+		return openURL("http://" + addr + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	case "join":
 		if err := need(1); err != nil {
 			return err
@@ -258,8 +256,103 @@ func run(args []string) error {
 		return nil
 	case "watch":
 		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]})
+	case "stop":
+		return c.post("/api/stop", nil, nil)
+	case "peer":
+		return peerCmd(c, dir, pos)
 	}
 	return fmt.Errorf("unknown command %q; see veche help", cmd)
+}
+
+// peerCmd shows or edits peers.json; edits restart the daemon to apply.
+func peerCmd(c *client, dir string, pos []string) error {
+	if len(pos) == 0 {
+		var out struct {
+			Name   string
+			Pub    string
+			Config peerConfig
+			Peers  []peerState
+		}
+		if err := c.get("/api/peers", &out); err != nil {
+			return err
+		}
+		fmt.Printf("this device: %s %s\n", out.Name, out.Pub)
+		if out.Config.Listen != "" {
+			fmt.Printf("listening on %s for %d key(s)\n", out.Config.Listen, len(out.Config.Allow))
+		}
+		for _, p := range out.Peers {
+			state := "connected"
+			if !p.Connected {
+				state = "down: " + p.Error
+			}
+			fmt.Printf("peer %s %s… %s", p.Addr, short(p.Pub), state)
+			if p.LastSync > 0 {
+				fmt.Printf(", last sync %s", time.UnixMilli(p.LastSync).Format("15:04:05"))
+			}
+			fmt.Println()
+		}
+		return nil
+	}
+	cfg, err := loadPeers(dir)
+	if err != nil {
+		return err
+	}
+	arg := func(i int) (string, error) {
+		if len(pos) <= i {
+			return "", fmt.Errorf("peer %s needs %d argument(s)", pos[0], i)
+		}
+		return pos[i], nil
+	}
+	switch pos[0] {
+	case "listen":
+		a, err := arg(1)
+		if err != nil {
+			return err
+		}
+		if a == "off" {
+			a = ""
+		}
+		cfg.Listen = a
+	case "allow":
+		pub, err := arg(1)
+		if err != nil {
+			return err
+		}
+		if !isHexID(pub, 64) {
+			return errors.New("a key is 64 hex characters, see `veche peer` on the other device")
+		}
+		if !slices.Contains(cfg.Allow, pub) {
+			cfg.Allow = append(cfg.Allow, pub)
+		}
+	case "dial":
+		addr, err := arg(1)
+		if err != nil {
+			return err
+		}
+		pub, err := arg(2)
+		if err != nil {
+			return err
+		}
+		if !isHexID(pub, 64) {
+			return errors.New("a key is 64 hex characters, see `veche peer` on the other device")
+		}
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peerDial) bool { return d.Pub == pub })
+		cfg.Dial = append(cfg.Dial, peerDial{Addr: addr, Pub: pub})
+	case "drop":
+		pub, err := arg(1)
+		if err != nil {
+			return err
+		}
+		cfg.Allow = slices.DeleteFunc(cfg.Allow, func(k string) bool { return k == pub })
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peerDial) bool { return d.Pub == pub })
+	default:
+		return fmt.Errorf("unknown peer command %q", pos[0])
+	}
+	if err := savePeers(dir, cfg); err != nil {
+		return err
+	}
+	fmt.Println("saved; restarting the daemon")
+	return c.post("/api/stop", nil, nil)
 }
 
 // inAgent spots shells that coding agents spawn, so their writes are never

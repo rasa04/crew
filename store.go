@@ -114,6 +114,8 @@ type rec struct {
 	Pos  uint64
 	room *Room
 	to   []string
+	raw  []byte // the stored line, as signed, without the newline
+	via  string // peer that delivered it; empty when written here
 }
 
 type feedHead struct {
@@ -190,6 +192,8 @@ type View struct {
 	Kind string          `json:"kind"`
 	TS   int64           `json:"ts"`
 	Body json.RawMessage `json:"body"`
+	raw  []byte
+	via  string
 }
 
 type LeaseView struct {
@@ -325,7 +329,7 @@ func Open(dir string) (*Store, error) {
 }
 
 func ownerName() string {
-	for _, n := range []string{os.Getenv("VECHE_OWNER"), os.Getenv("USER")} {
+	for _, n := range []string{os.Getenv("VECHE_OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
 		if nameRe.MatchString(n) {
 			return n
 		}
@@ -474,7 +478,7 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 			head.broken = true
 			return out, fmt.Errorf("byte %d: %w", off, err)
 		}
-		r.room = room
+		r.room, r.raw = room, b[:len(b)-1]
 		out = append(out, r)
 		head = feedHead{seq: r.Seq, id: r.ID}
 		off += int64(len(b))
@@ -706,7 +710,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 	if err := checkRoomName(name); err != nil {
 		return nil, nil, err
 	}
-	room := s.byName[name]
+	room := s.room(name)
 	switch q.Kind {
 	case "msg":
 		var b msgBody
@@ -967,18 +971,30 @@ func (s *Store) findAsk(roomName, prefix string) (*Room, *askState, error) {
 	return room, ask, nil
 }
 
+// roomID derives a room's id from its name, so devices that create "main4"
+// apart from each other end up in the same room once they sync.
+func roomID(name string) string {
+	sum := sha256.Sum256([]byte("veche-room\x00" + name))
+	return hex.EncodeToString(sum[:16])
+}
+
+// room finds a room by name, preferring the one whose id the name derives;
+// rooms made before ids were derived are still found by name.
+func (s *Store) room(name string) *Room {
+	if r := s.rooms[roomID(name)]; r != nil && r.Name == name {
+		return r
+	}
+	return s.byName[name]
+}
+
 func (s *Store) createRoom(name string, by *ident) (*Room, error) {
-	b := make([]byte, 16)
-	rand.Read(b)
-	room := newRoom(hex.EncodeToString(b))
-	path := filepath.Join(s.dir, "rooms", room.ID)
-	if err := os.Mkdir(path, 0o700); err != nil {
+	room := newRoom(roomID(name))
+	if err := os.MkdirAll(filepath.Join(s.dir, "rooms", room.ID), 0o700); err != nil {
 		return nil, err
 	}
 	s.rooms[room.ID] = room
 	if _, err := s.append(room, by, "room", roomBody{Name: name}); err != nil {
 		delete(s.rooms, room.ID)
-		os.RemoveAll(path)
 		return nil, err
 	}
 	return room, nil
@@ -1027,7 +1043,7 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	}
 
 	sum := sha256.Sum256(raw)
-	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room}
+	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room, raw: line[:len(line)-1]}
 	s.lamport = e.Lamport
 	s.all = append(s.all, r)
 	room.log = append(room.log, r)
@@ -1068,7 +1084,7 @@ func (s *Store) name(pub string) string {
 func short(id string) string { return id[:min(8, len(id))] }
 
 func (s *Store) view(r *rec) View {
-	return View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body}
+	return View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.raw, via: r.via}
 }
 
 func service(kind string) bool { return kind == "room" || kind == "member" || kind == "mute" }
@@ -1142,7 +1158,7 @@ func (s *Store) Rooms() []RoomInfo {
 func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	room := s.byName[name]
+	room := s.room(name)
 	if room == nil {
 		return nil, fmt.Errorf("no room %q", name)
 	}
@@ -1260,7 +1276,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 		if !slices.Contains(r.to, f.For) && !(slices.Contains(r.to, "all") && r.room.members[me]) {
 			return false
 		}
-		return !r.room.muted[me] || r.Author == s.ownerOf[me]
+		return !r.room.muted[me] || s.sameHuman(r.Author, s.ownerOf[me])
 	case "answer":
 		var b answerBody
 		if json.Unmarshal(r.Body, &b) == nil {
@@ -1269,6 +1285,14 @@ func (s *Store) match(f Filter, r *rec) bool {
 		}
 	}
 	return false
+}
+
+// sameHuman tells whether two keys belong to the same person.
+// ponytail: a person is a human name, and every device of theirs has its own
+// key under it; fine among one's own synced devices, teams need device keys
+// certified by the person's key.
+func (s *Store) sameHuman(a, b string) bool {
+	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b])
 }
 
 func (s *Store) pubOf(name string) string {
