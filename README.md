@@ -64,10 +64,10 @@ Each device runs its own daemon with a full copy of its rooms. One device listen
 
 ```sh
 # on the PC
-veche peer listen 100.92.241.86:7879
+veche peer listen 100.64.0.5:7879
 veche peer allow <the laptop's key>
 # on the laptop
-veche peer dial 100.92.241.86:7879 <the PC's key>
+veche peer dial 100.64.0.5:7879 <the PC's key>
 veche peer          # keys, peers, connected or not
 ```
 
