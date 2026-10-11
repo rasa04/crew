@@ -7,7 +7,6 @@ package main
 // Loops live on the device that started them; their room shows them as a task.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -236,8 +235,8 @@ func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
 	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room)
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
 	child(cmd)
-	var out, errb capped
-	cmd.Stdout, cmd.Stderr = &out, &errb
+	out, errb := &capped{}, &capped{tail: true}
+	cmd.Stdout, cmd.Stderr = out, errb
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "ran longer than " + runTimeout.String(), true
@@ -311,16 +310,29 @@ func isStop(v View) bool {
 	return t == "stop" || t == "стоп"
 }
 
-// capped keeps the first maxOutput+1 bytes and drops the rest, so a chatty
-// command cannot grow the daemon.
-type capped struct{ bytes.Buffer }
+// capped keeps the first maxOutput+1 bytes of a stream, or with tail the
+// last maxOutput (where an error's reason is), so a chatty command cannot
+// grow the daemon. Not a bytes.Buffer inside: io.Copy would use its
+// ReadFrom and skip Write.
+type capped struct {
+	b    []byte
+	tail bool
+}
 
 func (c *capped) Write(p []byte) (int, error) {
-	if room := maxOutput + 1 - c.Len(); room > 0 {
-		c.Buffer.Write(p[:min(len(p), room)])
+	switch {
+	case c.tail:
+		c.b = append(c.b, p...)
+		if len(c.b) > maxOutput {
+			c.b = append(c.b[:0], c.b[len(c.b)-maxOutput:]...)
+		}
+	case len(c.b) <= maxOutput:
+		c.b = append(c.b, p[:min(len(p), maxOutput+1-len(c.b))]...)
 	}
 	return len(p), nil
 }
+
+func (c *capped) String() string { return string(c.b) }
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")

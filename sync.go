@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
@@ -154,6 +155,11 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	for room := range dirty {
 		s.rebuild(room)
 	}
+	// Entries first: a notice carries the position of the last of them, and a
+	// cursor moved past it must not skip the rest of the batch.
+	for _, r := range fresh {
+		s.publish(r)
+	}
 	for _, r := range fresh {
 		s.released(r)
 	}
@@ -166,9 +172,6 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 				s.notice(room, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
 			}
 		}
-	}
-	for _, r := range fresh {
-		s.publish(r)
 	}
 	return len(fresh), firstErr
 }
@@ -471,6 +474,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	}
 	pub, _ := hex.DecodeString(p.conf.Pub)
 	sig, _ := hex.DecodeString(resp.Header.Get("Veche-Sig"))
+	if len(sig) == 0 {
+		return errors.New("the peer runs an older veche that does not sign its heads; upgrade it")
+	}
 	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Veche-Sig"), body), sig) {
 		return errors.New("the peer at this address does not hold the key it was dialed with")
 	}
@@ -481,6 +487,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
 	}
+	var feedErr error // the first feed that would not sync; the rest go on
 	local := s.Heads()
 	for room, authors := range remote.Heads {
 		for author, seq := range authors {
@@ -499,6 +506,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)
+					feedErr = cmp.Or(feedErr, err)
 				}
 				next := s.Heads()[room][author]
 				if next == have {
@@ -513,6 +521,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
 				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); errors.As(err, new(*refused)) {
 					log.Printf("peer %s: %v", p.conf.Addr, err)
+					feedErr = cmp.Or(feedErr, err)
 					break
 				} else if err != nil {
 					return err
@@ -520,7 +529,12 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 			}
 		}
 	}
-	setState(func(st *peerState) { st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), "" })
+	setState(func(st *peerState) {
+		st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), ""
+		if feedErr != nil {
+			st.Error = "some feeds lag: " + feedErr.Error()
+		}
+	})
 
 	errs := make(chan error, 2)
 	go func() { errs <- p.stream(ctx, remote.Pos) }()
@@ -531,10 +545,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				return errors.New("fell behind; resyncing")
 			}
 			if v.via != p.conf.Pub {
-				if err := p.push(ctx, [][]byte{v.raw}); errors.As(err, new(*refused)) {
-					log.Printf("peer %s: %v", p.conf.Addr, err)
-				} else if err != nil {
-					return err
+				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
+					return err // refused too: a feed is out of step, the next round catches it up
 				}
 				setState(func(st *peerState) { st.LastSync = time.Now().UnixMilli() })
 			}
@@ -557,7 +569,7 @@ func (p *peerClient) stream(ctx context.Context, after uint64) error {
 	for sc.Scan() {
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok {
 			if _, err := p.d.store.Ingest([][]byte{bytes.Clone(line)}, p.conf.Pub); err != nil {
-				log.Printf("peer %s: %v", p.conf.Addr, err)
+				return err // a feed is out of step: the next round catches it up from heads
 			}
 		}
 	}

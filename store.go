@@ -301,15 +301,10 @@ type Store struct {
 	// Who was refused a lease, to tell them when it is free; local and in memory.
 	waiters map[leaseKey]map[string]bool
 	waitT   map[leaseKey]*time.Timer
-	notes   []note // recent notices, for listeners that poll with wait
+	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 
 	devices map[string]bool // this person's other devices (peers.json): they vouch for members
 	order   *os.File        // arrival order of entries, so positions survive a restart
-}
-
-type note struct {
-	to string
-	v  View
 }
 
 type leaseKey struct{ room, res string }
@@ -332,6 +327,7 @@ func Open(dir string) (*Store, error) {
 		subs:    map[*sub]struct{}{},
 		waiters: map[leaseKey]map[string]bool{},
 		waitT:   map[leaseKey]*time.Timer{},
+		mailbox: map[string][]View{},
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -754,8 +750,10 @@ func (s *Store) join(name, kind string) (string, error) {
 		}
 		return id.pub, nil
 	}
-	if s.known(name) {
-		return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
+	for pub, n := range s.names {
+		if n == name && s.ownerOf[pub] != s.owner.pub {
+			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
+		}
 	}
 	id, err := s.newIdent(name, kind)
 	if err != nil {
@@ -1369,13 +1367,18 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 			backlog = append(backlog, s.view(r))
 		}
 	}
-	if f.For != "" {
-		for _, n := range s.notes {
-			if n.to == f.For && n.v.Pos > after && (f.Room == "" || f.Room == n.v.Room) {
-				backlog = append(backlog, n.v)
+	// Waiting notices go out once, whatever the cursor, dated now: the
+	// backlog already holds every entry up to here, so no cursor skips one.
+	if kept := s.mailbox[f.For][:0]; f.For != "" {
+		for _, v := range s.mailbox[f.For] {
+			if f.Room == "" || f.Room == v.Room {
+				v.Pos = uint64(len(s.all))
+				backlog = append(backlog, v)
+			} else {
+				kept = append(kept, v)
 			}
 		}
-		sort.SliceStable(backlog, func(i, j int) bool { return backlog[i].Pos < backlog[j].Pos })
+		s.mailbox[f.For] = kept
 	}
 	sb := &sub{f: f, ch: make(chan View, 256)}
 	s.subs[sb] = struct{}{}
@@ -1515,24 +1518,27 @@ func (s *Store) ownLeases(room *Room) map[string]string {
 }
 
 // notice tells one local participant something that is not an entry: it is
-// not stored or synced, and only a listener hears it.
+// not stored or synced. A listener hears it now; otherwise it waits in the
+// mailbox for the next wait or watch (in memory: a restart drops it).
 func (s *Store) notice(room *Room, pub, text string) {
 	b, _ := json.Marshal(msgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: room.Name, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
-	// ponytail: the last 200 notices for everyone; a per-name cap if one
-	// participant's notices ever push out another's before they poll.
-	s.notes = append(s.notes[max(0, len(s.notes)-199):], note{name, v})
+	heard := false
 	for sb := range s.subs {
 		if sb.f.For != name || (sb.f.Room != "" && sb.f.Room != room.Name) {
 			continue
 		}
 		select {
 		case sb.ch <- v:
+			heard = true
 		default:
 			close(sb.ch)
 			delete(s.subs, sb)
 		}
+	}
+	if !heard {
+		s.mailbox[name] = append(s.mailbox[name][max(0, len(s.mailbox[name])-19):], v)
 	}
 }
 

@@ -380,13 +380,18 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
 		t.Fatalf("expiry notice %q", got)
 	}
-	// A participant that polls with wait gets the notices it was not there for.
-	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, 0)
-	if n := len(backlog); n != 2 || backlog[0].Kind != "notice" || backlog[1].Kind != "notice" {
+	// Between two waits nobody listens: the notice waits for the next one,
+	// whatever its cursor, and goes out once.
+	s.Unsubscribe(sb)
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	backlog, _ := s.Subscribe(Filter{For: "a2", Room: "r"}, s.Pos())
+	if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != s.Pos() {
 		t.Fatalf("backlog %+v", backlog)
 	}
-	if later, _ := s.Subscribe(Filter{For: "a2"}, backlog[1].Pos); len(later) != 0 {
-		t.Fatalf("seen notices came back: %+v", later)
+	if again, _ := s.Subscribe(Filter{For: "a2"}, 0); len(again) != 0 {
+		t.Fatalf("the notice came back: %+v", again)
 	}
 }
 
@@ -394,6 +399,7 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.Join("bot")
+	mustPost(t, s, "bot", "r", "msg", msgBody{Text: "the old key wrote here"})
 	key := filepath.Join(dir, "keys", "bot.json")
 	os.WriteFile(key, nil, 0o600) // a crash right after creating it
 	s = openTest(t, dir)

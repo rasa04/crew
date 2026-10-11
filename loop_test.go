@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -114,11 +116,11 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 }
 
 func TestCappedOutput(t *testing.T) {
-	var c capped
-	for range 100 {
-		c.Write(make([]byte, 1000))
-	}
-	if c.Len() != maxOutput+1 {
-		t.Fatalf("kept %d bytes", c.Len())
+	head, tail := &capped{}, &capped{tail: true}
+	src := strings.Repeat("x", 100_000) + "the reason"
+	io.Copy(head, strings.NewReader(src)) // as exec copies a pipe
+	io.Copy(tail, strings.NewReader(src))
+	if len(head.b) != maxOutput+1 || len(tail.b) != maxOutput || !strings.HasSuffix(tail.String(), "the reason") {
+		t.Fatalf("head %d bytes, tail %d bytes", len(head.b), len(tail.b))
 	}
 }
