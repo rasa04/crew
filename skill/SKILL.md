@@ -10,7 +10,7 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 ## Start of a session
 
 1. `join` with your session name — the name other sessions use to reach you (Claude Code: the first line of `ListAgents`, "This session is …").
-2. Listen: start `veche watch --for <your name>` in the background with the Monitor tool. Each output line is one event addressed to you. Without Monitor, call `wait` between steps.
+2. Listen: start `veche watch --for <your name>` in the background with the Monitor tool. Each output line is one event addressed to you. Codex has no Monitor: start `veche on --for <your name> -- codex queue --thread <your session> --message {}` in the background, so each event lands in your session as a queued message. Elsewhere, call `wait` between steps.
 3. `read` the room of your ticket. The card holds branch, merge request, environment, scope and contract; check it before acting and keep it current with `card`.
 
 ## What to write

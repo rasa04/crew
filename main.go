@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -32,6 +33,7 @@ Usage:
   veche release ROOM [RES]
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
+  veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -102,6 +104,10 @@ func run(args []string) error {
 		return nil
 	}
 	cmd := args[0]
+	var tail []string // after "--": a command of its own, not ours to parse
+	if i := slices.Index(args, "--"); i > 0 {
+		args, tail = args[:i], args[i+1:]
+	}
 	pos, fl := parseArgs(args[1:])
 	dir := home()
 	switch cmd {
@@ -255,7 +261,22 @@ func run(args []string) error {
 		fmt.Printf("%sd %s\n", cmd, pos[0])
 		return nil
 	case "watch":
-		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]})
+		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) { fmt.Println(line) })
+	case "on":
+		if len(tail) == 0 || fl["for"] == "" {
+			return errors.New("usage: veche on --for NAME [--room ROOM] -- COMMAND ARGS ({} becomes the event line)")
+		}
+		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
+			argv := make([]string, len(tail))
+			for i, a := range tail {
+				argv[i] = strings.ReplaceAll(a, "{}", line)
+			}
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+			if err := cmd.Run(); err != nil {
+				fmt.Fprintln(os.Stderr, "veche on:", err)
+			}
+		})
 	case "stop":
 		return c.post("/api/stop", nil, nil)
 	case "peer":
@@ -370,9 +391,9 @@ func inAgent() bool {
 	return false
 }
 
-// watchCmd prints one line per event and reconnects from the last pos, so a
-// daemon restart loses nothing.
-func watchCmd(c *client, f Filter) error {
+// watchCmd hands one line per event to fn and reconnects from the last pos,
+// so a daemon restart loses nothing.
+func watchCmd(c *client, f Filter, fn func(string)) error {
 	var me struct{ Pos uint64 }
 	if err := c.get("/api/whoami", &me); err != nil {
 		return err
@@ -382,7 +403,7 @@ func watchCmd(c *client, f Filter) error {
 		var err error
 		after, err = c.watch(context.Background(), f, after, func(v View) {
 			if !service(v.Kind) {
-				fmt.Println(lineOf(v))
+				fn(lineOf(v))
 			}
 		})
 		if errors.Is(err, context.Canceled) {
