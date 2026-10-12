@@ -805,8 +805,8 @@ function draggable(li, name, group) {
 
 // renderFeed shows the conversation as a chat: messages of one author in a
 // row share one name on the first and one avatar by the last, this human's own sit on the right; a
-// question carries its answer; task progress lives in the side panel, so the
-// feed keeps starts and outcomes only.
+// question carries its answer; a loop's reports in a row fold into the newest;
+// task progress lives in the side panel, so the feed keeps starts and outcomes only.
 function renderFeed(st) {
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const answers = {}, titles = {};
@@ -818,7 +818,7 @@ function renderFeed(st) {
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   const items = [];
-  let prevDay = '', prev = null;
+  let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
   const stamp = ts => { const t = el('span', 'meta', hhmmss(ts)); t.title = new Date(ts).toLocaleString(RU ? 'ru' : 'en'); return t; };
   const bubble = (v, cont, cls, ...kids) => {
@@ -843,12 +843,14 @@ function renderFeed(st) {
   };
   for (const v of st.entries) {
     const day = dayOf(v.ts), b = v.body || {};
-    if (day !== prevDay) { items.push(el('li', 'day', el('span', '', dayLabel(v.ts)))); prevDay = day; prev = null; }
+    if (day !== prevDay) { items.push(el('li', 'day', el('span', '', dayLabel(v.ts)))); prevDay = day; prev = null; reports = {}; }
     const sys = (icon, text, ts = v.ts) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', ts ? hhmmss(ts) : '')));
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        const cont = prev && prev.from === v.from;
+        const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
+        if (older) items.splice(items.indexOf(older.node), 1); // the newest report stands for the run
+        const cont = !older && prev && prev.from === v.from;
         const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
         pics = new Map((b.files || []).map(f => [blobName(f), f]));
         const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
@@ -864,12 +866,17 @@ function renderFeed(st) {
         const last = text.lastElementChild;
         (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
         if (v.from !== me && (b.to || []).includes(me)) node.classList.add('forme');
+        if (loop) {
+          const n = older ? older.n + 1 : 1;
+          if (n > 1) node.querySelector('.meta').prepend(`×${n} · `);
+          reports[v.from] = {node, n};
+        }
         break;
       }
       case 'ask': {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
         if (replaced.has(v.id) && !ans) break; // its asker put a new question in its place
-        node = bubble(v, false, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''),
+        node = bubble(v, prev && prev.from === v.from, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''),
           el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + n).join(' ')),
           el('div', 'text md', md(b.text)));
         const bub = node.querySelector('.bubble');
@@ -911,7 +918,12 @@ function renderFeed(st) {
         node = sys('✎', `${v.from} ${T.cardBy} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
         break;
     }
-    if (node) { items.push(node); prev = v.kind === 'msg' ? v : null; }
+    if (node) {
+      const said = v.kind === 'msg' || v.kind === 'ask'; // a question goes on its author's run
+      items.push(node);
+      prev = said ? v : null;
+      if (said && kindOf[v.from] !== 'loop') reports = {}; // someone spoke: the next report starts its own line
+    }
   }
   const log = $('#log'), fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
