@@ -169,7 +169,7 @@ func run(args []string) error {
 	}
 	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
 	if writes[cmd] && as == "" && inAgent() {
-		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join), or use the veche MCP tools; the human writes from a terminal or the page")
+		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join); the human writes from a terminal or the page")
 	}
 	wrote := func(v View, err error) error {
 		if err == nil {
@@ -350,7 +350,7 @@ func run(args []string) error {
 		if _, err := c.write(as, pos[0], kind, muteBody{On: kind == cmd}); err != nil {
 			return err
 		}
-		fmt.Printf("%sd %s\n", strings.TrimSuffix(cmd, "e"), pos[0])
+		fmt.Printf("%sd %s\n", cmd, pos[0])
 		return nil
 	case "watch":
 		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
@@ -372,7 +372,11 @@ func run(args []string) error {
 		})
 	case "loop":
 		if len(pos) == 2 && pos[0] == "stop" && len(tail) == 0 {
-			return c.post("/api/loop/stop", map[string]string{"name": pos[1], "by": as}, nil)
+			if err := c.post("/api/loop/stop", map[string]string{"name": pos[1], "by": as}, nil); err != nil {
+				return err
+			}
+			fmt.Println("stopped", pos[1])
+			return nil
 		}
 		return loopCmd(c, as, pos, fl, tail)
 	case "loops":
