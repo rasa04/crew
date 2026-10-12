@@ -808,6 +808,10 @@ function draggable(li, name, group) {
 // question carries its answer; a loop's reports in a row fold into the newest;
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
 function renderFeed(st) {
+  // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
+  const key = [room, st.entries.at(-1)?.pos, new Date().toDateString()].join(' ');
+  if (log.dataset.key === key) return;
+  log.dataset.key = key;
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const answers = {}, titles = {};
   for (const t of st.tasks) titles[t.id] = t.title;
@@ -925,7 +929,7 @@ function renderFeed(st) {
       if (said && kindOf[v.from] !== 'loop') reports = {}; // someone spoke: the next report starts its own line
     }
   }
-  const log = $('#log'), fresh = log.dataset.room !== room;
+  const fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
   log.replaceChildren(...items);
