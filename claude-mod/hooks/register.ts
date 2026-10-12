@@ -111,7 +111,7 @@ async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefin
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
   if (type !== undefined && !m.windows.has(type)) m.windows.set(type, await compactWindow($, type))
   const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
-  return ['--transcript', `${await subagentsDir($)}/agent-${agentId}.jsonl`, '--window', String(window)]
+  return ['--transcript', `${await sessionDir($)}/subagents/agent-${agentId}.jsonl`, '--window', String(window)]
 }
 
 // compactWindow: autoCompactWindow from the agent's file, the project's or
@@ -132,10 +132,11 @@ async function configDir($: EngineInterface): Promise<string> {
   return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
 }
 
-// subagentsDir: where Claude Code keeps this session's subagent transcripts.
-async function subagentsDir($: EngineInterface): Promise<string> {
+// sessionDir: where Claude Code keeps this session's files, its subagents'
+// transcripts in subagents/.
+async function sessionDir($: EngineInterface): Promise<string> {
   const project = (await $.session.root()).replace(/[^a-zA-Z0-9]/g, '-')
-  return `${await configDir($)}/projects/${project}/${await $.session.id()}/subagents`
+  return `${await configDir($)}/projects/${project}/${await $.session.id()}`
 }
 
 // toSubagent hands lines to the subagent working as name, the newest one the
@@ -189,7 +190,7 @@ async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
   if (m.scanned !== undefined && Date.now() - m.scanned < 60_000) return false
   m.scanned = Date.now()
   try {
-    const dir = await subagentsDir($)
+    const dir = `${await sessionDir($)}/subagents`
     const files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
     for (const f of files) {
       const { description } = JSON.parse(String(await $.fs.read(`${dir}/${f.name}`))) as { description?: unknown }
@@ -237,6 +238,30 @@ async function flush($: EngineInterface, m: Mod) {
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
     void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(',')) })
   }
+}
+
+// listen runs `veche watch` for name for the session's life; each printed
+// event becomes a prompt, which waits until the session is idle, so nothing
+// is lost.
+function listen($: EngineInterface, m: Mod, name: string) {
+  if (m.watching.includes(name)) return
+  m.watching.push(name)
+  void knownContext($, m, name).catch(() => {})
+  void (async () => {
+    let tail = ''
+    try {
+      for await (const chunk of $.process.spawn({ argv: ['veche', 'watch', '--for', name] })) {
+        if (!('text' in chunk)) continue
+        const [got, rest] = split(tail + chunk.text)
+        tail = rest
+        if (got.length > 0) heard($, m, name, got)
+      }
+      $.ui.status(`not listening for ${name}: join again to get its events`) // the engine prefixes "veche:"
+    } catch (err) {
+      $.ui.status(`not listening for ${name}: ${String(err).slice(0, 60)}`)
+    }
+    m.watching.splice(m.watching.indexOf(name), 1)
+  })()
 }
 
 export const register: Register = on => {
@@ -292,9 +317,19 @@ export const register: Register = on => {
     return next(p.model === undefined ? e : { ...e, model: p.model })
   })
 
+  // `claude --resume` keeps the session's id, and with it the names the
+  // session joined as: the mod listens to them again before anyone speaks.
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({ name: 'veche', description: 'Veche rooms with open questions, leases and tasks' })
+    try {
+      const { self, names } = JSON.parse(String(await $.fs.read(`${await sessionDir($)}/veche.json`))) as { self?: string; names: string[] }
+      m.self ??= self
+      for (const name of names) listen($, m, name)
+      $.ui.toast(`listening again as ${names.join(', ')}`)
+    } catch {
+      // the session never joined
+    }
     return started
   })
 
@@ -310,27 +345,10 @@ export const register: Register = on => {
       return ran
     }
     if (!watching.includes(joined)) {
-      watching.push(joined)
       m.self ??= joined
-      void knownContext($, m, joined).catch(() => {})
+      listen($, m, joined)
       $.ui.toast(`joined Veche as ${joined}`) // a pinned status shows as a warning: keep it for trouble
-      // `veche watch` for the session's life; each printed event becomes a
-      // prompt, which waits until the session is idle, so nothing is lost.
-      void (async () => {
-        let tail = ''
-        try {
-          for await (const chunk of $.process.spawn({ argv: ['veche', 'watch', '--for', joined] })) {
-            if (!('text' in chunk)) continue
-            const [got, rest] = split(tail + chunk.text)
-            tail = rest
-            if (got.length > 0) heard($, m, joined, got)
-          }
-          $.ui.status(`not listening for ${joined}: join again to get its events`) // the engine prefixes "veche:"
-        } catch (err) {
-          $.ui.status(`not listening for ${joined}: ${String(err).slice(0, 60)}`)
-        }
-        watching.splice(watching.indexOf(joined), 1)
-      })()
+      void sessionDir($).then(dir => $.fs.write(`${dir}/veche.json`, JSON.stringify({ self: m.self, names: watching }))).catch(() => {})
     }
     const shared = watching.length > 1
       ? ` Several agents share this session (${watching.join(', ')}): every Veche call passes as with the caller's name, and events for a subagent's name arrive here marked with it.`

@@ -32,6 +32,44 @@ test('joining starts the watch and every printed event becomes a prompt', async 
   expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'])])
 })
 
+test('a resumed session listens again as the names it joined, its own first', async ($, on) => {
+  const submitted: string[] = []
+  const spawned: string[][] = []
+  // What the session wrote as it joined, before `claude --resume` started the mod afresh.
+  let saved = JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] })
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.write', (_$, e) => {
+    if (e.path === '/cfg/projects/-w-proj/s1/veche.json') saved = e.text
+    return { value: undefined }
+  })
+  on('fs.read', (_$, e) => {
+    if (e.path !== '/cfg/projects/-w-proj/s1/veche.json') throw new Error('no such file')
+    return { value: saved }
+  })
+  on('process.spawn', async function* (_$, e) {
+    spawned.push(e.argv)
+    if (e.argv[3] === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: back?\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
+  expect(spawned).toEqual([['veche', 'watch', '--for', 'sub-1'], ['veche', 'watch', '--for', 'boss']])
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])]) // its own, not a subagent's
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-2' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(JSON.parse(saved)).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+})
+
 test('a second name in the session gets its own watch, and its events say whose they are', async ($, on) => {
   const submitted: string[] = []
   const spawned: string[][] = []
