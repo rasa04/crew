@@ -310,6 +310,42 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
   expect(sent).toEqual(['new2'])
 })
 
+test('a subagent known before its files are read stays the newest under its name', async ($, on) => {
+  const sent: unknown[] = []
+  let gone = false
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  // The successor is listed at first, then idles out of the list.
+  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.list', () => ({ value: [
+    { name: 'agent-old1.meta.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false },
+    { name: 'agent-new2.meta.json', kind: 'file', size: 1, mtimeMs: 2, isLink: false },
+  ] }))
+  on('fs.read', () => ({ value: JSON.stringify({ description: 'sub-1' }) }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') {
+      await new Promise(resolve => setTimeout(resolve, 200))
+      yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: and now?\n' }
+    }
+    await new Promise(resolve => setTimeout(resolve, 700))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  gone = true
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'x-2' }) // unknown: its lookup reads the files
+  await new Promise(resolve => setTimeout(resolve, 600))
+  expect(sent).toEqual(['new2'])
+})
+
 test('a working subagent reports where its context is read from and against what window', async ($, on) => {
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))

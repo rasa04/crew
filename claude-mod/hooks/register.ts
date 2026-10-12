@@ -198,7 +198,11 @@ async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
     const files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
     for (const f of files) {
       const { description } = JSON.parse(String(await $.fs.read(`${dir}/${f.name}`))) as { description?: unknown }
-      if (typeof description === 'string') m.names.set(f.name.slice('agent-'.length, -'.meta.json'.length), description)
+      if (typeof description !== 'string') continue
+      // Set anew: the map's order is the subagents' age, the newest last.
+      const id = f.name.slice('agent-'.length, -'.meta.json'.length)
+      m.names.delete(id)
+      m.names.set(id, description)
     }
     return true
   } catch {
