@@ -217,6 +217,9 @@ func TestAskReplaces(t *testing.T) {
 	s.Join("bot")
 	s.Join("carl")
 	old := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "a and b?", To: []string{"alice"}})
+	if _, err := tryPost(s, "bot", "r1", "ask", askBody{Text: "a and b?", To: []string{"alice"}}); err == nil || !strings.Contains(err.Error(), "already asked") {
+		t.Fatalf("the same question twice: err = %v", err)
+	}
 	if _, err := tryPost(s, "carl", "r1", "ask", askBody{Text: "mine", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
 		t.Fatal("carl replaced bot's question")
 	}

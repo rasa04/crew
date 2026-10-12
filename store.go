@@ -964,6 +964,14 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 				return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
 			}
 		}
+		if room != nil { // the same question twice would be two cards to answer
+			to := slices.Sorted(slices.Values(b.To))
+			for _, a := range room.asks {
+				if a.author == id.pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
+					return nil, nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", short(a.id))
+				}
+			}
+		}
 		return room, b, nil
 	case "card":
 		var b cardBody
