@@ -717,17 +717,24 @@ seen ||= {};
 seenMe ||= {};
 
 // Rooms never dragged come first, the newest on top; the rest keep their place.
+// While the pointer is over the list nothing moves, so a click lands where it
+// aimed; a room new meanwhile waits at the bottom until the pointer leaves.
+const placedAt = {}; // room → the last entry it is sorted by
 function sortRooms(rooms) {
+  const hold = $('nav').matches(':hover');
+  for (const r of rooms) if (!hold || !(r.name in placedAt)) placedAt[r.name] = hold ? 0 : r.last;
   const at = new Map(order.map((n, i) => [n, i]));
   return [...rooms].sort((a, b) => {
     const ia = at.get(a.name), ib = at.get(b.name);
-    if (ia === undefined || ib === undefined) return ia === ib ? b.last - a.last : ia === undefined ? -1 : 1;
+    if (ia === undefined || ib === undefined) return ia === ib ? placedAt[b.name] - placedAt[a.name] : ia === undefined ? -1 : 1;
     return ia - ib;
   });
 }
+$('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
 
 function renderRooms(rooms) {
   allRooms = rooms;
+  const focused = document.activeElement?.dataset.room; // the list is redrawn on every event: focus comes back after
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // questions for this human by room, and the newest of them
   for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; asked[a.room] = a; }
@@ -765,6 +772,11 @@ function renderRooms(rooms) {
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
+    li.tabIndex = 0; // Tab walks the rooms, Enter opens one
+    li.dataset.room = r.name;
+    li.setAttribute('role', 'link');
+    if (r.name === room) li.setAttribute('aria-current', 'page');
+    li.onkeydown = e => { if (e.key === 'Enter') li.click(); };
     if (group) draggable(li, r.name, group);
     return li;
   };
@@ -782,6 +794,7 @@ function renderRooms(rooms) {
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
+  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus();
 }
 
 // draggable lets a room be dropped above or below another of its group; the
