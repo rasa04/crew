@@ -1439,7 +1439,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 		return true
 	}
 	me := s.pubOf(f.For)
-	if r.Author == me {
+	if s.sameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
 	}
 	switch r.Kind {

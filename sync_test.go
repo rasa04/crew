@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -332,5 +333,49 @@ func TestPositionsSurviveRestart(t *testing.T) {
 		if after[id] != p {
 			t.Fatalf("entry %s moved from %d to %d", short(id), p, after[id])
 		}
+	}
+}
+
+func TestPeerListenRetriesUntilTheAddressIsThere(t *testing.T) {
+	listenRetry = 50 * time.Millisecond
+	busy, err := net.Listen("tcp", "127.0.0.1:0") // the address is not ours yet, as at boot
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := os.MkdirTemp("", "vl")
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("VECHE_OWNER", "alice")
+	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
+	if err := savePeers(dir, peerConfig{Listen: busy.Addr().String()}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := startDaemon(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.close)
+	busy.Close()
+	eventually(t, "the peer listener", func() bool {
+		c, err := net.Dial("tcp", busy.Addr().String())
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
+}
+
+func TestOwnWordsFromAnotherDeviceDoNotWake(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
+	mustPost(t, a, "", "r", "msg", msgBody{Text: "here"}) // a's human is in the room
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "to everyone, from my laptop"})
+	_, sb := a.Subscribe(Filter{For: "alice"}, a.Pos())
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-sb.ch:
+		t.Fatalf("woken by own words: %s", v.Body)
+	default:
 	}
 }

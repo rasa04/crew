@@ -43,6 +43,8 @@ const (
 	maxPeerBody = 16 << 20
 )
 
+var listenRetry = 10 * time.Second
+
 type peerDial struct {
 	Addr string `json:"addr"`
 	Pub  string `json:"pub"`
@@ -608,14 +610,36 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		return fmt.Errorf("peers.json: %w", err)
 	}
 	if cfg.Listen != "" {
-		ln, err := net.Listen("tcp", cfg.Listen)
-		if err != nil {
-			return fmt.Errorf("peer listen %s: %w", cfg.Listen, err)
-		}
-		d.peerAddr = ln.Addr().String()
 		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute}
-		go d.peerSrv.Serve(ln)
-		log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
+		listen := func() error {
+			ln, err := net.Listen("tcp", cfg.Listen)
+			if err != nil {
+				return err
+			}
+			d.peerAddr = ln.Addr().String()
+			go d.peerSrv.Serve(ln)
+			log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
+			return nil
+		}
+		// At boot the tailnet address may come up after the daemon: keep
+		// trying, and dial the other peers meanwhile.
+		if err := listen(); err != nil {
+			log.Printf("peer listen %s: %v; retrying every %s", cfg.Listen, err, listenRetry)
+			go func() {
+				t := time.NewTicker(listenRetry)
+				defer t.Stop()
+				for {
+					select {
+					case <-ctx.Done():
+						return
+					case <-t.C:
+						if listen() == nil {
+							return
+						}
+					}
+				}
+			}()
+		}
 	}
 	for _, pd := range cfg.Dial {
 		st := &peerState{Addr: pd.Addr, Pub: pd.Pub}
