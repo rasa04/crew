@@ -60,9 +60,10 @@ type stored struct {
 }
 
 type msgBody struct {
-	Text   string   `json:"text"`
-	To     []string `json:"to,omitempty"`
-	Thread string   `json:"thread,omitempty"`
+	Text   string    `json:"text"`
+	To     []string  `json:"to,omitempty"`
+	Thread string    `json:"thread,omitempty"`
+	Files  []fileRef `json:"files,omitempty"` // in the blobs directory, by hash
 }
 
 type askBody struct {
@@ -879,8 +880,15 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if err := strict(q.Body, &b); err != nil {
 			return nil, nil, err
 		}
-		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+		if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
 			return nil, nil, errors.New("empty message")
+		}
+		for i, f := range b.Files {
+			f.Name = filepath.Base(strings.TrimSpace(f.Name))
+			if !isHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
+				return nil, nil, fmt.Errorf("file %q is not uploaded here", f.Name)
+			}
+			b.Files[i] = f
 		}
 		if len(b.To) == 0 {
 			b.To = mentions(b.Text)
@@ -1351,6 +1359,9 @@ func (s *Store) Rooms() []RoomInfo {
 				var b msgBody
 				json.Unmarshal(e.Body, &b)
 				first, _, _ := strings.Cut(b.Text, "\n")
+				if first == "" && len(b.Files) > 0 {
+					first = "📎 " + b.Files[0].Name
+				}
 				if utf8.RuneCountInString(first) > 140 {
 					first = string([]rune(first)[:140]) + "…"
 				}

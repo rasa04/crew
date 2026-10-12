@@ -26,7 +26,7 @@ Usage:
   veche ui                                   open the web page
   veche rooms                                rooms with open questions, leases, tasks
   veche read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
-  veche send ROOM TEXT [--to a,b] [--thread ID]
+  veche send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf]
   veche ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
   veche answer ID TEXT
   veche card ROOM [key=value ...]            show the card, or set fields (empty value clears)
@@ -233,7 +233,11 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "msg", msgBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Thread: fl["thread"]}))
+		files, err := attach(c.dir, list(fl["file"]))
+		if err != nil {
+			return err
+		}
+		return wrote(c.write(as, pos[0], "msg", msgBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 	case "ask":
 		if err := need(2); err != nil {
 			return err
@@ -639,6 +643,7 @@ type anyBody struct {
 	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces string
 	To, Options                                                                   []string
 	Fields                                                                        map[string]string
+	Files                                                                         []fileRef
 	TTL                                                                           int64
 }
 
@@ -657,6 +662,14 @@ func lineOf(v View) string {
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, b.Text)
 		if b.Thread != "" {
 			fmt.Fprintf(&s, " (re #%s)", short(b.Thread))
+		}
+		// Files by their path on this device, which an agent can read.
+		for _, f := range b.Files {
+			p := blobPath(home(), blobFile(f.Sha, f.Name))
+			if !hasBlob(home(), blobFile(f.Sha, f.Name)) {
+				p = "not on this device yet"
+			}
+			fmt.Fprintf(&s, " [file %s, %s, %d KB: %s]", f.Name, f.Type, (f.Size+1023)/1024, p)
 		}
 	case "ask":
 		fmt.Fprintf(&s, "? %s%s: %s", v.From, to, b.Text)

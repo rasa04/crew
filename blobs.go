@@ -1,0 +1,218 @@
+package main
+
+// Files in messages: a message carries their names and hashes; the bytes sit
+// in the daemon's blobs directory, named by hash and extension, and travel
+// to peers beside the entries that name them.
+// ponytail: blobs are never collected; delete by hand if the disk minds.
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+const maxBlob = 25 << 20
+
+type fileRef struct {
+	Name string `json:"name"`
+	Type string `json:"type,omitempty"`
+	Size int64  `json:"size"`
+	Sha  string `json:"sha"`
+}
+
+var (
+	blobRe = regexp.MustCompile(`^[0-9a-f]{64}(\.[a-z0-9]{1,10})?$`)
+	extRe  = regexp.MustCompile(`^\.[a-z0-9]{1,10}$`)
+)
+
+// blobFile: the blob's file name, its hash and the extension of its name, so
+// tools that go by extension (an agent reading an image) take it as it is.
+func blobFile(sha, name string) string {
+	ext := strings.ToLower(filepath.Ext(name))
+	if !extRe.MatchString(ext) {
+		ext = ""
+	}
+	return sha + ext
+}
+
+func blobPath(dir, file string) string { return filepath.Join(dir, "blobs", file) }
+
+// putBlob stores data under its hash; want, when set, is the hash it must have.
+func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxBlob+1))
+	if err != nil {
+		return fileRef{}, err
+	}
+	if len(data) > maxBlob {
+		return fileRef{}, fmt.Errorf("files are up to %d MB", maxBlob>>20)
+	}
+	sum := sha256.Sum256(data)
+	ref := fileRef{Name: filepath.Base(name), Size: int64(len(data)), Sha: hex.EncodeToString(sum[:])}
+	if want != "" && want != ref.Sha {
+		return fileRef{}, errors.New("blob does not match its hash")
+	}
+	if ref.Type = mime.TypeByExtension(filepath.Ext(name)); ref.Type == "" {
+		ref.Type = http.DetectContentType(data)
+	}
+	ref.Type, _, _ = strings.Cut(ref.Type, ";")
+	p := blobPath(dir, blobFile(ref.Sha, name))
+	if _, err := os.Stat(p); err == nil {
+		return ref, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return ref, err
+	}
+	tmp := p + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return ref, err
+	}
+	return ref, os.Rename(tmp, p)
+}
+
+// attach stores local files for a message written on this device.
+func attach(dir string, paths []string) ([]fileRef, error) {
+	var refs []fileRef
+	for _, p := range paths {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		ref, err := putBlob(dir, p, f, "")
+		f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", p, err)
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
+func hasBlob(dir, file string) bool {
+	_, err := os.Stat(blobPath(dir, file))
+	return err == nil
+}
+
+// inlineTypes: the files a page shows in place; anything else, SVG included,
+// downloads, so no file runs as a page on the page's own origin.
+var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
+
+func serveBlob(w http.ResponseWriter, r *http.Request, dir string) {
+	file := r.PathValue("file")
+	if !blobRe.MatchString(file) {
+		http.Error(w, "bad blob name", http.StatusBadRequest)
+		return
+	}
+	f, err := os.Open(blobPath(dir, file))
+	if err != nil {
+		http.Error(w, "this file has not reached this device yet", http.StatusNotFound)
+		return
+	}
+	defer f.Close()
+	typ := mime.TypeByExtension(filepath.Ext(file))
+	typ, _, _ = strings.Cut(typ, ";")
+	disp := "inline"
+	if !inlineTypes[typ] {
+		disp, typ = "attachment", "application/octet-stream"
+	}
+	name := r.URL.Query().Get("name")
+	if name == "" {
+		name = file
+	}
+	w.Header().Set("Content-Type", typ)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": filepath.Base(name)}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeContent(w, r, "", fi(f), f)
+}
+
+func fi(f *os.File) (t time.Time) {
+	if st, err := f.Stat(); err == nil {
+		t = st.ModTime()
+	}
+	return t
+}
+
+// blobsOf lists the blob files an entry line names.
+func blobsOf(line []byte) []string {
+	if !bytes.Contains(line, []byte(`"files"`)) {
+		return nil
+	}
+	var l struct { // a stored line: the signed entry under "e"
+		E struct {
+			Body struct {
+				Files []fileRef `json:"files"`
+			} `json:"body"`
+		} `json:"e"`
+	}
+	if json.Unmarshal(line, &l) != nil {
+		return nil
+	}
+	var out []string
+	for _, f := range l.E.Body.Files {
+		if b := blobFile(f.Sha, f.Name); blobRe.MatchString(b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// sendBlobs puts on the peer the blobs these lines name that it lacks.
+func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
+	dir := p.d.store.dir
+	for _, l := range lines {
+		for _, b := range blobsOf(l) {
+			if !hasBlob(dir, b) {
+				continue // never reached this device: the peer fetches it elsewhere
+			}
+			if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
+				resp.Body.Close()
+				continue
+			}
+			data, err := os.ReadFile(blobPath(dir, b))
+			if err != nil {
+				return err
+			}
+			resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
+			if err != nil {
+				return err
+			}
+			resp.Body.Close()
+		}
+	}
+	return nil
+}
+
+// fetchBlobs gets from the peer the blobs these lines name that this device lacks.
+func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
+	dir := p.d.store.dir
+	for _, l := range lines {
+		for _, b := range blobsOf(l) {
+			if hasBlob(dir, b) {
+				continue
+			}
+			resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
+			if err != nil {
+				continue // the peer lacks it too; another may have it
+			}
+			sha, ext, _ := strings.Cut(b, ".")
+			_, err = putBlob(dir, "x."+ext, resp.Body, sha)
+			resp.Body.Close()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "veche: blob %s from %s: %v\n", b, p.conf.Addr, err)
+			}
+		}
+	}
+}

@@ -318,6 +318,16 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, st)
 	})
+	// Files for messages: the page uploads one, then names it in a message.
+	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
+		ref, err := putBlob(s.dir, r.URL.Query().Get("name"), r.Body, "")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, ref)
+	})
+	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { serveBlob(w, r, s.dir) })
 	// What subagents under Veche names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))

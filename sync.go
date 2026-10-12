@@ -354,6 +354,26 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			w.Write(append(l, '\n'))
 		}
 	})
+	mux.HandleFunc("GET /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {
+		if f := r.PathValue("file"); blobRe.MatchString(f) {
+			http.ServeFile(w, r, blobPath(s.dir, f))
+			return
+		}
+		http.Error(w, "bad blob name", http.StatusBadRequest)
+	})
+	mux.HandleFunc("PUT /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {
+		f := r.PathValue("file")
+		if !blobRe.MatchString(f) {
+			http.Error(w, "bad blob name", http.StatusBadRequest)
+			return
+		}
+		sha, ext, _ := strings.Cut(f, ".")
+		if _, err := putBlob(s.dir, "x."+ext, r.Body, sha); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Write([]byte("{}"))
+	})
 	mux.HandleFunc("POST /peer/push", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		n, err := s.Ingest(bytes.Split(body, []byte{'\n'}), r.Context().Value(peerKey{}).(string))
@@ -516,6 +536,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 					return err
 				}
 				lines := bytes.Split(bytes.TrimSpace(body), []byte{'\n'})
+				p.fetchBlobs(ctx, lines) // before the entries, so the page never shows a file that is not here
 				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)
@@ -533,7 +554,11 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	for room, authors := range s.Heads() {
 		for author, seq := range authors {
 			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
-				if err := p.push(ctx, s.FeedAfter(room, author, theirs, peerBatch)); errors.As(err, new(*refused)) {
+				lines := s.FeedAfter(room, author, theirs, peerBatch)
+				if err := p.sendBlobs(ctx, lines); err != nil {
+					return err
+				}
+				if err := p.push(ctx, lines); errors.As(err, new(*refused)) {
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
 					bad[[2]string{room, author}] = true
@@ -566,6 +591,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				return errors.New("fell behind; resyncing")
 			}
 			if v.via != p.conf.Pub && !bad[feedOfLine(v.raw)] {
+				if err := p.sendBlobs(ctx, [][]byte{v.raw}); err != nil {
+					return err
+				}
 				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
 					return err // refused too: a feed is out of step, the next round catches it up
 				}
@@ -592,7 +620,9 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 	sc.Buffer(make([]byte, 64<<10), 4*maxBody)
 	for sc.Scan() {
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok {
-			if _, err := p.d.store.Ingest([][]byte{bytes.Clone(line)}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
+			line = bytes.Clone(line)
+			p.fetchBlobs(ctx, [][]byte{line})
+			if _, err := p.d.store.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
 				return err
 			}
 		}

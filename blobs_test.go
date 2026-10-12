@@ -1,0 +1,69 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestBlobNamesAndChecks(t *testing.T) {
+	dir := t.TempDir()
+	ref, err := putBlob(dir, "Shot.PNG", strings.NewReader("png bytes"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref.Name != "Shot.PNG" || ref.Type != "image/png" || ref.Size != 9 || !hasBlob(dir, ref.Sha+".png") {
+		t.Fatalf("ref = %+v", ref)
+	}
+	if blobFile(ref.Sha, "../../x.sh;rm") != ref.Sha {
+		t.Fatal("a strange extension went into a blob name")
+	}
+	if _, err := putBlob(dir, "a.txt", strings.NewReader("other"), ref.Sha); err == nil {
+		t.Fatal("bytes that do not match the hash were stored")
+	}
+}
+
+func TestMessageWithFiles(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	ref, err := putBlob(s.dir, "log.txt", strings.NewReader("boom"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Files: []fileRef{{Name: "x.png", Sha: strings.Repeat("ab", 32)}}}); err == nil {
+		t.Fatal("a message named a file that is not here")
+	}
+	v := mustPost(t, s, "", "r1", "msg", msgBody{Files: []fileRef{ref}}) // no text: the file is the message
+	if got := blobsOf(v.raw); len(got) != 1 || got[0] != ref.Sha+".txt" {
+		t.Fatalf("blobsOf = %v", got)
+	}
+}
+
+func TestFilesTravelToPeers(t *testing.T) {
+	a, b, ca, cb := pair(t)
+	files, err := attach(ca.dir, []string{writeTemp(t, "shot.png", "pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "a's file on b", func() bool { return hasBlob(b.store.dir, files[0].Sha+".png") })
+	back, err := attach(cb.dir, []string{writeTemp(t, "report.pdf", "%PDF")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cb.write("", "r1", "msg", msgBody{Files: back}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "b's file on a", func() bool { return hasBlob(a.store.dir, back[0].Sha+".pdf") })
+}
+
+func writeTemp(t *testing.T, name, data string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}

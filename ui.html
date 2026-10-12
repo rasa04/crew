@@ -134,6 +134,20 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log .text .to::before { content: attr(data-to); white-space: pre; }
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
 .copy svg { width: 15px; height: 15px; }
+/* Files: waiting above the composer, then in the message. */
+#attached { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.att { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13px; max-width: 260px; }
+.att.pic { padding: 0; width: 72px; height: 72px; overflow: hidden; }
+.att.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.att .fname, .files .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.att .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 14px; line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
+#composer.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+#attachBtn { align-self: flex-end; margin-left: -8px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.files a.pic { display: block; line-height: 0; }
+.files a.pic img { max-width: min(360px, 100%); max-height: 280px; border-radius: 10px; }
+.files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
+.files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
@@ -331,7 +345,8 @@ aside summary:hover { color: var(--fg); }
   <div id="err" role="alert"></div>
   <div id="suggest" hidden></div>
   <form id="composer" hidden>
-    <div class="box"><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <ul id="attached" hidden></ul>
+    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
 <aside>
@@ -367,6 +382,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
+  attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
@@ -391,6 +407,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
+  attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
@@ -793,9 +810,10 @@ function renderFeed(st) {
           mark.dataset.to = '→ ' + to.map(n => '@' + n).join(' ') + '  ';
           (first && first.tagName === 'P' ? first : text).prepend(mark);
         }
-        node = bubble(v, cont, '', text);
+        const files = filesOf(b.files);
+        node = bubble(v, cont, '', text, files);
         const last = text.lastElementChild;
-        (last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
+        (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
         if (v.from !== me && (b.to || []).includes(me)) node.classList.add('forme');
         break;
       }
@@ -860,6 +878,32 @@ function renderFeed(st) {
 }
 
 const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
+// filesOf shows a message's files: pictures in place, the rest to download.
+// A blob is named by its hash and the extension of its name, as the daemon
+// stores it.
+function filesOf(files) {
+  if (!files || !files.length) return null;
+  return el('div', 'files', ...files.map(f => {
+    const ext = (/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0];
+    const url = BASE + '/api/blob/' + f.sha + ext + '?name=' + encodeURIComponent(f.name);
+    if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) {
+      const img = el('img');
+      img.src = url;
+      img.alt = f.name;
+      img.loading = 'lazy';
+      img.onerror = () => img.replaceWith(el('span', 'hint', f.name + ': ' + T.notHere));
+      const a = link(url, img);
+      a.className = 'pic';
+      return a;
+    }
+    const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
+    a.className = 'file';
+    a.title = f.name;
+    a.download = f.name;
+    a.append(el('span', 'hint', size(f.size)));
+    return a;
+  }));
+}
 // copyText puts text on the clipboard; a plain-HTTP page (a share link on the
 // network) has no clipboard API, so the old way stands in.
 async function copyText(t) {
@@ -1144,7 +1188,53 @@ function pick(n) {
   text.focus();
   suggest();
 }
-const ready = () => { $('#sendBtn').disabled = !text.value.trim(); };
+const ready = () => { $('#sendBtn').disabled = !text.value.trim() && !attached.length; };
+// Files for the next message: picked, pasted or dropped; sent with it.
+let attached = [];
+const MAX_FILE = 25 << 20;
+function attach(files) {
+  for (const f of files) {
+    if (f.size > MAX_FILE) { $('#err').textContent = T.tooBig(f.name); continue; }
+    attached.push(f);
+  }
+  showAttached();
+  ready();
+}
+function showAttached() {
+  for (const u of $('#attached').querySelectorAll('img')) URL.revokeObjectURL(u.src);
+  $('#attached').hidden = !attached.length;
+  $('#attached').replaceChildren(...attached.map((f, i) => {
+    const x = el('button', 'drop', '×');
+    x.type = 'button';
+    x.title = T.remove;
+    x.setAttribute('aria-label', T.remove + ' ' + f.name);
+    x.onclick = () => { attached.splice(i, 1); showAttached(); ready(); };
+    if (f.type.startsWith('image/')) {
+      const img = el('img');
+      img.src = URL.createObjectURL(f);
+      img.alt = f.name;
+      return el('li', 'att pic', img, x);
+    }
+    return el('li', 'att', el('span', 'fname', f.name), el('span', 'hint', size(f.size)), x);
+  }));
+}
+async function upload(f) {
+  const r = await fetch(BASE + '/api/blob?name=' + encodeURIComponent(f.name || 'pasted.png'), {method: 'POST', body: f});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
+$('#attachBtn').title = T.attach;
+$('#attachBtn').setAttribute('aria-label', T.attach);
+$('#attachBtn').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = () => { attach($('#fileInput').files); $('#fileInput').value = ''; };
+text.addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); } });
+for (const zone of [$('#feed'), $('#composer')]) {
+  zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
+  zone.addEventListener('dragleave', () => $('#composer').classList.remove('dropping'));
+  zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); $('#composer').classList.remove('dropping'); attach(e.dataTransfer.files); text.focus(); } });
+}
 // mention puts @name into the composer at the cursor, once.
 function mention(n) {
   const pos = text.selectionStart, before = text.value.slice(0, pos);
@@ -1164,7 +1254,16 @@ text.onkeydown = e => {
 $('#composer').onsubmit = async e => {
   e.preventDefault();
   const v = text.value.trim();
-  if (v && await post('msg', {text: v})) { text.value = ''; grow(); suggest(); ready(); $('#log').scrollTop = $('#log').scrollHeight; }
+  if (!v && !attached.length) return;
+  $('#sendBtn').disabled = true;
+  const files = [];
+  try {
+    for (const f of attached) files.push(await upload(f));
+  } catch (err) { $('#err').textContent = err.message; ready(); return; }
+  if (await post('msg', files.length ? {text: v, files} : {text: v})) {
+    text.value = ''; attached = []; showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+  }
+  ready();
 };
 $('#cardAdd').onsubmit = async e => {
   e.preventDefault();
