@@ -342,9 +342,8 @@ aside summary:hover { color: var(--fg); }
   body.info aside { --side: var(--panel); display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
 }
 @media (max-width: 700px) {
-  body, body.noroom { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "feed"; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; overflow: auto; }
+  body, body.noroom { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "feed"; grid-template-rows: auto 1fr; height: 100dvh; }
   nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; }
-  main { min-height: 70vh; }
   main { --gut: 12px; }
   main header { padding-left: 16px; }
   .bubble { max-width: 88%; }
