@@ -189,6 +189,26 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+func TestAskReplaces(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	old := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "a and b?", To: []string{"alice"}})
+	if _, err := tryPost(s, "carl", "r1", "ask", askBody{Text: "mine", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
+		t.Fatal("carl replaced bot's question")
+	}
+	mustPost(t, s, "bot", "r1", "ask", askBody{Text: "a?", To: []string{"alice"}, Replaces: old.ID[:6]})
+	if asks := s.OpenAsks("alice"); len(asks) != 1 || asks[0].Text != "a?" {
+		t.Fatalf("open asks = %+v", asks)
+	}
+	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: old.ID[:6], Text: "yes"}); err == nil || !strings.Contains(err.Error(), "replaced") {
+		t.Fatalf("answering the replaced question: err = %v", err)
+	}
+	if _, err := tryPost(s, "bot", "r1", "ask", askBody{Text: "again", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
+		t.Fatal("replaced a question that is already closed")
+	}
+}
+
 func TestRecipientsAreChecked(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")

@@ -27,7 +27,7 @@ Usage:
   veche rooms                                rooms with open questions, leases, tasks
   veche read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
   veche send ROOM TEXT [--to a,b] [--thread ID]
-  veche ask ROOM TEXT --to NAME[,NAME] [--options yes,no]
+  veche ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
   veche answer ID TEXT
   veche card ROOM [key=value ...]            show the card, or set fields (empty value clears)
   veche task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
@@ -236,7 +236,7 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "ask", askBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Options: list(fl["options"])}))
+		return wrote(c.write(as, pos[0], "ask", askBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
 	case "answer":
 		if err := need(2); err != nil {
 			return err
@@ -598,10 +598,10 @@ func watchCmd(c *client, f Filter, fn func(string)) error {
 }
 
 type anyBody struct {
-	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind string
-	To, Options                                                         []string
-	Fields                                                              map[string]string
-	TTL                                                                 int64
+	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces string
+	To, Options                                                                   []string
+	Fields                                                                        map[string]string
+	TTL                                                                           int64
 }
 
 // lineOf renders an event as a single line: a watcher sees one event per line.
@@ -626,6 +626,9 @@ func lineOf(v View) string {
 			fmt.Fprintf(&s, " [%s]", strings.Join(b.Options, " / "))
 		}
 		fmt.Fprintf(&s, " #%s", short(v.ID))
+		if b.Replaces != "" {
+			fmt.Fprintf(&s, " (replaces #%s)", short(b.Replaces))
+		}
 	case "answer":
 		fmt.Fprintf(&s, "✓ %s on #%s: %s", v.From, short(b.Ask), b.Text)
 	case "card":

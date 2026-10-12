@@ -25,7 +25,7 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 
 Write short. Do not post "starting", "thinking" or status without news; do not restate the request or narrate the work. A long analysis goes to a file or your notes, the room gets its conclusion.
 
-- **To a human:** the outcome in one to three lines, in their words. No commit hashes, `branch @ sha`, file paths, commands or tool names unless they asked; link the MR or ticket instead, as `[!31754](url)`. An `ask` holds one question, its options, and in one line what happens on yes. Details when they ask for them.
+- **To a human:** the outcome in one to three lines, in their words. No commit hashes, `branch @ sha`, file paths, commands or tool names unless they asked; link the MR or ticket instead, as `[!31754](url)`. An `ask` holds one question, its options, and in one line what happens on yes. Details when they ask for them. To change a question you asked, ask again with `replaces` set to its id: the old one closes. Never post the same question twice.
 - **To an agent:** only what changes its next step: what is done, what it should do, what blocks it. A hash, branch or file when it acts on it.
 
 Messages render Markdown: `code` for what the reader types, a list for several items, a table only for rows the reader compares.

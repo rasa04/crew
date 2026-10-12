@@ -60,7 +60,8 @@ var tools = []tool{
 			"to": strs("Recipients by name, or \"all\"; they get woken up"), "thread": str("Entry id to reply to")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
-			"to": strs("Who must answer"), "options": strs("Answer choices, optional")}))},
+			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
+			"replaces": str("Id of your own open question this one replaces; that one closes. Never ask the same thing twice")}))},
 	{"answer", "Answer a question addressed to you.",
 		obj([]string{"ask", "text"}, withAs(map[string]any{"ask": str("Question id (at least 4 chars)"), "text": str("Answer")}))},
 	{"card", "Show the room card, or set fields in it. Keep branch, MR, environment, scope and contract current; read it before acting.",
@@ -212,6 +213,7 @@ type toolArgs struct {
 	TimeoutSeconds int               `json:"timeout_seconds"`
 	As             string            `json:"as"`
 	Rooms          []string          `json:"rooms"`
+	Replaces       string            `json:"replaces"`
 }
 
 // who picks the caller: the name in as, or the only one that joined.
@@ -308,7 +310,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 	case "send":
 		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: a.Text, To: a.To, Thread: a.Thread}))
 	case "ask":
-		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options}))
+		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":
 		return wrote(m.c.write(me, a.Room, "answer", answerBody{Ask: a.Ask, Text: a.Text}))
 	case "card":

@@ -66,10 +66,11 @@ type msgBody struct {
 }
 
 type askBody struct {
-	Text    string   `json:"text"`
-	To      []string `json:"to"`
-	Options []string `json:"options,omitempty"`
-	Thread  string   `json:"thread,omitempty"`
+	Text     string   `json:"text"`
+	To       []string `json:"to"`
+	Options  []string `json:"options,omitempty"`
+	Thread   string   `json:"thread,omitempty"`
+	Replaces string   `json:"replaces,omitempty"` // the asker's own open question this one closes
 }
 
 type answerBody struct {
@@ -683,6 +684,9 @@ func (s *Store) apply(r *rec) {
 		if json.Unmarshal(r.Body, &b) == nil {
 			r.to = b.To
 			room.asks[r.ID] = &askState{id: r.ID, author: r.Author, text: b.Text, to: b.To, options: b.Options, ts: r.TS}
+			if old := room.asks[b.Replaces]; old != nil && old.author == r.Author && old.answeredBy == "" {
+				old.answer, old.answeredBy = "replaced by #"+short(r.ID), r.Author
+			}
 		}
 	case "answer":
 		var b answerBody
@@ -900,6 +904,19 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if b.Thread != "" {
 			if b.Thread, err = s.resolve(room, b.Thread); err != nil {
 				return nil, nil, err
+			}
+		}
+		if b.Replaces != "" {
+			if b.Replaces, err = s.resolve(room, b.Replaces); err != nil {
+				return nil, nil, err
+			}
+			switch old := room.asks[b.Replaces]; {
+			case old == nil:
+				return nil, nil, fmt.Errorf("#%s is not a question", short(b.Replaces))
+			case old.author != id.pub:
+				return nil, nil, fmt.Errorf("#%s is not your question", short(b.Replaces))
+			case old.answeredBy != "":
+				return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
 			}
 		}
 		return room, b, nil
