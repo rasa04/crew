@@ -65,7 +65,9 @@ type Mod = {
 
 // toSubagent hands lines to the subagent working as name, the newest one the
 // main loop started under that description; false when there is none or the
-// send failed, and the orchestrator gets them instead.
+// send failed, and the orchestrator gets them instead. In auto mode the send
+// needs an allow rule for SendMessage: the classifier refuses a call no
+// request of the person's asked for, and a plugin's own hooks never see it.
 async function toSubagent($: EngineInterface, m: Mod, name: string, lines: string[]): Promise<boolean> {
   try {
     const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name)).at(-1)
@@ -73,6 +75,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     m.sending = true
     const to = a.name ?? a.id
     const r = await $.tool.call({ tool: 'SendMessage', to, summary: `Veche events for ${name}`, message: forSubagent(lines, name) })
+    if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
     m.handed.set(a.id, { name, to })
     return true
