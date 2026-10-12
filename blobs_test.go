@@ -59,6 +59,28 @@ func TestFilesTravelToPeers(t *testing.T) {
 	eventually(t, "b's file on a", func() bool { return hasBlob(a.store.dir, back[0].Sha+".pdf") })
 }
 
+func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
+	a, b, ca, _ := pair(t)
+	// b cannot store files, as a peer with a full disk or an older veche.
+	if err := os.WriteFile(filepath.Join(b.store.dir, "blobs"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files, err := attach(ca.dir, []string{writeTemp(t, "shot.png", "pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ca.write("", "r2", "msg", msgBody{Text: "elsewhere"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the link up with r1 lagging and r2 on b", func() bool {
+		st := a.peerStates()[0]
+		return st.Connected && strings.Contains(st.Error, "/peer/blob/") && strings.Contains(texts(b.store, "r2"), "elsewhere")
+	})
+}
+
 func writeTemp(t *testing.T, name, data string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)

@@ -555,16 +555,17 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		for author, seq := range authors {
 			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
 				lines := s.FeedAfter(room, author, theirs, peerBatch)
-				if err := p.sendBlobs(ctx, lines); err != nil {
-					return err
+				err := p.sendBlobs(ctx, lines) // a file the peer will not take holds back its feed, not the round
+				if err == nil {
+					if err = p.push(ctx, lines); err != nil && !errors.As(err, new(*refused)) {
+						return err
+					}
 				}
-				if err := p.push(ctx, lines); errors.As(err, new(*refused)) {
+				if err != nil {
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
 					bad[[2]string{room, author}] = true
 					break
-				} else if err != nil {
-					return err
 				}
 			}
 		}
