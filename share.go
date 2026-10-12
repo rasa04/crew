@@ -209,6 +209,9 @@ func (d *daemon) shareRoutes() http.Handler {
 // roomHasBlob tells whether an entry of the room names the file.
 // ponytail: walks the room's log per file; index files by room if rooms grow long.
 func (s *Store) roomHasBlob(name, file string) bool {
+	if !blobRe.MatchString(file) {
+		return false // no entry names it, and a short name would not narrow the walk
+	}
 	sha, _, _ := strings.Cut(file, ".")
 	s.mu.Lock()
 	defer s.mu.Unlock()
