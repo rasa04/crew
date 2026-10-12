@@ -697,6 +697,7 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		}}}
 		go func() {
 			wait := time.Second
+			logged := "" // a peer that stays down the same way is logged once; veche peer shows it still
 			for ctx.Err() == nil {
 				err := p.syncOnce(ctx, set)
 				if ctx.Err() != nil {
@@ -704,11 +705,14 @@ func (d *daemon) startPeers(ctx context.Context) error {
 				}
 				set(func(st *peerState) {
 					if st.Connected {
-						wait = time.Second
+						wait, logged = time.Second, ""
 					}
 					st.Connected, st.Error = false, err.Error()
 				})
-				log.Printf("peer %s: %v; retry in %s", pd.Addr, err, wait)
+				if err.Error() != logged {
+					logged = err.Error()
+					log.Printf("peer %s: %v; retry in %s", pd.Addr, err, wait)
+				}
 				select {
 				case <-time.After(wait):
 				case <-ctx.Done():
