@@ -318,6 +318,23 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, st)
 	})
+	// What subagents under Veche names run on; the human sets it on the page.
+	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, loadAgentPrefs(s.dir))
+	})
+	mux.HandleFunc("POST /api/agents", func(w http.ResponseWriter, r *http.Request) {
+		var q agentPrefs
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		p, err := saveAgentPrefs(s.dir, q)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, p)
+	})
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, d.busy.list())

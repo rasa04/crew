@@ -132,3 +132,27 @@ test('a subagent handed its events shows as working, and so does the session at 
   await new Promise(resolve => setTimeout(resolve, 50))
   expect(busy).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']])
 })
+
+test('a subagent started under a Veche name gets the page\'s model and effort', async ($, on) => {
+  const started: unknown[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Agent' }, (_$, e) => {
+    const { model, effort, description } = e as { model?: string; effort?: string; description?: string }
+    started.push({ description, model, effort })
+    return { result: { content: [{ type: 'text', text: 'started' }] } }
+  })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"sonnet","effort":"xhigh"}' : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task', model: 'opus' })
+  await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
+  expect(started).toEqual([
+    { description: 'sub-1', model: 'sonnet', effort: 'xhigh' },
+    { description: 'sub-1', model: 'opus', effort: 'xhigh' },
+    { description: 'look around', model: undefined, effort: undefined },
+  ])
+})

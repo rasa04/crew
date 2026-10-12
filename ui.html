@@ -51,6 +51,8 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 #prefsBtn { align-self: flex-start; }
 #prefsPanel { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
 .pref { display: flex; flex-direction: column; gap: 6px; }
+.prefsSub { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+.prefsSub b { font-size: 13px; font-weight: 600; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
 .seg button { background: none; padding: 4px 6px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg button:hover { color: var(--fg); background: none; }
@@ -339,6 +341,7 @@ const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang'
 const T = RU ? {
   fields: {responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
+  agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -362,6 +365,7 @@ const T = RU ? {
 } : {
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
+  agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -1028,16 +1032,14 @@ text.setAttribute('aria-label', T.message);
 // Settings at the foot of the side: theme and language, kept in this browser.
 // A theme applies at once; a language reloads the page, whose words are set
 // at load.
-function seg(label, key, options, apply) {
-  const now = prefs.get(key) || '';
+function seg(label, now, options, pick) {
   const group = el('div', 'seg', ...options.map(([v, text]) => {
     const b = el('button', v === now ? 'on' : '', text);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(v === now));
-    b.onclick = () => {
-      prefs.set(key, v || null);
+    b.onclick = async () => {
+      if (await pick(v) === false) return;
       group.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
-      apply(v);
     };
     return b;
   }));
@@ -1046,12 +1048,27 @@ function seg(label, key, options, apply) {
   return el('div', 'pref', el('span', 'hint', label), group);
 }
 $('#prefsPanel').append(
-  seg(T.theme, 'theme', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
+  seg(T.theme, prefs.get('theme') || '', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
+    prefs.set('theme', v || null);
     if (v) document.documentElement.dataset.theme = v;
     else delete document.documentElement.dataset.theme;
   }),
-  seg(T.lang, 'lang', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], () => location.reload()),
+  seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }),
 );
+// The model and effort Claude Code agents start on, kept by the daemon for
+// the veche mod; agents already running keep theirs.
+async function agentPrefs() {
+  let p;
+  try { p = await api('/api/agents'); } catch { return; }
+  const save = k => async v => !!(await post0('/api/agents', {[k]: v}));
+  $('#prefsPanel').append(el('div', 'prefsSub', el('b', '', T.agents), el('span', 'hint', T.agentsNote)),
+    seg(T.model, p.model, [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], save('model')),
+    seg(T.effort, p.effort, [['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh']], save('effort')));
+}
+async function post0(path, body) {
+  try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
+}
+if (!SHARED) agentPrefs();
 const showPrefs = open => { $('#prefsPanel').hidden = !open; $('#prefsBtn').setAttribute('aria-expanded', String(open)); $('#prefsBtn').classList.toggle('on', open); };
 $('#prefsBtn').onclick = () => showPrefs($('#prefsPanel').hidden);
 document.addEventListener('click', e => { if (!e.target.closest('#prefs')) showPrefs(false); });

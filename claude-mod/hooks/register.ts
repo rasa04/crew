@@ -112,6 +112,18 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   }
 }
 
+// agentPrefs: the model and effort the page set for subagents under Veche
+// names (veche agents); nothing when the daemon cannot say.
+async function agentPrefs($: EngineInterface): Promise<{ model?: string; effort?: string }> {
+  const { exitCode, stdout } = await $.process.run(['veche', 'agents'])
+  if (exitCode !== 0) return {}
+  try {
+    return JSON.parse(stdout) as { model?: string; effort?: string }
+  } catch {
+    return {}
+  }
+}
+
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
   const now = Date.now()
   for (const line of lines) {
@@ -180,6 +192,15 @@ export const register: Register = on => {
   on('turn.complete', ($, e, next) => {
     void working($, m, e.agentId, false).catch(() => {})
     return next(e)
+  })
+
+  // A subagent started under a Veche name of this session runs on the model
+  // and effort set on the page, unless the call names its own.
+  on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
+    const call = e as { description?: unknown; model?: unknown; effort?: unknown }
+    if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
+    const p = await agentPrefs($).catch(() => ({}) as { model?: string; effort?: string })
+    return next({ ...e, model: call.model ?? p.model, effort: call.effort ?? p.effort })
   })
 
   on('session.start', async ($, e, next) => {

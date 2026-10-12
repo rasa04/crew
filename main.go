@@ -34,6 +34,7 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
+  veche agents [model=opus] [effort=high]   what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off]         mark an agent of this device as working; its session's mod does it
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
@@ -291,6 +292,29 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
+	case "agents":
+		var p agentPrefs
+		if len(pos) > 0 {
+			for _, kv := range pos {
+				k, v, _ := strings.Cut(kv, "=")
+				switch k {
+				case "model":
+					p.Model = v
+				case "effort":
+					p.Effort = v
+				default:
+					return fmt.Errorf("%s: model=… or effort=…", kv)
+				}
+			}
+			if err := c.post("/api/agents", p, &p); err != nil {
+				return err
+			}
+		} else if err := c.get("/api/agents", &p); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(p)
+		fmt.Println(string(b))
+		return nil
 	case "busy":
 		if err := need(1); err != nil {
 			return err
