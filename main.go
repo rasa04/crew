@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -392,7 +393,7 @@ func run(args []string) error {
 				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
 			}
 			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
-				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(lp.Last))
+				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, lp.Last))) // failing now: its error, not the last good report
 		}
 		return nil
 	case "share", "shares":
