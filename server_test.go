@@ -408,3 +408,19 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 		t.Fatalf("reading a card with two agents here: %v", err)
 	}
 }
+
+func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
+	old := time.Now().Add(-2 * time.Hour).UnixMilli()
+	body := func(b taskBody) json.RawMessage { j, _ := json.Marshal(b); return j }
+	st := &RoomState{Name: "r",
+		Tasks: []TaskView{{ID: "aaaa1111", State: "completed", Title: "old build", Updated: old}, {ID: "bbbb2222", State: "working", Title: "deploy", Updated: old}},
+		Entries: []View{
+			{Kind: "task", ID: "bbbb2222", Body: body(taskBody{State: "working", Text: "deploy"})},
+			{Kind: "task", Body: body(taskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
+			{Kind: "task", Body: body(taskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
+		}}
+	got := roomText(st)
+	if strings.Contains(got, "old build") || strings.Contains(got, "3/10") || !strings.Contains(got, "working  — deploy") || !strings.Contains(got, "no disk") {
+		t.Fatal(got)
+	}
+}

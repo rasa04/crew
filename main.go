@@ -824,6 +824,9 @@ func roomText(st *RoomState) string {
 		s.WriteString("\n")
 	}
 	for _, t := range st.Tasks {
+		if terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
+			continue // done and over: an agent reads the room before every step
+		}
 		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", short(t.ID), t.From, t.State, t.Progress, t.Title)
 		if t.Text != "" && t.Text != t.Title {
 			fmt.Fprintf(&s, " (%s)", t.Text)
@@ -832,6 +835,10 @@ func roomText(st *RoomState) string {
 	}
 	s.WriteString("---\n")
 	for _, v := range st.Entries {
+		var b taskBody
+		if v.Kind == "task" && json.Unmarshal(v.Body, &b) == nil && b.Task != "" && !terminal(b.State) {
+			continue // as on the page: a task's start and end, not its every step
+		}
 		s.WriteString(lineOf(v))
 		s.WriteString("\n")
 	}
