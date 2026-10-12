@@ -192,7 +192,7 @@ func (l *loops) launch(lr *loopRun) {
 }
 
 func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
-	defer func() { l.s.Unsubscribe(sb) }()
+	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
 	wait := time.Duration(0)
 	for {
 		t := time.NewTimer(wait)
