@@ -41,9 +41,6 @@ ul { list-style: none; margin: 0; padding: 0; }
 nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
 .brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; }
 .brand b { font-size: 18px; letter-spacing: -.01em; }
-.ask-card { background: var(--amber-bg); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
-.ask-card .room { color: var(--amber); font-size: 12px; font-weight: 600; cursor: pointer; }
-.ask-card .q { margin: 4px 0 8px; overflow-wrap: anywhere; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
@@ -63,6 +60,9 @@ nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; pad
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, #archived summary, .brand { user-select: none; -webkit-user-select: none; }
 .folder { margin-top: 10px; }
+/* A room where a question waits for this human: a bar on the left and a badge. */
+.rooms li.needs { box-shadow: inset 3px 0 0 var(--amber); }
+.folder summary .badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
 #pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 .rooms .pin { font-size: 11px; }
 .folder summary { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; padding: 4px 8px; }
@@ -98,6 +98,7 @@ main header h2 { margin: 0; font-size: 17px; }
 .av.agent { border-radius: 7px; border: 1.5px solid hsl(var(--hue) 50% var(--av-l)); color: hsl(var(--hue) 50% var(--av-l)); }
 .ask { margin: 8px 0 4px 42px; border-left: 3px solid var(--amber); background: var(--panel); border-radius: 0 8px 8px 0; padding: 8px 12px; }
 .ask.done { border-left-color: var(--green); }
+.ask.mine { background: var(--amber-bg); } /* waits for this human's decision */
 .ask .head { display: flex; gap: 6px; align-items: baseline; font-size: 12px; color: var(--muted); }
 .ask .head b { color: var(--fg); }
 .ask .text { margin: 2px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -156,7 +157,6 @@ dd input { width: 100%; padding: 2px 6px; }
 <body class="noroom">
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span></div>
-  <section id="inboxSec" hidden><h3 data-t="needsYou"></h3><div id="inbox"></div></section>
   <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" hidden><summary></summary><ul class="rooms"></ul></details></section>
@@ -293,13 +293,9 @@ function answerControls(a) {
   return box;
 }
 
+// Questions for this human are answered in their rooms; the list only marks
+// those rooms, and the tab title counts them.
 function renderInbox() {
-  $('#inboxSec').hidden = !inbox.length;
-  $('#inbox').replaceChildren(...inbox.map(a => {
-    const r = el('div', 'room', '# ' + a.room + ' · ' + a.from);
-    r.onclick = () => { location.hash = encodeURIComponent(a.room); };
-    return el('div', 'ask-card', r, el('div', 'q', rich(a.text)), answerControls(a));
-  }));
   document.title = (inbox.length ? `(${inbox.length}) ` : '') + 'Veche';
 }
 
@@ -352,10 +348,11 @@ function renderRooms(rooms) {
       r.preview ? el('div', 'preview', r.preview) : null,
       el('div', 'badges',
         unread ? el('span', 'badge blue', String(unread)) : null,
-        mine[r.name] ? el('span', 'badge amber', '? ' + mine[r.name]) : null,
+        mine[r.name] ? el('span', 'badge amber', mine[r.name] > 1 ? `${T.needsYou} · ${mine[r.name]}` : T.needsYou) : null,
         r.leases ? el('span', 'badge', '🔒 ' + r.leases) : null,
         r.tasks ? el('span', 'badge green', '▶ ' + r.tasks) : null));
     if (unread) li.querySelector('.badge.blue').title = T.unreadN(unread);
+    if (mine[r.name]) li.classList.add('needs');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     if (group) draggable(li, r.name, group);
     return li;
@@ -363,7 +360,9 @@ function renderRooms(rooms) {
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
   $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
-    const d = el('details', 'folder', el('summary', '', `${f === 'tasks' ? T.tasksFolder : f} (${rs.length})`),
+    const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
+    const d = el('details', 'folder', el('summary', '', `${f === 'tasks' ? T.tasksFolder : f} (${rs.length})`,
+        waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null),
       el('ul', 'rooms', ...rs.map(r => item(r, rs))));
     d.open = !closed[f];
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
@@ -433,7 +432,7 @@ function renderFeed(st) {
       }
       case 'ask': {
         const ans = answers[v.id], to = b.to || [];
-        node = el('li', 'ask' + (ans ? ' done' : ''),
+        node = el('li', 'ask' + (ans ? ' done' : to.includes(me) || to.includes('all') ? ' mine' : ''),
           el('div', 'head', el('b', '', v.from), T.asks + ' ' + to.map(n => '@' + n).join(' '), el('span', 'time', hhmm(v.ts))),
           el('div', 'text', rich(b.text)));
         if (ans) node.append(el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
