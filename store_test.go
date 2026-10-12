@@ -142,6 +142,19 @@ func TestDamagedFeedRefusesWrites(t *testing.T) {
 	}
 }
 
+func TestUnreadableFeedRefusesWrites(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	os.Chmod(files[0], 0)
+	s2 := openTest(t, dir)
+	os.Chmod(files[0], 0o600) // fixed while the daemon runs
+	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "two"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Fatalf("err = %v, want the feed blocked until a restart reads it", err)
+	}
+}
+
 func TestBodyLimitIsMeasuredAsStored(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	// 20 KB from the page grows past 64 KiB once < is escaped, and peers refuse it.

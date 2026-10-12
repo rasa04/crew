@@ -572,6 +572,7 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 	author := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
+		room.feeds[author] = feedHead{broken: true} // seq 1 again would fork it
 		return nil, err
 	}
 	defer f.Close()
