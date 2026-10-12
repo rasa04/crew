@@ -184,6 +184,24 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	}
 }
 
+func TestLoopCommandWritesAsTheLoop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	s := openTest(t, t.TempDir())
+	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	l, err := startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", `echo "agent=$VECHE_AGENT as=$VECHE_AS"`}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := nextText(t, sb); got != "agent=1 as=ci" {
+		t.Fatalf("the command's env: %q", got)
+	}
+}
+
 func TestCappedOutput(t *testing.T) {
 	head, tail := &capped{}, &capped{tail: true}
 	src := strings.Repeat("x", 100_000) + "the reason"

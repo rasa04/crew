@@ -268,7 +268,8 @@ func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
-	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room, "VECHE_LAST="+lp.Last)
+	// Whoever started the daemon, veche in the command writes as the loop, never as the human.
+	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room, "VECHE_LAST="+lp.Last, "VECHE_AGENT=1", "VECHE_AS="+lp.Name)
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
 	child(cmd)
 	out, errb := &capped{}, &capped{tail: true}
