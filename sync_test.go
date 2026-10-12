@@ -395,12 +395,31 @@ func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
 
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := newRoom("r")
+	raw := make([]byte, 4*maxBody)
 	for seq := range uint64(peerBatch) { // a feed of long entries, the longest a peer takes
-		room.log = append(room.log, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: make([]byte, 4*maxBody)})
+		room.log = append(room.log, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: raw})
 	}
 	s := &Store{rooms: map[string]*Room{"r": room}}
 	lines := s.FeedAfter("r", "a", 0, peerBatch)
 	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > maxPeerBody/2 {
 		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
 	}
+}
+
+// A dialer back with a backlog longer than one batch pushes all of it.
+func TestCatchUpPushesEveryBatch(t *testing.T) {
+	a, b, _, _ := pair(t)
+	a.close()
+	s := openTest(t, a.store.dir)
+	long := msgBody{Text: strings.Repeat("x", maxBody-100), To: []string{"all"}}
+	for range maxPeerBody/2/maxBody + 10 {
+		mustPost(t, s, "", "r", "msg", long)
+	}
+	a, err := startDaemon(a.store.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.close)
+	want := fmt.Sprint(s.Heads())
+	eventually(t, "the whole backlog on b", func() bool { return fmt.Sprint(b.store.Heads()) == want })
 }
