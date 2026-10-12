@@ -610,3 +610,31 @@ func TestAskerClosesOwnQuestion(t *testing.T) {
 		t.Fatal("a closed question took an answer")
 	}
 }
+
+func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "hi"})
+	inRoom := func() bool {
+		st, _ := s.RoomState("r1", 1)
+		for _, m := range st.Members {
+			if m.Name == "bot" {
+				return true
+			}
+		}
+		return false
+	}
+	if !inRoom() {
+		t.Fatal("bot is not in the room it wrote to")
+	}
+	if err := s.Leave("r1", "bot"); err != nil || inRoom() {
+		t.Fatalf("after Leave: err %v, still listed %v", err, inRoom())
+	}
+	if err := s.Leave("r1", "alice"); err == nil {
+		t.Fatal("the human was taken out of a room")
+	}
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "back"})
+	if !inRoom() {
+		t.Fatal("writing again did not bring bot back")
+	}
+}

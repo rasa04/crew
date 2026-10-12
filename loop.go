@@ -267,6 +267,9 @@ func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
 	if _, err := l.post(lr.Loop, "task", taskBody{Task: lr.Task, State: state, Text: text}); err != nil {
 		log.Printf("loop %s: %v", lr.Name, err)
 	}
+	if err := l.s.Leave(lr.Room, lr.Name); err != nil { // done: off the room's list
+		log.Printf("loop %s: %v", lr.Name, err)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.m, lr.Name)

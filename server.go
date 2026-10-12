@@ -328,6 +328,19 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, ref)
 	})
 	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { serveBlob(w, r, s.dir) })
+	// The human takes an agent or a finished loop out of a room.
+	mux.HandleFunc("POST /api/leave", func(w http.ResponseWriter, r *http.Request) {
+		var q struct{ Room, Name string }
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := s.Leave(q.Room, q.Name); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	})
 	// What subagents under Veche names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))

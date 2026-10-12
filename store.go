@@ -106,6 +106,7 @@ type memberBody struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
 	Owner string `json:"owner,omitempty"`
+	Left  bool   `json:"left,omitempty"` // the human took them out of the room
 }
 
 type muteBody struct {
@@ -656,6 +657,10 @@ func (s *Store) apply(r *rec) {
 		// device keys certified by each person's key.
 		var b memberBody
 		if (r.Author == s.owner.pub || s.devices[r.Author]) && json.Unmarshal(r.Body, &b) == nil {
+			if b.Left {
+				delete(room.members, b.Pub)
+				break
+			}
 			room.members[b.Pub] = true
 			if _, known := s.names[b.Pub]; !known {
 				s.names[b.Pub] = b.Name
@@ -1687,6 +1692,27 @@ func (s *Store) notice(roomName, pub, text string) {
 
 // Enter makes a local agent a member of rooms, creating missing ones, so the
 // room-wide messages there reach it without it writing first.
+// Leave takes an agent or a loop out of a room: room-wide messages stop
+// reaching it and the room stops listing it. Its name still reaches it, and
+// writing there again brings it back.
+func (s *Store) Leave(roomName, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.room(roomName)
+	if room == nil {
+		return fmt.Errorf("no room %q", roomName)
+	}
+	pub := s.pubOf(name)
+	if !room.members[pub] {
+		return fmt.Errorf("%s is not in %s", name, roomName)
+	}
+	if s.kinds[pub] == "human" {
+		return errors.New("people leave rooms themselves")
+	}
+	_, err := s.append(room, s.owner, "member", memberBody{Pub: pub, Name: name, Kind: s.kinds[pub], Owner: s.ownerOf[pub], Left: true})
+	return err
+}
+
 func (s *Store) Enter(name string, rooms []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
