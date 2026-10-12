@@ -43,6 +43,10 @@ export function split(buffer: string): [string[], string] {
   return [parts.map(p => p.trim()).filter(p => p !== ''), tail]
 }
 
+// toAll: an event to the whole room, which the session's own name leaves to
+// its agents there; one that names it is its own.
+const toAll = (line: string) => line.includes(' → all: ')
+
 // One event can wake several names of a session: a message to all reaches
 // every member of the room. Each name has its own watch, so the same line
 // comes from each; heard collects them for a moment and prompts once.
@@ -220,7 +224,7 @@ async function flush($: EngineInterface, m: Mod) {
   m.pending.clear()
   for (const [line, names] of lines) {
     m.delivered.set(line, { at: Date.now(), names })
-    // The session's own name in a room with its agents leaves the event to them.
+    // The session's own name in a room with its agents leaves an event to all to them.
     for (const a of names) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
   }
   for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
@@ -230,7 +234,8 @@ async function flush($: EngineInterface, m: Mod) {
   for (const [line, names] of lines) {
     const agents = [...names].filter(n => n !== m.self)
     const left = agents.filter(a => !taken.has(a)).sort()
-    if (agents.length > 0 && left.length === 0) continue
+    const own = m.self !== undefined && names.has(m.self) && !toAll(line)
+    if (agents.length > 0 && left.length === 0 && !own) continue
     const key = left.join(',')
     prompts.set(key, [...(prompts.get(key) ?? []), line])
   }

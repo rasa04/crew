@@ -166,6 +166,32 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })
 
+test('an event that names the session itself reaches it, though a subagent took it too', async ($, on) => {
+  const submitted: string[] = []
+  const sent: unknown[] = []
+  const both = '16:22 [T-1] rasa → boss, a-1: both of you'
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'veche-task', status: 'idle' }] }))
+  on('process.spawn', async function* () {
+    yield { stream: 'stdout', text: both + '\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'a-1' })
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(sent).toEqual(['ag1'])
+  expect(submitted).toEqual([frame([both])])
+})
+
 test('a subagent handed its events shows as working, and so does the session at its tools', async ($, on) => {
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
