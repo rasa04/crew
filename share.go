@@ -192,10 +192,27 @@ func (d *daemon) shareRoutes() http.Handler {
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		_, after := filterOf(r, s)
-		serveWatch(w, r, s, Filter{Room: sh.Room}, after)
+		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room}, after)
 	}))
 	return mux
 }
+
+// revocable ends a guest's open stream at its first write after the link
+// was revoked or ran out.
+type revocable struct {
+	http.ResponseWriter
+	d     *daemon
+	token string
+}
+
+func (w revocable) Write(b []byte) (int, error) {
+	if _, ok := w.d.shared(w.token); !ok {
+		return 0, errors.New("the link no longer works")
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w revocable) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // shareURLs lists the link at every address of this machine others can reach.
 func shareURLs(addr, token string) []string {
