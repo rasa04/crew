@@ -654,7 +654,9 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		return fmt.Errorf("peers.json: %w", err)
 	}
 	if cfg.Listen != "" {
-		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute}
+		// ponytail: a file of the largest size arrives within ReadTimeout over
+		// ~0.7 Mbit/s; raise it for slower links.
+		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), cfg.Allow), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Minute}
 		listen := func() error {
 			ln, err := net.Listen("tcp", cfg.Listen)
 			if err != nil {
