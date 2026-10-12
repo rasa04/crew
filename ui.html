@@ -337,6 +337,8 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
+  fields: {responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
+  pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -358,6 +360,8 @@ const T = RU ? {
   dragHint: 'перетащи, чтобы поменять порядок', latest: 'К последним',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
+  fields: {},
+  pipeline: 'pipeline', job: 'job', message: 'Message',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -498,8 +502,8 @@ function rich(text) {
 // ticket; any other URL shows without its scheme and is cut to fit.
 function urlLabel(u) {
   let m;
-  if ((m = /\/-\/pipelines\/(\d+)\/?$/.exec(u))) return 'pipeline #' + m[1];
-  if ((m = /\/-\/jobs\/(\d+)\/?$/.exec(u))) return 'job #' + m[1];
+  if ((m = /\/-\/pipelines\/(\d+)\/?$/.exec(u))) return T.pipeline + ' #' + m[1];
+  if ((m = /\/-\/jobs\/(\d+)\/?$/.exec(u))) return T.job + ' #' + m[1];
   if ((m = /\/-\/merge_requests\/(\d+)\/?$/.exec(u))) return '!' + m[1];
   if ((m = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u))) return m[1];
   return u.replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -791,7 +795,7 @@ function renderFeed(st) {
       case 'task': {
         const title = titles[b.task || v.id] || '';
         if (!b.task) node = sys('▶', `${v.from}: ${T.task} «${title}»${b.progress ? ' · ' + b.progress : ''}`);
-        else if (isEnd(b.state)) node = sys(b.state === 'completed' ? '✓' : '✗', `${v.from}: ${T.task} «${title}» — ${b.state}${b.text ? ': ' + b.text : ''}`);
+        else if (isEnd(b.state)) node = sys(b.state === 'completed' ? '✓' : '✗', `${v.from}: ${T.task} «${title}» — ${T.st[b.state] || b.state}${b.text ? ': ' + b.text : ''}`);
         break;
       }
       case 'lease': {
@@ -812,7 +816,7 @@ function renderFeed(st) {
         break;
       }
       case 'card':
-        node = sys('✎', `${v.from} ${T.cardBy} ${Object.keys(b.fields).join(', ')}`);
+        node = sys('✎', `${v.from} ${T.cardBy} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
         break;
     }
     if (node) { items.push(node); prev = v.kind === 'msg' ? v : null; }
@@ -925,7 +929,7 @@ function renderInfo(st) {
   const keys = Object.keys(st.card).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
   $('#card').replaceChildren(...keys.map(k => {
     const v = st.card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
-    const dt = el('dt', '', k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, rich(v));
+    const dt = el('dt', '', T.fields[k] || k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, rich(v));
     dd.onclick = e => {
       if (e.target.closest('a') || !dd.classList.contains('long')) return;
       dd.classList.toggle('open', !opened.has(id));
@@ -936,7 +940,7 @@ function renderInfo(st) {
       const b = el('button', 'icon', icon('edit'));
       b.type = 'button';
       b.title = T.edit;
-      b.setAttribute('aria-label', T.edit + ': ' + k);
+      b.setAttribute('aria-label', T.edit + ': ' + (T.fields[k] || k));
       b.onclick = () => editField(dd, k, v);
       dt.append(b);
       dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
@@ -1017,6 +1021,9 @@ function refresh() {
 const text = $('#text');
 text.placeholder = T.placeholder;
 $('#cardKey').placeholder = T.key;
+$('#cardKey').setAttribute('aria-label', T.key);
+$('#cardVal').setAttribute('aria-label', T.value);
+text.setAttribute('aria-label', T.message);
 
 // Settings at the foot of the side: theme and language, kept in this browser.
 // A theme applies at once; a language reloads the page, whose words are set
