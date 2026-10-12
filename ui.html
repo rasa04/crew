@@ -574,9 +574,11 @@ function renderRooms(rooms) {
   prefs.set('seen', seen);
   prefs.set('seenMe', seenMe);
   const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
-  const pins = live.filter(r => pinned.includes(r.name));
-  const groups = new Map([['', []]]); // folder → its rooms, in the dragged order; '' stays on top
-  for (const r of live.filter(r => !pinned.includes(r.name))) {
+  const isPinned = r => pinned.includes(r.name);
+  const pins = live.filter(r => isPinned(r) && !r.folder); // a folder keeps its pinned rooms on its own top
+  const groups = new Map([['', []]]); // folder → its rooms, pinned first, in the dragged order; '' stays on top
+  for (const r of [...live.filter(isPinned), ...live.filter(r => !isPinned(r))]) {
+    if (pins.includes(r)) continue;
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
