@@ -171,7 +171,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	for room, own := range held {
 		for res, pub := range own {
 			if l := room.leases[res]; l != nil && l.until > now && l.holder != pub {
-				s.notice(room, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
+				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
 			}
 		}
 	}

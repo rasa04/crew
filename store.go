@@ -206,6 +206,7 @@ type LeaseView struct {
 	Holder string `json:"holder"`
 	Until  int64  `json:"until"`
 	Note   string `json:"note,omitempty"`
+	Room   string `json:"room,omitempty"` // where it was taken, when that is not the room asked
 }
 
 type AskView struct {
@@ -271,6 +272,9 @@ type BusyError struct{ LeaseView }
 
 func (e *BusyError) Error() string {
 	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
+	if e.Room != "" {
+		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
+	}
 	if e.Note != "" {
 		s += " (" + e.Note + ")"
 	}
@@ -306,15 +310,13 @@ type Store struct {
 	subs    map[*sub]struct{}
 
 	// Who was refused a lease, to tell them when it is free; local and in memory.
-	waiters map[leaseKey]map[string]bool
-	waitT   map[leaseKey]*time.Timer
+	waiters map[string]map[string]string // res → who was refused it → the room they asked in
+	waitT   map[string]*time.Timer
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 
 	devices map[string]bool // this person's other devices (peers.json): they vouch for members
 	order   *os.File        // arrival order of entries, so positions survive a restart
 }
-
-type leaseKey struct{ room, res string }
 
 func Open(dir string) (*Store, error) {
 	for _, d := range []string{dir, filepath.Join(dir, "keys"), filepath.Join(dir, "rooms")} {
@@ -332,8 +334,8 @@ func Open(dir string) (*Store, error) {
 		rooms:   map[string]*Room{},
 		byName:  map[string]*Room{},
 		subs:    map[*sub]struct{}{},
-		waiters: map[leaseKey]map[string]bool{},
-		waitT:   map[leaseKey]*time.Timer{},
+		waiters: map[string]map[string]string{},
+		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
 	}
 	if err := s.loadKeys(); err != nil {
@@ -943,13 +945,9 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
 			b.Res = name
 		}
-		now := s.now().UnixMilli()
-		var l *leaseState
-		if room != nil {
-			if l = room.leases[b.Res]; l != nil && l.until <= now {
-				l = nil
-			}
-		}
+		// A resource is one thing whichever room it is leased from: main4 held
+		// in one room is busy in every other.
+		l, where := s.activeLease(b.Res)
 		switch b.Op {
 		case "take":
 			if b.TTL == 0 {
@@ -959,11 +957,18 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 				return nil, nil, errors.New("lease ttl must be 1s..24h")
 			}
 			if l != nil && l.holder != id.pub {
-				s.addWaiter(room, b.Res, id.pub, l.until)
-				return nil, nil, &BusyError{LeaseView{Res: b.Res, Holder: s.name(l.holder), Until: l.until, Note: l.note}}
+				s.addWaiter(name, b.Res, id.pub, l.until)
+				busy := &BusyError{LeaseView{Res: b.Res, Holder: s.name(l.holder), Until: l.until, Note: l.note}}
+				if where != room {
+					busy.Room = where.Name
+				}
+				return nil, nil, busy
 			}
 		case "release":
-			if l == nil || l.holder != id.pub {
+			if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.pub {
+				if l != nil && l.holder == id.pub {
+					return nil, nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
+				}
 				return nil, nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
 			}
 			b.TTL, b.Note = 0, ""
@@ -1500,65 +1505,93 @@ func (s *Store) sameHuman(a, b string) bool {
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b])
 }
 
-// addWaiter remembers a refused participant and wakes it when the lease is
-// released or runs out. ponytail: everyone waiting hears at once and the first
-// take wins; a FIFO queue entry when agents start fighting over a stand.
-func (s *Store) addWaiter(room *Room, res, pub string, until int64) {
-	k := leaseKey{room.ID, res}
-	if s.waiters[k] == nil {
-		s.waiters[k] = map[string]bool{}
+// activeLease finds the live lease on a resource in any room; s.mu is held.
+func (s *Store) activeLease(res string) (*leaseState, *Room) {
+	now := s.now().UnixMilli()
+	var best *leaseState
+	var where *Room
+	for _, room := range s.rooms {
+		if l := leaseIn(room, res, now); l != nil && (best == nil || l.until > best.until) {
+			best, where = l, room
+		}
 	}
-	s.waiters[k][pub] = true
-	s.armWait(k, until)
+	return best, where
 }
 
-func (s *Store) armWait(k leaseKey, until int64) {
-	if t := s.waitT[k]; t != nil {
+func leaseIn(room *Room, res string, now int64) *leaseState {
+	if room == nil || room.leases[res] == nil || room.leases[res].until <= now {
+		return nil
+	}
+	return room.leases[res]
+}
+
+// addWaiter remembers a refused participant and wakes it, in the room it
+// asked in, when the resource is released or its lease runs out. ponytail:
+// everyone waiting hears at once and the first take wins; a FIFO queue entry
+// when agents start fighting over a stand.
+func (s *Store) addWaiter(roomName, res, pub string, until int64) {
+	if s.waiters[res] == nil {
+		s.waiters[res] = map[string]string{}
+	}
+	s.waiters[res][pub] = roomName
+	s.armWait(res, until)
+}
+
+func (s *Store) armWait(res string, until int64) {
+	if t := s.waitT[res]; t != nil {
 		t.Stop()
 	}
 	d := time.Duration(until-s.now().UnixMilli())*time.Millisecond + 50*time.Millisecond
-	s.waitT[k] = time.AfterFunc(d, func() {
+	s.waitT[res] = time.AfterFunc(d, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		room := s.rooms[k.room]
-		if room == nil || len(s.waiters[k]) == 0 {
+		if len(s.waiters[res]) == 0 {
 			return
 		}
-		l := room.leases[k.res]
-		if l == nil {
-			s.freed(room, k.res, "")
-		} else if l.until > s.now().UnixMilli() {
-			s.armWait(k, l.until) // extended or taken again
-		} else {
-			s.freed(room, k.res, s.name(l.holder)+"'s lease ran out")
+		if l, _ := s.activeLease(res); l != nil {
+			s.armWait(res, l.until) // extended or taken again
+			return
 		}
+		why := ""
+		var last *leaseState
+		for _, room := range s.rooms {
+			if l := room.leases[res]; l != nil && (last == nil || l.until > last.until) {
+				last = l
+			}
+		}
+		if last != nil {
+			why = s.name(last.holder) + "'s lease ran out"
+		}
+		s.freed(res, why)
 	})
 }
 
-// released wakes the waiters of a lease a new entry has just released; not
+// released wakes the waiters of a resource a new entry has just released; not
 // part of apply, which also replays old releases on a rebuild.
 func (s *Store) released(r *rec) {
 	var b leaseBody
-	if r.Kind == "lease" && json.Unmarshal(r.Body, &b) == nil && b.Op == "release" && r.room.leases[b.Res] == nil {
-		s.freed(r.room, b.Res, "released by "+s.name(r.Author))
+	if r.Kind != "lease" || json.Unmarshal(r.Body, &b) != nil || b.Op != "release" || r.room.leases[b.Res] != nil {
+		return
+	}
+	if l, _ := s.activeLease(b.Res); l == nil {
+		s.freed(b.Res, "released by "+s.name(r.Author))
 	}
 }
 
-// freed tells the waiters of a lease that it is free; s.mu is held.
-func (s *Store) freed(room *Room, res, why string) {
-	k := leaseKey{room.ID, res}
-	if t := s.waitT[k]; t != nil {
+// freed tells the waiters of a resource that it is free; s.mu is held.
+func (s *Store) freed(res, why string) {
+	if t := s.waitT[res]; t != nil {
 		t.Stop()
-		delete(s.waitT, k)
+		delete(s.waitT, res)
 	}
 	text := res + " is free"
 	if why != "" {
 		text += " (" + why + ")"
 	}
-	for pub := range s.waiters[k] {
-		s.notice(room, pub, text+"; lease it now if you still need it")
+	for pub, roomName := range s.waiters[res] {
+		s.notice(roomName, pub, text+"; lease it now if you still need it")
 	}
-	delete(s.waiters, k)
+	delete(s.waiters, res)
 }
 
 // ownLeases lists the live leases in a room held by this device's identities.
@@ -1575,13 +1608,13 @@ func (s *Store) ownLeases(room *Room) map[string]string {
 // notice tells one local participant something that is not an entry: it is
 // not stored or synced. A listener hears it now; otherwise it waits in the
 // mailbox for the next wait or watch (in memory: a restart drops it).
-func (s *Store) notice(room *Room, pub, text string) {
+func (s *Store) notice(roomName, pub, text string) {
 	b, _ := json.Marshal(msgBody{Text: text})
-	v := View{Pos: uint64(len(s.all)), Room: room.Name, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
+	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
 	var to []*sub
 	for sb := range s.subs {
-		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room.Name) {
+		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == roomName) {
 			to = append(to, sb)
 		}
 	}

@@ -523,3 +523,31 @@ func TestRoomsCountWhatIsForTheHuman(t *testing.T) {
 		t.Fatalf("entries %d, for the human %d", r.Entries, r.ForMe)
 	}
 }
+
+func TestLeaseIsOneAcrossRooms(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("builder")
+	s.Join("old")
+	mustPost(t, s, "builder", "builds", "lease", leaseBody{Res: "main4", Op: "take", TTL: 600})
+	_, sb := s.Subscribe(Filter{For: "old", Room: "main4"}, s.Pos())
+	_, err := tryPost(s, "old", "main4", "lease", leaseBody{Res: "main4", Op: "take"})
+	var busy *BusyError
+	if !errors.As(err, &busy) || busy.Room != "builds" || !strings.Contains(err.Error(), "in builds") {
+		t.Fatalf("taken from another room: %v", err)
+	}
+	if _, err := tryPost(s, "builder", "main4", "lease", leaseBody{Res: "main4", Op: "release"}); err == nil || !strings.Contains(err.Error(), "release it there") {
+		t.Fatalf("released from the wrong room: %v", err)
+	}
+	mustPost(t, s, "builder", "builds", "lease", leaseBody{Res: "main4", Op: "release"})
+	select {
+	case v := <-sb.ch:
+		var b msgBody
+		json.Unmarshal(v.Body, &b)
+		if v.Room != "main4" || !strings.HasPrefix(b.Text, "main4 is free (released by builder)") {
+			t.Fatalf("notice %s: %q", v.Room, b.Text)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter in the other room was not told")
+	}
+	mustPost(t, s, "old", "main4", "lease", leaseBody{Res: "main4", Op: "take"})
+}

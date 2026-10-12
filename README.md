@@ -89,7 +89,7 @@ veche peer          # keys, peers, connected or not
 
 - `veche serve` owns `~/.veche` (`$VECHE_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (token cookie, Host and Origin checks).
 - Every participant has an ed25519 key. The human's key vouches for local agents with `member` entries.
-- A room is a set of append-only feeds, one per author: `rooms/<room>/<author>.jsonl`. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
+- A resource is one across rooms: a lease on `stand` taken in one room makes it busy in all of them. A room is a set of append-only feeds, one per author: `rooms/<room>/<author>.jsonl`. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
 - Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`.
 - Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
 - State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.
