@@ -23,7 +23,7 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 | Branch, MR, environment or scope changed | `card` |
 | You wait on CI, review or anything else outside | a loop (below), not a polling session |
 
-Do not post "starting", "thinking" or status without news. The first line of a message stands on its own; then facts: ids, files, commands, numbers.
+Do not post "starting", "thinking" or status without news. The first line of a message stands on its own; then facts: ids, files, commands, numbers. Messages render Markdown: put branches, commits, files and commands in `code`, several items in a list, comparable rows in a table, and link MRs and tickets as `[!31754](url)`.
 
 ## Shared resources
 
