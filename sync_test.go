@@ -392,3 +392,15 @@ func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
 		t.Fatalf("rooms on the other device: %+v", rooms)
 	}
 }
+
+func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
+	room := newRoom("r")
+	for seq := range uint64(peerBatch) { // a feed of long entries, the longest a peer takes
+		room.log = append(room.log, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: make([]byte, 4*maxBody)})
+	}
+	s := &Store{rooms: map[string]*Room{"r": room}}
+	lines := s.FeedAfter("r", "a", 0, peerBatch)
+	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > maxPeerBody/2 {
+		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
+	}
+}

@@ -105,7 +105,9 @@ func (s *Store) Heads() map[string]map[string]uint64 {
 	return out
 }
 
-// FeedAfter returns up to limit stored lines of one author's feed after seq.
+// FeedAfter returns up to limit stored lines of one author's feed after seq,
+// and no more than half a peer request of them: room to spare, an older
+// peer's smaller limit included.
 func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -114,13 +116,18 @@ func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]by
 		return nil
 	}
 	var out [][]byte
+	size := 0
+	// room.log is in lamport order, and an author's lamport grows with its seq.
 	for _, r := range room.log {
 		if r.Author == author && r.Seq > after {
+			if len(out) == limit || size+len(r.raw) > maxPeerBody/2 {
+				break
+			}
 			out = append(out, r.raw)
+			size += len(r.raw) + 1
 		}
 	}
-	// room.log is in lamport order, and an author's lamport grows with its seq.
-	return out[:min(len(out), limit)]
+	return out
 }
 
 // Ingest stores entries that came from a peer. Each must be signed by its
@@ -555,8 +562,11 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	}
 	for room, authors := range s.Heads() {
 		for author, seq := range authors {
-			for theirs := remote.Heads[room][author]; theirs < seq; theirs += peerBatch {
+			for theirs := remote.Heads[room][author]; theirs < seq; {
 				lines := s.FeedAfter(room, author, theirs, peerBatch)
+				if len(lines) == 0 {
+					break
+				}
 				err := p.sendBlobs(ctx, lines) // a file the peer will not take holds back its feed, not the round
 				if err == nil {
 					if err = p.push(ctx, lines); err != nil && !errors.As(err, new(*refused)) {
@@ -569,6 +579,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 					bad[[2]string{room, author}] = true
 					break
 				}
+				theirs += uint64(len(lines)) // a feed's lines run on from seq theirs+1
 			}
 		}
 	}
