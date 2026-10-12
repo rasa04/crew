@@ -790,3 +790,16 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 		t.Fatal("the session watch was woken too")
 	}
 }
+
+func TestRoomWideDoesNotRunLoops(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.join("lp", "loop")
+	mustPost(t, s, "lp", "r", "msg", msgBody{Text: "report"})
+	_, sb := s.Subscribe(Filter{For: "lp"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "everyone"})
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@lp now"})
+	if len(sb.ch) != 1 {
+		t.Fatalf("the loop was woken %d times, want once: by its name", len(sb.ch))
+	}
+}

@@ -1575,8 +1575,9 @@ func (s *Store) publish(r *rec) {
 }
 
 // match decides what wakes a participant: messages and questions addressed to
-// it or to all, and answers to its own questions. A room the participant muted
-// only lets through its own human and answers to its questions.
+// it or, unless it is a loop, to all, and answers to its own questions. A room
+// the participant muted only lets through its own human and answers to its
+// questions.
 func (s *Store) match(f Filter, r *rec) bool {
 	if f.Room != "" && r.room.Name != f.Room {
 		return false
@@ -1590,7 +1591,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 	}
 	switch r.Kind {
 	case "msg", "ask":
-		if !slices.Contains(r.to, f.For) && !(slices.Contains(r.to, "all") && r.room.members[me]) {
+		if !slices.Contains(r.to, f.For) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.kinds[me] != "loop") {
 			return false
 		}
 		return !r.room.muted[me] || s.sameHuman(r.Author, s.ownerOf[me])
