@@ -317,6 +317,12 @@ func TestAnswerWakesAskerOnAnotherDevice(t *testing.T) {
 	if len(sb.ch) != 1 || a.Rooms()[0].ForMe != 1 {
 		t.Fatalf("woken %d times, for the human %d: want the answer", len(sb.ch), a.Rooms()[0].ForMe)
 	}
+	// The human closes a question they asked on the other device.
+	ask = mustPost(t, b, "", "r", "ask", askBody{Text: "still?", To: []string{"pa"}})
+	a.Ingest(feedOf(b, "r", "alice"), "peer")
+	if _, err := tryPost(a, "", "r", "answer", answerBody{Ask: ask.ID, Text: "never mind"}); err != nil {
+		t.Fatalf("asker's other device cannot close the question: %v", err)
+	}
 }
 
 func TestMentionsRoute(t *testing.T) {

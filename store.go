@@ -868,7 +868,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
 		}
 		// Its asker answers to close a question that no longer matters.
-		if !slices.Contains(a.to, id.Name) && !slices.Contains(a.to, "all") && a.author != id.pub {
+		if !slices.Contains(a.to, id.Name) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
 			return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
 		}
 		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
