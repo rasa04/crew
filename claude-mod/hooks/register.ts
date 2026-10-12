@@ -62,6 +62,7 @@ type Mod = {
   handed: Map<string, { name: string; to: string }>
   sending: boolean
   names: Map<string, string> // agent id → its description, the Veche name it works as
+  scanned?: number // when the session's subagent files were last read
   beats: Map<string, number> // name → when the daemon last heard it works
 }
 
@@ -97,7 +98,9 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     // A subagent idle for long drops out of the list, yet a send by its id
     // still wakes it: the id is remembered from its start and its work.
     const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name)).at(-1)
-    const id = a?.id ?? [...m.names].filter(([, n]) => n === name).at(-1)?.[0]
+    const remembered = () => [...m.names].filter(([, n]) => n === name).at(-1)?.[0]
+    let id = a?.id ?? remembered()
+    if (id === undefined && (await readSubagents($, m))) id = remembered()
     if (id === undefined) return false
     m.sending = true
     const to = a?.name ?? id
@@ -124,6 +127,29 @@ async function agentPrefs($: EngineInterface): Promise<{ model?: string; effort?
     return JSON.parse(stdout) as { model?: string; effort?: string }
   } catch {
     return {}
+  }
+}
+
+// readSubagents learns the ids of the session's subagents from the files
+// Claude Code keeps for them (agent-<id>.meta.json holds the description),
+// for those started before this mod loaded and idle since; at most once a
+// minute. ponytail: leans on Claude Code's transcript layout; when it moves,
+// such events go to the orchestrator as before.
+async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
+  if (m.scanned !== undefined && Date.now() - m.scanned < 60_000) return false
+  m.scanned = Date.now()
+  try {
+    const home = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
+    const project = (await $.session.root()).replace(/[^a-zA-Z0-9]/g, '-')
+    const dir = `${home}/projects/${project}/${await $.session.id()}/subagents`
+    const files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
+    for (const f of files) {
+      const { description } = JSON.parse(String(await $.fs.read(`${dir}/${f.name}`))) as { description?: unknown }
+      if (typeof description === 'string') m.names.set(f.name.slice('agent-'.length, -'.meta.json'.length), description)
+    }
+    return true
+  } catch {
+    return false
   }
 }
 

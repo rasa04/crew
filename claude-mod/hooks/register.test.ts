@@ -191,3 +191,38 @@ test('a subagent gone from the list is still reached by the id it started with',
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(sent).toEqual(['ag7'])
 })
+
+test('a subagent started before the mod loaded is found by its file', async ($, on) => {
+  const sent: unknown[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [] }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.list', (_$, e) => {
+    expect(e.path).toBe('/cfg/projects/-w-proj/s1/subagents')
+    return { value: [
+      { name: 'agent-old1.meta.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false },
+      { name: 'agent-new2.meta.json', kind: 'file', size: 1, mtimeMs: 2, isLink: false },
+      { name: 'agent-new2.jsonl', kind: 'file', size: 1, mtimeMs: 3, isLink: false },
+    ] }
+  })
+  on('fs.read', (_$, e) => ({ value: JSON.stringify({ description: e.path.includes('old1') || e.path.includes('new2') ? 'sub-1' : 'x' }) }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: and now?\n' }
+    }
+    await new Promise(resolve => setTimeout(resolve, 700))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  expect(sent).toEqual(['new2'])
+})
