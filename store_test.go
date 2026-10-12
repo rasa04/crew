@@ -303,6 +303,22 @@ func TestSubscribeWakesAddressee(t *testing.T) {
 	}
 }
 
+func TestAnswerWakesAskerOnAnotherDevice(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	mustPost(t, a, "pa", "r", "msg", msgBody{Text: "here"})
+	b.Ingest(append(feedOf(a, "r", "alice"), feedOf(a, "r", "pa")...), "peer")
+	ask := mustPost(t, b, "", "r", "ask", askBody{Text: "go?", To: []string{"pa"}}) // asked from the other device
+	a.Ingest(feedOf(b, "r", "alice"), "peer")
+	_, sb := a.Subscribe(Filter{For: "alice"}, a.Pos())
+	defer a.Unsubscribe(sb)
+	mustPost(t, a, "pa", "", "answer", answerBody{Ask: ask.ID, Text: "going"})
+	if len(sb.ch) != 1 || a.Rooms()[0].ForMe != 1 {
+		t.Fatalf("woken %d times, for the human %d: want the answer", len(sb.ch), a.Rooms()[0].ForMe)
+	}
+}
+
 func TestMentionsRoute(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")

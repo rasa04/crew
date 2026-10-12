@@ -1554,7 +1554,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 		var b answerBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			a := r.room.asks[b.Ask]
-			return a != nil && a.author == me
+			return a != nil && s.sameHuman(a.author, me)
 		}
 	}
 	return false
