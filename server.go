@@ -63,7 +63,15 @@ func startDaemon(dir string) (*daemon, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	lock, err := lockFile(filepath.Join(dir, "lock"))
+	lockPath := filepath.Join(dir, "lock")
+	if managed() {
+		os.WriteFile(filepath.Join(dir, "managed"), []byte(restartHint()), 0o600)
+	}
+	lock, err := lockFile(lockPath)
+	if errors.Is(err, errLocked) && managed() {
+		log.Printf("veche: another daemon holds %s; waiting for it to stop", dir)
+		lock, err = lockWait(lockPath)
+	}
 	if errors.Is(err, errLocked) {
 		return nil, fmt.Errorf("another veche daemon is running on %s (%w)", dir, errLocked)
 	}
@@ -144,12 +152,31 @@ func serve(dir string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	stopped := false
 	select {
 	case <-ctx.Done():
 	case <-d.done:
+		stopped = managed()
 	}
 	d.close()
+	if stopped { // a failure to the service manager, so it brings the daemon back
+		return errors.New("stopped; the service manager starts it again")
+	}
 	return nil
+}
+
+// managed: a service manager (launchd, systemd) runs this daemon with
+// VECHE_MANAGED=1. Such a daemon waits out whoever holds the lock instead of
+// quitting, and marks the directory, so clients wait for it to come back
+// instead of starting a daemon of their own that would race it for the lock.
+func managed() bool { return os.Getenv("VECHE_MANAGED") != "" }
+
+// restartHint says how to bring the managed daemon back.
+func restartHint() string {
+	if label := os.Getenv("XPC_SERVICE_NAME"); label != "" && label != "0" {
+		return fmt.Sprintf("launchctl kickstart gui/%d/%s", os.Getuid(), label)
+	}
+	return "start it with the service manager that runs veche serve"
 }
 
 func uiToken(dir string) (string, error) {
@@ -495,6 +522,10 @@ type client struct {
 	hc  *http.Client
 }
 
+// managedWait is how long a client waits for a managed daemon to come back;
+// launchd waits 10 s between restarts.
+var managedWait = 15 * time.Second
+
 func dial(dir string) (*client, error) {
 	sock := filepath.Join(dir, "veche.sock")
 	c := &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
@@ -504,6 +535,16 @@ func dial(dir string) (*client, error) {
 	}}}
 	if c.alive() {
 		return c, nil
+	}
+	if hint, err := os.ReadFile(filepath.Join(dir, "managed")); err == nil {
+		for range managedWait / (100 * time.Millisecond) {
+			time.Sleep(100 * time.Millisecond)
+			if c.alive() {
+				return c, nil
+			}
+		}
+		return nil, fmt.Errorf("the daemon is down: %s (or delete %s to let veche start it)",
+			strings.TrimSpace(string(hint)), filepath.Join(dir, "managed"))
 	}
 	if err := spawnDaemon(dir); err != nil {
 		return nil, err

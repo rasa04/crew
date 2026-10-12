@@ -610,8 +610,8 @@ func peerCmd(c *client, dir string, pos []string) error {
 		return err
 	}
 	// The old daemon lets go of its lock last; a new one started before that
-	// finds it taken and quits.
-	// ponytail: the new daemon runs outside launchd; staying under it needs serve to exit non-zero on a restart.
+	// finds it taken and quits. A managed daemon is brought back by its
+	// service manager, and dial waits for that.
 	for range 100 {
 		if f, err := lockFile(filepath.Join(dir, "lock")); err == nil {
 			f.Close()

@@ -36,6 +36,19 @@ func lockFile(path string) (*os.File, error) {
 	return f, nil
 }
 
+// lockWait blocks until the lock is free and takes it.
+func lockWait(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // startDetached runs exe in its own session, from dir, with output to out,
 // so it outlives the caller.
 func startDetached(exe string, args []string, dir string, out *os.File) error {

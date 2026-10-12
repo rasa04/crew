@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -263,5 +264,62 @@ func TestPeerEditRestartsDaemon(t *testing.T) {
 	defer c.post("/api/stop", nil, nil)
 	if !c.alive() {
 		t.Fatal("a peer edit left the daemon down")
+	}
+}
+
+func TestManagedDaemonWaitsForTheLock(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("VECHE_OWNER", "alice")
+	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("VECHE_MANAGED", "1")
+	held, err := lockFile(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan *daemon, 1)
+	go func() {
+		d, err := startDaemon(dir)
+		if err != nil {
+			t.Error(err)
+		}
+		started <- d
+	}()
+	select {
+	case <-started:
+		t.Fatal("started while another daemon held the lock")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := os.Stat(filepath.Join(dir, "managed")); err != nil {
+		t.Fatal("the directory is not marked managed:", err)
+	}
+	held.Close()
+	select {
+	case d := <-started:
+		if d != nil {
+			d.close()
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("did not take the lock once it was free")
+	}
+}
+
+func TestClientWaitsForAManagedDaemon(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("launchctl kickstart gui/1/x"), 0o600)
+	defer func(w time.Duration) { managedWait = w }(managedWait)
+	managedWait = 300 * time.Millisecond
+	if _, err := dial(dir); err == nil || !strings.Contains(err.Error(), "kickstart") {
+		t.Fatalf("got %v, want the restart hint", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lock")); err == nil {
+		t.Fatal("the client started a daemon of its own")
 	}
 }

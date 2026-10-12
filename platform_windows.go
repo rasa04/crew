@@ -3,10 +3,12 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
 	"syscall"
+	"time"
 )
 
 const (
@@ -31,6 +33,17 @@ func lockFile(path string) (*os.File, error) {
 		return nil, err
 	}
 	return os.NewFile(uintptr(h), path), nil
+}
+
+// lockWait takes the lock once its holder lets go.
+func lockWait(path string) (*os.File, error) {
+	for {
+		f, err := lockFile(path)
+		if !errors.Is(err, errLocked) {
+			return f, err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // startDetached runs exe without a console and, where the caller's job allows
