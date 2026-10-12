@@ -161,6 +161,7 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   const back = '<agent-message from="ag1">\n  [Subagent hand-back] done'
   expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Veche' })
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Veche')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<status>failed</status>' })).drop).toBeUndefined()
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })

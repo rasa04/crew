@@ -269,10 +269,11 @@ export const register: Register = on => {
   const watching = m.watching
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
-  // the orchestrator to read what the room already holds.
+  // the orchestrator to read what the room already holds. A subagent that
+  // failed or was stopped answered nothing: that notice reaches it.
   on('prompt.submit', async ($, e, next) => {
     const id = handBack(e.text)
-    const a = id === undefined ? undefined : m.handed.get(id)
+    const a = id === undefined || /<status>(failed|killed)</.test(e.text) ? undefined : m.handed.get(id)
     return a === undefined ? next(e) : { drop: `${a.name} answered in Veche` }
   })
 
