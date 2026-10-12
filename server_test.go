@@ -113,14 +113,15 @@ func TestUIGuard(t *testing.T) {
 	if code := status(req); code != http.StatusSeeOther {
 		t.Fatalf("token login: %d", code)
 	}
+	cookie := &http.Cookie{Name: "veche-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
 	req, _ = http.NewRequest("POST", base+"/api/post", strings.NewReader(`{"room":"r1","kind":"msg","body":{"text":"x"}}`))
-	req.AddCookie(&http.Cookie{Name: "veche", Value: token})
+	req.AddCookie(cookie)
 	req.Header.Set("Origin", "http://evil.example")
 	if code := status(req); code != http.StatusForbidden {
 		t.Fatalf("cross-origin post: %d", code)
 	}
 	req, _ = http.NewRequest("POST", base+"/api/join", strings.NewReader(`{"name":"x"}`))
-	req.AddCookie(&http.Cookie{Name: "veche", Value: token})
+	req.AddCookie(cookie)
 	if code := status(req); code != http.StatusForbidden {
 		t.Fatalf("join from browser: %d", code)
 	}

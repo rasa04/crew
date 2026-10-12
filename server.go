@@ -194,6 +194,7 @@ func uiToken(dir string) (string, error) {
 // cookie, and a same-origin Origin on writes. Browser writes are the human's.
 func guard(next http.Handler, token, addr string) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
+	name := "veche-" + port // cookies ignore the port: two daemons on one host must not log each other out
 	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hosts[r.Host] {
@@ -205,11 +206,11 @@ func guard(next http.Handler, token, addr string) http.Handler {
 				http.Error(w, "bad token", http.StatusForbidden)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: "veche", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, &http.Cookie{Name: name, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		c, err := r.Cookie("veche")
+		c, err := r.Cookie(name)
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
 			http.Error(w, "open this page with `veche ui`", http.StatusUnauthorized)
 			return
