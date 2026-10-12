@@ -178,7 +178,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		w.Write(uiPage)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos(), "room": sh.Room, "shared": true, "until": sh.Until})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos(), "room": sh.Room, "shared": true, "until": sh.Until, "ui": uiRev})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))

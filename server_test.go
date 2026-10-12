@@ -259,6 +259,10 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 		b, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(b)
 	}
+	var who struct{ UI string }
+	if _, body := get("/api/whoami"); c.get("/api/whoami", &who) != nil || len(who.UI) != 12 || !strings.Contains(body, `"ui":"`+who.UI+`"`) {
+		t.Fatalf("the page's revision: %q, guest %s", who.UI, body)
+	}
 	if code, body := get("/api/room?name=secret"); code != 200 || !strings.Contains(body, "for the guest") || strings.Contains(body, "not for the guest") {
 		t.Fatalf("room: %d %s", code, body)
 	}

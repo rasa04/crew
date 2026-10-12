@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	_ "embed"
 	"encoding/hex"
@@ -27,6 +28,10 @@ import (
 
 //go:embed ui.html
 var uiPage []byte
+
+// uiRev names this build's page: an open tab whose daemon came back with
+// another one reloads.
+var uiRev = fmt.Sprintf("%x", sha256.Sum256(uiPage))[:12]
 
 type ctxKey struct{}
 
@@ -239,7 +244,7 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name)})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) {
 		if fromUI(r) {
