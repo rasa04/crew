@@ -3,7 +3,8 @@ package main
 // Files in messages: a message carries their names and hashes; the bytes sit
 // in the daemon's blobs directory, named by hash and extension, and travel
 // to peers beside the entries that name them.
-// ponytail: blobs are never collected; delete by hand if the disk minds.
+// ponytail: blobs are never collected; to free the disk delete one by hand on
+// every device, since a dialer fetches back a blob a peer still has.
 
 import (
 	"bytes"
