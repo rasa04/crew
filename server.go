@@ -50,6 +50,11 @@ type daemon struct {
 	peerMu sync.Mutex
 	peers  []*peerState
 
+	shareMu   sync.Mutex
+	shares    []share
+	shareSrv  *http.Server
+	shareAddr string
+
 	loops *loops
 }
 
@@ -106,6 +111,9 @@ func startDaemon(dir string) (*daemon, error) {
 	if err := d.startPeers(ctx); err != nil {
 		log.Printf("peers: %v", err)
 	}
+	if err := d.loadShares(); err != nil {
+		log.Printf("shares: %v", err)
+	}
 	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
 	return d, nil
 }
@@ -116,6 +124,9 @@ func (d *daemon) close() {
 	}
 	if d.peerSrv != nil {
 		d.peerSrv.Close()
+	}
+	if d.shareSrv != nil {
+		d.shareSrv.Close()
 	}
 	d.api.Close()
 	if d.ui != nil {
@@ -255,6 +266,36 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]bool{"stopping": true})
 	})
+	// Read-only links to a room for people outside your devices: made from a
+	// terminal only, the human's call.
+	mux.HandleFunc("GET /api/shares", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, d.liveShares())
+	})
+	mux.HandleFunc("POST /api/share", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Room  string
+			Hours float64
+			Stop  bool
+		}
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("share a room from a terminal"))
+			return
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if q.Stop {
+			writeJSON(w, map[string]int{"stopped": d.stopShares(q.Room)})
+			return
+		}
+		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)))
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls})
+	})
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())
 	})
@@ -343,43 +384,7 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-store")
-		rc := http.NewResponseController(w)
-		backlog, sb := s.Subscribe(f, after)
-		defer s.Unsubscribe(sb)
-		send := func(v View) error {
-			b, _ := json.Marshal(v)
-			_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
-			return err
-		}
-		for _, v := range backlog {
-			if send(v) != nil {
-				return
-			}
-		}
-		if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
-			return
-		}
-		ping := time.NewTicker(25 * time.Second)
-		defer ping.Stop()
-		for {
-			select {
-			case v, ok := <-sb.ch:
-				if !ok || send(v) != nil {
-					return
-				}
-			case <-ping.C:
-				if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
-					return
-				}
-			case <-r.Context().Done():
-				return
-			}
-			if rc.Flush() != nil {
-				return
-			}
-		}
+		serveWatch(w, r, s, f, after)
 	})
 	return mux
 }
@@ -557,4 +562,45 @@ func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View
 		return after, err
 	}
 	return after, io.ErrUnexpectedEOF
+}
+
+// serveWatch streams what matches f as server-sent events until the client goes.
+func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, after uint64) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	rc := http.NewResponseController(w)
+	backlog, sb := s.Subscribe(f, after)
+	defer s.Unsubscribe(sb)
+	send := func(v View) error {
+		b, _ := json.Marshal(v)
+		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
+		return err
+	}
+	for _, v := range backlog {
+		if send(v) != nil {
+			return
+		}
+	}
+	if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
+		return
+	}
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case v, ok := <-sb.ch:
+			if !ok || send(v) != nil {
+				return
+			}
+		case <-ping.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+		if rc.Flush() != nil {
+			return
+		}
+	}
 }

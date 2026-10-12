@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,8 @@ Usage:
   veche release ROOM [RES]
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
+  veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
+  veche share stop ROOM | veche shares       revoke its links | list live links
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
   veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
   veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
@@ -332,6 +335,45 @@ func run(args []string) error {
 			}
 			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
 				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(lp.Last))
+		}
+		return nil
+	case "share", "shares":
+		// Showing a room to someone outside your devices is the human's call.
+		if inAgent() {
+			return errors.New("sharing a room is the human's decision: run veche share from your own terminal")
+		}
+		if cmd == "shares" {
+			var all []share
+			if err := c.get("/api/shares", &all); err != nil {
+				return err
+			}
+			for _, sh := range all {
+				fmt.Printf("%s until %s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"))
+			}
+			return nil
+		}
+		if err := need(1); err != nil {
+			return err
+		}
+		if pos[0] == "stop" && len(pos) == 2 {
+			var out struct{ Stopped int }
+			if err := c.post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
+				return err
+			}
+			fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
+			return nil
+		}
+		hours, _ := strconv.ParseFloat(fl["hours"], 64)
+		var out struct {
+			Until int64
+			Urls  []string
+		}
+		if err := c.post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
+			return err
+		}
+		fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
+		for _, u := range out.Urls {
+			fmt.Println("  " + u)
 		}
 		return nil
 	case "stop":

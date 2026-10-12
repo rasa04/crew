@@ -76,6 +76,9 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
 #archived > ul { opacity: .7; }
+/* A read-only link: one room, nothing to write with. */
+body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
+body.shared nav, body.shared #composer, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardAdd { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
@@ -360,8 +363,10 @@ function md(text) {
 }
 const isEnd = s => s === 'completed' || s === 'failed' || s === 'canceled';
 
+// A read-only link (/s/<token>) shows one room: no list, no writing.
+const BASE = (location.pathname.match(/^\/s\/[0-9a-f]+/) || [''])[0], SHARED = !!BASE;
 async function api(path, body) {
-  const r = await fetch(path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {});
+  const r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {});
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -541,12 +546,12 @@ function renderFeed(st) {
         break;
       }
       case 'ask': {
-        const ans = answers[v.id], to = b.to || [];
-        node = el('li', 'ask' + (ans ? ' done' : to.includes(me) || to.includes('all') ? ' mine' : ''),
+        const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
+        node = el('li', 'ask' + (ans ? ' done' : mineAsk ? ' mine' : ''),
           el('div', 'head', el('b', '', v.from), T.asks + ' ' + to.map(n => '@' + n).join(' '), el('span', 'time', hhmm(v.ts))),
           el('div', 'text md', md(b.text)));
         if (ans) node.append(el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
-        else if (to.includes(me) || to.includes('all')) node.append(answerControls({id: v.id, options: b.options, room}));
+        else if (mineAsk) node.append(answerControls({id: v.id, options: b.options, room}));
         else node.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
         break;
       }
@@ -623,9 +628,9 @@ function renderInfo(st) {
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
   $('#card').replaceChildren(...Object.keys(st.card).sort().flatMap(k => {
     const dd = el('dd', '', st.card[k]);
-    dd.title = T.editHint;
+    if (!SHARED) dd.title = T.editHint;
     dd.onclick = () => {
-      if (dd.querySelector('input')) return;
+      if (SHARED || dd.querySelector('input')) return;
       const inp = el('input');
       inp.value = st.card[k];
       inp.onkeydown = e => {
@@ -659,6 +664,7 @@ function refresh() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
     try {
+      if (SHARED) return await loadRoom();
       const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
       inbox = asks;
       renderInbox();
@@ -719,13 +725,18 @@ $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (await post('archive', {on: !(here && here.archived)})) refresh();
 };
-window.onhashchange = () => { room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
+window.onhashchange = () => {
+  if (SHARED) return; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
 
 api('/api/whoami').then(w => {
-  me = w.name;
+  if (w.shared) { // the viewer is not this human: nothing here answers for them
+    room = w.room;
+    document.body.classList.add('shared');
+    document.title = w.room + ' · Veche';
+  } else me = w.name;
   $('#me').textContent = w.name;
   refresh();
-  const es = new EventSource('/api/watch');
+  const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);
   setInterval(refresh, 30000); // lease countdowns and expiry

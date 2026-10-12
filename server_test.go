@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -190,5 +191,42 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 	}
 	if got, err := call("wait", `{"as":"orchestrator","timeout_seconds":1}`); err != nil || !strings.Contains(got, "status?") {
 		t.Fatalf("orchestrator wait: %q %v", got, err)
+	}
+}
+
+func TestShareLinkReadsOneRoomOnly(t *testing.T) {
+	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.write("", "open", "msg", msgBody{Text: "for the guest"})
+	c.write("", "secret", "msg", msgBody{Text: "not for the guest"})
+	var out struct{ Urls []string }
+	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	base := "http://" + d.shareAddr + "/s/" + token
+	get := func(path string) (int, string) {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, body := get("/api/room?name=secret"); code != 200 || !strings.Contains(body, "for the guest") || strings.Contains(body, "not for the guest") {
+		t.Fatalf("room: %d %s", code, body)
+	}
+	for _, path := range []string{"/api/rooms", "/api/post", "/api/asks"} {
+		if code, _ := get(path); code != 404 {
+			t.Fatalf("%s answered %d on a read-only link", path, code)
+		}
+	}
+	if resp, _ := http.Get("http://" + d.shareAddr + "/s/" + strings.Repeat("0", 32)); resp.StatusCode != 404 {
+		t.Fatal("a wrong token got in")
+	}
+	c.post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
+	if code, _ := get(""); code != 404 {
+		t.Fatal("a revoked link still works")
 	}
 }

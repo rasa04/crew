@@ -1,0 +1,207 @@
+package main
+
+// Read-only links to one room, for people who are not your devices: a browser
+// page with the room's feed, live, and nothing to write with. They are served
+// on a listener of their own on this machine's network addresses, each link
+// guarded by a random token; links run out and can be revoked.
+//
+// ponytail: plain HTTP, like peer sync — on an open Wi-Fi a neighbour could
+// read the room; serve it over a tailnet, or add TLS, when that matters.
+
+import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type share struct {
+	Room  string `json:"room"`
+	Token string `json:"token"`
+	Until int64  `json:"until"`
+}
+
+const defaultShare = 8 * time.Hour
+
+func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
+
+func (d *daemon) loadShares() error {
+	b, err := os.ReadFile(sharesPath(d.store.dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err == nil {
+		err = json.Unmarshal(b, &d.shares)
+	}
+	if err != nil {
+		return err
+	}
+	if len(d.liveShares()) > 0 {
+		return d.listenShares()
+	}
+	return nil
+}
+
+// saveShares keeps the live links; d.shareMu is held.
+func (d *daemon) saveShares() {
+	now := time.Now().UnixMilli()
+	live := d.shares[:0]
+	for _, sh := range d.shares {
+		if sh.Until > now {
+			live = append(live, sh)
+		}
+	}
+	d.shares = live
+	b, _ := json.MarshalIndent(d.shares, "", "  ")
+	if err := os.WriteFile(sharesPath(d.store.dir), b, 0o600); err != nil {
+		log.Printf("shares: %v", err)
+	}
+}
+
+func (d *daemon) liveShares() []share {
+	d.shareMu.Lock()
+	defer d.shareMu.Unlock()
+	now, out := time.Now().UnixMilli(), []share{}
+	for _, sh := range d.shares {
+		if sh.Until > now {
+			out = append(out, share{Room: sh.Room, Until: sh.Until}) // tokens stay in the file
+		}
+	}
+	return out
+}
+
+func (d *daemon) share(room string, ttl time.Duration) (share, []string, error) {
+	if _, err := d.store.RoomState(room, 1); err != nil {
+		return share{}, nil, err
+	}
+	if ttl <= 0 {
+		ttl = defaultShare
+	}
+	tok := make([]byte, 16)
+	rand.Read(tok)
+	sh := share{Room: room, Token: hex.EncodeToString(tok), Until: time.Now().Add(ttl).UnixMilli()}
+	d.shareMu.Lock()
+	d.shares = append(d.shares, sh)
+	d.saveShares()
+	d.shareMu.Unlock()
+	if err := d.listenShares(); err != nil {
+		return share{}, nil, err
+	}
+	return sh, shareURLs(d.shareAddr, sh.Token), nil
+}
+
+func (d *daemon) stopShares(room string) int {
+	d.shareMu.Lock()
+	defer d.shareMu.Unlock()
+	n := 0
+	for i := range d.shares {
+		if d.shares[i].Room == room && d.shares[i].Until > 0 {
+			d.shares[i].Until, n = 0, n+1
+		}
+	}
+	d.saveShares()
+	return n
+}
+
+// shared finds the live link with this token.
+func (d *daemon) shared(token string) (share, bool) {
+	d.shareMu.Lock()
+	defer d.shareMu.Unlock()
+	now := time.Now().UnixMilli()
+	for _, sh := range d.shares {
+		if sh.Until > now && subtle.ConstantTimeCompare([]byte(sh.Token), []byte(token)) == 1 {
+			return sh, true
+		}
+	}
+	return share{}, false
+}
+
+func (d *daemon) listenShares() error {
+	d.shareMu.Lock()
+	defer d.shareMu.Unlock()
+	if d.shareSrv != nil {
+		return nil
+	}
+	addr := os.Getenv("VECHE_SHARE_ADDR")
+	if addr == "" {
+		addr = ":7880"
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("share listener %s: %w", addr, err)
+	}
+	d.shareAddr = ln.Addr().String()
+	d.shareSrv = &http.Server{Handler: d.shareRoutes(), ReadHeaderTimeout: 5 * time.Second}
+	go d.shareSrv.Serve(ln)
+	log.Printf("shares: serving read-only links on %s", d.shareAddr)
+	return nil
+}
+
+// shareRoutes serve the page and the three reads it needs, for the room of
+// the token in the path and nothing else.
+func (d *daemon) shareRoutes() http.Handler {
+	s := d.store
+	mux := http.NewServeMux()
+	with := func(h func(http.ResponseWriter, *http.Request, share)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			sh, ok := d.shared(r.PathValue("token"))
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			h(w, r, sh)
+		}
+	}
+	mux.HandleFunc("GET /s/{token}", with(func(w http.ResponseWriter, r *http.Request, _ share) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(uiPage)
+	}))
+	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos(), "room": sh.Room, "shared": true, "until": sh.Until})
+	}))
+	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 || limit > 1000 {
+			limit = 300
+		}
+		st, err := s.RoomState(sh.Room, limit)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, st)
+	}))
+	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		_, after := filterOf(r, s)
+		serveWatch(w, r, s, Filter{Room: sh.Room}, after)
+	}))
+	return mux
+}
+
+// shareURLs lists the link at every address of this machine others can reach.
+func shareURLs(addr, token string) []string {
+	_, port, _ := net.SplitHostPort(addr)
+	var out []string
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsLoopback() && !ip.IP.IsLinkLocalUnicast() {
+			out = append(out, "http://"+net.JoinHostPort(ip.IP.String(), port)+"/s/"+token)
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "http://"+strings.Replace(addr, "[::]", "localhost", 1)+"/s/"+token)
+	}
+	return out
+}

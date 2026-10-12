@@ -70,6 +70,10 @@ then link `skill/` into `~/.codex/skills/veche`. Codex has no Monitor; `veche on
 
 Anything else: `veche on --for <name> -- <command> {}` runs a command per event, or call the `wait` tool.
 
+### Showing a room to someone
+
+`veche share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `VECHE_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. Links run out and `veche share stop ROOM` revokes them. Only the human makes them, from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
+
 ### Devices
 
 Each device runs its own daemon with a full copy of its rooms. One device listens (say the always-on PC on a tailnet), the others dial it; a laptop behind NAT only dials, and one connection carries both directions.
