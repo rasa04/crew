@@ -424,3 +424,24 @@ func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestBusyOutlivesARestart(t *testing.T) {
+	d, c := startTest(t)
+	c.post("/api/join", map[string]string{"name": "a1"}, nil)
+	if err := c.post("/api/busy", map[string]any{"name": "a1", "for": 600, "tokens": 5000, "window": 200000}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.close()
+	d2, err := startDaemon(d.store.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d2.close)
+	var got struct {
+		Busy map[string]int64
+		Ctx  map[string]contextUse
+	}
+	if err := c.get("/api/busy", &got); err != nil || got.Busy["a1"] == 0 || got.Ctx["a1"].Tokens != 5000 {
+		t.Fatalf("after a restart: %+v %v", got, err)
+	}
+}

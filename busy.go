@@ -2,9 +2,11 @@ package main
 
 // Whether an agent works right now, and how full its context is: its
 // session's mod says so while the agent calls tools and again when its turn
-// ends (veche busy). It lives in the daemon's memory for the page alone:
-// nothing is signed or synced, so another device's agents show only on their
-// own device.
+// ends (veche busy). It lives in the daemon's memory for the page alone,
+// kept over a restart in busy.json: nothing is signed or synced, so another
+// device's agents show only on their own device.
+// ponytail: saved only when the daemon stops; a kill -9 loses it until the
+// agents report again.
 
 import (
 	"bytes"
@@ -83,6 +85,32 @@ func lastContext(path string) int64 {
 		}
 	}
 	return 0
+}
+
+type busySaved struct {
+	Until map[string]int64      `json:"until"`
+	Ctx   map[string]contextUse `json:"ctx"`
+}
+
+func (b *busyMap) save(path string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	data, err := json.Marshal(busySaved{b.until, b.ctx})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o600)
+}
+
+// load takes back what save kept; what ran out meanwhile list drops.
+func (b *busyMap) load(path string) {
+	var v busySaved
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &v) != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.until, b.ctx = v.Until, v.Ctx
 }
 
 // set marks name busy for d, or no longer busy when d is zero.

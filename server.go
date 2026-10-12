@@ -89,6 +89,7 @@ func startDaemon(dir string) (*daemon, error) {
 		return nil, err
 	}
 	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "veche.sock"), done: make(chan struct{})}
+	d.busy.load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
 	if err != nil {
@@ -148,6 +149,9 @@ func (d *daemon) close() {
 	}
 	if err := d.store.SaveWaits(); err != nil {
 		log.Printf("waits: %v", err)
+	}
+	if err := d.busy.save(filepath.Join(d.store.dir, "busy.json")); err != nil {
+		log.Printf("busy: %v", err)
 	}
 	os.Remove(d.sock)
 	d.lock.Close()
