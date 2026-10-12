@@ -94,16 +94,19 @@ async function working($: EngineInterface, m: Mod, agentId: string | undefined, 
 // request of the person's asked for, and a plugin's own hooks never see it.
 async function toSubagent($: EngineInterface, m: Mod, name: string, lines: string[]): Promise<boolean> {
   try {
+    // A subagent idle for long drops out of the list, yet a send by its id
+    // still wakes it: the id is remembered from its start and its work.
     const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name)).at(-1)
-    if (a === undefined) return false
+    const id = a?.id ?? [...m.names].filter(([, n]) => n === name).at(-1)?.[0]
+    if (id === undefined) return false
     m.sending = true
-    const to = a.name ?? a.id
+    const to = a?.name ?? id
     const r = await $.tool.call({ tool: 'SendMessage', to, summary: `Veche events for ${name}`, message: forSubagent(lines, name) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
-    m.handed.set(a.id, { name, to })
-    m.names.set(a.id, name)
-    void working($, m, a.id, true).catch(() => {})
+    m.handed.set(id, { name, to })
+    m.names.set(id, name)
+    void working($, m, id, true).catch(() => {})
     return true
   } catch {
     return false
@@ -202,7 +205,10 @@ export const register: Register = on => {
     const call = e as { description?: unknown; effort?: unknown }
     if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($).catch(() => ({}) as { effort?: string })
-    return next({ ...e, effort: call.effort ?? p.effort })
+    const ran = await next({ ...e, effort: call.effort ?? p.effort })
+    const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
+    if (typeof id === 'string') m.names.set(id, call.description)
+    return ran
   })
   on('agent.spawn', async ($, e, next) => {
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)

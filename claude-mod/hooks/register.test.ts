@@ -166,3 +166,28 @@ test('a subagent started under a Veche name gets the page\'s model and effort', 
     { description: 'look around', model: undefined },
   ])
 })
+
+test('a subagent gone from the list is still reached by the id it started with', async ($, on) => {
+  const sent: unknown[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Agent' }, () => ({ result: { agentId: 'ag7', content: [{ type: 'text', text: 'started' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [] }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: still there?\n' }
+    }
+    await new Promise(resolve => setTimeout(resolve, 700))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task' })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  expect(sent).toEqual(['ag7'])
+})
