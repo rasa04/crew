@@ -1323,8 +1323,18 @@ async function post0(path, body) {
 if (!SHARED) agentPrefs();
 const showPrefs = open => { $('#prefsPanel').hidden = !open; $('#prefsBtn').setAttribute('aria-expanded', String(open)); $('#prefsBtn').classList.toggle('on', open); };
 $('#prefsBtn').onclick = () => showPrefs($('#prefsPanel').hidden);
-document.addEventListener('click', e => { if (!e.target.closest('#prefs')) showPrefs(false); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#prefsPanel').hidden) showPrefs(false); });
+// A click elsewhere folds settings and the details over a narrow page; Escape also the share panel,
+// except in a card field, where it only drops the edit.
+document.addEventListener('click', e => {
+  if (!e.target.closest('#prefs')) showPrefs(false);
+  if (!e.target.closest('aside, #infoBtn')) document.body.classList.remove('info');
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.target.closest('#card')) return;
+  showPrefs(false);
+  $('#sharePanel').hidden = true;
+  document.body.classList.remove('info');
+}, true); // before the field's own Escape takes it out of the card
 $('#cardVal').placeholder = T.value;
 $('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
 function grow() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight + 2, 200) + 'px'; }
