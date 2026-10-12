@@ -216,6 +216,47 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 }
 
 // feedOf is every line of one author's feed in a room of s.
+func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	mustPost(t, b, "pb", "builds", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's comes first
+		mustPost(t, a, "pa", "PROJ-1", "msg", msgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "PROJ-1", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	push := func(from, to *Store) {
+		var lines [][]byte
+		for room, authors := range from.Heads() {
+			for author := range authors {
+				lines = append(lines, from.FeedAfter(room, author, 0, 1000)...)
+			}
+		}
+		if _, err := to.Ingest(lines, "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	push(b, a)
+	push(a, b)
+	select {
+	case v := <-sb.ch:
+		if !strings.Contains(string(v.Body), "you lost m4 to pb") {
+			t.Fatalf("pa heard %s", v.Body)
+		}
+	default:
+		t.Fatal("pa was not told it lost m4")
+	}
+	for _, s := range []*Store{a, b} {
+		builds, _ := s.RoomState("builds", 1)
+		proj, _ := s.RoomState("PROJ-1", 1)
+		if len(builds.Leases) != 1 || builds.Leases[0].Holder != "pb" || len(proj.Leases) != 0 {
+			t.Fatalf("m4 held in builds by %+v and in PROJ-1 by %+v", builds.Leases, proj.Leases)
+		}
+	}
+}
+
 func feedOf(s *Store, room, name string) [][]byte {
 	return s.FeedAfter(roomID(room), s.pubOf(name), 0, 1000)
 }

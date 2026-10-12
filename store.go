@@ -140,6 +140,7 @@ type leaseState struct {
 	holder string
 	until  int64
 	note   string
+	since  uint64 // lamport of the take that began it: of two devices' leases in different rooms the earlier holds
 }
 
 type askState struct {
@@ -759,7 +760,11 @@ func (s *Store) apply(r *rec) {
 		switch b.Op {
 		case "take":
 			if !active || l.holder == r.Author {
-				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + min(b.TTL, maxTTL)*1000, note: b.Note}
+				since := r.Lamport
+				if active { // a renewal keeps its place
+					since = l.since
+				}
+				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + min(b.TTL, maxTTL)*1000, note: b.Note, since: since}
 			}
 		case "release":
 			if active && l.holder == r.Author {
@@ -1614,12 +1619,17 @@ func (s *Store) sameHuman(a, b string) bool {
 }
 
 // activeLease finds the live lease on a resource in any room; s.mu is held.
+// Two devices apart can each grant it in a different room: the one taken
+// first in (lamport, holder) order holds it, the same on every device, and
+// the loser's device releases the other (Ingest). ponytail: a loser's device
+// that never syncs again leaves its lease to hold once the winner lets go,
+// until its ttl.
 func (s *Store) activeLease(res string) (*leaseState, *Room) {
 	now := s.now().UnixMilli()
 	var best *leaseState
 	var where *Room
 	for _, room := range s.rooms {
-		if l := leaseIn(room, res, now); l != nil && (best == nil || l.until > best.until) {
+		if l := leaseIn(room, res, now); l != nil && (best == nil || newer(best.since, best.holder, l.since, l.holder)) {
 			best, where = l, room
 		}
 	}
@@ -1750,11 +1760,13 @@ func (s *Store) loadWaits() {
 	}
 }
 
-// ownLeases lists the live leases in a room held by this device's identities.
+// ownLeases lists what this device's identities hold in a room: live leases
+// there that no other room's lease comes before.
 func (s *Store) ownLeases(room *Room) map[string]string {
-	now, out := s.now().UnixMilli(), map[string]string{}
+	out := map[string]string{}
 	for res, l := range room.leases {
-		if id := s.idents[s.names[l.holder]]; l.until > now && id != nil && id.pub == l.holder {
+		id := s.idents[s.names[l.holder]]
+		if held, _ := s.activeLease(res); held == l && id != nil && id.pub == l.holder {
 			out[res] = l.holder
 		}
 	}

@@ -140,7 +140,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		fresh    []*rec
 		firstErr error
 		dirty    = map[*Room]bool{}
-		held     = map[*Room]map[string]string{} // own leases before this batch
+		held     map[*Room]map[string]string // own leases before this batch, in every room: one may lose to another room's
 	)
 	for _, line := range lines {
 		r, err := s.ingestLine(line, via)
@@ -154,8 +154,11 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			continue
 		}
 		fresh = append(fresh, r)
-		if _, ok := held[r.room]; !ok {
-			held[r.room] = s.ownLeases(r.room)
+		if held == nil {
+			held = map[*Room]map[string]string{}
+			for _, room := range s.rooms {
+				held[room] = s.ownLeases(room)
+			}
 		}
 		if !s.place(r) {
 			dirty[r.room] = true
@@ -172,13 +175,22 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	for _, r := range fresh {
 		s.released(r)
 	}
-	// A take from another device that sorts first wins, and the local holder
-	// that already went ahead has to hear it.
+	// A take from another device that sorts first wins, in this room or
+	// another, and the local holder that already went ahead has to hear it.
+	// Its lease in another room is released, or it would hold the resource
+	// again once the winner lets go.
 	now := s.now().UnixMilli()
 	for room, own := range held {
 		for res, pub := range own {
-			if l := room.leases[res]; l != nil && l.until > now && l.holder != pub {
-				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
+			l, _ := s.activeLease(res)
+			if l == nil || l.holder == pub {
+				continue
+			}
+			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
+			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
+				if _, err := s.append(room, s.idents[s.names[pub]], "lease", leaseBody{Res: res, Op: "release"}); err != nil {
+					log.Printf("releasing the lost lease on %s: %v", res, err)
+				}
 			}
 		}
 	}
