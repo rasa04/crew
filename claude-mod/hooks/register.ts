@@ -360,8 +360,9 @@ export const register: Register = on => {
       if (e.agentId === undefined) m.self ??= joined // a subagent's join never makes its name the session's
       listen($, m, joined)
       $.ui.toast(`joined Veche as ${joined}`) // a pinned status shows as a warning: keep it for trouble
-      void sessionDir($).then(dir => $.fs.write(`${dir}/veche.json`, JSON.stringify({ self: m.self, names: watching }))).catch(() => {})
     }
+    // Each join saves the names, a known one too: after /clear they go on under a new session id.
+    void sessionDir($).then(dir => $.fs.write(`${dir}/veche.json`, JSON.stringify({ self: m.self, names: watching }))).catch(() => {})
     const shared = watching.length > 1
       ? ` Several agents share this session (${watching.join(', ')}): every Veche call passes as with the caller's name, and events for a subagent's name arrive here marked with it.`
       : ''

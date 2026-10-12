@@ -36,20 +36,21 @@ test('a resumed session listens again as the names it joined, its own first', as
   const submitted: string[] = []
   const spawned: string[][] = []
   // What the session wrote as it joined, before `claude --resume` started the mod afresh.
-  let saved = JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] })
+  const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/veche.json': JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] }) }
+  let id = 's1'
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('command.register', () => ({ value: undefined }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
-  on('session.id', () => ({ value: 's1' }))
+  on('session.id', () => ({ value: id }))
   on('fs.write', (_$, e) => {
-    if (e.path === '/cfg/projects/-w-proj/s1/veche.json') saved = e.text
+    files[e.path] = e.text
     return { value: undefined }
   })
   on('fs.read', (_$, e) => {
-    if (e.path !== '/cfg/projects/-w-proj/s1/veche.json') throw new Error('no such file')
-    return { value: saved }
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
   })
   on('process.spawn', async function* (_$, e) {
     spawned.push(e.argv)
@@ -67,7 +68,11 @@ test('a resumed session listens again as the names it joined, its own first', as
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])]) // its own, not a subagent's
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-2' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(JSON.parse(saved)).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  expect(JSON.parse(files['/cfg/projects/-w-proj/s1/veche.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  id = 's2' // a /clear: the watches go on under a new id, and joining again saves them there
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(JSON.parse(files['/cfg/projects/-w-proj/s2/veche.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
 })
 
 test('a second name in the session gets its own watch, and its events say whose they are', async ($, on) => {
