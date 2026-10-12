@@ -230,3 +230,12 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 		t.Fatal("a revoked link still works")
 	}
 }
+
+func TestAgentCannotEditPeers(t *testing.T) {
+	_, c := startTest(t)
+	t.Setenv("VECHE_HOME", c.dir)
+	t.Setenv("CLAUDECODE", "1")
+	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
+		t.Fatal("an agent shell added a peer")
+	}
+}

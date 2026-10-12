@@ -429,6 +429,10 @@ func run(args []string) error {
 	case "stop":
 		return c.post("/api/stop", nil, nil)
 	case "peer":
+		// A peer gets every room and says who a participant is: like a share, the human's call.
+		if len(pos) > 0 && inAgent() {
+			return errors.New("choosing peers is the human's decision: run veche peer in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+		}
 		return peerCmd(c, dir, pos)
 	}
 	return fmt.Errorf("unknown command %q; see veche help", cmd)
