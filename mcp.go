@@ -55,7 +55,7 @@ var tools = []tool{
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks.", obj(nil, map[string]any{})},
 	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries.",
 		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30")})},
-	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own.",
+	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
 			"to": strs("Recipients by name, or \"all\"; they get woken up"), "thread": str("Entry id to reply to")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",

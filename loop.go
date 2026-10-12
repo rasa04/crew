@@ -2,9 +2,11 @@ package main
 
 // Loops: a command the daemon runs on a schedule as a participant of a room.
 // A loop speaks only when its command's output changes, and stops by itself
-// when the output matches its until pattern or its time is up. A message to
-// the loop runs it at once; "stop" from its human or their agents stops it.
-// Loops live on the device that started them; their room shows them as a task.
+// when the output matches its until pattern or its time is up. Output that
+// starts with "~ " is news for the room, not for anyone to act on: it is
+// posted without waking the recipients. A message to the loop runs it at
+// once; "stop" from its human or their agents stops it. Loops live on the
+// device that started them; their room shows them as a task.
 
 import (
 	"context"
@@ -203,9 +205,11 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			continue
 		}
 		var to []string // errors are for the room to see, not a reason to wake anyone
+		quiet := strings.HasPrefix(out, "~ ")
+		out = strings.TrimPrefix(out, "~ ")
 		if failed {
 			out = "error: " + out
-		} else {
+		} else if !quiet {
 			to = lr.To
 		}
 		l.mu.Lock()

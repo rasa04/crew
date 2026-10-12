@@ -3,7 +3,9 @@ package main
 // veche gitlab MR_URL prints one line about a merge request, made for a loop:
 // the line changes only when something worth a message does — the state, the
 // pipeline (and which jobs failed), open threads, conflicts, draft, mergeable.
-// The pipeline URL at the end makes every new pipeline a new line.
+// The pipeline URL at the end makes every new pipeline a new line. A change
+// that asks nothing of the MR's agent (a pipeline started, mergeable came or
+// went) starts with "~ ", so the loop posts it without waking anyone.
 
 import (
 	"encoding/json"
@@ -13,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -21,17 +24,19 @@ import (
 var gitlabHTTP = &http.Client{Timeout: 20 * time.Second}
 
 type gitlabMR struct {
-	State               string `json:"state"`
-	Draft               bool   `json:"draft"`
-	HasConflicts        bool   `json:"has_conflicts"`
-	DetailedMergeStatus string `json:"detailed_merge_status"`
-	WebURL              string `json:"web_url"`
-	HeadPipeline        *struct {
-		ID        int64  `json:"id"`
-		ProjectID int64  `json:"project_id"` // a fork's pipeline runs in the fork
-		Status    string `json:"status"`
-		WebURL    string `json:"web_url"`
-	} `json:"head_pipeline"`
+	State               string          `json:"state"`
+	Draft               bool            `json:"draft"`
+	HasConflicts        bool            `json:"has_conflicts"`
+	DetailedMergeStatus string          `json:"detailed_merge_status"`
+	WebURL              string          `json:"web_url"`
+	HeadPipeline        *gitlabPipeline `json:"head_pipeline"`
+}
+
+type gitlabPipeline struct {
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"project_id"` // a fork's pipeline runs in the fork
+	Status    string `json:"status"`
+	WebURL    string `json:"web_url"`
 }
 
 func gitlabLine(mrURL string) (string, error) {
@@ -132,7 +137,25 @@ func gitlabLine(mrURL string) (string, error) {
 	if p != nil {
 		parts = append(parts, p.WebURL)
 	}
-	return strings.Join(parts, " · "), nil
+	line := strings.Join(parts, " · ")
+	if !news(mr, p, open, os.Getenv("VECHE_LAST")) {
+		line = "~ " + line
+	}
+	return line, nil
+}
+
+var threadsRe = regexp.MustCompile(`open threads: (\d+)`)
+
+// news tells whether the MR's agent has something to do since the last line:
+// a pipeline finished (once per pipeline), more open threads, new conflicts.
+func news(mr gitlabMR, p *gitlabPipeline, open int, last string) bool {
+	before := 0
+	if m := threadsRe.FindStringSubmatch(last); m != nil {
+		before, _ = strconv.Atoi(m[1])
+	}
+	finished := p != nil && (p.Status == "failed" || p.Status == "success")
+	return open > before || (mr.HasConflicts && !strings.Contains(last, " · conflicts")) ||
+		(finished && !(strings.Contains(last, "pipeline "+p.Status) && strings.HasSuffix(last, p.WebURL)))
 }
 
 // gitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);

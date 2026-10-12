@@ -75,6 +75,21 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 	if got := nextText(t, sb); got != "opened · pipeline failed: unit" {
 		t.Fatalf("second report %q", got)
 	}
+	// "~ " news goes to the room without waking anyone.
+	os.WriteFile(state, []byte("~ opened · pipeline running again\n"), 0o600)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		st, _ := s.RoomState("r", 50)
+		if last := st.Entries[len(st.Entries)-1]; last.From == "ci" && strings.Contains(string(last.Body), `"opened · pipeline running again"`) {
+			if strings.Contains(string(last.Body), `"to"`) {
+				t.Fatalf("quiet news addressed: %s", last.Body)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the quiet news never reached the room")
+		}
+	}
 	os.WriteFile(state, []byte("merged · https://x\n"), 0o600)
 	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
 	if got := nextText(t, sb); got != "merged · https://x" {

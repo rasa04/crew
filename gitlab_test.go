@@ -57,11 +57,36 @@ func TestGitlabKeepsMergeableWhileGitlabRechecks(t *testing.T) {
 	}))
 	defer srv.Close()
 	t.Setenv("VECHE_LAST", "opened · pipeline success · mergeable · u0")
-	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "opened · pipeline running · mergeable · u" {
+	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "~ opened · pipeline running · mergeable · u" {
 		t.Fatalf("got %q", got)
 	}
 	t.Setenv("VECHE_LAST", "opened · pipeline success · u0")
-	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "opened · pipeline running · u" {
+	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "~ opened · pipeline running · u" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A line wakes the MR's agent only when it has something to do.
+func TestGitlabNews(t *testing.T) {
+	ok := &gitlabPipeline{Status: "success", WebURL: "p2"}
+	for _, c := range []struct {
+		why   string
+		mr    gitlabMR
+		p     *gitlabPipeline
+		open  int
+		last  string
+		wakes bool
+	}{
+		{"a pipeline started", gitlabMR{}, &gitlabPipeline{Status: "running", WebURL: "p2"}, 0, "opened · pipeline success · p1", false},
+		{"it finished", gitlabMR{}, ok, 0, "opened · pipeline running · p2", true},
+		{"mergeable came", gitlabMR{}, ok, 0, "opened · pipeline success · p2", false},
+		{"it failed", gitlabMR{}, &gitlabPipeline{Status: "failed", WebURL: "p2"}, 0, "opened · pipeline running · p2", true},
+		{"a new thread", gitlabMR{}, ok, 2, "opened · pipeline success · open threads: 1 · p2", true},
+		{"a thread resolved", gitlabMR{}, ok, 1, "opened · pipeline success · open threads: 2 · p2", false},
+		{"conflicts", gitlabMR{HasConflicts: true}, ok, 0, "opened · pipeline success · p2", true},
+	} {
+		if got := news(c.mr, c.p, c.open, c.last); got != c.wakes {
+			t.Errorf("%s: wakes = %v, want %v", c.why, got, c.wakes)
+		}
 	}
 }
