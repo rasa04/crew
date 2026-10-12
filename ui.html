@@ -317,6 +317,12 @@ aside summary:hover { color: var(--fg); }
 .field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
 .field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .field dd.long { cursor: pointer; }
+.pick { list-style: none; margin: 4px 0 2px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.pick button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pick button:hover, .pick button:focus-visible { background: var(--hover); outline: none; }
+.pick button.on { background: var(--accent-bg); }
+.pick button.on::after { content: '✓'; margin-left: auto; color: var(--accent); }
+.pick li:last-child button { color: var(--muted); }
 .field dd.open { display: block; }
 .field dd .av { width: 20px; height: 20px; display: inline-grid; vertical-align: -5px; margin-right: 6px; border-radius: 6px; }
 .field textarea { width: 100%; resize: none; padding: 4px 8px; line-height: 1.45; display: block; }
@@ -407,7 +413,7 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', nobody: 'никого',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
@@ -432,7 +438,7 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
-  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
+  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', nobody: 'nobody',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
@@ -1098,9 +1104,10 @@ function renderInfo(st) {
       b.type = 'button';
       b.title = T.edit;
       b.setAttribute('aria-label', T.edit + ': ' + (T.fields[k] || k));
-      b.onclick = () => editField(dd, k, v);
+      const edit = () => k === 'responsible' ? pickResponsible(dd, v) : editField(dd, k, v);
+      b.onclick = edit;
       dt.append(b);
-      dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
+      dd.ondblclick = e => { if (!e.target.closest('a')) edit(); };
     }
     return f;
   }));
@@ -1138,6 +1145,44 @@ function editField(dd, k, v) {
   size();
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+
+// pickResponsible swaps the responsible for a list of the room's agents:
+// a click picks one, "nobody" removes the field, Escape or leaving cancels.
+function pickResponsible(dd, v) {
+  const ul = el('ul', 'pick');
+  ul.setAttribute('role', 'listbox');
+  let done = false;
+  const close = nv => {
+    if (done) return;
+    done = true;
+    if (nv !== undefined && nv !== v) {
+      const who = members.find(m => m.name === nv);
+      dd.replaceChildren(...(who ? [avatar(who.name, who.kind)] : []), rich(nv));
+      post('card', {fields: {responsible: nv}});
+    }
+    ul.replaceWith(dd);
+  };
+  const option = (name, label, ...kids) => {
+    const b = el('button', name === v.trim() ? 'on' : '', ...kids, el('span', 'name', label));
+    b.type = 'button';
+    b.setAttribute('role', 'option');
+    b.setAttribute('aria-selected', String(name === v.trim()));
+    b.onclick = () => close(name);
+    return el('li', '', b);
+  };
+  const agents = members.filter(m => m.kind !== 'human' && m.kind !== 'loop');
+  ul.replaceChildren(...agents.map(m => option(m.name, m.name, avatar(m.name, m.kind))), option('', T.nobody));
+  ul.onkeydown = e => {
+    if (e.key === 'Escape') close();
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const all = [...ul.querySelectorAll('button')], i = all.indexOf(document.activeElement);
+    all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
+  };
+  ul.addEventListener('focusout', e => { if (!ul.contains(e.relatedTarget)) close(); });
+  dd.replaceWith(ul);
+  (ul.querySelector('.on') || ul.querySelector('button')).focus();
 }
 
 async function loadRoom() {
