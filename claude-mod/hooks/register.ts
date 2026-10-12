@@ -345,7 +345,7 @@ export const register: Register = on => {
       return ran
     }
     if (!watching.includes(joined)) {
-      m.self ??= joined
+      if (e.agentId === undefined) m.self ??= joined // a subagent's join never makes its name the session's
       listen($, m, joined)
       $.ui.toast(`joined Veche as ${joined}`) // a pinned status shows as a warning: keep it for trouble
       void sessionDir($).then(dir => $.fs.write(`${dir}/veche.json`, JSON.stringify({ self: m.self, names: watching }))).catch(() => {})

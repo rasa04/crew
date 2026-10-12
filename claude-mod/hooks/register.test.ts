@@ -93,6 +93,24 @@ test('a second name in the session gets its own watch, and its events say whose 
   expect(submitted[0]).toContain('hand them to the subagent working as sub-1')
 })
 
+test('a subagent joining first does not take the session\'s own name', async ($, on) => {
+  const submitted: string[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: you there?\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'builder', agentId: 'ag1' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])])
+})
+
 test('an event for several names of the session comes once, for its agents', async ($, on) => {
   const submitted: string[] = []
   const all = '16:22 [T-1] rasa → all: check it\n'
