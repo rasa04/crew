@@ -146,6 +146,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files a.pic { display: block; line-height: 0; }
 .files a.pic img { max-width: min(360px, 100%); max-height: 280px; border-radius: 10px; }
+.md .pics { margin: 6px 0; }
+.md .pics .files { margin: 0; }
+.att .cap { position: absolute; left: 4px; bottom: 4px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
@@ -164,7 +167,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .msg > .av.tag { transition: transform .12s; }
 .msg > .av.tag:hover { transform: scale(1.06); }
 /* The time sits at the end of the last line when it fits, else under it. */
-.meta { float: right; margin: 6px -2px -5px 12px; font-size: 11px; line-height: 1.4; color: var(--muted); user-select: none; -webkit-user-select: none; }
+.meta { float: right; margin: 6px -2px -5px 12px; font-size: 11px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
 .bubble > .meta { float: none; display: block; text-align: right; margin: 2px -2px -2px 0; }
 .bubble .text { min-width: 0; }
 /* Message text is Markdown: paragraphs, lists, quotes, code, tables, links. */
@@ -411,7 +414,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', nobody: 'никого',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
@@ -436,7 +439,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
+  ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', nobody: 'nobody',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
@@ -463,6 +466,7 @@ function el(tag, cls, ...kids) {
 }
 const pad = n => String(n).padStart(2, '0');
 const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const hhmmss = ms => hhmm(ms) + ':' + pad(new Date(ms).getSeconds()); // the feed's own times
 const dayOf = ms => new Date(ms).toDateString();
 function dayLabel(ms) {
   const d = dayOf(ms);
@@ -540,7 +544,7 @@ function avatar(name, kind) {
 // nothing is parsed as HTML — so a message cannot inject markup.
 // rich renders one line: `code`, [links](https://…), bare URLs, **bold**,
 // *italic*, _italic_, ~~strike~~ and @mentions.
-const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g;
+const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)|!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
 function rich(text) {
   const f = document.createDocumentFragment(), re = new RegExp(INLINE.source, 'g');
   let last = 0, m;
@@ -552,6 +556,7 @@ function rich(text) {
     else if (m[6] !== undefined) node = el('strong', '', rich(m[6]));
     else if (m[7] !== undefined) node = el('s', '', rich(m[7]));
     else if (m[8] !== undefined || m[9] !== undefined) node = el('em', '', rich(m[8] ?? m[9]));
+    else if (m[13] !== undefined) node = placed(m[13], m[0]);
     else { // a mention; trailing dots and dashes are punctuation
       at += m[10].length;
       const name = m[11].replace(/[._-]+$/, '');
@@ -584,7 +589,8 @@ function link(href, label, bare) {
 }
 // md renders blocks: ``` code ```, | tables |, # headings, > quotes, lists;
 // lines in a paragraph keep their breaks, as in chat.
-const BLOCK = /^\s*(```|\|.*\|\s*$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/;
+const BLOCK = /^\s*(```|\|.*\|\s*$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|!\[[^\]\n]*\]\([0-9a-f]{64})/;
+const PIC_LINE = /^\s*!\[[^\]\n]*\]\([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?\)\s*$/;
 const LIST = /^\s*([-*+]|\d+[.)])\s+/;
 function md(text) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n'), out = document.createDocumentFragment();
@@ -621,6 +627,9 @@ function md(text) {
         list.append(li);
       }
       out.append(list);
+    } else if (PIC_LINE.test(l)) {
+      out.append(el('div', 'pics', rich(l.trim())));
+      i++;
     } else if (!l.trim()) {
       i++;
     } else {
@@ -808,7 +817,7 @@ function renderFeed(st) {
   const items = [];
   let prevDay = '', prev = null;
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
-  const stamp = ts => { const t = el('span', 'meta', hhmm(ts)); t.title = new Date(ts).toLocaleString(RU ? 'ru' : 'en'); return t; };
+  const stamp = ts => { const t = el('span', 'meta', hhmmss(ts)); t.title = new Date(ts).toLocaleString(RU ? 'ru' : 'en'); return t; };
   const bubble = (v, cont, cls, ...kids) => {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
@@ -827,20 +836,22 @@ function renderFeed(st) {
   for (const v of st.entries) {
     const day = dayOf(v.ts), b = v.body || {};
     if (day !== prevDay) { items.push(el('li', 'day', el('span', '', dayLabel(v.ts)))); prevDay = day; prev = null; }
-    const sys = (icon, text, ts = v.ts) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', ts ? hhmm(ts) : '')));
+    const sys = (icon, text, ts = v.ts) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', ts ? hhmmss(ts) : '')));
     let node = null;
     switch (v.kind) {
       case 'msg': {
         const cont = prev && prev.from === v.from && v.ts - prev.ts < 5 * 6e4;
         const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
-        const text = el('div', 'text md', md(b.text));
+        pics = new Map((b.files || []).map(f => [blobName(f), f]));
+        const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
+        pics = new Map();
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
           mark.dataset.to = '→ ' + to.map(n => '@' + n).join(' ') + '  ';
           (first && first.tagName === 'P' ? first : text).prepend(mark);
         }
-        const files = filesOf(b.files);
+        const files = filesOf(rest);
         node = bubble(v, cont, '', text, files);
         const last = text.lastElementChild;
         (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
@@ -913,26 +924,35 @@ const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
 // stores it.
 function filesOf(files) {
   if (!files || !files.length) return null;
-  return el('div', 'files', ...files.map(f => {
-    const ext = (/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0];
-    const url = BASE + '/api/blob/' + f.sha + ext + '?name=' + encodeURIComponent(f.name);
-    if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) {
-      const img = el('img');
-      img.src = url;
-      img.alt = f.name;
-      img.loading = 'lazy';
-      img.onerror = () => img.replaceWith(el('span', 'hint', f.name + ': ' + T.notHere));
-      const a = link(url, img);
-      a.className = 'pic';
-      return a;
-    }
-    const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
-    a.className = 'file';
-    a.title = f.name;
-    a.download = f.name;
-    a.append(el('span', 'hint', size(f.size)));
+  return el('div', 'files', ...files.map(fileNode));
+}
+const blobName = f => f.sha + ((/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0]);
+// The message being drawn: its files by blob name, until its text places them.
+let pics = new Map();
+function placed(file, written) {
+  const f = pics.get(file);
+  if (!f) return written; // not this message's: as it was written
+  pics.delete(file);
+  return el('span', 'files', fileNode(f));
+}
+function fileNode(f) {
+  const url = BASE + '/api/blob/' + blobName(f) + '?name=' + encodeURIComponent(f.name);
+  if (/^image\/(png|jpeg|gif|webp)$/.test(f.type)) {
+    const img = el('img');
+    img.src = url;
+    img.alt = f.name;
+    img.loading = 'lazy';
+    img.onerror = () => img.replaceWith(el('span', 'hint', f.name + ': ' + T.notHere));
+    const a = link(url, img);
+    a.className = 'pic';
     return a;
-  }));
+  }
+  const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
+  a.className = 'file';
+  a.title = f.name;
+  a.download = f.name;
+  a.append(el('span', 'hint', size(f.size)));
+  return a;
 }
 // copyText puts text on the clipboard; a plain-HTTP page (a share link on the
 // network) has no clipboard API, so the old way stands in.
@@ -1298,12 +1318,24 @@ const ready = () => { $('#sendBtn').disabled = !text.value.trim() && !attached.l
 // Files for the next message: picked, pasted or dropped; sent with it.
 let attached = [];
 const MAX_FILE = 25 << 20;
+const isPic = f => /^image\/(png|jpeg|gif|webp)$/.test(f.type);
+const token = label => new RegExp('\\n?!\\[' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\](?!\\()');
 function attach(files) {
   for (const f of files) {
     if (f.size > MAX_FILE) { $('#err').textContent = T.tooBig(f.name); continue; }
+    if (!isPic(f)) { attached.push(f); continue; }
+    // A picture stands on its own line where the cursor is, as ![picture N]
+    const n = Math.max(0, ...attached.map(a => a.n || 0)) + 1, label = T.pic + ' ' + n;
+    const before = text.value.slice(0, text.selectionStart).replace(/[ \t]+$/, ''), after = text.value.slice(text.selectionEnd).replace(/^[ \t]+/, '');
+    const add = (before && !before.endsWith('\n') ? '\n' : '') + `![${label}]` + (after.startsWith('\n') ? '' : '\n');
+    text.value = before + add + after;
+    text.selectionStart = text.selectionEnd = before.length + add.length;
+    f.n = n;
+    f.label = label;
     attached.push(f);
   }
   showAttached();
+  grow();
   ready();
 }
 function showAttached() {
@@ -1314,12 +1346,16 @@ function showAttached() {
     x.type = 'button';
     x.title = T.remove;
     x.setAttribute('aria-label', T.remove + ' ' + f.name);
-    x.onclick = () => { attached.splice(i, 1); showAttached(); ready(); };
+    x.onclick = () => {
+      attached.splice(i, 1);
+      if (f.label) text.value = text.value.replace(token(f.label), '');
+      showAttached(); grow(); ready();
+    };
     if (f.type.startsWith('image/')) {
       const img = el('img');
       img.src = URL.createObjectURL(f);
-      img.alt = f.name;
-      return el('li', 'att pic', img, x);
+      img.alt = f.label || f.name;
+      return el('li', 'att pic', img, f.label ? el('span', 'cap', String(f.n)) : null, x);
     }
     return el('li', 'att', el('span', 'fname', f.name), el('span', 'hint', size(f.size)), x);
   }));
@@ -1359,12 +1395,16 @@ text.onkeydown = e => {
 };
 $('#composer').onsubmit = async e => {
   e.preventDefault();
-  const v = text.value.trim();
+  let v = text.value.trim();
   if (!v && !attached.length) return;
   $('#sendBtn').disabled = true;
   const files = [];
   try {
-    for (const f of attached) files.push(await upload(f));
+    for (const f of attached) {
+      const ref = await upload(f);
+      files.push(ref);
+      if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
+    }
   } catch (err) { $('#err').textContent = err.message; ready(); return; }
   if (await post('msg', files.length ? {text: v, files} : {text: v})) {
     text.value = ''; attached = []; showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;

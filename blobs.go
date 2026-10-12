@@ -35,7 +35,47 @@ type fileRef struct {
 var (
 	blobRe = regexp.MustCompile(`^[0-9a-f]{64}(\.[a-z0-9]{1,10})?$`)
 	extRe  = regexp.MustCompile(`^\.[a-z0-9]{1,10}$`)
+	// A picture placed in a message's text: ![label](file), file being one of
+	// the message's blobs.
+	picRe = regexp.MustCompile(`!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)`)
 )
+
+// placeAttached points each ![label](path) in a text at the blob its path was
+// stored as, so a picture stays where its sender put it.
+func placeAttached(text string, paths []string, refs []fileRef) string {
+	for i, p := range paths {
+		text = strings.ReplaceAll(text, "]("+p+")", "]("+blobFile(refs[i].Sha, refs[i].Name)+")")
+	}
+	return text
+}
+
+// placedPictures writes a message's text for an agent: a placed picture points
+// at its path on this device. The files placed nowhere are left to list.
+func placedPictures(dir, text string, files []fileRef) (string, []fileRef) {
+	placed := map[string]bool{}
+	text = picRe.ReplaceAllStringFunc(text, func(m string) string {
+		sub := picRe.FindStringSubmatch(m)
+		for _, f := range files {
+			if blobFile(f.Sha, f.Name) != sub[2] {
+				continue
+			}
+			placed[sub[2]] = true
+			p := blobPath(dir, sub[2])
+			if !hasBlob(dir, sub[2]) {
+				p = "not on this device yet"
+			}
+			return "![" + sub[1] + "](" + p + ")"
+		}
+		return m
+	})
+	var rest []fileRef
+	for _, f := range files {
+		if !placed[blobFile(f.Sha, f.Name)] {
+			rest = append(rest, f)
+		}
+	}
+	return text, rest
+}
 
 // blobFile: the blob's file name, its hash and the extension of its name, so
 // tools that go by extension (an agent reading an image) take it as it is.

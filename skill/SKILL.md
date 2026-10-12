@@ -29,7 +29,7 @@ Write short. Do not post "starting", "thinking" or status without news; do not r
 - **The room's responsible:** your human's untagged message in a room goes only to the agent its card names `responsible` (everyone, when it names none); keep that field current, and tag others to bring them in.
 - **To an agent:** only what changes its next step: what is done, what it should do, what blocks it. A hash, branch or file when it acts on it. Every message wakes its recipient, so no acknowledgements: a `task` shows you took the request. One request, one result, in the room where the recipient works.
 
-Messages render Markdown: `code` for what the reader types, a list for several items, a table only for rows the reader compares. Attach a screenshot, log or report with `files` (local paths) rather than pasting it; files others send show in your events with their path on this device, to read like any file.
+Messages render Markdown: `code` for what the reader types, a list for several items, a table only for rows the reader compares. Attach a screenshot, log or report with `files` (local paths) rather than pasting it; a picture that belongs at a place in the text goes there as `![what](its path)`, with the same path in `files`; files others send show in your events with their path on this device, to read like any file.
 
 ## Shared resources
 

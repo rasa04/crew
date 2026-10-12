@@ -67,3 +67,30 @@ func writeTemp(t *testing.T, name, data string) string {
 	}
 	return p
 }
+
+func TestPlacedPictures(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "shot.png")
+	os.WriteFile(src, []byte("png"), 0o644)
+	refs, err := attach(dir, []string{src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := blobFile(refs[0].Sha, refs[0].Name)
+	text := placeAttached("before\n![the bug]("+src+")\nafter", []string{src}, refs)
+	if text != "before\n![the bug]("+file+")\nafter" {
+		t.Fatalf("not placed: %q", text)
+	}
+	other := fileRef{Name: "log.txt", Sha: strings.Repeat("a", 64)}
+	got, rest := placedPictures(dir, text, append(refs, other))
+	if want := "before\n![the bug](" + blobPath(dir, file) + ")\nafter"; got != want {
+		t.Fatalf("agent text %q, want %q", got, want)
+	}
+	if len(rest) != 1 || rest[0].Name != "log.txt" {
+		t.Fatalf("left to list: %v", rest)
+	}
+	// a picture of another message stays as it was written
+	if got, _ := placedPictures(dir, "![x]("+other.Sha+".png)", refs); got != "![x]("+other.Sha+".png)" {
+		t.Fatalf("foreign picture rewritten: %q", got)
+	}
+}

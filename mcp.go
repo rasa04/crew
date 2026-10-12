@@ -58,7 +58,7 @@ var tools = []tool{
 	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
 			"to": strs("Recipients by name, or \"all\"; they get woken up"), "thread": str("Entry id to reply to"),
-			"files": strs("Paths of local files to attach: a screenshot, a log, a report")}))},
+			"files": strs("Paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path)")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
@@ -314,7 +314,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: a.Text, To: a.To, Thread: a.Thread, Files: files}))
+		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: placeAttached(a.Text, a.Files, files), To: a.To, Thread: a.Thread, Files: files}))
 	case "ask":
 		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":

@@ -1364,7 +1364,7 @@ func (s *Store) Rooms() []RoomInfo {
 			if e := r.log[i]; e.Kind == "msg" || e.Kind == "ask" {
 				var b msgBody
 				json.Unmarshal(e.Body, &b)
-				first, _, _ := strings.Cut(b.Text, "\n")
+				first, _, _ := strings.Cut(picRe.ReplaceAllString(b.Text, "🖼 $1"), "\n")
 				if first == "" && len(b.Files) > 0 {
 					first = "📎 " + b.Files[0].Name
 				}

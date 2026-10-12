@@ -234,11 +234,13 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		files, err := attach(c.dir, list(fl["file"]))
+		paths := list(fl["file"])
+		files, err := attach(c.dir, paths)
 		if err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "msg", msgBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+		text := placeAttached(strings.Join(pos[1:], " "), paths, files)
+		return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 	case "ask":
 		if err := need(2); err != nil {
 			return err
@@ -663,12 +665,13 @@ func lineOf(v View) string {
 	}
 	switch v.Kind {
 	case "msg":
-		fmt.Fprintf(&s, "%s%s: %s", v.From, to, b.Text)
+		text, rest := placedPictures(home(), b.Text, b.Files)
+		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
 			fmt.Fprintf(&s, " (re #%s)", short(b.Thread))
 		}
 		// Files by their path on this device, which an agent can read.
-		for _, f := range b.Files {
+		for _, f := range rest {
 			p := blobPath(home(), blobFile(f.Sha, f.Name))
 			if !hasBlob(home(), blobFile(f.Sha, f.Name)) {
 				p = "not on this device yet"
