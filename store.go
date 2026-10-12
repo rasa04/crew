@@ -1643,17 +1643,22 @@ func (s *Store) armWait(res string, until int64) {
 			s.armWait(res, l.until) // extended or taken again
 			return
 		}
-		why := ""
 		var last *leaseState
+		var where *Room
 		for _, room := range s.rooms {
 			if l := room.leases[res]; l != nil && (last == nil || l.until > last.until) {
-				last = l
+				last, where = l, room
 			}
 		}
-		if last != nil {
-			why = s.name(last.holder) + "'s lease ran out"
+		if last == nil {
+			s.freed(res, "")
+			return
 		}
-		s.freed(res, why)
+		s.freed(res, s.name(last.holder)+"'s lease ran out")
+		// A holder still at work (a build longer than its ttl) must not go on as if it held it.
+		if id := s.idents[s.names[last.holder]]; id != nil && id.pub == last.holder {
+			s.notice(where.Name, last.holder, "your lease on "+res+" ran out and those waiting were told it is free; lease it again now if you still use it")
+		}
 	})
 }
 

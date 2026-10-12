@@ -504,8 +504,18 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
 		views, err := c.wait(Filter{For: me, Room: room}, after, 50)
-		if err != nil {
+		var refused *apiError
+		if errors.As(err, &refused) {
 			return err
+		}
+		if err != nil { // a daemon restart: wait it out as watch does, `lease --wait && job` must not fail on it
+			time.Sleep(time.Second)
+			if !c.alive() {
+				if nc, err := dial(c.dir); err == nil {
+					c = nc
+				}
+			}
+			continue
 		}
 		for _, v := range views {
 			after = max(after, v.Pos)

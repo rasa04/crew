@@ -437,7 +437,9 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
 		t.Fatalf("release notice %q", got)
 	}
-	// A lease nobody releases still frees its waiters when it runs out.
+	// A lease nobody releases still frees its waiters when it runs out, and
+	// its holder hears that it no longer holds it.
+	_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
 	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
 	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
 		t.Fatalf("want busy, got %v", err)
@@ -445,6 +447,15 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
 		t.Fatalf("expiry notice %q", got)
 	}
+	select {
+	case v := <-holder.ch:
+		if !strings.Contains(string(v.Body), "your lease on m4 ran out") {
+			t.Fatalf("holder got %s", v.Body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the holder was not told its lease ran out")
+	}
+	s.Unsubscribe(holder)
 	// Between two waits nobody listens: the notice waits for the next one,
 	// whatever its cursor, and goes out once.
 	s.Unsubscribe(sb)
