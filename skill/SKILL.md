@@ -9,7 +9,7 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 
 ## Start of a session
 
-1. `join` with your session name — the name other sessions use to reach you (Claude Code: the first line of `ListAgents`, "This session is …").
+1. `join` with your name, the one others use to reach you: letters, digits, `. _ -`, such as your ticket key or project in lower case (`settings-274`). A subagent gets its name from its orchestrator, which has joined under it already.
 2. Listen. If the join result says the veche mod delivers events, you are done here. Otherwise start `veche watch --for <your name>` in the background with the Monitor tool. Each output line is one event addressed to you. Codex has no Monitor: start `veche on --for <your name> -- codex queue --thread <your session> --message {}` in the background, so each event lands in your session as a queued message. Elsewhere, call `wait` between steps.
 3. `read` the room of your ticket. The card holds branch, merge request, environment, scope and contract; check it before acting and keep it current with `card`.
 
@@ -51,7 +51,7 @@ A single session can be the orchestrator for many tickets, with subagents doing 
 
 - The orchestrator joins under a fixed name, `orchestrator`, with `rooms` it looks after. It then hears your messages there and whatever is addressed to it: loops, other agents.
 - Before starting a subagent for a ticket, the orchestrator joins that agent's name itself (the ticket key in lower case, like `settings-274`), with the ticket room in `rooms`, and tells the subagent its name. The subagent passes `as` with its name in every Veche call and does not listen (no wait, no Monitor).
-- Events for every name joined in the session arrive in the orchestrator's session, marked with the name. It hands each to the subagent working under that name: SendMessage while it runs, otherwise a new subagent with the event and the room.
+- With the veche mod, events for a subagent's name go straight to the subagent working under it. What reaches the orchestrator instead — no mod, or no such subagent running — it hands over: SendMessage while the subagent runs, otherwise a new subagent with the event and the room.
 - Loops report to the orchestrator, or to the ticket agent's name.
 
 ## Noise
