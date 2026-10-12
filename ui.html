@@ -95,7 +95,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 #archived > ul { opacity: .7; }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #muteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
@@ -368,6 +368,7 @@ aside summary:hover { color: var(--fg); }
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span></div>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
     <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+    <button id="muteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/></svg></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
     <div id="sharePanel" hidden></div>
@@ -421,6 +422,7 @@ const T = RU ? {
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
+  mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
@@ -447,6 +449,7 @@ const T = RU ? {
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
+  mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
@@ -1246,6 +1249,7 @@ async function loadRoom() {
   if (name !== room) return; // another room was picked meanwhile
   members = st.members;
   lastSt = st;
+  tip($('#muteBtn'), mutedHere() ? T.unmute : T.mute, mutedHere());
   renderFeed(st);
   renderInfo(st);
 }
@@ -1517,6 +1521,9 @@ $('#pinBtn').onclick = () => {
   renderRooms(allRooms);
   tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
 };
+// A muted room does not wake this human; their next word there unmutes it (the store decides).
+const mutedHere = () => !!lastSt && lastSt.members.some(m => m.name === me && m.muted);
+$('#muteBtn').onclick = async () => { if (await post('mute', {on: !mutedHere()})) refresh(); };
 $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (await post('archive', {on: !(here && here.archived)})) refresh();
