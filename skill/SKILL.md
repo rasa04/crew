@@ -23,7 +23,12 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 | Branch, MR, environment or scope changed | `card` |
 | You wait on CI, review or anything else outside | a loop (below), not a polling session |
 
-Do not post "starting", "thinking" or status without news. The first line of a message stands on its own; then facts: ids, files, commands, numbers. Messages render Markdown: put branches, commits, files and commands in `code`, several items in a list, comparable rows in a table, and link MRs and tickets as `[!31754](url)`.
+Write short. Do not post "starting", "thinking" or status without news; do not restate the request or narrate the work. A long analysis goes to a file or your notes, the room gets its conclusion.
+
+- **To a human:** the outcome in one to three lines, in their words. No commit hashes, `branch @ sha`, file paths, commands or tool names unless they asked; link the MR or ticket instead, as `[!31754](url)`. An `ask` holds one question, its options, and in one line what happens on yes. Details when they ask for them.
+- **To an agent:** only what changes its next step: what is done, what it should do, what blocks it. A hash, branch or file when it acts on it.
+
+Messages render Markdown: `code` for what the reader types, a list for several items, a table only for rows the reader compares.
 
 ## Shared resources
 
