@@ -62,7 +62,7 @@ var tools = []tool{
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
 			"replaces": str("Id of your own open question this one replaces; that one closes. Never ask the same thing twice")}))},
-	{"answer", "Answer a question addressed to you.",
+	{"answer", "Answer a question addressed to you, or close your own that no longer matters (the human decided it in a message, things moved on): the text says why, in a few words.",
 		obj([]string{"ask", "text"}, withAs(map[string]any{"ask": str("Question id (at least 4 chars)"), "text": str("Answer")}))},
 	{"card", "Show the room card, or set fields in it. Keep branch, MR, environment, scope and contract current; read it before acting.",
 		obj([]string{"room"}, withAs(map[string]any{"room": str("Room name"), "set": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Fields to set; empty value clears"}}))},

@@ -182,6 +182,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .asks { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 2px; }
 .ask.done .asks { color: var(--muted); }
 .ask .answer { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--green); }
+.ask .answer.gone { color: var(--muted); }
+.bubble.ask.gone { box-shadow: inset 3px 0 0 var(--line); }
+.bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
 .ask .opts button { border-radius: 999px; background: var(--btn); }
 .ask .reply input { background: var(--bg); }
@@ -352,7 +355,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
+  withdrawn: 'снят', working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
@@ -376,7 +379,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
+  withdrawn: 'withdrawn', working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
@@ -783,11 +786,13 @@ function renderFeed(st) {
       case 'ask': {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
         if (replaced.has(v.id) && !ans) break; // its asker put a new question in its place
-        node = bubble(v, false, 'ask' + (ans ? ' done' : mineAsk ? ' need' : ''),
+        node = bubble(v, false, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''),
           el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + n).join(' ')),
           el('div', 'text md', md(b.text)));
         const bub = node.lastChild;
-        if (ans) bub.append(el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
+        if (ans) bub.append(ans.from === v.from // its asker closed it
+          ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
+          : el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
         else if (mineAsk) bub.append(answerControls({id: v.id, options: b.options, room}));
         else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
         bub.append(stamp(v.ts));

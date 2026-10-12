@@ -596,3 +596,17 @@ func TestUntaggedGoesToResponsible(t *testing.T) {
 		t.Fatalf("an agent's untagged message: to = %v, want nobody", got)
 	}
 }
+
+func TestAskerClosesOwnQuestion(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	q := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}})
+	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: q.ID, Text: "no"}); err == nil {
+		t.Fatal("someone else answered a question not addressed to them")
+	}
+	mustPost(t, s, "bot", "", "answer", answerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"})
+	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: q.ID, Text: "yes"}); err == nil {
+		t.Fatal("a closed question took an answer")
+	}
+}
