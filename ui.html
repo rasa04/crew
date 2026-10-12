@@ -127,6 +127,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
 .msg.cont { margin-top: 3px; }
 .msg > .av, .msg > .gap { width: 32px; height: 32px; font-size: 12px; flex: none; }
+.msg > .av { align-self: flex-end; } /* a run of messages keeps its avatar at the bottom, by the newest */
 .msg.mine { justify-content: flex-end; }
 /* Only what people wrote is selectable; a button copies a message whole. */
 #log, main header { -webkit-user-select: none; user-select: none; }
@@ -156,9 +157,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .copy.done { color: var(--green); }
 @media (hover: none) { .copy { opacity: .7; } }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 7px 12px; overflow-wrap: anywhere; display: flow-root; }
-.msg:not(.cont) .bubble { border-top-left-radius: 6px; }
-.msg.mine .bubble { background: var(--mine); border-top-left-radius: 16px; }
-.msg.mine:not(.cont) .bubble { border-top-right-radius: 6px; }
+.msg.tail .bubble { border-bottom-left-radius: 6px; }
+.msg.mine .bubble { background: var(--mine); }
+.msg.mine.tail .bubble { border-bottom-left-radius: 16px; border-bottom-right-radius: 6px; }
 .msg.forme .bubble { box-shadow: inset 3px 0 0 var(--accent); padding-left: 15px; } /* addressed to this human */
 .bubble .head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 1px; font-size: 13px; }
 .bubble .who { font-weight: 600; color: hsl(var(--hue) 55% var(--av-l)); }
@@ -800,7 +801,7 @@ function draggable(li, name, group) {
 }
 
 // renderFeed shows the conversation as a chat: messages of one author in a
-// row share one avatar and name, this human's own sit on the right; a
+// row share one name on the first and one avatar by the last, this human's own sit on the right; a
 // question carries its answer; task progress lives in the side panel, so the
 // feed keeps starts and outcomes only.
 function renderFeed(st) {
@@ -825,8 +826,13 @@ function renderFeed(st) {
       who.style.setProperty('--hue', hue(v.from));
       b.prepend(el('div', 'head', who, kind && kind !== 'human' && T[kind] ? el('span', 'kind', T[kind]) : null));
     }
-    const li = el('li', 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
-    if (!mine) li.append(cont ? el('span', 'gap') : taggable(avatar(v.from, kind), v.from));
+    const li = el('li', 'msg tail' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
+    if (!mine) li.append(taggable(avatar(v.from, kind), v.from));
+    if (cont) { // the run's avatar and tail move down to its newest message
+      const last = items[items.length - 1];
+      last.classList.remove('tail');
+      last.querySelector(':scope > .av')?.replaceWith(el('span', 'gap'));
+    }
     const copy = v.body && v.body.text ? copyButton(v.body.text) : null; // the text as sent, Markdown and all
     if (mine) li.append(copy, b);
     else li.append(b, copy);
@@ -839,7 +845,7 @@ function renderFeed(st) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        const cont = prev && prev.from === v.from && v.ts - prev.ts < 5 * 6e4;
+        const cont = prev && prev.from === v.from;
         const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
         pics = new Map((b.files || []).map(f => [blobName(f), f]));
         const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
