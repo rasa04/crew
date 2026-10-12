@@ -61,6 +61,30 @@ type Mod = {
   // notifications are dropped until the orchestrator itself writes to them.
   handed: Map<string, { name: string; to: string }>
   sending: boolean
+  names: Map<string, string> // agent id → its description, the Veche name it works as
+  beats: Map<string, number> // name → when the daemon last heard it works
+}
+
+const BEAT_MS = 30_000 // `veche busy` lasts 3 minutes; a beat this often keeps it
+
+// working tells the daemon whether a Veche name of this session is at work:
+// the main loop is the session's own name, a subagent the name it was
+// started under. The page shows it; a busy beat goes at most every BEAT_MS.
+async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean) {
+  let name = m.self
+  if (agentId !== undefined) {
+    if (!m.names.has(agentId)) {
+      const a = (await $.agent.list()).find(x => x.id === agentId)
+      if (a === undefined) return
+      m.names.set(agentId, a.description)
+    }
+    name = m.names.get(agentId)
+  }
+  if (name === undefined || !m.watching.includes(name)) return
+  const now = Date.now()
+  if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
+  m.beats.set(name, on ? now : 0)
+  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off'])])
 }
 
 // toSubagent hands lines to the subagent working as name, the newest one the
@@ -78,6 +102,8 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
     m.handed.set(a.id, { name, to })
+    m.names.set(a.id, name)
+    void working($, m, a.id, true).catch(() => {})
     return true
   } catch {
     return false
@@ -125,7 +151,7 @@ async function flush($: EngineInterface, m: Mod) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map() }
   const watching = m.watching
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
@@ -142,6 +168,17 @@ export const register: Register = on => {
       const to = (e as { to?: unknown }).to
       for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
     }
+    return next(e)
+  })
+
+  // An agent at work: each tool call of its loop says so, the end of its turn
+  // that it stopped.
+  on('tool.call', ($, e, next) => {
+    void working($, m, e.agentId, true).catch(() => {})
+    return next(e)
+  })
+  on('turn.complete', ($, e, next) => {
+    void working($, m, e.agentId, false).catch(() => {})
     return next(e)
   })
 

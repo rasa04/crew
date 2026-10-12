@@ -761,6 +761,14 @@ func (s *Store) Pos() uint64 {
 // Join creates (or returns) a local agent identity.
 func (s *Store) Join(name string) (string, error) { return s.join(name, "agent") }
 
+// localAgent: name is an agent joined on this device.
+func (s *Store) localAgent(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.idents[name]
+	return id != nil && id.Kind == "agent"
+}
+
 func (s *Store) join(name, kind string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

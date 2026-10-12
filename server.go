@@ -56,6 +56,7 @@ type daemon struct {
 	shareAddr string
 
 	loops *loops
+	busy  busyMap
 }
 
 func startDaemon(dir string) (*daemon, error) {
@@ -316,6 +317,30 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		writeJSON(w, st)
+	})
+	// Who works right now, for the page; a session's mod reports its agents.
+	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, d.busy.list())
+	})
+	mux.HandleFunc("POST /api/busy", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Name string
+			For  int64 // seconds; 0 ends it
+		}
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("an agent's session reports it"))
+			return
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if !s.localAgent(q.Name) {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
+			return
+		}
+		d.busy.set(q.Name, time.Duration(q.For)*time.Second)
+		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {

@@ -108,3 +108,27 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })
+
+test('a subagent handed its events shows as working, and so does the session at its tools', async ($, on) => {
+  const busy: string[][] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
+  on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 400))
+  await $.tool.call({ tool: 'Read', file_path: 'a' })
+  await $.tool.call({ tool: 'Read', file_path: 'b' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(busy).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']])
+})

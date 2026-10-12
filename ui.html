@@ -209,6 +209,15 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person .pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 2px solid var(--side); }
 .person .pres.on::after { background: var(--green); }
 .person .pres.none::after { display: none; }
+.person .pres.busy::after { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(.6); opacity: .55; } }
+#working { display: flex; align-items: center; gap: 8px; padding: 0 var(--gut) 4px; font-size: 12px; color: var(--muted); }
+#working .dots { display: inline-flex; gap: 3px; }
+#working .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
+#working .dots i:nth-child(2) { animation-delay: .2s; }
+#working .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .person .pres.busy::after, #working .dots i { animation: none; } }
 .person.off .av { opacity: .5; }
 .person .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .person .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -290,6 +299,7 @@ aside summary:hover { color: var(--fg); }
   </header>
   <div id="empty" class="empty"></div>
   <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+  <div id="working" aria-live="polite" hidden></div>
   <div id="err" role="alert"></div>
   <div id="suggest" hidden></div>
   <form id="composer" hidden>
@@ -322,6 +332,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
+  working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
@@ -341,6 +352,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
+  working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
@@ -820,17 +832,37 @@ const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
 const CARD_FIRST = ['responsible', 'branch', 'mr', 'stand', 'scope', 'contract'];
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
+// Who works right now, from the daemon: agents' sessions report their turns.
+let busy = {}, busyKey = '', lastSt = null;
+const isBusy = n => (busy[n] || 0) > Date.now();
+async function showBusy() {
+  if (document.hidden) return;
+  let b;
+  try { b = await api('/api/busy'); } catch { return; }
+  busy = b || {};
+  const k = Object.keys(busy).sort().join();
+  if (k === busyKey) return;
+  busyKey = k;
+  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderWorking(); }
+}
+function renderWorking() {
+  const names = members.map(m => m.name).filter(n => n !== me && isBusy(n)), log = $('#log');
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  $('#working').hidden = !names.length;
+  $('#working').replaceChildren(el('span', 'dots', el('i'), el('i'), el('i')), T.workingNow(names));
+  if (atEnd) log.scrollTop = log.scrollHeight; // the line takes room from the feed
+}
 
 function renderInfo(st) {
   // Me, people, agents, then loops; stopped loops last.
   const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.kind !== 'loop' ? 2 : m.listening ? 3 : 4;
   const people = st.members.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
   $('#people').replaceChildren(...people.map(m => {
-    const human = m.kind === 'human', on = m.listening && !m.muted;
-    const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote
+    const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
+    const state = human ? '' : work ? T.working : m.muted ? T.muted : m.remote ? T.remote
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
-    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
-      el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)),
+    return taggable(el('li', 'person' + (human || on || work || m.remote ? '' : ' off'),
+      el('span', 'pres' + (work ? ' busy' : human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : '')))), m.name);
   }));
@@ -935,7 +967,7 @@ async function loadRoom() {
   document.body.classList.toggle('noroom', !room);
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
   $('#empty').hidden = !!room;
-  if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
+  if (!room) { $('#working').hidden = true; $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
@@ -943,8 +975,10 @@ async function loadRoom() {
   if (!SHARED) await showShare(false);
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
   members = st.members;
+  lastSt = st;
   renderFeed(st);
   renderInfo(st);
+  renderWorking();
 }
 
 let timer;
@@ -1103,7 +1137,7 @@ api('/api/whoami').then(w => {
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);
   setInterval(refresh, 30000); // lease countdowns and expiry
-  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
+  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); showBusy(); setInterval(showBusy, 4000); }
 });
 </script>
 </body>

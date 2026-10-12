@@ -34,6 +34,7 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
+  veche busy NAME [--for 3m] [--off]         mark an agent of this device as working; its session's mod does it
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
   veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
@@ -89,7 +90,7 @@ func parseArgs(args []string) ([]string, map[string]string) {
 		}
 		if name, val, ok := strings.Cut(k, "="); ok {
 			fl[name] = val
-		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" { // --wait takes no value
+		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" && k != "off" { // --wait and --off take no value
 			fl[k] = args[i+1]
 			i++
 		} else {
@@ -290,6 +291,19 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
+	case "busy":
+		if err := need(1); err != nil {
+			return err
+		}
+		d := 3 * time.Minute
+		if fl["off"] != "" {
+			d = 0
+		} else if fl["for"] != "" {
+			if d, err = time.ParseDuration(fl["for"]); err != nil {
+				return err
+			}
+		}
+		return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second)}, nil)
 	case "mute", "unmute", "archive", "unarchive":
 		if err := need(1); err != nil {
 			return err
