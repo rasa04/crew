@@ -1081,13 +1081,14 @@ function dots(name) {
 }
 
 // kickButton takes an agent or a finished loop out of the room; an agent
-// that writes there again comes back.
-function kickButton(name) {
+// that writes there again comes back. A running loop is told to stop
+// (the page may not stop it directly), and a stopped loop leaves by itself.
+function kickButton(name, stop) {
   const b = el('button', 'icon kick', '×');
   b.type = 'button';
   b.title = T.kick;
   b.setAttribute('aria-label', T.kick + ': ' + name);
-  b.onclick = async () => { if (await post0('/api/leave', {room, name})) refresh(); };
+  b.onclick = async () => { if (await (stop ? post('msg', {text: '@' + name + ' stop', to: [name]}) : post0('/api/leave', {room, name}))) refresh(); };
   return b;
 }
 
@@ -1119,7 +1120,7 @@ function renderInfo(st) {
         el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
-      human || SHARED ? null : kickButton(m.name)), m.name);
+      human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
   }));
   $('#peopleN').textContent = st.members.length;
   // The human's own bridge listens everywhere: only agents and loops count.
@@ -1134,9 +1135,11 @@ function renderInfo(st) {
     el('div', 'note', `${l.holder} · ${T.until} ${hhmm(l.until)}` + (l.note ? ' — ' + l.note : '')))));
 
   const task = t => {
-    const loop = LOOP.exec(t.title), label = loop && t.state === 'working' ? T.running : T.st[t.state] || t.state;
+    // A working loop's task runs only while its runner does, as People shows; one out of the room or on another device is taken at its word.
+    const loop = LOOP.exec(t.title), runner = st.members.find(x => x.name === t.from);
+    const label = loop && t.state === 'working' ? (!runner || runner.listening || runner.remote ? T.running : T.stopped) : T.st[t.state] || t.state;
     const li = el('li', 'task', el('div', 'row', avatar(t.from, loop ? 'loop' : kindOf(t.from)),
-      el('span', 'title', loop ? t.from : t.title), el('span', 'right state ' + t.state, label)));
+      el('span', 'title', loop ? t.from : t.title), el('span', 'right state ' + (label === T.stopped ? '' : t.state), label)));
     if (loop) {
       const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
       const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
