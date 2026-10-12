@@ -202,16 +202,17 @@ type ident struct {
 
 // View is an entry as clients see it: names instead of keys.
 type View struct {
-	Pos  uint64          `json:"pos"`
-	ID   string          `json:"id"`
-	Room string          `json:"room"`
-	From string          `json:"from"`
-	Kind string          `json:"kind"`
-	TS   int64           `json:"ts"`
-	Body json.RawMessage `json:"body"`
-	raw  []byte
-	via  string
-	solo bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it
+	Pos   uint64          `json:"pos"`
+	ID    string          `json:"id"`
+	Room  string          `json:"room"`
+	From  string          `json:"from"`
+	Kind  string          `json:"kind"`
+	TS    int64           `json:"ts"`
+	Body  json.RawMessage `json:"body"`
+	Asked *AskView        `json:"asked,omitempty"` // the question an answer closes, so the answer reads on its own
+	raw   []byte
+	via   string
+	solo  bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it
 }
 
 type LeaseView struct {
@@ -1314,7 +1315,14 @@ func (s *Store) name(pub string) string {
 func short(id string) string { return id[:min(8, len(id))] }
 
 func (s *Store) view(r *rec) View {
-	return View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.raw, via: r.via}
+	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.raw, via: r.via}
+	var b answerBody
+	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
+		if a := r.room.asks[b.Ask]; a != nil {
+			v.Asked = &AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts}
+		}
+	}
+	return v
 }
 
 func service(kind string) bool {

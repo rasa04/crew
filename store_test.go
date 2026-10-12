@@ -202,7 +202,9 @@ func TestAnswers(t *testing.T) {
 	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
 		t.Fatal("carl answered a question addressed to alice")
 	}
-	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"})
+	if v := mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+short(ask.ID)+" «rebuild?»: yes") {
+		t.Fatalf("the answer does not say what it answers: %s", lineOf(v))
+	}
 	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {
 		t.Fatal("answered twice")
 	}
@@ -685,7 +687,9 @@ func TestAskerClosesOwnQuestion(t *testing.T) {
 	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: q.ID, Text: "no"}); err == nil {
 		t.Fatal("someone else answered a question not addressed to them")
 	}
-	mustPost(t, s, "bot", "", "answer", answerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"})
+	if v := mustPost(t, s, "bot", "", "answer", answerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"}); !strings.Contains(lineOf(v), "✕ bot withdrew #") {
+		t.Fatalf("closing one's own question reads as an answer: %s", lineOf(v))
+	}
 	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: q.ID, Text: "yes"}); err == nil {
 		t.Fatal("a closed question took an answer")
 	}

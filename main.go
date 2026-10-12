@@ -719,7 +719,16 @@ func lineOf(v View) string {
 			fmt.Fprintf(&s, " (replaces #%s)", short(b.Replaces))
 		}
 	case "answer":
-		fmt.Fprintf(&s, "✓ %s on #%s: %s", v.From, short(b.Ask), b.Text)
+		verb := "✓ " + v.From + " on"
+		if v.Asked != nil && v.Asked.From == v.From { // its asker closing it: a withdrawal, not a yes
+			verb = "✕ " + v.From + " withdrew"
+		}
+		fmt.Fprintf(&s, "%s #%s", verb, short(b.Ask))
+		if v.Asked != nil {
+			q, _, _ := strings.Cut(v.Asked.Text, "\n")
+			fmt.Fprintf(&s, " «%s»", q)
+		}
+		fmt.Fprintf(&s, ": %s", b.Text)
 	case "card":
 		fmt.Fprintf(&s, "card by %s: %s", v.From, strings.ReplaceAll(strings.TrimSpace(cardText(b.Fields)), "\n", "; "))
 	case "task":
