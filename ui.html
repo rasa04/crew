@@ -677,7 +677,11 @@ function answerControls(a) {
   const f = el('form', 'reply', inp, el('button', '', T.reply));
   f.onsubmit = async e => {
     e.preventDefault();
-    if (inp.value.trim() && await post('answer', {ask: a.id, text: inp.value.trim()}, a.room)) delete drafts[a.id];
+    const text = inp.value.trim();
+    // A counter-question leaves the question open: it goes to its asker as a message in its thread.
+    if (text && await (text.endsWith('?')
+      ? post('msg', {text, to: [a.from], thread: a.id}, a.room)
+      : post('answer', {ask: a.id, text}, a.room))) delete drafts[a.id];
   };
   box.append(f);
   return box;
@@ -873,7 +877,7 @@ function renderFeed(st) {
         if (ans) bub.append(ans.from === v.from // its asker closed it
           ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
           : el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
-        else if (mineAsk) bub.append(answerControls({id: v.id, options: b.options, room}));
+        else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room}));
         else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
         bub.append(stamp(v.ts));
         break;
