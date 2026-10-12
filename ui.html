@@ -232,6 +232,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
 #text { flex: 1; min-width: 0; resize: none; max-height: 200px; border: 0; background: transparent; padding: 7px 0; line-height: 1.45; }
+#text::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a narrow box keeps who it goes to and cuts the rest */
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .send:hover { background: var(--accent); filter: brightness(1.08); }
 /* The send button waits out of sight until there is something to send,
@@ -759,7 +760,7 @@ function renderRooms(rooms) {
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name', r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
-      el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''),
+      el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
       el('span', 'preview', r.preview || ''),
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
@@ -1096,10 +1097,10 @@ function renderInfo(st) {
   const people = st.members.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
   $('#people').replaceChildren(...people.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
-    const state = human || work ? '' : m.muted ? T.muted : m.remote ? T.remote
-      : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
-    return taggable(el('li', 'person' + (human || on || work || m.remote ? '' : ' off'),
-      ring(el('span', 'pres' + (human || m.remote ? ' none' : on || work ? ' on' : ''), avatar(m.name, m.kind)), m.name),
+    const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
+      : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? (work ? '' : T.listening) : T.deaf;
+    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
+      ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
       work ? dots(m.name) : null,
@@ -1107,9 +1108,11 @@ function renderInfo(st) {
       human || SHARED ? null : kickButton(m.name)), m.name);
   }));
   $('#peopleN').textContent = st.members.length;
-  $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening).length);
-  // Untagged, a message goes to the room's responsible (the store decides).
-  text.placeholder = st.card.responsible && st.card.responsible !== me ? T.placeholderTo(st.card.responsible) : T.placeholder;
+  // The human's own bridge listens everywhere: only agents and loops count.
+  $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length);
+  // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
+  const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
+  text.placeholder = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
 
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
