@@ -1591,6 +1591,34 @@ func (s *Store) notice(room *Room, pub, text string) {
 	}
 }
 
+// Enter makes a local agent a member of rooms, creating missing ones, so the
+// room-wide messages there reach it without it writing first.
+func (s *Store) Enter(name string, rooms []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.idents[name]
+	if id == nil || id == s.owner {
+		return fmt.Errorf("%q is not an agent of this device", name)
+	}
+	for _, rn := range rooms {
+		rn = strings.TrimSpace(rn)
+		if err := checkRoomName(rn); err != nil {
+			return err
+		}
+		room := s.room(rn)
+		if room == nil {
+			var err error
+			if room, err = s.createRoom(rn, id); err != nil {
+				return err
+			}
+		}
+		if err := s.ensureMember(room, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // CheckNames rejects unknown recipients before a write that comes later.
 func (s *Store) CheckNames(to []string) ([]string, error) {
 	s.mu.Lock()

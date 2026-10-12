@@ -161,3 +161,34 @@ func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 		t.Fatalf("wait after it skipped room s: %q %v", got, err)
 	}
 }
+
+func TestMCPOneSessionManyAgents(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	if _, err := call("join", `{"name":"orchestrator","rooms":["t-1"]}`); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := call("send", `{"room":"t-1","text":"one agent here"}`); !strings.Contains(got, "orchestrator: one agent here") {
+		t.Fatalf("send as the only one: %q", got)
+	}
+	if got, err := call("join", `{"name":"t-1-agent"}`); err != nil || !strings.Contains(got, "passes as") {
+		t.Fatalf("second join: %q %v", got, err)
+	}
+	if _, err := call("send", `{"room":"t-1","text":"who am I"}`); err == nil || !strings.Contains(err.Error(), "pass as") {
+		t.Fatalf("an unnamed call went through: %v", err)
+	}
+	if _, err := call("send", `{"room":"t-1","text":"x","as":"stranger"}`); err == nil {
+		t.Fatal("a name that never joined here wrote")
+	}
+	if got, _ := call("send", `{"room":"t-1","text":"fixed it","as":"t-1-agent"}`); !strings.Contains(got, "t-1-agent: fixed it") {
+		t.Fatalf("send as the subagent: %q", got)
+	}
+	// Joined with rooms, the orchestrator hears room-wide messages there.
+	if _, err := c.write("", "t-1", "msg", msgBody{Text: "status?"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := call("wait", `{"as":"orchestrator","timeout_seconds":1}`); err != nil || !strings.Contains(got, "status?") {
+		t.Fatalf("orchestrator wait: %q %v", got, err)
+	}
+}

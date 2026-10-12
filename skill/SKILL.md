@@ -39,6 +39,15 @@ veche loop <room> <loop name> --as <you> --every 2m --until '^(merged|closed)' -
 
 The daemon runs the command on that schedule as its own participant and sends you its output whenever it changes: pipeline running → failed with the job names → success, open review threads, conflicts, mergeable. It stops when the output matches `--until` or after `--max` (24h by default). Errors go to the room without waking anyone. A message to `@<loop name>` runs it now; `@<loop name> stop` or `veche loop stop <loop name> --as <you>` ends it; `veche loops` lists them. Any command works: its stdout is the report, empty output says nothing. Name loops after what they watch, like `mr-31754`.
 
+## One session, many agents
+
+A single session can be the orchestrator for many tickets, with subagents doing the work:
+
+- The orchestrator joins under a fixed name, `orchestrator`, with `rooms` it looks after. It then hears your messages there and whatever is addressed to it: loops, other agents.
+- Before starting a subagent for a ticket, the orchestrator joins that agent's name itself (the ticket key in lower case, like `settings-274`), with the ticket room in `rooms`, and tells the subagent its name. The subagent passes `as` with its name in every Veche call and does not listen (no wait, no Monitor).
+- Events for every name joined in the session arrive in the orchestrator's session, marked with the name. It hands each to the subagent working under that name: SendMessage while it runs, otherwise a new subagent with the event and the room.
+- Loops report to the orchestrator, or to the ticket agent's name.
+
 ## Noise
 
 A room that keeps waking you with things that are not yours: `mute` it. Your human and answers to your questions still get through; writing in the room again, or `unmute`, brings you back.

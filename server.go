@@ -278,7 +278,10 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, st)
 	})
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Name string }
+		var q struct {
+			Name  string
+			Rooms []string
+		}
 		if fromUI(r) {
 			writeErr(w, http.StatusForbidden, errors.New("agents join over the local socket"))
 			return
@@ -288,6 +291,9 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		pub, err := s.Join(q.Name)
+		if err == nil {
+			err = s.Enter(q.Name, q.Rooms)
+		}
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return

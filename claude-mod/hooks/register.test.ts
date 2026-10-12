@@ -31,3 +31,26 @@ test('joining starts the watch and every printed event becomes a prompt', async 
   await new Promise(resolve => setTimeout(resolve, 50))
   expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi']), frame(['08:01 [r1] bot → w-1: ping'])])
 })
+
+test('a second name in the session gets its own watch, and its events say whose they are', async ($, on) => {
+  const submitted: string[] = []
+  const spawned: string[][] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', async function* (_$, e) {
+    spawned.push(e.argv)
+    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+    await new Promise(resolve => setTimeout(resolve, 200))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  const ran = await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  expect(ran.context?.at(-1)).toContain('passes as')
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(spawned).toEqual([['veche', 'watch', '--for', 'boss'], ['veche', 'watch', '--for', 'sub-1']])
+  expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: fix it'], 'sub-1')])
+  expect(submitted[0]).toContain('hand them to the subagent working as sub-1')
+})
