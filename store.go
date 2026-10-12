@@ -826,12 +826,14 @@ func (s *Store) Post(q PostReq) (View, error) {
 			return View{}, fmt.Errorf("%q is the human; agents write under their own name", q.As)
 		}
 	}
-	if len(q.Body) > maxBody {
-		return View{}, errors.New("body is over 64 KiB")
-	}
 	room, body, err := s.prepare(id, q)
 	if err != nil {
 		return View{}, err
+	}
+	// Measured as stored, which is what peers check: the encoding turns each
+	// <, > and & into six bytes.
+	if b, _ := json.Marshal(body); len(b) > maxBody {
+		return View{}, errors.New("body is over 64 KiB")
 	}
 	if room == nil {
 		if room, err = s.createRoom(strings.TrimSpace(q.Room), id); err != nil {
