@@ -823,3 +823,17 @@ func TestRoomWideDoesNotRunLoops(t *testing.T) {
 		t.Fatalf("the loop was woken %d times, want once: by its name", len(sb.ch))
 	}
 }
+
+func TestRoomsShowADeafResponsible(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	tryPost(s, "", "r", "card", cardBody{Fields: map[string]string{"responsible": "bot"}})
+	if r := s.Rooms()[0]; !r.Deaf {
+		t.Fatalf("nobody listens for bot: %+v", r)
+	}
+	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	if r := s.Rooms()[0]; r.Deaf {
+		t.Fatalf("bot listens: %+v", r)
+	}
+}

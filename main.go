@@ -211,6 +211,9 @@ func run(args []string) error {
 			}
 			fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
 				r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+			if r.Deaf {
+				fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
+			}
 		}
 		if len(archived) > 0 {
 			fmt.Printf("archived: %s\n", strings.Join(archived, ", "))

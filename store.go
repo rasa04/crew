@@ -270,6 +270,7 @@ type RoomInfo struct {
 	Archived    bool   `json:"archived,omitempty"`
 	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
+	Deaf        bool   `json:"deaf,omitempty"`        // the responsible is an agent of this device nobody listens for
 	ForMe       int    `json:"for_me,omitempty"`      // entries that would wake the human: to them, to all, answers to their questions
 	Last        int64  `json:"last"`
 	Leases      int    `json:"leases"`
@@ -1385,6 +1386,14 @@ func (s *Store) Rooms() []RoomInfo {
 		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val}
 		if info.Folder == "" && ticketRe.MatchString(r.Name) {
 			info.Folder = "tasks"
+		}
+		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
+			info.Deaf = true
+			for sb := range s.subs {
+				if sb.f.For == id.Name && (sb.f.Room == "" || sb.f.Room == r.Name) {
+					info.Deaf = false
+				}
+			}
 		}
 		me := Filter{For: s.owner.Name}
 		for _, e := range r.log {
