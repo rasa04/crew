@@ -295,6 +295,9 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())
 	})
+	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, todayUsage())
+	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
 		to := r.URL.Query().Get("to")
 		if to == "" {

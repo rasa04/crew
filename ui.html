@@ -46,6 +46,9 @@ ul { list-style: none; margin: 0; padding: 0; }
 nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
 .brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; }
 .brand b { font-size: 18px; letter-spacing: -.01em; }
+/* Today's prompt-cache share on this machine. */
+#cache { margin-left: auto; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
+#cache.low { color: var(--amber); background: var(--amber-bg); }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
@@ -236,7 +239,7 @@ dd input { width: 100%; padding: 2px 6px; }
 </head>
 <body class="noroom">
 <nav>
-  <div class="brand"><b>Veche</b><span id="me" class="hint"></span></div>
+  <div class="brand"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span></div>
   <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
@@ -286,6 +289,7 @@ const T = RU ? {
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
   dragHint: 'перетащи, чтобы поменять порядок', latest: 'К последним',
+  cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -302,6 +306,7 @@ const T = RU ? {
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
   dragHint: 'drag to reorder', latest: 'Jump to latest',
+  cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
@@ -938,6 +943,20 @@ window.onhashchange = () => {
   if (SHARED) return;
   $('#sharePanel').hidden = true; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
 
+// The daemon counts today's prompt cache every 5 minutes; asking more often
+// gets the same numbers.
+const tok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
+async function showCache() {
+  const c = $('#cache');
+  try {
+    const u = await api('/api/usage');
+    c.hidden = !(u.read + u.write + u.fresh);
+    c.textContent = T.cache(Math.floor(u.hit * 100));
+    c.title = T.cacheTitle(tok(u.read), tok(u.write), tok(u.fresh));
+    c.classList.toggle('low', u.hit < .9);
+  } catch { c.hidden = true; }
+}
+
 api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
     room = w.room;
@@ -950,6 +969,7 @@ api('/api/whoami').then(w => {
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);
   setInterval(refresh, 30000); // lease countdowns and expiry
+  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 });
 </script>
 </body>
