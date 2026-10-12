@@ -124,6 +124,10 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .msg.forme .bubble { box-shadow: inset 3px 0 0 var(--accent); padding-left: 15px; } /* addressed to this human */
 .bubble .head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 1px; font-size: 13px; }
 .bubble .who { font-weight: 600; color: hsl(var(--hue) 55% var(--av-l)); }
+.tag { cursor: pointer; }
+.bubble .who.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
+.msg > .av.tag { transition: transform .12s; }
+.msg > .av.tag:hover { transform: scale(1.06); }
 /* The time sits at the end of the last line when it fits, else under it. */
 .meta { float: right; margin: 6px -2px -5px 12px; font-size: 11px; line-height: 1.4; color: var(--muted); user-select: none; -webkit-user-select: none; }
 .bubble > .meta { float: none; display: block; text-align: right; margin: 2px -2px -2px 0; }
@@ -318,7 +322,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
@@ -337,7 +341,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
+  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
@@ -711,12 +715,12 @@ function renderFeed(st) {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
     if (!mine && !cont) {
-      const who = el('span', 'who', v.from);
+      const who = taggable(el('span', 'who', v.from), v.from);
       who.style.setProperty('--hue', hue(v.from));
       b.prepend(el('div', 'head', who, kind && kind !== 'human' && T[kind] ? el('span', 'kind', T[kind]) : null));
     }
     const li = el('li', 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
-    if (!mine) li.append(cont ? el('span', 'gap') : avatar(v.from, kind));
+    if (!mine) li.append(cont ? el('span', 'gap') : taggable(avatar(v.from, kind), v.from));
     li.append(b);
     return li;
   };
@@ -799,6 +803,14 @@ function renderFeed(st) {
 }
 
 const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
+// taggable: a click on a participant's name or face mentions them in the composer.
+function taggable(node, name) {
+  if (SHARED || name === me) return node;
+  node.classList.add('tag');
+  node.title = T.mention(name);
+  node.onclick = e => { if (!e.target.closest('a, button')) mention(name); };
+  return node;
+}
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
@@ -817,10 +829,10 @@ function renderInfo(st) {
     const human = m.kind === 'human', on = m.listening && !m.muted;
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
-    return el('li', 'person' + (human || on || m.remote ? '' : ' off'),
+    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : ''))));
+        el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : '')))), m.name);
   }));
   $('#peopleN').textContent = st.members.length;
   $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening).length);
@@ -977,6 +989,17 @@ function pick(n) {
   suggest();
 }
 const ready = () => { $('#sendBtn').disabled = !text.value.trim(); };
+// mention puts @name into the composer at the cursor, once.
+function mention(n) {
+  const pos = text.selectionStart, before = text.value.slice(0, pos);
+  if (!new RegExp(`(^|\\s)@${n.replace(/\./g, '\\.')}(?![\\w.-])`).test(text.value)) {
+    const add = (before && !/\s$/.test(before) ? ' ' : '') + '@' + n + ' ';
+    text.value = before + add + text.value.slice(pos);
+    text.selectionStart = text.selectionEnd = pos + add.length;
+  }
+  text.focus();
+  grow(); suggest(); ready();
+}
 text.oninput = () => { grow(); suggest(); ready(); };
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
