@@ -340,7 +340,7 @@ func run(args []string) error {
 	case "share", "shares":
 		// Showing a room to someone outside your devices is the human's call.
 		if inAgent() {
-			return errors.New("sharing a room is the human's decision: run veche share from your own terminal")
+			return errors.New("sharing a room is the human's decision: run veche share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
 		}
 		if cmd == "shares" {
 			var all []share
