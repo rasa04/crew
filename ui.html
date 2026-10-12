@@ -10,18 +10,21 @@
   --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #73726c; --line: #e6e5e1; --hover: #efeeea;
   --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
   --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%;
+  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
     --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #ffffff; --code: #f08d8a;
     --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%;
+    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0;
   }
 }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
   --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #ffffff; --code: #f08d8a;
   --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%;
+  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -82,72 +85,107 @@ body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #shar
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
-/* feed */
-main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-main header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
-main header h2 { margin: 0; font-size: 17px; }
-#shareBtn { margin-left: auto; }
-#shareBtn.on { color: var(--accent); }
+/* feed: a chat. Others' messages on the left under their avatar and name,
+   this human's own on the right; events of the room are quiet pills. */
+main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gut: max(20px, calc((100% - 960px) / 2)); }
+main header { position: relative; height: 60px; flex: none; padding: 0 14px 0 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 2px; }
+.titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
+main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sub { font-size: 12px; }
+.icon { background: none; border: 0; color: var(--muted); padding: 7px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; line-height: 1; font-size: 13px; }
+.icon:hover { background: var(--hover); color: var(--fg); }
+.icon.on { color: var(--accent); }
+.icon svg { width: 18px; height: 18px; flex: none; }
+.icon .label:empty { display: none; }
 /* The share panel: the read-only link at each address, under the header. */
-main header { position: relative; }
-#sharePanel { position: absolute; right: 24px; top: calc(100% + 6px); z-index: 3; width: min(520px, calc(100% - 48px));
-  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+#sharePanel { position: absolute; right: 14px; top: calc(100% + 6px); z-index: 3; width: min(520px, calc(100% - 28px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
 #sharePanel .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 6px 0; }
 #sharePanel .url { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 #sharePanel .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 #sharePanel .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
 .empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
-#log { list-style: none; margin: 0; padding: 12px 24px; overflow-y: auto; flex: 1; }
-#log > li { padding: 3px 0; }
-#log .day { text-align: center; color: var(--muted); font-size: 11px; margin: 12px 0 4px; }
-.msg { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 10px; margin-top: 8px; }
-.msg.cont { margin-top: 0; }
-.msg .head { display: flex; gap: 8px; align-items: baseline; }
-.msg .who { font-weight: 600; }
-.msg .time, .sys .time, .ask .time { color: var(--muted); font-size: 11px; }
-.msg .text { overflow-wrap: anywhere; }
+#feed { position: relative; flex: 1; min-height: 0; }
+#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; padding: 8px var(--gut) 12px; }
+#log > li.day { display: flex; justify-content: center; margin: 16px 0 8px; }
+.day span { background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 12px; }
+.msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
+.msg.cont { margin-top: 3px; }
+.msg > .av, .msg > .gap { width: 32px; height: 32px; font-size: 12px; flex: none; }
+.msg.mine { justify-content: flex-end; }
+.bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 7px 12px; overflow-wrap: anywhere; display: flow-root; }
+.msg:not(.cont) .bubble { border-top-left-radius: 6px; }
+.msg.mine .bubble { background: var(--mine); border-top-left-radius: 16px; }
+.msg.mine:not(.cont) .bubble { border-top-right-radius: 6px; }
+.msg.forme .bubble { box-shadow: inset 3px 0 0 var(--accent); padding-left: 15px; } /* addressed to this human */
+.bubble .head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 1px; font-size: 13px; }
+.bubble .who { font-weight: 600; color: hsl(var(--hue) 55% var(--av-l)); }
+/* The time sits at the end of the last line when it fits, else under it. */
+.meta { float: right; margin: 6px -2px -5px 12px; font-size: 11px; line-height: 1.4; color: var(--muted); user-select: none; -webkit-user-select: none; }
+.bubble > .meta { float: none; display: block; text-align: right; margin: 2px -2px -2px 0; }
+.bubble .text { min-width: 0; }
 /* Message text is Markdown: paragraphs, lists, quotes, code, tables, links. */
 .md p { margin: 0 0 6px; }
 .md > :last-child { margin-bottom: 0; }
 .md .h { font-weight: 700; margin: 10px 0 4px; }
+.md > .h:first-child { margin-top: 2px; }
 .md ul, .md ol { margin: 2px 0 6px; padding-left: 22px; }
 .md ul { list-style: disc; }
 .md ol { list-style: decimal; }
 .md li + li { margin-top: 2px; }
 .md li.sub { margin-left: 18px; list-style: circle; }
 .md blockquote { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
-.md code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); color: var(--code);
+.md code { font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--inset); color: var(--code);
   padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
-.md pre { margin: 6px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+.md pre { margin: 6px 0; padding: 10px 12px; background: var(--inset); border-radius: 8px; overflow-x: auto; }
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
 .md .table { overflow-x: auto; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: 13px; }
-.md th { background: var(--panel); font-weight: 600; text-align: left; }
+.md th { background: var(--inset); font-weight: 600; text-align: left; }
 .md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .md tbody tr:last-child td { border-bottom: 0; }
-.md a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 2px; }
-.md a:hover { color: var(--accent); text-decoration-color: var(--accent); }
-.kind { font-size: 10px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.md a, dd a { color: var(--link); text-decoration: none; }
+.md a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.md a.url, dd a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.kind { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .to { font-size: 12px; color: var(--accent); }
 .mention { color: var(--accent); font-weight: 500; }
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; letter-spacing: -.02em; }
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: #fff; }
-.av.agent { border-radius: 7px; border: 1.5px solid hsl(var(--hue) 50% var(--av-l)); color: hsl(var(--hue) 50% var(--av-l)); }
-.ask { margin: 8px 0 4px 42px; border-left: 3px solid var(--amber); background: var(--panel); border-radius: 0 8px 8px 0; padding: 8px 12px; }
-.ask.done { border-left-color: var(--green); }
-.ask.mine { background: var(--amber-bg); } /* waits for this human's decision */
-.ask .head { display: flex; gap: 6px; align-items: baseline; font-size: 12px; color: var(--muted); }
-.ask .head b { color: var(--fg); }
-.ask .text { margin: 2px 0 6px; overflow-wrap: anywhere; }
-.ask .answer { color: var(--green); }
-.sys { margin-left: 42px; color: var(--muted); font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
-.sys span:first-child { overflow-wrap: anywhere; }
-#err { color: var(--red); padding: 0 24px; font-size: 13px; }
-#suggest { display: flex; gap: 6px; padding: 6px 24px 0; flex-wrap: wrap; }
-#composer { display: flex; gap: 8px; padding: 10px 24px 16px; align-items: flex-end; }
-#text { flex: 1; min-width: 0; resize: none; max-height: 200px; }
+.av.agent { border-radius: 8px; border: 1.5px solid hsl(var(--hue) 50% var(--av-l)); color: hsl(var(--hue) 50% var(--av-l)); }
+/* A question carries its answer, or the way to give one. */
+.bubble.ask { box-shadow: inset 3px 0 0 var(--amber); padding-left: 15px; }
+.bubble.ask.done { box-shadow: inset 3px 0 0 var(--green); }
+.bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
+.asks { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 2px; }
+.ask.done .asks { color: var(--muted); }
+.ask .answer { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--green); }
+.ask .opts { margin-top: 8px; }
+.ask .opts button { border-radius: 999px; background: var(--btn); }
+.ask .reply input { background: var(--bg); }
+.ask .hint { margin-top: 6px; }
+#log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
+.sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
+.sys .time { margin-left: 6px; opacity: .75; }
+#down { position: absolute; right: var(--gut); bottom: 12px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+#down:hover { color: var(--fg); }
+#down svg { width: 18px; height: 18px; }
+#err { color: var(--red); padding: 0 var(--gut); font-size: 13px; }
+#err:empty { display: none; }
+#suggest { display: flex; gap: 6px; padding: 6px var(--gut) 0; flex-wrap: wrap; }
+#suggest button { border-radius: 999px; font-size: 13px; padding: 3px 10px; }
+#composer { padding: 8px var(--gut) 18px; }
+#composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
+#composer .box:focus-within { border-color: var(--muted); }
+#text { flex: 1; min-width: 0; resize: none; max-height: 200px; border: 0; background: transparent; padding: 7px 0; line-height: 1.45; }
+.send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
+.send:hover { background: var(--accent); filter: brightness(1.08); }
+.send:disabled { background: var(--btn); color: var(--muted); cursor: default; filter: none; }
+.send svg { width: 18px; height: 18px; }
 
 /* info */
 aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 22px; }
@@ -188,8 +226,9 @@ dd input { width: 100%; padding: 2px 6px; }
   body, body.noroom { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "feed"; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; overflow: auto; }
   nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; }
   main { min-height: 70vh; }
-  main header, #log, #composer { padding-left: 16px; padding-right: 16px; }
-  .ask, .sys { margin-left: 0; }
+  main { --gut: 12px; }
+  main header { padding-left: 16px; }
+  .bubble { max-width: 88%; }
 }
 </style>
 </head>
@@ -201,14 +240,20 @@ dd input { width: 100%; padding: 2px 6px; }
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
 </nav>
 <main>
-  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="shareBtn" type="button"></button><button id="pinBtn" type="button"></button><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button><div id="sharePanel" hidden></div></header>
+  <header hidden>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span></div>
+    <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
+    <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+    <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
+    <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
+    <div id="sharePanel" hidden></div>
+  </header>
   <div id="empty" class="empty"></div>
-  <ol id="log" hidden></ol>
+  <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <div id="err" role="alert"></div>
   <div id="suggest" hidden></div>
   <form id="composer" hidden>
-    <textarea id="text" rows="1" aria-label="Message"></textarea>
-    <button class="primary" data-t="send"></button>
+    <div class="box"><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
 <aside>
@@ -238,7 +283,7 @@ const T = RU ? {
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
-  dragHint: 'перетащи, чтобы поменять порядок',
+  dragHint: 'перетащи, чтобы поменять порядок', latest: 'К последним',
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -254,7 +299,7 @@ const T = RU ? {
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
-  dragHint: 'drag to reorder',
+  dragHint: 'drag to reorder', latest: 'Jump to latest',
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
@@ -304,7 +349,7 @@ function rich(text) {
     let at = m.index, node;
     if (m[1] !== undefined) node = el('code', '', m[2]);
     else if (m[3] !== undefined) node = link(m[4], rich(m[3]));
-    else if (m[5] !== undefined) node = link(m[5], m[5]);
+    else if (m[5] !== undefined) node = link(m[5], urlLabel(m[5]), true);
     else if (m[6] !== undefined) node = el('strong', '', rich(m[6]));
     else if (m[7] !== undefined) node = el('s', '', rich(m[7]));
     else if (m[8] !== undefined || m[9] !== undefined) node = el('em', '', rich(m[8] ?? m[9]));
@@ -320,9 +365,20 @@ function rich(text) {
   f.append(text.slice(last));
   return f;
 }
-function link(href, label) {
-  const a = el('a', '', label);
+// urlLabel names what a bare URL points at: a pipeline, a merge request, a
+// ticket; any other URL shows without its scheme and is cut to fit.
+function urlLabel(u) {
+  let m;
+  if ((m = /\/-\/pipelines\/(\d+)\/?$/.exec(u))) return 'pipeline #' + m[1];
+  if ((m = /\/-\/jobs\/(\d+)\/?$/.exec(u))) return 'job #' + m[1];
+  if ((m = /\/-\/merge_requests\/(\d+)\/?$/.exec(u))) return '!' + m[1];
+  if ((m = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u))) return m[1];
+  return u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
+function link(href, label, bare) {
+  const a = el('a', bare ? 'url' : '', label);
   a.href = href;
+  if (bare) a.title = href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
   return a;
@@ -526,8 +582,10 @@ function draggable(li, name, group) {
   };
 }
 
-// renderFeed shows the conversation: a question carries its answer, task
-// progress lives in the side panel, so the feed keeps starts and outcomes only.
+// renderFeed shows the conversation as a chat: messages of one author in a
+// row share one avatar and name, this human's own sit on the right; a
+// question carries its answer; task progress lives in the side panel, so the
+// feed keeps starts and outcomes only.
 function renderFeed(st) {
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const answers = {}, titles = {};
@@ -540,10 +598,24 @@ function renderFeed(st) {
   const items = [];
   let prevDay = '', prev = null;
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
+  const stamp = ts => { const t = el('span', 'meta', hhmm(ts)); t.title = new Date(ts).toLocaleString(RU ? 'ru' : 'en'); return t; };
+  const bubble = (v, cont, cls, ...kids) => {
+    const mine = v.from === me, kind = kindOf[v.from];
+    const b = el('div', 'bubble ' + cls, ...kids);
+    if (!mine && !cont) {
+      const who = el('span', 'who', v.from);
+      who.style.setProperty('--hue', hue(v.from));
+      b.prepend(el('div', 'head', who, kind && kind !== 'human' && T[kind] ? el('span', 'kind', T[kind]) : null));
+    }
+    const li = el('li', 'msg' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
+    if (!mine) li.append(cont ? el('span', 'gap') : avatar(v.from, kind));
+    li.append(b);
+    return li;
+  };
   for (const v of st.entries) {
     const day = dayOf(v.ts), b = v.body || {};
-    if (day !== prevDay) { items.push(el('li', 'day', dayLabel(v.ts))); prevDay = day; prev = null; }
-    const sys = (icon, text) => el('li', 'sys', el('span', '', icon + ' ' + text), el('span', 'time', hhmm(v.ts)));
+    if (day !== prevDay) { items.push(el('li', 'day', el('span', '', dayLabel(v.ts)))); prevDay = day; prev = null; }
+    const sys = (icon, text, ts = v.ts) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', ts ? hhmm(ts) : '')));
     let node = null;
     switch (v.kind) {
       case 'msg': {
@@ -554,20 +626,22 @@ function renderFeed(st) {
           const first = text.firstElementChild;
           (first && first.tagName === 'P' ? first : text).prepend(el('span', 'to', '→ ' + to.map(n => '@' + n).join(' ') + '  '));
         }
-        node = cont
-          ? el('li', 'msg cont', el('span'), text)
-          : el('li', 'msg', avatar(v.from, kindOf[v.from]),
-              el('div', '', el('div', 'head', el('span', 'who', v.from), T[kindOf[v.from]] && kindOf[v.from] !== 'human' ? el('span', 'kind', T[kindOf[v.from]]) : null, el('span', 'time', hhmm(v.ts))), text));
+        node = bubble(v, cont, '', text);
+        const last = text.lastElementChild;
+        (last && last.tagName === 'P' ? last : node.lastChild).append(stamp(v.ts));
+        if (v.from !== me && (b.to || []).includes(me)) node.classList.add('forme');
         break;
       }
       case 'ask': {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
-        node = el('li', 'ask' + (ans ? ' done' : mineAsk ? ' mine' : ''),
-          el('div', 'head', el('b', '', v.from), T.asks + ' ' + to.map(n => '@' + n).join(' '), el('span', 'time', hhmm(v.ts))),
+        node = bubble(v, false, 'ask' + (ans ? ' done' : mineAsk ? ' need' : ''),
+          el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + n).join(' ')),
           el('div', 'text md', md(b.text)));
-        if (ans) node.append(el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
-        else if (mineAsk) node.append(answerControls({id: v.id, options: b.options, room}));
-        else node.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
+        const bub = node.lastChild;
+        if (ans) bub.append(el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
+        else if (mineAsk) bub.append(answerControls({id: v.id, options: b.options, room}));
+        else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
+        bub.append(stamp(v.ts));
         break;
       }
       case 'answer':
@@ -584,16 +658,14 @@ function renderFeed(st) {
         const key = b.res + '\0' + v.from, open = taken[key];
         const line = (ts, ttl, note) => `🔒 ${v.from} ${T.took} ${b.res} ${T.until} ${hhmm(ts + ttl * 1000)}${note ? ' — ' + note : ''}`;
         if (b.op === 'take' && open) { // a renewal by the same holder continues its line
-          open.node.firstChild.textContent = line(v.ts, b.ttl, b.note || open.note);
+          open.node.querySelector('.t').textContent = line(v.ts, b.ttl, b.note || open.note);
           open.note = b.note || open.note;
         } else if (b.op === 'take') {
-          node = sys('', '');
-          node.firstChild.textContent = line(v.ts, b.ttl, b.note);
-          node.lastChild.textContent = hhmm(v.ts);
+          node = sys('', line(v.ts, b.ttl, b.note));
           taken[key] = {node, ts: v.ts, note: b.note};
         } else if (open) {
-          open.node.firstChild.textContent = `🔓 ${v.from} ${T.held} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
-          open.node.lastChild.textContent = '';
+          open.node.querySelector('.t').textContent = `🔓 ${v.from} ${T.held} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
+          open.node.querySelector('.time').textContent = '';
           delete taken[key];
         } else node = sys('🔓', `${v.from} ${T.released} ${b.res}`);
         break;
@@ -604,9 +676,12 @@ function renderFeed(st) {
     }
     if (node) { items.push(node); prev = v.kind === 'msg' ? v : null; }
   }
-  const log = $('#log'), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const log = $('#log'), fresh = log.dataset.room !== room;
+  const atEnd = fresh || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   log.replaceChildren(...items);
+  log.dataset.room = room;
   if (atEnd) log.scrollTop = log.scrollHeight;
+  $('#down').hidden = atEnd;
 }
 
 function renderInfo(st) {
@@ -642,15 +717,15 @@ function renderInfo(st) {
 
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
   $('#card').replaceChildren(...Object.keys(st.card).sort().flatMap(k => {
-    const dd = el('dd', '', st.card[k]);
+    const dd = el('dd', '', rich(st.card[k]));
     if (!SHARED) dd.title = T.editHint;
-    dd.onclick = () => {
-      if (SHARED || dd.querySelector('input')) return;
+    dd.onclick = e => {
+      if (SHARED || e.target.closest('a') || dd.querySelector('input')) return;
       const inp = el('input');
       inp.value = st.card[k];
       inp.onkeydown = e => {
         if (e.key === 'Enter') { inp.blur(); post('card', {fields: {[k]: inp.value.trim()}}); }
-        if (e.key === 'Escape') dd.textContent = st.card[k];
+        if (e.key === 'Escape') dd.replaceChildren(rich(st.card[k]));
       };
       dd.replaceChildren(inp);
       inp.focus();
@@ -661,13 +736,13 @@ function renderInfo(st) {
 
 async function loadRoom() {
   document.body.classList.toggle('noroom', !room);
-  $('main header').hidden = $('#composer').hidden = $('#log').hidden = !room;
+  $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
   $('#empty').hidden = !!room;
   if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
-  $('#archiveBtn').textContent = here && here.archived ? T.unarchive : T.archive;
-  $('#pinBtn').textContent = pinned.includes(room) ? T.unpin : T.pin;
+  tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
+  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
   if (!SHARED) await showShare(false);
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
   members = st.members;
@@ -715,7 +790,8 @@ function pick(n) {
   text.focus();
   suggest();
 }
-text.oninput = () => { grow(); suggest(); };
+const ready = () => { $('#sendBtn').disabled = !text.value.trim(); };
+text.oninput = () => { grow(); suggest(); ready(); };
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
@@ -723,7 +799,7 @@ text.onkeydown = e => {
 $('#composer').onsubmit = async e => {
   e.preventDefault();
   const v = text.value.trim();
-  if (v && await post('msg', {text: v})) { text.value = ''; grow(); suggest(); }
+  if (v && await post('msg', {text: v})) { text.value = ''; grow(); suggest(); ready(); $('#log').scrollTop = $('#log').scrollHeight; }
 };
 $('#cardAdd').onsubmit = async e => {
   e.preventDefault();
@@ -731,13 +807,25 @@ $('#cardAdd').onsubmit = async e => {
   if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
+// tip names an icon button for the pointer and for screen readers.
+function tip(btn, label, on) {
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.classList.toggle('on', !!on);
+}
+tip($('#infoBtn'), T.details);
+tip($('#sendBtn'), T.send);
+tip($('#down'), T.latest);
+const log = $('#log');
+log.onscroll = () => { $('#down').hidden = log.scrollHeight - log.scrollTop - log.clientHeight < 80; };
+$('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room.
 async function showShare(open) {
   const live = (await api('/api/shares')).find(s => s.room === room);
   const btn = $('#shareBtn'), panel = $('#sharePanel');
-  btn.textContent = live ? T.sharedUntil(hhmm(live.until)) : T.share;
-  btn.classList.toggle('on', !!live);
+  tip(btn, live ? T.sharedUntil(hhmm(live.until)) : T.share, !!live);
+  btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
   if (!open || !live) { if (!live) panel.hidden = true; return; }
   const kind = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u) ? T.tailnet : T.lan;
   panel.replaceChildren(el('b', '', T.shareTitle), ...live.urls.map(u => {
@@ -770,7 +858,7 @@ $('#pinBtn').onclick = () => {
   pinned = pinned.includes(room) ? pinned.filter(n => n !== room) : [...pinned, room];
   prefs.set('pinned', pinned);
   renderRooms(allRooms);
-  $('#pinBtn').textContent = pinned.includes(room) ? T.unpin : T.pin;
+  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
 };
 $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
