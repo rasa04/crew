@@ -44,3 +44,24 @@ func TestGitlabLine(t *testing.T) {
 		t.Fatal("an issue URL passed for a merge request")
 	}
 }
+
+func TestGitlabKeepsMergeableWhileGitlabRechecks(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/api/v4/projects/g%2Fp/merge_requests/7":
+			w.Write([]byte(`{"state":"opened","detailed_merge_status":"checking","head_pipeline":{"id":5,"project_id":3,"status":"running","web_url":"u"}}`))
+		default:
+			w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("VECHE_LAST", "opened · pipeline success · mergeable · u0")
+	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "opened · pipeline running · mergeable · u" {
+		t.Fatalf("got %q", got)
+	}
+	t.Setenv("VECHE_LAST", "opened · pipeline success · u0")
+	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "opened · pipeline running · u" {
+		t.Fatalf("got %q", got)
+	}
+}

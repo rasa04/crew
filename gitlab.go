@@ -119,8 +119,15 @@ func gitlabLine(mrURL string) (string, error) {
 	if mr.Draft {
 		parts = append(parts, "draft")
 	}
-	if mr.DetailedMergeStatus == "mergeable" {
+	// While GitLab rechecks after a push the status is transient: keep what
+	// the loop said last (VECHE_LAST), or every push would flap mergeable.
+	switch mr.DetailedMergeStatus {
+	case "mergeable":
 		parts = append(parts, "mergeable")
+	case "checking", "unchecked", "preparing", "approvals_syncing":
+		if strings.Contains(os.Getenv("VECHE_LAST")+" · ", " · mergeable · ") {
+			parts = append(parts, "mergeable")
+		}
 	}
 	if p != nil {
 		parts = append(parts, p.WebURL)

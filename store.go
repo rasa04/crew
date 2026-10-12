@@ -252,6 +252,7 @@ type RoomInfo struct {
 	Entries  int    `json:"entries"` // what people see: no service entries
 	Archived bool   `json:"archived,omitempty"`
 	Folder   string `json:"folder,omitempty"` // the card's folder field, or "tasks" for a room named like a ticket
+	ForMe    int    `json:"for_me,omitempty"` // entries that would wake the human: to them, to all, answers to their questions
 	Last     int64  `json:"last"`
 	Leases   int    `json:"leases"`
 	Asks     int    `json:"asks"`
@@ -1275,10 +1276,14 @@ func (s *Store) Rooms() []RoomInfo {
 		if info.Folder == "" && ticketRe.MatchString(r.Name) {
 			info.Folder = "tasks"
 		}
+		me := Filter{For: s.owner.Name}
 		for _, e := range r.log {
 			if !service(e.Kind) {
 				info.Entries++
 				info.Last = e.TS
+				if s.match(me, e) {
+					info.ForMe++
+				}
 			}
 		}
 		for _, l := range r.leases {

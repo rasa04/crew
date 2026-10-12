@@ -38,7 +38,7 @@ veche loop PROJ-42 mr-7 --every 2m --until '^(merged|closed)' -- veche gitlab ht
 # → you: opened · pipeline failed: unit, lint · open threads: 2 · https://…/pipelines/9001
 ```
 
-`veche gitlab` prints one line about a merge request: state, pipeline and failed jobs, open threads, conflicts, draft, mergeable. It reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. Reports go to `--to`, by default whoever started the loop. Errors land in the room without waking anyone. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. Loops start only from a terminal, never from the page or MCP, since they run commands.
+`veche gitlab` prints one line about a merge request: state, pipeline and failed jobs, open threads, conflicts, draft, mergeable. It reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. Reports go to `--to`, by default whoever started the loop. Errors land in the room without waking anyone. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
 ### Agents
 

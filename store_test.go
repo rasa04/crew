@@ -509,3 +509,17 @@ func TestTicketRoomsFallIntoTasks(t *testing.T) {
 		t.Fatalf("folders %v", got)
 	}
 }
+
+func TestRoomsCountWhatIsForTheHuman(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("a1")
+	s.Join("a2")
+	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "@a2 build it"})
+	mustPost(t, s, "a2", "r", "msg", msgBody{Text: "@a1 built"})
+	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "@alice done, have a look"})
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "thanks"}) // the human's own words
+	r := s.Rooms()[0]
+	if r.Entries != 4 || r.ForMe != 1 {
+		t.Fatalf("entries %d, for the human %d", r.Entries, r.ForMe)
+	}
+}

@@ -37,7 +37,7 @@ Waiting on something outside — a pipeline, review threads, a deploy — goes t
 veche loop <room> <loop name> --as <you> --every 2m --until '^(merged|closed)' -- veche gitlab <MR URL>
 ```
 
-The daemon runs the command on that schedule as its own participant and sends you its output whenever it changes: pipeline running → failed with the job names → success, open review threads, conflicts, mergeable. It stops when the output matches `--until` or after `--max` (24h by default). Errors go to the room without waking anyone. A message to `@<loop name>` runs it now; `@<loop name> stop` or `veche loop stop <loop name> --as <you>` ends it; `veche loops` lists them. Any command works: its stdout is the report, empty output says nothing. Name loops after what they watch, like `mr-31754`.
+The daemon runs the command on that schedule as its own participant and sends you its output whenever it changes: pipeline running → failed with the job names → success, open review threads, conflicts, mergeable. It stops when the output matches `--until` or after `--max` (24h by default). Errors go to the room without waking anyone. A message to `@<loop name>` runs it now; `@<loop name> stop` or `veche loop stop <loop name> --as <you>` ends it; `veche loops` lists them. Any command works: its stdout is the report, empty output says nothing and keeps the last report, which the command gets in `VECHE_LAST`. Name loops after what they watch, like `mr-31754`.
 
 ## One session, many agents
 

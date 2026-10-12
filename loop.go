@@ -210,7 +210,10 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		}
 		l.mu.Lock()
 		last := lr.Last
-		lr.Last, lr.Ran = out, time.Now().UnixMilli()
+		if out != "" { // empty output says nothing and keeps the state
+			lr.Last = out
+		}
+		lr.Ran = time.Now().UnixMilli()
 		l.save()
 		l.mu.Unlock()
 		if out != last && out != "" {
@@ -232,7 +235,7 @@ func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
-	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room)
+	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room, "VECHE_LAST="+lp.Last)
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
 	child(cmd)
 	out, errb := &capped{}, &capped{tail: true}

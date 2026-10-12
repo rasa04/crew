@@ -44,34 +44,38 @@ nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; pad
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
-.rooms li { padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+/* Rooms: two lines each — name and time, then what was said last and one mark. */
+.rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: center;
+  padding: 6px 10px; border-radius: 8px; cursor: pointer; }
 .rooms li:hover { background: var(--hover); }
 .rooms li.on { background: var(--accent-bg); }
-.rooms .top { display: flex; gap: 6px; align-items: baseline; }
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rooms .time { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
-.rooms .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badges { display: flex; gap: 4px; margin-top: 3px; }
-.badges:empty { display: none; }
-.badge { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--hover); color: var(--muted); }
-.badge.amber { background: var(--amber-bg); color: var(--amber); }
-.badge.green { background: var(--green-bg); color: var(--green); }
+.rooms .mark { font-size: 11px; margin-left: 5px; }
+.rooms .time { color: var(--muted); font-size: 11px; white-space: nowrap; justify-self: end; }
+.rooms .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.rooms .pill { justify-self: end; }
+.badge { font-size: 11px; line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+.badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-/* The room list is for clicking and dragging, not for selecting text. */
-.rooms, .folder summary, #archived summary, .brand { user-select: none; -webkit-user-select: none; }
-.folder { margin-top: 10px; }
-/* A room where a question waits for this human: a bar on the left and a badge. */
+/* A room where a question waits for this human. */
 .rooms li.needs { box-shadow: inset 3px 0 0 var(--amber); }
-.folder summary .badge { margin-left: 6px; text-transform: none; letter-spacing: 0; }
-#pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
-.rooms .pin { font-size: 11px; }
-.folder summary { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; padding: 4px 8px; }
 .rooms li.dragging { opacity: .4; }
 .rooms li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .rooms li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
-#archived { margin-top: 10px; }
-#archived summary { color: var(--muted); font-size: 12px; cursor: pointer; padding: 4px 8px; }
-#archived ul { opacity: .75; }
+#pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+/* Folders and the archive: a quiet header that folds. */
+.folder { margin-top: 14px; }
+.folder summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: pointer;
+  color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.folder summary::-webkit-details-marker { display: none; }
+.folder summary::before { content: '▸'; font-size: 12px; width: 10px; transition: transform .15s; }
+.folder[open] summary::before { transform: rotate(90deg); }
+.folder summary .count { font-weight: 500; opacity: .7; }
+.folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.folder > ul { margin-top: 2px; }
+#archived > ul { opacity: .7; }
+/* The room list is for clicking and dragging, not for selecting text. */
+.rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
 /* feed */
 main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -159,7 +163,7 @@ dd input { width: 100%; padding: 2px 6px; }
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span></div>
   <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
-    <details id="archived" hidden><summary></summary><ul class="rooms"></ul></details></section>
+    <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
 </nav>
 <main>
   <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="pinBtn" type="button"></button><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button></header>
@@ -195,7 +199,7 @@ const T = RU ? {
   took: 'взял', released: 'освободил', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, editHint: 'клик — изменить, пусто — удалить',
-  archive: 'В архив', unarchive: 'Вернуть', archivedN: n => `Архив (${n})`, unreadN: n => `непрочитанных: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
   dragHint: 'перетащи, чтобы поменять порядок',
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
@@ -208,7 +212,7 @@ const T = RU ? {
   took: 'took', released: 'released', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   people_n: (n, l) => `${n} here · ${l} listening`, editHint: 'click to edit, empty to remove',
-  archive: 'Archive', unarchive: 'Unarchive', archivedN: n => `Archived (${n})`, unreadN: n => `${n} unread`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
   dragHint: 'drag to reorder',
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -309,8 +313,11 @@ const prefs = {
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
+let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
 let firstVisit = !seen; // on the very first visit everything already there counts as read
+let firstMe = !seenMe; // and when this browser first counts what is for the human
 seen ||= {};
+seenMe ||= {};
 
 // Rooms never dragged come first, the newest on top; the rest keep their place.
 function sortRooms(rooms) {
@@ -329,10 +336,12 @@ function renderRooms(rooms) {
   for (const a of inbox) mine[a.room] = (mine[a.room] || 0) + 1;
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
-    if (r.name === room) seen[r.name] = r.entries;
+    if (seenMe[r.name] === undefined) seenMe[r.name] = firstVisit || firstMe ? r.for_me || 0 : 0;
+    if (r.name === room) [seen[r.name], seenMe[r.name]] = [r.entries, r.for_me || 0];
   }
-  firstVisit = false;
+  firstVisit = firstMe = false;
   prefs.set('seen', seen);
+  prefs.set('seenMe', seenMe);
   const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
   const pins = live.filter(r => pinned.includes(r.name));
   const groups = new Map([['', []]]); // folder → its rooms, in the dragged order; '' stays on top
@@ -340,18 +349,21 @@ function renderRooms(rooms) {
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
+  // One mark a room, the most pressing: a question for this human, then what
+  // was addressed to them (blue), then the rest (grey: agents among themselves).
+  const mark = r => {
+    const unread = Math.max(0, r.entries - seen[r.name]), forMe = Math.max(0, (r.for_me || 0) - seenMe[r.name]);
+    if (mine[r.name]) return el('span', 'badge amber', mine[r.name] > 1 ? `${T.needsYou} · ${mine[r.name]}` : T.needsYou);
+    const b = forMe ? el('span', 'badge blue', String(forMe)) : unread ? el('span', 'badge', String(unread)) : null;
+    if (b) b.title = forMe ? T.forMeN(forMe) : T.unreadN(unread);
+    return b;
+  };
   const item = (r, group) => {
-    const unread = Math.max(0, r.entries - seen[r.name]);
     const li = el('li', r.name === room ? 'on' : '',
-      el('div', 'top', el('span', 'name', r.name), pinned.includes(r.name) ? el('span', 'pin', '📌') : null,
-        el('span', 'time', r.last ? when(r.last) : '')),
-      r.preview ? el('div', 'preview', r.preview) : null,
-      el('div', 'badges',
-        unread ? el('span', 'badge blue', String(unread)) : null,
-        mine[r.name] ? el('span', 'badge amber', mine[r.name] > 1 ? `${T.needsYou} · ${mine[r.name]}` : T.needsYou) : null,
-        r.leases ? el('span', 'badge', '🔒 ' + r.leases) : null,
-        r.tasks ? el('span', 'badge green', '▶ ' + r.tasks) : null));
-    if (unread) li.querySelector('.badge.blue').title = T.unreadN(unread);
+      el('span', 'name', r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
+      el('span', 'time', r.last ? when(r.last) : ''),
+      el('span', 'preview', r.preview || ''),
+      el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     if (group) draggable(li, r.name, group);
@@ -361,7 +373,7 @@ function renderRooms(rooms) {
   $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
-    const d = el('details', 'folder', el('summary', '', `${f === 'tasks' ? T.tasksFolder : f} (${rs.length})`,
+    const d = el('details', 'folder', el('summary', '', f === 'tasks' ? T.tasksFolder : f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null),
       el('ul', 'rooms', ...rs.map(r => item(r, rs))));
     d.open = !closed[f];
@@ -369,7 +381,7 @@ function renderRooms(rooms) {
     return d;
   }));
   $('#archived').hidden = !away.length;
-  $('#archived summary').textContent = T.archivedN(away.length);
+  $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
 }
 
