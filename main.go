@@ -237,12 +237,13 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		paths := list(fl["file"])
+		text := strings.Join(pos[1:], " ")
+		paths := pictured(text, list(fl["file"]))
 		files, err := attach(c.dir, paths)
 		if err != nil {
 			return err
 		}
-		text := placeAttached(strings.Join(pos[1:], " "), paths, files)
+		text = placeAttached(text, paths, files)
 		return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 	case "ask":
 		if err := need(2); err != nil {

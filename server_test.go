@@ -445,3 +445,25 @@ func TestBusyOutlivesARestart(t *testing.T) {
 		t.Fatalf("after a restart: %+v %v", got, err)
 	}
 }
+
+func TestMCPSendTakesPicturesByPath(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call("join", json.RawMessage(`{"name":"shooter"}`))
+	shot := filepath.Join(t.TempDir(), "shot.png")
+	os.WriteFile(shot, []byte("png"), 0o600)
+	args, _ := json.Marshal(map[string]string{"room": "r", "text": "look ![x](" + shot + ") ![y](/no/such.png)"})
+	if _, err := m.call("send", args); err != nil {
+		t.Fatal(err)
+	}
+	var st RoomState
+	c.get("/api/room?name=r", &st)
+	var b msgBody
+	json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b)
+	if len(b.Files) != 1 || strings.Contains(b.Text, shot) || !strings.Contains(b.Text, "](/no/such.png)") {
+		t.Fatalf("stored %+v", b)
+	}
+	if _, err := m.call("send", json.RawMessage(`{"room":"r","text":"log","files":["no-such.log"]}`)); err == nil || !strings.Contains(err.Error(), "pass an absolute path") {
+		t.Fatalf("a relative path: %v", err)
+	}
+}

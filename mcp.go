@@ -57,8 +57,8 @@ var tools = []tool{
 		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30")})},
 	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked. A decision you need from someone goes in ask, not at the end of a message: a question inside a message gets no buttons and is not counted as open.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
-			"to": strs("Recipients by name, or \"all\"; they get woken up"), "thread": str("Entry id to reply to"),
-			"files": strs("Paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path)")}))},
+			"to":    strs("Recipients by name, or \"all\"; they get woken up"),
+			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
@@ -200,7 +200,6 @@ type toolArgs struct {
 	Room           string            `json:"room"`
 	Text           string            `json:"text"`
 	To             []string          `json:"to"`
-	Thread         string            `json:"thread"`
 	Options        []string          `json:"options"`
 	Ask            string            `json:"ask"`
 	Set            map[string]string `json:"set"`
@@ -325,11 +324,12 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return roomText(&st), nil
 	case "send":
-		files, err := attach(m.c.dir, a.Files)
+		paths := pictured(a.Text, a.Files)
+		files, err := attach(m.c.dir, paths)
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: placeAttached(a.Text, a.Files, files), To: a.To, Thread: a.Thread, Files: files}))
+		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: placeAttached(a.Text, paths, files), To: a.To, Files: files}))
 	case "ask":
 		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":

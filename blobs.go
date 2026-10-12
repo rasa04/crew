@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -39,7 +40,22 @@ var (
 	// A picture placed in a message's text: ![label](file), file being one of
 	// the message's blobs.
 	picRe = regexp.MustCompile(`!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)`)
+	// A picture as its sender writes it: ![label](a path on their device).
+	localPicRe = regexp.MustCompile(`!\[[^\]\n]*\]\(([^)\s]+)\)`)
 )
+
+// pictured adds to paths the local pictures a text shows by their path, so a
+// picture travels without being listed as a file too. Only the images a page
+// shows in place: a path in an example is not a reason to send a file.
+func pictured(text string, paths []string) []string {
+	for _, m := range localPicRe.FindAllStringSubmatch(text, -1) {
+		p := m[1]
+		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && inlineTypes[mime.TypeByExtension(strings.ToLower(filepath.Ext(p)))] && !slices.Contains(paths, p) {
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
 
 // placeAttached points each ![label](path) in a text at the blob its path was
 // stored as, so a picture stays where its sender put it.
@@ -128,6 +144,10 @@ func attach(dir string, paths []string) ([]fileRef, error) {
 	for _, p := range paths {
 		f, err := os.Open(p)
 		if err != nil {
+			if !filepath.IsAbs(p) { // an MCP server's directory is not its agent's
+				wd, _ := os.Getwd()
+				err = fmt.Errorf("%w (relative to %s); pass an absolute path", err, wd)
+			}
 			return nil, err
 		}
 		ref, err := putBlob(dir, p, f, "")
