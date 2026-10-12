@@ -448,7 +448,9 @@ async function post(kind, body, roomName = room) {
   catch (e) { $('#err').textContent = e.message; return false; }
 }
 
-// answerControls: option buttons plus a free answer, for the inbox and the feed.
+// answerControls: option buttons plus a free answer. The feed is rebuilt on
+// every event, so what is typed lives in drafts, not in the input.
+const drafts = {}; // ask id → the answer being typed
 function answerControls(a) {
   const box = el('div');
   if (a.options && a.options.length) {
@@ -461,8 +463,14 @@ function answerControls(a) {
   }
   const inp = el('input');
   inp.placeholder = T.answerPh;
+  inp.value = drafts[a.id] || '';
+  inp.dataset.ask = a.id;
+  inp.oninput = () => { drafts[a.id] = inp.value; };
   const f = el('form', 'reply', inp, el('button', '', T.reply));
-  f.onsubmit = e => { e.preventDefault(); if (inp.value.trim()) post('answer', {ask: a.id, text: inp.value.trim()}, a.room); };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    if (inp.value.trim() && await post('answer', {ask: a.id, text: inp.value.trim()}, a.room)) delete drafts[a.id];
+  };
   box.append(f);
   return box;
 }
@@ -678,7 +686,12 @@ function renderFeed(st) {
   }
   const log = $('#log'), fresh = log.dataset.room !== room;
   const atEnd = fresh || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
   log.replaceChildren(...items);
+  if (typing) { // the same answer field, focused where the caret was
+    const inp = log.querySelector(`input[data-ask="${CSS.escape(typing.dataset.ask)}"]`);
+    if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
+  }
   log.dataset.room = room;
   if (atEnd) log.scrollTop = log.scrollHeight;
   $('#down').hidden = atEnd;
