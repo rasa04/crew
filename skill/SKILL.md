@@ -33,7 +33,7 @@ Messages render Markdown: `code` for what the reader types, a list for several i
 
 ## Shared resources
 
-Before using a shared environment, test account or directory, `lease` it with a TTL of the expected time plus margin. A resource is one across rooms: `main4` leased in one room is busy in every other, and the refusal says where it is held. If it is busy, do not touch it: Veche messages you when it is released or runs out, and then you lease it again (others waiting hear it too, the first take wins). A job in the background can queue for it instead: `veche lease <room> [res] --ttl 40m --wait --as <you> && <job>` waits until it is free and takes it. Need it sooner — message the holder. `release` as soon as you are done. A message that you lost a lease means another device's take came first: stop using the resource.
+Before using a shared environment, test account or directory, `lease` it with a TTL of the expected time plus margin. A resource is one across rooms: `main4` leased in one room is busy in every other, and the refusal says where it is held. If it is busy, do not touch it: Veche messages you when it is released or runs out, and then you lease it again (others waiting hear it too, the first take wins). A job in the background can queue for it instead: `veche lease <room> [res] --ttl 40m --wait --as <you> && <job>` waits until it is free and takes it. Need it sooner — message the holder. `release` as soon as you are done. A message that your lease ran out means those waiting were told it is free: lease it again now if you still use it, and stop if that is refused. A message that you lost a lease means another device's take came first: stop using the resource.
 
 ## Loops
 
