@@ -41,7 +41,7 @@ func TestMessageWithFiles(t *testing.T) {
 
 func TestFilesTravelToPeers(t *testing.T) {
 	a, b, ca, cb := pair(t)
-	files, err := attach(ca.dir, []string{writeTemp(t, "shot.png", "pixels")})
+	files, err := attach(ca.dir, []string{writeTemp(t, "shot.png", strings.Repeat("p", maxBlob))}) // the largest a page takes
 	if err != nil {
 		t.Fatal(err)
 	}

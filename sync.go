@@ -40,7 +40,7 @@ const (
 	peerBatch   = 1000
 	peerSkew    = 2 * time.Minute
 	entrySkew   = 10 * time.Minute // how far ahead an entry from another device may be dated
-	maxPeerBody = 16 << 20
+	maxPeerBody = maxBlob + 1<<20  // a file of the largest size fits one request
 )
 
 var listenRetry = 10 * time.Second
