@@ -495,3 +495,17 @@ func TestArchiveHidesUntilSomethingNew(t *testing.T) {
 		t.Fatal("a new message did not bring the room back")
 	}
 }
+
+func TestTicketRoomsFallIntoTasks(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "PROJ-42", "msg", msgBody{Text: "a task"})
+	mustPost(t, s, "", "builds", "msg", msgBody{Text: "a team chat"})
+	mustPost(t, s, "", "notes", "card", cardBody{Fields: map[string]string{"folder": "misc"}})
+	got := map[string]string{}
+	for _, r := range s.Rooms() {
+		got[r.Name] = r.Folder
+	}
+	if got["PROJ-42"] != "tasks" || got["builds"] != "" || got["notes"] != "misc" {
+		t.Fatalf("folders %v", got)
+	}
+}

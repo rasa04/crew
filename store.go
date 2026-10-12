@@ -33,6 +33,7 @@ const (
 
 var (
 	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+	ticketRe  = regexp.MustCompile(`^[A-Z][A-Z0-9]*-[0-9]+$`) // PROJ-42: a task's room
 	mentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)`)
 )
 
@@ -250,6 +251,7 @@ type RoomInfo struct {
 	Preview  string `json:"preview,omitempty"`
 	Entries  int    `json:"entries"` // what people see: no service entries
 	Archived bool   `json:"archived,omitempty"`
+	Folder   string `json:"folder,omitempty"` // the card's folder field, or "tasks" for a room named like a ticket
 	Last     int64  `json:"last"`
 	Leases   int    `json:"leases"`
 	Asks     int    `json:"asks"`
@@ -1269,7 +1271,10 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name]}
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val}
+		if info.Folder == "" && ticketRe.MatchString(r.Name) {
+			info.Folder = "tasks"
+		}
 		for _, e := range r.log {
 			if !service(e.Kind) {
 				info.Entries++
