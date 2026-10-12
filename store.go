@@ -1625,11 +1625,18 @@ func (s *Store) armWait(res string, until int64) {
 	})
 }
 
-// released wakes the waiters of a resource a new entry has just released; not
-// part of apply, which also replays old releases on a rebuild.
+// released wakes the waiters of a resource a new entry has just released, and
+// moves their timer when a take renews it shorter; not part of apply, which
+// also replays old entries on a rebuild.
 func (s *Store) released(r *rec) {
 	var b leaseBody
-	if r.Kind != "lease" || json.Unmarshal(r.Body, &b) != nil || b.Op != "release" || r.room.leases[b.Res] != nil {
+	if r.Kind != "lease" || json.Unmarshal(r.Body, &b) != nil {
+		return
+	}
+	if l, _ := s.activeLease(b.Res); b.Op == "take" && l != nil && len(s.waiters[b.Res]) > 0 {
+		s.armWait(b.Res, l.until)
+	}
+	if b.Op != "release" || r.room.leases[b.Res] != nil {
 		return
 	}
 	if l, _ := s.activeLease(b.Res); l == nil {

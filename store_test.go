@@ -462,6 +462,25 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 	}
 }
 
+func TestLeaseRenewedShorterFreesWaitersOnTime(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("a1")
+	s.Join("a2")
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 7200})
+	_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
+	select {
+	case v := <-sb.ch:
+		if v.Kind != "notice" {
+			t.Fatalf("got %s", v.Kind)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter heard nothing after the shortened lease ran out")
+	}
+}
+
 func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
