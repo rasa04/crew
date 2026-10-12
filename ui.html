@@ -264,11 +264,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 /* A ring round an agent's face fills with its context. */
 .pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
 .pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
-#ctx { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--hover); font-size: 12px; color: var(--muted); }
-#ctx .pres { display: flex; border-radius: 10px; }
-#ctx .pres.ringed { padding: 3px; }
-#ctx .av { width: 22px; height: 22px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--bg); }
-#ctx .pct { font-variant-numeric: tabular-nums; }
+/* Its share shows over the face on hover. */
+.pres.ringed[data-ctx]:hover::before { content: attr(data-ctx); position: absolute; left: -2px; bottom: calc(100% + 4px); z-index: 2; padding: 2px 7px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 /* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
@@ -367,7 +364,6 @@ aside summary:hover { color: var(--fg); }
 <main>
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span></div>
-    <span id="ctx" hidden></span>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
     <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
@@ -417,7 +413,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', lead: 'ответственный', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
@@ -442,7 +438,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
+  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', lead: 'responsible', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
@@ -1013,7 +1009,7 @@ async function showBusy() {
   if (k === busyKey) return;
   busyKey = k;
   if (allRooms.length) renderRooms(allRooms);
-  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderCtx(); }
+  if (lastSt && lastSt.name === room) renderInfo(lastSt);
 }
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
@@ -1026,17 +1022,8 @@ function ring(node, name) {
   node.classList.add('ringed');
   node.style.setProperty('--p', Math.min(p, 100));
   node.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
-  node.title = T.ctxOf(name, p, kTok(c.tokens), kTok(c.window));
+  node.dataset.ctx = T.ctxOf(p, kTok(c.tokens), kTok(c.window));
   return node;
-}
-// The room's responsible agent and its context, beside the room's title.
-function renderCtx() {
-  const r = lastSt && lastSt.card.responsible, c = r && ctxs[r];
-  $('#ctx').hidden = !c;
-  if (!c) return;
-  $('#ctx').replaceChildren(ring(el('span', 'pres'), r), el('span', 'pct', ctxPct(c) + '%'));
-  $('#ctx').firstChild.append(avatar(r, kindOf(r)));
-  $('#ctx').title = T.ctxOf(r, ctxPct(c), kTok(c.tokens), kTok(c.window));
 }
 function dots(name) {
   const d = el('span', 'dots', el('i'), el('i'), el('i'));
@@ -1204,7 +1191,6 @@ async function loadRoom() {
   lastSt = st;
   renderFeed(st);
   renderInfo(st);
-  renderCtx();
 }
 
 let timer;
