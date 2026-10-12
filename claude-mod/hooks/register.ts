@@ -90,6 +90,18 @@ async function working($: EngineInterface, m: Mod, agentId: string | undefined, 
   await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off']), ...ctx])
 }
 
+// knownContext reports a name's context as it joins, before it next works:
+// the session's own, or that of the subagent already working under it.
+async function knownContext($: EngineInterface, m: Mod, name: string) {
+  if (name === m.self) return working($, m, undefined, false)
+  const remembered = () => [...m.names].filter(([, n]) => n === name).at(-1)?.[0]
+  let id = (await $.agent.list()).filter(x => x.parentId === undefined && x.description === name).at(-1)?.id ?? remembered()
+  if (id === undefined && (await readSubagents($, m))) id = remembered()
+  if (id === undefined) return
+  m.names.set(id, name)
+  await working($, m, id, false)
+}
+
 // contextArgs: how full a loop's context is, for the page's ring. The
 // session's own comes from its usage; a subagent's the daemon reads from its
 // transcript, measured against the compaction window its agent file sets.
@@ -298,6 +310,7 @@ export const register: Register = on => {
     if (!watching.includes(joined)) {
       watching.push(joined)
       m.self ??= joined
+      void knownContext($, m, joined).catch(() => {})
       $.ui.toast(`joined Veche as ${joined}`) // a pinned status shows as a warning: keep it for trouble
       // `veche watch` for the session's life; each printed event becomes a
       // prompt, which waits until the session is idle, so nothing is lost.

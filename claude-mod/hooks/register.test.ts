@@ -130,7 +130,7 @@ test('a subagent handed its events shows as working, and so does the session at 
   await $.tool.call({ tool: 'Read', file_path: 'a' })
   await $.tool.call({ tool: 'Read', file_path: 'b' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(busy).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']])
+  expect(busy.filter(argv => !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']]) // beats; joins report idle
 })
 
 test('a subagent started under a Veche name gets the page\'s model and effort', async ($, on) => {
@@ -251,7 +251,10 @@ test('a working subagent reports where its context is read from and against what
   })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
-  await new Promise(resolve => setTimeout(resolve, 450))
+  await new Promise(resolve => setTimeout(resolve, 100))
+  // Joining reports what is known before anyone works.
+  expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+  await new Promise(resolve => setTimeout(resolve, 350))
   expect(busy).toContainEqual(['veche', 'busy', 'boss', '--tokens', '300000', '--window', '1000000'])
   expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
 })
