@@ -362,6 +362,11 @@ func TestMentionsRoute(t *testing.T) {
 	if strings.Join(names, ",") != "alice/human,bot/agent,carl/agent" {
 		t.Fatalf("members = %v", names)
 	}
+	// A loop's output is not its words: an @ in a log line wakes nobody.
+	s.join("lp", "loop")
+	if _, err := tryPost(s, "lp", "r1", "msg", msgBody{Text: "Cannot find module '@types/node' for @bot"}); err != nil || len(sb.ch) != 2 {
+		t.Fatalf("a loop's output was read for mentions: %v, bot woken %d times", err, len(sb.ch))
+	}
 }
 
 func TestMute(t *testing.T) {

@@ -905,7 +905,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			}
 			b.Files[i] = f
 		}
-		if len(b.To) == 0 {
+		if len(b.To) == 0 && id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
 			b.To = mentions(b.Text)
 		}
 		var err error
