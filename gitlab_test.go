@@ -45,6 +45,19 @@ func TestGitlabLine(t *testing.T) {
 	}
 }
 
+func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"state":"merged","web_url":"got ` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
+	defer srv.Close()
+	if got, err := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
+		t.Fatalf("a redirect was followed: %q %v", got, err)
+	}
+}
+
 func TestGitlabKeepsMergeableWhileGitlabRechecks(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

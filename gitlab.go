@@ -21,7 +21,8 @@ import (
 	"time"
 )
 
-var gitlabHTTP = &http.Client{Timeout: 20 * time.Second}
+// No redirects: Go would carry PRIVATE-TOKEN to whatever host they name.
+var gitlabHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type gitlabMR struct {
 	State               string          `json:"state"`
