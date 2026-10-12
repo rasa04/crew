@@ -63,6 +63,8 @@ nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; pad
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, #archived summary, .brand { user-select: none; -webkit-user-select: none; }
 .folder { margin-top: 10px; }
+#pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+.rooms .pin { font-size: 11px; }
 .folder summary { color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; cursor: pointer; padding: 4px 8px; }
 .rooms li.dragging { opacity: .4; }
 .rooms li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
@@ -75,7 +77,7 @@ nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; pad
 main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 main header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
 main header h2 { margin: 0; font-size: 17px; }
-#archiveBtn { margin-left: auto; }
+#pinBtn { margin-left: auto; }
 #infoBtn { display: none; }
 .empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
 #log { list-style: none; margin: 0; padding: 12px 24px; overflow-y: auto; flex: 1; }
@@ -155,12 +157,12 @@ dd input { width: 100%; padding: 2px 6px; }
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span></div>
   <section id="inboxSec" hidden><h3 data-t="needsYou"></h3><div id="inbox"></div></section>
-  <section><h3 data-t="rooms"></h3><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+  <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" hidden><summary></summary><ul class="rooms"></ul></details></section>
 </nav>
 <main>
-  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button></header>
+  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="pinBtn" type="button"></button><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button></header>
   <div id="empty" class="empty"></div>
   <ol id="log" hidden></ol>
   <div id="err" role="alert"></div>
@@ -193,7 +195,7 @@ const T = RU ? {
   took: 'взял', released: 'освободил', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, editHint: 'клик — изменить, пусто — удалить',
-  archive: 'В архив', unarchive: 'Вернуть', archivedN: n => `Архив (${n})`, unreadN: n => `непрочитанных: ${n}`, tasksFolder: 'Задачи',
+  archive: 'В архив', unarchive: 'Вернуть', archivedN: n => `Архив (${n})`, unreadN: n => `непрочитанных: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
   dragHint: 'перетащи, чтобы поменять порядок',
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
@@ -206,7 +208,7 @@ const T = RU ? {
   took: 'took', released: 'released', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   people_n: (n, l) => `${n} here · ${l} listening`, editHint: 'click to edit, empty to remove',
-  archive: 'Archive', unarchive: 'Unarchive', archivedN: n => `Archived (${n})`, unreadN: n => `${n} unread`, tasksFolder: 'Tasks',
+  archive: 'Archive', unarchive: 'Unarchive', archivedN: n => `Archived (${n})`, unreadN: n => `${n} unread`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
   dragHint: 'drag to reorder',
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -310,6 +312,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
+let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let firstVisit = !seen; // on the very first visit everything already there counts as read
 seen ||= {};
 
@@ -335,15 +338,17 @@ function renderRooms(rooms) {
   firstVisit = false;
   prefs.set('seen', seen);
   const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
+  const pins = live.filter(r => pinned.includes(r.name));
   const groups = new Map([['', []]]); // folder → its rooms, in the dragged order; '' stays on top
-  for (const r of live) {
+  for (const r of live.filter(r => !pinned.includes(r.name))) {
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
   const item = (r, group) => {
     const unread = Math.max(0, r.entries - seen[r.name]);
     const li = el('li', r.name === room ? 'on' : '',
-      el('div', 'top', el('span', 'name', r.name), el('span', 'time', r.last ? when(r.last) : '')),
+      el('div', 'top', el('span', 'name', r.name), pinned.includes(r.name) ? el('span', 'pin', '📌') : null,
+        el('span', 'time', r.last ? when(r.last) : '')),
       r.preview ? el('div', 'preview', r.preview) : null,
       el('div', 'badges',
         unread ? el('span', 'badge blue', String(unread)) : null,
@@ -355,6 +360,7 @@ function renderRooms(rooms) {
     if (group) draggable(li, r.name, group);
     return li;
   };
+  $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
   $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
     const d = el('details', 'folder', el('summary', '', `${f === 'tasks' ? T.tasksFolder : f} (${rs.length})`),
@@ -518,6 +524,7 @@ async function loadRoom() {
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
   $('#archiveBtn').textContent = here && here.archived ? T.unarchive : T.archive;
+  $('#pinBtn').textContent = pinned.includes(room) ? T.unpin : T.pin;
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
   members = st.members;
   renderFeed(st);
@@ -579,6 +586,12 @@ $('#cardAdd').onsubmit = async e => {
   if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
+$('#pinBtn').onclick = () => {
+  pinned = pinned.includes(room) ? pinned.filter(n => n !== room) : [...pinned, room];
+  prefs.set('pinned', pinned);
+  renderRooms(allRooms);
+  $('#pinBtn').textContent = pinned.includes(room) ? T.unpin : T.pin;
+};
 $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (await post('archive', {on: !(here && here.archived)})) refresh();
