@@ -1746,11 +1746,17 @@ func (s *Store) notice(roomName, pub, text string) {
 	b, _ := json.Marshal(msgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
-	var to []*sub
+	var to, here []*sub
 	for sb := range s.subs {
 		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == roomName) {
 			to = append(to, sb)
+			if sb.f.Room != "" {
+				here = append(here, sb)
+			}
 		}
+	}
+	if len(here) > 0 { // a wait on this very room (lease --wait) is the one listening for it
+		to = here
 	}
 	v.solo = len(to) == 1
 	heard := false

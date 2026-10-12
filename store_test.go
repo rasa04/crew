@@ -755,3 +755,20 @@ func TestWaitersOutliveARestart(t *testing.T) {
 		t.Fatal("the waiter was forgotten by the restart")
 	}
 }
+
+func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("a1")
+	s.Join("a2")
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
+	_, wait := s.Subscribe(Filter{For: "a2", Room: "r"}, s.Pos())
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	if v := <-wait.ch; v.Kind != "notice" {
+		t.Fatalf("wait got %s", v.Kind)
+	}
+	if len(watch.ch) != 0 {
+		t.Fatal("the session watch was woken too")
+	}
+}
