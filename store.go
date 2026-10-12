@@ -1020,6 +1020,9 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 				}
 				return nil, nil, busy
 			}
+			if l != nil && where != room { // a second lease would outlive a release
+				return nil, nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
+			}
 		case "release":
 			if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.pub {
 				if l != nil && l.holder == id.pub {

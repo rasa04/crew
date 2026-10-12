@@ -587,6 +587,9 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 	if _, err := tryPost(s, "builder", "main4", "lease", leaseBody{Res: "main4", Op: "release"}); err == nil || !strings.Contains(err.Error(), "release it there") {
 		t.Fatalf("released from the wrong room: %v", err)
 	}
+	if _, err := tryPost(s, "builder", "main4", "lease", leaseBody{Res: "main4", Op: "take"}); err == nil || !strings.Contains(err.Error(), "renew it there") {
+		t.Fatalf("renewed from the wrong room: %v", err)
+	}
 	mustPost(t, s, "builder", "builds", "lease", leaseBody{Res: "main4", Op: "release"})
 	select {
 	case v := <-sb.ch:
