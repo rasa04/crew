@@ -277,7 +277,15 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
 .person .dots { margin-left: auto; padding: 0 4px; }
-.person .dots + .kick { margin-left: 0; }
+.person .dots + .kick, .person .dots + .lead, .person .lead + .kick { margin-left: 0; }
+.person .dots, .person .lead, .person .kick { flex: none; }
+.person .lead { margin-left: auto; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; color: var(--muted); }
+.person .lead svg { width: 15px; height: 15px; }
+.person:hover .lead, .person .lead:focus-visible { opacity: 1; }
+.person .lead.on { opacity: 1; color: var(--accent); }
+.person .lead.on svg { fill: currentColor; }
+.person .lead:disabled { cursor: default; }
+@media (hover: none) { .person .lead { opacity: .6; } }
 .rooms .time .dots { height: 14px; }
 .person.off .av { opacity: .5; }
 .person .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
@@ -321,12 +329,6 @@ aside summary:hover { color: var(--fg); }
 .field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
 .field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .field dd.long { cursor: pointer; }
-.pick { list-style: none; margin: 4px 0 2px; padding: 4px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-.pick button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.pick button:hover, .pick button:focus-visible { background: var(--hover); outline: none; }
-.pick button.on { background: var(--accent-bg); }
-.pick button.on::after { content: '✓'; margin-left: auto; color: var(--accent); }
-.pick li:last-child button { color: var(--muted); }
 .field dd.open { display: block; }
 .field dd .av { width: 20px; height: 20px; display: inline-grid; vertical-align: -5px; margin-right: 6px; border-radius: 6px; }
 .field textarea { width: 100%; resize: none; padding: 4px 8px; line-height: 1.45; display: block; }
@@ -395,6 +397,7 @@ aside summary:hover { color: var(--fg); }
   <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
   <template id="ic-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></template>
+  <template id="ic-crown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></template>
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <script>
@@ -416,7 +419,7 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', nobody: 'никого',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', lead: 'ответственный', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
@@ -441,7 +444,7 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
-  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', nobody: 'nobody',
+  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', lead: 'responsible', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
@@ -995,7 +998,7 @@ const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
-const CARD_FIRST = ['responsible', 'branch', 'mr', 'stand', 'scope', 'contract'];
+const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
@@ -1054,19 +1057,34 @@ function kickButton(name) {
   return b;
 }
 
+// leadButton: the crown marks the room's responsible; on another agent it
+// hands the room over, on the responsible it takes the role off.
+function leadButton(name, on) {
+  const b = el('button', 'icon lead' + (on ? ' on' : ''), icon('crown'));
+  b.type = 'button';
+  b.title = on ? T.dropLead : T.makeLead(name);
+  b.setAttribute('aria-label', b.title);
+  b.setAttribute('aria-pressed', String(on));
+  if (SHARED) b.disabled = true;
+  b.onclick = async () => { if (await post('card', {fields: {responsible: on ? '' : name}})) refresh(); };
+  return b;
+}
+
 function renderInfo(st) {
-  // Me, people, agents, then loops; stopped loops last.
-  const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.kind !== 'loop' ? 2 : m.listening ? 3 : 4;
+  // Me, people, the responsible, agents, then loops; stopped loops last.
+  const lead = st.card.responsible || '';
+  const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.name === lead ? 2 : m.kind !== 'loop' ? 3 : m.listening ? 4 : 5;
   const people = st.members.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
   $('#people').replaceChildren(...people.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
-    const state = human ? '' : work ? T.working : m.muted ? T.muted : m.remote ? T.remote
+    const state = human || work ? '' : m.muted ? T.muted : m.remote ? T.remote
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
     return taggable(el('li', 'person' + (human || on || work || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on || work ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
+        el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
       work ? dots(m.name) : null,
+      human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name)), m.name);
   }));
   $('#peopleN').textContent = st.members.length;
@@ -1111,7 +1129,7 @@ function renderInfo(st) {
   $('#done ul').replaceChildren(...finished.map(task));
 
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
-  const keys = Object.keys(st.card).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+  const keys = Object.keys(st.card).filter(k => k !== 'responsible').sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
   $('#card').replaceChildren(...keys.map(k => {
     const v = st.card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
     const dt = el('dt', '', T.fields[k] || k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, rich(v));
@@ -1126,10 +1144,9 @@ function renderInfo(st) {
       b.type = 'button';
       b.title = T.edit;
       b.setAttribute('aria-label', T.edit + ': ' + (T.fields[k] || k));
-      const edit = () => k === 'responsible' ? pickResponsible(dd, v) : editField(dd, k, v);
-      b.onclick = edit;
+      b.onclick = () => editField(dd, k, v);
       dt.append(b);
-      dd.ondblclick = e => { if (!e.target.closest('a')) edit(); };
+      dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
     }
     return f;
   }));
@@ -1167,44 +1184,6 @@ function editField(dd, k, v) {
   size();
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
-}
-
-// pickResponsible swaps the responsible for a list of the room's agents:
-// a click picks one, "nobody" removes the field, Escape or leaving cancels.
-function pickResponsible(dd, v) {
-  const ul = el('ul', 'pick');
-  ul.setAttribute('role', 'listbox');
-  let done = false;
-  const close = nv => {
-    if (done) return;
-    done = true;
-    if (nv !== undefined && nv !== v) {
-      const who = members.find(m => m.name === nv);
-      dd.replaceChildren(...(who ? [avatar(who.name, who.kind)] : []), rich(nv));
-      post('card', {fields: {responsible: nv}});
-    }
-    ul.replaceWith(dd);
-  };
-  const option = (name, label, ...kids) => {
-    const b = el('button', name === v.trim() ? 'on' : '', ...kids, el('span', 'name', label));
-    b.type = 'button';
-    b.setAttribute('role', 'option');
-    b.setAttribute('aria-selected', String(name === v.trim()));
-    b.onclick = () => close(name);
-    return el('li', '', b);
-  };
-  const agents = members.filter(m => m.kind !== 'human' && m.kind !== 'loop');
-  ul.replaceChildren(...agents.map(m => option(m.name, m.name, avatar(m.name, m.kind))), option('', T.nobody));
-  ul.onkeydown = e => {
-    if (e.key === 'Escape') close();
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    const all = [...ul.querySelectorAll('button')], i = all.indexOf(document.activeElement);
-    all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length].focus();
-  };
-  ul.addEventListener('focusout', e => { if (!ul.contains(e.relatedTarget)) close(); });
-  dd.replaceWith(ul);
-  (ul.querySelector('.on') || ul.querySelector('button')).focus();
 }
 
 async function loadRoom() {
