@@ -230,7 +230,19 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #text { flex: 1; min-width: 0; resize: none; max-height: 200px; border: 0; background: transparent; padding: 7px 0; line-height: 1.45; }
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .send:hover { background: var(--accent); filter: brightness(1.08); }
-.send:disabled { background: var(--btn); color: var(--muted); cursor: default; filter: none; }
+/* The send button waits out of sight until there is something to send,
+   then pops in with a bounce. */
+.send { transition: transform .18s ease-in, opacity .18s; }
+.send:disabled { transform: scale(0) rotate(-90deg); opacity: 0; pointer-events: none; }
+.send:not(:disabled) { animation: pop .55s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes pop {
+  0% { transform: scale(0) rotate(-90deg); opacity: 0; }
+  45% { transform: scale(1.22) rotate(10deg); opacity: 1; }
+  65% { transform: scale(.9) rotate(-4deg); }
+  82% { transform: scale(1.05) rotate(1deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) { .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; } }
 .send svg { width: 18px; height: 18px; }
 
 /* info */
@@ -242,10 +254,18 @@ aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
 .person { display: flex; gap: 10px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .person:hover { background: var(--hover); }
-.person .pres { position: relative; display: flex; flex: none; }
+.person .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; } /* room for a context ring, ringed or not */
 .person .pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 2px solid var(--side); }
 .person .pres.on::after { background: var(--green); }
 .person .pres.none::after { display: none; }
+/* A ring round an agent's face fills with its context. */
+.pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
+.pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
+#ctx { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--hover); font-size: 12px; color: var(--muted); }
+#ctx .pres { display: flex; border-radius: 10px; }
+#ctx .pres.ringed { padding: 3px; }
+#ctx .av { width: 22px; height: 22px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--bg); }
+#ctx .pct { font-variant-numeric: tabular-nums; }
 .person .pres.busy::after { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(.6); opacity: .55; } }
 #working { display: flex; align-items: center; gap: 8px; padding: 0 var(--gut) 4px; font-size: 12px; color: var(--muted); }
@@ -335,6 +355,7 @@ aside summary:hover { color: var(--fg); }
 <main>
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span></div>
+    <span id="ctx" hidden></span>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
     <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
@@ -384,7 +405,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
@@ -409,7 +430,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
+  ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
@@ -951,17 +972,41 @@ const CARD_FIRST = ['responsible', 'branch', 'mr', 'stand', 'scope', 'contract']
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
-let busy = {}, busyKey = '', lastSt = null;
+let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 const isBusy = n => (busy[n] || 0) > Date.now();
 async function showBusy() {
   if (document.hidden) return;
   let b;
   try { b = await api('/api/busy'); } catch { return; }
-  busy = b || {};
-  const k = Object.keys(busy).sort().join();
+  busy = (b && b.busy) || {};
+  ctxs = (b && b.ctx) || {};
+  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
   if (k === busyKey) return;
   busyKey = k;
-  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderWorking(); }
+  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderWorking(); renderCtx(); }
+}
+// How full an agent's context is: its last response's input over the
+// window it compacts at, as its session reported.
+const ctxPct = c => Math.round(100 * c.tokens / c.window);
+const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
+function ring(node, name) {
+  const c = ctxs[name];
+  if (!c) return node;
+  const p = ctxPct(c);
+  node.classList.add('ringed');
+  node.style.setProperty('--p', Math.min(p, 100));
+  node.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
+  node.title = T.ctxOf(name, p, kTok(c.tokens), kTok(c.window));
+  return node;
+}
+// The room's responsible agent and its context, beside the room's title.
+function renderCtx() {
+  const r = lastSt && lastSt.card.responsible, c = r && ctxs[r];
+  $('#ctx').hidden = !c;
+  if (!c) return;
+  $('#ctx').replaceChildren(ring(el('span', 'pres'), r), el('span', 'pct', ctxPct(c) + '%'));
+  $('#ctx').firstChild.append(avatar(r, kindOf(r)));
+  $('#ctx').title = T.ctxOf(r, ctxPct(c), kTok(c.tokens), kTok(c.window));
 }
 function renderWorking() {
   const names = members.map(m => m.name).filter(n => n !== me && isBusy(n)), log = $('#log');
@@ -991,7 +1036,7 @@ function renderInfo(st) {
     const state = human ? '' : work ? T.working : m.muted ? T.muted : m.remote ? T.remote
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
     return taggable(el('li', 'person' + (human || on || work || m.remote ? '' : ' off'),
-      el('span', 'pres' + (work ? ' busy' : human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)),
+      ring(el('span', 'pres' + (work ? ' busy' : human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
       human || SHARED ? null : kickButton(m.name)), m.name);
@@ -1111,6 +1156,7 @@ async function loadRoom() {
   renderFeed(st);
   renderInfo(st);
   renderWorking();
+  renderCtx();
 }
 
 let timer;
