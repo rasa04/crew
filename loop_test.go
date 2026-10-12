@@ -166,6 +166,24 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	}
 }
 
+func TestLoopTimeIsUpMidPause(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	s := openTest(t, t.TempDir())
+	l, err := startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Max: 200 * time.Millisecond, Cmd: []string{"sh", "-c", "echo up"}}); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "canceled" || task.Text != "time is up" {
+		t.Fatalf("task %+v", task)
+	}
+}
+
 func TestCappedOutput(t *testing.T) {
 	head, tail := &capped{}, &capped{tail: true}
 	src := strings.Repeat("x", 100_000) + "the reason"

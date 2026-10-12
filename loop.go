@@ -258,7 +258,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			l.finish(lr, "completed", firstLine(out), false)
 			return
 		}
-		wait = next
+		wait = min(next, time.Until(time.UnixMilli(lr.Ends))) // a backoff pause ends with --max
 	}
 }
 
