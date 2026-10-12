@@ -209,6 +209,22 @@ func blobsOf(line []byte) []string {
 	return out
 }
 
+// fileLines lists the stored lines that name files, so a round asks again
+// for those an earlier one could not get.
+// ponytail: only a dialer asks again; a listener has a file only if a dialer
+// sent it beside its entry.
+func (s *Store) fileLines() [][]byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out [][]byte
+	for _, r := range s.all {
+		if bytes.Contains(r.raw, []byte(`"files"`)) {
+			out = append(out, r.raw)
+		}
+	}
+	return out
+}
+
 // sendBlobs puts on the peer the blobs these lines name that it lacks.
 func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 	dir := p.d.store.dir

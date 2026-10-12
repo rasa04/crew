@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,6 +81,26 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 		st := a.peerStates()[0]
 		return st.Connected && strings.Contains(st.Error, "/peer/blob/") && strings.Contains(texts(b.store, "r2"), "elsewhere")
 	})
+}
+
+func TestMissedFileIsFetchedNextRound(t *testing.T) {
+	a, b, _, cb := pair(t)
+	files, err := attach(cb.dir, []string{writeTemp(t, "shot.png", "pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cb.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	file := files[0].Sha + ".png"
+	eventually(t, "b's file on a", func() bool { return hasBlob(a.store.dir, file) })
+	os.Remove(blobPath(a.store.dir, file)) // as if the round broke off while fetching it
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	p := &peerClient{d: a, conf: peerDial{Addr: b.peerAddr, Pub: b.store.owner.pub}, hc: &http.Client{}}
+	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
+	eventually(t, "the file fetched in the next round", func() bool { return hasBlob(a.store.dir, file) })
 }
 
 func writeTemp(t *testing.T, name, data string) string {

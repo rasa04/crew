@@ -519,6 +519,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
 	}
+	// Files a broken-off round left behind get another try.
+	p.fetchBlobs(ctx, s.fileLines())
 	var feedErr error           // the first feed that would not sync; the rest go on
 	bad := map[[2]string]bool{} // feeds that would not sync this round: their live entries are skipped, not retried
 	local := s.Heads()
