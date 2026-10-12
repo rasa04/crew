@@ -915,7 +915,7 @@ function renderFeed(st) {
     if (node) { items.push(node); prev = v.kind === 'msg' ? v : null; }
   }
   const log = $('#log'), fresh = log.dataset.room !== room;
-  const atEnd = fresh || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
   log.replaceChildren(...items);
   if (typing) { // the same answer field, focused where the caret was
@@ -923,7 +923,7 @@ function renderFeed(st) {
     if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
   }
   log.dataset.room = room;
-  if (atEnd) log.scrollTop = log.scrollHeight;
+  if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
   $('#down').hidden = atEnd;
 }
 
@@ -1405,7 +1405,11 @@ tip($('#infoBtn'), T.details);
 tip($('#sendBtn'), T.send);
 tip($('#down'), T.latest);
 const log = $('#log');
-log.onscroll = () => { $('#down').hidden = log.scrollHeight - log.scrollTop - log.clientHeight < 80; };
+let stick = true; // the reader is at the newest: the feed keeps them there as it grows
+log.onscroll = () => { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80; $('#down').hidden = stick; };
+const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
+log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
+new ResizeObserver(toEnd).observe(log); // the composer grows with text and files
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room.
