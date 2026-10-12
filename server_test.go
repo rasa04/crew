@@ -382,3 +382,25 @@ func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
 		t.Fatalf("task: %q %v", got, err)
 	}
 }
+
+func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
+	_, c := startTest(t)
+	call := func(m *mcpServer, tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	old := &mcpServer{c: c}
+	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
+	call(old, "join", `{"name":"sub-b"}`)
+	c.write("", "t-2", "msg", msgBody{Text: "while you were away", To: []string{"sub-a"}})
+	m := &mcpServer{c: c} // a resumed session starts a new veche mcp
+	if got, err := call(m, "wait", `{"as":"sub-a","timeout_seconds":1}`); err != nil || !strings.Contains(got, "while you were away") {
+		t.Fatalf("wait after a restart: %q %v", got, err)
+	}
+	if _, err := call(m, "send", `{"as":"sub-c","room":"t-2","text":"x"}`); err == nil {
+		t.Fatal("a name nobody joined wrote")
+	}
+	if _, err := call(m, "send", `{"as":"sub-b","room":"t-2","text":"b here"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(m, "card", `{"room":"t-2"}`); err != nil {
+		t.Fatalf("reading a card with two agents here: %v", err)
+	}
+}

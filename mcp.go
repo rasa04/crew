@@ -226,6 +226,21 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 		if w := m.names[as]; w != nil {
 			return as, w, nil
 		}
+		// A new veche mcp (a resumed session, a reconnect) never saw the join:
+		// an agent of this device goes on from where its last listener read.
+		// Joining here instead would turn a typo into a new participant.
+		var who struct {
+			Pos   uint64
+			Agent bool
+		}
+		if m.c.get("/api/whoami?for="+url.QueryEscape(as), &who) == nil && who.Agent {
+			if m.names == nil {
+				m.names = map[string]*waiter{}
+			}
+			w := &waiter{cursor: who.Pos, cursors: map[string]uint64{}}
+			m.names[as] = w
+			return as, w, nil
+		}
 		return "", nil, fmt.Errorf("%q has not joined in this session; call join with that name first", as)
 	}
 	switch len(m.names) {
@@ -248,7 +263,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 	}
 	var me string
 	var w *waiter
-	if name != "join" && name != "rooms" && name != "read" {
+	if name != "join" && name != "rooms" && name != "read" && (name != "card" || len(a.Set) > 0) { // reading a card is anyone's
 		var err error
 		if me, w, err = m.who(a.As); err != nil {
 			return "", err

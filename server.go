@@ -238,7 +238,8 @@ func (d *daemon) routes() *http.ServeMux {
 		w.Write(uiPage)
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(r.URL.Query().Get("for"))})
+		name := r.URL.Query().Get("for")
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name)})
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) {
 		if fromUI(r) {
