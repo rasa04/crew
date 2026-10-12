@@ -360,12 +360,15 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, d.busy.list())
+		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts()})
 	})
 	mux.HandleFunc("POST /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Name string
-			For  int64 // seconds; 0 ends it
+			Name       string
+			For        int64  // seconds; 0 ends it
+			Tokens     int64  // its context now, when the session knows it
+			Transcript string // else the transcript to read it from
+			Window     int64  // what the context is measured against
 		}
 		if fromUI(r) {
 			writeErr(w, http.StatusForbidden, errors.New("an agent's session reports it"))
@@ -380,6 +383,10 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		d.busy.set(q.Name, time.Duration(q.For)*time.Second)
+		if q.Tokens == 0 && strings.HasSuffix(q.Transcript, ".jsonl") {
+			q.Tokens = lastContext(q.Transcript)
+		}
+		d.busy.setContext(q.Name, contextUse{q.Tokens, q.Window})
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {

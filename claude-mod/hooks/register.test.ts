@@ -226,3 +226,32 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(sent).toEqual(['new2'])
 })
+
+test('a working subagent reports where its context is read from and against what window', async ($, on) => {
+  const busy: string[][] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => {
+    if (e.path === '/w/proj/.claude/agents/veche-task.md') return { value: '---\nname: veche-task\nautoCompactWindow: 250000\n---\n' }
+    throw new Error('no such file')
+  })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: go\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 450))
+  expect(busy).toContainEqual(['veche', 'busy', 'boss', '--tokens', '300000', '--window', '1000000'])
+  expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+})

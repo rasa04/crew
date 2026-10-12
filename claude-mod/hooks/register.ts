@@ -63,6 +63,7 @@ type Mod = {
   sending: boolean
   names: Map<string, string> // agent id → its description, the Veche name it works as
   scanned?: number // when the session's subagent files were last read
+  windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
 }
 
@@ -85,7 +86,44 @@ async function working($: EngineInterface, m: Mod, agentId: string | undefined, 
   const now = Date.now()
   if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
   m.beats.set(name, on ? now : 0)
-  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off'])])
+  const ctx = await contextArgs($, m, agentId).catch(() => [])
+  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off']), ...ctx])
+}
+
+// contextArgs: how full a loop's context is, for the page's ring. The
+// session's own comes from its usage; a subagent's the daemon reads from its
+// transcript, measured against the compaction window its agent file sets.
+async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string[]> {
+  const { context } = await $.session.usage()
+  if (agentId === undefined) return context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : []
+  const type = (await $.agent.list()).find(x => x.id === agentId)?.type
+  if (type !== undefined && !m.windows.has(type)) m.windows.set(type, await compactWindow($, type))
+  const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
+  return ['--transcript', `${await subagentsDir($)}/agent-${agentId}.jsonl`, '--window', String(window)]
+}
+
+// compactWindow: autoCompactWindow from the agent's file, the project's or
+// the user's.
+async function compactWindow($: EngineInterface, type: string): Promise<number | undefined> {
+  for (const dir of [`${await $.session.root()}/.claude/agents`, `${await configDir($)}/agents`]) {
+    try {
+      const n = /^autoCompactWindow:\s*(\d+)/m.exec(String(await $.fs.read(`${dir}/${type}.md`)))?.[1]
+      if (n !== undefined) return Number(n)
+    } catch {
+      // no such file there
+    }
+  }
+  return undefined
+}
+
+async function configDir($: EngineInterface): Promise<string> {
+  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
+}
+
+// subagentsDir: where Claude Code keeps this session's subagent transcripts.
+async function subagentsDir($: EngineInterface): Promise<string> {
+  const project = (await $.session.root()).replace(/[^a-zA-Z0-9]/g, '-')
+  return `${await configDir($)}/projects/${project}/${await $.session.id()}/subagents`
 }
 
 // toSubagent hands lines to the subagent working as name, the newest one the
@@ -139,9 +177,7 @@ async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
   if (m.scanned !== undefined && Date.now() - m.scanned < 60_000) return false
   m.scanned = Date.now()
   try {
-    const home = (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
-    const project = (await $.session.root()).replace(/[^a-zA-Z0-9]/g, '-')
-    const dir = `${home}/projects/${project}/${await $.session.id()}/subagents`
+    const dir = await subagentsDir($)
     const files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
     for (const f of files) {
       const { description } = JSON.parse(String(await $.fs.read(`${dir}/${f.name}`))) as { description?: unknown }
@@ -192,7 +228,7 @@ async function flush($: EngineInterface, m: Mod) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map() }
   const watching = m.watching
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
