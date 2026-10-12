@@ -653,7 +653,8 @@ func watchCmd(c *client, f Filter, fn func(string)) error {
 				fn(lineOf(v))
 			}
 		})
-		if errors.Is(err, context.Canceled) {
+		var refused *apiError
+		if errors.Is(err, context.Canceled) || errors.As(err, &refused) {
 			return err
 		}
 		time.Sleep(time.Second)

@@ -483,6 +483,10 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
+		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
 		serveWatch(w, r, s, f, after)
 	})
 	return mux
@@ -658,6 +662,11 @@ func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View
 		return after, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		var e struct{ Error string }
+		json.NewDecoder(resp.Body).Decode(&e)
+		return after, &apiError{resp.StatusCode, e.Error}
+	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {

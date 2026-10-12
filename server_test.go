@@ -324,3 +324,17 @@ func TestClientWaitsForAManagedDaemon(t *testing.T) {
 		t.Fatal("the client started a daemon of its own")
 	}
 }
+
+func TestWatchUnknownNameFails(t *testing.T) {
+	_, c := startTest(t)
+	done := make(chan error, 1)
+	go func() { done <- watchCmd(c, Filter{For: "no-such"}, func(string) {}) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "no-such") {
+			t.Fatalf("err %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch of an unknown name listens to nothing")
+	}
+}
