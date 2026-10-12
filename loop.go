@@ -45,6 +45,7 @@ type Loop struct {
 	Ends  int64         `json:"ends,omitempty"`
 	Task  string        `json:"task,omitempty"`
 	Last  string        `json:"last,omitempty"`
+	Err   string        `json:"err,omitempty"` // the error said since Last, if any
 	Ran   int64         `json:"ran,omitempty"`
 	Idle  int           `json:"idle,omitempty"` // runs in a row that changed nothing
 }
@@ -152,7 +153,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if err != nil {
 		return lp, err
 	}
-	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, "", 0
+	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Err, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, "", "", 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	return lp, nil
 }
@@ -224,15 +225,20 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		var to []string // errors are for the room to see, not a reason to wake anyone
 		quiet := strings.HasPrefix(out, "~ ")
 		out = strings.TrimPrefix(out, "~ ")
-		if failed {
-			out = "error: " + out
-		} else if !quiet {
-			to = lr.To
-		}
 		l.mu.Lock()
 		last := lr.Last
-		if out != "" { // empty output says nothing and keeps the state
-			lr.Last = out
+		switch {
+		case failed: // deduped on its own: Last (VECHE_LAST) stays the last report
+			out = "error: " + out
+			last, lr.Err = lr.Err, out
+		case out == "": // empty output says nothing and keeps the state
+		case out == last && lr.Err != "": // back after an error: the room hears it, nobody wakes
+			last, lr.Err = "", ""
+		default:
+			if !quiet {
+				to = lr.To
+			}
+			lr.Last, lr.Err = out, ""
 		}
 		if out != "" && out != last {
 			lr.Idle = 0

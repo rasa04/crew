@@ -104,6 +104,42 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 	}
 }
 
+// An error is the room's news only: VECHE_LAST stays the report before it,
+// and that report coming back wakes nobody.
+func TestLoopErrorKeepsLastReport(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	l, state := startTestLoop(t, s, t.Context())
+	next := func() msgBody {
+		t.Helper()
+		for {
+			select {
+			case v := <-room.ch:
+				var b msgBody
+				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
+					return b
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("no report from the loop")
+			}
+		}
+	}
+	next()
+	os.Remove(state)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	if b := next(); !strings.HasPrefix(b.Text, "error: ") || len(b.To) > 0 {
+		t.Fatalf("error %+v", b)
+	}
+	if last := l.List()[0].Last; last != "opened · pipeline running" {
+		t.Fatalf("VECHE_LAST after an error %q", last)
+	}
+	os.WriteFile(state, []byte("opened · pipeline running\n"), 0o600)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	if b := next(); b.Text != "opened · pipeline running" || len(b.To) > 0 {
+		t.Fatalf("the same report after an error %+v", b)
+	}
+}
+
 func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
