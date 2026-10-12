@@ -44,7 +44,7 @@ export const register: Register = on => {
     if (joined !== name) {
       name = joined
       const mine = ++generation
-      $.ui.status(`veche: ${name}`)
+      $.ui.toast(`joined Veche as ${name}`) // a pinned status shows as a warning: keep it for trouble
       // `veche watch` for the session's life; each printed event becomes a
       // prompt, which waits until the session is idle, so nothing is lost.
       void (async () => {
@@ -59,8 +59,9 @@ export const register: Register = on => {
             $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
             await $.prompt.submit({ text: frame(got) })
           }
+          if (mine === generation) $.ui.status('not listening: join again to get events') // the engine prefixes "veche:"
         } catch (err) {
-          $.ui.status(`veche: ${String(err).slice(0, 60)}`)
+          $.ui.status(`not listening: ${String(err).slice(0, 60)}`)
         }
       })()
     }
