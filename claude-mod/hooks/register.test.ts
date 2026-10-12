@@ -163,7 +163,7 @@ test('a subagent started under a Veche name gets the page\'s model and effort', 
   expect(spawned).toEqual([
     { description: 'sub-1', model: 'claude-sonnet-5-5' },
     { description: 'sub-1', model: 'haiku' },
-    { description: 'look around', model: undefined },
+    { description: 'look around', model: 'claude-haiku-5-5' },
   ])
 })
 

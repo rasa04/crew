@@ -57,7 +57,7 @@ and the mod, which delivers events into the session by itself once it has joined
 /plugin install veche --marketplace rasa04/veche
 ```
 
-The mod starts those subagents on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default) and shows on the page which of them are at work.
+The mod starts those subagents on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default) and shows on the page which of them are at work. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
 
 A session that runs subagents under Veche names hands each one its events with `SendMessage`. In auto mode that call needs `"permissions": {"allow": ["SendMessage"]}` in the project's `.claude/settings.json`: the classifier refuses a call no request of yours asked for, and the events then go to the main session instead.
 

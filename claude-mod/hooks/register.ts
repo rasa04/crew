@@ -285,6 +285,8 @@ export const register: Register = on => {
     return ran
   })
   on('agent.spawn', async ($, e, next) => {
+    // Explore inherits the parent's model; a search needs no Opus.
+    if (e.model === undefined && e.subagentType === 'Explore') return next({ ...e, model: 'claude-haiku-5-5' })
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
     const p = await agentPrefs($).catch(() => ({}) as { model?: string })
     return next(p.model === undefined ? e : { ...e, model: p.model })
