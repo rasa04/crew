@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+// TestMain lets dial start this binary as the daemon, as it starts veche.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		if err := run(os.Args[1:]); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
 func startTest(t *testing.T) (*daemon, *client) {
 	t.Helper()
 	// Short path: unix socket paths are capped at 104 bytes on macOS.
@@ -237,5 +248,20 @@ func TestAgentCannotEditPeers(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
 		t.Fatal("an agent shell added a peer")
+	}
+}
+
+func TestPeerEditRestartsDaemon(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("VECHE_HOME", c.dir)
+	gone := make(chan struct{})
+	go func() { <-d.done; d.close(); close(gone) }() // what serve does
+	if err := peerCmd(c, c.dir, []string{"listen", "off"}); err != nil {
+		t.Fatal(err)
+	}
+	<-gone
+	defer c.post("/api/stop", nil, nil)
+	if !c.alive() {
+		t.Fatal("a peer edit left the daemon down")
 	}
 }

@@ -606,7 +606,21 @@ func peerCmd(c *client, dir string, pos []string) error {
 		return err
 	}
 	fmt.Println("saved; restarting the daemon")
-	return c.post("/api/stop", nil, nil)
+	if err := c.post("/api/stop", nil, nil); err != nil {
+		return err
+	}
+	// The old daemon lets go of its lock last; a new one started before that
+	// finds it taken and quits.
+	// ponytail: the new daemon runs outside launchd; staying under it needs serve to exit non-zero on a restart.
+	for range 100 {
+		if f, err := lockFile(filepath.Join(dir, "lock")); err == nil {
+			f.Close()
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_, err = dial(dir)
+	return err
 }
 
 // inAgent spots shells that coding agents spawn, so their writes are never
