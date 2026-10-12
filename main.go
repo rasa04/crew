@@ -642,7 +642,7 @@ func inAgent() bool {
 // so a daemon restart loses nothing.
 func watchCmd(c *client, f Filter, fn func(string)) error {
 	var me struct{ Pos uint64 }
-	if err := c.get("/api/whoami", &me); err != nil {
+	if err := c.get("/api/whoami?for="+url.QueryEscape(f.For), &me); err != nil {
 		return err
 	}
 	after := me.Pos

@@ -704,3 +704,54 @@ func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 		t.Fatal("writing again did not bring bot back")
 	}
 }
+
+func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	if _, err := s.Join("a"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "before it ever listened", To: []string{"a"}})
+	if s.Resume("a") != s.Pos() {
+		t.Fatal("a name nobody listened to starts now")
+	}
+	s.Heard(Filter{For: "a"}, s.Pos())
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "while deaf", To: []string{"a"}})
+	backlog, sb := s.Subscribe(Filter{For: "a"}, s.Resume("a"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "while deaf") {
+		t.Fatalf("backlog %v", backlog)
+	}
+}
+
+func TestWaitersOutliveARestart(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	for _, n := range []string{"a1", "a2"} {
+		if _, err := s.Join(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); err == nil {
+		t.Fatal("want busy")
+	}
+	s.Heard(Filter{For: "a2"}, 1)
+	if err := s.SaveWaits(); err != nil {
+		t.Fatal(err)
+	}
+	s2 := openTest(t, dir)
+	if s2.Resume("a2") != 1 {
+		t.Fatal("the restart forgot where a2 stopped reading")
+	}
+	_, sb := s2.Subscribe(Filter{For: "a2"}, s2.Pos())
+	defer s2.Unsubscribe(sb)
+	mustPost(t, s2, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	select {
+	case v := <-sb.ch:
+		if !strings.Contains(string(v.Body), "m4 is free (released by a1)") {
+			t.Fatalf("got %s", v.Body)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter was forgotten by the restart")
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -322,10 +323,12 @@ type Store struct {
 	lamport uint64
 	subs    map[*sub]struct{}
 
-	// Who was refused a lease, to tell them when it is free; local and in memory.
+	// Who was refused a lease, to tell them when it is free; local, kept over a
+	// restart in waits.json.
 	waiters map[string]map[string]string // res → who was refused it → the room they asked in
 	waitT   map[string]*time.Timer
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
+	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 
 	devices map[string]bool // this person's other devices (peers.json): they vouch for members
 	order   *os.File        // arrival order of entries, so positions survive a restart
@@ -350,6 +353,7 @@ func Open(dir string) (*Store, error) {
 		waiters: map[string]map[string]string{},
 		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
+		heard:   map[string]uint64{},
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -373,6 +377,7 @@ func Open(dir string) (*Store, error) {
 	if err := s.loadRooms(); err != nil {
 		return nil, err
 	}
+	s.loadWaits()
 	f, err := os.OpenFile(filepath.Join(dir, "order"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
@@ -1493,6 +1498,29 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 	return backlog, sb
 }
 
+// Heard notes how far a listener for a name has read, so its next watch,
+// after a resume or a dead watch, picks up what came in between.
+func (s *Store) Heard(f Filter, pos uint64) {
+	if f.For == "" || f.Room != "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heard[f.For] = max(s.heard[f.For], pos)
+}
+
+// Resume is where a new listener for name starts: after what its last one
+// read, or now for a name nobody listened to. ponytail: no age limit, add one
+// if a name deaf for days floods its session.
+func (s *Store) Resume(name string) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p, ok := s.heard[name]; ok {
+		return p
+	}
+	return uint64(len(s.all))
+}
+
 func (s *Store) Unsubscribe(sb *sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1664,6 +1692,42 @@ func (s *Store) freed(res, why string) {
 	delete(s.waiters, res)
 }
 
+// waits.json holds who waits for a resource, the notices nobody heard and
+// how far each name read, while the daemon restarts. ponytail: written as it
+// stops, so a kill -9 still loses them; write it on every change if that bites.
+type waits struct {
+	Waiters map[string]map[string]string
+	Mailbox map[string][]View
+	Heard   map[string]uint64
+}
+
+func (s *Store) SaveWaits() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, _ := json.Marshal(waits{s.waiters, s.mailbox, s.heard})
+	return os.WriteFile(filepath.Join(s.dir, "waits.json"), b, 0o600)
+}
+
+// loadWaits takes them back, once: a resource freed meanwhile is announced now.
+func (s *Store) loadWaits() {
+	var w waits
+	path := filepath.Join(s.dir, "waits.json")
+	if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &w) != nil {
+		return
+	}
+	os.Remove(path)
+	maps.Copy(s.mailbox, w.Mailbox)
+	maps.Copy(s.heard, w.Heard)
+	for res, who := range w.Waiters {
+		s.waiters[res] = who
+		if l, _ := s.activeLease(res); l != nil {
+			s.armWait(res, l.until)
+		} else {
+			s.freed(res, "")
+		}
+	}
+}
+
 // ownLeases lists the live leases in a room held by this device's identities.
 func (s *Store) ownLeases(room *Room) map[string]string {
 	now, out := s.now().UnixMilli(), map[string]string{}
@@ -1677,7 +1741,7 @@ func (s *Store) ownLeases(room *Room) map[string]string {
 
 // notice tells one local participant something that is not an entry: it is
 // not stored or synced. A listener hears it now; otherwise it waits in the
-// mailbox for the next wait or watch (in memory: a restart drops it).
+// mailbox for the next wait or watch.
 func (s *Store) notice(roomName, pub, text string) {
 	b, _ := json.Marshal(msgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}

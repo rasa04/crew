@@ -141,6 +141,9 @@ func (d *daemon) close() {
 	if d.ui != nil {
 		d.ui.Close()
 	}
+	if err := d.store.SaveWaits(); err != nil {
+		log.Printf("waits: %v", err)
+	}
 	os.Remove(d.sock)
 	d.lock.Close()
 }
@@ -235,7 +238,7 @@ func (d *daemon) routes() *http.ServeMux {
 		w.Write(uiPage)
 	})
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos()})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(r.URL.Query().Get("for"))})
 	})
 	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) {
 		if fromUI(r) {
@@ -438,7 +441,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Pos()})
+		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name)})
 	})
 	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
 		var q PostReq
@@ -466,6 +469,7 @@ func (d *daemon) routes() *http.ServeMux {
 		if t, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && t >= 0 {
 			timeout = min(time.Duration(t)*time.Second, 50*time.Second)
 		}
+		s.Heard(f, after)
 		backlog, sb := s.Subscribe(f, after)
 		defer s.Unsubscribe(sb)
 		if len(backlog) == 0 {
@@ -693,9 +697,13 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, afte
 	rc := http.NewResponseController(w)
 	backlog, sb := s.Subscribe(f, after)
 	defer s.Unsubscribe(sb)
+	s.Heard(f, after)
 	send := func(v View) error {
 		b, _ := json.Marshal(v)
 		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
+		if err == nil && v.Kind != "notice" {
+			s.Heard(f, v.Pos)
+		}
 		return err
 	}
 	for _, v := range backlog {
