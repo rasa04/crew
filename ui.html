@@ -346,7 +346,7 @@ const T = RU ? {
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
-  pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем',
+  pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем', placeholderTo: n => `Сообщение для @${n} · @имя — другому`,
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   running: 'работает', stopped: 'остановлен',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
@@ -370,7 +370,7 @@ const T = RU ? {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
-  pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone',
+  pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone', placeholderTo: n => `Message for @${n} · @name for someone else`,
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   running: 'running', stopped: 'stopped',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
@@ -892,6 +892,8 @@ function renderInfo(st) {
   }));
   $('#peopleN').textContent = st.members.length;
   $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening).length);
+  // Untagged, a message goes to the room's responsible (the store decides).
+  text.placeholder = st.card.responsible && st.card.responsible !== me ? T.placeholderTo(st.card.responsible) : T.placeholder;
 
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',

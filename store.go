@@ -166,6 +166,15 @@ type Room struct {
 	archived map[string]bool // human names that put the room away until something new happens there
 }
 
+// cardOf reads a card field; a room not yet created has none.
+func (r *Room) cardOf(k string) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	c, ok := r.card[k]
+	return c.val, ok && c.val != ""
+}
+
 func newRoom(id string) *Room {
 	return &Room{
 		ID:       id,
@@ -880,7 +889,12 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			return nil, nil, err
 		}
 		if len(b.To) == 0 && id.Kind == "human" {
+			// Untagged, a human speaks to the room's responsible agent when its
+			// card names one, else to everyone; a tag reaches anyone else.
 			b.To = []string{"all"}
+			if c, ok := room.cardOf("responsible"); ok && c != id.Name && s.known(c) {
+				b.To = []string{c}
+			}
 		}
 		if b.Thread != "" {
 			if b.Thread, err = s.resolve(room, b.Thread); err != nil {

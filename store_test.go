@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -570,4 +571,28 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 		t.Fatal("the waiter in the other room was not told")
 	}
 	mustPost(t, s, "old", "main4", "lease", leaseBody{Res: "main4", Op: "take"})
+}
+
+func TestUntaggedGoesToResponsible(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("boss")
+	to := func(v View) []string {
+		var b msgBody
+		json.Unmarshal(v.Body, &b)
+		return b.To
+	}
+	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "hi"})); !slices.Equal(got, []string{"all"}) {
+		t.Fatalf("no responsible: to = %v, want all", got)
+	}
+	mustPost(t, s, "boss", "r1", "card", cardBody{Fields: map[string]string{"responsible": "bot"}})
+	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "how is it going"})); !slices.Equal(got, []string{"bot"}) {
+		t.Fatalf("untagged: to = %v, want the responsible", got)
+	}
+	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "@boss look"})); !slices.Equal(got, []string{"boss"}) {
+		t.Fatalf("tagged: to = %v, want boss", got)
+	}
+	if got := to(mustPost(t, s, "boss", "r1", "msg", msgBody{Text: "note"})); len(got) != 0 {
+		t.Fatalf("an agent's untagged message: to = %v, want nobody", got)
+	}
 }
