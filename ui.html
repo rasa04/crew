@@ -729,8 +729,8 @@ function sortRooms(rooms) {
 function renderRooms(rooms) {
   allRooms = rooms;
   $('#noRooms').hidden = rooms.length > 0;
-  const mine = {};
-  for (const a of inbox) mine[a.room] = (mine[a.room] || 0) + 1;
+  const mine = {}, asked = {}; // questions for this human by room, and the newest of them
+  for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; asked[a.room] = a; }
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
     if (seenMe[r.name] === undefined) seenMe[r.name] = firstVisit || firstMe ? r.for_me || 0 : 0;
@@ -761,7 +761,7 @@ function renderRooms(rooms) {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name', r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.preview || ''),
+      el('span', 'preview', asked[r.name] ? `? ${asked[r.name].from}: ${asked[r.name].text.split('\n')[0]}` : r.preview || ''),
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
