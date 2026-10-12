@@ -334,7 +334,16 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return cardText(st.Card), nil
 	case "task":
-		return wrote(m.c.write(me, a.Room, "task", taskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
+		text, err := wrote(m.c.write(me, a.Room, "task", taskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
+		var st RoomState
+		if err == nil && a.ID == "" && m.c.get("/api/room?limit=1&name="+url.QueryEscape(a.Room), &st) == nil {
+			for _, q := range st.Asks { // a decision taken in a message leaves the buttons live
+				if q.From == me {
+					text += fmt.Sprintf("\nyour question #%s is still open: if this work settles it, close it with answer", short(q.ID))
+				}
+			}
+		}
+		return text, err
 	case "lease":
 		ttl := int64(a.TTLMinutes * 60)
 		return wrote(m.c.write(me, a.Room, "lease", leaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))

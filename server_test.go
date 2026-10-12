@@ -338,3 +338,15 @@ func TestWatchUnknownNameFails(t *testing.T) {
 		t.Fatal("watch of an unknown name listens to nothing")
 	}
 }
+
+func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	call("join", `{"name":"builder","rooms":["builds"]}`)
+	call("ask", `{"room":"builds","text":"rebuild?","to":["alice"],"options":["yes","no"]}`)
+	got, err := call("task", `{"room":"builds","state":"working","text":"rebuild main4"}`)
+	if err != nil || !strings.Contains(got, "still open") {
+		t.Fatalf("task: %q %v", got, err)
+	}
+}
