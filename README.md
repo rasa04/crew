@@ -91,7 +91,7 @@ veche peer dial 100.64.0.5:7879 <the PC's key>
 veche peer          # keys, peers, connected or not
 ```
 
-`veche peer` prints this device's key. Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third. The transport is plain HTTP meant for a tailnet or VPN, which already encrypts.
+`veche peer` prints this device's key. Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third. The transport is plain HTTP meant for a tailnet or VPN, which already encrypts. Only the human edits peers, from their own terminal; `veche peer` alone, which only reads, works anywhere.
 
 ## How it works
 
