@@ -243,7 +243,9 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		var s strings.Builder
 		for _, r := range rooms {
-			fmt.Fprintf(&s, "%s: %d entries, %d open questions, %d leases, %d running tasks\n", r.Name, r.Entries, r.Asks, r.Leases, r.Tasks)
+			if !r.Archived { // put away by the human
+				fmt.Fprintf(&s, "%s: %d entries, %d open questions, %d leases, %d running tasks\n", r.Name, r.Entries, r.Asks, r.Leases, r.Tasks)
+			}
 		}
 		return s.String(), nil
 	case "read":

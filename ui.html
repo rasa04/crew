@@ -59,12 +59,22 @@ nav { grid-area: nav; border-right: 1px solid var(--line); overflow-y: auto; pad
 .badge { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--hover); color: var(--muted); }
 .badge.amber { background: var(--amber-bg); color: var(--amber); }
 .badge.green { background: var(--green-bg); color: var(--green); }
+.badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* The room list is for clicking and dragging, not for selecting text. */
+#rooms, #archived summary, .brand { user-select: none; -webkit-user-select: none; }
+#rooms li.dragging { opacity: .4; }
+#rooms li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+#rooms li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+#archived { margin-top: 10px; }
+#archived summary { color: var(--muted); font-size: 12px; cursor: pointer; padding: 4px 8px; }
+#archived ul { opacity: .75; }
 
 /* feed */
 main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 main header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
 main header h2 { margin: 0; font-size: 17px; }
-#infoBtn { margin-left: auto; display: none; }
+#archiveBtn { margin-left: auto; }
+#infoBtn { display: none; }
 .empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
 #log { list-style: none; margin: 0; padding: 12px 24px; overflow-y: auto; flex: 1; }
 #log > li { padding: 3px 0; }
@@ -143,10 +153,11 @@ dd input { width: 100%; padding: 2px 6px; }
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span></div>
   <section id="inboxSec" hidden><h3 data-t="needsYou"></h3><div id="inbox"></div></section>
-  <section><h3 data-t="rooms"></h3><ul id="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p></section>
+  <section><h3 data-t="rooms"></h3><ul id="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+    <details id="archived" hidden><summary></summary><ul></ul></details></section>
 </nav>
 <main>
-  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="infoBtn" type="button" data-t="details"></button></header>
+  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button></header>
   <div id="empty" class="empty"></div>
   <ol id="log" hidden></ol>
   <div id="err" role="alert"></div>
@@ -179,6 +190,8 @@ const T = RU ? {
   took: 'взял', released: 'освободил', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, editHint: 'клик — изменить, пусто — удалить',
+  archive: 'В архив', unarchive: 'Вернуть', archivedN: n => `Архив (${n})`, unreadN: n => `непрочитанных: ${n}`,
+  dragHint: 'перетащи, чтобы поменять порядок',
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -190,6 +203,8 @@ const T = RU ? {
   took: 'took', released: 'released', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   people_n: (n, l) => `${n} here · ${l} listening`, editHint: 'click to edit, empty to remove',
+  archive: 'Archive', unarchive: 'Unarchive', archivedN: n => `Archived (${n})`, unreadN: n => `${n} unread`,
+  dragHint: 'drag to reorder',
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
@@ -283,21 +298,82 @@ function renderInbox() {
   document.title = (inbox.length ? `(${inbox.length}) ` : '') + 'Veche';
 }
 
+// View preferences of this browser: the order rooms were dragged into and
+// how much of each room was read. Storage may be unavailable; then the page
+// simply forgets them.
+const prefs = {
+  get(k) { try { return JSON.parse(localStorage.getItem('veche.' + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem('veche.' + k, JSON.stringify(v)); } catch {} },
+};
+let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
+let firstVisit = !seen; // on the very first visit everything already there counts as read
+seen ||= {};
+
+// Rooms never dragged come first, the newest on top; the rest keep their place.
+function sortRooms(rooms) {
+  const at = new Map(order.map((n, i) => [n, i]));
+  return [...rooms].sort((a, b) => {
+    const ia = at.get(a.name), ib = at.get(b.name);
+    if (ia === undefined || ib === undefined) return ia === ib ? b.last - a.last : ia === undefined ? -1 : 1;
+    return ia - ib;
+  });
+}
+
 function renderRooms(rooms) {
+  allRooms = rooms;
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {};
   for (const a of inbox) mine[a.room] = (mine[a.room] || 0) + 1;
-  $('#rooms').replaceChildren(...rooms.map(r => {
+  for (const r of rooms) {
+    if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
+    if (r.name === room) seen[r.name] = r.entries;
+  }
+  firstVisit = false;
+  prefs.set('seen', seen);
+  const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
+  const item = r => {
+    const unread = Math.max(0, r.entries - seen[r.name]);
     const li = el('li', r.name === room ? 'on' : '',
       el('div', 'top', el('span', 'name', r.name), el('span', 'time', r.last ? when(r.last) : '')),
       r.preview ? el('div', 'preview', r.preview) : null,
       el('div', 'badges',
+        unread ? el('span', 'badge blue', String(unread)) : null,
         mine[r.name] ? el('span', 'badge amber', '? ' + mine[r.name]) : null,
         r.leases ? el('span', 'badge', '🔒 ' + r.leases) : null,
         r.tasks ? el('span', 'badge green', '▶ ' + r.tasks) : null));
+    if (unread) li.querySelector('.badge.blue').title = T.unreadN(unread);
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
+    if (!r.archived) draggable(li, r.name, live);
     return li;
-  }));
+  };
+  $('#rooms').replaceChildren(...live.map(item));
+  $('#archived').hidden = !away.length;
+  $('#archived summary').textContent = T.archivedN(away.length);
+  $('#archived ul').replaceChildren(...away.map(item));
+}
+
+// draggable lets a room be dropped above or below another; the new order is
+// kept for this browser.
+function draggable(li, name, live) {
+  li.draggable = true;
+  li.title = T.dragHint;
+  const mark = e => {
+    const after = e.clientY - li.getBoundingClientRect().top > li.offsetHeight / 2;
+    li.classList.toggle('drop-after', after);
+    li.classList.toggle('drop-before', !after);
+  };
+  li.ondragstart = e => { dragged = name; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
+  li.ondragend = () => { dragged = null; renderRooms(allRooms); };
+  li.ondragover = e => { if (dragged && dragged !== name) { e.preventDefault(); mark(e); } };
+  li.ondragleave = () => li.classList.remove('drop-before', 'drop-after');
+  li.ondrop = e => {
+    e.preventDefault();
+    if (!dragged || dragged === name) return;
+    const names = live.map(r => r.name).filter(n => n !== dragged);
+    names.splice(names.indexOf(name) + (li.classList.contains('drop-after') ? 1 : 0), 0, dragged);
+    order = names;
+    prefs.set('order', order);
+  };
 }
 
 // renderFeed shows the conversation: a question carries its answer, task
@@ -421,6 +497,8 @@ async function loadRoom() {
   $('#empty').hidden = !!room;
   if (!room) { $('#empty').textContent = $('#rooms').children.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
+  const here = allRooms.find(r => r.name === room);
+  $('#archiveBtn').textContent = here && here.archived ? T.unarchive : T.archive;
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
   members = st.members;
   renderFeed(st);
@@ -435,7 +513,8 @@ function refresh() {
       const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
       inbox = asks;
       renderInbox();
-      renderRooms(rooms);
+      if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
+      else renderRooms(rooms);
       await loadRoom();
     } catch (e) { $('#err').textContent = e.message; }
   }, 120);
@@ -481,6 +560,10 @@ $('#cardAdd').onsubmit = async e => {
   if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
+$('#archiveBtn').onclick = async () => {
+  const here = allRooms.find(r => r.name === room);
+  if (await post('archive', {on: !(here && here.archived)})) refresh();
+};
 window.onhashchange = () => { room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
 
 api('/api/whoami').then(w => {

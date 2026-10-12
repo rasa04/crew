@@ -34,6 +34,7 @@ Usage:
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
+  veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
   veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
   veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
@@ -160,7 +161,7 @@ func run(args []string) error {
 	if as == "" {
 		as = os.Getenv("VECHE_AS")
 	}
-	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true}
+	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
 	if writes[cmd] && as == "" && inAgent() {
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join), or use the veche MCP tools; the human writes from a terminal or the page")
 	}
@@ -196,9 +197,17 @@ func run(args []string) error {
 		if err := c.get("/api/rooms", &rooms); err != nil {
 			return err
 		}
+		var archived []string
 		for _, r := range rooms {
+			if r.Archived {
+				archived = append(archived, r.Name)
+				continue
+			}
 			fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
 				r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+		}
+		if len(archived) > 0 {
+			fmt.Printf("archived: %s\n", strings.Join(archived, ", "))
 		}
 		return nil
 	case "read":
@@ -278,14 +287,15 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
-	case "mute", "unmute":
+	case "mute", "unmute", "archive", "unarchive":
 		if err := need(1); err != nil {
 			return err
 		}
-		if _, err := c.write(as, pos[0], "mute", muteBody{On: cmd == "mute"}); err != nil {
+		kind := strings.TrimPrefix(cmd, "un")
+		if _, err := c.write(as, pos[0], kind, muteBody{On: kind == cmd}); err != nil {
 			return err
 		}
-		fmt.Printf("%sd %s\n", cmd, pos[0])
+		fmt.Printf("%sd %s\n", strings.TrimSuffix(cmd, "e"), pos[0])
 		return nil
 	case "watch":
 		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) { fmt.Println(line) })

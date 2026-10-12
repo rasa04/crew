@@ -151,28 +151,30 @@ type taskState struct {
 }
 
 type Room struct {
-	ID      string
-	Name    string
-	log     []*rec
-	feeds   map[string]feedHead
-	members map[string]bool
-	card    map[string]cardVal
-	leases  map[string]*leaseState
-	asks    map[string]*askState
-	tasks   map[string]*taskState
-	muted   map[string]bool
+	ID       string
+	Name     string
+	log      []*rec
+	feeds    map[string]feedHead
+	members  map[string]bool
+	card     map[string]cardVal
+	leases   map[string]*leaseState
+	asks     map[string]*askState
+	tasks    map[string]*taskState
+	muted    map[string]bool
+	archived map[string]bool // human names that put the room away until something new happens there
 }
 
 func newRoom(id string) *Room {
 	return &Room{
-		ID:      id,
-		feeds:   map[string]feedHead{},
-		members: map[string]bool{},
-		card:    map[string]cardVal{},
-		leases:  map[string]*leaseState{},
-		asks:    map[string]*askState{},
-		tasks:   map[string]*taskState{},
-		muted:   map[string]bool{},
+		ID:       id,
+		feeds:    map[string]feedHead{},
+		members:  map[string]bool{},
+		card:     map[string]cardVal{},
+		leases:   map[string]*leaseState{},
+		asks:     map[string]*askState{},
+		tasks:    map[string]*taskState{},
+		muted:    map[string]bool{},
+		archived: map[string]bool{},
 	}
 }
 
@@ -244,13 +246,14 @@ type MemberView struct {
 }
 
 type RoomInfo struct {
-	Name    string `json:"name"`
-	Preview string `json:"preview,omitempty"`
-	Entries int    `json:"entries"`
-	Last    int64  `json:"last"`
-	Leases  int    `json:"leases"`
-	Asks    int    `json:"asks"`
-	Tasks   int    `json:"tasks"`
+	Name     string `json:"name"`
+	Preview  string `json:"preview,omitempty"`
+	Entries  int    `json:"entries"` // what people see: no service entries
+	Archived bool   `json:"archived,omitempty"`
+	Last     int64  `json:"last"`
+	Leases   int    `json:"leases"`
+	Asks     int    `json:"asks"`
+	Tasks    int    `json:"tasks"`
 }
 
 // PostReq is a write request. As names a local identity; empty means the human.
@@ -618,6 +621,9 @@ func (s *Store) apply(r *rec) {
 	if r.Kind != "mute" && !service(r.Kind) {
 		delete(room.muted, r.Author) // writing in a room is coming back to it
 	}
+	if !service(r.Kind) {
+		clear(room.archived) // anything new brings an archived room back
+	}
 	switch r.Kind {
 	case "room":
 		var b roomBody
@@ -650,6 +656,16 @@ func (s *Store) apply(r *rec) {
 				room.muted[r.Author] = true
 			} else {
 				delete(room.muted, r.Author)
+			}
+		}
+	case "archive":
+		// Per person, not per key: the same human on another device sees it too.
+		var b muteBody
+		if s.kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
+			if b.On {
+				room.archived[s.names[r.Author]] = true
+			} else {
+				delete(room.archived, s.names[r.Author])
 			}
 		}
 	case "msg":
@@ -952,13 +968,16 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			return nil, nil, errors.New(`lease op must be "take" or "release"`)
 		}
 		return room, b, nil
-	case "mute":
+	case "mute", "archive":
 		var b muteBody
 		if err := strict(q.Body, &b); err != nil {
 			return nil, nil, err
 		}
 		if room == nil {
 			return nil, nil, fmt.Errorf("no room %q", name)
+		}
+		if q.Kind == "archive" && id.Kind != "human" {
+			return nil, nil, errors.New("rooms are archived by their human, from a terminal or the page")
 		}
 		return room, b, nil
 	}
@@ -1217,7 +1236,9 @@ func (s *Store) view(r *rec) View {
 	return View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.raw, via: r.via}
 }
 
-func service(kind string) bool { return kind == "room" || kind == "member" || kind == "mute" }
+func service(kind string) bool {
+	return kind == "room" || kind == "member" || kind == "mute" || kind == "archive"
+}
 
 // OpenAsks lists unanswered questions addressed to name, across rooms, oldest first.
 func (s *Store) OpenAsks(name string) []AskView {
@@ -1248,9 +1269,12 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Entries: len(r.log)}
-		if n := len(r.log); n > 0 {
-			info.Last = r.log[n-1].TS
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name]}
+		for _, e := range r.log {
+			if !service(e.Kind) {
+				info.Entries++
+				info.Last = e.TS
+			}
 		}
 		for _, l := range r.leases {
 			if l.until > now {

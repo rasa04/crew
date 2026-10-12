@@ -24,6 +24,7 @@ veche ask build "Redeploy stand?" --to alice --options yes,no
 veche task e2e working "checklist run" --progress 3/12
 veche card PROJ-42 branch=PROJ-42 env=stand scope="backend only"
 veche watch --for builder                       # one line per event addressed to builder
+veche archive PROJ-41                           # put a finished room away on all your devices
 ```
 
 Any command starts the daemon if it is not running. `veche help` lists everything. Loops and sync between devices need it after a reboot too, so start `veche serve` at login (launchd, `systemd --user`, Task Scheduler); a second `veche serve` exits with 0, so restarting on failure is safe.

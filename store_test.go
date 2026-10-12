@@ -469,3 +469,29 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 		t.Fatalf("after reopen: %v %+v", err, st)
 	}
 }
+
+func TestArchiveHidesUntilSomethingNew(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "", "old", "msg", msgBody{Text: "done here"})
+	if _, err := tryPost(s, "bot", "old", "archive", muteBody{On: true}); err == nil {
+		t.Fatal("an agent archived the human's room")
+	}
+	mustPost(t, s, "", "old", "archive", muteBody{On: true})
+	archived := func() bool {
+		for _, r := range s.Rooms() {
+			if r.Name == "old" {
+				return r.Archived
+			}
+		}
+		t.Fatal("room gone")
+		return false
+	}
+	if !archived() {
+		t.Fatal("not archived")
+	}
+	mustPost(t, s, "bot", "old", "msg", msgBody{Text: "something new"})
+	if archived() {
+		t.Fatal("a new message did not bring the room back")
+	}
+}

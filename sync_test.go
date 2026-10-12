@@ -379,3 +379,16 @@ func TestOwnWordsFromAnotherDeviceDoNotWake(t *testing.T) {
 	default:
 	}
 }
+
+func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
+	mustPost(t, b, "", "old", "msg", msgBody{Text: "done"})
+	mustPost(t, b, "", "old", "archive", muteBody{On: true})
+	if _, err := a.Ingest(feedOf(b, "old", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := a.Rooms(); len(rooms) != 1 || !rooms[0].Archived {
+		t.Fatalf("rooms on the other device: %+v", rooms)
+	}
+}
