@@ -214,7 +214,11 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		case <-t.C:
 		}
 		if time.Now().UnixMilli() >= lr.Ends {
-			l.finish(lr, "canceled", "time is up", true)
+			why := "time is up"
+			if lr.Last != "" { // where things stand, so its recipients need not look
+				why += "; last: " + firstLine(lr.Last)
+			}
+			l.finish(lr, "canceled", why, true)
 			return
 		}
 		out, failed := l.exec(ctx, lr.Loop)

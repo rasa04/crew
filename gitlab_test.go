@@ -19,6 +19,8 @@ func TestGitlabLine(t *testing.T) {
 		case mr:
 			w.Write([]byte(`{"state":"opened","has_conflicts":true,"draft":false,"detailed_merge_status":"conflict",
 				"head_pipeline":{"id":99,"project_id":3,"status":"failed","web_url":"` + srv.URL + `/g/p/-/pipelines/99"}}`))
+		case "/api/v4/projects/g%2Fp/merge_requests/8":
+			w.Write([]byte(`{"state":"merged","target_branch":"feature/x","web_url":"mr8"}`))
 		case "/api/v4/projects/3/pipelines/99/jobs":
 			w.Write([]byte(`[{"name":"unit","allow_failure":false},{"name":"lint","allow_failure":true}]`))
 		case mr + "/discussions":
@@ -39,6 +41,9 @@ func TestGitlabLine(t *testing.T) {
 	}
 	if want := "opened · pipeline failed: unit · open threads: 2 · conflicts · " + srv.URL + "/g/p/-/pipelines/99"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/8"); got != "merged into feature/x · mr8" {
+		t.Fatalf("merged: %s", got)
 	}
 	if _, err := gitlabLine(srv.URL + "/g/p/-/issues/7"); err == nil {
 		t.Fatal("an issue URL passed for a merge request")

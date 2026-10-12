@@ -179,7 +179,7 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitGone(t, l)
-	if task := loopTask(t, s); task.State != "canceled" || task.Text != "time is up" {
+	if task := loopTask(t, s); task.State != "canceled" || task.Text != "time is up; last: up" {
 		t.Fatalf("task %+v", task)
 	}
 }

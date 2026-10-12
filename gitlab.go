@@ -29,6 +29,7 @@ type gitlabMR struct {
 	Draft               bool            `json:"draft"`
 	HasConflicts        bool            `json:"has_conflicts"`
 	DetailedMergeStatus string          `json:"detailed_merge_status"`
+	TargetBranch        string          `json:"target_branch"`
 	WebURL              string          `json:"web_url"`
 	HeadPipeline        *gitlabPipeline `json:"head_pipeline"`
 }
@@ -59,6 +60,9 @@ func gitlabLine(mrURL string) (string, error) {
 	var mr gitlabMR
 	if _, err := gitlabGet(api+"/merge_requests/"+iid, token, &mr); err != nil {
 		return "", err
+	}
+	if mr.State == "merged" { // a stacked MR merges into its parent's branch, not into the main one
+		return "merged into " + mr.TargetBranch + " · " + mr.WebURL, nil
 	}
 	if mr.State != "opened" {
 		return mr.State + " · " + mr.WebURL, nil
