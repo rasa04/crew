@@ -274,6 +274,11 @@ func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
 	out, errb := &capped{}, &capped{tail: true}
 	cmd.Stdout, cmd.Stderr = out, errb
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) { // it exited 0; something it left behind holds the pipes
+		// ponytail: what it left behind lives on, as under cron; kill the group
+		// here (on Unix: a Windows pid may be someone else's by now) if they pile up.
+		err = nil
+	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return "ran longer than " + runTimeout.String(), true
 	}
