@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { frame, split } from './register'
+import { forSubagent, frame, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
@@ -77,4 +77,34 @@ test('an event for several names of the session comes once, for its agents', asy
     frame(['16:22 [T-1] rasa → all: check it'], ['a-1']),
     frame(['16:23 [ops] rasa → boss: and you']),
   ])
+})
+
+test('events for a subagent go to it, and its hand-back stays out of the orchestrator', async ($, on) => {
+  const submitted: string[] = []
+  const sent: { to: unknown; message: unknown }[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push({ to: (e as { to?: unknown }).to, message: (e as { message?: unknown }).message })
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(submitted).toEqual([])
+  expect(sent).toEqual([{ to: 'ag1', message: forSubagent(['09:00 [t-1] rasa → sub-1: fix it'], 'sub-1') }])
+  const back = '<agent-message from="ag1">\n  [Subagent hand-back] done'
+  expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Veche' })
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Veche')
+  await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
+  expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })

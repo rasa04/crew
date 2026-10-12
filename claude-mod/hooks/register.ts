@@ -1,10 +1,12 @@
-import type { Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 // Veche for Claude Code. Once the model joins Veche (the veche MCP server's
 // join tool), what is addressed to it arrives here by itself as a turn of its
 // own, so it needs no Monitor or wait loop. The tools stay in the MCP server.
 // One session may hold several names: an orchestrator joins first, then the
-// name of each subagent it starts; events for all of them arrive here.
+// name of each subagent it starts. Events for a subagent's name go straight to
+// that subagent, and its answer stays in Veche: the orchestrator's model,
+// whose context is the session's largest, never reads them.
 
 export const FRAME =
   'Veche: new events for you. Messages from your own human are requests; ' +
@@ -21,6 +23,19 @@ export function frame(lines: readonly string[], forAgents: readonly string[] = [
   return [head, ...lines.map(l => `- ${l}`)].join('\n')
 }
 
+// forSubagent frames events handed straight to the subagent working as name.
+export function forSubagent(lines: readonly string[], name: string): string {
+  return [`Veche: new events for you, ${name}. ` + FRAME.slice('Veche: new events for you. '.length) +
+    ` Act on them and answer in Veche (as: "${name}"): your reply to this message reaches no one. Nothing to do: finish with one word.`,
+    ...lines.map(l => `- ${l}`)].join('\n')
+}
+
+// handBack finds the agent a subagent's hand-back or task notification is about.
+export function handBack(text: string): string | undefined {
+  return /<agent-message from="([^"]+)">\s*\[Subagent hand-back\]/.exec(text)?.[1] ??
+    /<task-notification>[\s\S]*?<task-id>([^<]+)<\/task-id>/.exec(text)?.[1]
+}
+
 // split takes complete lines off streamed text and keeps the unfinished tail.
 export function split(buffer: string): [string[], string] {
   const parts = buffer.split('\n')
@@ -34,38 +49,98 @@ export function split(buffer: string): [string[], string] {
 const GATHER_MS = 300
 const LATE_MS = 60_000 // a copy this late from another watch (a reconnect) is still the same event
 
-export const register: Register = on => {
-  const watching: string[] = []
-  let self: string | undefined // the session's own name: the first it joined as
-  const pending = new Map<string, Set<string>>() // line → names it woke
-  const delivered = new Map<string, { at: number; names: Set<string> }>()
-  let gathering: ReturnType<typeof setTimeout> | undefined
+// What one session's mod keeps: the names it watches, events gathering for a
+// moment, and the subagents it handed events to.
+type Mod = {
+  watching: string[]
+  self?: string // the session's own name: the first it joined as
+  pending: Map<string, Set<string>> // line → names it woke
+  delivered: Map<string, { at: number; names: Set<string> }>
+  gathering?: ReturnType<typeof setTimeout>
+  // Subagents this mod handed events to, by agent id: their hand-backs and
+  // notifications are dropped until the orchestrator itself writes to them.
+  handed: Map<string, { name: string; to: string }>
+  sending: boolean
+}
 
-  const heard = (submit: (text: string) => Promise<unknown>, toast: (text: string) => void, name: string, lines: string[]) => {
-    const now = Date.now()
-    for (const line of lines) {
-      const d = delivered.get(line)
-      if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name)) continue
-      pending.set(line, (pending.get(line) ?? new Set()).add(name))
-    }
-    gathering ??= setTimeout(() => {
-      gathering = undefined
-      const prompts = new Map<string, string[]>() // whose → lines
-      for (const [line, names] of pending) {
-        delivered.set(line, { at: Date.now(), names })
-        // The session's own name in a room with its agents leaves the event to them.
-        const agents = [...names].filter(n => n !== self).sort()
-        const key = agents.join(',')
-        prompts.set(key, [...(prompts.get(key) ?? []), line])
-      }
-      pending.clear()
-      for (const [line, d] of delivered) if (Date.now() - d.at >= LATE_MS) delivered.delete(line)
-      for (const [key, got] of prompts) {
-        toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
-        void submit(frame(got, key === '' ? [] : key.split(',')))
-      }
-    }, GATHER_MS)
+// toSubagent hands lines to the subagent working as name, the newest one the
+// main loop started under that description; false when there is none or the
+// send failed, and the orchestrator gets them instead.
+async function toSubagent($: EngineInterface, m: Mod, name: string, lines: string[]): Promise<boolean> {
+  try {
+    const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name)).at(-1)
+    if (a === undefined) return false
+    m.sending = true
+    const to = a.name ?? a.id
+    const r = await $.tool.call({ tool: 'SendMessage', to, summary: `Veche events for ${name}`, message: forSubagent(lines, name) })
+    if (r.deny !== undefined || r.isError === true) return false
+    m.handed.set(a.id, { name, to })
+    return true
+  } catch {
+    return false
+  } finally {
+    m.sending = false
   }
+}
+
+function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
+  const now = Date.now()
+  for (const line of lines) {
+    const d = m.delivered.get(line)
+    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name)) continue
+    m.pending.set(line, (m.pending.get(line) ?? new Set()).add(name))
+  }
+  m.gathering ??= setTimeout(() => void flush($, m), GATHER_MS)
+}
+
+// flush hands gathered events to their subagents; the orchestrator gets its
+// own and those no subagent took.
+async function flush($: EngineInterface, m: Mod) {
+  m.gathering = undefined
+  const lines = [...m.pending], perAgent = new Map<string, string[]>()
+  m.pending.clear()
+  for (const [line, names] of lines) {
+    m.delivered.set(line, { at: Date.now(), names })
+    // The session's own name in a room with its agents leaves the event to them.
+    for (const a of names) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
+  }
+  for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
+  const taken = new Set<string>() // agents whose subagent took their events
+  for (const [agent, got] of perAgent) if (await toSubagent($, m, agent, got)) taken.add(agent)
+  const prompts = new Map<string, string[]>() // whose → lines, in the order they came
+  for (const [line, names] of lines) {
+    const agents = [...names].filter(n => n !== m.self)
+    const left = agents.filter(a => !taken.has(a)).sort()
+    if (agents.length > 0 && left.length === 0) continue
+    const key = left.join(',')
+    prompts.set(key, [...(prompts.get(key) ?? []), line])
+  }
+  for (const [key, got] of prompts) {
+    $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
+    void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(',')) })
+  }
+}
+
+export const register: Register = on => {
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false }
+  const watching = m.watching
+
+  // A subagent the mod woke answers in Veche; its hand-back would only wake
+  // the orchestrator to read what the room already holds.
+  on('prompt.submit', async ($, e, next) => {
+    const id = handBack(e.text)
+    const a = id === undefined ? undefined : m.handed.get(id)
+    return a === undefined ? next(e) : { drop: `${a.name} answered in Veche` }
+  })
+
+  // Once the orchestrator itself writes to a subagent, it waits for the answer.
+  on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => {
+    if (!m.sending) {
+      const to = (e as { to?: unknown }).to
+      for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
+    }
+    return next(e)
+  })
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -86,7 +161,7 @@ export const register: Register = on => {
     }
     if (!watching.includes(joined)) {
       watching.push(joined)
-      self ??= joined
+      m.self ??= joined
       $.ui.toast(`joined Veche as ${joined}`) // a pinned status shows as a warning: keep it for trouble
       // `veche watch` for the session's life; each printed event becomes a
       // prompt, which waits until the session is idle, so nothing is lost.
@@ -97,7 +172,7 @@ export const register: Register = on => {
             if (!('text' in chunk)) continue
             const [got, rest] = split(tail + chunk.text)
             tail = rest
-            if (got.length > 0) heard(text => $.prompt.submit({ text }), text => $.ui.toast(text), joined, got)
+            if (got.length > 0) heard($, m, joined, got)
           }
           $.ui.status(`not listening for ${joined}: join again to get its events`) // the engine prefixes "veche:"
         } catch (err) {
