@@ -84,7 +84,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 #archived > ul { opacity: .7; }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardAdd { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
@@ -148,9 +148,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
 .md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .md tbody tr:last-child td { border-bottom: 0; }
-.md a, dd a { color: var(--link); text-decoration: none; }
-.md a:hover { text-decoration: underline; text-underline-offset: 2px; }
-.md a.url, dd a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.md a, aside a { color: var(--link); text-decoration: none; }
+.md a:hover, aside a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.md a.url, aside a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .kind { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .to { font-size: 12px; color: var(--accent); }
 .mention { color: var(--accent); font-weight: 500; }
@@ -193,39 +193,70 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .send svg { width: 18px; height: 18px; }
 
 /* info */
-aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 22px; }
+aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 16px; display: flex; flex-direction: column; }
 body.noroom aside { display: none; }
-.person { display: flex; gap: 8px; align-items: center; padding: 3px 0; }
+aside section { padding: 14px 0; border-top: 1px solid var(--line); }
+aside section:first-child { border-top: 0; }
+aside h3 { display: flex; align-items: center; gap: 6px; }
+aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
+.person { display: flex; gap: 10px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
+.person:hover { background: var(--hover); }
+.person .pres { position: relative; display: flex; flex: none; }
+.person .pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 2px solid var(--side); }
+.person .pres.on::after { background: var(--green); }
+.person .pres.none::after { display: none; }
+.person.off .av { opacity: .5; }
+.person .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .person .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); margin-right: 4px; vertical-align: 1px; opacity: .5; }
-.dot.on { background: var(--green); opacity: 1; }
-.lease, .task { padding: 6px 0; border-bottom: 1px solid var(--line); }
-.lease:last-child, .task:last-child { border-bottom: 0; }
-.row { display: flex; gap: 8px; align-items: baseline; }
-.row .right { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.person .you { color: var(--muted); font-weight: 400; }
+.person .role { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person.off .name { color: var(--muted); }
+.cards { display: flex; flex-direction: column; gap: 6px; }
+.lease, .task { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.row .title { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.row .right { margin-left: auto; flex: none; }
+.row .ic { flex: none; color: var(--muted); }
+.row .ic { display: flex; } .row .ic svg { width: 15px; height: 15px; }
+.task .row .av { width: 20px; height: 20px; font-size: 10px; }
+.task .av.face, .task .av.agent, .field dd .av.face, .field dd .av.agent { border-radius: 6px; }
 .note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.state { font-size: 11px; padding: 0 6px; border-radius: 8px; background: var(--hover); color: var(--muted); }
+.note.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.state { font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .state.working, .state.submitted { background: var(--green-bg); color: var(--green); }
 .state.input-required { background: var(--amber-bg); color: var(--amber); }
 .state.failed { background: var(--red-bg); color: var(--red); }
-.bar { height: 4px; background: var(--hover); border-radius: 2px; margin: 4px 0 2px; overflow: hidden; }
+.bar { height: 4px; background: var(--hover); border-radius: 2px; margin: 3px 0; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--green); }
 details summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 6px; }
-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
-dt { color: var(--muted); }
-dd { margin: 0; overflow-wrap: anywhere; cursor: text; border-radius: 4px; }
-dd:hover { background: var(--hover); }
-dd input { width: 100%; padding: 2px 6px; }
-#cardAdd { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 6px; margin-top: 10px; }
-#cardAdd input { min-width: 0; padding: 4px 8px; }
+aside summary { margin-top: 8px; list-style: none; user-select: none; }
+aside summary::-webkit-details-marker { display: none; }
+aside summary::before { content: "▸"; display: inline-block; width: 14px; }
+aside details[open] summary::before { content: "▾"; }
+aside details[open] > .cards, aside details[open] > form { margin-top: 8px; }
+aside summary:hover { color: var(--fg); }
+#card { margin: 0; display: flex; flex-direction: column; }
+.field { padding: 5px 8px; margin: 0 -8px; border-radius: 8px; }
+.field:hover { background: var(--hover); }
+.field dt { display: flex; align-items: center; font-size: 12px; color: var(--muted); min-height: 20px; }
+.field dt .icon { margin-left: auto; padding: 4px; opacity: 0; }
+.field dt .icon svg { width: 14px; height: 14px; }
+.field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
+.field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.field dd.long { cursor: pointer; }
+.field dd.open { display: block; }
+.field dd .av { width: 20px; height: 20px; display: inline-grid; vertical-align: -5px; margin-right: 6px; border-radius: 6px; }
+.field textarea { width: 100%; resize: none; padding: 4px 8px; line-height: 1.45; display: block; }
+#cardMore summary { margin-top: 10px; }
+#cardAdd { display: flex; flex-direction: column; gap: 6px; }
+#cardAdd input, #cardAdd textarea { min-width: 0; padding: 5px 9px; resize: none; }
+#cardAdd button { align-self: flex-end; }
 
 @media (max-width: 1100px) {
   body, body.noroom { grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "nav feed"; }
   #infoBtn { display: inline-block; }
   aside { display: none; }
-  body.info aside { display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
+  body.info aside { --side: var(--panel); display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
 }
 @media (max-width: 700px) {
   body, body.noroom { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "feed"; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; overflow: auto; }
@@ -262,14 +293,18 @@ dd input { width: 100%; padding: 2px 6px; }
   </form>
 </main>
 <aside>
-  <section><h3 data-t="people"></h3><ul id="people"></ul></section>
-  <section id="leasesSec"><h3 data-t="leases"></h3><ul id="leases"></ul></section>
-  <section id="tasksSec"><h3 data-t="tasks"></h3><ul id="tasks"></ul><details id="done"><summary></summary><ul></ul></details></section>
+  <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
+  <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
+  <section id="tasksSec"><h3><span data-t="tasks"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
   <section>
-    <h3 data-t="card"></h3>
+    <h3><span data-t="card"></span></h3>
     <dl id="card"></dl>
-    <form id="cardAdd"><input id="cardKey" aria-label="key"><input id="cardVal" aria-label="value"><button data-t="add"></button></form>
+    <details id="cardMore"><summary data-t="addField"></summary>
+      <form id="cardAdd"><input id="cardKey" aria-label="key"><textarea id="cardVal" rows="2" aria-label="value"></textarea><button class="primary" data-t="add"></button></form>
+    </details>
   </section>
+  <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
+  <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <script>
 const RU = (navigator.language || '').toLowerCase().startsWith('ru');
@@ -283,7 +318,9 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, editHint: 'клик — изменить, пусто — удалить',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить',
+  s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
+  st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
@@ -300,7 +337,9 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  people_n: (n, l) => `${n} here · ${l} listening`, editHint: 'click to edit, empty to remove',
+  people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit',
+  s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
+  st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
@@ -759,54 +798,125 @@ function renderFeed(st) {
   $('#down').hidden = atEnd;
 }
 
+const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
+const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
+// describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
+const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
+// 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
+const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
+  .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
+const CARD_FIRST = ['responsible', 'branch', 'mr', 'stand', 'scope', 'contract'];
+const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
+const opened = new Set(); // card fields the human expanded, by room and key
+
 function renderInfo(st) {
-  $('#people').replaceChildren(...st.members.map(m => el('li', 'person', avatar(m.name, m.kind),
-    el('span', 'name', m.name + (m.name === me ? ` (${T.you})` : '')),
-    m.kind === 'human' ? el('span', 'status', T.human)
-      : el('span', 'status', m.muted ? '🔕 ' + T.muted : m.remote ? '↗ ' + T.remote : el('span', '', el('i', 'dot' + (m.listening ? ' on' : '')),
-          m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf)))));
+  // Me, people, agents, then loops; stopped loops last.
+  const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.kind !== 'loop' ? 2 : m.listening ? 3 : 4;
+  const people = st.members.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
+  $('#people').replaceChildren(...people.map(m => {
+    const human = m.kind === 'human', on = m.listening && !m.muted;
+    const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote
+      : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
+    return el('li', 'person' + (human || on || m.remote ? '' : ' off'),
+      el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)),
+      el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
+        el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : ''))));
+  }));
+  $('#peopleN').textContent = st.members.length;
   $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening).length);
 
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
-    el('div', 'row', el('b', '', '🔒 ' + l.res), el('span', 'right', `${T.until} ${hhmm(l.until)} · ${T.left} ${left(l.until)}`)),
-    el('div', 'note', l.holder + (l.note ? ' — ' + l.note : '')))));
+    el('div', 'row', el('span', 'ic', icon('lock')), el('span', 'title', l.res), el('span', 'right state working', left(l.until))),
+    el('div', 'note', `${l.holder} · ${T.until} ${hhmm(l.until)}` + (l.note ? ' — ' + l.note : '')))));
 
   const task = t => {
+    const loop = LOOP.exec(t.title), label = loop && t.state === 'working' ? T.running : T.st[t.state] || t.state;
+    const li = el('li', 'task', el('div', 'row', avatar(t.from, loop ? 'loop' : kindOf(t.from)),
+      el('span', 'title', loop ? t.from : t.title), el('span', 'right state ' + t.state, label)));
+    if (loop) {
+      const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
+      const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
+      what.title = cmd;
+      li.append(el('div', 'note', what, ' · ' + T.every(dur(every)),
+        until ? ' · ' + T.till(until.replace(/^\^|\$$/g, '').replace(/^\((.*)\)$/, '$1').replaceAll('|', ' / ')) : ''));
+      if (isEnd(t.state) && t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
+      return li;
+    }
     const m = /(\d+)\s*\/\s*(\d+)/.exec(t.progress || '');
-    const li = el('li', 'task', el('div', 'row', el('span', '', t.title), el('span', 'right', el('span', 'state ' + t.state, t.state))));
     if (m && +m[2] > 0) {
       const fill = el('i');
       fill.style.width = Math.min(100, 100 * m[1] / m[2]) + '%';
       li.append(el('div', 'bar', fill));
     }
-    li.append(el('div', 'note', t.from + (t.progress ? ' · ' + t.progress : '') + (t.text && t.text !== t.title ? ' — ' + t.text : '')));
+    li.append(el('div', 'note', t.from + (t.progress ? ' · ' + t.progress : '')));
+    if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
     return li;
   };
-  const finished = st.tasks.filter(t => isEnd(t.state));
+  const active = st.tasks.filter(t => !isEnd(t.state)), finished = st.tasks.filter(t => isEnd(t.state));
   $('#tasksSec').hidden = !st.tasks.length;
-  $('#tasks').replaceChildren(...st.tasks.filter(t => !isEnd(t.state)).map(task));
+  $('#tasksN').textContent = active.length || '';
+  $('#tasks').replaceChildren(...active.map(task));
   $('#done').hidden = !finished.length;
   $('#done summary').textContent = T.done(finished.length);
   $('#done ul').replaceChildren(...finished.map(task));
 
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
-  $('#card').replaceChildren(...Object.keys(st.card).sort().flatMap(k => {
-    const dd = el('dd', '', rich(st.card[k]));
-    if (!SHARED) dd.title = T.editHint;
+  const keys = Object.keys(st.card).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+  $('#card').replaceChildren(...keys.map(k => {
+    const v = st.card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
+    const dt = el('dt', '', k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, rich(v));
     dd.onclick = e => {
-      if (SHARED || e.target.closest('a') || dd.querySelector('input')) return;
-      const inp = el('input');
-      inp.value = st.card[k];
-      inp.onkeydown = e => {
-        if (e.key === 'Enter') { inp.blur(); post('card', {fields: {[k]: inp.value.trim()}}); }
-        if (e.key === 'Escape') dd.replaceChildren(rich(st.card[k]));
-      };
-      dd.replaceChildren(inp);
-      inp.focus();
+      if (e.target.closest('a') || !dd.classList.contains('long')) return;
+      dd.classList.toggle('open', !opened.has(id));
+      opened.has(id) ? opened.delete(id) : opened.add(id);
     };
-    return [el('dt', '', k), dd];
+    const f = el('div', 'field', dt, dd);
+    if (!SHARED) {
+      const b = el('button', 'icon', icon('edit'));
+      b.type = 'button';
+      b.title = T.edit;
+      b.setAttribute('aria-label', T.edit + ': ' + k);
+      b.onclick = () => editField(dd, k, v);
+      dt.append(b);
+      dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
+    }
+    return f;
   }));
+  // Long values show four lines; a click opens the rest.
+  requestAnimationFrame(() => $('#card').querySelectorAll('dd').forEach(dd => {
+    const long = dd.classList.contains('open') || dd.scrollHeight > dd.clientHeight + 1;
+    dd.classList.toggle('long', long);
+    dd.title = long ? T.expand : '';
+  }));
+}
+
+// editField swaps a card value for a text box: Enter or leaving it saves,
+// Escape cancels, an empty value removes the field.
+function editField(dd, k, v) {
+  const ta = el('textarea'), size = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+  let done = false;
+  const close = save => {
+    if (done) return;
+    done = true;
+    const nv = ta.value.trim();
+    if (save && nv !== v) {
+      dd.replaceChildren(rich(nv));
+      post('card', {fields: {[k]: nv}});
+    }
+    ta.replaceWith(dd);
+  };
+  ta.value = v;
+  ta.oninput = size;
+  ta.onblur = () => close(true);
+  ta.onkeydown = e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); close(true); }
+    if (e.key === 'Escape') close(false);
+  };
+  dd.replaceWith(ta);
+  size();
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
 }
 
 async function loadRoom() {
@@ -846,6 +956,7 @@ const text = $('#text');
 text.placeholder = T.placeholder;
 $('#cardKey').placeholder = T.key;
 $('#cardVal').placeholder = T.value;
+$('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
 function grow() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight + 2, 200) + 'px'; }
 function suggest() {
   const m = /(^|\s)@([\w.-]*)$/.exec(text.value.slice(0, text.selectionStart));
@@ -879,7 +990,7 @@ $('#composer').onsubmit = async e => {
 $('#cardAdd').onsubmit = async e => {
   e.preventDefault();
   const k = $('#cardKey').value.trim(), v = $('#cardVal').value.trim();
-  if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; }
+  if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; $('#cardMore').open = false; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
 // tip names an icon button for the pointer and for screen readers.
