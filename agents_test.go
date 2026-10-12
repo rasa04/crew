@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"sync"
+	"testing"
+)
 
 func TestAgentPrefs(t *testing.T) {
 	dir := t.TempDir()
@@ -18,5 +21,21 @@ func TestAgentPrefs(t *testing.T) {
 	}
 	if p := loadAgentPrefs(dir); p != (agentPrefs{"claude-haiku-5-5", "xhigh"}) {
 		t.Fatalf("after two saves = %+v", p)
+	}
+	// The page and the terminal at once: both changes land, neither fails.
+	for range 50 {
+		saveAgentPrefs(dir, agentPrefs{"claude-opus-5-5", "high"})
+		var wg sync.WaitGroup
+		errs := make(chan error, 2)
+		for _, q := range []agentPrefs{{Model: "claude-haiku-5-5"}, {Effort: "low"}} {
+			wg.Go(func() { _, err := saveAgentPrefs(dir, q); errs <- err })
+		}
+		wg.Wait()
+		if err1, err2 := <-errs, <-errs; err1 != nil || err2 != nil {
+			t.Fatal(err1, err2)
+		}
+		if p := loadAgentPrefs(dir); p != (agentPrefs{"claude-haiku-5-5", "low"}) {
+			t.Fatalf("after two saves at once = %+v", p)
+		}
 	}
 }

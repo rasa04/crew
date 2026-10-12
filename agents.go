@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 )
 
 type agentPrefs struct {
@@ -26,6 +27,8 @@ var (
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 
+var prefsMu sync.Mutex // the page and the terminal can save at once
+
 func loadAgentPrefs(dir string) agentPrefs {
 	p := agentPrefs{Model: agentModels[0], Effort: "high"}
 	if b, err := os.ReadFile(agentPrefsPath(dir)); err == nil {
@@ -39,6 +42,8 @@ func loadAgentPrefs(dir string) agentPrefs {
 
 // saveAgentPrefs changes the fields q sets.
 func saveAgentPrefs(dir string, q agentPrefs) (agentPrefs, error) {
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
 	p := loadAgentPrefs(dir)
 	if q.Model != "" {
 		if !slices.Contains(agentModels, q.Model) {
