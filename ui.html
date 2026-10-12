@@ -423,6 +423,7 @@ const T = RU ? {
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
   dragHint: 'перетащи, чтобы поменять порядок', latest: 'К последним',
+  reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
   fields: {},
@@ -448,6 +449,7 @@ const T = RU ? {
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
   dragHint: 'drag to reorder', latest: 'Jump to latest',
+  reload: 'Veche was updated: the page reloads once you are done typing',
   cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -1242,8 +1244,17 @@ function refresh() {
       }
       await loadRoom();
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
+      takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
   }, 120);
+}
+// A daemon back from a restart may serve a newer page than this one: the page
+// takes it at once, or as soon as nothing typed would be lost.
+let stale = false;
+function takeNewPage() {
+  if (!stale) return;
+  if (text.value.trim() || attached.length || Object.values(drafts).some(Boolean) || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
+  else location.reload();
 }
 
 // Composer: Enter sends, Shift+Enter breaks the line, @ suggests people in the room.
@@ -1509,6 +1520,7 @@ api('/api/whoami').then(w => {
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);
+  es.onopen = () => api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {}); // back after a restart: catch up
   setInterval(refresh, 30000); // lease countdowns and expiry
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); showBusy(); setInterval(showBusy, 4000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
