@@ -211,6 +211,7 @@ type View struct {
 	TS    int64           `json:"ts"`
 	Body  json.RawMessage `json:"body"`
 	Asked *AskView        `json:"asked,omitempty"` // the question an answer closes, so the answer reads on its own
+	New   bool            `json:"new,omitempty"`   // this write created its room: a typo in its name shows
 	raw   []byte
 	via   string
 	solo  bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it
@@ -823,6 +824,9 @@ func (s *Store) join(name, kind string) (string, error) {
 		if n == name && s.ownerOf[pub] != s.owner.pub {
 			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
 		}
+		if n != name && strings.EqualFold(n, name) { // one key file on a disk that ignores case
+			return "", fmt.Errorf("%q differs from %s only by case: join as %s", name, n, n)
+		}
 	}
 	id, err := s.newIdent(name, kind)
 	if err != nil {
@@ -854,7 +858,8 @@ func (s *Store) Post(q PostReq) (View, error) {
 	if b, _ := json.Marshal(body); len(b) > maxBody {
 		return View{}, fmt.Errorf("body is %d KiB as stored (<, > and & take 6 bytes each), over 64 KiB", len(b)>>10)
 	}
-	if room == nil {
+	created := room == nil
+	if created {
 		if room, err = s.createRoom(strings.TrimSpace(q.Room), id); err != nil {
 			return View{}, err
 		}
@@ -867,7 +872,9 @@ func (s *Store) Post(q PostReq) (View, error) {
 		return View{}, err
 	}
 	s.released(r)
-	return s.view(r), nil
+	v := s.view(r)
+	v.New = created
+	return v, nil
 }
 
 // prepare validates a write and returns its normalized body. The room is nil
@@ -1118,6 +1125,11 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 			continue
 		}
 		if n != "all" && !s.known(n) {
+			for _, k := range s.knownNames() {
+				if strings.EqualFold(k, n) {
+					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
+				}
+			}
 			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(s.knownNames(), ", "))
 		}
 		out = append(out, n)

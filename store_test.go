@@ -243,8 +243,17 @@ func TestRecipientsAreChecked(t *testing.T) {
 	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
 		t.Fatalf("err = %v, want unknown recipient listing bot", err)
 	}
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"@bot"}}); err != nil {
-		t.Fatal(err)
+	if v, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !strings.Contains(lineOf(v), "new room") {
+		t.Fatalf("the write that made a room: %q %v", lineOf(v), err)
+	}
+	if v, _ := tryPost(s, "", "r1", "msg", msgBody{Text: "again"}); v.New {
+		t.Fatal("a second write called its room new")
+	}
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"BOT"}}); err == nil || !strings.Contains(err.Error(), "did you mean bot?") {
+		t.Fatalf("err = %v, want the name in its case", err)
+	}
+	if _, err := s.Join("Bot"); err == nil || !strings.Contains(err.Error(), "join as bot") {
+		t.Fatalf("join differing only by case: %v", err)
 	}
 	if _, err := s.Join("alice"); err == nil {
 		t.Fatal("an agent took the human's name")

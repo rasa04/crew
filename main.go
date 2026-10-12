@@ -761,6 +761,9 @@ func lineOf(v View) string {
 	default:
 		fmt.Fprintf(&s, "%s %s", v.From, v.Kind)
 	}
+	if v.New {
+		s.WriteString(" (new room: check the name)")
+	}
 	return strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ").Replace(s.String())
 }
 
