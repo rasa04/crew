@@ -35,3 +35,38 @@ func TestRevokedLinkEndsItsStream(t *testing.T) {
 		t.Fatalf("the stream went on after revoke: %v %q", err, rest)
 	}
 }
+
+func TestShareLinkServesItsRoomsFiles(t *testing.T) {
+	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	open, err := attach(c.dir, []string{writeTemp(t, "shot.png", "open pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := attach(c.dir, []string{writeTemp(t, "plan.png", "secret pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.write("", "open", "msg", msgBody{Files: open})
+	c.write("", "secret", "msg", msgBody{Files: secret})
+	var out struct{ Urls []string }
+	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	get := func(f fileRef) (int, string) {
+		resp, err := http.Get("http://" + d.shareAddr + "/s/" + token + "/api/blob/" + blobFile(f.Sha, f.Name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if code, body := get(open[0]); code != 200 || body != "open pixels" {
+		t.Fatalf("the room's own file: %d %q", code, body)
+	}
+	if code, _ := get(secret[0]); code != 404 {
+		t.Fatalf("another room's file answered %d", code)
+	}
+}

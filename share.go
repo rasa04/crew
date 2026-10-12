@@ -9,6 +9,7 @@ package main
 // read the room; serve it over a tailnet, or add TLS, when that matters.
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
@@ -20,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,8 +156,8 @@ func (d *daemon) listenShares() error {
 	return nil
 }
 
-// shareRoutes serve the page and the three reads it needs, for the room of
-// the token in the path and nothing else.
+// shareRoutes serve the page and the reads it needs, for the room of the
+// token in the path and nothing else.
 func (d *daemon) shareRoutes() http.Handler {
 	s := d.store
 	mux := http.NewServeMux()
@@ -194,7 +196,30 @@ func (d *daemon) shareRoutes() http.Handler {
 		_, after := filterOf(r, s)
 		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room}, after)
 	}))
+	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		if !s.roomHasBlob(sh.Room, r.PathValue("file")) {
+			http.NotFound(w, r)
+			return
+		}
+		serveBlob(w, r, s.dir)
+	}))
 	return mux
+}
+
+// roomHasBlob tells whether an entry of the room names the file.
+// ponytail: walks the room's log per file; index files by room if rooms grow long.
+func (s *Store) roomHasBlob(name, file string) bool {
+	sha, _, _ := strings.Cut(file, ".")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if room := s.room(name); room != nil {
+		for _, r := range room.log {
+			if bytes.Contains(r.raw, []byte(sha)) && slices.Contains(blobsOf(r.raw), file) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // revocable ends a guest's open stream at its first write after the link
