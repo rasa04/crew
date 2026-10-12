@@ -214,7 +214,9 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
   const now = Date.now()
   for (const line of lines) {
     const d = m.delivered.get(line)
-    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name)) continue
+    // A late copy for a name that never got the event is its own, except the
+    // session's own copy of an event to all, which it left to its agents.
+    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) continue
     m.pending.set(line, (m.pending.get(line) ?? new Set()).add(name))
   }
   m.gathering ??= setTimeout(() => void flush($, m), GATHER_MS)

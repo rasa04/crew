@@ -111,7 +111,7 @@ test('a subagent joining first does not take the session\'s own name', async ($,
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])])
 })
 
-test('an event for several names of the session comes once, for its agents', async ($, on) => {
+test('an event for several names of the session comes once, for its agents, and a late copy goes to the name it was late for', async ($, on) => {
   const submitted: string[] = []
   const all = '16:22 [T-1] rasa → all: check it\n'
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -132,6 +132,7 @@ test('an event for several names of the session comes once, for its agents', asy
   expect(submitted).toEqual([
     frame(['16:22 [T-1] rasa → all: check it'], ['a-1']),
     frame(['16:23 [ops] rasa → boss: and you']),
+    frame(['16:22 [T-1] rasa → all: check it'], ['b-2']),
   ])
 })
 
