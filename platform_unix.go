@@ -7,7 +7,21 @@ import (
 	"os/exec"
 	"runtime"
 	"syscall"
+	"time"
 )
+
+// onOrphan calls fn once the process that started this one is gone: the
+// session a watcher prints to died, and nothing reads it any more. Started
+// by init or launchd, it never fires.
+func onOrphan(fn func()) {
+	ppid := os.Getppid()
+	go func() {
+		for os.Getppid() == ppid {
+			time.Sleep(2 * time.Second)
+		}
+		fn()
+	}()
+}
 
 // lockFile takes an exclusive lock that lives as long as the returned file.
 func lockFile(path string) (*os.File, error) {

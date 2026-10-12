@@ -349,6 +349,7 @@ func run(args []string) error {
 		fmt.Printf("%sd %s\n", strings.TrimSuffix(cmd, "e"), pos[0])
 		return nil
 	case "watch":
+		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) { fmt.Println(line) })
 	case "on":
 		if len(tail) == 0 || fl["for"] == "" {
