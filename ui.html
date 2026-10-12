@@ -129,7 +129,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .msg > .av, .msg > .gap { width: 32px; height: 32px; font-size: 12px; flex: none; }
 .msg.mine { justify-content: flex-end; }
 /* Only what people wrote is selectable; a button copies a message whole. */
-#log, main header, #working { -webkit-user-select: none; user-select: none; }
+#log, main header { -webkit-user-select: none; user-select: none; }
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to); white-space: pre; }
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
@@ -266,15 +266,16 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #ctx .pres.ringed { padding: 3px; }
 #ctx .av { width: 22px; height: 22px; border-radius: 7px; box-shadow: 0 0 0 1.5px var(--bg); }
 #ctx .pct { font-variant-numeric: tabular-nums; }
-.person .pres.busy::after { background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
-@keyframes pulse { 50% { transform: scale(.6); opacity: .55; } }
-#working { display: flex; align-items: center; gap: 8px; padding: 0 var(--gut) 4px; font-size: 12px; color: var(--muted); }
-#working .dots { display: inline-flex; gap: 3px; }
-#working .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
-#working .dots i:nth-child(2) { animation-delay: .2s; }
-#working .dots i:nth-child(3) { animation-delay: .4s; }
+/* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
+.dots { display: inline-flex; align-items: center; gap: 3px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
+.dots i:nth-child(2) { animation-delay: .2s; }
+.dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .person .pres.busy::after, #working .dots i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+.person .dots { margin-left: auto; padding: 0 4px; }
+.person .dots + .kick { margin-left: 0; }
+.rooms .time .dots { height: 14px; }
 .person.off .av { opacity: .5; }
 .person .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .person .name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -370,7 +371,6 @@ aside summary:hover { color: var(--fg); }
   </header>
   <div id="empty" class="empty"></div>
   <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-  <div id="working" aria-live="polite" hidden></div>
   <div id="err" role="alert"></div>
   <div id="suggest" hidden></div>
   <form id="composer" hidden>
@@ -412,7 +412,7 @@ const T = RU ? {
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, notHere: 'файл ещё не дошёл до этого устройства',
-  withdrawn: 'снят', working: 'работает', workingNow: n => n.length === 1 ? `${n[0]} работает` : `${n.join(', ')} работают`,
+  withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', nobody: 'никого',
   s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
@@ -437,7 +437,7 @@ const T = RU ? {
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, notHere: 'this file has not reached this device yet',
-  withdrawn: 'withdrawn', working: 'working', workingNow: n => `${n.join(', ')} ${n.length === 1 ? 'is' : 'are'} working`,
+  withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', nobody: 'nobody',
   s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
@@ -453,6 +453,7 @@ document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset
 
 const $ = s => document.querySelector(s);
 let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], inbox = [];
+let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -739,7 +740,7 @@ function renderRooms(rooms) {
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name', r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
-      el('span', 'time', r.last ? when(r.last) : ''),
+      el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''),
       el('span', 'preview', r.preview || ''),
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
@@ -978,7 +979,6 @@ const CARD_FIRST = ['responsible', 'branch', 'mr', 'stand', 'scope', 'contract']
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
-let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 const isBusy = n => (busy[n] || 0) > Date.now();
 async function showBusy() {
   if (document.hidden) return;
@@ -989,7 +989,8 @@ async function showBusy() {
   const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
   if (k === busyKey) return;
   busyKey = k;
-  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderWorking(); renderCtx(); }
+  if (allRooms.length) renderRooms(allRooms);
+  if (lastSt && lastSt.name === room) { renderInfo(lastSt); renderCtx(); }
 }
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
@@ -1014,12 +1015,12 @@ function renderCtx() {
   $('#ctx').firstChild.append(avatar(r, kindOf(r)));
   $('#ctx').title = T.ctxOf(r, ctxPct(c), kTok(c.tokens), kTok(c.window));
 }
-function renderWorking() {
-  const names = members.map(m => m.name).filter(n => n !== me && isBusy(n)), log = $('#log');
-  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  $('#working').hidden = !names.length;
-  $('#working').replaceChildren(el('span', 'dots', el('i'), el('i'), el('i')), T.workingNow(names));
-  if (atEnd) log.scrollTop = log.scrollHeight; // the line takes room from the feed
+function dots(name) {
+  const d = el('span', 'dots', el('i'), el('i'), el('i'));
+  d.title = T.workingAs(name);
+  d.setAttribute('role', 'img');
+  d.setAttribute('aria-label', d.title);
+  return d;
 }
 
 // kickButton takes an agent or a finished loop out of the room; an agent
@@ -1042,9 +1043,10 @@ function renderInfo(st) {
     const state = human ? '' : work ? T.working : m.muted ? T.muted : m.remote ? T.remote
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? T.listening : T.deaf;
     return taggable(el('li', 'person' + (human || on || work || m.remote ? '' : ' off'),
-      ring(el('span', 'pres' + (work ? ' busy' : human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
+      ring(el('span', 'pres' + (human || m.remote ? ' none' : on || work ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         el('span', 'role', (T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
+      work ? dots(m.name) : null,
       human || SHARED ? null : kickButton(m.name)), m.name);
   }));
   $('#peopleN').textContent = st.members.length;
@@ -1189,7 +1191,7 @@ async function loadRoom() {
   document.body.classList.toggle('noroom', !room);
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
   $('#empty').hidden = !!room;
-  if (!room) { $('#working').hidden = true; $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
+  if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
@@ -1200,7 +1202,6 @@ async function loadRoom() {
   lastSt = st;
   renderFeed(st);
   renderInfo(st);
-  renderWorking();
   renderCtx();
 }
 

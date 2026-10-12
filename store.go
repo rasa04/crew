@@ -260,16 +260,17 @@ type MemberView struct {
 }
 
 type RoomInfo struct {
-	Name     string `json:"name"`
-	Preview  string `json:"preview,omitempty"`
-	Entries  int    `json:"entries"` // what people see: no service entries
-	Archived bool   `json:"archived,omitempty"`
-	Folder   string `json:"folder,omitempty"` // the card's folder field, or "tasks" for a room named like a ticket
-	ForMe    int    `json:"for_me,omitempty"` // entries that would wake the human: to them, to all, answers to their questions
-	Last     int64  `json:"last"`
-	Leases   int    `json:"leases"`
-	Asks     int    `json:"asks"`
-	Tasks    int    `json:"tasks"`
+	Name        string `json:"name"`
+	Preview     string `json:"preview,omitempty"`
+	Entries     int    `json:"entries"` // what people see: no service entries
+	Archived    bool   `json:"archived,omitempty"`
+	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
+	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
+	ForMe       int    `json:"for_me,omitempty"`      // entries that would wake the human: to them, to all, answers to their questions
+	Last        int64  `json:"last"`
+	Leases      int    `json:"leases"`
+	Asks        int    `json:"asks"`
+	Tasks       int    `json:"tasks"`
 }
 
 // PostReq is a write request. As names a local identity; empty means the human.
@@ -1330,7 +1331,7 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val}
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val}
 		if info.Folder == "" && ticketRe.MatchString(r.Name) {
 			info.Folder = "tasks"
 		}
