@@ -155,6 +155,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; letter-spacing: -.02em; }
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: #fff; }
 .av.agent { border-radius: 8px; border: 1.5px solid hsl(var(--hue) 50% var(--av-l)); color: hsl(var(--hue) 50% var(--av-l)); }
+.av.face { border-radius: 9px; overflow: hidden; }
+.av.face svg { width: 100%; height: 100%; display: block; }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask { box-shadow: inset 3px 0 0 var(--amber); padding-left: 15px; }
 .bubble.ask.done { box-shadow: inset 3px 0 0 var(--green); }
@@ -328,10 +330,61 @@ function left(until) {
   return m < 60 ? `${m} ${T.min}` : `${Math.floor(m / 60)} ${T.h} ${m % 60} ${T.min}`;
 }
 // FNV-1a: names that differ in one character still land far apart on the wheel.
-const hue = n => [...n].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 360;
-// Agents are often named <project>-<id>; the id tells them apart, the project does not.
-const initials = n => (/[-_.]/.test(n) ? n.split(/[-_.]/).pop().slice(0, 2) : n.slice(0, 1)).toUpperCase() || '?';
+const hash = n => [...n].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+const hue = n => hash(n) % 360;
+const initials = n => n.slice(0, 1).toUpperCase() || '?';
+// face draws an agent a funny face from its name: a head, eyes, a mouth and
+// what sticks out of the head, each picked by the name's hash, so a name
+// always gets the same face and names a letter apart get different ones.
+function face(name) {
+  let x = hash(name);
+  const pick = n => { x = Math.imul(x ^ (x >>> 15), 2246822507) >>> 0; x = (x ^ (x >>> 13)) >>> 0; return x % n; };
+  const svg = (tag, attrs, ...kids) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    e.append(...kids);
+    return e;
+  };
+  const h = hue(name), skin = `hsl(${(h + 25 + pick(70)) % 360} 75% 82%)`, ink = '#262626';
+  const line = {stroke: ink, 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'};
+  const s = svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'}, svg('rect', {width: 32, height: 32, fill: `hsl(${h} 55% 52%)`}));
+  switch (pick(5)) { // under the head: an antenna, ears, horns, a curl or nothing
+    case 1: s.append(svg('line', {...line, x1: 16, y1: 9, x2: 16, y2: 4}), svg('circle', {cx: 16, cy: 3.5, r: 2.2, fill: `hsl(${(h + 180) % 360} 85% 62%)`})); break;
+    case 2: s.append(svg('path', {d: 'M6.5 13 L8.5 3 L14 9 Z M25.5 13 L23.5 3 L18 9 Z', fill: skin})); break;
+    case 3: s.append(svg('path', {d: 'M9 11 Q5 5 9.5 1.5 Q9 6 12.5 9 Z M23 11 Q27 5 22.5 1.5 Q23 6 19.5 9 Z', fill: '#f4efe4'})); break;
+    case 4: s.append(svg('path', {...line, d: 'M16 9 Q13 3.5 18.5 2.5'})); break;
+  }
+  s.append([
+    svg('rect', {x: 5, y: 8, width: 22, height: 22, rx: 7, fill: skin}),
+    svg('circle', {cx: 16, cy: 18.5, r: 11, fill: skin}),
+    svg('path', {d: 'M5 31 V18.5 a11 11 0 0 1 22 0 V31 l-3.67 -3 -3.67 3 -3.66 -3 -3.67 3 -3.66 -3 z', fill: skin}), // a ghost
+  ][pick(3)]);
+  if (!pick(3)) s.append(svg('ellipse', {cx: 8.5, cy: 22, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}), svg('ellipse', {cx: 23.5, cy: 22, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}));
+  const look = [[0, 0], [1, 0], [-1, 0], [0, 1], [1, -1]][pick(5)];
+  const eye = (cx, r) => [svg('circle', {cx, cy: 17, r, fill: '#fff', stroke: ink, 'stroke-width': .8}),
+    svg('circle', {cx: cx + look[0] * r * .38, cy: 17 + look[1] * r * .38, r: r * .45, fill: ink})];
+  s.append(...[
+    () => [svg('circle', {cx: 12, cy: 17, r: 1.8, fill: ink}), svg('circle', {cx: 20, cy: 17, r: 1.8, fill: ink})],
+    () => [...eye(11.5, 3.3), ...eye(20.5, 3.3)], // googly
+    () => eye(16, 4.6), // one eye
+    () => [svg('path', {...line, d: 'M9 17 q2.5 2.5 5 0 M18 17 q2.5 2.5 5 0'})], // asleep
+    () => [...eye(11.5, 3.6), ...eye(20.8, 2.4)], // mismatched
+  ][pick(5)]());
+  s.append([
+    svg('path', {...line, d: 'M12 23 q4 4 8 0'}),
+    svg('ellipse', {cx: 16, cy: 24.5, rx: 2, ry: 2.4, fill: ink}), // oh
+    svg('path', {...line, d: 'M12.5 24.5 h7'}),
+    svg('path', {...line, d: 'M11 23.5 l2 2 2 -2 2 2 2 -2 2 2'}), // teeth
+    svg('g', {}, svg('path', {d: 'M14.6 24.6 h3 v1.6 a1.5 1.5 0 0 1 -3 0 z', fill: '#f07a8a'}), svg('path', {...line, d: 'M12 24 q4 3 8 0'})), // tongue out
+  ][pick(5)]);
+  return s;
+}
 function avatar(name, kind) {
+  if (kind !== 'human' && kind !== 'loop') { // agents, and names no longer in the room
+    const a = el('span', 'av face', face(name));
+    a.title = name;
+    return a;
+  }
   const a = el('span', 'av ' + (kind === 'human' ? 'human' : 'agent'), kind === 'loop' ? '↻' : initials(name));
   a.style.setProperty('--hue', hue(name));
   a.title = name;
