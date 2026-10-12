@@ -195,12 +195,19 @@ export const register: Register = on => {
   })
 
   // A subagent started under a Veche name of this session runs on the model
-  // and effort set on the page, unless the call names its own.
+  // and effort set on the page, unless the call names its own. The Agent
+  // tool takes model aliases alone, so the model, a full id, is set as the
+  // spawn happens; the effort on the call.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
-    const call = e as { description?: unknown; model?: unknown; effort?: unknown }
+    const call = e as { description?: unknown; effort?: unknown }
     if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
-    const p = await agentPrefs($).catch(() => ({}) as { model?: string; effort?: string })
-    return next({ ...e, model: call.model ?? p.model, effort: call.effort ?? p.effort })
+    const p = await agentPrefs($).catch(() => ({}) as { effort?: string })
+    return next({ ...e, effort: call.effort ?? p.effort })
+  })
+  on('agent.spawn', async ($, e, next) => {
+    if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
+    const p = await agentPrefs($).catch(() => ({}) as { model?: string })
+    return next(p.model === undefined ? e : { ...e, model: p.model })
   })
 
   on('session.start', async ($, e, next) => {

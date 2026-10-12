@@ -34,7 +34,7 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
-  veche agents [model=opus] [effort=high]   what Claude Code subagents under Veche names run on
+  veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off]         mark an agent of this device as working; its session's mod does it
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back

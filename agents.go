@@ -18,17 +18,21 @@ type agentPrefs struct {
 	Effort string `json:"effort"`
 }
 
+// Models by full id: an alias moves to the next release on its own.
 var (
-	agentModels  = []string{"opus", "sonnet", "haiku"}
+	agentModels  = []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
 	agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 )
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 
 func loadAgentPrefs(dir string) agentPrefs {
-	p := agentPrefs{Model: "opus", Effort: "high"}
+	p := agentPrefs{Model: agentModels[0], Effort: "high"}
 	if b, err := os.ReadFile(agentPrefsPath(dir)); err == nil {
 		json.Unmarshal(b, &p)
+	}
+	if !slices.Contains(agentModels, p.Model) { // an alias saved before ids, or a retired model
+		p.Model = agentModels[0]
 	}
 	return p
 }

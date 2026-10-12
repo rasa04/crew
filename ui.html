@@ -1064,7 +1064,7 @@ async function agentPrefs() {
   try { p = await api('/api/agents'); } catch { return; }
   const save = k => async v => !!(await post0('/api/agents', {[k]: v}));
   $('#prefsPanel').append(el('div', 'prefsSub', el('b', '', T.agents), el('span', 'hint', T.agentsNote)),
-    seg(T.model, p.model, [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku']], save('model')),
+    seg(T.model, p.model, [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']], save('model')),
     seg(T.effort, p.effort, [['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh']], save('effort')));
 }
 async function post0(path, body) {
