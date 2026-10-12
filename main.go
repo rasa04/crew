@@ -379,7 +379,8 @@ func run(args []string) error {
 		for _, lp := range all {
 			ran := "not yet"
 			if lp.Ran > 0 {
-				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago"
+				next := time.Until(time.UnixMilli(lp.Ran).Add(backoff(lp.Every, lp.Idle))).Round(time.Second)
+				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
 			}
 			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
 				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(lp.Last))

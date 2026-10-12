@@ -46,6 +46,23 @@ type Loop struct {
 	Task  string        `json:"task,omitempty"`
 	Last  string        `json:"last,omitempty"`
 	Ran   int64         `json:"ran,omitempty"`
+	Idle  int           `json:"idle,omitempty"` // runs in a row that changed nothing
+}
+
+// backoff: a loop whose report stays the same runs less often: three runs at
+// its own pace, five at 5 minutes, ten at 10, then hourly. A change brings the
+// pace back.
+func backoff(every time.Duration, idle int) time.Duration {
+	step := every
+	switch {
+	case idle >= 18:
+		step = time.Hour
+	case idle >= 8:
+		step = 10 * time.Minute
+	case idle >= 3:
+		step = 5 * time.Minute
+	}
+	return max(every, step)
 }
 
 type loopRun struct {
@@ -217,7 +234,13 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		if out != "" { // empty output says nothing and keeps the state
 			lr.Last = out
 		}
+		if out != "" && out != last {
+			lr.Idle = 0
+		} else {
+			lr.Idle++
+		}
 		lr.Ran = time.Now().UnixMilli()
+		next := backoff(lr.Every, lr.Idle)
 		l.save()
 		l.mu.Unlock()
 		if out != last && out != "" {
@@ -229,7 +252,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			l.finish(lr, "completed", firstLine(out), false)
 			return
 		}
-		wait = lr.Every
+		wait = next
 	}
 }
 

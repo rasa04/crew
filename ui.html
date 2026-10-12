@@ -420,7 +420,7 @@ const T = RU ? {
   ctxOf: (n, p, t, w) => `${n}: контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', lead: 'ответственный', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
-  s: 'с', every: d => `каждые ${d}`, till: s => `до ${s}`,
+  s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
@@ -445,7 +445,7 @@ const T = RU ? {
   ctxOf: (n, p, t, w) => `${n}: context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', lead: 'responsible', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
-  s: 's', every: d => `every ${d}`, till: s => `until ${s}`,
+  s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
@@ -1105,7 +1105,10 @@ function renderInfo(st) {
       const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
       const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
       what.title = cmd;
-      li.append(el('div', 'note', what, ' · ' + T.every(dur(every)),
+      // under an hour a quiet loop slows down to hourly (backoff in loop.go)
+      const pace = el('span', '', /h/.test(every) ? T.every(dur(every)) : T.slows(dur(every)));
+      if (!/h/.test(every)) pace.title = T.slowsHint;
+      li.append(el('div', 'note', what, ' · ', pace,
         until ? ' · ' + T.till(until.replace(/^\^|\$$/g, '').replace(/^\((.*)\)$/, '$1').replaceAll('|', ' / ')) : ''));
       if (isEnd(t.state) && t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
       return li;

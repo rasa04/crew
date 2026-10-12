@@ -139,3 +139,20 @@ func TestCappedOutput(t *testing.T) {
 		t.Fatalf("head %d bytes, tail %d bytes", len(head.b), len(tail.b))
 	}
 }
+
+func TestBackoff(t *testing.T) {
+	m := time.Minute
+	for _, c := range []struct {
+		every time.Duration
+		idle  int
+		want  time.Duration
+	}{
+		{3 * m, 0, 3 * m}, {3 * m, 2, 3 * m}, {3 * m, 3, 5 * m}, {3 * m, 7, 5 * m},
+		{3 * m, 8, 10 * m}, {3 * m, 17, 10 * m}, {3 * m, 18, time.Hour}, {3 * m, 500, time.Hour},
+		{10 * time.Second, 0, 10 * time.Second}, {2 * time.Hour, 30, 2 * time.Hour},
+	} {
+		if got := backoff(c.every, c.idle); got != c.want {
+			t.Errorf("backoff(%s, %d) = %s, want %s", c.every, c.idle, got, c.want)
+		}
+	}
+}
