@@ -266,20 +266,16 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]bool{"stopping": true})
 	})
-	// Read-only links to a room for people outside your devices: made from a
-	// terminal only, the human's call.
+	// Read-only links to a room for people outside your devices: the human's
+	// call, from the page or a terminal (the CLI refuses agent shells).
 	mux.HandleFunc("GET /api/shares", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, d.liveShares())
+		writeJSON(w, d.liveShares(fromUI(r)))
 	})
 	mux.HandleFunc("POST /api/share", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Room  string
 			Hours float64
 			Stop  bool
-		}
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("share a room from a terminal"))
-			return
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)

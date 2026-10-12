@@ -26,9 +26,10 @@ import (
 )
 
 type share struct {
-	Room  string `json:"room"`
-	Token string `json:"token"`
-	Until int64  `json:"until"`
+	Room  string   `json:"room"`
+	Token string   `json:"token,omitempty"`
+	Until int64    `json:"until"`
+	URLs  []string `json:"urls,omitempty"` // in a listing for the page, never stored
 }
 
 const defaultShare = 8 * time.Hour
@@ -46,7 +47,7 @@ func (d *daemon) loadShares() error {
 	if err != nil {
 		return err
 	}
-	if len(d.liveShares()) > 0 {
+	if len(d.liveShares(false)) > 0 {
 		return d.listenShares()
 	}
 	return nil
@@ -68,13 +69,19 @@ func (d *daemon) saveShares() {
 	}
 }
 
-func (d *daemon) liveShares() []share {
+// liveShares lists the links that still work; with urls only for the page,
+// which is the human — tools over the socket see rooms and times.
+func (d *daemon) liveShares(urls bool) []share {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	now, out := time.Now().UnixMilli(), []share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
-			out = append(out, share{Room: sh.Room, Until: sh.Until}) // tokens stay in the file
+			v := share{Room: sh.Room, Until: sh.Until}
+			if urls {
+				v.URLs = shareURLs(d.shareAddr, sh.Token)
+			}
+			out = append(out, v)
 		}
 	}
 	return out

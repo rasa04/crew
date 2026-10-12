@@ -78,7 +78,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 #archived > ul { opacity: .7; }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardAdd { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #archiveBtn, body.shared #cardAdd { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 .rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
 
@@ -86,7 +86,16 @@ body.shared nav, body.shared #composer, body.shared #pinBtn, body.shared #archiv
 main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 main header { padding: 14px 24px; border-bottom: 1px solid var(--line); display: flex; align-items: baseline; gap: 12px; }
 main header h2 { margin: 0; font-size: 17px; }
-#pinBtn { margin-left: auto; }
+#shareBtn { margin-left: auto; }
+#shareBtn.on { color: var(--accent); }
+/* The share panel: the read-only link at each address, under the header. */
+main header { position: relative; }
+#sharePanel { position: absolute; right: 24px; top: calc(100% + 6px); z-index: 3; width: min(520px, calc(100% - 48px));
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .35); }
+#sharePanel .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 6px 0; }
+#sharePanel .url { font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+#sharePanel .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+#sharePanel .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
 .empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
 #log { list-style: none; margin: 0; padding: 12px 24px; overflow-y: auto; flex: 1; }
@@ -192,7 +201,7 @@ dd input { width: 100%; padding: 2px 6px; }
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
 </nav>
 <main>
-  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="pinBtn" type="button"></button><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button></header>
+  <header hidden><h2 id="title"></h2><span id="sub" class="hint"></span><button id="shareBtn" type="button"></button><button id="pinBtn" type="button"></button><button id="archiveBtn" type="button"></button><button id="infoBtn" type="button" data-t="details"></button><div id="sharePanel" hidden></div></header>
   <div id="empty" class="empty"></div>
   <ol id="log" hidden></ol>
   <div id="err" role="alert"></div>
@@ -226,6 +235,9 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, editHint: 'клик — изменить, пусто — удалить',
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
+  share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
+  shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
+  revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
   dragHint: 'перетащи, чтобы поменять порядок',
 } : {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
@@ -239,6 +251,9 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   people_n: (n, l) => `${n} here · ${l} listening`, editHint: 'click to edit, empty to remove',
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
+  share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
+  shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
+  revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
   dragHint: 'drag to reorder',
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -653,6 +668,7 @@ async function loadRoom() {
   const here = allRooms.find(r => r.name === room);
   $('#archiveBtn').textContent = here && here.archived ? T.unarchive : T.archive;
   $('#pinBtn').textContent = pinned.includes(room) ? T.unpin : T.pin;
+  if (!SHARED) await showShare(false);
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
   members = st.members;
   renderFeed(st);
@@ -715,6 +731,41 @@ $('#cardAdd').onsubmit = async e => {
   if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
+// Share: the room's live read-only link, made on first click, kept and shown
+// again on the next; revoking ends every link to the room.
+async function showShare(open) {
+  const live = (await api('/api/shares')).find(s => s.room === room);
+  const btn = $('#shareBtn'), panel = $('#sharePanel');
+  btn.textContent = live ? T.sharedUntil(hhmm(live.until)) : T.share;
+  btn.classList.toggle('on', !!live);
+  if (!open || !live) { if (!live) panel.hidden = true; return; }
+  const kind = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u) ? T.tailnet : T.lan;
+  panel.replaceChildren(el('b', '', T.shareTitle), ...live.urls.map(u => {
+    const b = el('button', '', T.copy);
+    b.type = 'button';
+    b.onclick = async () => { await navigator.clipboard.writeText(u); b.textContent = T.copied; };
+    return el('div', 'row', el('span', 'hint', kind(u)), el('span', 'url', u), b);
+  }), el('div', 'foot', el('span', 'hint', T.shareNote(hhmm(live.until))), (() => {
+    const r = el('button', '', T.revoke);
+    r.type = 'button';
+    r.onclick = async () => { await api('/api/share', {room, stop: true}); panel.hidden = true; showShare(false); };
+    return r;
+  })(), (() => {
+    const c = el('button', '', T.close);
+    c.type = 'button';
+    c.onclick = () => { panel.hidden = true; };
+    return c;
+  })()));
+  panel.hidden = false;
+}
+$('#shareBtn').onclick = async () => {
+  const panel = $('#sharePanel');
+  if (!panel.hidden) { panel.hidden = true; return; }
+  try {
+    if (!(await api('/api/shares')).some(s => s.room === room)) await api('/api/share', {room});
+    await showShare(true);
+  } catch (e) { $('#err').textContent = e.message; }
+};
 $('#pinBtn').onclick = () => {
   pinned = pinned.includes(room) ? pinned.filter(n => n !== room) : [...pinned, room];
   prefs.set('pinned', pinned);
@@ -726,7 +777,8 @@ $('#archiveBtn').onclick = async () => {
   if (await post('archive', {on: !(here && here.archived)})) refresh();
 };
 window.onhashchange = () => {
-  if (SHARED) return; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
+  if (SHARED) return;
+  $('#sharePanel').hidden = true; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
 
 api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
