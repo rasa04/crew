@@ -730,16 +730,22 @@ func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 
 func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "before it joined"})
+	if s.Resume("a") != s.Pos() {
+		t.Fatal("a name nobody listened to starts now")
+	}
 	if _, err := s.Join("a"); err != nil {
 		t.Fatal(err)
 	}
 	mustPost(t, s, "", "r", "msg", msgBody{Text: "before it ever listened", To: []string{"a"}})
-	if s.Resume("a") != s.Pos() {
-		t.Fatal("a name nobody listened to starts now")
+	backlog, sb := s.Subscribe(Filter{For: "a"}, s.Resume("a"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "before it ever listened") {
+		t.Fatalf("after join: backlog %v", backlog)
 	}
 	s.Heard(Filter{For: "a"}, s.Pos())
 	mustPost(t, s, "", "r", "msg", msgBody{Text: "while deaf", To: []string{"a"}})
-	backlog, sb := s.Subscribe(Filter{For: "a"}, s.Resume("a"))
+	backlog, sb = s.Subscribe(Filter{For: "a"}, s.Resume("a"))
 	s.Unsubscribe(sb)
 	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "while deaf") {
 		t.Fatalf("backlog %v", backlog)

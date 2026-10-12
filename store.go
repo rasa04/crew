@@ -786,8 +786,15 @@ func (s *Store) Pos() uint64 {
 	return uint64(len(s.all))
 }
 
-// Join creates (or returns) a local agent identity.
-func (s *Store) Join(name string) (string, error) { return s.join(name, "agent") }
+// Join creates (or returns) a local agent identity. What comes for it from
+// now on waits for its first listener.
+func (s *Store) Join(name string) (string, error) {
+	pub, err := s.join(name, "agent")
+	if err == nil {
+		s.Heard(Filter{For: name}, s.Resume(name))
+	}
+	return pub, err
+}
 
 // localAgent: name is an agent joined on this device.
 func (s *Store) localAgent(name string) bool {
