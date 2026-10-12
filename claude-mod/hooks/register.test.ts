@@ -75,6 +75,29 @@ test('a resumed session listens again as the names it joined, its own first', as
   expect(JSON.parse(files['/cfg/projects/-w-proj/s2/veche.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
 })
 
+test('without HOME the names are saved under USERPROFILE, and without either nowhere', async ($, on) => {
+  const written: string[] = []
+  let profile: string | undefined
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'USERPROFILE' ? profile : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.write', (_$, e) => {
+    written.push(e.path)
+    return { value: undefined }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  profile = '/u/r'
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/veche.json'])
+})
+
 test('a second name in the session gets its own watch, and its events say whose they are', async ($, on) => {
   const submitted: string[] = []
   const spawned: string[][] = []

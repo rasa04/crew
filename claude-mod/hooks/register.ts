@@ -132,8 +132,13 @@ async function compactWindow($: EngineInterface, type: string): Promise<number |
   return undefined
 }
 
+// configDir: never a relative path, which a write would turn into folders in the project.
 async function configDir($: EngineInterface): Promise<string> {
-  return (await $.env.get('CLAUDE_CONFIG_DIR')) ?? `${await $.env.get('HOME')}/.claude`
+  const dir = await $.env.get('CLAUDE_CONFIG_DIR')
+  if (dir !== undefined) return dir
+  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) // Windows sets no HOME
+  if (home === undefined) throw new Error('no home directory')
+  return `${home}/.claude`
 }
 
 // sessionDir: where Claude Code keeps this session's files, its subagents'
