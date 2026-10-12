@@ -1211,7 +1211,12 @@ async function loadRoom() {
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
   tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
   if (!SHARED) await showShare(false);
-  const st = await api('/api/room?limit=300&name=' + encodeURIComponent(room));
+  const name = room;
+  const st = await api('/api/room?limit=300&name=' + encodeURIComponent(name)).catch(e => {
+    if (!e.message.startsWith('no room')) throw e;
+    return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
+  });
+  if (name !== room) return; // another room was picked meanwhile
   members = st.members;
   lastSt = st;
   renderFeed(st);
