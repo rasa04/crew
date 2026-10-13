@@ -800,7 +800,7 @@ function renderRooms(rooms) {
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
-  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus();
+  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
 }
 
 // draggable lets a room be dropped above or below another of its group; the
