@@ -30,8 +30,12 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  display: grid; grid-template-columns: 272px minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
-body.noroom { grid-template-columns: 272px minmax(0, 1fr); grid-template-areas: "nav feed"; }
+  display: grid; grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
+body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
+/* The room list's edge drags it wider; a double click puts it back. */
+#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 3px); width: 6px; cursor: col-resize; z-index: 3; }
+#navGrip:hover, #navGrip.on { background: var(--accent); opacity: .5; }
+body.shared #navGrip { display: none; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: var(--btn); border: 1px solid transparent; border-radius: 8px; padding: 4px 12px; }
 button:hover { background: var(--sel); }
@@ -101,7 +105,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .fold:hover { color: var(--fg); background: var(--hover); }
 .fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
 .epic.open .fold::before { transform: rotate(90deg); }
-.rooms.sub { margin: 2px 0 0 11px; padding-left: 12px; border-left: 1px solid var(--line); }
+.rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #muteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -388,7 +392,8 @@ aside summary:hover { color: var(--fg); }
 #cardAdd button { align-self: flex-end; }
 
 @media (max-width: 1100px) {
-  body, body.noroom { grid-template-columns: 240px minmax(0, 1fr); grid-template-areas: "nav feed"; }
+  body, body.noroom { grid-template-columns: min(var(--nav-w, 260px), 45vw) minmax(0, 1fr); grid-template-areas: "nav feed"; }
+  #navGrip { left: calc(min(var(--nav-w, 260px), 45vw) - 3px); }
   body.shared { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); }
   #infoBtn { display: inline-block; }
   aside { display: none; }
@@ -397,6 +402,7 @@ aside summary:hover { color: var(--fg); }
 @media (max-width: 700px) {
   body, body.noroom { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nav" "feed"; grid-template-rows: auto 1fr; height: 100dvh; }
   nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 45vh; }
+  #navGrip { display: none; }
   main { --gut: 12px; }
   main header { padding-left: 16px; }
   .bubble { max-width: 88%; }
@@ -404,6 +410,7 @@ aside summary:hover { color: var(--fg); }
 </style>
 </head>
 <body class="noroom">
+<div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span><span id="peers" class="badge amber" hidden></span></div>
   <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
@@ -457,7 +464,7 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', displayNote: n => `отмечают по-прежнему @${n}`, replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', youSaid: 'ты', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: n => `отмечают по-прежнему @${n}`, replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -486,7 +493,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', displayNote: n => `still tagged as @${n}`, replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', youSaid: 'you', navGrip: 'Drag to widen; double-click to reset', displayNote: n => `still tagged as @${n}`, replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -665,6 +672,8 @@ function wheel(name) {
     svg('circle', {cx: 22.5, cy: 19.6, r: .8, fill: '#e8697d'}))); // a nose
   return s;
 }
+// plain takes Markdown marks out of a line shown as a preview.
+const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
 // drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
 const faces = new Map();
 const drawn = (key, make) => (faces.has(key) ? faces : faces.set(key, make())).get(key).cloneNode(true);
@@ -918,13 +927,23 @@ function renderRooms(rooms) {
   };
   // A room with a topic goes by it, its name leads the line under it; in an epic a ticket's number is enough.
   const key = r => lobbies.has(r.folder) || lobbies.has(r.name) ? r.name.replace(/^[A-Z][A-Z0-9]*-(?=\d+$)/, '') : r.name;
+  // What was said last, short: the room's own agent and a mention of this human go without saying, Markdown goes.
+  const own = (r, by) => by === r.responsible || by === r.name.toLowerCase(); // the room's own agent
+  const bare = t => plain(t).replace(new RegExp(`^(@${me.replace(/\./g, '\\.')}[,:]?\\s+)+`), '');
+  const said = r => {
+    if (!r.preview) return '';
+    return r.by === me ? `${T.youSaid}: ${bare(r.preview)}` : r.by && !own(r, r.by) ? `${shown(r.by)}: ${bare(r.preview)}` : bare(r.preview);
+  };
+  const askedHere = r => { const a = asked[r.name]; return '? ' + (own(r, a.from) ? '' : shown(a.from) + ': ') + bare(a.text.split('\n')[0]); };
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? `? ${asked[r.name].from}: ${asked[r.name].text.split('\n')[0]}` : r.preview || ''),
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? askedHere(r) : said(r)),
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
+    li.querySelector('.name').title = r.topic ? `${r.name} · ${r.topic}` : r.name;
+    li.querySelector('.preview').title = li.querySelector('.preview').textContent;
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
@@ -1530,6 +1549,25 @@ function refresh() {
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
   }, 120);
+}
+// navGrip drags the room list wider or narrower; this browser keeps the width.
+{
+  const grip = $('#navGrip'), set = w => document.body.style.setProperty('--nav-w', w + 'px');
+  const w0 = prefs.get('navW');
+  if (w0) set(w0);
+  grip.title = T.navGrip;
+  grip.onpointerdown = e => {
+    e.preventDefault();
+    try { grip.setPointerCapture(e.pointerId); } catch {} // the drag goes on beyond the grip
+    grip.classList.add('on');
+    grip.onpointermove = m => set(Math.round(Math.max(200, Math.min(560, m.clientX))));
+    grip.onpointerup = () => {
+      grip.onpointermove = grip.onpointerup = null;
+      grip.classList.remove('on');
+      prefs.set('navW', parseInt(document.body.style.getPropertyValue('--nav-w')) || null);
+    };
+  };
+  grip.ondblclick = () => { document.body.style.removeProperty('--nav-w'); prefs.set('navW', null); };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); showBusy(); } });
 // A daemon back from a restart may serve a newer page than this one: the page

@@ -265,8 +265,9 @@ type MemberView struct {
 
 type RoomInfo struct {
 	Name        string `json:"name"`
-	Preview     string `json:"preview,omitempty"`
-	Entries     int    `json:"entries"` // what people see: no service entries
+	Preview     string `json:"preview,omitempty"` // the start of the last message, on one line
+	By          string `json:"by,omitempty"`      // who wrote it
+	Entries     int    `json:"entries"`           // what people see: no service entries
 	Archived    bool   `json:"archived,omitempty"`
 	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
@@ -1371,6 +1372,23 @@ func (s *Store) OpenAsks(name string) []AskView {
 	return out
 }
 
+// previewOf: the start of a message on one line, its lines' list and quote
+// marks out, so a message opening with a bare mention still says something.
+func previewOf(text string) string {
+	var parts []string
+	for _, l := range strings.Split(picRe.ReplaceAllString(text, "🖼 $1"), "\n") {
+		if l = lineMarkRe.ReplaceAllString(strings.TrimSpace(l), ""); l != "" {
+			parts = append(parts, l)
+		}
+		if len(parts) == 4 {
+			break
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+var lineMarkRe = regexp.MustCompile(`^(#+|>+|[-*+]|\d+[.)])\s+`)
+
 func terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
@@ -1425,14 +1443,14 @@ func (s *Store) Rooms() []RoomInfo {
 			if e := r.log[i]; e.Kind == "msg" || e.Kind == "ask" {
 				var b msgBody
 				json.Unmarshal(e.Body, &b)
-				first, _, _ := strings.Cut(picRe.ReplaceAllString(b.Text, "🖼 $1"), "\n")
+				first := previewOf(b.Text)
 				if first == "" && len(b.Files) > 0 {
 					first = "📎 " + b.Files[0].Name
 				}
 				if utf8.RuneCountInString(first) > 140 {
 					first = string([]rune(first)[:140]) + "…"
 				}
-				info.Preview = s.name(e.Author) + ": " + first
+				info.Preview, info.By = first, s.name(e.Author)
 				break
 			}
 		}
