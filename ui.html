@@ -240,7 +240,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .avatarRow { display: flex; flex-direction: column; gap: 12px; }
 .avatarRow input:not([type]) { padding: 6px 10px; }
 /* A running loop's hamster runs: its wheel turns and it bobs. */
-.pres.on .av.loop .turn { transform-box: view-box; transform-origin: 16px 15px; animation: turn 2.4s linear infinite; }
+.av.loop { position: relative; }
+.av.loop svg { position: absolute; inset: 0; }
+.pres.on .av.loop .turn { transform-origin: 50% 46.875%; animation: turn 2.4s linear infinite; } /* the wheel's hub, 16,15 of 32 */
 .pres.on .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
@@ -644,12 +646,15 @@ function wheel(name) {
   const pick = dice(name), svg = svgEl, h = hue(name), dark = '#262626';
   const fur = ['#e8b77a', '#f6efe2', '#b9b1a8', '#b07a4f', '#f0c89a', '#8d8784'][pick(6)];
   const rim = `hsl(${h} 45% 36%)`;
-  const s = svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'}, svg('rect', {width: 32, height: 32, fill: `hsl(${h} 50% 78%)`}),
-    svg('path', {d: 'M16 15 L9 31 M16 15 L23 31', stroke: rim, 'stroke-width': 2, 'stroke-linecap': 'round'}));
-  s.append(svg('g', {class: 'turn'}, svg('circle', {cx: 16, cy: 15, r: 12.2, fill: `hsl(${h} 60% 93%)`, stroke: rim, 'stroke-width': 1.9}),
+  // Three layers, each its own svg: what moves turns as a whole, which the browser does without repainting.
+  const layer = (cls, ...kids) => svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true', class: cls}, ...kids);
+  const s = document.createDocumentFragment();
+  s.append(layer('', svg('rect', {width: 32, height: 32, fill: `hsl(${h} 50% 78%)`}),
+    svg('path', {d: 'M16 15 L9 31 M16 15 L23 31', stroke: rim, 'stroke-width': 2, 'stroke-linecap': 'round'})));
+  s.append(layer('turn', svg('circle', {cx: 16, cy: 15, r: 12.2, fill: `hsl(${h} 60% 93%)`, stroke: rim, 'stroke-width': 1.9}),
     ...[0, 45, 90, 135].map(a => svg('line', {x1: 4.6, y1: 15, x2: 27.4, y2: 15, transform: `rotate(${a} 16 15)`, stroke: rim, 'stroke-width': .6, opacity: .45})),
     svg('circle', {cx: 16, cy: 15, r: 1.4, fill: rim})));
-  s.append(svg('g', {class: 'run'}, // on the wheel's inner rim, facing where it runs
+  s.append(layer('run', // on the wheel's inner rim, facing where it runs
     svg('path', {d: 'M10.6 23.6 l-.8 1.6 M13.4 24.6 l-.3 1.4 M17.4 24.6 l.5 1.4 M20.2 23.4 l1 1.4', stroke: dark, 'stroke-width': 1.1, 'stroke-linecap': 'round'}), // legs
     svg('path', {d: 'M8.3 19.4 q-1.6 .2 -1.8 -1', stroke: dark, 'stroke-width': .8, fill: 'none', 'stroke-linecap': 'round'}), // a tail
     svg('ellipse', {cx: 15.2, cy: 19.6, rx: 7.2, ry: 5.2, fill: fur, stroke: dark, 'stroke-width': .7}),
@@ -660,6 +665,9 @@ function wheel(name) {
     svg('circle', {cx: 22.5, cy: 19.6, r: .8, fill: '#e8697d'}))); // a nose
   return s;
 }
+// drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
+const faces = new Map();
+const drawn = (key, make) => (faces.has(key) ? faces : faces.set(key, make())).get(key).cloneNode(true);
 function avatar(name, kind) {
   if (people[name] && people[name].avatar) {
     const img = el('img');
@@ -670,12 +678,12 @@ function avatar(name, kind) {
     return a;
   }
   if (kind !== 'human' && kind !== 'loop') { // agents, and names no longer in the room
-    const a = el('span', 'av face', face(name));
+    const a = el('span', 'av face', drawn('f' + name, () => face(name)));
     a.title = shown(name);
     return a;
   }
   if (kind === 'loop') {
-    const a = el('span', 'av face loop', wheel(name));
+    const a = el('span', 'av face loop', drawn('w' + name, () => wheel(name)));
     a.title = shown(name);
     return a;
   }
@@ -1480,13 +1488,18 @@ async function loadRoom() {
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
   tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
-  if (!SHARED) await showShare(false);
+  if (!SHARED) showShare(false).catch(() => {});
   const name = room;
+  if (seenStates.has(name) && lastSt?.name !== name) show(seenStates.get(name)); // a room looked at before shows at once, then comes fresh
   const st = await api('/api/room?limit=300&name=' + encodeURIComponent(name)).catch(e => {
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
-  if (name !== room) return; // another room was picked meanwhile
+  seenStates.set(name, st);
+  if (name === room) show(st); // another room was picked meanwhile
+}
+const seenStates = new Map(); // room → its state when last fetched
+function show(st) {
   members = st.members;
   lastSt = st;
   tip($('#muteBtn'), mutedHere() ? T.unmute : T.mute, mutedHere());
@@ -1495,23 +1508,30 @@ async function loadRoom() {
 }
 
 let timer, refreshErr = '';
+async function loadRooms() {
+  if (SHARED) return;
+  const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
+  inbox = asks;
+  renderInbox();
+  if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
+  else renderRooms(rooms);
+}
 function refresh() {
   clearTimeout(timer);
   timer = setTimeout(async () => {
     try {
-      if (!SHARED) {
-        const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
-        inbox = asks;
+      if (document.hidden && !SHARED) { // a hidden tab keeps its title's count; the rest waits until it is looked at
+        inbox = await api('/api/asks');
         renderInbox();
-        if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
-        else renderRooms(rooms);
+        return;
       }
-      await loadRoom();
+      await Promise.all([loadRooms(), loadRoom()]);
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
   }, 120);
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); showBusy(); } });
 // A daemon back from a restart may serve a newer page than this one: the page
 // takes it at once, or as soon as nothing typed would be lost.
 let stale = false;
@@ -1891,7 +1911,12 @@ $('#archiveBtn').onclick = async () => {
 };
 window.onhashchange = () => {
   if (SHARED) return;
-  $('#sharePanel').hidden = true; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info'); refresh(); };
+  $('#sharePanel').hidden = true; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info');
+  // A picked room comes at once, not after the debounce that gathers events.
+  clearTimeout(timer);
+  renderRooms(allRooms);
+  Promise.all([loadRoom(), loadRooms()]).catch(e => { refreshErr = $('#err').textContent = e.message; });
+};
 
 // The daemon counts today's prompt cache every 5 minutes; asking more often
 // gets the same numbers.
