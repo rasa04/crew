@@ -814,7 +814,7 @@ func (s *Store) join(name, kind string) (string, error) {
 	}
 	if id := s.idents[name]; id != nil {
 		if id.Kind == "human" {
-			return "", fmt.Errorf("%q is the human's name; join with your session name", name)
+			return "", fmt.Errorf("%q is the human's name; join under a name of your own", name)
 		}
 		if id.Kind != kind {
 			return "", fmt.Errorf("%q is already taken (%s)", name, id.Kind)
