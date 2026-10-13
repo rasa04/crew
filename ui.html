@@ -1105,14 +1105,14 @@ function renderFeed(st) {
         const bub = node.querySelector('.bubble');
         if (ans) bub.append(ans.from === v.from // its asker closed it
           ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
-          : el('div', 'answer', '✓ ' + ans.from + ': ' + ans.body.text));
+          : el('div', 'answer', '✓ ' + shown(ans.from) + ': ' + ans.body.text));
         else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room}));
         else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
         bub.append(stamp(v.ts));
         break;
       }
       case 'answer':
-        if (!askIds.has(b.ask)) node = sys('✓', `${v.from}: ${b.text}`);
+        if (!askIds.has(b.ask)) node = sys('✓', `${shown(v.from)}: ${b.text}`);
         break;
       case 'task': {
         const title = titles[b.task || v.id] || '';
@@ -1984,13 +1984,15 @@ api('/api/whoami').then(w => {
   } else me = w.name;
   $('#me').textContent = w.name;
   refresh();
-  if (!w.shared) { $('#prefsPanel').prepend(avatarPref()); loadPeople(); }
+  if (!w.shared) $('#prefsPanel').prepend(avatarPref());
+  loadPeople();
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);
   es.onopen = () => api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {}); // back after a restart: catch up
   setInterval(refresh, 30000); // lease countdowns and expiry
-  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); showPeers(); setInterval(showPeers, 30000); showBusy(); setInterval(showBusy, 4000); }
+  showBusy(); setInterval(showBusy, 4000); // a link shows who works too, of its room
+  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); showPeers(); setInterval(showPeers, 30000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
 </script>
 </body>

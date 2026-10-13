@@ -205,14 +205,64 @@ func (d *daemon) shareRoutes() http.Handler {
 		_, after := filterOf(r, s)
 		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room}, after)
 	}))
+	// Who of the room works now, and how its people show: only the room's own members.
+	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		here := d.membersOf(sh.Room)
+		busy, ctx := map[string]int64{}, map[string]contextUse{}
+		for n, until := range d.busy.list() {
+			if here[n] {
+				busy[n] = until
+			}
+		}
+		for n, c := range d.busy.contexts() {
+			if here[n] {
+				ctx[n] = c
+			}
+		}
+		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx})
+	}))
+	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+		writeJSON(w, d.peopleOf(sh.Room))
+	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		if !s.roomHasBlob(sh.Room, r.PathValue("file")) {
+		if !s.roomHasBlob(sh.Room, r.PathValue("file")) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
 			http.NotFound(w, r)
 			return
 		}
 		serveBlob(w, r, s.dir)
 	}))
 	return mux
+}
+
+// membersOf: the names in a room.
+func (d *daemon) membersOf(room string) map[string]bool {
+	out := map[string]bool{}
+	if st, err := d.store.RoomState(room, 1); err == nil {
+		for _, m := range st.Members {
+			out[m.Name] = true
+		}
+	}
+	return out
+}
+
+// peopleOf: how this device shows the room's members.
+func (d *daemon) peopleOf(room string) map[string]person {
+	here, out := d.membersOf(room), map[string]person{}
+	for n, p := range loadPeople(d.store.dir) {
+		if here[n] {
+			out[n] = p
+		}
+	}
+	return out
+}
+
+func (d *daemon) isAvatarIn(room, file string) bool {
+	for _, p := range d.peopleOf(room) {
+		if p.Avatar == file {
+			return true
+		}
+	}
+	return false
 }
 
 // roomHasBlob tells whether an entry of the room names the file.

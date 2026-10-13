@@ -72,6 +72,47 @@ func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 	}
 }
 
+func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
+	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	d.store.Join("inside")
+	d.store.Join("outside")
+	c.write("inside", "open", "msg", msgBody{Text: "here"})
+	c.write("outside", "secret", "msg", msgBody{Text: "there"})
+	d.busy.set("inside", time.Minute)
+	d.busy.set("outside", time.Minute)
+	pic, err := attach(c.dir, []string{writeTemp(t, "face.png", "face pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, name := blobFile(pic[0].Sha, pic[0].Name), "Внутри"
+	setPerson(c.dir, "inside", &file, &name)
+	setPerson(c.dir, "outside", nil, &name)
+	var out struct{ Urls []string }
+	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	base := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	get := func(path string) (int, string) {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	if _, body := get("/api/busy"); !strings.Contains(body, `"inside"`) || strings.Contains(body, "outside") {
+		t.Errorf("busy: %s", body)
+	}
+	if _, body := get("/api/people"); !strings.Contains(body, "Внутри") || strings.Contains(body, "outside") {
+		t.Errorf("people: %s", body)
+	}
+	if code, body := get("/api/blob/" + file); code != 200 || body != "face pixels" {
+		t.Errorf("a member's avatar: %d %q", code, body)
+	}
+}
+
 func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
