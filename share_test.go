@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -68,5 +69,24 @@ func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 	}
 	if code, _ := get(secret[0]); code != 404 {
 		t.Fatalf("another room's file answered %d", code)
+	}
+}
+
+func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
+	ln, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	for _, h := range shareHosts(addr) {
+		if c, err := net.Dial("tcp", strings.TrimPrefix(h, "http://")); err != nil {
+			t.Errorf("%s offered but does not answer: %v", h, err)
+		} else {
+			c.Close()
+		}
+	}
+	ln.Close()
+	if hs := shareHosts(addr); len(hs) != 1 || !strings.Contains(hs[0], "localhost") && !strings.Contains(hs[0], "[::]") {
+		t.Errorf("nothing listens, got %v", hs)
 	}
 }

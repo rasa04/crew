@@ -24,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -74,14 +75,18 @@ func (d *daemon) saveShares() {
 // liveShares lists the links that still work; with urls only for the page,
 // which is the human — tools over the socket see rooms and times.
 func (d *daemon) liveShares(urls bool) []share {
+	var hosts []string
+	if urls {
+		hosts = shareHosts(d.shareAddr) // probes the network: before the lock
+	}
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	now, out := time.Now().UnixMilli(), []share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
 			v := share{Room: sh.Room, Until: sh.Until}
-			if urls {
-				v.URLs = shareURLs(d.shareAddr, sh.Token)
+			for _, h := range hosts {
+				v.URLs = append(v.URLs, h+"/s/"+sh.Token)
 			}
 			out = append(out, v)
 		}
@@ -106,7 +111,11 @@ func (d *daemon) share(room string, ttl time.Duration) (share, []string, error) 
 	if err := d.listenShares(); err != nil {
 		return share{}, nil, err
 	}
-	return sh, shareURLs(d.shareAddr, sh.Token), nil
+	var urls []string
+	for _, h := range shareHosts(d.shareAddr) {
+		urls = append(urls, h+"/s/"+sh.Token)
+	}
+	return sh, urls, nil
 }
 
 func (d *daemon) stopShares(room string) int {
@@ -242,18 +251,33 @@ func (w revocable) Write(b []byte) (int, error) {
 
 func (w revocable) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// shareURLs lists the link at every address of this machine others can reach.
-func shareURLs(addr, token string) []string {
+// shareHosts lists this machine's addresses others may reach the links at.
+// An address that does not answer even from here is dropped: a VPN that
+// keeps its clients apart gives one that leads nowhere.
+func shareHosts(addr string) []string {
 	_, port, _ := net.SplitHostPort(addr)
-	var out []string
 	addrs, _ := net.InterfaceAddrs()
-	for _, a := range addrs {
-		if ip, ok := a.(*net.IPNet); ok && ip.IP.To4() != nil && !ip.IP.IsLoopback() && !ip.IP.IsLinkLocalUnicast() {
-			out = append(out, "http://"+net.JoinHostPort(ip.IP.String(), port)+"/s/"+token)
+	ok := make([]bool, len(addrs))
+	var wg sync.WaitGroup
+	for i, a := range addrs {
+		if ip, is := a.(*net.IPNet); is && ip.IP.To4() != nil && !ip.IP.IsLoopback() && !ip.IP.IsLinkLocalUnicast() {
+			wg.Go(func() {
+				if c, err := net.DialTimeout("tcp", net.JoinHostPort(ip.IP.String(), port), 300*time.Millisecond); err == nil {
+					c.Close()
+					ok[i] = true
+				}
+			})
+		}
+	}
+	wg.Wait()
+	var out []string
+	for i, a := range addrs {
+		if ok[i] {
+			out = append(out, "http://"+net.JoinHostPort(a.(*net.IPNet).IP.String(), port))
 		}
 	}
 	if len(out) == 0 {
-		out = append(out, "http://"+strings.Replace(addr, "[::]", "localhost", 1)+"/s/"+token)
+		out = append(out, "http://"+strings.Replace(addr, "[::]", "localhost", 1))
 	}
 	return out
 }
