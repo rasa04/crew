@@ -147,6 +147,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log, main header { -webkit-user-select: none; user-select: none; }
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to); white-space: pre; }
+.acts { flex: none; align-self: center; display: flex; flex-direction: column; gap: 2px; }
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
 .copy svg { width: 15px; height: 15px; }
 /* Files: waiting above the composer, then in the message. */
@@ -167,6 +168,20 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
+/* Replying: what is quoted waits above the composer; a selection gets its own button. */
+#replying { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel); font-size: 13px; }
+#replying > svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
+#replying .rq { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+#replying .rq b { color: var(--accent); font-weight: 600; }
+#replying .rq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+#quoteBtn { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+#quoteBtn[hidden] { display: none; }
+#quoteBtn svg { width: 15px; height: 15px; }
+/* A reply's quote names whom it quotes and leads to the original. */
+.md blockquote.re { cursor: pointer; }
+.md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
+.msg.flash .bubble { animation: flash 1.2s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
 @media (hover: none) { .copy { opacity: .7; } }
@@ -391,7 +406,9 @@ aside summary:hover { color: var(--fg); }
   <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <div id="err" role="alert"></div>
   <div id="suggest" hidden></div>
+  <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
+    <div id="replying" hidden></div>
     <ul id="attached" hidden></ul>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
@@ -412,13 +429,14 @@ aside summary:hover { color: var(--fg); }
   <template id="ic-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></template>
   <template id="ic-crown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></template>
   <template id="ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></template>
+  <template id="ic-reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/></svg></template>
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <script>
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет',
+  openTicket: 'Открыть тикет', replyTo: 'Ответить', cancel: 'Отменить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -447,7 +465,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket',
+  openTicket: 'Open the ticket', replyTo: 'Reply', cancel: 'Cancel',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -906,9 +924,11 @@ function renderFeed(st) {
       last.classList.remove('tail');
       last.querySelector(':scope > .av')?.replaceWith(el('span', 'gap'));
     }
+    li.dataset.id = v.id;
     const copy = v.body && v.body.text ? copyButton(v.body.text) : null; // the text as sent, Markdown and all
-    if (mine) li.append(copy, b);
-    else li.append(b, copy);
+    const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), copy) : copy;
+    if (mine) li.append(acts, b);
+    else li.append(b, acts);
     return li;
   };
   for (const v of st.entries) {
@@ -925,6 +945,12 @@ function renderFeed(st) {
         pics = new Map((b.files || []).map(f => [blobName(f), f]));
         const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
         pics = new Map();
+        const q = text.firstElementChild, orig = b.thread && st.entries.find(e => e.id === b.thread);
+        if (orig && q && q.tagName === 'BLOCKQUOTE') { // a reply: its quote says whose words and leads to them
+          q.classList.add('re');
+          q.prepend(el('div', 'qwho', orig.from));
+          q.onclick = () => showEntry(orig.id);
+        }
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
@@ -1071,6 +1097,54 @@ function copyButton(t) {
   };
   return b;
 }
+// Replying quotes a message whole (its first line) or the part selected in it.
+// The message carries the quote as Markdown "> " lines, so an agent reads what
+// is answered, and the original's id as its thread.
+let replying = null; // {room, id, from, quote}
+function replyButton(v) {
+  const b = el('button', 'copy', icon('reply'));
+  b.type = 'button';
+  b.title = T.replyTo;
+  b.setAttribute('aria-label', T.replyTo);
+  b.onclick = () => replyTo(v, (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim());
+  return b;
+}
+function replyTo(v, quote) {
+  if (quote.length > 300) quote = quote.slice(0, 300).trimEnd() + '…';
+  replying = {room, id: v.id, from: v.from, quote};
+  showReplying();
+  text.focus();
+}
+function showReplying() {
+  const r = replying && replying.room === room ? replying : null, bar = $('#replying');
+  bar.hidden = !r;
+  if (!r) return;
+  const x = el('button', 'icon', '✕');
+  x.type = 'button';
+  x.title = T.cancel;
+  x.onclick = () => { replying = null; showReplying(); text.focus(); };
+  bar.replaceChildren(icon('reply'), el('div', 'rq', el('b', '', r.from), el('span', '', r.quote.replace(/\s+/g, ' '))), x);
+}
+// The reply goes to the quoted author and whoever is tagged; a loop's report or
+// one's own words go where an untagged message would.
+function replyBody(v) {
+  const r = replying, kind = (lastSt.members.find(m => m.name === r.from) || {}).kind;
+  const to = [...v.matchAll(/(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g)].map(m => m[1]);
+  if (r.from !== me && kind !== 'loop' && !to.includes(r.from)) to.unshift(r.from);
+  const lead = lastSt.card.responsible || '';
+  if (!to.length) to.push(lead && lead !== me ? lead : 'all');
+  return {text: r.quote.split('\n').map(l => ('> ' + l).trimEnd()).join('\n') + '\n\n' + v, thread: r.id, to};
+}
+// showEntry scrolls the feed to a message and lights it up for a moment.
+function showEntry(id) {
+  const li = log.querySelector(`li[data-id="${CSS.escape(id)}"]`);
+  if (!li) return;
+  li.scrollIntoView({block: 'center', behavior: 'smooth'});
+  li.classList.remove('flash');
+  void li.offsetWidth;
+  li.classList.add('flash');
+}
+
 // taggable: a click on a participant's name or face mentions them in the composer.
 function taggable(node, name) {
   if (SHARED || name === me) return node;
@@ -1283,6 +1357,7 @@ function editField(dd, k, v) {
 async function loadRoom() {
   document.body.classList.toggle('noroom', !room);
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
+  showReplying(); quoteBtn.hidden = true;
   $('#empty').hidden = !!room;
   if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
@@ -1489,7 +1564,26 @@ text.oninput = () => { grow(); suggest(); ready(); };
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
+  if (e.key === 'Escape' && replying) { replying = null; showReplying(); }
 };
+// A selection inside one message offers to reply to just that part.
+const quoteBtn = $('#quoteBtn');
+quoteBtn.append(icon('reply'), T.replyTo);
+quoteBtn.onmousedown = e => e.preventDefault(); // keep the selection
+$('#log').addEventListener('mouseup', () => setTimeout(() => {
+  const sel = getSelection(), t = sel.toString().trim();
+  const at = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).commonAncestorContainer : null;
+  const li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li.msg[data-id]');
+  const v = li && lastSt && lastSt.entries.find(e => e.id === li.dataset.id);
+  if (!t || !v || SHARED) { quoteBtn.hidden = true; return; }
+  const r = sel.getRangeAt(0).getBoundingClientRect(), top = $('#log').getBoundingClientRect().top;
+  quoteBtn.hidden = false;
+  quoteBtn.style.left = Math.max(8, Math.min(innerWidth - quoteBtn.offsetWidth - 8, r.left + r.width / 2 - quoteBtn.offsetWidth / 2)) + 'px';
+  quoteBtn.style.top = (r.top - quoteBtn.offsetHeight - 8 > top ? r.top - quoteBtn.offsetHeight - 8 : r.bottom + 8) + 'px';
+  quoteBtn.onclick = () => { replyTo(v, t); sel.removeAllRanges(); quoteBtn.hidden = true; };
+}));
+document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) quoteBtn.hidden = true; });
+$('#log').addEventListener('scroll', () => { quoteBtn.hidden = true; });
 $('#composer').onsubmit = async e => {
   e.preventDefault();
   let v = text.value.trim();
@@ -1503,8 +1597,9 @@ $('#composer').onsubmit = async e => {
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
   } catch (err) { $('#err').textContent = err.message; ready(); return; }
-  if (await post('msg', files.length ? {text: v, files} : {text: v})) {
-    text.value = ''; attached = []; showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+  const body = replying && replying.room === room ? replyBody(v) : {text: v};
+  if (await post('msg', files.length ? {...body, files} : body)) {
+    text.value = ''; attached = []; replying = null; showReplying(); showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
   }
   ready();
 };
