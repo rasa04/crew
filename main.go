@@ -35,7 +35,8 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
-  veche person NAME avatar=FILE display=TEXT how this device's page shows NAME; empty takes it off
+  veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he]
+                                             how this device's page shows NAME, and an agent's gender; empty takes it off
   veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -194,11 +195,14 @@ func run(args []string) error {
 		if err := need(1); err != nil {
 			return err
 		}
-		var out struct{ Pub string }
+		var out struct{ Pub, Gender string }
 		if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
 			return err
 		}
 		fmt.Println(pos[0], out.Pub)
+		if t := speaks(pos[0], out.Gender); t != "" {
+			fmt.Println(t[1:])
+		}
 		return nil
 	case "rooms":
 		var rooms []RoomInfo
@@ -306,8 +310,17 @@ func run(args []string) error {
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
 	case "person":
-		if len(pos) < 2 {
-			return errors.New("usage: veche person NAME avatar=FILE display=TEXT (empty takes it off)")
+		if len(pos) == 0 {
+			return errors.New("usage: veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] (empty takes it off)")
+		}
+		if len(pos) == 1 {
+			var m map[string]person
+			if err := c.get("/api/people", &m); err != nil {
+				return err
+			}
+			b, _ := json.Marshal(m[pos[0]])
+			fmt.Println(string(b))
+			return nil
 		}
 		q := map[string]string{"name": pos[0]}
 		for _, kv := range pos[1:] {
@@ -321,9 +334,9 @@ func run(args []string) error {
 					}
 					v = blobFile(refs[0].Sha, refs[0].Name)
 				}
-			case "display":
+			case "display", "gender":
 			default:
-				return fmt.Errorf("%s: avatar=… or display=…", kv)
+				return fmt.Errorf("%s: avatar=…, display=… or gender=…", kv)
 			}
 			q[k] = v
 		}

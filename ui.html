@@ -571,15 +571,22 @@ function dice(name) {
 }
 // face draws an agent a creature from its name: a blob, a ball, a ghost, a cat,
 // a robot or a frog, with something on its head, eyes, a mouth and now and
-// then blush, freckles or a moustache.
-function face(name) {
-  const pick = dice(name), svg = svgEl, h = hue(name);
+// then blush, freckles or a moustache. A she wears a bow, a flower or long
+// hair, lashes and pink lips; a he never a bow, and a moustache more often.
+function face(name, gender) {
+  const pick = dice(name), svg = svgEl, h = hue(name), she = gender === 'she', he = gender === 'he';
   const body = pick(6), robot = body === 4, frog = body === 5;
   const skin = robot ? `hsl(${h} 15% 80%)` : `hsl(${(h + 25 + pick(70)) % 360} 75% 82%)`;
   const ink = robot ? `hsl(${h} 95% 72%)` : '#262626', dark = '#262626';
-  const line = (w = 1.5) => ({stroke: ink, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+  const line = (w = 1.5, c = ink) => ({stroke: c, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+  const lip = she && !robot ? '#d6336c' : ink;
   const s = svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'}, svg('rect', {width: 32, height: 32, fill: `hsl(${h} 55% 52%)`}));
-  const top = robot ? 1 + pick(2) * (2 + pick(7)) : pick(10); // a robot keeps its antenna or wears something
+  let top = robot ? 1 + pick(2) * (2 + pick(7)) : pick(10); // a robot keeps its antenna or wears something
+  if (she) top = [7, 10, body < 3 ? 11 : 7][pick(3)]; // a bow, a flower, long hair on a blob, a ball or a ghost
+  if (he && top === 7) top = 5;
+  if (he && body < 3 && !pick(3)) top = 12; // a spiky crop
+  const locks = top > 10 ? ['#3b2a20', '#7a4a2a', '#e8c26a', '#c0502e', '#5a4636'][pick(5)] : '';
+  if (top === 11) s.append(svg('path', {d: 'M3.5 30 V17 a12.5 12.5 0 0 1 25 0 V30 z', fill: locks}));
   // behind the head: an antenna, horns, cat ears, frog's eye bumps
   if (top === 1) s.append(svg('line', {x1: 16, y1: 9, x2: 16, y2: 3.5, stroke: dark, 'stroke-width': 1.5, 'stroke-linecap': 'round'}), svg('circle', {cx: 16, cy: 3.2, r: 2.2, fill: `hsl(${(h + 180) % 360} 85% 62%)`}));
   if (top === 2) s.append(svg('path', {d: 'M9 11 Q5 5 9.5 1.5 Q9 6 12.5 9 Z M23 11 Q27 5 22.5 1.5 Q23 6 19.5 9 Z', fill: '#f4efe4', stroke: dark, 'stroke-width': .6}));
@@ -594,6 +601,8 @@ function face(name) {
       svg('rect', {x: 6, y: 8.5, width: 20, height: 20.5, rx: 4.5, fill: skin}), svg('rect', {x: 8.5, y: 11, width: 15, height: 15.5, rx: 3.5, fill: '#1d2730'})), // a robot: a screen for a face
     () => svg('ellipse', {cx: 16, cy: 21.5, rx: 12, ry: 8.8, fill: skin}), // a frog
   ][body]());
+  if (top === 11) s.append(svg('path', {d: 'M5.5 15 Q5.5 6.4 16 6.6 Q26.5 6.4 26.5 15 Q25 10.5 20.5 9.8 Q17 12.6 10.5 11.6 Q7 12 5.5 15 Z', fill: locks})); // a side-swept fringe
+  if (top === 12) s.append(svg('path', {d: 'M6.5 12.5 L7.6 6.6 L10 8.6 L11.6 4.6 L13.8 7.6 L16 3.8 L18.2 7.6 L20.4 4.6 L22 8.6 L24.4 6.6 L25.5 12.5 Q16 8.6 6.5 12.5 Z', fill: locks}));
   const L = frog ? 10.5 : robot ? 12.5 : 11.5, R = 32 - L, Y = frog ? 13.5 : robot ? 16.5 : 17, M = robot ? 22.5 : frog ? 24 : 24;
   const look = [[0, 0], [1, 0], [-1, 0], [0, 1], [1, -1]][pick(5)];
   const dot = (cx, r = 1.8) => svg('circle', {cx, cy: Y, r, fill: ink});
@@ -617,22 +626,30 @@ function face(name) {
     () => [...shiny(L), ...shiny(R)],
     () => [...googly(L, 3.6), ...googly(R + .4, 2.4)], // mismatched
   ];
-  s.append(...(robot ? [eyes[0], eyes[3], eyes[4], eyes[5], eyes[6], eyes[8]][pick(6)] : eyes[pick(eyes.length)])());
-  if (!robot && !pick(3)) s.append(svg('ellipse', {cx: L - 3, cy: M - 2, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}), svg('ellipse', {cx: R + 3, cy: M - 2, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}));
+  const eye = robot ? [0, 3, 4, 5, 6, 8][pick(6)] : pick(eyes.length);
+  s.append(...eyes[eye]());
+  // lashes out of a round eye's upper rim, or hanging from a closed one
+  const lash = (cx, side, r) => svg('path', {...line(.8, dark), d: `M${cx + side * r * .7} ${Y - r * .7} l${side * 1.3} -1.3 M${cx + side * r * .2} ${Y - r * .98} l${side * .5} -1.6`});
+  if (she && !robot) s.append(...{
+    0: [lash(L, -1, 1.8), lash(R, 1, 1.8)], 1: [lash(L, -1, 3.3), lash(R, 1, 3.3)], 2: [lash(16, -1, 4.8), lash(16, 1, 4.8)],
+    3: [L, R].map(cx => svg('path', {...line(.8, dark), d: `M${cx - 1.7} ${Y + .5} l-.6 1.2 M${cx} ${Y + .8} v1.4 M${cx + 1.7} ${Y + .5} l.6 1.2`})),
+    8: [lash(L, -1, 1.8)], 9: [lash(L, -1, 2.7), lash(R, 1, 2.7)], 10: [lash(L, -1, 3.6), lash(R + .4, 1, 2.4)],
+  }[eye] || []);
+  if (!robot && !pick(she ? 2 : 3)) s.append(svg('ellipse', {cx: L - 3, cy: M - 2, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}), svg('ellipse', {cx: R + 3, cy: M - 2, rx: 2.2, ry: 1.3, fill: '#f07a8a', opacity: .55}));
   if (!robot && !pick(6)) s.append(...[[-4, -1.6], [-2.6, -.4], [-4.6, .4]].flatMap(([dx, dy]) => [svg('circle', {cx: L + dx + 1, cy: M - 2 + dy, r: .45, fill: '#a0603a'}), svg('circle', {cx: R - dx - 1, cy: M - 2 + dy, r: .45, fill: '#a0603a'})])); // freckles
   const tongue = svg('path', {d: `M14.6 ${M + .6} h3 v1.6 a1.5 1.5 0 0 1 -3 0 z`, fill: '#f07a8a'});
   s.append(...[
-    () => [svg('path', {...line(), d: `M12 ${M - 1} q4 4 8 0`})],
-    () => [svg('path', {d: `M11 ${M - 1.5} h10 a5 5 0 0 1 -10 0 z`, fill: robot ? ink : dark}), robot ? null : svg('ellipse', {cx: 16, cy: M + 2, rx: 2.4, ry: 1.3, fill: '#f07a8a'})], // a big grin
-    () => [svg('path', {...line(), d: `M12.5 ${M} h7`})],
-    () => [svg('path', {...line(1.3), d: `M11 ${M - .5} l2 2 2 -2 2 2 2 -2 2 2`})], // teeth
-    () => [tongue, svg('path', {...line(), d: `M12 ${M} q4 3 8 0`})],
-    () => [svg('path', {...line(1.3), d: `M12 ${M - .5} q2 2.4 4 0 q2 2.4 4 0`})], // a cat's w
-    () => [svg('path', {d: `M13.3 ${M + .3} l1 2 1 -1.7 z M16.7 ${M + .6} l1 1.7 1 -2 z`, fill: '#fff', stroke: dark, 'stroke-width': .5}), svg('path', {...line(), d: `M11.5 ${M - .6} q4.5 3.4 9 0`})], // fangs
-    () => [svg('ellipse', {cx: 16, cy: M + .5, rx: 2, ry: 2.4, fill: robot ? ink : dark})], // oh
-    () => [svg('path', {...line(), d: `M12.5 ${M + .4} q4 1.6 7 -1.8`})], // a smirk
+    () => [svg('path', {...line(1.5, lip), d: `M12 ${M - 1} q4 4 8 0`})],
+    () => [svg('path', {d: `M11 ${M - 1.5} h10 a5 5 0 0 1 -10 0 z`, fill: robot ? ink : dark, stroke: she ? lip : 'none', 'stroke-width': .9}), robot ? null : svg('ellipse', {cx: 16, cy: M + 2, rx: 2.4, ry: 1.3, fill: '#f07a8a'})], // a big grin
+    () => [svg('path', {...line(1.5, lip), d: `M12.5 ${M} h7`})],
+    () => [svg('path', {...line(1.3, lip), d: `M11 ${M - .5} l2 2 2 -2 2 2 2 -2 2 2`})], // teeth
+    () => [tongue, svg('path', {...line(1.5, lip), d: `M12 ${M} q4 3 8 0`})],
+    () => [svg('path', {...line(1.3, lip), d: `M12 ${M - .5} q2 2.4 4 0 q2 2.4 4 0`})], // a cat's w
+    () => [svg('path', {d: `M13.3 ${M + .3} l1 2 1 -1.7 z M16.7 ${M + .6} l1 1.7 1 -2 z`, fill: '#fff', stroke: dark, 'stroke-width': .5}), svg('path', {...line(1.5, lip), d: `M11.5 ${M - .6} q4.5 3.4 9 0`})], // fangs
+    () => [svg('ellipse', {cx: 16, cy: M + .5, rx: 2, ry: 2.4, fill: robot ? ink : she ? lip : dark})], // oh
+    () => [svg('path', {...line(1.5, lip), d: `M12.5 ${M + .4} q4 1.6 7 -1.8`})], // a smirk
   ][pick(9)]().filter(Boolean));
-  if (!robot && !pick(9)) s.append(svg('path', {d: `M16 ${M - 2} q-2.6 -1.6 -5.4 .7 q2.8 .9 5.4 -.3 q2.6 1.2 5.4 .3 q-2.8 -2.3 -5.4 -.7`, fill: '#3b2a20'})); // a moustache
+  if (!robot && !she && !pick(he ? 4 : 9)) s.append(svg('path', {d: `M16 ${M - 2} q-2.6 -1.6 -5.4 .7 q2.8 .9 5.4 -.3 q2.6 1.2 5.4 .3 q-2.8 -2.3 -5.4 -.7`, fill: '#3b2a20'})); // a moustache
   // on the head
   const alt = `hsl(${(h + 180) % 360} 75% 58%)`;
   if (top === 3) s.append(svg('path', {...line(), stroke: dark, d: 'M16 9 Q13 3.5 18.5 2.5'})); // a curl
@@ -646,6 +663,8 @@ function face(name) {
   if (top === 8) s.append(svg('path', {d: 'M5 19 a11 12 0 0 1 22 0', stroke: dark, 'stroke-width': 1.8, fill: 'none'}),
     svg('rect', {x: 2.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6}), svg('rect', {x: 25.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6})); // headphones
   if (top === 9) s.append(svg('ellipse', {cx: 16, cy: 3.4, rx: 6.5, ry: 1.9, fill: 'none', stroke: '#ffd23f', 'stroke-width': 1.7})); // a halo
+  if (top === 10) s.append(...[0, 72, 144, 216, 288].map(a => svg('circle', {cx: (22.5 + 2.1 * Math.cos(a * Math.PI / 180)).toFixed(2), cy: (7.5 + 2.1 * Math.sin(a * Math.PI / 180)).toFixed(2), r: 1.7, fill: '#ff8fb1', stroke: dark, 'stroke-width': .4})),
+    svg('circle', {cx: 22.5, cy: 7.5, r: 1.2, fill: '#ffd23f', stroke: dark, 'stroke-width': .4})); // a flower
   return s;
 }
 // wheel draws a loop as a hamster in its wheel, colored by its name; the
@@ -688,7 +707,8 @@ function avatar(name, kind) {
     return a;
   }
   if (kind !== 'human' && kind !== 'loop') { // agents, and names no longer in the room
-    const a = el('span', 'av face', drawn('f' + name, () => face(name)));
+    const g = people[name] && people[name].gender;
+    const a = el('span', 'av face', drawn('f' + g + name, () => face(name, g)));
     a.title = shown(name);
     return a;
   }

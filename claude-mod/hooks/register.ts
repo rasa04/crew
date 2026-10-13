@@ -14,21 +14,29 @@ export const FRAME =
 
 // frame turns event lines into one prompt. Events for subagents' names say
 // whose they are, so the orchestrator can hand them over.
-export function frame(lines: readonly string[], forAgents: readonly string[] = []): string {
+export function frame(lines: readonly string[], forAgents: readonly string[] = [], gender?: string): string {
   const who = forAgents.join(', ')
   const head = forAgents.length === 0
-    ? FRAME
+    ? FRAME + speaks(gender)
     : `Veche: new events for ${who}, ${forAgents.length === 1 ? 'an agent' : 'agents'} of this session: hand them to the ${forAgents.length === 1 ? 'subagent' : 'subagents'} working as ${who} ` +
       '(SendMessage while it runs, otherwise start one with them). ' + FRAME.slice('Veche: new events for you. '.length)
   return [head, ...lines.map(l => `- ${l}`)].join('\n')
 }
 
 // forSubagent frames events handed straight to the subagent working as name.
-export function forSubagent(lines: readonly string[], name: string): string {
+export function forSubagent(lines: readonly string[], name: string, gender?: string): string {
   return [`Veche: new events for you, ${name}. ` + FRAME.slice('Veche: new events for you. '.length) +
     ` Act on them and answer in Veche (as: "${name}"): your reply to this message reaches no one. Nothing to do: finish with one word.` +
-    ' Your human waits on what they asked: answer it first, and when that takes more than a minute, say in its room first, in one line, what you are doing.',
+    ' Your human waits on what they asked: answer it first, and when that takes more than a minute, say in its room first, in one line, what you are doing.' +
+    speaks(gender),
     ...lines.map(l => `- ${l}`)].join('\n')
+}
+
+// speaks: how an agent drawn a she or a he on the page speaks of itself.
+export function speaks(gender?: string): string {
+  if (gender === 'she') return ' In Veche you are a she: in Russian write of yourself in the feminine (я сделала, посмотрела, готова).'
+  if (gender === 'he') return ' In Veche you are a he: in Russian write of yourself in the masculine (я сделал, посмотрел, готов).'
+  return ''
 }
 
 // handBack finds the agent a subagent's hand-back or task notification is about.
@@ -70,6 +78,7 @@ type Mod = {
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
+  genders: Map<string, string> // name → she or he, as the daemon gave it on join
 }
 
 const BEAT_MS = 30_000 // `veche busy` lasts 3 minutes; a beat this often keeps it
@@ -165,7 +174,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     if (id === undefined) return false
     m.sending = true
     const to = a?.name ?? id
-    const r = await $.tool.call({ tool: 'SendMessage', to, summary: `Veche events for ${name}`, message: forSubagent(lines, name) })
+    const r = await $.tool.call({ tool: 'SendMessage', to, summary: `Veche events for ${name}`, message: forSubagent(lines, name, m.genders.get(name)) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
     m.handed.set(id, { name, to })
@@ -253,7 +262,7 @@ async function flush($: EngineInterface, m: Mod) {
   }
   for (const [key, got] of prompts) {
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
-    void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(',')) })
+    void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(','), m.self === undefined ? undefined : m.genders.get(m.self)) })
   }
 }
 
@@ -264,6 +273,10 @@ function listen($: EngineInterface, m: Mod, name: string) {
   if (m.watching.includes(name)) return
   m.watching.push(name)
   void knownContext($, m, name).catch(() => {})
+  void $.process.run(['veche', 'person', name]).then(r => {
+    const g = (JSON.parse(r.stdout) as { gender?: unknown }).gender
+    if (typeof g === 'string') m.genders.set(name, g)
+  }).catch(() => {})
   void (async () => {
     let tail = ''
     try {
@@ -282,7 +295,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), genders: new Map() }
   const watching = m.watching
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
@@ -317,12 +330,14 @@ export const register: Register = on => {
   // A subagent started under a Veche name of this session runs on the model
   // and effort set on the page, unless the call names its own. The Agent
   // tool takes model aliases alone, so the model, a full id, is set as the
-  // spawn happens; the effort on the call.
+  // spawn happens; the effort on the call. Its prompt says whether it is a
+  // she or a he, as its face on the page.
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
-    const call = e as { description?: unknown; effort?: unknown }
+    const call = e as { description?: unknown; effort?: unknown; prompt?: unknown }
     if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($).catch(() => ({}) as { effort?: string })
-    const ran = await next({ ...e, effort: call.effort ?? p.effort })
+    const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.genders.get(call.description)) : call.prompt
+    const ran = await next({ ...e, effort: call.effort ?? p.effort, prompt })
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
     if (typeof id === 'string') m.names.set(id, call.description)
     return ran

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { forSubagent, frame, split } from './register'
+import { forSubagent, frame, speaks, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
@@ -249,22 +249,22 @@ test('a subagent handed its events shows as working, and so does the session at 
   await $.tool.call({ tool: 'Read', file_path: 'a' })
   await $.tool.call({ tool: 'Read', file_path: 'b' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(busy.filter(argv => !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']]) // beats; joins report idle
+  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']]) // beats; joins report idle
 })
 
-test('a subagent started under a Veche name gets the page\'s model and effort', async ($, on) => {
+test('a subagent started under a Veche name gets the page\'s model and effort, and is told its gender', async ($, on) => {
   const called: unknown[] = [], spawned: unknown[] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
-    const { effort, description } = e as { effort?: string; description?: string }
-    called.push({ description, effort })
+    const { effort, description, prompt } = e as { effort?: string; description?: string; prompt?: string }
+    called.push({ description, effort, prompt })
     return { result: { content: [{ type: 'text', text: 'started' }] } }
   })
   on('agent.spawn', (_$, e) => {
     spawned.push({ description: e.description, model: e.model })
     return { model: e.model ?? 'inherit', agentId: 'ag1' }
   })
-  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh"}' : '', stderr: '' } }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: { agents: '{"model":"claude-sonnet-5-5","effort":"xhigh"}', person: '{"gender":"she"}' }[e.argv[1]] ?? '', stderr: '' } }))
   on('process.spawn', async function* () {
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
@@ -276,8 +276,8 @@ test('a subagent started under a Veche name gets the page\'s model and effort', 
   await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'veche-task', model: 'haiku' })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(called).toEqual([
-    { description: 'sub-1', effort: 'xhigh' },
-    { description: 'look around', effort: undefined },
+    { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks('she') },
+    { description: 'look around', effort: undefined, prompt: 'go' },
   ])
   expect(spawned).toEqual([
     { description: 'sub-1', model: 'claude-sonnet-5-5' },

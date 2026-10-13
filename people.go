@@ -19,6 +19,7 @@ import (
 type person struct {
 	Avatar  string `json:"avatar,omitempty"`  // a blob file
 	Display string `json:"display,omitempty"` // shown instead of the handle; @handle still tags
+	Gender  string `json:"gender,omitempty"`  // an agent's: "she" or "he", how its face is drawn and how it speaks of itself in Russian
 }
 
 var picFileRe = regexp.MustCompile(`\.(png|jpe?g|gif|webp)$`)
@@ -33,8 +34,8 @@ func loadPeople(dir string) map[string]person {
 	return m
 }
 
-// setPerson changes what avatar and display set; nil leaves it, empty takes it off.
-func setPerson(dir, name string, avatar, display *string) (map[string]person, error) {
+// setPerson changes what avatar, display and gender set; nil leaves it, empty takes it off.
+func setPerson(dir, name string, avatar, display, gender *string) (map[string]person, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	m := loadPeople(dir)
@@ -54,15 +55,47 @@ func setPerson(dir, name string, avatar, display *string) (map[string]person, er
 			return m, errors.New("a display name of 40 characters at most")
 		}
 	}
+	if gender != nil {
+		if *gender != "" && *gender != "she" && *gender != "he" {
+			return m, errors.New(`gender: "she" or "he"`)
+		}
+		p.Gender = *gender
+	}
 	if p == (person{}) {
 		delete(m, name)
 	} else {
 		m[name] = p
 	}
+	return m, savePeople(dir, m)
+}
+
+// genderOf gives an agent the gender fewer agents here have, the first time
+// it joins, so they come out even; it keeps it after.
+func genderOf(dir, name string) (string, error) {
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
+	m := loadPeople(dir)
+	if g := m[name].Gender; g != "" {
+		return g, nil
+	}
+	n := 0 // she minus he
+	for _, p := range m {
+		n += map[string]int{"she": 1, "he": -1}[p.Gender]
+	}
+	p := m[name]
+	p.Gender = "she"
+	if n > 0 {
+		p.Gender = "he"
+	}
+	m[name] = p
+	return p.Gender, savePeople(dir, m)
+}
+
+func savePeople(dir string, m map[string]person) error {
 	b, _ := json.MarshalIndent(m, "", "  ")
 	tmp := peoplePath(dir) + ".tmp"
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return m, err
+		return err
 	}
-	return m, os.Rename(tmp, peoplePath(dir))
+	return os.Rename(tmp, peoplePath(dir))
 }

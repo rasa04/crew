@@ -396,12 +396,13 @@ func (d *daemon) routes() *http.ServeMux {
 			Name    string  `json:"name"`
 			Avatar  *string `json:"avatar"`
 			Display *string `json:"display"`
+			Gender  *string `json:"gender"`
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display)
+		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -477,7 +478,11 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name)})
+		gender, err := genderOf(s.dir, q.Name)
+		if err != nil {
+			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
+		}
+		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": gender})
 	})
 	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
 		var q PostReq
