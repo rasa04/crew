@@ -93,6 +93,12 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
 #archived > ul { opacity: .7; }
+.rooms li.lobby { grid-template-columns: 18px minmax(0, 1fr) auto; padding-left: 2px; }
+.fold { grid-row: span 2; align-self: stretch; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: 14px; border-radius: 6px; }
+.fold:hover { color: var(--fg); background: var(--hover); }
+.fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
+.epic.open .fold::before { transform: rotate(90deg); }
+.rooms.sub { margin: 2px 0 0 11px; padding-left: 12px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #muteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -105,7 +111,15 @@ main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min
 main header { position: relative; height: 60px; flex: none; padding: 0 14px 0 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 2px; }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#sub { font-size: 12px; }
+#sub { font-size: 12px; display: flex; min-width: 0; white-space: nowrap; }
+#sub .topic { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#sub .topic + span { flex: none; }
+#sub .topic + span::before { content: '\00a0·\00a0'; }
+/* A task's room names its ticket: the name opens it. */
+#title a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
+#title a svg { width: 14px; height: 14px; color: var(--muted); }
+#title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+#title a:hover svg { color: var(--accent); }
 .icon { background: none; border: 0; color: var(--muted); padding: 7px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; line-height: 1; font-size: 13px; }
 .icon:hover { background: var(--hover); color: var(--fg); }
 .icon.on { color: var(--accent); }
@@ -397,13 +411,15 @@ aside summary:hover { color: var(--fg); }
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
   <template id="ic-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></template>
   <template id="ic-crown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></template>
+  <template id="ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></template>
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <script>
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  fields: {responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
+  openTicket: 'Открыть тикет',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
@@ -421,7 +437,7 @@ const T = RU ? {
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', lead: 'ответственный', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
@@ -431,6 +447,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
+  openTicket: 'Open the ticket',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -449,7 +466,7 @@ const T = RU ? {
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', lead: 'responsible', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
@@ -754,10 +771,12 @@ function renderRooms(rooms) {
   prefs.set('seenMe', seenMe);
   const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
   const isPinned = r => pinned.includes(r.name);
-  const pins = live.filter(r => isPinned(r) && !r.folder); // a folder keeps its pinned rooms on its own top
+  // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
+  const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
+  const pins = live.filter(r => isPinned(r) && !r.folder && !lobbies.has(r.name)); // a folder keeps its pinned rooms on its own top
   const groups = new Map([['', []]]); // folder → its rooms, pinned first, in the dragged order; '' stays on top
   for (const r of [...live.filter(isPinned), ...live.filter(r => !isPinned(r))]) {
-    if (pins.includes(r)) continue;
+    if (pins.includes(r) || lobbies.has(r.name)) continue;
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
@@ -786,10 +805,28 @@ function renderRooms(rooms) {
     if (group) draggable(li, r.name, group);
     return li;
   };
+  // An epic: its room is the folder's head, the arrow folds the subtasks under it; folded, it carries their questions.
+  const epic = (f, lobby, rs, waiting) => {
+    const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
+    fold.type = 'button';
+    fold.title = T.subtasks(rs.length);
+    fold.setAttribute('aria-label', fold.title);
+    fold.setAttribute('aria-expanded', String(open));
+    fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
+    fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
+    head.prepend(fold);
+    head.classList.add('lobby');
+    if (!open && waiting && !mine[lobby.name]) {
+      head.classList.add('needs');
+      head.querySelector('.pill').replaceChildren(el('span', 'badge amber', `${T.needsYou} · ${waiting}`));
+    }
+    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, rs))) : null);
+  };
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
   $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
+    if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
     const d = el('details', 'folder', el('summary', '', f === 'tasks' ? T.tasksFolder : f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null),
       el('ul', 'rooms', ...rs.map(r => item(r, rs))));
@@ -1049,6 +1086,7 @@ const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
 const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
+const HEADED = ['responsible', 'ticket', 'topic']; // shown in the header and the people list, not in the card
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
@@ -1131,7 +1169,14 @@ function renderInfo(st) {
   }));
   $('#peopleN').textContent = st.members.length;
   // The human's own bridge listens everywhere: only agents and loops count.
-  $('#sub').textContent = T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length);
+  // The card's ticket links the room's name, its topic says under it what the room is about.
+  const ticket = /^https?:\/\/\S+$/.test(st.card.ticket || '') ? st.card.ticket : '', topic = st.card.topic || '';
+  const a = ticket ? el('a', '', room, icon('out')) : null;
+  if (a) [a.href, a.target, a.rel, a.title] = [ticket, '_blank', 'noopener', T.openTicket];
+  $('#title').replaceChildren(a || room);
+  const t = topic ? el('span', 'topic', topic) : null;
+  if (t) t.title = topic;
+  $('#sub').replaceChildren(t || '', el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
   text.placeholder = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
@@ -1178,7 +1223,7 @@ function renderInfo(st) {
   $('#done ul').replaceChildren(...finished.map(task));
 
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
-  const keys = Object.keys(st.card).filter(k => k !== 'responsible').sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+  const keys = Object.keys(st.card).filter(k => !HEADED.includes(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
   $('#card').replaceChildren(...keys.map(k => {
     const v = st.card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
     const dt = el('dt', '', T.fields[k] || k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, rich(v));

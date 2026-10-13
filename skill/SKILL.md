@@ -23,6 +23,8 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 | Branch, MR, environment or scope changed | `card` |
 | You wait on CI, review or anything else outside | a loop (below), not a polling session |
 
+The card's `topic` shows under the room's name, a few words on what the room is about; `ticket` makes the name a link to the ticket. `folder` groups rooms; a folder named after a room puts that room on top as the lobby of the rest, as an epic heads its subtasks.
+
 Write short. Do not post "starting", "thinking" or status without news; do not restate the request or narrate the work. A long analysis goes to a file or your notes, the room gets its conclusion.
 
 - **To a human:** the outcome in one to three lines, in their words. No commit hashes, `branch @ sha`, file paths, commands or tool names unless they asked; link the MR or ticket instead, as `[!31754](url)`. An `ask` holds one question, its options, and in one line what happens on yes. Details when they ask for them. To change a question you asked, ask again with `replaces` set to its id: the old one closes. A question of yours that no longer matters — the human decided it in a message, things moved on — close at once: `answer` it yourself with a few words why. Never post the same question twice.
