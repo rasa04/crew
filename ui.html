@@ -164,12 +164,13 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .files a.pic img { max-width: min(360px, 100%); max-height: 280px; border-radius: 10px; }
 .md .pics { margin: 6px 0; }
 .md .pics .files { margin: 0; }
-.att .cap { position: absolute; left: 4px; bottom: 4px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
 /* A selection in a message gets its own reply button. */
-#quoteBtn { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
+#quoteBtn { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+#quoteBtn:hover { background: var(--accent); filter: brightness(1.08); }
+::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #quoteBtn[hidden] { display: none; }
 #quoteBtn svg { width: 15px; height: 15px; }
 /* A quote headed "name:" names its author and leads to the words quoted. */
@@ -255,8 +256,18 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #composer { padding: 8px var(--gut) 18px; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
-#text { flex: 1; min-width: 0; resize: none; max-height: 200px; border: 0; background: transparent; padding: 7px 0; line-height: 1.45; }
-#text::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a narrow box keeps who it goes to and cuts the rest */
+#text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
+#text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
+/* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
+#text .blk { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; position: relative; margin: 4px 0; cursor: default; -webkit-user-select: none; user-select: none; } /* inline: the cursor can stand right after one */
+#text .q { padding: 3px 30px 4px 10px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--inset); font-size: 13px; }
+#text .q b { display: block; color: var(--accent); font-weight: 600; }
+#text .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+#text .pic .frame { display: inline-block; position: relative; vertical-align: top; }
+#text .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
+#text .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: 14px; line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
+#text .q .drop { background: none; color: var(--muted); }
+#text .q .drop:hover { color: var(--fg); background: var(--hover); }
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .send:hover { background: var(--accent); filter: brightness(1.08); }
 /* The send button waits out of sight until there is something to send,
@@ -404,7 +415,7 @@ aside summary:hover { color: var(--fg); }
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
     <ul id="attached" hidden></ul>
-    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
 <aside>
@@ -1089,9 +1100,9 @@ function copyButton(t) {
   return b;
 }
 // A reply is a quote put into the composer where the cursor is, as many as
-// wanted: "> name:" heads it, then the words, as Markdown "> " lines, so an
-// agent reads what is answered. A message whole gives its first line.
-let quoted = []; // {room, id, head}: the first still in the text becomes the message's thread
+// wanted: a block naming the author over the words; it goes out as Markdown
+// "> name:" and "> " lines, so an agent reads what is answered. A message
+// whole gives its first line. The first quote's message is the thread.
 function replyButton(v) {
   const b = el('button', 'copy', icon('reply'));
   b.type = 'button';
@@ -1105,19 +1116,15 @@ function replyButton(v) {
 }
 function replyTo(v, quote) {
   if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
-  const block = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
-  quoted.push({room, id: v.id, head: block});
-  const before = text.value.slice(0, text.selectionStart).replace(/[ \t]+$/, ''), after = text.value.slice(text.selectionEnd).replace(/^[ \t]+/, '');
-  const add = (before && !before.endsWith('\n') ? '\n' : '') + block + '\n';
-  text.value = before + add + (after && !after.startsWith('\n') ? '\n' : '') + after;
-  text.selectionStart = text.selectionEnd = before.length + add.length; // on the line under the quote
-  text.focus();
-  grow(); suggest(); ready();
+  const md = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
+  const b = block('q', md, el('b', '', v.from), el('span', 'qt', quote));
+  b.dataset.id = v.id;
+  putBlock(b);
 }
 // quoting addresses a message with quotes: to their authors and whoever is
 // tagged outside them, never to names inside them; a loop's report or one's
 // own words go where an untagged message would.
-function quoting(v) {
+function quoting(v, thread) {
   const kinds = new Map(lastSt.members.map(m => [m.name, m.kind]));
   const heads = [...v.matchAll(/^\s*>\s?(\S+):\s*$/gm)].map(m => m[1]).filter(n => kinds.has(n));
   const own = v.split('\n').filter(l => !/^\s*>/.test(l)).join('\n');
@@ -1125,8 +1132,7 @@ function quoting(v) {
   for (const n of heads) if (n !== me && kinds.get(n) !== 'loop' && !to.includes(n)) to.push(n);
   const lead = lastSt.card.responsible || '';
   if (!to.length) to.push(lead && lead !== me ? lead : 'all');
-  const q = quoted.find(q => q.room === room && v.includes(q.head));
-  return q ? {text: v, to, thread: q.id} : {text: v, to};
+  return thread ? {text: v, to, thread} : {text: v, to};
 }
 // quoteHead turns a quote's "name:" line into its author's name; a click finds
 // the quoted words among that author's messages.
@@ -1266,7 +1272,7 @@ function renderInfo(st) {
   $('#sub').replaceChildren(t || '', el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
-  text.placeholder = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
+  text.dataset.ph = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
 
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
@@ -1421,7 +1427,83 @@ function takeNewPage() {
 
 // Composer: Enter sends, Shift+Enter breaks the line, @ suggests people in the room.
 const text = $('#text');
-text.placeholder = T.placeholder;
+text.dataset.ph = T.placeholder;
+// The composer's text is its Markdown: typed lines as they are, each block as
+// what it stands for.
+Object.defineProperty(text, 'value', {
+  get: () => markdown(text).replace(/\n{3,}/g, '\n\n'),
+  set: v => { text.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); text.textContent = v; },
+});
+function markdown(node) {
+  let s = '', after = false; // a block stands on lines of its own: the line break after it is its own
+  const own = () => s && !s.endsWith('\n') ? '\n' : '';
+  for (const n of node.childNodes) {
+    const was = after;
+    after = !!(n.dataset && n.dataset.md);
+    if (n.nodeType === 3) s += was && n.data.startsWith('\n') ? n.data.slice(1) : n.data;
+    else if (after) s += own() + n.dataset.md + '\n';
+    else if (n.nodeName === 'BR') s += '\n';
+    else if (n.nodeName === 'DIV' || n.nodeName === 'P') s += own() + markdown(n);
+    else s += markdown(n);
+  }
+  return s;
+}
+// The cursor's last place in the composer: a reply or a mention clicked
+// elsewhere lands there.
+let caret = null;
+document.addEventListener('selectionchange', () => {
+  const sel = getSelection();
+  if (sel.rangeCount && text.contains(sel.anchorNode)) caret = sel.getRangeAt(0).cloneRange();
+});
+function focusCaret() {
+  const sel = getSelection();
+  if (document.activeElement === text && sel.rangeCount && text.contains(sel.anchorNode)) return sel.getRangeAt(0);
+  text.focus();
+  let r = caret && text.contains(caret.startContainer) ? caret : null;
+  if (!r) { r = document.createRange(); r.selectNodeContents(text); r.collapse(false); }
+  sel.removeAllRanges();
+  sel.addRange(r);
+  return r;
+}
+// block makes a quote or a picture for the composer, keeping its Markdown.
+function block(cls, md, ...kids) {
+  const x = el('button', 'drop', '×'), b = el('div', 'blk ' + cls, ...kids, x);
+  x.type = 'button';
+  x.title = T.remove;
+  x.setAttribute('aria-label', T.remove);
+  x.onclick = () => { b.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); b.remove(); edited(); text.focus(); };
+  b.contentEditable = 'false';
+  b.dataset.md = md;
+  return b;
+}
+// putBlock sets a block at the cursor on a line of its own; the cursor goes on the line under it.
+function putBlock(b) {
+  const r = focusCaret(), pre = document.createRange();
+  r.deleteContents();
+  pre.setStart(text, 0);
+  pre.setEnd(r.startContainer, r.startOffset);
+  const nl = document.createTextNode('\n'), lead = pre.toString() && !pre.toString().endsWith('\n');
+  r.insertNode(nl);
+  r.insertNode(b);
+  if (lead) r.insertNode(document.createTextNode('\n'));
+  const sel = getSelection(), at = document.createRange();
+  at.setStart(nl, 1);
+  sel.removeAllRanges();
+  sel.addRange(at);
+  b.scrollIntoView({block: 'nearest'});
+  edited();
+}
+// beforeCaret: the composer's text on the cursor's line up to it.
+function beforeCaret() {
+  const sel = getSelection(), n = sel.anchorNode;
+  return sel.rangeCount && n && n.nodeType === 3 && text.contains(n) ? n.data.slice(0, sel.anchorOffset) : '';
+}
+// edited: a picture taken out of the text is no longer attached.
+function edited() {
+  if (!text.textContent && !text.querySelector('.blk')) text.replaceChildren(); // a leftover <br>: empty shows the placeholder
+  attached = attached.filter(f => !f.n || text.querySelector(`.pic[data-n="${f.n}"]`));
+  showAttached(); suggest(); ready();
+}
 $('#cardKey').placeholder = T.key;
 $('#cardKey').setAttribute('aria-label', T.key);
 $('#cardVal').setAttribute('aria-label', T.value);
@@ -1483,9 +1565,8 @@ document.addEventListener('keydown', e => {
 }, true); // before the field's own Escape takes it out of the card
 $('#cardVal').placeholder = T.value;
 $('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
-function grow() { text.style.height = 'auto'; text.style.height = Math.min(text.scrollHeight + 2, 200) + 'px'; }
 function suggest() {
-  const m = /(^|\s)@([\w.-]*)$/.exec(text.value.slice(0, text.selectionStart));
+  const m = /(^|\s)@([\w.-]*)$/.exec(beforeCaret());
   const names = m ? members.map(x => x.name).filter(n => n !== me && n.startsWith(m[2])) : [];
   $('#suggest').hidden = !names.length;
   $('#suggest').replaceChildren(...names.map(n => {
@@ -1496,11 +1577,9 @@ function suggest() {
   }));
 }
 function pick(n) {
-  const pos = text.selectionStart, before = text.value.slice(0, pos).replace(/@[\w.-]*$/, '@' + n + ' ');
-  text.value = before + text.value.slice(pos);
-  text.selectionStart = text.selectionEnd = before.length;
-  text.focus();
-  suggest();
+  const r = focusCaret(), m = /@[\w.-]*$/.exec(beforeCaret());
+  if (m) r.setStart(r.startContainer, r.startOffset - m[0].length);
+  document.execCommand('insertText', false, '@' + n + ' ');
 }
 const ready = () => { $('#sendBtn').disabled = !text.value.trim() && !attached.length; };
 // Files for the next message: picked, pasted or dropped; sent with it.
@@ -1512,38 +1591,36 @@ function attach(files) {
   for (const f of files) {
     if (f.size > MAX_FILE) { $('#err').textContent = T.tooBig(f.name); continue; }
     if (!isPic(f)) { attached.push(f); continue; }
-    // A picture stands on its own line where the cursor is, as ![picture N]
-    const n = Math.max(0, ...attached.map(a => a.n || 0)) + 1, label = T.pic + ' ' + n;
-    const before = text.value.slice(0, text.selectionStart).replace(/[ \t]+$/, ''), after = text.value.slice(text.selectionEnd).replace(/^[ \t]+/, '');
-    const add = (before && !before.endsWith('\n') ? '\n' : '') + `![${label}]` + (after.startsWith('\n') ? '' : '\n');
-    text.value = before + add + after;
-    text.selectionStart = text.selectionEnd = before.length + add.length;
+    // A picture stands where the cursor is, on its own line; it goes out as ![picture N]
+    const n = Math.max(0, ...attached.map(a => a.n || 0)) + 1, label = T.pic + ' ' + n, img = el('img');
+    img.src = URL.createObjectURL(f);
+    img.alt = label;
     f.n = n;
     f.label = label;
     attached.push(f);
+    const b = block('pic', `![${label}]`, img);
+    b.prepend(el('span', 'frame', img, b.querySelector('.drop'))); // × sits on the picture
+    b.dataset.n = n;
+    putBlock(b);
   }
   showAttached();
-  grow();
   ready();
 }
 function showAttached() {
   for (const u of $('#attached').querySelectorAll('img')) URL.revokeObjectURL(u.src);
-  $('#attached').hidden = !attached.length;
-  $('#attached').replaceChildren(...attached.map((f, i) => {
+  const files = attached.filter(f => !f.n); // pictures show in the text
+  $('#attached').hidden = !files.length;
+  $('#attached').replaceChildren(...files.map(f => {
     const x = el('button', 'drop', '×');
     x.type = 'button';
     x.title = T.remove;
     x.setAttribute('aria-label', T.remove + ' ' + f.name);
-    x.onclick = () => {
-      attached.splice(i, 1);
-      if (f.label) text.value = text.value.replace(token(f.label), '');
-      showAttached(); grow(); ready();
-    };
+    x.onclick = () => { attached = attached.filter(a => a !== f); showAttached(); ready(); };
     if (f.type.startsWith('image/')) {
       const img = el('img');
       img.src = URL.createObjectURL(f);
-      img.alt = f.label || f.name;
-      return el('li', 'att pic', img, f.label ? el('span', 'cap', String(f.n)) : null, x);
+      img.alt = f.name;
+      return el('li', 'att pic', img, x);
     }
     return el('li', 'att', el('span', 'fname', f.name), el('span', 'hint', size(f.size)), x);
   }));
@@ -1564,16 +1641,13 @@ for (const zone of [$('#feed'), $('#composer')]) {
 }
 // mention puts @name into the composer at the cursor, once.
 function mention(n) {
-  const pos = text.selectionStart, before = text.value.slice(0, pos);
+  focusCaret();
   if (!new RegExp(`(^|\\s)@${n.replace(/\./g, '\\.')}(?![\\w.-])`).test(text.value)) {
-    const add = (before && !/\s$/.test(before) ? ' ' : '') + '@' + n + ' ';
-    text.value = before + add + text.value.slice(pos);
-    text.selectionStart = text.selectionEnd = pos + add.length;
+    const before = beforeCaret();
+    document.execCommand('insertText', false, (before && !/\s$/.test(before) ? ' ' : '') + '@' + n + ' ');
   }
-  text.focus();
-  grow(); suggest(); ready();
 }
-text.oninput = () => { grow(); suggest(); ready(); };
+text.oninput = edited;
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
@@ -1609,9 +1683,9 @@ $('#composer').onsubmit = async e => {
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
   } catch (err) { $('#err').textContent = err.message; ready(); return; }
-  const body = /^\s*>/m.test(v) ? quoting(v) : {text: v};
+  const body = /^\s*>/m.test(v) ? quoting(v, text.querySelector('.q')?.dataset.id) : {text: v};
   if (await post('msg', files.length ? {...body, files} : body)) {
-    text.value = ''; attached = []; quoted = []; showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+    text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
   }
   ready();
 };
