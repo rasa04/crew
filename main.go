@@ -503,7 +503,14 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 	for {
 		v, err := c.write(as, room, "lease", b)
 		var busy *apiError
-		if !errors.As(err, &busy) || busy.code != http.StatusConflict {
+		if err != nil && !errors.As(err, &busy) { // the daemon is restarting: wait it out too
+			time.Sleep(time.Second)
+			if nc, err := dial(c.dir); err == nil {
+				c = nc
+			}
+			continue
+		}
+		if busy == nil || busy.code != http.StatusConflict {
 			if err == nil {
 				fmt.Println(lineOf(v))
 			}
@@ -661,7 +668,11 @@ func inAgent() bool {
 // so a daemon restart loses nothing.
 func watchCmd(c *client, f Filter, fn func(string)) error {
 	var me struct{ Pos uint64 }
-	if err := c.get("/api/whoami?for="+url.QueryEscape(f.For), &me); err != nil {
+	q := "/api/whoami"
+	if f.Room == "" { // only a room-less listener moves where the name resumes, so only it resumes there
+		q += "?for=" + url.QueryEscape(f.For)
+	}
+	if err := c.get(q, &me); err != nil {
 		return err
 	}
 	after := me.Pos
