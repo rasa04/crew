@@ -1712,7 +1712,7 @@ func (s *Store) armWait(res string, until int64) {
 		s.freed(res, s.name(last.holder)+"'s lease ran out")
 		// A holder still at work (a build longer than its ttl) must not go on as if it held it.
 		if id := s.idents[s.names[last.holder]]; id != nil && id.pub == last.holder {
-			s.notice(where.Name, last.holder, "your lease on "+res+" ran out and those waiting were told it is free; lease it again now if you still use it")
+			s.notice(where.Name, last.holder, "your lease on "+res+" ran out and those waiting were told it is free; lease it again now if you still use it", false)
 		}
 	})
 }
@@ -1747,7 +1747,7 @@ func (s *Store) freed(res, why string) {
 		text += " (" + why + ")"
 	}
 	for pub, roomName := range s.waiters[res] {
-		s.notice(roomName, pub, text+"; lease it now if you still need it")
+		s.notice(roomName, pub, text+"; lease it now if you still need it", true)
 	}
 	delete(s.waiters, res)
 }
@@ -1804,7 +1804,7 @@ func (s *Store) ownLeases(room *Room) map[string]string {
 // notice tells one local participant something that is not an entry: it is
 // not stored or synced. A listener hears it now; otherwise it waits in the
 // mailbox for the next wait or watch.
-func (s *Store) notice(roomName, pub, text string) {
+func (s *Store) notice(roomName, pub, text string, toWait bool) {
 	b, _ := json.Marshal(msgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
@@ -1817,7 +1817,7 @@ func (s *Store) notice(roomName, pub, text string) {
 			}
 		}
 	}
-	if len(here) > 0 { // a wait on this very room (lease --wait) is the one listening for it
+	if toWait && len(here) > 0 { // "free" is for the wait on this very room (lease --wait); a lost lease is for the session
 		to = here
 	}
 	v.solo = len(to) == 1

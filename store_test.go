@@ -809,6 +809,14 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	if len(watch.ch) != 0 {
 		t.Fatal("the session watch was woken too")
 	}
+	// A lease of its own running out is news for the session, not for the wait.
+	mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m5", Op: "take", TTL: 600})
+	s.mu.Lock()
+	s.notice("r", s.idents["a2"].pub, "your lease on m5 ran out", false)
+	s.mu.Unlock()
+	if len(watch.ch) != 1 {
+		t.Fatal("the session watch did not hear its lease ran out")
+	}
 }
 
 func TestRoomWideDoesNotRunLoops(t *testing.T) {

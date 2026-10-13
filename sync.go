@@ -186,7 +186,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			if l == nil || l.holder == pub {
 				continue
 			}
-			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)))
+			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
 			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
 				if _, err := s.append(room, s.idents[s.names[pub]], "lease", leaseBody{Res: res, Op: "release"}); err != nil {
 					log.Printf("releasing the lost lease on %s: %v", res, err)
