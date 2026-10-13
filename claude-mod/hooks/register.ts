@@ -26,7 +26,8 @@ export function frame(lines: readonly string[], forAgents: readonly string[] = [
 // forSubagent frames events handed straight to the subagent working as name.
 export function forSubagent(lines: readonly string[], name: string): string {
   return [`Veche: new events for you, ${name}. ` + FRAME.slice('Veche: new events for you. '.length) +
-    ` Act on them and answer in Veche (as: "${name}"): your reply to this message reaches no one. Nothing to do: finish with one word.`,
+    ` Act on them and answer in Veche (as: "${name}"): your reply to this message reaches no one. Nothing to do: finish with one word.` +
+    ' Your human waits on what they asked: answer it first, and when that takes more than a minute, say in its room first, in one line, what you are doing.',
     ...lines.map(l => `- ${l}`)].join('\n')
 }
 
