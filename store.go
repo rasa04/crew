@@ -1458,6 +1458,9 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 				continue // the same person from another device
 			}
 			people[m.Name] = true
+			if m.Name == s.owner.Name { // this device's own mute, whichever device the row came from
+				m.Muted = room.muted[s.owner.pub]
+			}
 		}
 		m.Remote = m.Kind != "human" && s.idents[m.Name] == nil
 		for sb := range s.subs {

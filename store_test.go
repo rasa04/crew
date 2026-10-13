@@ -845,3 +845,26 @@ func TestRoomsShowADeafResponsible(t *testing.T) {
 		t.Fatalf("bot listens: %+v", r)
 	}
 }
+
+func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "hi"})
+	s.mu.Lock()
+	room := s.room("r")
+	other := "other-device-key"
+	s.names[other], s.kinds[other] = s.owner.Name, "human"
+	room.members[other] = true
+	room.muted[s.owner.pub] = true
+	s.mu.Unlock()
+	for range 20 { // map order picks either device's row
+		st, err := s.RoomState("r", 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range st.Members {
+			if m.Name == s.owner.Name && !m.Muted {
+				t.Fatal("the room shows unmuted though this device muted it")
+			}
+		}
+	}
+}
