@@ -85,9 +85,10 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 /* A room where a question waits for this human. */
 .rooms li.needs { box-shadow: inset 3px 0 0 var(--amber); }
-.rooms li.dragging { opacity: .4; }
-.rooms li.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
-.rooms li.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* A room carried to a new place: lifted over the others, then settled. */
+.rooms li.lifted { position: relative; z-index: 4; background: var(--sel); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); cursor: grabbing; }
+.rooms li.settling { transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .rooms li { transition: none !important; } }
 #pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 /* Folders and the archive: a quiet header that folds. */
 .folder { margin-top: 14px; }
@@ -488,7 +489,7 @@ const T = RU ? {
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
-  dragHint: 'перетащи, чтобы поменять порядок', latest: 'К последним',
+  dragHint: 'перетащи или Alt+↑/↓, чтобы поменять порядок', latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
@@ -517,7 +518,7 @@ const T = RU ? {
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
-  dragHint: 'drag to reorder', latest: 'Jump to latest',
+  dragHint: 'drag or Alt+↑/↓ to reorder', latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
   peersDown: n => n > 1 ? `${n} peers down` : 'peer down',
   cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
@@ -989,31 +990,69 @@ function renderRooms(rooms) {
   if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
 }
 
-// draggable lets a room be dropped above or below another of its group; the
-// new order is kept for this browser.
+// draggable: a room is held and carried within its group; the others make way
+// as it passes and it settles into its slot. Alt+↑/↓ moves the focused one.
+// This browser keeps the order.
 function draggable(li, name, group) {
-  li.draggable = true;
   li.title = T.dragHint;
-  const mark = e => {
-    const after = e.clientY - li.getBoundingClientRect().top > li.offsetHeight / 2;
-    li.classList.toggle('drop-after', after);
-    li.classList.toggle('drop-before', !after);
-  };
-  li.ondragstart = e => { dragged = name; li.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; };
-  li.ondragend = () => { dragged = null; renderRooms(allRooms); };
-  li.ondragover = e => { if (dragged && dragged !== name) { e.preventDefault(); mark(e); } };
-  li.ondragleave = () => li.classList.remove('drop-before', 'drop-after');
-  li.ondrop = e => {
-    e.preventDefault();
-    if (!dragged || dragged === name) return;
-    if (!group.some(r => r.name === dragged)) return; // across folders: the folder decides the place
-    const names = group.map(r => r.name).filter(n => n !== dragged);
-    names.splice(names.indexOf(name) + (li.classList.contains('drop-after') ? 1 : 0), 0, dragged);
-    // the group's new order goes where the group stood in the whole order
-    const rest = order.filter(n => !group.some(r => r.name === n));
-    order = [...names, ...rest];
+  const keep = names => {
+    order = [...names, ...order.filter(n => !names.includes(n))]; // the group's order goes where the group stood
     prefs.set('order', order);
   };
+  li.addEventListener('keydown', e => {
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+    e.preventDefault();
+    const names = group.map(r => r.name), i = names.indexOf(name), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+    if (j < 0 || j >= names.length) return;
+    [names[i], names[j]] = [names[j], names[i]];
+    keep(names);
+    renderRooms(allRooms);
+  });
+  li.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.pointerType === 'touch') return; // a finger scrolls the list
+    const nav = $('nav'), y0 = e.clientY, s0 = nav.scrollTop;
+    let on = false, items, rects, from, to, step;
+    const move = m => {
+      const dy = m.clientY - y0 + nav.scrollTop - s0;
+      if (!on) {
+        if (Math.abs(dy) < 5) return; // a click stays a click
+        on = true;
+        dragged = name;
+        items = [...li.parentElement.children].filter(x => group.some(r => r.name === x.dataset.room));
+        rects = items.map(x => x.getBoundingClientRect());
+        from = to = items.indexOf(li);
+        step = rects[from].height + (rects.length > 1 ? Math.max(0, rects[1].top - rects[0].bottom) : 0); // what the others move by
+        items.forEach(x => { if (x !== li) x.style.transition = 'transform .18s cubic-bezier(.2, .8, .2, 1)'; });
+        li.classList.add('lifted');
+      }
+      const box = nav.getBoundingClientRect(); // near an edge the list scrolls on
+      if (m.clientY < box.top + 36) nav.scrollTop -= 10;
+      else if (m.clientY > box.bottom - 36) nav.scrollTop += 10;
+      li.style.transform = `translateY(${dy}px) scale(1.02)`;
+      const mid = rects[from].top + rects[from].height / 2 + dy;
+      to = items.reduce((n, x, i) => n + (i !== from && rects[i].top + rects[i].height / 2 < mid ? 1 : 0), 0);
+      items.forEach((x, i) => {
+        if (i !== from) x.style.transform = from < to && i > from && i <= to ? `translateY(${-step}px)` : to < from && i >= to && i < from ? `translateY(${step}px)` : '';
+      });
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      if (!on) return;
+      li.addEventListener('click', c => c.stopImmediatePropagation(), {capture: true, once: true}); // a drop is no click
+      const slot = to === from ? 0 : from < to ? rects[to].bottom - rects[from].bottom : rects[to].top - rects[from].top;
+      li.classList.add('settling');
+      li.style.transform = `translateY(${slot}px)`;
+      const names = items.map(x => x.dataset.room).filter(n => n !== name);
+      names.splice(to, 0, name);
+      keep(names);
+      setTimeout(() => { dragged = null; renderRooms(allRooms); }, 190); // drawn again in the order it already shows
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  });
 }
 
 // renderFeed shows the conversation as a chat: messages of one author in a
@@ -1313,7 +1352,7 @@ async function showBusy() {
   const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
   if (k === busyKey) return;
   busyKey = k;
-  if (allRooms.length) renderRooms(allRooms);
+  if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
 }
 // How full an agent's context is: its last response's input over the
