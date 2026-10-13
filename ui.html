@@ -836,7 +836,8 @@ function draggable(li, name, group) {
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
 function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
-  const key = [room, st.entries.at(-1)?.pos, new Date().toDateString()].join(' ');
+  // The highest pos, not the last: an entry synced from a peer may land mid-log.
+  const key = [room, st.entries.reduce((n, v) => Math.max(n, v.pos), 0), new Date().toDateString()].join(' ');
   if (log.dataset.key === key) return;
   log.dataset.key = key;
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
