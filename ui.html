@@ -1281,7 +1281,8 @@ function refresh() {
 let stale = false;
 function takeNewPage() {
   if (!stale) return;
-  if (text.value.trim() || attached.length || Object.values(drafts).some(Boolean) || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
+  // A draft counts while its question is still open for this human: one answered or withdrawn has no field left.
+  if (text.value.trim() || attached.length || inbox.some(a => (drafts[a.id] || '').trim()) || $('#cardKey').value || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
   else location.reload();
 }
 
