@@ -35,7 +35,7 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
-  veche avatar NAME [FILE]                   a picture for NAME on this device's page; without FILE, the drawn face
+  veche person NAME avatar=FILE display=TEXT how this device's page shows NAME; empty takes it off
   veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -305,20 +305,30 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
-	case "avatar":
-		if len(pos) < 1 {
-			return errors.New("usage: veche avatar NAME [FILE]")
+	case "person":
+		if len(pos) < 2 {
+			return errors.New("usage: veche person NAME avatar=FILE display=TEXT (empty takes it off)")
 		}
-		q := map[string]string{"name": pos[0], "file": ""}
-		if len(pos) > 1 {
-			refs, err := attach(home(), pos[1:2])
-			if err != nil {
-				return err
+		q := map[string]string{"name": pos[0]}
+		for _, kv := range pos[1:] {
+			k, v, _ := strings.Cut(kv, "=")
+			switch k {
+			case "avatar":
+				if v != "" {
+					refs, err := attach(home(), []string{v})
+					if err != nil {
+						return err
+					}
+					v = blobFile(refs[0].Sha, refs[0].Name)
+				}
+			case "display":
+			default:
+				return fmt.Errorf("%s: avatar=… or display=…", kv)
 			}
-			q["file"] = blobFile(refs[0].Sha, refs[0].Name)
+			q[k] = v
 		}
-		var m map[string]string
-		return c.post("/api/avatars", q, &m)
+		var m map[string]person
+		return c.post("/api/people", q, &m)
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {

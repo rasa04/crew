@@ -70,6 +70,9 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .rooms li.on { background: var(--sel); }
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: 11px; margin-left: 5px; }
+.rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.rooms .name.topic + .time { align-self: start; padding-top: 2px; }
+.rooms .key { margin-right: 6px; font-weight: 600; color: var(--fg); opacity: .7; font-variant-numeric: tabular-nums; }
 .rooms .time { color: var(--muted); font-size: 11px; white-space: nowrap; justify-self: end; }
 .rooms .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .rooms .pill { justify-self: end; }
@@ -234,6 +237,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .av.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatarPref { display: flex; align-items: center; gap: 10px; }
 .avatarPref .av { width: 40px; height: 40px; font-size: 16px; }
+.avatarRow { display: flex; flex-direction: column; gap: 12px; }
+.avatarRow input:not([type]) { padding: 6px 10px; }
 /* A running loop's hamster runs: its wheel turns and it bobs. */
 .pres.on .av.loop .turn { transform-box: view-box; transform-origin: 16px 15px; animation: turn 2.4s linear infinite; }
 .pres.on .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
@@ -450,7 +455,7 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', displayNote: n => `отмечают по-прежнему @${n}`, replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -479,7 +484,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', displayNote: n => `still tagged as @${n}`, replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -514,7 +519,8 @@ document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset
 const $ = s => document.querySelector(s);
 let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], inbox = [];
 let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
-let avatars = {}; // name → the picture put in place of its drawn face
+let people = {}; // name → {avatar, display}: a picture for its drawn face, a name shown for its handle
+const shown = n => (people[n] && people[n].display) || n;
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -655,27 +661,27 @@ function wheel(name) {
   return s;
 }
 function avatar(name, kind) {
-  if (avatars[name]) {
+  if (people[name] && people[name].avatar) {
     const img = el('img');
-    img.src = BASE + '/api/blob/' + avatars[name];
+    img.src = BASE + '/api/blob/' + people[name].avatar;
     img.alt = '';
     const a = el('span', 'av pic' + (kind === 'human' ? ' human' : ''), img);
-    a.title = name;
+    a.title = shown(name);
     return a;
   }
   if (kind !== 'human' && kind !== 'loop') { // agents, and names no longer in the room
     const a = el('span', 'av face', face(name));
-    a.title = name;
+    a.title = shown(name);
     return a;
   }
   if (kind === 'loop') {
     const a = el('span', 'av face loop', wheel(name));
-    a.title = name;
+    a.title = shown(name);
     return a;
   }
   const a = el('span', 'av human', initials(name));
   a.style.setProperty('--hue', hue(name));
-  a.title = name;
+  a.title = shown(name);
   return a;
 }
 // Messages are Markdown. Everything is built as DOM nodes from the text —
@@ -902,11 +908,13 @@ function renderRooms(rooms) {
     if (b) b.title = forMe ? T.forMeN(forMe) : T.unreadN(unread);
     return b;
   };
+  // A room with a topic goes by it, its name leads the line under it; in an epic a ticket's number is enough.
+  const key = r => lobbies.has(r.folder) || lobbies.has(r.name) ? r.name.replace(/^[A-Z][A-Z0-9]*-(?=\d+$)/, '') : r.name;
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
-      el('span', 'name', r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
+      el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', asked[r.name] ? `? ${asked[r.name].from}: ${asked[r.name].text.split('\n')[0]}` : r.preview || ''),
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? `? ${asked[r.name].from}: ${asked[r.name].text.split('\n')[0]}` : r.preview || ''),
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
@@ -1009,7 +1017,7 @@ function renderFeed(st) {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
     if (!mine && !cont) {
-      const who = taggable(el('span', 'who', v.from), v.from);
+      const who = taggable(el('span', 'who', shown(v.from)), v.from);
       who.style.setProperty('--hue', hue(v.from));
       b.prepend(el('div', 'head', who, kind && kind !== 'human' && T[kind] ? el('span', 'kind', T[kind]) : null));
     }
@@ -1233,7 +1241,7 @@ function quoteHead(q, authors) {
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
-  q.prepend(el('div', 'qwho', m[1]));
+  q.prepend(el('div', 'qwho', shown(m[1])));
   q.onclick = e => {
     if (e.target.closest('a') || !getSelection().isCollapsed) return;
     const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -1343,8 +1351,8 @@ function renderInfo(st) {
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? (work ? '' : T.listening) : T.deaf;
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
-      el('span', 'who', el('span', 'name', m.name, m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (state ? ' · ' + state : ''))),
+      el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
+        el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (shown(m.name) !== m.name ? ' · @' + m.name : '') + (state ? ' · ' + state : ''))),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
@@ -1642,30 +1650,34 @@ async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
 }
 if (!SHARED) agentPrefs();
-// This human's picture: shown for them on this device instead of the letter.
-async function loadAvatars() {
-  try { avatars = await api('/api/avatars'); } catch { return; }
-  log.dataset.key = ''; // the feed draws its faces again
+// How this device shows this human: a picture instead of the letter, a name instead of the handle.
+async function loadPeople() {
+  try { people = await api('/api/people'); } catch { return; }
+  log.dataset.key = ''; // the feed draws its names and faces again
+  $('#me').textContent = shown(me);
   refresh();
   $('#prefsPanel .avatarRow')?.replaceWith(avatarPref());
 }
+const setMe = async fields => { if (await post0('/api/people', {name: me, ...fields})) loadPeople(); };
 function avatarPref() {
   const input = el('input');
   [input.type, input.accept, input.hidden] = ['file', 'image/png,image/jpeg,image/gif,image/webp', true];
-  const put = async file => {
-    if (await post0('/api/avatars', {name: me, file})) loadAvatars();
-  };
   input.onchange = async () => {
     const f = input.files[0];
     input.value = '';
     if (!f) return;
-    try { put(blobName(await upload(f))); } catch (e) { $('#err').textContent = e.message; }
+    try { setMe({avatar: blobName(await upload(f))}); } catch (e) { $('#err').textContent = e.message; }
   };
-  const pick = el('button', '', T.avatarPick), drop = avatars[me] ? el('button', '', T.avatarDrop) : null;
+  const pick = el('button', '', T.avatarPick), drop = people[me] && people[me].avatar ? el('button', '', T.avatarDrop) : null;
   pick.type = 'button';
   pick.onclick = () => input.click();
-  if (drop) { drop.type = 'button'; drop.onclick = () => put(''); }
-  return el('div', 'pref avatarRow', el('span', 'hint', T.avatar), el('div', 'avatarPref', avatar(me, 'human'), pick, drop, input));
+  if (drop) { drop.type = 'button'; drop.onclick = () => setMe({avatar: ''}); }
+  const name = el('input');
+  [name.value, name.placeholder, name.maxLength] = [(people[me] && people[me].display) || '', me, 40];
+  name.onchange = () => setMe({display: name.value});
+  name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+  return el('div', 'avatarRow', el('div', 'pref', el('span', 'hint', T.avatar), el('div', 'avatarPref', avatar(me, 'human'), pick, drop, input)),
+    el('label', 'pref', el('span', 'hint', T.displayName), name, el('span', 'hint', T.displayNote(me))));
 }
 const showPrefs = open => { $('#prefsPanel').hidden = !open; $('#prefsBtn').setAttribute('aria-expanded', String(open)); $('#prefsBtn').classList.toggle('on', open); };
 $('#prefsBtn').onclick = () => showPrefs($('#prefsPanel').hidden);
@@ -1913,7 +1925,7 @@ api('/api/whoami').then(w => {
   } else me = w.name;
   $('#me').textContent = w.name;
   refresh();
-  if (!w.shared) { $('#prefsPanel').prepend(avatarPref()); loadAvatars(); }
+  if (!w.shared) { $('#prefsPanel').prepend(avatarPref()); loadPeople(); }
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);

@@ -270,6 +270,7 @@ type RoomInfo struct {
 	Archived    bool   `json:"archived,omitempty"`
 	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
+	Topic       string `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
 	Deaf        bool   `json:"deaf,omitempty"`        // the responsible is an agent of this device nobody listens for
 	ForMe       int    `json:"for_me,omitempty"`      // entries that would wake the human: to them, to all, answers to their questions
 	Last        int64  `json:"last"`
@@ -1383,7 +1384,7 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val}
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val}
 		if info.Folder == "" && ticketRe.MatchString(r.Name) {
 			info.Folder = "tasks"
 		}
