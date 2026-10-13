@@ -223,8 +223,13 @@ func guard(next http.Handler, token, addr string) http.Handler {
 			return
 		}
 		c, err := r.Cookie(name)
+		if err != nil { // a tab signed in before the cookie took the port's name moves over to it
+			if c, err = r.Cookie("veche"); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) == 1 {
+				http.SetCookie(w, &http.Cookie{Name: name, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			}
+		}
 		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
-			http.Error(w, "open this page with `veche ui`", http.StatusUnauthorized)
+			http.Error(w, "This tab is not signed in. Run `veche ui` in a terminal: it opens Veche signed in.", http.StatusUnauthorized)
 			return
 		}
 		if r.Method != http.MethodGet {
