@@ -721,7 +721,8 @@ function rich(text) {
     else { // a mention; trailing dots and dashes are punctuation
       at += m[10].length;
       const name = m[11].replace(/[._-]+$/, '');
-      node = el('span', 'mention' + (name === me ? ' me' : ''), '@' + name);
+      const who = name === 'all' || !members.length || members.some(x => x.name === name); // '@return' in code tags nobody
+      node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + name) : '@' + name;
       re.lastIndex = at + 1 + name.length;
     }
     f.append(text.slice(last, at), node);
@@ -1245,18 +1246,13 @@ function replyTo(v, quote) {
   b.dataset.id = v.id;
   putBlock(b);
 }
-// quoting addresses a message with quotes: to their authors and whoever is
-// tagged outside them, never to names inside them; a loop's report or one's
-// own words go where an untagged message would.
+// quoting addresses a message with quotes to their authors; the daemon adds
+// whoever is tagged outside quotes and code. A loop's report or one's own
+// words add no one, so the message goes where an untagged one would.
 function quoting(v, thread) {
   const kinds = new Map(lastSt.members.map(m => [m.name, m.kind]));
-  const heads = [...v.matchAll(/^\s*>\s?(\S+):\s*$/gm)].map(m => m[1]).filter(n => kinds.has(n));
-  const own = v.split('\n').filter(l => !/^\s*>/.test(l)).join('\n');
-  const to = [...own.matchAll(/(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g)].map(m => m[1]);
-  for (const n of heads) if (n !== me && kinds.get(n) !== 'loop' && !to.includes(n)) to.push(n);
-  const lead = lastSt.card.responsible || '';
-  if (!to.length) to.push(lead && lead !== me ? lead : 'all');
-  return thread ? {text: v, to, thread} : {text: v, to};
+  const to = [...new Set([...v.matchAll(/^\s*>\s?(\S+):\s*$/gm)].map(m => m[1]).filter(n => kinds.has(n) && n !== me && kinds.get(n) !== 'loop'))];
+  return {text: v, ...(to.length ? {to} : {}), ...(thread ? {thread} : {})};
 }
 // quoteHead turns a quote's "name:" line into its author's name; a click finds
 // the quoted words among that author's messages.

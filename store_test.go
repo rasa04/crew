@@ -881,3 +881,38 @@ func TestPreviewOf(t *testing.T) {
 		}
 	}
 }
+
+func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "in"})
+	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	for _, text := range []string{
+		"> @bot said so\nthanks",
+		"run `@bot rebuild` later",
+		"```\n@bot\n```\nok",
+	} {
+		if v := mustPost(t, s, "bot", "r1", "msg", msgBody{Text: text}); strings.Contains(lineOf(v), "→") {
+			t.Errorf("%q tagged someone: %s", text, lineOf(v))
+		}
+	}
+	if len(sb.ch) != 0 {
+		t.Errorf("bot woken %d times by quotes and code", len(sb.ch))
+	}
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: " * @return list<int>\n * @param int $id"}); err != nil {
+		t.Errorf("a pasted docblock was refused: %v", err)
+	}
+	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "@Bot hi"}); err == nil || !strings.Contains(err.Error(), "did you mean bot") {
+		t.Errorf("a name in other case: %v", err)
+	}
+	s.Join("carl")
+	if v := mustPost(t, s, "", "r1", "msg", msgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !strings.Contains(lineOf(v), "→ carl, bot:") {
+		t.Errorf("a reply goes to whom it quotes and whom it tags: %s", lineOf(v))
+	}
+	for a, b := range map[string]bool{"bott": true, "bo": true, "bto": false, "return": false, "rasa": false} {
+		if near(a, "bot") != b {
+			t.Errorf("near(%q, bot) = %v", a, !b)
+		}
+	}
+}

@@ -927,10 +927,18 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			}
 			b.Files[i] = f
 		}
-		if len(b.To) == 0 && id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
-			b.To = mentions(b.Text)
-		}
 		var err error
+		if id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
+			tags, err := s.tagged(b.Text)
+			if err != nil {
+				return nil, nil, err
+			}
+			if len(b.To) == 0 {
+				b.To = tags
+			} else if id.Kind == "human" { // the page names whom a reply quotes; tags in the text go too
+				b.To = append(b.To, tags...)
+			}
+		}
 		if b.To, err = s.checkNames(b.To); err != nil {
 			return nil, nil, err
 		}
@@ -956,10 +964,12 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
 			return nil, nil, errors.New("empty question")
 		}
-		if len(b.To) == 0 {
-			b.To = mentions(b.Text)
-		}
 		var err error
+		if len(b.To) == 0 {
+			if b.To, err = s.tagged(b.Text); err != nil {
+				return nil, nil, err
+			}
+		}
 		if b.To, err = s.checkNames(b.To); err != nil {
 			return nil, nil, err
 		}
@@ -1090,6 +1100,61 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 
 // mentions pulls @names out of a text; trailing dots and dashes are
 // punctuation, and an address like user@host is not a mention.
+// tagged: the names a text tags. Lines in quotes and code are someone else's
+// words or the machine's, and an @word near no name ('@return' in a pasted
+// docblock) is no tag; one a letter off a name is a typo, refused with the name.
+func (s *Store) tagged(text string) ([]string, error) {
+	var out []string
+	fence := false
+	for _, l := range strings.Split(text, "\n") {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "```") {
+			fence = !fence
+			continue
+		}
+		if fence || strings.HasPrefix(t, ">") {
+			continue
+		}
+		for _, n := range mentions(codeSpanRe.ReplaceAllString(l, "")) {
+			if n == "all" || s.known(n) {
+				out = append(out, n)
+				continue
+			}
+			for _, k := range s.knownNames() {
+				if near(n, k) {
+					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+var codeSpanRe = regexp.MustCompile("`[^`]*`")
+
+// near: the same name but for case or one letter.
+func near(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	if a == b {
+		return true
+	}
+	ra, rb := []rune(a), []rune(b)
+	if len(ra) < len(rb) {
+		ra, rb = rb, ra
+	}
+	if len(ra)-len(rb) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(rb) && ra[i] == rb[i] {
+		i++
+	}
+	if len(ra) == len(rb) {
+		return string(ra[i+1:]) == string(rb[i+1:]) // one letter changed
+	}
+	return string(ra[i+1:]) == string(rb[i:]) // one letter added
+}
+
 func mentions(text string) []string {
 	var out []string
 	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
