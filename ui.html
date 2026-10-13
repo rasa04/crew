@@ -168,16 +168,11 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
-/* Replying: what is quoted waits above the composer; a selection gets its own button. */
-#replying { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; padding: 6px 6px 6px 12px; border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel); font-size: 13px; }
-#replying > svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
-#replying .rq { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-#replying .rq b { color: var(--accent); font-weight: 600; }
-#replying .rq span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+/* A selection in a message gets its own reply button. */
 #quoteBtn { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 0; border-radius: 8px; background: var(--fg); color: var(--bg); font-size: 13px; box-shadow: 0 4px 14px rgba(0, 0, 0, .25); }
 #quoteBtn[hidden] { display: none; }
 #quoteBtn svg { width: 15px; height: 15px; }
-/* A reply's quote names whom it quotes and leads to the original. */
+/* A quote headed "name:" names its author and leads to the words quoted. */
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
 .msg.flash .bubble { animation: flash 1.2s ease-out; }
@@ -408,7 +403,6 @@ aside summary:hover { color: var(--fg); }
   <div id="suggest" hidden></div>
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
-    <div id="replying" hidden></div>
     <ul id="attached" hidden></ul>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><textarea id="text" rows="1" aria-label="Message"></textarea><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
@@ -436,7 +430,7 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', replyTo: 'Ответить', cancel: 'Отменить',
+  openTicket: 'Открыть тикет', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -465,7 +459,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', replyTo: 'Reply', cancel: 'Cancel',
+  openTicket: 'Open the ticket', replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -904,6 +898,7 @@ function renderFeed(st) {
     if (v.kind === 'task' && !v.body.task) { titles[v.id] = v.body.text; if (LOOP.test(v.body.text)) kindOf[v.from] ??= 'loop'; }
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
+  const authors = new Set([...Object.keys(kindOf), ...st.entries.map(v => v.from)]);
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   const items = [];
   let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
@@ -925,6 +920,7 @@ function renderFeed(st) {
       last.querySelector(':scope > .av')?.replaceWith(el('span', 'gap'));
     }
     li.dataset.id = v.id;
+    li.dataset.from = v.from;
     const copy = v.body && v.body.text ? copyButton(v.body.text) : null; // the text as sent, Markdown and all
     const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), copy) : copy;
     if (mine) li.append(acts, b);
@@ -945,12 +941,7 @@ function renderFeed(st) {
         pics = new Map((b.files || []).map(f => [blobName(f), f]));
         const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
         pics = new Map();
-        const q = text.firstElementChild, orig = b.thread && st.entries.find(e => e.id === b.thread);
-        if (orig && q && q.tagName === 'BLOCKQUOTE') { // a reply: its quote says whose words and leads to them
-          q.classList.add('re');
-          q.prepend(el('div', 'qwho', orig.from));
-          q.onclick = () => showEntry(orig.id);
-        }
+        for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors);
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
@@ -1097,43 +1088,65 @@ function copyButton(t) {
   };
   return b;
 }
-// Replying quotes a message whole (its first line) or the part selected in it.
-// The message carries the quote as Markdown "> " lines, so an agent reads what
-// is answered, and the original's id as its thread.
-let replying = null; // {room, id, from, quote}
+// A reply is a quote put into the composer where the cursor is, as many as
+// wanted: "> name:" heads it, then the words, as Markdown "> " lines, so an
+// agent reads what is answered. A message whole gives its first line.
+let quoted = []; // {room, id, head}: the first still in the text becomes the message's thread
 function replyButton(v) {
   const b = el('button', 'copy', icon('reply'));
   b.type = 'button';
   b.title = T.replyTo;
   b.setAttribute('aria-label', T.replyTo);
-  b.onclick = () => replyTo(v, (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim());
+  b.onclick = () => {
+    const line = (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
+    replyTo(v, line.replace(/\*\*|__|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'));
+  };
   return b;
 }
 function replyTo(v, quote) {
-  if (quote.length > 300) quote = quote.slice(0, 300).trimEnd() + '…';
-  replying = {room, id: v.id, from: v.from, quote};
-  showReplying();
+  if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
+  const block = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
+  quoted.push({room, id: v.id, head: block});
+  const before = text.value.slice(0, text.selectionStart).replace(/[ \t]+$/, ''), after = text.value.slice(text.selectionEnd).replace(/^[ \t]+/, '');
+  const add = (before && !before.endsWith('\n') ? '\n' : '') + block + '\n';
+  text.value = before + add + (after && !after.startsWith('\n') ? '\n' : '') + after;
+  text.selectionStart = text.selectionEnd = before.length + add.length; // on the line under the quote
   text.focus();
+  grow(); suggest(); ready();
 }
-function showReplying() {
-  const r = replying && replying.room === room ? replying : null, bar = $('#replying');
-  bar.hidden = !r;
-  if (!r) return;
-  const x = el('button', 'icon', '✕');
-  x.type = 'button';
-  x.title = T.cancel;
-  x.onclick = () => { replying = null; showReplying(); text.focus(); };
-  bar.replaceChildren(icon('reply'), el('div', 'rq', el('b', '', r.from), el('span', '', r.quote.replace(/\s+/g, ' '))), x);
-}
-// The reply goes to the quoted author and whoever is tagged; a loop's report or
-// one's own words go where an untagged message would.
-function replyBody(v) {
-  const r = replying, kind = (lastSt.members.find(m => m.name === r.from) || {}).kind;
-  const to = [...v.matchAll(/(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g)].map(m => m[1]);
-  if (r.from !== me && kind !== 'loop' && !to.includes(r.from)) to.unshift(r.from);
+// quoting addresses a message with quotes: to their authors and whoever is
+// tagged outside them, never to names inside them; a loop's report or one's
+// own words go where an untagged message would.
+function quoting(v) {
+  const kinds = new Map(lastSt.members.map(m => [m.name, m.kind]));
+  const heads = [...v.matchAll(/^\s*>\s?(\S+):\s*$/gm)].map(m => m[1]).filter(n => kinds.has(n));
+  const own = v.split('\n').filter(l => !/^\s*>/.test(l)).join('\n');
+  const to = [...own.matchAll(/(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)/g)].map(m => m[1]);
+  for (const n of heads) if (n !== me && kinds.get(n) !== 'loop' && !to.includes(n)) to.push(n);
   const lead = lastSt.card.responsible || '';
   if (!to.length) to.push(lead && lead !== me ? lead : 'all');
-  return {text: r.quote.split('\n').map(l => ('> ' + l).trimEnd()).join('\n') + '\n\n' + v, thread: r.id, to};
+  const q = quoted.find(q => q.room === room && v.includes(q.head));
+  return q ? {text: v, to, thread: q.id} : {text: v, to};
+}
+// quoteHead turns a quote's "name:" line into its author's name; a click finds
+// the quoted words among that author's messages.
+// ponytail: found by text, so a quote of words edited or out of the loaded feed leads nowhere.
+function quoteHead(q, authors) {
+  const p = q.firstElementChild, t = p && p.tagName === 'P' ? p.firstChild : null;
+  const m = t && t.nodeType === 3 && /^(\S+):$/.exec(t.data.trim());
+  if (!m || !authors.has(m[1])) return;
+  t.remove();
+  if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
+  q.classList.add('re');
+  q.prepend(el('div', 'qwho', m[1]));
+  q.onclick = e => {
+    if (e.target.closest('a') || !getSelection().isCollapsed) return;
+    const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const want = words([...q.childNodes].slice(1).map(n => n.textContent).join(' ')).slice(0, 80);
+    const li = [...log.querySelectorAll(`li.msg[data-from="${CSS.escape(m[1])}"]`)].reverse()
+      .find(l => l !== q.closest('li') && words(l.querySelector('.text')?.textContent || '').includes(want));
+    if (li) showEntry(li.dataset.id);
+  };
 }
 // showEntry scrolls the feed to a message and lights it up for a moment.
 function showEntry(id) {
@@ -1357,7 +1370,7 @@ function editField(dd, k, v) {
 async function loadRoom() {
   document.body.classList.toggle('noroom', !room);
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
-  showReplying(); quoteBtn.hidden = true;
+  quoteBtn.hidden = true;
   $('#empty').hidden = !!room;
   if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
@@ -1564,7 +1577,6 @@ text.oninput = () => { grow(); suggest(); ready(); };
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
-  if (e.key === 'Escape' && replying) { replying = null; showReplying(); }
 };
 // A selection inside one message offers to reply to just that part.
 const quoteBtn = $('#quoteBtn');
@@ -1580,7 +1592,7 @@ $('#log').addEventListener('mouseup', () => setTimeout(() => {
   quoteBtn.hidden = false;
   quoteBtn.style.left = Math.max(8, Math.min(innerWidth - quoteBtn.offsetWidth - 8, r.left + r.width / 2 - quoteBtn.offsetWidth / 2)) + 'px';
   quoteBtn.style.top = (r.top - quoteBtn.offsetHeight - 8 > top ? r.top - quoteBtn.offsetHeight - 8 : r.bottom + 8) + 'px';
-  quoteBtn.onclick = () => { replyTo(v, t); sel.removeAllRanges(); quoteBtn.hidden = true; };
+  quoteBtn.onclick = () => { sel.removeAllRanges(); quoteBtn.hidden = true; replyTo(v, t); }; // clearing the page's selection after would reset the composer's cursor
 }));
 document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) quoteBtn.hidden = true; });
 $('#log').addEventListener('scroll', () => { quoteBtn.hidden = true; });
@@ -1597,9 +1609,9 @@ $('#composer').onsubmit = async e => {
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
   } catch (err) { $('#err').textContent = err.message; ready(); return; }
-  const body = replying && replying.room === room ? replyBody(v) : {text: v};
+  const body = /^\s*>/m.test(v) ? quoting(v) : {text: v};
   if (await post('msg', files.length ? {...body, files} : body)) {
-    text.value = ''; attached = []; replying = null; showReplying(); showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+    text.value = ''; attached = []; quoted = []; showAttached(); grow(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
   }
   ready();
 };
