@@ -1438,6 +1438,7 @@ function markdown(node) {
   let s = '', after = false; // a block stands on lines of its own: the line break after it is its own
   const own = () => s && !s.endsWith('\n') ? '\n' : '';
   for (const n of node.childNodes) {
+    if (n.nodeType === 3 && !n.data) continue; // left by splitting: it does not end a block's line
     const was = after;
     after = !!(n.dataset && n.dataset.md);
     if (n.nodeType === 3) s += was && n.data.startsWith('\n') ? n.data.slice(1) : n.data;
@@ -1486,6 +1487,9 @@ function putBlock(b) {
   r.insertNode(nl);
   r.insertNode(b);
   if (lead) r.insertNode(document.createTextNode('\n'));
+  let rest = nl.nextSibling;
+  while (rest && rest.nodeType === 3 && !rest.data) rest = rest.nextSibling;
+  if (!rest) nl.after(el('br')); // a line break at the very end makes no line: the cursor would stay beside the block
   const sel = getSelection(), at = document.createRange();
   at.setStart(nl, 1);
   sel.removeAllRanges();
