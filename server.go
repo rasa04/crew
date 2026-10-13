@@ -387,6 +387,26 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
+	// Pictures in place of the drawn faces: the page uploads one as a blob, then names it here.
+	mux.HandleFunc("GET /api/avatars", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, loadAvatars(s.dir))
+	})
+	mux.HandleFunc("POST /api/avatars", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Name string `json:"name"`
+			File string `json:"file"`
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		m, err := setAvatar(s.dir, q.Name, q.File)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, m)
+	})
 	// What subagents under Veche names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))

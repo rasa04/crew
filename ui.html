@@ -229,6 +229,11 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: var(--bg); }
 .av.face { border-radius: 9px; overflow: hidden; }
 .av.face svg { width: 100%; height: 100%; display: block; }
+.av.pic { border-radius: 9px; overflow: hidden; background: var(--hover); }
+.av.pic.human { border-radius: 50%; }
+.av.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatarPref { display: flex; align-items: center; gap: 10px; }
+.avatarPref .av { width: 40px; height: 40px; font-size: 16px; }
 /* A running loop's hamster runs: its wheel turns and it bobs. */
 .pres.on .av.loop .turn { transform-box: view-box; transform-origin: 16px 15px; animation: turn 2.4s linear infinite; }
 .pres.on .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
@@ -445,7 +450,7 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -474,7 +479,7 @@ const T = RU ? {
   peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -509,6 +514,7 @@ document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset
 const $ = s => document.querySelector(s);
 let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], inbox = [];
 let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
+let avatars = {}; // name → the picture put in place of its drawn face
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -649,6 +655,14 @@ function wheel(name) {
   return s;
 }
 function avatar(name, kind) {
+  if (avatars[name]) {
+    const img = el('img');
+    img.src = BASE + '/api/blob/' + avatars[name];
+    img.alt = '';
+    const a = el('span', 'av pic' + (kind === 'human' ? ' human' : ''), img);
+    a.title = name;
+    return a;
+  }
   if (kind !== 'human' && kind !== 'loop') { // agents, and names no longer in the room
     const a = el('span', 'av face', face(name));
     a.title = name;
@@ -1628,6 +1642,31 @@ async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
 }
 if (!SHARED) agentPrefs();
+// This human's picture: shown for them on this device instead of the letter.
+async function loadAvatars() {
+  try { avatars = await api('/api/avatars'); } catch { return; }
+  log.dataset.key = ''; // the feed draws its faces again
+  refresh();
+  $('#prefsPanel .avatarRow')?.replaceWith(avatarPref());
+}
+function avatarPref() {
+  const input = el('input');
+  [input.type, input.accept, input.hidden] = ['file', 'image/png,image/jpeg,image/gif,image/webp', true];
+  const put = async file => {
+    if (await post0('/api/avatars', {name: me, file})) loadAvatars();
+  };
+  input.onchange = async () => {
+    const f = input.files[0];
+    input.value = '';
+    if (!f) return;
+    try { put(blobName(await upload(f))); } catch (e) { $('#err').textContent = e.message; }
+  };
+  const pick = el('button', '', T.avatarPick), drop = avatars[me] ? el('button', '', T.avatarDrop) : null;
+  pick.type = 'button';
+  pick.onclick = () => input.click();
+  if (drop) { drop.type = 'button'; drop.onclick = () => put(''); }
+  return el('div', 'pref avatarRow', el('span', 'hint', T.avatar), el('div', 'avatarPref', avatar(me, 'human'), pick, drop, input));
+}
 const showPrefs = open => { $('#prefsPanel').hidden = !open; $('#prefsBtn').setAttribute('aria-expanded', String(open)); $('#prefsBtn').classList.toggle('on', open); };
 $('#prefsBtn').onclick = () => showPrefs($('#prefsPanel').hidden);
 // A click elsewhere folds settings and the details over a narrow page; Escape also the share panel,
@@ -1874,6 +1913,7 @@ api('/api/whoami').then(w => {
   } else me = w.name;
   $('#me').textContent = w.name;
   refresh();
+  if (!w.shared) { $('#prefsPanel').prepend(avatarPref()); loadAvatars(); }
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
   es.onerror = () => setTimeout(refresh, 1000);

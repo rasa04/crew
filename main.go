@@ -35,6 +35,7 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
+  veche avatar NAME [FILE]                   a picture for NAME on this device's page; without FILE, the drawn face
   veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -304,6 +305,20 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
+	case "avatar":
+		if len(pos) < 1 {
+			return errors.New("usage: veche avatar NAME [FILE]")
+		}
+		q := map[string]string{"name": pos[0], "file": ""}
+		if len(pos) > 1 {
+			refs, err := attach(home(), pos[1:2])
+			if err != nil {
+				return err
+			}
+			q["file"] = blobFile(refs[0].Sha, refs[0].Name)
+		}
+		var m map[string]string
+		return c.post("/api/avatars", q, &m)
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {
