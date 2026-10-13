@@ -842,10 +842,11 @@ function renderFeed(st) {
   log.dataset.key = key;
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const answers = {}, titles = {};
-  for (const t of st.tasks) titles[t.id] = t.title;
+  // A finished loop has left the room: its task tells it is a loop, so its reports still fold.
+  for (const t of st.tasks) { titles[t.id] = t.title; if (LOOP.test(t.title)) kindOf[t.from] ??= 'loop'; }
   for (const v of st.entries) {
     if (v.kind === 'answer') answers[v.body.ask] ??= v; // the first answer counts, as in the store
-    if (v.kind === 'task' && !v.body.task) titles[v.id] = v.body.text;
+    if (v.kind === 'task' && !v.body.task) { titles[v.id] = v.body.text; if (LOOP.test(v.body.text)) kindOf[v.from] ??= 'loop'; }
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
