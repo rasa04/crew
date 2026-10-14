@@ -1451,10 +1451,10 @@ func terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
 
-// trackSteps: the card fields of a task's way, in order: the AI audit, e2e,
-// the human's audit and QA (side by side), shipping, and the days it settles
-// on production before accepted.
-var trackSteps = []string{"ai", "e2e", "audit", "qa", "ship", "prod"}
+// trackSteps: the card fields of a task's way, in order: the work itself, the
+// AI audit, the build on a stand, e2e, the human's audit and QA (side by
+// side), shipping, and the days it settles on production before accepted.
+var trackSteps = []string{"work", "ai", "build", "e2e", "audit", "qa", "ship", "prod"}
 
 // LastSaid: the text of what name said last in room, or "".
 func (s *Store) LastSaid(room, name string) string {

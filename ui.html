@@ -145,7 +145,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 /* A task's way in its header: a rail of its steps, each its icon tinted by its state, the furthest told beside it; a click on a step tells it below. */
 #hTrack { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
 main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--muted); }
-.rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(6 * var(--nd) + 5 * 9px); } /* six steps, STEPS */
+.rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(var(--n, 8) * var(--nd) + (var(--n, 8) - 1) * 9px); } /* --n: STEPS.length */
 .rail::before, .rail > i { content: ''; position: absolute; left: calc(var(--nd) / 2); top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
 .rail::before { right: calc(var(--nd) / 2); }
 .rail > i { width: var(--done); background: var(--green); }
@@ -622,9 +622,11 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения',
-  steps: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
-  stepShort: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
-  chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт e2e', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
+  steps: {work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
+  stepShort: {work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
+  chip: {work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
+    ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт сборки', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
+    build: {wait: 'ждёт сборки', run: 'собирается', ok: 'собрано · ждёт e2e', fail: 'сборка упала', part: 'сборка', skip: 'без сборки'},
     e2e: {wait: 'ждёт e2e', run: 'e2e идёт', ok: 'e2e готово · ждёт аудитов', fail: 'e2e упал', skip: 'без e2e'}, both: 'аудит и QA',
     audit: {wait: 'на аудите', run: 'аудит идёт', fail: 'аудит не ок', part: 'аудит'},
     qa: {wait: 'ждёт QA', run: 'у QA', fail: 'баги QA', part: 'QA'},
@@ -667,9 +669,11 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches',
-  steps: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
-  stepShort: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
-  chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · e2e next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
+  steps: {work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
+  stepShort: {work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
+  chip: {work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
+    ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · build next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
+    build: {wait: 'build waits', run: 'building', ok: 'built · e2e next', fail: 'build failed', part: 'build', skip: 'no build'},
     e2e: {wait: 'e2e waits', run: 'e2e running', ok: 'e2e done · audits next', fail: 'e2e failed', skip: 'no e2e'}, both: 'audit and QA',
     audit: {wait: 'in audit', run: 'auditing', fail: 'audit failed', part: 'audit'},
     qa: {wait: 'QA waits', run: 'in QA', fail: 'QA bugs', part: 'QA'},
@@ -874,7 +878,7 @@ function wheel(name) {
 }
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
-const STEPS = ['ai', 'e2e', 'audit', 'qa', 'ship', 'prod'];
+const STEPS = ['work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod'];
 const PIPE = ['ai', 'build', 'e2e', 'audit', 'qa', 'ship']; // the order of pipeline rooms
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
 const stepOf = v => {
@@ -885,7 +889,7 @@ const stepOf = v => {
 // waits for; the steps it stands on go to the tooltip.
 function where(tr) {
   if (!tr) return null;
-  const [ai, e2e, audit, qa, ship, prod] = STEPS.map(k => stepOf(tr[k]));
+  const [work, ai, build, e2e, audit, qa, ship, prod] = STEPS.map(k => stepOf(tr[k]));
   const done = x => x.s === 'ok' || x.s === 'skip', is = (k, text, cls, steps = [k]) => ({k, text, cls, steps});
   if (prod.s === 'ok') return is('prod', T.chip.prod.ok, 'merged');
   if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'part');
@@ -904,11 +908,15 @@ function where(tr) {
     const n = (e2e.note.match(/^\d+\/\d+/) || [])[0];
     return is('e2e', e2e.s === 'part' ? ['e2e', n, '· ' + T.chip.part].filter(Boolean).join(' ') : T.chip.e2e[e2e.s] + (e2e.s === 'run' && n ? ' ' + n : ''), e2e.s);
   }
+  if (build.s) return is('build', T.chip.build[build.s], build.s);
   if (ai.s) return is('ai', T.chip.ai[ai.s], ai.s);
+  if (work.s) return is('work', T.chip.work[work.s], work.s);
   return null;
 }
 // Each step's icon, drawn like the page's other icons (Lucide).
 const GLYPHS = {
+  work: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  build: '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
   ai: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
   e2e: '<path d="M10 2v7.53a2 2 0 0 1-.21.9L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.07-10.12A2 2 0 0 1 14 9.53V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
   audit: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
@@ -970,6 +978,7 @@ function showTrack(card) {
       b.onclick = e => { e.stopPropagation(); trackPick = k === trackPick ? '' : k; showTrack(card); };
       return b;
     }));
+    rail.style.setProperty('--n', STEPS.length);
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
     const x = at(furthest);
     kids.push(rail, el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[furthest]), el('span', '', ...(waiting ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '']))));
