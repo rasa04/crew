@@ -48,6 +48,7 @@ var listenRetry = 10 * time.Second
 type peerDial struct {
 	Addr string `json:"addr"`
 	Pub  string `json:"pub"`
+	Name string `json:"name,omitempty"` // what the human calls the device: the page names it when it is down
 }
 
 type peerConfig struct {
@@ -447,6 +448,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 
 type peerState struct {
 	Addr      string `json:"addr"`
+	Name      string `json:"name,omitempty"`
 	Pub       string `json:"pub"`
 	Connected bool   `json:"connected"`
 	LastSync  int64  `json:"last_sync,omitempty"`
@@ -700,7 +702,7 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		}
 	}
 	for _, pd := range cfg.Dial {
-		st := &peerState{Addr: pd.Addr, Pub: pd.Pub}
+		st := &peerState{Addr: pd.Addr, Pub: pd.Pub, Name: pd.Name}
 		d.peerMu.Lock()
 		d.peers = append(d.peers, st)
 		d.peerMu.Unlock()

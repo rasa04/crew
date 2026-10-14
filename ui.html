@@ -143,25 +143,38 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.piped .num { align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
 #pipeline:not(:empty) { margin-bottom: 8px; }
-/* A task's way, top to bottom; its human audit and QA side by side. */
-#track { list-style: none; margin: 0; padding: 0; }
-#track > li { position: relative; padding: 3px 0 7px; }
-#track > li:not(:last-child)::before { content: ''; position: absolute; left: 8.5px; top: 22px; bottom: -3px; width: 1px; background: var(--line); }
-#track > li.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#track .step { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: center; align-content: start; }
-#track .dot { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg);
-  display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--muted); position: relative; }
-#track .run .dot { border-color: var(--accent); color: var(--accent); }
-#track .ok .dot { border-color: var(--green); background: var(--green-bg); color: var(--green); }
-#track .fail .dot { border-color: var(--red); background: var(--red-bg); color: var(--red); }
-#track .part .dot { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
-#track .skip .dot { border-style: dashed; }
-#track .label { font-size: 13px; }
-#track .todo .label, #track .skip .label { color: var(--muted); }
-#track .note { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-#track .fail .note { color: var(--red); }
-#track .part .note { color: var(--amber); }
-#trackSec .frozen { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+/* A task's way: a rail of its steps, each its icon tinted by its state, and the step picked (the furthest by default) told under it. */
+#trackSec h3 .stage { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.rail { position: relative; display: flex; justify-content: space-between; align-items: center; margin: 2px 2px 10px; }
+.rail::before, .rail > i { content: ''; position: absolute; left: 13px; top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
+.rail::before { right: 13px; }
+.rail > i { width: var(--done); background: var(--green); }
+.node { position: relative; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: var(--side); color: var(--muted);
+  display: grid; place-items: center; cursor: pointer; }
+.node svg { width: 12px; height: 12px; }
+.node.todo svg { opacity: .45; }
+.node.ok { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--side)); }
+.node.run { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
+.node.fail { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--side)); }
+.node.part { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--side)); }
+.node.wait { border-color: var(--muted); }
+.node.skip { border-style: dashed; }
+.node.cur { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 30%, transparent); }
+.now { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border-radius: 10px;
+  color: var(--muted); background: color-mix(in srgb, currentColor 9%, transparent); }
+.now svg { width: 14px; height: 14px; }
+.now b { font-size: 13px; font-weight: 600; color: var(--fg); }
+.now b span { font-weight: 400; color: currentColor; }
+.now .note { grid-column: 2; }
+.now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
+/* Watches: what a loop looks at, what it said last and when. */
+.watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
+.watch:hover { background: var(--hover); }
+.watch .av { width: 20px; height: 20px; grid-row: span 2; }
+.watch .what { font-size: 13px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch .ago { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.watch .said { grid-column: 2 / -1; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch.off { opacity: .55; }
 .badge { font-size: 11px; line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -396,7 +409,9 @@ aside section { padding: 14px 0; border-top: 1px solid var(--line); }
 aside section:first-child { border-top: 0; }
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
-.person { display: flex; gap: 10px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
+.person { display: flex; gap: 9px; align-items: center; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; }
+.person .av { width: 24px; height: 24px; font-size: 10px; }
+#people .person .name { font-size: 13px; }
 .person:hover { background: var(--hover); }
 .person .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; } /* room for a context ring, ringed or not */
 .person .pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 2px solid var(--side); }
@@ -527,10 +542,11 @@ aside summary:hover { color: var(--fg); }
   </form>
 </main>
 <aside>
-  <section id="trackSec" hidden><h3><span data-t="track"></span></h3><p class="frozen" hidden></p><ol id="track"></ol></section>
-  <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
+  <section id="trackSec" hidden><h3><span data-t="track"></span></h3><div id="track"></div></section>
+  <section id="tasksSec"><h3><span data-t="inWork"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
-  <section id="tasksSec"><h3><span data-t="tasks"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
+  <section id="watchSec" hidden><h3><span data-t="watches"></span></h3><ul id="watches"></ul></section>
+  <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
   <section>
     <h3><span data-t="card"></span></h3>
     <dl id="card"></dl>
@@ -562,7 +578,7 @@ const T = RU ? {
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', testerName: 'имя, например tester-2', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
-  pipeline: 'Пайплайн', track: 'Дорожка', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
+  pipeline: 'Пайплайн', track: 'Дорожка', inWork: 'В работе', watches: 'Наблюдения', frozenShort: 'заморожена', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
   steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
     docs: {wait: 'сверка', run: 'сверка', ok: 'сверено', fail: 'расхождения', part: 'сверка', skip: 'без сверки'},
@@ -591,7 +607,7 @@ const T = RU ? {
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
   dragHint: 'перетащи или Alt+↑/↓, чтобы поменять порядок', latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
-  peersDown: n => n > 1 ? `пиры недоступны: ${n}` : 'пир недоступен',
+  peersDown: names => names.length > 1 ? `не в сети: ${names.join(', ')}` : `${names[0]} не в сети`,
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
   openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', youSaid: 'you', navGrip: 'Drag to widen; double-click to reset', displayNote: n => `still tagged as @${n}`, replyTo: 'Reply',
@@ -606,7 +622,7 @@ const T = RU ? {
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', testerName: 'a name, like tester-2', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
-  pipeline: 'Pipeline', track: 'Track', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
+  pipeline: 'Pipeline', track: 'Track', inWork: 'At work', watches: 'Watches', frozenShort: 'frozen', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
   steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
     docs: {wait: 'check', run: 'check', ok: 'checked', fail: 'mismatches', part: 'check', skip: 'no check'},
@@ -635,7 +651,7 @@ const T = RU ? {
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
   dragHint: 'drag or Alt+↑/↓ to reorder', latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
-  peersDown: n => n > 1 ? `${n} peers down` : 'peer down',
+  peersDown: names => names.length > 1 ? `offline: ${names.join(', ')}` : `${names[0]} is offline`,
   cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -860,19 +876,30 @@ const chip = tr => {
   c.title = (w.ice ? T.frozen + '\n' : '') + STEPS.filter(k => tr[k]).map(k => `${T.steps[k]}: ${tr[k]}`).join('\n');
   return c;
 };
-// showTrack draws the way in the side panel: a step a row, audit and QA in one.
+// showTrack draws the way in the side panel: a rail of the steps, and the
+// one picked (the furthest the task has reached, unless clicked) told below.
+let trackPick = '';
 function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
   $('#trackSec').hidden = !Object.keys(tr).length;
-  $('#trackSec .frozen').hidden = !frozen(tr);
-  $('#trackSec .frozen').textContent = '❄ ' + T.frozen;
-  const SYM = {run: '•', ok: '✓', fail: '✕', part: '◐', wait: '…', skip: '–'};
-  const step = k => {
-    const x = stepOf(tr[k]);
-    return el('div', 'step ' + (x.s || 'todo'), el('span', 'dot', SYM[x.s] || ''), el('span', 'label', T.steps[k]),
-      x.s ? el('span', 'note', x.note || T.states[x.s]) : null);
-  };
-  $('#track').replaceChildren(...['ai', 'e2e', 'docs', 'pair', 'ship', 'prod'].map(k => k === 'pair' ? el('li', 'pair', step('audit'), step('qa')) : el('li', '', step(k))));
+  if ($('#trackSec').hidden) return;
+  const ice = frozen(tr), cur = tr[trackPick] ? trackPick : [...STEPS].reverse().find(k => tr[k]);
+  const lastOk = STEPS.reduce((n, k, i) => stepOf(tr[k]).s === 'ok' || stepOf(tr[k]).s === 'skip' ? i : n, -1);
+  const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
+    const x = stepOf(tr[k]), b = el('button', 'node ' + (x.s || 'todo') + (k === cur ? ' cur' : ''), glyph(k));
+    [b.type, b.title] = ['button', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`];
+    b.setAttribute('aria-label', b.title);
+    b.onclick = () => { trackPick = k === trackPick ? '' : k; showTrack(card); };
+    return b;
+  }));
+  rail.style.setProperty('--done', `calc((100% - 26px) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
+  const x = stepOf(tr[cur]);
+  const now = el('div', 'now ' + (x.s || 'todo'), glyph(cur), el('b', '', T.steps[cur], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))),
+    x.note ? el('span', 'note', x.note) : null);
+  const head = $('#trackSec h3');
+  head.querySelector('.stage')?.remove();
+  if (ice) { const c = el('span', 'stage', el('span', 'ice', glyph('ice'), T.frozenShort)); c.title = T.frozen; head.append(c); }
+  $('#track').replaceChildren(rail, now);
 }
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
@@ -1546,7 +1573,7 @@ function taggable(node, name) {
 }
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
-const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
+const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
@@ -1619,7 +1646,7 @@ function renderInfo(st) {
   // Me, people, the responsible, agents, then loops; stopped loops last.
   const lead = st.card.responsible || '';
   const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.name === lead ? 2 : m.kind !== 'loop' ? 3 : m.listening ? 4 : 5;
-  const people = st.members.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
+  const people = st.members.filter(m => m.kind !== 'loop').map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
   $('#people').replaceChildren(...people.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
@@ -1627,12 +1654,13 @@ function renderInfo(st) {
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        el('span', 'role', (m.name === lead ? T.lead : T[m.kind] || T.agent) + (shown(m.name) !== m.name ? ' · @' + m.name : '') + (state ? ' · ' + state : ''))),
+        // the dot says it listens; a word only for the lead, a human's handle and what is wrong
+        human || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : m.name === lead ? T.lead : '', shown(m.name) !== m.name ? '@' + m.name : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
   }));
-  $('#peopleN').textContent = st.members.length;
+  $('#peopleN').textContent = people.length;
   // The human's own bridge listens everywhere: only agents and loops count.
   // The card's ticket links the room's name, its topic says under it what the room is about.
   const ticket = /^https?:\/\/\S+$/.test(st.card.ticket || '') ? st.card.ticket : '', topic = st.card.topic || '';
@@ -1680,8 +1708,24 @@ function renderInfo(st) {
     if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
     return li;
   };
-  const active = st.tasks.filter(t => !isEnd(t.state)), finished = st.tasks.filter(t => isEnd(t.state));
-  $('#tasksSec').hidden = !st.tasks.length;
+  // Loops at work are watches, told apart from the agents' tasks.
+  const watching = st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state));
+  $('#watchSec').hidden = !watching.length;
+  $('#watches').replaceChildren(...watching.map(t => {
+    const [, , , cmd] = LOOP.exec(t.title), url = /https?:\/\/\S+/.exec(cmd), runner = st.members.find(x => x.name === t.from);
+    const kind = /\bveche gitlab\b/.test(cmd) ? 'MR ' : /\bveche jira\b/.test(cmd) ? 'Jira ' : '';
+    const said = [...st.entries].reverse().find(e => e.from === t.from && e.kind === 'msg');
+    const key = url ? urlLabel(url[0]) : '';
+    const text = said ? (said.body.text || '').split('\n')[0].replace(/^~ /, '').replace(/^done · /, '').replace(key + ' ', '') : ''; // the key is in the row's name
+    const li = el('li', 'watch' + (runner && !runner.listening && !runner.remote ? ' off' : ''), avatar(t.from, 'loop'),
+      el('span', 'what', kind, url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd)), el('span', 'ago', said ? when(said.ts) : ''),
+      el('span', 'said', text || '—'));
+    li.title = `${t.from}\n${text}`;
+    return li;
+  }));
+  const tasks = st.tasks.filter(t => !watching.includes(t));
+  const active = tasks.filter(t => !isEnd(t.state)), finished = tasks.filter(t => isEnd(t.state));
+  $('#tasksSec').hidden = !tasks.length;
   $('#tasksN').textContent = active.length || '';
   $('#tasks').replaceChildren(...active.map(task));
   $('#done').hidden = !finished.length;
@@ -2321,15 +2365,16 @@ async function showCache() {
     c.classList.toggle('low', u.hit < .9);
   } catch { c.hidden = true; }
 }
-// Peers this device cannot reach: what their agents say arrives when they are
-// back. One still dialing has no error yet and is not counted.
+// Devices this one cannot reach, by the name peers.json gives them: what
+// their agents say arrives when they are back. One still dialing has no
+// error yet and is not counted.
 async function showPeers() {
   let p;
   try { p = await api('/api/peers'); } catch { return; }
   const down = (p.peers || []).filter(x => !x.connected && x.error), b = $('#peers');
   b.hidden = !down.length;
-  b.textContent = T.peersDown(down.length);
-  b.title = down.map(x => x.addr + ': ' + x.error).join('\n');
+  b.textContent = down.length ? T.peersDown(down.map(x => x.name || x.addr.replace(/:\d+$/, ''))) : '';
+  b.title = down.map(x => (x.name ? x.name + ' · ' : '') + x.addr + ': ' + x.error).join('\n');
 }
 
 api('/api/whoami').then(w => {
