@@ -39,6 +39,7 @@ Usage:
                                              how this device's page shows NAME, and an agent's gender; empty takes it off
   veche tester [NAME [login=… password=… account=… note=…]]
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
+  veche rights                               who may set a track's step, take a resource, run a skill (set on the page)
   veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -419,6 +420,14 @@ func run(args []string) error {
 		}
 		var m map[string]any
 		return c.post("/api/testers", q, &m)
+	case "rights":
+		var r rights
+		if err := c.get("/api/rights", &r); err != nil {
+			return err
+		}
+		b, _ := json.Marshal(r)
+		fmt.Println(string(b))
+		return nil
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {

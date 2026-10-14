@@ -409,6 +409,31 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, m)
 	})
+	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
+	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, loadRights(s.dir))
+	})
+	mux.HandleFunc("POST /api/rights", func(w http.ResponseWriter, r *http.Request) {
+		if !fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("rights are set on the page, by the human"))
+			return
+		}
+		var q rights
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := saveRights(s.dir, q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, loadRights(s.dir))
+	})
+	// What the daemon can reach outside: whether the tokens are there, never the tokens.
+	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
+		_, jiraErr := jiraAuth()
+		writeJSON(w, map[string]bool{"gitlab": gitlabToken() != "", "jira": jiraErr == nil})
+	})
 	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
 	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
 		m := loadTestUsers(s.dir)

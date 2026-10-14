@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { forSubagent, frame, speaks, split } from './register'
+import { forSubagent, frame, mayRun, speaks, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
@@ -412,4 +412,29 @@ test('a working subagent reports where its context is read from and against what
   await new Promise(resolve => setTimeout(resolve, 350))
   expect(busy).toContainEqual(['veche', 'busy', 'boss', '--tokens', '300000', '--window', '1000000'])
   expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+})
+
+test('a skill the page gave to the builder runs only under its name', async ($, on) => {
+  expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'builder')).toBeUndefined()
+  expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'settings-1')).toEqual(['builder'])
+  expect(mayRun({ x: ['tester*'] }, 'x', 'tester-2')).toBeUndefined()
+  expect(mayRun({}, 'stand-reload', undefined)).toBeUndefined()
+  const ran: string[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Skill' }, (_$, e) => { ran.push(String((e as { skill?: unknown }).skill)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
+  on('tool.call', { tool: 'Bash' }, (_$, e) => { ran.push(String((e as { command?: unknown }).command)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rights' ? '{"skill":{"stand-reload":["builder"]}}' : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  const before = await $.tool.call({ tool: 'Skill', skill: 'team-skills:stand-reload' })
+  expect('deny' in before).toBe(false) // no Veche here yet: the human's own session
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  const skill = await $.tool.call({ tool: 'Skill', skill: 'team-skills:stand-reload' })
+  const bash = await $.tool.call({ tool: 'Bash', command: 'bash ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/scripts/reload.sh main4' })
+  await $.tool.call({ tool: 'Bash', command: 'git status' })
+  expect((skill as { deny?: string }).deny).toContain('@builder')
+  expect((bash as { deny?: string }).deny).toContain('@builder')
+  expect(ran).toEqual(['team-skills:stand-reload', 'git status'])
 })

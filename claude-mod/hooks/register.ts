@@ -79,6 +79,35 @@ type Mod = {
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
   genders: Map<string, string> // name → she or he, as the daemon gave it on join
+  skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
+}
+
+// mayRun: whether a Veche name may run a skill under rules like tester* (no rule, anyone).
+export function mayRun(rules: Record<string, string[]>, skill: string, name: string | undefined): string[] | undefined {
+  const who = rules[skill]
+  if (who === undefined) return undefined
+  const match = (w: string) => w.endsWith('*') ? name?.startsWith(w.slice(0, -1)) : name === w
+  return who.some(match) ? undefined : who
+}
+
+// skillDeny: why a call that runs a skill is refused, or undefined. A session
+// that never joined Veche is the human's own and runs anything.
+async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined, skillOf: (rules: Record<string, string[]>) => string | undefined): Promise<string | undefined> {
+  if (m.watching.length === 0) return undefined
+  const rules = await skillRules($, m).catch(() => ({}) as Record<string, string[]>)
+  const skill = skillOf(rules)
+  if (skill === undefined) return undefined
+  const name = agentId === undefined ? m.self : m.names.get(agentId)
+  const who = mayRun(rules, skill, name)
+  return who === undefined ? undefined : `${skill} is ${who.join(', ')}'s to run, not ${name ?? 'this agent'}'s: ask @${who[0].replace(/\*$/, '')} in Veche.`
+}
+
+async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, string[]>> {
+  if (m.skills === undefined || Date.now() - m.skills.at > 30_000) {
+    const r = await $.process.run(['veche', 'rights'])
+    m.skills = { at: Date.now(), rules: (JSON.parse(r.stdout) as { skill?: Record<string, string[]> }).skill ?? {} }
+  }
+  return m.skills.rules
 }
 
 const BEAT_MS = 30_000 // `veche busy` lasts 3 minutes; a beat this often keeps it
@@ -325,6 +354,19 @@ export const register: Register = on => {
   on('turn.complete', ($, e, next) => {
     void working($, m, e.agentId, false).catch(() => {})
     return next(e)
+  })
+
+  // A skill the page gave to some names runs only under them, by the Skill
+  // tool or its scripts from Bash: a build is the builder's.
+  on('tool.call', { tool: 'Skill' }, async ($, e, next) => {
+    const asked = String((e as { skill?: unknown }).skill ?? '').replace(/^.*:/, '')
+    const deny = await skillDeny($, m, e.agentId, rules => asked in rules ? asked : undefined)
+    return deny === undefined ? next(e) : { deny }
+  })
+  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
+    const command = String((e as { command?: unknown }).command ?? '')
+    const deny = await skillDeny($, m, e.agentId, rules => Object.keys(rules).find(k => command.includes(`/${k}/`)))
+    return deny === undefined ? next(e) : { deny }
   })
 
   // A subagent started under a Veche name of this session runs on the model

@@ -1022,6 +1022,9 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 				return nil, nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 			}
+			if who := loadRights(s.dir).Card[k]; id.Kind != "human" && !allowed(who, id.Name) {
+				return nil, nil, refusal("setting the card's "+k, who)
+			}
 		}
 		return room, b, nil
 	case "task":
@@ -1057,6 +1060,9 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		l, where := s.activeLease(b.Res)
 		switch b.Op {
 		case "take":
+			if who := loadRights(s.dir).Lease[b.Res]; id.Kind != "human" && !allowed(who, id.Name) {
+				return nil, nil, refusal("taking "+b.Res, who)
+			}
 			if b.TTL == 0 {
 				b.TTL = defaultTTL
 			}
