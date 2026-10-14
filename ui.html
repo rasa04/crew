@@ -345,7 +345,6 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #sharePanel .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 #sharePanel .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
-.empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
 #feed { position: relative; flex: 1; min-height: 0; }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; padding: 8px var(--gut) calc(var(--dock, 0px) + 12px); } /* the last message clears the floating composer */
 #log > li.day { display: flex; justify-content: center; margin: 16px 0 8px; }
@@ -666,7 +665,6 @@ aside summary:hover { color: var(--fg); }
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
     <div id="sharePanel" hidden></div>
   </header>
-  <div id="empty" class="empty"></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
   <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
@@ -730,7 +728,7 @@ const T = RU ? {
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
-  pick: 'Выбери комнату слева.', placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
+  placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
@@ -780,7 +778,7 @@ const T = RU ? {
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
-  pick: 'Pick a room on the left.', placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
+  placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
@@ -806,7 +804,11 @@ document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
 
 const $ = s => document.querySelector(s);
-let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], inbox = [];
+// Addresses: / is Veche's own page, /settings the settings, /<name> a room;
+// a link from before, /#<name>, comes over to its path.
+const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
+if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
+let me = '', room = pathRoom(), members = [], inbox = [];
 let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
@@ -1347,7 +1349,7 @@ function renderRooms(rooms) {
       el('span', 'preview', asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
     if (!asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
-    li.onclick = () => { location.hash = encodeURIComponent(r.name); };
+    li.onclick = () => go(r.name);
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
     li.setAttribute('role', 'link');
@@ -2035,17 +2037,15 @@ async function loadRoom() {
   $('#homePage').hidden = !home;
   if (settings || home) {
     document.body.classList.add('noroom');
-    $('main header').hidden = $('#composer').hidden = $('#feed').hidden = $('#empty').hidden = true;
+    $('main header').hidden = $('#composer').hidden = $('#feed').hidden = true;
     if (home) { $('#settingsPage').hidden = true; return renderHome(); } // drawn again on every event: it has nothing to type into
     if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; await renderSettings(); }
     return;
   }
   $('#settingsPage').hidden = true;
-  document.body.classList.toggle('noroom', !room);
-  $('main header').hidden = $('#composer').hidden = $('#feed').hidden = !room;
+  document.body.classList.remove('noroom');
+  $('main header').hidden = $('#composer').hidden = $('#feed').hidden = false;
   quoteBtn.hidden = true;
-  $('#empty').hidden = !!room;
-  if (!room) { $('#empty').textContent = allRooms.length ? T.pick : T.noRooms; return; }
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
@@ -2317,7 +2317,8 @@ function rightsBox(got) {
 const connBox = c => sheet('', ...[['GitLab', c.gitlab, '~/.gitlab-token'], ['Jira', c.jira, '~/.jira-token, ~/.jira-email']].map(([name, ok, f]) =>
   srow(name, ok ? null : T.tokenNone(f), el('span', 'conn' + (ok ? ' ok' : ''), ok ? T.tokenOk : T.tokenMissing))));
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
-const SETTINGS = '/settings', HOME = '/veche';
+const SETTINGS = 'settings', HOME = '';
+const go = name => { history.pushState(null, '', '/' + encodeURIComponent(name)); route(); };
 let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // renderHome draws Veche's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
@@ -2333,7 +2334,7 @@ async function renderHome() {
   const stage = w => w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is the last step's, not shipping's
   const at = k => tasks.filter(t => stage(t.w) === k);
   const open = (node, name) => {
-    node.onclick = e => { if (!e.target.closest('a, button, input, form')) location.hash = encodeURIComponent(name); };
+    node.onclick = e => { if (!e.target.closest('a, button, input, form')) go(name); };
     node.onkeydown = e => { if (e.key === 'Enter' && e.target === node) node.click(); };
     node.tabIndex = 0;
     return node;
@@ -2354,7 +2355,8 @@ async function renderHome() {
   // The questions: who asks, in which room, what, and its answers.
   const asks = inbox.map(a => {
     const r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room);
-    link.href = '#' + encodeURIComponent(a.room);
+    link.href = '/' + encodeURIComponent(a.room);
+    link.onclick = e => { e.preventDefault(); go(a.room); };
     return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, a.ts ? el('span', '', when(a.ts)) : null),
       el('p', '', plain(a.text)), answerControls(a));
   });
@@ -2394,7 +2396,8 @@ function pageHead(title, note) {
   const close = el('button', 'icon x', '×');
   close.type = 'button';
   close.setAttribute('aria-label', T.close);
-  close.onclick = () => { location.hash = encodeURIComponent(lastRoom); };
+  close.onclick = () => go(lastRoom);
+  close.hidden = !lastRoom; // Veche's page opened first has no room to go back to
   return el('div', 'setHead', el('div', '', el('h2', '', title), note ? el('span', 'hint', note) : null), close);
 }
 async function renderSettings() {
@@ -2471,8 +2474,8 @@ function avatarPref() {
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('div', 'meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));}
-$('#prefsBtn').onclick = () => { location.hash = room === SETTINGS ? encodeURIComponent(lastRoom) : SETTINGS; };
-$('.brand').onclick = () => { location.hash = room === HOME ? encodeURIComponent(lastRoom) : HOME; };
+$('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
+$('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
 // A click elsewhere folds the details over a narrow page; Escape also the share panel,
 // except in a card field, where it only drops the edit.
@@ -2682,16 +2685,17 @@ $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (await post('archive', {on: !(here && here.archived)})) refresh();
 };
-window.onhashchange = () => {
+function route() {
   if (SHARED) return;
-  $('#sharePanel').hidden = true; room = decodeURIComponent(location.hash.slice(1)); document.body.classList.remove('info');
+  $('#sharePanel').hidden = true; room = pathRoom(); document.body.classList.remove('info');
   if (room !== SETTINGS && room !== HOME) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   // A picked room comes at once, not after the debounce that gathers events.
   clearTimeout(timer);
   renderRooms(allRooms);
   Promise.all([loadRoom(), loadRooms()]).catch(e => { refreshErr = $('#err').textContent = e.message; });
-};
+}
+window.onpopstate = route;
 
 // The daemon counts today's prompt cache every 5 minutes; asking more often
 // gets the same numbers.

@@ -126,6 +126,13 @@ func TestUIGuard(t *testing.T) {
 	if code := status(req); code != http.StatusForbidden {
 		t.Fatalf("join from browser: %d", code)
 	}
+	for _, path := range []string{"/", "/SETTINGS-273", "/settings"} { // a room's address opens the page
+		req, _ = http.NewRequest("GET", base+path, nil)
+		req.AddCookie(cookie)
+		if code := status(req); code != http.StatusOK {
+			t.Fatalf("page at %s: %d", path, code)
+		}
+	}
 	for value, want := range map[string]int{token: http.StatusOK, "wrong": http.StatusUnauthorized} {
 		req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
 		req.AddCookie(&http.Cookie{Name: "veche", Value: value}) // a tab signed in before the rename
