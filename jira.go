@@ -224,7 +224,7 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 			facts = append(facts, fact{k: "prod", v: "wait", say: "Три дня на проде прошли: пора принять", wake: true})
 		}
 	case st == "Принято":
-		card["ship"], card["prod"] = "ok отгружено", "ok принято"
+		card["ship"], card["prod"], card["accepted"] = "ok отгружено", "ok", "ok принято"
 	case rel != nil:
 		card["ship"] = "run в релизе " + rel.Key + " " + rel.Fields.Status.Name
 		say := "В релизе " + ref(rel.Key) + ": «" + rel.Fields.Status.Name + "»"

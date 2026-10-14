@@ -1453,9 +1453,9 @@ func terminal(state string) bool {
 
 // trackSteps: the card fields of a task's way, in order: waiting to be taken
 // up, the work itself, the AI audit, the build on a stand, e2e, the human's
-// audit and QA (side by side), shipping, and the days it settles on
-// production before accepted.
-var trackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod"}
+// audit and QA (side by side), shipping, the days it settles on production,
+// and accepted.
+var trackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
 
 // LastSaid: the text of what name said last in room, or "".
 func (s *Store) LastSaid(room, name string) string {

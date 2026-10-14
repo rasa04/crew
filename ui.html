@@ -11,21 +11,21 @@
 /* Colors after the Claude app: near-black panes, a darker side, grey selection, terracotta accent. */
 :root {
   --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #666560; --line: #e6e5e1; --hover: #efeeea;
-  --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
+  --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --rl: 46%; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
   --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%; --who-l: 28%;
   --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-    --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
+    --sel: #333333; --btn: #383838; --accent: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
     --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
     --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
   }
 }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-  --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
+  --sel: #333333; --btn: #383838; --accent: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
   --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
   --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
 }
@@ -149,7 +149,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .askItem .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
 .askItem .reply input { background: var(--bg); }
 .stepRail { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 2px 0 4px; }
-.stepRail::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 21px; height: 2px; background: var(--line); }
+.stepRail::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 21px; height: 2px; opacity: .45;
+  background: linear-gradient(90deg, hsl(0 62% var(--rl)), hsl(60 62% var(--rl)), hsl(120 50% var(--rl)), hsl(220 62% var(--rl))); }
 .stepRail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 2px 0 6px; background: none; border-radius: 10px; }
 .stepRail button:hover { background: none; }
 .stepRail .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 2px solid var(--line); color: var(--muted); transition: border-color .12s, background-color .12s; }
@@ -158,11 +159,9 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stepRail b { margin-top: 5px; font-size: 18px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stepRail button > span:last-child { max-width: 100%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stepRail .none b { color: var(--muted); opacity: .55; }
-.stepRail .some .dot { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
-.stepRail .need .dot { border-color: var(--amber); color: var(--amber); background: var(--amber-bg); }
-.stepRail .need b { color: var(--amber); }
-.stepRail .fail .dot { border-color: var(--red); color: var(--red); background: var(--red-bg); }
-.stepRail .fail b { color: var(--red); }
+.stepRail .some { --c: hsl(var(--h) 62% var(--rl)); }
+.stepRail .some .dot { border-color: var(--c); color: var(--c); background: color-mix(in srgb, var(--c) 16%, var(--bg)); }
+.stepRail .some b { color: var(--c); }
 .stepRail .on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; }
 .stepRail .on > span:last-child { color: var(--fg); font-weight: 600; }
 .trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 14px; padding: 9px 14px; cursor: pointer; transition: background-color .12s; }
@@ -760,9 +759,9 @@ const T = RU ? {
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, alone: 'Синка с другими устройствами нет', noTasks: 'Задач на дорожке пока нет',
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы',
-  steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
-  stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
-  chip: {todo: 'к выполнению', work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
+  steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
+  stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
+  chip: {accepted: 'принято', todo: 'к выполнению', work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
     ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт сборки', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
     build: {wait: 'ждёт сборки', run: 'собирается', ok: 'собрано · ждёт e2e', fail: 'сборка упала', part: 'сборка', skip: 'без сборки'},
     e2e: {wait: 'ждёт e2e', run: 'e2e идёт', ok: 'e2e готово · ждёт аудитов', fail: 'e2e упал', skip: 'без e2e'}, both: 'аудит и QA',
@@ -810,9 +809,9 @@ const T = RU ? {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, alone: 'No other devices sync here', noTasks: 'No tasks on a track yet',
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops',
-  steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
-  stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
-  chip: {todo: 'to do', work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
+  steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
+  stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
+  chip: {accepted: 'accepted', todo: 'to do', work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
     ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · build next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
     build: {wait: 'build waits', run: 'building', ok: 'built · e2e next', fail: 'build failed', part: 'build', skip: 'no build'},
     e2e: {wait: 'e2e waits', run: 'e2e running', ok: 'e2e done · audits next', fail: 'e2e failed', skip: 'no e2e'}, both: 'audit and QA',
@@ -1029,7 +1028,7 @@ function wheel(name) {
 }
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
-const STEPS = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod'];
+const STEPS = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod', 'accepted'];
 const PIPE = ['ai', 'build', 'e2e', 'audit', 'qa', 'ship']; // the order of pipeline rooms
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
 const stepOf = v => {
@@ -1040,9 +1039,9 @@ const stepOf = v => {
 // waits for; the steps it stands on go to the tooltip.
 function where(tr) {
   if (!tr) return null;
-  const [todo, work, ai, build, e2e, audit, qa, ship, prod] = STEPS.map(k => stepOf(tr[k]));
+  const [todo, work, ai, build, e2e, audit, qa, ship, prod, accepted] = STEPS.map(k => stepOf(tr[k]));
   const done = x => x.s === 'ok' || x.s === 'skip', is = (k, text, cls, steps = [k]) => ({k, text, cls, steps});
-  if (prod.s === 'ok') return is('prod', T.chip.prod.ok, 'merged');
+  if (accepted.s || prod.s === 'ok') return is('accepted', T.chip.accepted, 'merged', [accepted.s ? 'accepted' : 'prod']);
   if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'part');
   if (prod.s) return is('ship', T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), 'ok', ['prod']);
   if (ship.s) return is('ship', T.chip.ship[ship.s] || T.chip.ship.run, ship.s === 'wait' ? 'wait' : 'ok');
@@ -1076,6 +1075,7 @@ const GLYPHS = {
   qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
   ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+  accepted: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
@@ -2423,7 +2423,7 @@ async function renderHome() {
   const [p, loops] = await Promise.all(['/api/peers', '/api/loops'].map(u => api(u).catch(() => null)));
   const asked = new Set(inbox.map(a => a.room));
   const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
-  const stage = w => w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is the last step's, not shipping's
+  const stage = w => w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
   const at = k => tasks.filter(t => stage(t.w) === k);
   const open = (node, name) => {
     node.onclick = e => { if (!e.target.closest('a, button, input, form')) go(name); };
@@ -2432,8 +2432,9 @@ async function renderHome() {
     return node;
   };
   const rail = el('div', 'stepRail', ...STEPS.map(k => {
-    const ts = at(k), b = el('button', [!ts.length ? 'none' : ts.some(t => asked.has(t.r.name)) ? 'need' : ts.some(t => t.w.cls === 'fail') ? 'fail' : 'some', homePick === k ? 'on' : ''].join(' '),
+    const ts = at(k), b = el('button', [ts.length ? 'some' : 'none', homePick === k ? 'on' : ''].join(' '),
       el('span', 'dot', glyph(k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k]));
+    b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / (STEPS.length - 1))); // red at the start, green midway, blue at the end
     b.type = 'button';
     b.setAttribute('aria-pressed', String(homePick === k));
     b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };

@@ -148,7 +148,7 @@ func TestJiraLine(t *testing.T) {
 	if _, card, _ := jiraLine(dir, srv.URL+"/browse/T-3"); !strings.HasPrefix(card["prod"], "run до ") {
 		t.Errorf("an hour after shipping: %v", card)
 	}
-	if line, _, _ := jiraLine(dir, " "+srv.URL+"/browse/T-5\n"); line != "~ Тикет закрыт: «Принято»" { // a loop's --until '^Тикет закрыт' ends there
+	if line, card, _ := jiraLine(dir, " "+srv.URL+"/browse/T-5\n"); line != "~ Тикет закрыт: «Принято»" || card["accepted"] != "ok принято" { // a loop's --until '^Тикет закрыт' ends there
 		t.Errorf("done: %q", line)
 	}
 	if !noDevtestRe.MatchString("Тесты будут проводиться тестировщиками после релиза раздела") || noDevtestRe.MatchString("тесты прошли") {
