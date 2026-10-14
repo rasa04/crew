@@ -130,7 +130,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .pill { justify-self: end; display: flex; align-items: center; gap: 4px; }
 /* Where a task is on its way: one tag of a step's icon and words, tinted by its state. */
 .stage { display: inline-flex; flex: none; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
-.stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, transparent); }
+.stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, var(--side)); } /* opaque: a hovered or open room's tint does not show through */
 .stage svg { width: 11px; height: 11px; flex: none; }
 .stage .run { color: var(--accent); } /* a wait is no alarm: it stays grey */
 .stage .ok { color: var(--green); }
