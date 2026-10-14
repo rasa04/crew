@@ -200,7 +200,6 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 /* A room where a question waits for this human. */
-.rooms li.needs { box-shadow: inset 3px 0 0 var(--amber); }
 /* A room carried to a new place: lifted over the others, then settled. */
 .rooms li.lifted { position: relative; z-index: 4; background: var(--sel); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); cursor: grabbing; }
 .rooms li.settling { transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s; box-shadow: none; }
@@ -1229,7 +1228,6 @@ function renderRooms(rooms) {
         r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
       el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all
       el('span', 'pill', mark(r)));
-    if (mine[r.name]) li.classList.add('needs');
     if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
@@ -1252,7 +1250,6 @@ function renderRooms(rooms) {
     head.prepend(fold);
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
-      head.classList.add('needs');
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
       head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
