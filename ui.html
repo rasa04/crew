@@ -454,8 +454,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 /* A ring round an agent's face fills with its context. */
 .pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
 .pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
-/* Its share shows over the face on hover. */
-.pres.ringed[data-ctx]:hover::before { content: attr(data-ctx); position: absolute; left: -2px; bottom: calc(100% + 4px); z-index: 2; padding: 2px 7px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+/* What it is up to and its share show over the face on hover. */
+.pres[data-tip]:hover::before { content: attr(data-tip); position: absolute; left: -2px; bottom: calc(100% + 4px); z-index: 2; width: max-content; max-width: 240px; padding: 3px 8px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: pre-line; pointer-events: none; }
 /* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
@@ -635,7 +635,7 @@ const T = RU ? {
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
@@ -681,7 +681,7 @@ const T = RU ? {
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
@@ -1279,7 +1279,7 @@ function renderRooms(rooms) {
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
-    const d = el('details', 'folder', el('summary', '', f === 'tasks' ? T.tasksFolder : f, el('span', 'count', String(rs.length)),
+    const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null),
       el('ul', 'rooms', ...rs.map(r => item(r, rs))));
     d.open = !closed[f];
@@ -1634,7 +1634,7 @@ function showEntry(id) {
 function taggable(node, name) {
   if (SHARED || name === me) return node;
   node.classList.add('tag');
-  node.title = T.mention(name);
+  node.title = [node.classList.contains('av') ? doing(name) : '', T.mention(shown(name))].filter(Boolean).join('\n');
   node.onclick = e => { if (!e.target.closest('a, button')) mention(name); };
   return node;
 }
@@ -1666,6 +1666,11 @@ async function showBusy() {
 // window it compacts at, as its session reported.
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
+function ctxTip(node, text) {
+  const t = [text, node.dataset.ctx].filter(Boolean).join('\n');
+  if (t) node.dataset.tip = t;
+  return node;
+}
 function ring(node, name) {
   const c = ctxs[name];
   if (!c) return node;
@@ -1675,6 +1680,15 @@ function ring(node, name) {
   node.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
   node.dataset.ctx = T.ctxOf(p, kTok(c.tokens), kTok(c.window));
   return node;
+}
+// doing: what an agent is up to — the room it leads (one task at a time) and
+// where that stands, then what it does now: works, asks the human, or waits.
+function doing(name) {
+  const r = allRooms.find(x => x.responsible === name && !x.archived), w = r && where(r.track);
+  const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
+  const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
+  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
+  return [r ? (r.topic ? `${r.name} · ${r.topic}` : r.name) + (w ? ' — ' + w.segs.map(x => x.text).join(', ') : '') : '', now].filter(Boolean).join('\n');
 }
 function dots(name) {
   const d = el('span', 'dots', el('i'), el('i'), el('i'));
@@ -1719,7 +1733,7 @@ function renderInfo(st) {
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
       : m.kind === 'loop' ? (m.listening ? T.running : T.stopped) : m.listening ? (work ? '' : T.listening) : T.deaf;
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
-      ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
+      ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name), human ? '' : doing(m.name)),
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         // the dot says it listens, the crown leads; words for what an agent does and what is wrong
         human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),

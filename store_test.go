@@ -644,7 +644,8 @@ func TestArchiveHidesUntilSomethingNew(t *testing.T) {
 	}
 }
 
-func TestTicketRoomsFallIntoTasks(t *testing.T) {
+// A task room is a room like any other: a folder only when its card says so.
+func TestRoomsFolderFromCard(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "PROJ-42", "msg", msgBody{Text: "a task"})
 	mustPost(t, s, "", "builds", "msg", msgBody{Text: "a team chat"})
@@ -653,7 +654,7 @@ func TestTicketRoomsFallIntoTasks(t *testing.T) {
 	for _, r := range s.Rooms() {
 		got[r.Name] = r.Folder
 	}
-	if got["PROJ-42"] != "tasks" || got["builds"] != "" || got["notes"] != "misc" {
+	if got["PROJ-42"] != "" || got["builds"] != "" || got["notes"] != "misc" {
 		t.Fatalf("folders %v", got)
 	}
 }

@@ -34,7 +34,6 @@ const (
 
 var (
 	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	ticketRe  = regexp.MustCompile(`^[A-Z][A-Z0-9]*-[0-9]+$`) // PROJ-42: a task's room
 	mentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)`)
 )
 
@@ -269,7 +268,7 @@ type RoomInfo struct {
 	By          string `json:"by,omitempty"`      // who wrote it
 	Entries     int    `json:"entries"`           // what people see: no service entries
 	Archived    bool   `json:"archived,omitempty"`
-	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
+	Folder      string `json:"folder,omitempty"`      // the card's folder field
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
 	Topic       string `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
 	Wait        string `json:"wait,omitempty"`        // the card's wait: what the room's agent waits on, between its turns
@@ -1514,9 +1513,6 @@ func (s *Store) Rooms() []RoomInfo {
 				}
 				info.Track[k] = v
 			}
-		}
-		if info.Folder == "" && ticketRe.MatchString(r.Name) {
-			info.Folder = "tasks"
 		}
 		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
 			info.Deaf = true
