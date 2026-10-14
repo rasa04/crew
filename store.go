@@ -309,6 +309,10 @@ func (e *BusyError) Error() string {
 type Filter struct {
 	For  string
 	Room string
+	// Closes: an observer mirroring For's questions elsewhere (a bot, a
+	// notification) hears them close too — answered by anyone, For among
+	// them, or replaced — to close its copies.
+	Closes bool
 }
 
 type sub struct {
@@ -1748,6 +1752,9 @@ func (s *Store) match(f Filter, r *rec) bool {
 	if f.For == "" {
 		return true
 	}
+	if f.Closes && s.closesAskTo(r, f.For) {
+		return true
+	}
 	me := s.pubOf(f.For)
 	if s.sameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
@@ -1766,6 +1773,23 @@ func (s *Store) match(f Filter, r *rec) bool {
 		}
 	}
 	return false
+}
+
+// closesAskTo tells whether r closes a question to name: an answer to it, or
+// a question replacing it.
+func (s *Store) closesAskTo(r *rec, name string) bool {
+	var b struct {
+		Ask      string `json:"ask"`
+		Replaces string `json:"replaces"`
+	}
+	if (r.Kind != "answer" && r.Kind != "ask") || json.Unmarshal(r.Body, &b) != nil {
+		return false
+	}
+	a := r.room.asks[b.Ask]
+	if r.Kind == "ask" {
+		a = r.room.asks[b.Replaces]
+	}
+	return a != nil && (slices.Contains(a.to, name) || slices.Contains(a.to, "all"))
 }
 
 // sameHuman tells whether two keys belong to the same person.

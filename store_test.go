@@ -237,6 +237,40 @@ func TestAskReplaces(t *testing.T) {
 	}
 }
 
+// An observer mirroring alice's questions hears them close, whoever closes
+// them; alice's own listener does not hear her own answer.
+func TestObserverHearsAsksClose(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	_, own := s.Subscribe(Filter{For: "alice"}, s.Pos())
+	_, obs := s.Subscribe(Filter{For: "alice", Closes: true}, s.Pos())
+	heard := func(sb *sub) (kinds []string) {
+		for {
+			select {
+			case v := <-sb.ch:
+				kinds = append(kinds, v.Kind)
+			case <-time.After(100 * time.Millisecond):
+				return kinds
+			}
+		}
+	}
+	q1 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "one?", To: []string{"alice"}})
+	mustPost(t, s, "", "r1", "answer", answerBody{Ask: q1.ID, Text: "yes"}) // alice, on the page
+	q2 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "two?", To: []string{"alice"}})
+	mustPost(t, s, "bot", "r1", "answer", answerBody{Ask: q2.ID, Text: "неактуально"}) // its asker drops it
+	q3 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "three?", To: []string{"alice"}})
+	mustPost(t, s, "bot", "r1", "ask", askBody{Text: "three, better?", To: []string{"alice"}, Replaces: q3.ID})
+	q5 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "carl?", To: []string{"carl"}})
+	mustPost(t, s, "carl", "r1", "answer", answerBody{Ask: q5.ID, Text: "no"})
+	if got := strings.Join(heard(obs), " "); got != "ask answer ask answer ask ask" {
+		t.Errorf("the observer heard %s", got)
+	}
+	if got := strings.Join(heard(own), " "); got != "ask ask ask ask" {
+		t.Errorf("alice heard %s", got)
+	}
+}
+
 func TestRecipientsAreChecked(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")

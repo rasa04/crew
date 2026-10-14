@@ -638,7 +638,7 @@ func filterOf(r *http.Request, s *Store) (Filter, uint64) {
 	if n, err := strconv.ParseUint(a, 10, 64); err == nil {
 		after = n
 	}
-	return Filter{For: q.Get("for"), Room: q.Get("room")}, after
+	return Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1"}, after
 }
 
 func readJSON(r *http.Request, v any) error {
