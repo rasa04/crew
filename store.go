@@ -272,12 +272,16 @@ type RoomInfo struct {
 	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
 	Topic       string `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
-	Deaf        bool   `json:"deaf,omitempty"`        // the responsible is an agent of this device nobody listens for
-	ForMe       int    `json:"for_me,omitempty"`      // entries that would wake the human: to them, to all, answers to their questions
-	Last        int64  `json:"last"`
-	Leases      int    `json:"leases"`
-	Asks        int    `json:"asks"`
-	Tasks       int    `json:"tasks"`
+	Step        string `json:"step,omitempty"`        // the card's step: a pipeline room, where agents bring every task at that step
+	// A task's way to shipping, from its card: each step "<state> [note]",
+	// state one of wait, run, ok, fail, part, skip.
+	Track  map[string]string `json:"track,omitempty"`
+	Deaf   bool              `json:"deaf,omitempty"`   // the responsible is an agent of this device nobody listens for
+	ForMe  int               `json:"for_me,omitempty"` // entries that would wake the human: to them, to all, answers to their questions
+	Last   int64             `json:"last"`
+	Leases int               `json:"leases"`
+	Asks   int               `json:"asks"`
+	Tasks  int               `json:"tasks"`
 }
 
 // PostReq is a write request. As names a local identity; empty means the human.
@@ -1093,6 +1097,9 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if q.Kind == "archive" && id.Kind != "human" {
 			return nil, nil, errors.New("rooms are archived by their human, from a terminal or the page")
 		}
+		if q.Kind == "archive" && b.On && room.card["step"].val != "" {
+			return nil, nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", name)
+		}
 		return room, b, nil
 	}
 	return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
@@ -1458,6 +1465,11 @@ func terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
 
+// trackSteps: the card fields of a task's way, in order: the AI audit, e2e,
+// the description and checklist checked, the human's audit and QA (side by
+// side), shipping.
+var trackSteps = []string{"ai", "e2e", "docs", "audit", "qa", "ship"}
+
 func (s *Store) Rooms() []RoomInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1467,7 +1479,15 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val}
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val}
+		for _, k := range trackSteps {
+			if v := r.card[k].val; v != "" {
+				if info.Track == nil {
+					info.Track = map[string]string{}
+				}
+				info.Track[k] = v
+			}
+		}
 		if info.Folder == "" && ticketRe.MatchString(r.Name) {
 			info.Folder = "tasks"
 		}

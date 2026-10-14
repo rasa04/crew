@@ -79,7 +79,39 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .rooms .key { margin-right: 6px; font-weight: 600; color: var(--fg); opacity: .7; font-variant-numeric: tabular-nums; }
 .rooms .time { color: var(--muted); font-size: 11px; white-space: nowrap; justify-self: end; }
 .rooms .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
-.rooms .pill { justify-self: end; }
+.rooms .pill { justify-self: end; display: flex; align-items: center; gap: 4px; }
+/* Where a task is on its way: an outlined chip, apart from the filled marks. */
+.stage { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; color: var(--muted); white-space: nowrap; }
+.stage.run { color: var(--accent); }
+.stage.ok { color: var(--green); }
+.stage.fail { color: var(--red); }
+.stage.part { color: var(--amber); }
+.stage .ice { margin-right: 3px; }
+#sub .stage { margin-right: 8px; flex: none; }
+/* The pipeline: rooms every task passes through, numbered in order. */
+.rooms li.piped { grid-template-columns: 18px minmax(0, 1fr) auto; padding-left: 4px; }
+.rooms li.piped .num { grid-row: span 2; align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
+#pipeline:not(:empty) { margin-bottom: 8px; }
+/* A task's way, top to bottom; its human audit and QA side by side. */
+#track { list-style: none; margin: 0; padding: 0; }
+#track > li { position: relative; padding: 3px 0 7px; }
+#track > li:not(:last-child)::before { content: ''; position: absolute; left: 8.5px; top: 22px; bottom: -3px; width: 1px; background: var(--line); }
+#track > li.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#track .step { display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 8px; align-items: center; align-content: start; }
+#track .dot { width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg);
+  display: grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--muted); position: relative; }
+#track .run .dot { border-color: var(--accent); color: var(--accent); }
+#track .ok .dot { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+#track .fail .dot { border-color: var(--red); background: var(--red-bg); color: var(--red); }
+#track .part .dot { border-color: var(--amber); background: var(--amber-bg); color: var(--amber); }
+#track .skip .dot { border-style: dashed; }
+#track .label { font-size: 13px; }
+#track .todo .label, #track .skip .label { color: var(--muted); }
+#track .note { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+#track .fail .note { color: var(--red); }
+#track .part .note { color: var(--amber); }
+#trackSec .frozen { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .badge { font-size: 11px; line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -119,7 +151,7 @@ main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min
 main header { position: relative; height: 60px; flex: none; padding: 0 14px 0 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 2px; }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#sub { font-size: 12px; display: flex; min-width: 0; white-space: nowrap; }
+#sub { font-size: 12px; display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
 #sub .topic { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 #sub .topic + span { flex: none; }
 #sub .topic + span::before { content: '\00a0·\00a0'; }
@@ -407,6 +439,8 @@ aside summary:hover { color: var(--fg); }
   main { --gut: 12px; }
   main header { padding-left: 16px; }
   .bubble { max-width: 88%; }
+  .rooms li.piped .preview, .rooms li.piped .pill { display: none; } /* a phone keeps the pipeline to a line a room */
+  .rooms li.piped .num { grid-row: auto; }
 }
 </style>
 </head>
@@ -414,6 +448,7 @@ aside summary:hover { color: var(--fg); }
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span><span id="peers" class="badge amber" hidden></span></div>
+  <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
@@ -443,6 +478,7 @@ aside summary:hover { color: var(--fg); }
   </form>
 </main>
 <aside>
+  <section id="trackSec" hidden><h3><span data-t="track"></span></h3><p class="frozen" hidden></p><ol id="track"></ol></section>
   <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
   <section id="tasksSec"><h3><span data-t="tasks"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
@@ -471,6 +507,10 @@ const T = RU ? {
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
+  pipeline: 'Пайплайн', track: 'Дорожка', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
+  steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка'},
+  chip: {ai: 'ИИ-аудит', docs: 'сверка', audit: 'аудит', qa: 'QA', noQa: 'без QA', shipping: 'в отгрузке', merged: 'влит', part: 'не всё'},
+  states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
   pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем', placeholderTo: n => `Сообщение для @${n} · @имя — другому`,
@@ -500,6 +540,10 @@ const T = RU ? {
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
+  pipeline: 'Pipeline', track: 'Track', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
+  steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping'},
+  chip: {ai: 'AI audit', docs: 'check', audit: 'audit', qa: 'QA', noQa: 'no QA', shipping: 'shipping', merged: 'merged', part: 'partial'},
+  states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
   pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone', placeholderTo: n => `Message for @${n} · @name for someone else`,
@@ -691,6 +735,57 @@ function wheel(name) {
     svg('ellipse', {cx: 20, cy: 20.9, rx: 1.6, ry: 1, fill: '#f07a8a', opacity: .55}), // a cheek
     svg('circle', {cx: 22.5, cy: 19.6, r: .8, fill: '#e8697d'}))); // a nose
   return s;
+}
+// A task's way to shipping lives in its card, a field a step, each
+// "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
+const STEPS = ['ai', 'e2e', 'docs', 'audit', 'qa', 'ship'];
+const PIPE = ['ai', 'build', 'e2e', 'docs', 'audit', 'qa', 'ship']; // the order of pipeline rooms
+const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
+const stepOf = v => {
+  const t = (v || '').trim(), [w, ...rest] = t.split(/\s+/);
+  return STATES.includes(w) ? {s: w, note: rest.join(' ')} : {s: t ? 'run' : '', note: t}; // a bare note is a step under way
+};
+const frozen = tr => ['ok'].includes(stepOf(tr.audit).s) || ['run', 'ok'].includes(stepOf(tr.ship).s);
+// where: one chip for where a task stands — its furthest step; the human's
+// audit and QA go together, as they run side by side.
+function where(tr) {
+  if (!tr) return null;
+  const g = k => stepOf(tr[k]), ship = g('ship'), audit = g('audit'), qa = g('qa'), ice = frozen(tr);
+  const mark = x => x.s === 'ok' ? ' ✓' : x.s === 'fail' ? ' ✕' : '';
+  if (ship.s) return {text: ship.s === 'ok' ? T.chip.merged : T.chip.shipping, cls: 'ok', ice: ship.s !== 'ok'};
+  if (audit.s || qa.s) {
+    const parts = [audit.s && T.chip.audit + mark(audit), qa.s && (qa.s === 'skip' ? T.chip.noQa : T.chip.qa + mark(qa))].filter(Boolean);
+    const xs = [audit, qa].filter(x => x.s);
+    return {text: parts.join(' · '), cls: xs.some(x => x.s === 'fail') ? 'fail' : xs.every(x => x.s === 'ok' || x.s === 'skip') ? 'ok' : 'wait', ice};
+  }
+  for (const k of ['docs', 'e2e', 'ai']) {
+    const x = g(k);
+    if (!x.s) continue;
+    const n = k === 'e2e' && (x.note.match(/^\d+\/\d+/) || [])[0];
+    return {text: (k === 'e2e' ? 'e2e' + (n ? ' ' + n : '') : T.chip[k]) + (x.s === 'part' ? ' ' + T.chip.part : mark(x)), cls: x.s, ice};
+  }
+  return null;
+}
+const chip = tr => {
+  const w = where(tr);
+  if (!w) return null;
+  const c = el('span', 'stage ' + w.cls, w.ice ? el('span', 'ice', '❄') : null, w.text);
+  c.title = (w.ice ? T.frozen + '\n' : '') + STEPS.filter(k => tr[k]).map(k => `${T.steps[k]}: ${tr[k]}`).join('\n');
+  return c;
+};
+// showTrack draws the way in the side panel: a step a row, audit and QA in one.
+function showTrack(card) {
+  const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
+  $('#trackSec').hidden = !Object.keys(tr).length;
+  $('#trackSec .frozen').hidden = !frozen(tr);
+  $('#trackSec .frozen').textContent = '❄ ' + T.frozen;
+  const SYM = {run: '•', ok: '✓', fail: '✕', part: '◐', wait: '…', skip: '–'};
+  const step = k => {
+    const x = stepOf(tr[k]);
+    return el('div', 'step ' + (x.s || 'todo'), el('span', 'dot', SYM[x.s] || ''), el('span', 'label', T.steps[k]),
+      x.s ? el('span', 'note', x.note || T.states[x.s]) : null);
+  };
+  $('#track').replaceChildren(...['ai', 'e2e', 'docs', 'pair', 'ship'].map(k => k === 'pair' ? el('li', 'pair', step('audit'), step('qa')) : el('li', '', step(k))));
 }
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
@@ -927,7 +1022,9 @@ function renderRooms(rooms) {
   firstVisit = firstMe = false;
   prefs.set('seen', seen);
   prefs.set('seenMe', seenMe);
-  const live = sortRooms(rooms.filter(r => !r.archived)), away = rooms.filter(r => r.archived);
+  const at = r => (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step));
+  const pipe = rooms.filter(r => r.step && !r.archived).sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name)); // every task passes these, in this order
+  const live = sortRooms(rooms.filter(r => !r.archived && !r.step)), away = rooms.filter(r => r.archived);
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
   const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
@@ -959,10 +1056,10 @@ function renderRooms(rooms) {
   const askedHere = r => { const a = asked[r.name]; return '? ' + (own(r, a.from) ? '' : shown(a.from) + ': ') + bare(a.text.split('\n')[0]); };
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
-      el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) ? el('span', 'mark', '📌') : null),
+      el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) && !r.step ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
       el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? askedHere(r) : said(r)),
-      el('span', 'pill', mark(r)));
+      el('span', 'pill', chip(r.track), mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.querySelector('.name').title = r.topic ? `${r.name} · ${r.topic}` : r.name;
     li.querySelector('.preview').title = li.querySelector('.preview').textContent;
@@ -992,6 +1089,13 @@ function renderRooms(rooms) {
     }
     return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, rs))) : null);
   };
+  $('#pipeSec').hidden = !pipe.length;
+  $('#pipeline').replaceChildren(...pipe.map((r, i) => {
+    const li = item(r);
+    li.prepend(el('span', 'num', String(i + 1)));
+    li.classList.add('piped');
+    return li;
+  }));
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
   $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
@@ -1358,7 +1462,7 @@ const LOOP = /^↻ every (\S+?)(?: until (.+?))?: ([\s\S]+)$/;
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
 const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
-const HEADED = ['responsible', 'ticket', 'topic']; // shown in the header and the people list, not in the card
+const HEADED = ['responsible', 'ticket', 'topic', 'step', ...STEPS]; // shown in the header, the people list and the track, not in the card
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
@@ -1448,11 +1552,12 @@ function renderInfo(st) {
   $('#title').replaceChildren(a || room);
   const t = topic ? el('span', 'topic', topic) : null;
   if (t) t.title = topic;
-  $('#sub').replaceChildren(t || '', el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
+  $('#sub').replaceChildren(chip(st.card) || '', t || '', el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
   text.dataset.ph = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
 
+  showTrack(st.card);
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
     el('div', 'row', el('span', 'ic', icon('lock')), el('span', 'title', l.res), el('span', 'right state working', left(l.until))),
@@ -1561,6 +1666,7 @@ async function loadRoom() {
   $('#title').textContent = room;
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
+  $('#archiveBtn').hidden = $('#pinBtn').hidden = !!(here && here.step); // a pipeline room stays, and on top
   tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
   if (!SHARED) showShare(false).catch(() => {});
   const name = room;

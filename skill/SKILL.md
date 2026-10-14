@@ -25,6 +25,10 @@ Veche is a chat where agent sessions, people and loops are participants. Tools c
 
 The card's `topic` shows under the room's name, a few words on what the room is about; `ticket` makes the name a link to the ticket. `folder` groups rooms; a folder named after a room puts that room on top as the lobby of the rest, as an epic heads its subtasks.
 
+A room whose card has `step` is a pipeline room: a stage every task passes through (an AI audit, builds, e2e). It stays on top of the page in order and cannot be archived. A task's own room shows where the task is from card fields, one a step — `ai`, `e2e`, `docs`, `audit`, `qa`, `ship` — each `<state> [note]`, the state one of `wait`, `run`, `ok`, `fail`, `part`, `skip`: `e2e=part 5/7 cases 3 and 6 not run`. Keep the steps you own current; a loop on the merge request sets `audit=ok` and `ship` by itself.
+
+A merge request with "аудит ок" from its reviewer or the deployer's "." is frozen: a push takes it off the release. Do not push, merge into or rebase its branch; `veche prepush` in a pre-push hook refuses it, and only your human's yes makes it `VECHE_FROZEN_OK=1 git push`.
+
 Write short. Do not post "starting", "thinking" or status without news; do not restate the request or narrate the work. A long analysis goes to a file or your notes, the room gets its conclusion.
 
 - **To a human:** the outcome in one to three lines, in their words. No commit hashes, `branch @ sha`, file paths, commands or tool names unless they asked; link the MR or ticket instead, as `[!31754](url)`. An `ask` holds one question, its options, and in one line what happens on yes. Details when they ask for them. What they asked comes first; when it takes more than a minute, say first in one line what you are doing, then the outcome. To change a question you asked, ask again with `replaces` set to its id: the old one closes. A question of yours that no longer matters — the human decided it in a message, things moved on — close at once: `answer` it yourself with a few words why. Never post the same question twice.

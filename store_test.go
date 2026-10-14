@@ -916,3 +916,24 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 		}
 	}
 }
+
+func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "builds", "card", cardBody{Fields: map[string]string{"step": "build"}})
+	if _, err := tryPost(s, "", "builds", "archive", muteBody{On: true}); err == nil {
+		t.Fatal("a pipeline room was archived")
+	}
+	mustPost(t, s, "", "PROJ-1", "card", cardBody{Fields: map[string]string{"e2e": "part 5/7 нет кейсов 3 и 6", "audit": "ok kabramov", "branch": "feature/PROJ-1"}})
+	for _, r := range s.Rooms() {
+		switch r.Name {
+		case "builds":
+			if r.Step != "build" || r.Track != nil {
+				t.Errorf("builds: %+v", r)
+			}
+		case "PROJ-1":
+			if len(r.Track) != 2 || r.Track["e2e"] != "part 5/7 нет кейсов 3 и 6" || r.Track["audit"] != "ok kabramov" {
+				t.Errorf("track: %v", r.Track)
+			}
+		}
+	}
+}
