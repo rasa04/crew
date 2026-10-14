@@ -369,7 +369,7 @@ func jiraGet(u, auth string, out any) error {
 	req.Header.Set("Accept", "application/json")
 	resp, err := watchHTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("нет связи с %s", req.URL.Host) // a line for people, not the dialer's details
+		return offline(req.URL.Host)
 	}
 	defer resp.Body.Close()
 	switch {

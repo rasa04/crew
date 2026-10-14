@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -84,8 +85,9 @@ func (lp Loop) pace() time.Duration {
 
 type loopRun struct {
 	Loop
-	until *regexp.Regexp
-	stop  context.CancelCauseFunc
+	until   *regexp.Regexp
+	stop    context.CancelCauseFunc
+	offline string // the host its command last found unreachable
 }
 
 type loops struct {
@@ -94,6 +96,55 @@ type loops struct {
 	ctx  context.Context // the daemon's: its end pauses loops until the next start
 	mu   sync.Mutex
 	m    map[string]*loopRun
+	gate netGate
+}
+
+// offline is a watcher's word that its host does not answer: the VPN is off,
+// or the network is. That is no error to tell: the loop holds until the host is back.
+func offline(host string) error { return fmt.Errorf("нет связи с %s", host) }
+
+var offlineRe = regexp.MustCompile(`нет связи с (\S+)$`)
+
+// netGate keeps the hosts the loops found unreachable. While one is, a dial a
+// minute asks for every loop that waits on it, not each loop its own command.
+type netGate struct {
+	mu   sync.Mutex
+	down map[string]time.Time // host → when it last did not answer
+}
+
+func (g *netGate) lost(host string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.down == nil {
+		g.down = map[string]time.Time{}
+	}
+	g.down[host] = time.Now()
+}
+
+// up: whether host answers. Loops that ask meanwhile wait for the one dial
+// and take its answer.
+func (g *netGate) up(host string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	at, ok := g.down[host]
+	if !ok {
+		return true
+	}
+	if time.Since(at) < time.Minute {
+		return false
+	}
+	addr := host
+	if _, _, err := net.SplitHostPort(host); err != nil {
+		addr = net.JoinHostPort(host, "443")
+	}
+	c, err := net.DialTimeout("tcp", addr, 3*time.Second)
+	if err != nil {
+		g.down[host] = time.Now()
+		return false
+	}
+	c.Close()
+	delete(g.down, host)
+	return true
 }
 
 func startLoops(ctx context.Context, s *Store) (*loops, error) {
@@ -242,9 +293,24 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			l.finish(lr, "canceled", why, true)
 			return
 		}
+		if lr.offline != "" && !l.gate.up(lr.offline) {
+			wait = time.Minute // back, it runs at once
+			continue
+		}
+		lr.offline = ""
 		out, failed := l.exec(ctx, lr.Loop)
 		if ctx.Err() != nil {
 			wait = 0
+			continue
+		}
+		if m := offlineRe.FindStringSubmatch(out); failed && m != nil { // nobody works here now: nothing to tell
+			lr.offline = m[1]
+			l.gate.lost(lr.offline)
+			l.mu.Lock()
+			lr.Err, lr.ErrAt = "", 0
+			l.save()
+			l.mu.Unlock()
+			wait = time.Minute
 			continue
 		}
 		var to []string // errors are for the room to see, not a reason to wake anyone
@@ -255,8 +321,8 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		back := !failed && lr.Err != ""
 		switch {
 		case failed: // Last (VECHE_LAST) stays the last report
-			// A blip — the VPN off for a while, a restart — is nobody's news: an
-			// error is said once it has lasted, and once.
+			// A blip — a restart, a slow answer — is nobody's news: an error is
+			// said once it has lasted, and once.
 			if lr.ErrAt == 0 {
 				lr.ErrAt = time.Now().UnixMilli()
 			}

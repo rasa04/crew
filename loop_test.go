@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -328,5 +329,66 @@ func TestLoopWatcherRepeatIsNews(t *testing.T) {
 	}
 	if reports != 2 {
 		t.Fatalf("the watcher's repeat said %d times, want 2", reports)
+	}
+}
+
+func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	errFor = 0
+	defer func() { errFor = 30 * time.Minute }()
+	s := openTest(t, t.TempDir())
+	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	l, err := startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(t.TempDir(), "runs")
+	cmd := "echo x >> " + runs + "; echo 'veche: нет связи с 127.0.0.1:1' >&2; exit 1"
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // asked again within the minute: the gate answers, the command does not run
+		mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+	}
+	for deadline := time.After(time.Second); ; {
+		select {
+		case v := <-room.ch:
+			if v.From == "ci" && v.Kind == "msg" {
+				t.Fatalf("said %s", v.Body)
+			}
+			continue
+		case <-deadline:
+		}
+		break
+	}
+	if b, _ := os.ReadFile(runs); string(b) != "x\n" {
+		t.Fatalf("runs %q", b)
+	}
+	if lp := l.List()[0]; lp.Err != "" || lp.ErrAt != 0 {
+		t.Fatalf("offline kept as an error %+v", lp)
+	}
+}
+
+func TestNetGateDialsOnceAMinute(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	var g netGate
+	g.lost("127.0.0.1:1")
+	if g.up("127.0.0.1:1") {
+		t.Fatal("up within the minute it was lost")
+	}
+	g.down["127.0.0.1:1"] = time.Now().Add(-2 * time.Minute)
+	if g.up("127.0.0.1:1") || time.Since(g.down["127.0.0.1:1"]) > time.Minute {
+		t.Fatal("a dead host is up, or its time was not renewed")
+	}
+	g.lost(ln.Addr().String())
+	g.down[ln.Addr().String()] = time.Now().Add(-2 * time.Minute)
+	if !g.up(ln.Addr().String()) || !g.up(ln.Addr().String()) {
+		t.Fatal("a host back is still down")
 	}
 }

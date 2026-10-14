@@ -283,7 +283,7 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 	}
 	resp, err := watchHTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("нет связи с %s", req.URL.Host) // a line for people, not the dialer's details
+		return nil, offline(req.URL.Host)
 	}
 	defer resp.Body.Close()
 	switch {
