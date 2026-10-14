@@ -33,6 +33,9 @@ const (
 	maxOutput  = 4000
 )
 
+// errFor: how long a loop fails before the room hears it.
+var errFor = 30 * time.Minute
+
 type Loop struct {
 	Name  string        `json:"name"`
 	Room  string        `json:"room"`
@@ -48,7 +51,8 @@ type Loop struct {
 	Ends    int64         `json:"ends,omitempty"`
 	Task    string        `json:"task,omitempty"`
 	Last    string        `json:"last,omitempty"`
-	Err     string        `json:"err,omitempty"` // the error said since Last, if any
+	Err     string        `json:"err,omitempty"`    // the error said since Last, if any
+	ErrAt   int64         `json:"err_at,omitempty"` // failing since, unix ms
 	Ran     int64         `json:"ran,omitempty"`
 	Idle    int           `json:"idle,omitempty"` // runs in a row that changed nothing
 }
@@ -243,22 +247,38 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		var to []string // errors are for the room to see, not a reason to wake anyone
 		quiet := strings.HasPrefix(out, "~ ")
 		out = strings.TrimPrefix(out, "~ ")
+		said := "" // what the room hears
 		l.mu.Lock()
-		last := lr.Last
+		back := !failed && lr.Err != ""
 		switch {
-		case failed: // deduped on its own: Last (VECHE_LAST) stays the last report
-			out = "error: " + out
-			last, lr.Err = lr.Err, out
+		case failed: // Last (VECHE_LAST) stays the last report
+			// A blip — the VPN off for a while, a restart — is nobody's news: an
+			// error is said once it has lasted, and once.
+			if lr.ErrAt == 0 {
+				lr.ErrAt = time.Now().UnixMilli()
+			}
+			if lr.Err == "" && time.Since(time.UnixMilli(lr.ErrAt)) >= errFor {
+				lr.Err = "Не работает с " + time.UnixMilli(lr.ErrAt).Format("15:04") + ": " + strings.TrimPrefix(out, "veche: ")
+				said = lr.Err
+			}
 		case out == "": // empty output says nothing and keeps the state
-		case out == last && lr.Err != "": // back after an error: the room hears it, nobody wakes
-			last, lr.Err = "", ""
+			if back {
+				said = "Снова работает"
+			}
+		case out == lr.Last: // the same report: news only after an error, waking nobody
+			if back {
+				said = out
+			}
 		default:
 			if !quiet {
 				to = lr.To
 			}
-			lr.Last, lr.Err = out, ""
+			lr.Last, said = out, out
 		}
-		if out != "" && out != last {
+		if !failed {
+			lr.Err, lr.ErrAt = "", 0
+		}
+		if said != "" && !failed {
 			lr.Idle = 0
 		} else {
 			lr.Idle++
@@ -267,8 +287,8 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		next := lr.pace()
 		l.save()
 		l.mu.Unlock()
-		if out != last && out != "" {
-			if _, err := l.post(lr.Loop, "msg", msgBody{Text: out, To: to}); err != nil {
+		if said != "" {
+			if _, err := l.post(lr.Loop, "msg", msgBody{Text: said, To: to}); err != nil {
 				log.Printf("loop %s: %v", lr.Name, err)
 			}
 		}

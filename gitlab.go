@@ -299,7 +299,7 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 	}
 	resp, err := gitlabHTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("no connection to %s", req.URL.Host) // one line, the same every time: loops dedupe it
+		return nil, fmt.Errorf("нет связи с %s", req.URL.Host) // one line, the same every time: loops dedupe it
 	}
 	defer resp.Body.Close()
 	hint := ""

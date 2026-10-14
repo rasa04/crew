@@ -376,7 +376,7 @@ func jiraGet(u, auth string, out any) error {
 	req.Header.Set("Accept", "application/json")
 	resp, err := jiraHTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("no connection to %s", req.URL.Host) // one line, the same every time: loops dedupe it
+		return fmt.Errorf("нет связи с %s", req.URL.Host) // one line, the same every time: loops dedupe it
 	}
 	defer resp.Body.Close()
 	switch {

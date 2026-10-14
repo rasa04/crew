@@ -104,39 +104,66 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 	}
 }
 
-// An error is the room's news only: VECHE_LAST stays the report before it,
-// and that report coming back wakes nobody.
+// An error is the room's news once it has lasted, and only once: VECHE_LAST
+// stays the report before it, and that report coming back wakes nobody. A
+// blip says nothing at all.
 func TestLoopErrorKeepsLastReport(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
 	l, state := startTestLoop(t, s, t.Context())
-	next := func() msgBody {
+	said := func() (msgBody, bool) {
 		t.Helper()
 		for {
 			select {
 			case v := <-room.ch:
 				var b msgBody
 				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
-					return b
+					return b, true
 				}
-			case <-time.After(5 * time.Second):
-				t.Fatal("no report from the loop")
+			case <-time.After(time.Second):
+				return msgBody{}, false
 			}
 		}
 	}
-	next()
+	check := func() { mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"}) }
+	said()
 	os.Remove(state)
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
-	if b := next(); !strings.HasPrefix(b.Text, "error: ") || len(b.To) > 0 {
+	check()
+	if b, ok := said(); ok { // a blip
+		t.Fatalf("a short failure said %+v", b)
+	}
+	os.WriteFile(state, nil, 0o600)
+	check()
+	if b, ok := said(); ok {
+		t.Fatalf("back after a blip with nothing new %+v", b)
+	}
+
+	errFor = 0
+	defer func() { errFor = 30 * time.Minute }()
+	os.Remove(state)
+	check()
+	if b, _ := said(); !strings.HasPrefix(b.Text, "Не работает с ") || len(b.To) > 0 {
 		t.Fatalf("error %+v", b)
+	}
+	check()
+	if b, ok := said(); ok {
+		t.Fatalf("the error said twice %+v", b)
 	}
 	if last := l.List()[0].Last; last != "opened · pipeline running" {
 		t.Fatalf("VECHE_LAST after an error %q", last)
 	}
 	os.WriteFile(state, []byte("opened · pipeline running\n"), 0o600)
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
-	if b := next(); b.Text != "opened · pipeline running" || len(b.To) > 0 {
+	check()
+	if b, _ := said(); b.Text != "opened · pipeline running" || len(b.To) > 0 {
 		t.Fatalf("the same report after an error %+v", b)
+	}
+	os.Remove(state)
+	check()
+	said()
+	os.WriteFile(state, nil, 0o600)
+	check()
+	if b, _ := said(); b.Text != "Снова работает" || len(b.To) > 0 {
+		t.Fatalf("back with nothing new %+v", b)
 	}
 }
 

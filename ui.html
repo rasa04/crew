@@ -137,7 +137,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, transparent); }
 .stage > span + span { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--fg) 12%, transparent); }
 .stage svg { width: 11px; height: 11px; flex: none; }
-.stage .run, .stage .wait { color: var(--accent); }
+.stage .run { color: var(--accent); } /* a wait is no alarm: it stays grey */
 .stage .ok { color: var(--green); }
 .stage .fail { color: var(--red); }
 .stage .part { color: var(--amber); }
@@ -632,7 +632,7 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', lead: 'ответственный', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, tasksFolder: 'Задачи', subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
@@ -678,7 +678,7 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
-  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', lead: 'responsible', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
+  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, tasksFolder: 'Tasks', subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
@@ -1721,8 +1721,8 @@ function renderInfo(st) {
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        // the dot says it listens; words for what an agent does, the lead and what is wrong
-        human || roleOf(m.name) || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), m.name === lead ? T.lead : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
+        // the dot says it listens, the crown leads; words for what an agent does and what is wrong
+        human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
@@ -1792,7 +1792,7 @@ function renderInfo(st) {
   }));
   const tasks = st.tasks.filter(t => !watching.includes(t));
   const active = tasks.filter(t => !isEnd(t.state)), finished = tasks.filter(t => isEnd(t.state));
-  $('#tasksSec').hidden = !tasks.length;
+  $('#tasksSec').hidden = !active.length; // what is done is in the feed: the section is for work at hand
   $('#tasksN').textContent = active.length || '';
   $('#tasks').replaceChildren(...active.map(task));
   $('#done').hidden = !finished.length;
