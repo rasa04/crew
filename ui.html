@@ -608,7 +608,7 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', youSaid: 'ты', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
@@ -649,12 +649,12 @@ const T = RU ? {
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', close: 'Закрыть', lan: 'сеть', tailnet: 'tailnet',
-  dragHint: 'перетащи или Alt+↑/↓, чтобы поменять порядок', latest: 'К последним',
+  latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
   peersDown: names => names.length > 1 ? `не в сети: ${names.join(', ')}` : `${names[0]} не в сети`,
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', youSaid: 'you', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
@@ -695,7 +695,7 @@ const T = RU ? {
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', close: 'Close', lan: 'network', tailnet: 'tailnet',
-  dragHint: 'drag or Alt+↑/↓ to reorder', latest: 'Jump to latest',
+  latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
   peersDown: names => names.length > 1 ? `offline: ${names.join(', ')}` : `${names[0]} is offline`,
   cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
@@ -1236,13 +1236,9 @@ function renderRooms(rooms) {
   };
   // A room with a topic goes by it, its name leads the line under it; in an epic a ticket's number is enough.
   const key = r => lobbies.has(r.folder) || lobbies.has(r.name) ? r.name.replace(/^[A-Z][A-Z0-9]*-(?=\d+$)/, '') : r.name;
-  // What was said last, short: the room's own agent and a mention of this human go without saying, Markdown goes.
+  // A question, short: the room's own agent and a mention of this human go without saying, Markdown goes.
   const own = (r, by) => by === r.responsible || by === r.name.toLowerCase(); // the room's own agent
   const bare = t => plain(t).replace(new RegExp(`^(@${me.replace(/\./g, '\\.')}[,:]?\\s+)+`), '');
-  const said = r => {
-    if (!r.preview) return '';
-    return r.by === me ? `${T.youSaid}: ${bare(r.preview)}` : r.by && !own(r, r.by) ? `${shown(r.by)}: ${bare(r.preview)}` : bare(r.preview);
-  };
   const askedHere = r => { const a = asked[r.name]; return '? ' + (own(r, a.from) ? '' : shown(a.from) + ': ') + bare(a.text.split('\n')[0]); };
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
@@ -1253,7 +1249,6 @@ function renderRooms(rooms) {
         : r.wait && !(r.responsible && isBusy(r.responsible)) ? el('span', 'q wait', glyph('wait'), r.wait) : null), // what its agent waits on, while it does
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
-    li.querySelector('.name').title = (r.topic ? `${r.name} · ${r.topic}` : r.name) + (said(r) ? '\n' + said(r) : '');
     const q = li.querySelector('.preview .q');
     if (q) q.title = q.textContent; // a question or a wait, cut short in the line
     if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
@@ -1312,7 +1307,6 @@ function renderRooms(rooms) {
 // as it passes and it settles into its slot. Alt+↑/↓ moves the focused one.
 // This browser keeps the order.
 function draggable(li, name, group) {
-  li.title = T.dragHint;
   const keep = names => {
     order = [...names, ...order.filter(n => !names.includes(n))]; // the group's order goes where the group stood
     prefs.set('order', order);
