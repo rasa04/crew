@@ -2,8 +2,8 @@ package main
 
 import (
 	"net/http"
-	"strings"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -89,9 +89,9 @@ func TestGitlabKeepsMergeableWhileGitlabRechecks(t *testing.T) {
 func TestGitlabNews(t *testing.T) {
 	ok := &gitlabPipeline{Status: "success", WebURL: "p2"}
 	for _, c := range []struct {
-		why   string
-		mr    gitlabMR
-		p     *gitlabPipeline
+		why    string
+		mr     gitlabMR
+		p      *gitlabPipeline
 		open   int
 		frozen bool
 		last   string
@@ -129,9 +129,9 @@ func TestGitlabFrozen(t *testing.T) {
 			w.Write([]byte(`[{"iid":7,"author":{"username":"me"}}]`))
 		case mr + "/discussions":
 			w.Write([]byte(`[
-				{"notes":[{"body":"Замечание 1","resolvable":true,"resolved":false,"author":{"username":"kabramov"}}]},
-				{"notes":[{"body":"аудит ок","author":{"username":"me"}}]},
-				{"notes":[{"body":"Аудит ок, спасибо","author":{"username":"kabramov"}}]},
+				{"notes":[{"body":"Замечание 1","resolvable":true,"resolved":false,"created_at":"2026-10-13T12:40:00Z","author":{"username":"kabramov"}}]},
+				{"notes":[{"body":"аудит ок","created_at":"2026-10-13T13:00:00Z","author":{"username":"me"}}]},
+				{"notes":[{"body":"Аудит ок, спасибо","created_at":"2026-10-13T14:01:00Z","author":{"username":"kabramov"}}]},
 				{"notes":[{"body":".","resolvable":true,"resolved":false,"author":{"username":"deployer"}}]}]`))
 		default:
 			http.NotFound(w, r)
@@ -147,13 +147,31 @@ func TestGitlabFrozen(t *testing.T) {
 	if line != "opened · no pipeline · open threads: 1 · 🔒 в отгрузке · conflicts" { // the reviewer's thread is news; the deployer's mark is not a thread
 		t.Errorf("line: %s", line)
 	}
-	if card["audit"] != "ok kabramov" || card["ship"] != "run точка деплоера" {
+	if card["audit"] != "" || card["ship"] != "run точка деплоера" {
 		t.Errorf("card: %v", card)
 	}
 	host := strings.TrimPrefix(srv.URL, "https://")
 	why, err := prepush("https://"+host+"/g/p.git", strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))
 	if err != nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
 		t.Errorf("prepush: %q %v", why, err)
+	}
+}
+
+// An ok is for the code it saw: a reviewer's thread opened after it unfreezes the MR.
+func TestAuditOkReopened(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	threads := `[{"notes":[{"body":"аудит ок","created_at":"2026-10-13T13:57:00Z","author":{"username":"kabramov"}}]},
+		{"notes":[{"body":"P2","resolvable":true,"resolved":false,"created_at":"2026-10-14T10:20:00Z","author":{"username":"kkurentsov"}}]}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(threads)) }))
+	defer srv.Close()
+	n, err := mrNotes(srv.URL+"/mr", "tok", "me")
+	if err != nil || n.auditOK != "" || n.open != 1 {
+		t.Fatalf("%+v %v", n, err)
+	}
+	threads = `[{"notes":[{"body":"Q","resolvable":true,"resolved":false,"created_at":"2026-10-13T12:40:00Z","author":{"username":"kabramov"}}]},
+		{"notes":[{"body":"аудит ок","created_at":"2026-10-13T14:01:00Z","author":{"username":"kabramov"}}]}]`
+	if n, _ := mrNotes(srv.URL+"/mr", "tok", "me"); n.auditOK != "kabramov" {
+		t.Fatalf("an ok after the threads did not hold: %+v", n)
 	}
 }
 

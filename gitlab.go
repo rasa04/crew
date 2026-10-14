@@ -10,7 +10,7 @@ package main
 // An MR whose reviewer wrote "аудит ок", or the deployer "." (it is in a
 // release), is frozen: a push takes it off the release, so the line says so,
 // its conflicts wake nobody, and `veche prepush` refuses to push its branch.
-// Inside a loop it also marks the room's card: audit and ship.
+// Inside a loop it also marks the room's card: ship (the audit is Jira's).
 
 import (
 	"bufio"
@@ -52,7 +52,7 @@ type gitlabPipeline struct {
 	WebURL    string `json:"web_url"`
 }
 
-// gitlabLine gives the line, and the card fields it settles: audit, ship.
+// gitlabLine gives the line, and the card field it settles: ship.
 func gitlabLine(mrURL string) (string, map[string]string, error) {
 	u, err := url.Parse(mrURL)
 	if err != nil || u.Host == "" {
@@ -123,9 +123,6 @@ func gitlabLine(mrURL string) (string, map[string]string, error) {
 	case n.auditOK != "":
 		parts = append(parts, "🔒 аудит ок")
 	}
-	if n.auditOK != "" {
-		card["audit"] = "ok " + n.auditOK
-	}
 	frozen := n.shipped || n.auditOK != ""
 	if mr.HasConflicts {
 		parts = append(parts, "conflicts")
@@ -155,7 +152,7 @@ func gitlabLine(mrURL string) (string, map[string]string, error) {
 
 type mrNoted struct {
 	open    int    // threads waiting on someone, not counting the deployer's mark
-	auditOK string // who wrote "аудит ок", when someone other than the author did
+	auditOK string // who wrote "аудит ок", when someone other than the author did and no one reopened it since
 	shipped bool   // the deployer's "." is on it
 }
 
@@ -164,6 +161,7 @@ var auditOKRe = regexp.MustCompile(`(?i)^\s*(кросс-?\s*)?аудит\s+ок(
 // mrNotes reads an MR's threads: the open ones, an audit's ok, the deployer's mark.
 func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 	var n mrNoted
+	okAt, reopened := "", "" // the newest "аудит ок", and the newest open thread a reviewer started
 	for page, k := "1", 0; page != "" && k < 20; k++ {
 		var threads []struct {
 			Notes []struct {
@@ -171,6 +169,7 @@ func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 				System     bool   `json:"system"`
 				Resolvable bool   `json:"resolvable"`
 				Resolved   bool   `json:"resolved"`
+				Created    string `json:"created_at"` // RFC 3339: compared as text
 				Author     struct {
 					Username string `json:"username"`
 				} `json:"author"`
@@ -190,18 +189,24 @@ func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 				if i == 0 && strings.TrimSpace(x.Body) == "." && strings.Contains(who, "deploy") {
 					n.shipped, mark = true, true
 				}
-				if auditOKRe.MatchString(x.Body) {
-					n.auditOK = who
+				if auditOKRe.MatchString(x.Body) && x.Created >= okAt {
+					n.auditOK, okAt = who, x.Created
 				}
 			}
 			for _, x := range t.Notes {
 				if x.Resolvable && !x.Resolved && !mark {
 					n.open++
+					if first := t.Notes[0]; first.Author.Username != author && first.Created > reopened {
+						reopened = first.Created
+					}
 					break
 				}
 			}
 		}
 		page = h.Get("X-Next-Page")
+	}
+	if reopened > okAt { // a later round of review: the ok was for what came before
+		n.auditOK = ""
 	}
 	return n, nil
 }

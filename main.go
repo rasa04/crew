@@ -51,6 +51,7 @@ Usage:
                                              (default: you) when it changes; stop when it matches RE
   veche loop stop NAME | veche loops         stop a loop | list this device's loops
   veche gitlab MR_URL                        one line on a merge request: state, pipeline, failed jobs, threads, 🔒 when frozen
+  veche jira TICKET_URL                      one line on a ticket: status, its audit and devtest, others' newest comment
   veche prepush REMOTE_URL < refs           for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
@@ -155,6 +156,21 @@ func run(args []string) error {
 		fmt.Println(line)
 		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
 			if err := markCard(dir, as, room, card); err != nil { // the line is out; the card catches up next run
+				fmt.Fprintln(os.Stderr, "veche: card:", err)
+			}
+		}
+		return nil
+	case "jira":
+		if len(pos) != 1 {
+			return errors.New("usage: veche jira TICKET_URL")
+		}
+		line, card, err := jiraLine(pos[0])
+		if err != nil {
+			return err
+		}
+		fmt.Println(line)
+		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
+			if err := markCard(dir, as, room, card); err != nil {
 				fmt.Fprintln(os.Stderr, "veche: card:", err)
 			}
 		}
