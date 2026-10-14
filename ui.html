@@ -89,8 +89,9 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .stage .ice { margin-right: 3px; }
 #sub .stage { margin-right: 8px; flex: none; }
 /* The pipeline: rooms every task passes through, numbered in order. */
-.rooms li.piped { grid-template-columns: 18px minmax(0, 1fr) auto; padding-left: 4px; }
-.rooms li.piped .num { grid-row: span 2; align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+.rooms li.piped { grid-template-columns: 18px minmax(0, 1fr) auto auto; padding-left: 4px; } /* a line a room: what they say is inside */
+.rooms li.piped .preview { display: none; }
+.rooms li.piped .num { align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
 #pipeline:not(:empty) { margin-bottom: 8px; }
 /* A task's way, top to bottom; its human audit and QA side by side. */
@@ -440,8 +441,6 @@ aside summary:hover { color: var(--fg); }
   main { --gut: 12px; }
   main header { padding-left: 16px; }
   .bubble { max-width: 88%; }
-  .rooms li.piped .preview, .rooms li.piped .pill { display: none; } /* a phone keeps the pipeline to a line a room */
-  .rooms li.piped .num { grid-row: auto; }
 }
 </style>
 </head>
