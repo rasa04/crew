@@ -470,6 +470,10 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 @keyframes wink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.1); } }
 .av.face.live { animation: hop 1.2s ease-in-out infinite; }
 @keyframes hop { 50% { transform: translateY(-1.5px); } }
+.av.face .pulse { animation: twinkle 6s ease-in-out infinite; }
+@keyframes twinkle { 0%, 90%, 100% { transform: scale(1); } 95% { transform: scale(1.3); } }
+.av.face .peek .shades { animation: slide 7s ease-in-out infinite; animation-delay: inherit; }
+@keyframes slide { 0%, 84%, 100% { transform: translateY(0); } 88%, 95% { transform: translateY(2.6px); } }
 .av.face.live .pulse { animation: beat .8s ease-in-out infinite; }
 .av.face.live .bulb { animation: glow .9s ease-in-out infinite alternate; }
 .av.face.live .prop { transform-origin: 16px 3px; animation: whirl .3s linear infinite; }
@@ -938,16 +942,18 @@ function face(name, gender) {
     () => [arc(L, true), arc(R, true)], // happy
     () => [heart(L), heart(R)],
     () => [star(L), star(R)],
-    () => [svg('rect', {x: L - 4, y: Y - 1.6, width: R - L + 8, height: 1.2, fill: dark}), // shades
+    () => [svg('circle', {cx: L, cy: Y - .4, r: 1.2, fill: dark}), svg('circle', {cx: R, cy: Y - .4, r: 1.2, fill: dark}), // eyes under the shades, seen when they slide
+      svg('g', {class: 'shades'}, svg('rect', {x: L - 4, y: Y - 1.6, width: R - L + 8, height: 1.2, fill: dark}), // shades
       svg('rect', {x: L - 3.6, y: Y - 2, width: 7.2, height: 4.6, rx: 2, fill: dark}), svg('rect', {x: R - 3.6, y: Y - 2, width: 7.2, height: 4.6, rx: 2, fill: dark}),
-      svg('path', {d: `M${L - 2} ${Y - .8} l1.6 0 M${R - 2} ${Y - .8} l1.6 0`, stroke: '#fff', 'stroke-width': .8, 'stroke-linecap': 'round', opacity: .8})],
+      svg('path', {d: `M${L - 2} ${Y - .8} l1.6 0 M${R - 2} ${Y - .8} l1.6 0`, stroke: '#fff', 'stroke-width': .8, 'stroke-linecap': 'round', opacity: .8}))],
     () => [dot(L), arc(R, true)], // a wink
     () => [...shiny(L), ...shiny(R)],
     () => [...googly(L, 3.6), ...googly(R + .4, 2.4)], // mismatched
   ];
   const eye = robot ? [0, 3, 4, 5, 6, 8][pick(6)] : pick(eyes.length);
-  // open eyes blink now and then, each face at its own moment; hearts and stars beat at work
-  const eyeG = svg('g', {class: [0, 1, 2, 9, 10].includes(eye) ? 'blinky' : [5, 6].includes(eye) ? 'pulse' : '', style: `transform-origin: 16px ${Y}px; animation-delay: -${hash(name) % 60 / 10}s`}, ...eyes[eye]());
+  // eyes blink now and then, each face at its own moment, closed ones squeeze;
+  // hearts and stars twinkle, shades slide down the nose
+  const eyeG = svg('g', {class: [5, 6].includes(eye) ? 'pulse' : eye === 7 ? 'peek' : 'blinky', style: `transform-origin: 16px ${Y}px; animation-delay: -${hash(name) % 60 / 10}s`}, ...eyes[eye]());
   s.append(eyeG);
   // lashes out of a round eye's upper rim, or hanging from a closed one
   const lash = (cx, side, r) => svg('path', {...line(.8, dark), d: `M${cx + side * r * .7} ${Y - r * .7} l${side * 1.3} -1.3 M${cx + side * r * .2} ${Y - r * .98} l${side * .5} -1.6`});
