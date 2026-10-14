@@ -183,9 +183,9 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 #trackPop .waitNow { margin: 6px 4px 2px; }
 .now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
-.watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
+.watch { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
-.watch .av { width: 20px; height: 20px; grid-row: span 2; }
+.watch .av { width: 30px; height: 30px; grid-row: span 2; }
 .watch .what { font-size: 13px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch .ago { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .watch .said { grid-column: 2 / -1; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -365,11 +365,11 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 /* A running loop's hamster runs: its wheel turns and it bobs. */
 .av.loop { position: relative; }
 .av.loop svg { position: absolute; inset: 0; }
-.watch:not(.off) .av.loop .turn { transform-origin: 50% 46.875%; animation: turn 2.4s linear infinite; } /* the wheel's hub, 16,15 of 32 */
-.watch:not(.off) .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
+.watch:not(.off) .av.loop .turn, .av.loop.live .turn { transform-origin: 50% 46.875%; animation: turn 2.4s linear infinite; } /* the wheel's hub, 16,15 of 32 */
+.watch:not(.off) .av.loop .run, .av.loop.live .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
-@media (prefers-reduced-motion: reduce) { .watch .av.loop .turn, .watch .av.loop .run { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .av.loop .turn, .av.loop .run { animation: none; } }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
 .asks { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 2px; }
@@ -430,8 +430,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 /* info */
 aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 16px; display: flex; flex-direction: column; }
 body.noroom aside { display: none; }
-aside section { padding: 14px 0; border-top: 1px solid var(--line); }
-aside section:first-child { border-top: 0; }
+aside section { padding: 14px 0; }
+aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* between sections; none above the first one shown */
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
 .person { display: flex; gap: 9px; align-items: center; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; }
@@ -448,7 +448,16 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
   font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
 #tip.on { opacity: 1; }
-#tip.steps { white-space: normal; }
+#tip.rich { white-space: normal; }
+#tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
+#tip .agent b { font-size: 12.5px; font-weight: 600; line-height: 16px; }
+#tip .agent .st { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+#tip .agent .st svg { width: 12px; height: 12px; flex: none; }
+#tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.merged { color: var(--violet); }
+#tip .agent .ctx { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+#tip .agent .bar { flex: none; width: 48px; height: 4px; border-radius: 2px; background: var(--sel); overflow: hidden; }
+#tip .agent .bar i { display: block; height: 100%; background: var(--green); }
+#tip .agent .ctx.part .bar i { background: var(--amber); } #tip .agent .ctx.fail .bar i { background: var(--red); }
 #tip .now { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 1px 0 1px 18px; background: none; } /* a step a line, its notes after it */
 #tip .now svg { position: absolute; left: 0; top: 4px; width: 12px; height: 12px; }
 #tip .now b { font-size: 12px; }
@@ -463,10 +472,12 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
 .person .dots { margin-left: auto; padding: 0 4px; }
-.person .dots + .kick, .person .dots + .lead, .person .lead + .kick { margin-left: 0; }
-.person .dots, .person .lead, .person .kick { flex: none; }
-.person .lead { margin-left: auto; width: 26px; height: 26px; padding: 0; justify-content: center; opacity: 0; color: var(--muted); }
-.person .lead svg { width: 15px; height: 15px; }
+.person .dots + .kick { margin-left: 0; }
+.person .dots, .person .kick { flex: none; }
+/* The crown sits on the face's top corner: on the responsible always, on the others when the row is under the pointer. */
+.person .lead { position: absolute; top: -6px; right: -6px; z-index: 1; width: 17px; height: 17px; padding: 0; justify-content: center; border-radius: 50%;
+  background: var(--side); color: var(--muted); opacity: 0; transition: opacity .12s; }
+.person .lead svg { width: 11px; height: 11px; }
 .person:hover .lead, .person .lead:focus-visible { opacity: 1; }
 .person .lead.on { opacity: 1; color: var(--accent); }
 .person .lead.on svg { fill: currentColor; }
@@ -622,7 +633,7 @@ const T = RU ? {
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
-  pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем', placeholderTo: n => `Сообщение для @${n} · @имя — другому`,
+  pick: 'Выбери комнату слева.', placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
@@ -630,8 +641,8 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Перестать наблюдать', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
-  s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
+  s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
@@ -667,7 +678,7 @@ const T = RU ? {
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
-  pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone', placeholderTo: n => `Message for @${n} · @name for someone else`,
+  pick: 'Pick a room on the left.', placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
@@ -675,8 +686,8 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop watching', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
-  people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
-  s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
+  people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
+  s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
@@ -848,7 +859,7 @@ function wheel(name) {
   s.append(layer('', svg('rect', {width: 32, height: 32, fill: `hsl(${h} 50% 78%)`}),
     svg('path', {d: 'M16 15 L9 31 M16 15 L23 31', stroke: rim, 'stroke-width': 2, 'stroke-linecap': 'round'})));
   s.append(layer('turn', svg('circle', {cx: 16, cy: 15, r: 12.2, fill: `hsl(${h} 60% 93%)`, stroke: rim, 'stroke-width': 1.9}),
-    ...[0, 45, 90, 135].map(a => svg('line', {x1: 4.6, y1: 15, x2: 27.4, y2: 15, transform: `rotate(${a} 16 15)`, stroke: rim, 'stroke-width': .6, opacity: .45})),
+    ...[0, 45, 90, 135].map(a => svg('line', {x1: 4.6, y1: 15, x2: 27.4, y2: 15, transform: `rotate(${a} 16 15)`, stroke: rim, 'stroke-width': a ? 1 : 1.8, opacity: a ? .7 : 1})), // one spoke bolder: the turn shows
     svg('circle', {cx: 16, cy: 15, r: 1.4, fill: rim})));
   s.append(layer('run', // on the wheel's inner rim, facing where it runs
     svg('path', {d: 'M10.6 23.6 l-.8 1.6 M13.4 24.6 l-.3 1.4 M17.4 24.6 l.5 1.4 M20.2 23.4 l1 1.4', stroke: dark, 'stroke-width': 1.1, 'stroke-linecap': 'round'}), // legs
@@ -954,8 +965,8 @@ function showTrack(card) {
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
       const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackPick || furthest) ? ' cur' : ''), glyph(k));
-      [b.type, b.title] = ['button', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`];
-      b.setAttribute('aria-label', b.title);
+      b.type = 'button';
+      b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`); // a click tells it, no hover
       b.onclick = e => { e.stopPropagation(); trackPick = k === trackPick ? '' : k; showTrack(card); };
       return b;
     }));
@@ -989,7 +1000,7 @@ function avatar(name, kind) {
     a = el('span', 'av human', initials(name));
     a.style.setProperty('--hue', hue(name));
   }
-  a.title = shown(name);
+  a.setAttribute('aria-label', shown(name)); // the name stands beside the face
   return a;
 }
 // Messages are Markdown. Everything is built as DOM nodes from the text —
@@ -1035,7 +1046,6 @@ function urlLabel(u) {
 function link(href, label, bare) {
   const a = el('a', bare ? 'url' : '', label);
   a.href = href;
-  if (bare) a.title = href;
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
   return a;
@@ -1219,7 +1229,7 @@ function renderRooms(rooms) {
   const mark = r => {
     const unread = Math.max(0, r.entries - seen[r.name]), forMe = Math.max(0, (r.for_me || 0) - seenMe[r.name]);
     const b = forMe ? el('span', 'badge blue', String(forMe)) : unread ? el('span', 'badge', String(unread)) : null;
-    if (b) b.title = forMe ? T.forMeN(forMe) : T.unreadN(unread);
+    if (b) b.setAttribute('aria-label', forMe ? T.forMeN(forMe) : T.unreadN(unread));
     return b;
   };
   const item = (r, group) => {
@@ -1243,8 +1253,7 @@ function renderRooms(rooms) {
   const epic = (f, lobby, rs, waiting) => {
     const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
     fold.type = 'button';
-    fold.title = T.subtasks(rs.length);
-    fold.setAttribute('aria-label', fold.title);
+    fold.setAttribute('aria-label', T.subtasks(rs.length));
     fold.setAttribute('aria-expanded', String(open));
     fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
@@ -1356,6 +1365,7 @@ function renderFeed(st) {
   if (log.dataset.key === key) return;
   log.dataset.key = key;
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
+  const live = new Set(st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from));
   const answers = {}, titles = {};
   // A finished loop has left the room: its task tells it is a loop, so its reports still fold.
   for (const t of st.tasks) { titles[t.id] = t.title; if (LOOP.test(t.title)) kindOf[t.from] ??= 'loop'; }
@@ -1369,7 +1379,7 @@ function renderFeed(st) {
   const items = [];
   let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
-  const stamp = ts => { const t = el('span', 'meta', hhmmss(ts)); t.title = new Date(ts).toLocaleString(RU ? 'ru' : 'en'); return t; };
+  const stamp = ts => el('span', 'meta', hhmmss(ts)); // the day stands over the feed
   const bubble = (v, cont, cls, ...kids) => {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
@@ -1380,7 +1390,11 @@ function renderFeed(st) {
       b.prepend(el('div', 'head', who, tag ? el('span', 'kind', tag) : null));
     }
     const li = el('li', 'msg tail' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
-    if (!mine) li.append(taggable(avatar(v.from, kind), v.from));
+    if (!mine) {
+      const av = avatar(v.from, kind);
+      if (live.has(v.from)) av.classList.add('live'); // a running loop's wheel turns here too
+      li.append(taggable(av, v.from));
+    }
     if (cont) { // the run's avatar and tail move down to its newest message
       const last = items[items.length - 1];
       last.classList.remove('tail');
@@ -1522,7 +1536,6 @@ function fileNode(f) {
   }
   const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
   a.className = 'file';
-  a.title = f.name;
   a.download = f.name;
   a.append(el('span', 'hint', size(f.size)));
   return a;
@@ -1547,14 +1560,12 @@ const forPeople = t => t.replace(/^(\s*@[\w.-]+[,:]?)+\s+/, '')
 function copyButton(t) {
   const b = el('button', 'copy', icon('copy'));
   b.type = 'button';
-  b.title = T.copy;
   b.setAttribute('aria-label', T.copy);
   b.onclick = async () => {
     if (!await copyText(t)) return;
     b.replaceChildren(icon('check'));
     b.classList.add('done');
-    b.title = T.copied;
-    setTimeout(() => { b.replaceChildren(icon('copy')); b.classList.remove('done'); b.title = T.copy; }, 1500);
+    setTimeout(() => { b.replaceChildren(icon('copy')); b.classList.remove('done'); }, 1500);
   };
   return b;
 }
@@ -1565,7 +1576,6 @@ function copyButton(t) {
 function replyButton(v) {
   const b = el('button', 'copy', icon('reply'));
   b.type = 'button';
-  b.title = T.replyTo;
   b.setAttribute('aria-label', T.replyTo);
   b.onclick = () => {
     const line = (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
@@ -1622,7 +1632,7 @@ function showEntry(id) {
 function taggable(node, name) {
   if (SHARED || name === me) return node;
   node.classList.add('tag');
-  node.title = [node.classList.contains('av') ? doing(name) : '', T.mention(shown(name))].filter(Boolean).join('\n');
+  if (node.classList.contains('av')) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)]; // what its agent is up to
   node.onclick = e => { if (!e.target.closest('a, button')) mention(name); };
   return node;
 }
@@ -1644,7 +1654,8 @@ document.addEventListener('mouseover', e => {
   tipWait = setTimeout(() => {
     const body = n.tipOf ? n.tipOf() : n.dataset.tip;
     if (tipAt !== n || !n.isConnected || !body) return;
-    tipBox.className = n.tipOf ? 'steps' : '';
+    if (!n.tipOf && body.trim() === n.textContent.trim() && n.scrollWidth <= n.clientWidth) return; // it would only say what is in sight
+    tipBox.className = n.tipOf ? 'rich' : '';
     tipBox.replaceChildren(body);
     const r = n.getBoundingClientRect(), b = tipBox.getBoundingClientRect();
     tipBox.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
@@ -1684,10 +1695,8 @@ async function showBusy() {
 // window it compacts at, as its session reported.
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n);
-function ctxTip(node, text) {
-  node.querySelectorAll('[title]').forEach(x => x.removeAttribute('title')); // the face's name would cover it: the row says the name
-  const t = [text, node.dataset.ctx].filter(Boolean).join('\n');
-  if (t) node.dataset.tip = t;
+function ctxTip(node, name) {
+  if (name) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)];
   return node;
 }
 function ring(node, name) {
@@ -1697,23 +1706,25 @@ function ring(node, name) {
   node.classList.add('ringed');
   node.style.setProperty('--p', Math.min(p, 100));
   node.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
-  node.dataset.ctx = T.ctxOf(p, kTok(c.tokens), kTok(c.window));
   return node;
 }
-// doing: what an agent is up to — the room it leads (one task at a time) and
-// where that stands, then what it does now: works, asks the human, or waits.
-function doing(name) {
+// agentTip: what an agent is up to, for its face — the room it leads (one task
+// at a time) and where that stands, what it does now, how full its context is.
+function agentTip(name) {
   const r = allRooms.find(x => x.responsible === name && !x.archived), w = r && where(r.track);
   const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
   const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
-  return [r ? (r.topic ? `${r.name} · ${r.topic}` : r.name) + (w ? ' — ' + w.text : '') : '', now].filter(Boolean).join('\n');
+  const c = ctxs[name], p = c ? ctxPct(c) : 0, fill = el('i');
+  fill.style.width = Math.min(p, 100) + '%';
+  const rows = [r && el('b', '', r.topic || r.name), w && el('span', 'st ' + w.cls, glyph(w.k), w.text), now && el('span', 'do', now),
+    c && el('span', 'ctx ' + (p >= 85 ? 'fail' : p >= 60 ? 'part' : 'ok'), el('span', 'bar', fill), T.ctxOf(p, kTok(c.tokens), kTok(c.window)))].filter(Boolean);
+  return rows.length ? el('div', 'agent', ...rows) : null;
 }
 function dots(name) {
   const d = el('span', 'dots', el('i'), el('i'), el('i'));
-  d.title = T.workingAs(shown(name));
   d.setAttribute('role', 'img');
-  d.setAttribute('aria-label', d.title);
+  d.setAttribute('aria-label', T.workingAs(shown(name)));
   return d;
 }
 
@@ -1721,7 +1732,6 @@ function dots(name) {
 function kickButton(name) {
   const b = el('button', 'icon kick', '×');
   b.type = 'button';
-  b.title = T.kick;
   b.setAttribute('aria-label', T.kick + ': ' + shown(name));
   b.onclick = async () => { if (await post0('/api/leave', {room, name})) refresh(); };
   return b;
@@ -1730,7 +1740,7 @@ function kickButton(name) {
 // stopButton ends a watch: the page may not stop a loop itself, it tells it to.
 function stopButton(name) {
   const b = el('button', 'icon kick', '×');
-  [b.type, b.title] = ['button', T.stopWatch];
+  b.type = 'button';
   b.setAttribute('aria-label', T.stopWatch + ': ' + shown(name));
   b.onclick = async e => { e.stopPropagation(); if (await post('msg', {text: '@' + name + ' stop', to: [name]})) refresh(); };
   return b;
@@ -1758,13 +1768,13 @@ function renderInfo(st) {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
       : m.listening ? (work ? '' : T.listening) : T.deaf;
-    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
-      ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name), human ? '' : doing(m.name)),
+    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name), human ? '' : m.name);
+    if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, m.name === lead)); // the crown sits on the face
+    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         // the dot says it listens, the crown leads; words for what an agent does and what is wrong
         human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
       work ? dots(m.name) : null,
-      human || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name)), m.name);
   }));
   $('#peopleN').textContent = people.length;
@@ -1773,13 +1783,13 @@ function renderInfo(st) {
   const a = ticket ? el('a', '', room, icon('out')) : null;
   if (a) [a.href, a.target, a.rel, a.title] = [ticket, '_blank', 'noopener', T.openTicket];
   const t = topic ? el('span', 'htopic', topic) : null;
-  if (t) t.title = topic;
   $('#title').replaceChildren(a || room, t || '');
   // The human's own bridge listens everywhere: only agents and loops count.
   $('#sub').replaceChildren(el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
-  text.dataset.ph = lead && lead !== me ? T.placeholderTo(shown(lead) + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
+  const pick = list => list[[...room].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % list.length]; // the same words in a room every time
+  text.dataset.ph = lead && lead !== me ? (deaf ? T.placeholderDeaf(shown(lead)) : pick(T.placeholderTo(shown(lead)))) : pick(T.placeholder);
 
   showTrack(st.card);
   $('#leasesSec').hidden = !st.leases.length;
@@ -1794,10 +1804,8 @@ function renderInfo(st) {
     if (loop) {
       const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
       const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
-      what.title = cmd;
       // under an hour a quiet loop slows down to hourly (backoff in loop.go)
       const pace = el('span', '', /h/.test(every) ? T.every(dur(every)) : T.slows(dur(every)));
-      if (!/h/.test(every)) pace.title = T.slowsHint;
       li.append(el('div', 'note', what, ' · ', pace,
         until ? ' · ' + T.till(until.replace(/^\^|\$$/g, '').replace(/^\((.*)\)$/, '$1').replaceAll('|', ' / ')) : ''));
       if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
@@ -1852,7 +1860,6 @@ function renderInfo(st) {
     if (!SHARED) {
       const b = el('button', 'icon', icon('edit'));
       b.type = 'button';
-      b.title = T.edit;
       b.setAttribute('aria-label', T.edit + ': ' + (T.fields[k] || k));
       b.onclick = () => editField(dd, k, v);
       dt.append(b);
@@ -1864,7 +1871,6 @@ function renderInfo(st) {
   requestAnimationFrame(() => $('#card').querySelectorAll('dd').forEach(dd => {
     const long = dd.classList.contains('open') || dd.scrollHeight > dd.clientHeight + 1;
     dd.classList.toggle('long', long);
-    dd.title = long ? T.expand : '';
   }));
 }
 
@@ -1964,7 +1970,7 @@ function refresh() {
   const grip = $('#navGrip'), set = w => document.body.style.setProperty('--nav-w', w + 'px');
   const w0 = prefs.get('navW');
   if (w0) set(w0);
-  grip.title = T.navGrip;
+  grip.setAttribute('aria-label', T.navGrip);
   grip.onpointerdown = e => {
     e.preventDefault();
     try { grip.setPointerCapture(e.pointerId); } catch {} // the drag goes on beyond the grip
@@ -2034,7 +2040,6 @@ function focusCaret() {
 function block(cls, md, ...kids) {
   const x = el('button', 'drop', '×'), b = el('div', 'blk ' + cls, ...kids, x);
   x.type = 'button';
-  x.title = T.remove;
   x.setAttribute('aria-label', T.remove);
   x.onclick = () => { b.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); b.remove(); edited(); text.focus(); };
   b.contentEditable = 'false';
@@ -2304,7 +2309,6 @@ function showAttached() {
   $('#attached').replaceChildren(...files.map(f => {
     const x = el('button', 'drop', '×');
     x.type = 'button';
-    x.title = T.remove;
     x.setAttribute('aria-label', T.remove + ' ' + f.name);
     x.onclick = () => { attached = attached.filter(a => a !== f); showAttached(); ready(); };
     if (f.type.startsWith('image/')) {
@@ -2320,7 +2324,6 @@ async function upload(f) {
   return json(await fetch(BASE + '/api/blob?name=' + encodeURIComponent(f.name || 'pasted.png'), {method: 'POST', body: f}));
 }
 const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
-$('#attachBtn').title = T.attach;
 $('#attachBtn').setAttribute('aria-label', T.attach);
 $('#attachBtn').onclick = () => $('#fileInput').click();
 $('#fileInput').onchange = () => { attach($('#fileInput').files); $('#fileInput').value = ''; };
