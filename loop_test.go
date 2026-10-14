@@ -241,3 +241,37 @@ func TestSlowestHoldsTheBackoff(t *testing.T) {
 		t.Errorf("slowest under every: %s", lp.pace())
 	}
 }
+
+// A loop stopped and started again under its name does not repeat its report.
+func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	l, _ := startTestLoop(t, s, t.Context())
+	said := func() int {
+		n := 0
+		st, _ := s.RoomState("r", 100)
+		for _, e := range st.Entries {
+			if e.From == "ci" && e.Kind == "msg" {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(5 * time.Second); said() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no first report")
+		}
+	}
+	cmd := l.List()[0].Cmd
+	if err := l.Stop("ci", s.Owner()); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, l)
+	lp := Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "^merged", Cmd: cmd}
+	if _, err := l.Start(lp); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := said(); n != 1 {
+		t.Fatalf("the same report said %d times", n)
+	}
+}

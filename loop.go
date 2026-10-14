@@ -165,7 +165,9 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if err != nil {
 		return lp, err
 	}
-	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Err, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, "", "", 0
+	// A loop started again under its name picks up from what it said last:
+	// the same report is not news.
+	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Err, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name), "", 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	return lp, nil
 }

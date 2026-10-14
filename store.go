@@ -1476,6 +1476,22 @@ func terminal(state string) bool {
 // side), shipping, and the days it settles on production before accepted.
 var trackSteps = []string{"ai", "e2e", "docs", "audit", "qa", "ship", "prod"}
 
+// LastSaid: the text of what name said last in room, or "".
+func (s *Store) LastSaid(room, name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r := s.room(room); r != nil {
+		for i := len(r.log) - 1; i >= 0; i-- {
+			if e := r.log[i]; e.Kind == "msg" && s.names[e.Author] == name {
+				var b msgBody
+				json.Unmarshal(e.Body, &b)
+				return b.Text
+			}
+		}
+	}
+	return ""
+}
+
 func (s *Store) Rooms() []RoomInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
