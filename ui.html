@@ -458,10 +458,13 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
   font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
 #tip.on { opacity: 1; }
-#tip.steps { width: 300px; padding: 5px; white-space: normal; }
-#tip .now { padding: 5px 8px; }
-#tip .now + .now, #tip .waitNow + .now { margin-top: 3px; }
-#tip .waitNow { margin: 2px 4px 6px; }
+#tip.steps { padding: 6px 10px; white-space: normal; }
+#tip .now { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: 1px 0 1px 18px; background: none; } /* a step a line, its notes after it */
+#tip .now svg { position: absolute; left: 0; top: 4px; width: 12px; height: 12px; }
+#tip .now b { font-size: 12px; }
+#tip .now .note { font-size: 11px; line-height: 16px; }
+#tip .now + .now { margin-top: 2px; }
+#tip .waitNow { margin: 0 0 5px; font-size: 11px; }
 /* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
@@ -1249,7 +1252,8 @@ function renderRooms(rooms) {
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.querySelector('.name').title = (r.topic ? `${r.name} · ${r.topic}` : r.name) + (said(r) ? '\n' + said(r) : '');
-    li.querySelector('.preview').title = li.querySelector('.preview').textContent;
+    const q = li.querySelector('.preview .q');
+    if (q) q.title = q.textContent; // a question or a wait, cut short in the line
     if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
@@ -1657,11 +1661,11 @@ document.body.append(tipBox);
 let tipAt = null, tipWait = 0;
 const tipHide = () => { clearTimeout(tipWait); tipAt = null; tipBox.classList.remove('on'); };
 document.addEventListener('mouseover', e => {
-  const n = e.target.closest?.('[title], [data-tip]');
+  for (let x = e.target; x?.getAttribute; x = x.parentElement) if (x.title) [x.dataset.tip, x.title] = [x.title, '']; // the browser would show an outer one
+  const n = e.target.closest?.('[data-tip]');
   if (n === tipAt) return;
   tipHide();
   if (!n) return;
-  if (n.title) [n.dataset.tip, n.title] = [n.title, ''];
   tipAt = n;
   tipWait = setTimeout(() => {
     const body = n.tipOf ? n.tipOf() : n.dataset.tip;
@@ -1730,7 +1734,7 @@ function doing(name) {
 }
 function dots(name) {
   const d = el('span', 'dots', el('i'), el('i'), el('i'));
-  d.title = T.workingAs(name);
+  d.title = T.workingAs(shown(name));
   d.setAttribute('role', 'img');
   d.setAttribute('aria-label', d.title);
   return d;
