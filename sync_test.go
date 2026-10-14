@@ -20,9 +20,6 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 	mustPost(t, a, "", "r1", "msg", msgBody{Text: "two"})
 	roomA := a.room("r1")
 	lines := a.FeedAfter(roomA.ID, a.owner.pub, 0, 100)
-	if len(lines) != 3 { // room, member, one, two: the member entry is also the owner's
-		lines = a.FeedAfter(roomA.ID, a.owner.pub, 0, 100)
-	}
 
 	forged := bytes.Replace(lines[len(lines)-1], []byte("two"), []byte("TWO"), 1)
 	if _, err := b.Ingest([][]byte{lines[0], forged}, "peer"); err == nil || !strings.Contains(err.Error(), "signature") {
@@ -174,7 +171,7 @@ func TestTwoDevicesSync(t *testing.T) {
 	}
 	eventually(t, "same lease holder on both", func() bool { h := holder(a.store); return h != "" && h == holder(b.store) })
 
-	// Nothing is lost across a restart of the listening side.
+	// b keeps the room on disk, not only in memory.
 	if _, err := os.Stat(filepath.Join(b.store.dir, "rooms", roomID("r1"))); err != nil {
 		t.Fatal(err)
 	}
@@ -191,13 +188,7 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 	}
 	mustPost(t, a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
 	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
-	var lines [][]byte
-	for room, authors := range b.Heads() {
-		for author := range authors {
-			lines = append(lines, b.FeedAfter(room, author, 0, 1000)...)
-		}
-	}
-	if _, err := a.Ingest(lines, "peer"); err != nil {
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -215,7 +206,6 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 	}
 }
 
-// feedOf is every line of one author's feed in a room of s.
 func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
@@ -228,13 +218,7 @@ func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	mustPost(t, a, "pa", "PROJ-1", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
 	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
 	push := func(from, to *Store) {
-		var lines [][]byte
-		for room, authors := range from.Heads() {
-			for author := range authors {
-				lines = append(lines, from.FeedAfter(room, author, 0, 1000)...)
-			}
-		}
-		if _, err := to.Ingest(lines, "peer"); err != nil {
+		if _, err := to.Ingest(allLines(from), "peer"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -257,8 +241,20 @@ func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	}
 }
 
+// feedOf is every line of one author's feed in a room of s.
 func feedOf(s *Store, room, name string) [][]byte {
 	return s.FeedAfter(roomID(room), s.pubOf(name), 0, 1000)
+}
+
+// allLines is every line of s, feed by feed.
+func allLines(s *Store) [][]byte {
+	var lines [][]byte
+	for room, authors := range s.Heads() {
+		for author := range authors {
+			lines = append(lines, s.FeedAfter(room, author, 0, 1000)...)
+		}
+	}
+	return lines
 }
 
 func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
@@ -320,7 +316,7 @@ func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
 
 func TestDialerChecksThePeersKey(t *testing.T) {
 	a, b, _, _ := pair(t)
-	p := &peerClient{d: a, conf: peerDial{Addr: b.peerAddr, Pub: a.store.owner.pub}, hc: &http.Client{Timeout: 5 * time.Second}}
+	p := &peerClient{s: a.store, conf: peerDial{Addr: b.peerAddr, Pub: a.store.owner.pub}, hc: &http.Client{Timeout: 5 * time.Second}}
 	err := p.syncOnce(t.Context(), func(func(*peerState)) {})
 	if err == nil || !strings.Contains(err.Error(), "does not hold the key") {
 		t.Fatalf("err = %v", err)

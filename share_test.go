@@ -10,16 +10,32 @@ import (
 	"time"
 )
 
+// shareLink shares the room and gives its link, on the address the test listens at.
+func shareLink(t *testing.T, d *daemon, c *client, room string) string {
+	t.Helper()
+	var out struct{ Urls []string }
+	if err := c.post("/api/share", map[string]any{"room": room}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	return "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+}
+
+func httpGet(t *testing.T, url string) (int, string) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
 func TestRevokedLinkEndsItsStream(t *testing.T) {
 	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	c.write("", "open", "msg", msgBody{Text: "before"})
-	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
-		t.Fatalf("share: %v %v", err, out.Urls)
-	}
-	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
-	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get("http://" + d.shareAddr + "/s/" + token + "/api/watch")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,20 +66,8 @@ func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 	}
 	c.write("", "open", "msg", msgBody{Files: open})
 	c.write("", "secret", "msg", msgBody{Files: secret})
-	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
-		t.Fatalf("share: %v %v", err, out.Urls)
-	}
-	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
-	get := func(f fileRef) (int, string) {
-		resp, err := http.Get("http://" + d.shareAddr + "/s/" + token + "/api/blob/" + blobFile(f.Sha, f.Name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, string(b)
-	}
+	base := shareLink(t, d, c, "open")
+	get := func(f fileRef) (int, string) { return httpGet(t, base+"/api/blob/"+blobFile(f.Sha, f.Name)) }
 	if code, body := get(open[0]); code != 200 || body != "open pixels" {
 		t.Fatalf("the room's own file: %d %q", code, body)
 	}
@@ -88,20 +92,8 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	file, name := blobFile(pic[0].Sha, pic[0].Name), "Внутри"
 	setPerson(c.dir, "inside", &file, &name, nil, nil)
 	setPerson(c.dir, "outside", nil, &name, nil, nil)
-	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
-		t.Fatalf("share: %v %v", err, out.Urls)
-	}
-	base := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
-	get := func(path string) (int, string) {
-		resp, err := http.Get(base + path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer resp.Body.Close()
-		b, _ := io.ReadAll(resp.Body)
-		return resp.StatusCode, string(b)
-	}
+	base := shareLink(t, d, c, "open")
+	get := func(path string) (int, string) { return httpGet(t, base+path) }
 	if _, body := get("/api/busy"); !strings.Contains(body, `"inside"`) || strings.Contains(body, "outside") {
 		t.Errorf("busy: %s", body)
 	}

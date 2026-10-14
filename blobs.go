@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"mime"
 	"net/http"
 	"os"
@@ -196,14 +197,11 @@ func serveBlob(w http.ResponseWriter, r *http.Request, dir string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.ServeContent(w, r, "", fi(f), f)
-}
-
-func fi(f *os.File) (t time.Time) {
+	var mod time.Time
 	if st, err := f.Stat(); err == nil {
-		t = st.ModTime()
+		mod = st.ModTime()
 	}
-	return t
+	http.ServeContent(w, r, "", mod, f)
 }
 
 // blobsOf lists the blob files an entry line names.
@@ -248,7 +246,7 @@ func (s *Store) fileLines() [][]byte {
 
 // sendBlobs puts on the peer the blobs these lines name that it lacks.
 func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
-	dir := p.d.store.dir
+	dir := p.s.dir
 	for _, l := range lines {
 		for _, b := range blobsOf(l) {
 			if !hasBlob(dir, b) {
@@ -274,7 +272,7 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 
 // fetchBlobs gets from the peer the blobs these lines name that this device lacks.
 func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
-	dir := p.d.store.dir
+	dir := p.s.dir
 	for _, l := range lines {
 		for _, b := range blobsOf(l) {
 			if hasBlob(dir, b) {
@@ -288,7 +286,7 @@ func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
 			_, err = putBlob(dir, "x."+ext, resp.Body, sha)
 			resp.Body.Close()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "veche: blob %s from %s: %v\n", b, p.conf.Addr, err)
+				log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)
 			}
 		}
 	}

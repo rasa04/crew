@@ -15,6 +15,7 @@ const (
 	errorSharingViolation  syscall.Errno = 32
 	detachedProcess                      = 0x00000008
 	createBreakawayFromJob               = 0x01000000
+	createNoWindow                       = 0x08000000
 )
 
 // lockFile opens the lock file with no sharing: a second open fails while
@@ -93,5 +94,5 @@ func onOrphan(fn func()) {
 }
 
 func noWindow() *syscall.SysProcAttr {
-	return &syscall.SysProcAttr{CreationFlags: 0x08000000, HideWindow: true} // CREATE_NO_WINDOW
+	return &syscall.SysProcAttr{CreationFlags: createNoWindow, HideWindow: true}
 }

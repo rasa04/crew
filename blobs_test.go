@@ -98,7 +98,7 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
-	p := &peerClient{d: a, conf: peerDial{Addr: b.peerAddr, Pub: b.store.owner.pub}, hc: &http.Client{}}
+	p := &peerClient{s: a.store, conf: peerDial{Addr: b.peerAddr, Pub: b.store.owner.pub}, hc: &http.Client{}}
 	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
 	eventually(t, "the file fetched in the next round", func() bool { return hasBlob(a.store.dir, file) })
 }
