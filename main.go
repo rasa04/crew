@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -41,7 +41,7 @@ Usage:
   veche tester [NAME [login=… password=… account=… note=…]]
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
   veche rights                               who may set a track's step, take a resource, run a skill (set on the page)
-  veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
+  veche agents [model=ID] [effort=high]      what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
@@ -49,14 +49,17 @@ Usage:
   veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
   veche share stop ROOM | veche shares       revoke its links | list live links
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
-  veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
+  veche on --for NAME [--room ROOM] -- CMD ARGS
+                                             run CMD per event, {} replaced by the line (wakes Codex: codex queue)
   veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
                                              run CMD on a schedule as NAME; post its output to --to
                                              (default: you) when it changes; stop when it matches RE
   veche loop stop NAME | veche loops         stop a loop | list this device's loops
-  veche gitlab MR_URL                        one line on a merge request: state, pipeline, failed jobs, threads, 🔒 when frozen
-  veche jira TICKET_URL                      one line on a ticket: status, its audit and devtest, others' newest comment
-  veche prepush REMOTE_URL < refs           for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
+  veche gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
+                                             state, pipeline, failed jobs, threads, 🔒 when frozen
+  veche jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
+                                             in a loop both keep where things stand in watch/LOOP.now (veche loops shows it)
+  veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -203,10 +206,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	as := fl["as"]
-	if as == "" {
-		as = os.Getenv("VECHE_AS")
-	}
+	as := cmp.Or(fl["as"], os.Getenv("VECHE_AS"))
 	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
 	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join); the human writes from a terminal or the page")
@@ -223,11 +223,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		addr := os.Getenv("VECHE_UI_ADDR")
-		if addr == "" {
-			addr = "127.0.0.1:7878"
-		}
-		return openURL("http://" + addr + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+		return openURL("http://" + uiListenAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	case "join":
 		if err := need(1); err != nil {
 			return err
@@ -266,15 +262,12 @@ func run(args []string) error {
 		if err := need(1); err != nil {
 			return err
 		}
-		n := fl["n"]
-		if n == "" {
-			n = "30"
-		}
-		var st RoomState
-		if err := c.get("/api/room?name="+url.QueryEscape(pos[0])+"&limit="+url.QueryEscape(n), &st); err != nil {
+		n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
+		st, err := c.room(pos[0], n)
+		if err != nil {
 			return err
 		}
-		fmt.Print(roomText(&st))
+		fmt.Print(roomText(st))
 		return nil
 	case "send":
 		if err := need(2); err != nil {
@@ -303,8 +296,8 @@ func run(args []string) error {
 			return err
 		}
 		if len(pos) == 1 {
-			var st RoomState
-			if err := c.get("/api/room?limit=1&name="+url.QueryEscape(pos[0]), &st); err != nil {
+			st, err := c.room(pos[0], 1)
+			if err != nil {
 				return err
 			}
 			fmt.Print(cardText(st.Card))
@@ -363,9 +356,7 @@ func run(args []string) error {
 			if err := c.get("/api/people", &m); err != nil {
 				return err
 			}
-			b, _ := json.Marshal(m[pos[0]])
-			fmt.Println(string(b))
-			return nil
+			return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
 		}
 		q := map[string]string{"name": pos[0]}
 		for _, kv := range pos[1:] {
@@ -388,26 +379,23 @@ func run(args []string) error {
 		var m map[string]person
 		return c.post("/api/people", q, &m)
 	case "tester":
-		if len(pos) == 0 { // who has a user: names and logins, no passwords
+		if len(pos) <= 1 {
 			var m map[string]testUser
 			if err := c.get("/api/testers", &m); err != nil {
 				return err
 			}
-			for _, n := range testerNames(m) {
-				fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
-			}
-			return nil
-		}
-		if len(pos) == 1 {
-			var m map[string]testUser
-			if err := c.get("/api/testers", &m); err != nil {
-				return err
-			}
-			if fl["env"] == "" {
-				fmt.Printf("login=%s account=%s password=%s\n", m[pos[0]].Login, m[pos[0]].Account, map[bool]string{true: "set", false: "none"}[m[pos[0]].Password != ""])
+			if len(pos) == 0 { // who has a user: names and logins, no passwords
+				for _, n := range testerNames(m) {
+					fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
+				}
 				return nil
 			}
-			env, err := testUserEnv(pos[0], m[pos[0]])
+			u := m[pos[0]]
+			if fl["env"] == "" {
+				fmt.Printf("login=%s account=%s password=%s\n", u.Login, u.Account, map[bool]string{true: "set", false: "none"}[u.Password != ""])
+				return nil
+			}
+			env, err := testUserEnv(pos[0], u)
 			if err != nil {
 				return err
 			}
@@ -429,9 +417,7 @@ func run(args []string) error {
 		if err := c.get("/api/rights", &r); err != nil {
 			return err
 		}
-		b, _ := json.Marshal(r)
-		fmt.Println(string(b))
-		return nil
+		return json.NewEncoder(os.Stdout).Encode(r)
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {
@@ -452,9 +438,7 @@ func run(args []string) error {
 		} else if err := c.get("/api/agents", &p); err != nil {
 			return err
 		}
-		b, _ := json.Marshal(p)
-		fmt.Println(string(b))
-		return nil
+		return json.NewEncoder(os.Stdout).Encode(p)
 	case "busy":
 		if err := need(1); err != nil {
 			return err
@@ -513,15 +497,16 @@ func run(args []string) error {
 		if err := c.get("/api/loops", &all); err != nil {
 			return err
 		}
-		sort.Slice(all, func(i, j int) bool { return all[i].Name < all[j].Name })
+		slices.SortFunc(all, func(a, b Loop) int { return cmp.Compare(a.Name, b.Name) })
 		for _, lp := range all {
 			ran := "not yet"
 			if lp.Ran > 0 {
 				next := time.Until(time.UnixMilli(lp.Ran).Add(lp.pace())).Round(time.Second)
 				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
 			}
+			now, _ := os.ReadFile(nowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
 			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
-				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, lp.Last))) // failing now: its error, not the last good report
+				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
 		}
 		return nil
 	case "share", "shares":
@@ -621,21 +606,12 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 	if err := c.get("/api/whoami", &who); err != nil {
 		return err
 	}
-	me, after, res := as, who.Pos, b.Res
-	if me == "" {
-		me = who.Name
-	}
-	if res == "" {
-		res = room
-	}
+	me, after, res := cmp.Or(as, who.Name), who.Pos, cmp.Or(b.Res, room)
 	for {
 		v, err := c.write(as, room, "lease", b)
 		var busy *apiError
 		if err != nil && !errors.As(err, &busy) { // the daemon is restarting: wait it out too
-			time.Sleep(time.Second)
-			if nc, err := dial(c.dir); err == nil {
-				c = nc
-			}
+			c = c.redial()
 			continue
 		}
 		if busy == nil || busy.code != http.StatusConflict {
@@ -653,12 +629,7 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 			return err
 		}
 		if err != nil { // a daemon restart: wait it out as watch does, `lease --wait && job` must not fail on it
-			time.Sleep(time.Second)
-			if !c.alive() {
-				if nc, err := dial(c.dir); err == nil {
-					c = nc
-				}
-			}
+			c = c.redial()
 			continue
 		}
 		for _, v := range views {
@@ -815,12 +786,7 @@ func watchCmd(c *client, f Filter, fn func(string)) error {
 		if errors.Is(err, context.Canceled) || errors.As(err, &refused) {
 			return err
 		}
-		time.Sleep(time.Second)
-		if !c.alive() {
-			if nc, err := dial(c.dir); err == nil {
-				c = nc
-			}
-		}
+		c = c.redial()
 	}
 }
 
@@ -916,13 +882,8 @@ func lineOf(v View) string {
 }
 
 func cardText(card map[string]string) string {
-	keys := make([]string, 0, len(card))
-	for k := range card {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
 	var s strings.Builder
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(card)) {
 		fmt.Fprintf(&s, "%s=%s\n", k, card[k])
 	}
 	return s.String()
@@ -996,8 +957,8 @@ func markCard(dir, as, room string, fields map[string]string) error {
 	if err != nil {
 		return err
 	}
-	var st RoomState
-	if err := c.get("/api/room?limit=1&name="+url.QueryEscape(room), &st); err != nil {
+	st, err := c.room(room, 1)
+	if err != nil {
 		return err
 	}
 	for k, v := range fields {

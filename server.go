@@ -2,6 +2,8 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -19,7 +21,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,12 +37,10 @@ var uiPage []byte
 //go:embed fonts/*.woff2
 var fontFiles embed.FS
 
-var fontFileRe = regexp.MustCompile(`^[a-z-]+\.woff2$`)
-
+// fontFiles holds only fonts, and a name with ".." is no valid path in it.
 func serveFont(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("file")
-	b, err := fontFiles.ReadFile("fonts/" + name)
-	if !fontFileRe.MatchString(name) || err != nil {
+	b, err := fontFiles.ReadFile("fonts/" + r.PathValue("file"))
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -56,10 +55,11 @@ var uiRev = fmt.Sprintf("%x", sha256.Sum256(uiPage))[:12]
 
 type ctxKey struct{}
 
-// daemon serves one store on two listeners: a unix socket for local tools
-// (guarded by file permissions) and a TCP port for the browser (guarded by a token).
 var errLocked = errors.New("locked")
 
+// daemon serves one store on two listeners: a unix socket for local tools
+// (guarded by file permissions) and a TCP port for the browser (guarded by a
+// token); peers and share links get listeners of their own.
 type daemon struct {
 	store    *Store
 	lock     *os.File
@@ -127,11 +127,7 @@ func startDaemon(dir string) (*daemon, error) {
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go d.api.Serve(ln)
 
-	addr := os.Getenv("VECHE_UI_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:7878"
-	}
-	if tl, err := net.Listen("tcp", addr); err != nil {
+	if tl, err := net.Listen("tcp", uiListenAddr()); err != nil {
 		log.Printf("ui: %v; the web page is off, tools still work", err)
 	} else {
 		token, err := uiToken(dir)
@@ -213,6 +209,9 @@ func restartHint() string {
 	return "start it with the service manager that runs veche serve"
 }
 
+// uiListenAddr is where the page listens.
+func uiListenAddr() string { return cmp.Or(os.Getenv("VECHE_UI_ADDR"), "127.0.0.1:7878") }
+
 func uiToken(dir string) (string, error) {
 	path := filepath.Join(dir, "ui.token")
 	if b, err := os.ReadFile(path); err == nil && len(b) > 0 {
@@ -228,29 +227,31 @@ func uiToken(dir string) (string, error) {
 // cookie, and a same-origin Origin on writes. Browser writes are the human's.
 func guard(next http.Handler, token, addr string) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
-	name := "veche-" + port // cookies ignore the port: two daemons on one host must not log each other out
 	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
+	// Cookies ignore the port: two daemons on one host must not log each other out.
+	cookie := &http.Cookie{Name: "veche-" + port, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	valid := func(t string) bool { return subtle.ConstantTimeCompare([]byte(t), []byte(token)) == 1 }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hosts[r.Host] {
 			http.Error(w, "bad host", http.StatusForbidden)
 			return
 		}
 		if t := r.URL.Query().Get("t"); t != "" && r.URL.Path == "/" {
-			if subtle.ConstantTimeCompare([]byte(t), []byte(token)) != 1 {
+			if !valid(t) {
 				http.Error(w, "bad token", http.StatusForbidden)
 				return
 			}
-			http.SetCookie(w, &http.Cookie{Name: name, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			http.SetCookie(w, cookie)
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		c, err := r.Cookie(name)
+		c, err := r.Cookie(cookie.Name)
 		if err != nil { // a tab signed in before the cookie took the port's name moves over to it
-			if c, err = r.Cookie("veche"); err == nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) == 1 {
-				http.SetCookie(w, &http.Cookie{Name: name, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+			if c, err = r.Cookie("veche"); err == nil && valid(c.Value) {
+				http.SetCookie(w, cookie)
 			}
 		}
-		if err != nil || subtle.ConstantTimeCompare([]byte(c.Value), []byte(token)) != 1 {
+		if err != nil || !valid(c.Value) {
 			http.Error(w, "This tab is not signed in. Run `veche ui` in a terminal: it opens Veche signed in.", http.StatusUnauthorized)
 			return
 		}
@@ -266,6 +267,17 @@ func guard(next http.Handler, token, addr string) http.Handler {
 
 func fromUI(r *http.Request) bool { return r.Context().Value(ctxKey{}) != nil }
 
+// local refuses the page a call only local tools make; why says where it belongs.
+func local(why string, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New(why))
+			return
+		}
+		h(w, r)
+	}
+}
+
 func (d *daemon) routes() *http.ServeMux {
 	s := d.store
 	mux := http.NewServeMux()
@@ -278,14 +290,10 @@ func (d *daemon) routes() *http.ServeMux {
 		name := r.URL.Query().Get("for")
 		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})
 	})
-	mux.HandleFunc("POST /api/stop", func(w http.ResponseWriter, r *http.Request) {
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("stop from a terminal"))
-			return
-		}
+	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"stopping": true})
 		d.stopOnce.Do(func() { close(d.done) })
-	})
+	}))
 	mux.HandleFunc("GET /api/peers", func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := loadPeers(s.dir)
 		if err != nil {
@@ -300,12 +308,8 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, d.loops.List())
 	})
-	mux.HandleFunc("POST /api/loop", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		var lp Loop
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("loops start from a terminal"))
-			return
-		}
 		if err := readJSON(r, &lp); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -316,26 +320,19 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		writeJSON(w, lp)
-	})
-	mux.HandleFunc("POST /api/loop/stop", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/loop/stop", local("write stop to the loop instead", func(w http.ResponseWriter, r *http.Request) {
 		var q struct{ Name, By string }
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("write stop to the loop instead"))
-			return
-		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		if q.By == "" {
-			q.By = s.Owner()
-		}
-		if err := d.loops.Stop(q.Name, q.By); err != nil {
+		if err := d.loops.Stop(q.Name, cmp.Or(q.By, s.Owner())); err != nil {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
 		writeJSON(w, map[string]bool{"stopping": true})
-	})
+	}))
 	// Read-only links to a room for people outside your devices: the human's
 	// call, from the page or a terminal (the CLI refuses agent shells).
 	mux.HandleFunc("GET /api/shares", func(w http.ResponseWriter, r *http.Request) {
@@ -369,11 +366,7 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, todayUsage())
 	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
-		to := r.URL.Query().Get("to")
-		if to == "" {
-			to = s.Owner()
-		}
-		writeJSON(w, s.OpenAsks(to))
+		writeJSON(w, s.OpenAsks(cmp.Or(r.URL.Query().Get("to"), s.Owner())))
 	})
 	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
@@ -507,17 +500,13 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts()})
 	})
-	mux.HandleFunc("POST /api/busy", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Name       string
 			For        int64  // seconds; 0 ends it
 			Tokens     int64  // its context now, when the session knows it
 			Transcript string // else the transcript to read it from
 			Window     int64  // what the context is measured against
-		}
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("an agent's session reports it"))
-			return
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -533,15 +522,11 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		d.busy.setContext(q.Name, contextUse{q.Tokens, q.Window})
 		writeJSON(w, map[string]bool{"ok": true})
-	})
-	mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.HandleFunc("POST /api/join", local("agents join over the local socket", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Name  string
 			Rooms []string
-		}
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("agents join over the local socket"))
-			return
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -560,20 +545,16 @@ func (d *daemon) routes() *http.ServeMux {
 			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
 		}
 		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display})
-	})
+	}))
 	// A name for an agent about to join, the handle spelled from it.
-	mux.HandleFunc("POST /api/name", func(w http.ResponseWriter, r *http.Request) {
-		if fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("agents are named over the local socket"))
-			return
-		}
+	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
 		h, p, err := newAgent(s.dir)
 		if err != nil {
 			writeErr(w, http.StatusConflict, err)
 			return
 		}
 		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
-	})
+	}))
 	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
 		var q PostReq
 		if err := readJSON(r, &q); err != nil {
@@ -704,6 +685,19 @@ func (c *client) alive() bool {
 	return c.do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
 }
 
+// redial is for a client whose call just failed: the daemon may be
+// restarting, so it waits a second and, if the daemon is down, dials again,
+// which starts it or waits for its service manager.
+func (c *client) redial() *client {
+	time.Sleep(time.Second)
+	if !c.alive() {
+		if nc, err := dial(c.dir); err == nil {
+			return nc
+		}
+	}
+	return c
+}
+
 func spawnDaemon(dir string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -720,32 +714,40 @@ func spawnDaemon(dir string) error {
 	return startDetached(exe, []string{"serve"}, dir, logf)
 }
 
-func (c *client) do(ctx context.Context, method, path string, in, out any) error {
+// open sends a request; a refusal comes back as an *apiError, anything else
+// as the response for the caller to read and close.
+func (c *client) open(ctx context.Context, method, path string, in any) (*http.Response, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		body = strings.NewReader(string(b))
+		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, "http://veche"+path, body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode >= 300 {
+		defer resp.Body.Close()
+		var e struct{ Error string }
+		json.NewDecoder(resp.Body).Decode(&e)
+		return nil, &apiError{resp.StatusCode, cmp.Or(e.Error, resp.Status)}
+	}
+	return resp, nil
+}
+
+func (c *client) do(ctx context.Context, method, path string, in, out any) error {
+	resp, err := c.open(ctx, method, path, in)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		var e struct{ Error string }
-		json.NewDecoder(resp.Body).Decode(&e)
-		if e.Error == "" {
-			e.Error = resp.Status
-		}
-		return &apiError{resp.StatusCode, e.Error}
-	}
 	if out == nil {
 		return nil
 	}
@@ -768,6 +770,13 @@ func (c *client) post(path string, in, out any) error {
 	return c.do(context.Background(), http.MethodPost, path, in, out)
 }
 
+// room reads a room's state with its last limit entries.
+func (c *client) room(name string, limit int) (*RoomState, error) {
+	var st RoomState
+	err := c.get(fmt.Sprintf("/api/room?name=%s&limit=%d", url.QueryEscape(name), limit), &st)
+	return &st, err
+}
+
 func (c *client) write(as, room, kind string, body any) (View, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
@@ -788,20 +797,11 @@ func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
 func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://veche/api/watch?"+q.Encode(), nil)
-	if err != nil {
-		return after, err
-	}
-	resp, err := c.hc.Do(req)
+	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {
 		return after, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		var e struct{ Error string }
-		json.NewDecoder(resp.Body).Decode(&e)
-		return after, &apiError{resp.StatusCode, e.Error}
-	}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
 	for sc.Scan() {
