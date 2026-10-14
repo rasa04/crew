@@ -138,7 +138,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage .run { color: var(--accent); } /* a wait is no alarm: it stays grey */
 .stage .ok { color: var(--green); }
 .stage .fail { color: var(--red); }
-.stage .part { color: var(--amber); }
+.stage .part, .stage .need { color: var(--amber); }
 .stage .merged { color: var(--violet); }
 /* The pipeline: rooms every task passes through, numbered in order. */
 .rooms li.piped { padding-left: 4px; }
@@ -913,12 +913,19 @@ const GLYPHS = {
   merged: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
   wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
+  ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 const glyph = k => {
   const g = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'});
   g.innerHTML = GLYPHS[k];
   return g;
+};
+// need: the status of a room waiting on this human; the question in its tooltip.
+const need = r => {
+  const n = inbox.filter(a => a.room === r.name), c = el('span', 'stage', el('span', 'need', glyph('ask'), n.length > 1 ? `${T.needsYou} · ${n.length}` : T.needsYou));
+  c.dataset.tip = n.map(a => '? ' + plain(a.text).split('\n')[0]).join('\n');
+  return c;
 };
 // chip: a room's one status. Its tooltip tells the steps it stands on and
 // what the agent waits on; a room with no track goes by that wait alone.
@@ -1224,11 +1231,10 @@ function renderRooms(rooms) {
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
-  // One mark a room, the most pressing: a question for this human, then what
-  // was addressed to them (blue), then the rest (grey: agents among themselves).
+  // One mark a room: what was addressed to this human (blue), then the rest
+  // (grey: agents among themselves); a question for them is the room's status.
   const mark = r => {
     const unread = Math.max(0, r.entries - seen[r.name]), forMe = Math.max(0, (r.for_me || 0) - seenMe[r.name]);
-    if (mine[r.name]) return el('span', 'badge amber', mine[r.name] > 1 ? `${T.needsYou} · ${mine[r.name]}` : T.needsYou);
     const b = forMe ? el('span', 'badge blue', String(forMe)) : unread ? el('span', 'badge', String(unread)) : null;
     if (b) b.title = forMe ? T.forMeN(forMe) : T.unreadN(unread);
     return b;
@@ -1240,7 +1246,7 @@ function renderRooms(rooms) {
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time', pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null,
         r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? null : chip(r)), // one status: «Нужен ты» says it all
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
@@ -1266,7 +1272,8 @@ function renderRooms(rooms) {
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
       head.classList.add('needs');
-      head.querySelector('.pill').replaceChildren(el('span', 'badge amber', `${T.needsYou} · ${waiting}`));
+      head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
+      head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
     return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, rs))) : null);
   };
