@@ -6,12 +6,11 @@ package main
 // shell reads them whole over the local socket.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"maps"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -26,9 +25,7 @@ func testUsersPath(dir string) string { return filepath.Join(dir, "testers.json"
 
 func loadTestUsers(dir string) map[string]testUser {
 	m := map[string]testUser{}
-	if b, err := os.ReadFile(testUsersPath(dir)); err == nil {
-		json.Unmarshal(b, &m)
-	}
+	loadJSON(testUsersPath(dir), &m)
 	return m
 }
 
@@ -55,12 +52,7 @@ func setTestUser(dir, name string, f map[string]*string) (map[string]testUser, e
 	} else {
 		m[name] = u
 	}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	tmp := testUsersPath(dir) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return m, err
-	}
-	return m, os.Rename(tmp, testUsersPath(dir))
+	return m, saveJSON(testUsersPath(dir), m)
 }
 
 // testUsersSeen: what the page gets — whether a password is set, not the password.
@@ -82,11 +74,4 @@ func testUserEnv(name string, u testUser) (string, error) {
 	return fmt.Sprintf("E2E_LOGIN=%s E2E_PASSWORD=%s E2E_ACCOUNT=%s", q(u.Login), q(u.Password), q(u.Account)), nil
 }
 
-func testerNames(m map[string]testUser) []string {
-	names := make([]string, 0, len(m))
-	for n := range m {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
-}
+func testerNames(m map[string]testUser) []string { return slices.Sorted(maps.Keys(m)) }

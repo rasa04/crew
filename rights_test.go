@@ -17,6 +17,9 @@ func TestRights(t *testing.T) {
 	if r := loadRights(dir); r.Card["gone"] != nil {
 		t.Errorf("a rule naming nobody stayed: %v", r.Card)
 	}
+	if !allowed([]string{}, "settings-1", "task") { // [] written by hand
+		t.Error("an empty rule refused")
+	}
 	card := func(as, k string) error {
 		_, err := tryPost(s, as, "T-1", "card", cardBody{Fields: map[string]string{k: "ok"}})
 		return err

@@ -29,11 +29,31 @@ func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json"
 
 var prefsMu sync.Mutex // the page and the terminal can save at once
 
+// loadJSON reads a settings file into v; a missing one leaves v as it was.
+func loadJSON(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(b, v)
+	}
+	return err
+}
+
+// saveJSON writes a settings file through a temp one, so a crash leaves the
+// old file whole.
+func saveJSON(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(path+".tmp", b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
+}
+
 func loadAgentPrefs(dir string) agentPrefs {
 	p := agentPrefs{Model: agentModels[0], Effort: "high"}
-	if b, err := os.ReadFile(agentPrefsPath(dir)); err == nil {
-		json.Unmarshal(b, &p)
-	}
+	loadJSON(agentPrefsPath(dir), &p)
 	if !slices.Contains(agentModels, p.Model) { // an alias saved before ids, or a retired model
 		p.Model = agentModels[0]
 	}
@@ -60,10 +80,5 @@ func saveAgentPrefs(dir string, q agentPrefs) (agentPrefs, error) {
 	if q.Model == "" && q.Effort == "" {
 		return p, errors.New("nothing to set: model or effort")
 	}
-	b, _ := json.MarshalIndent(p, "", "  ")
-	tmp := agentPrefsPath(dir) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return p, err
-	}
-	return p, os.Rename(tmp, agentPrefsPath(dir))
+	return p, saveJSON(agentPrefsPath(dir), p)
 }

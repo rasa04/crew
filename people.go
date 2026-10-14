@@ -1,18 +1,16 @@
 package main
 
-// How the page shows a name: a picture in place of its drawn face and a
-// display name beside the handle people tag. Kept per device, beside its
-// other settings.
+// How the page shows a name: a picture in place of its drawn face, a display
+// name in place of the handle people tag, and an agent's gender and role.
+// Kept per device, beside its other settings.
 // ponytail: not synced; another device shows the handle and the drawn face
 // until set there, until people ride the peer sync.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"math/rand/v2"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -35,9 +33,7 @@ func peoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 
 func loadPeople(dir string) map[string]person {
 	m := map[string]person{}
-	if b, err := os.ReadFile(peoplePath(dir)); err == nil {
-		json.Unmarshal(b, &m)
-	}
+	loadJSON(peoplePath(dir), &m)
 	return m
 }
 
@@ -79,7 +75,7 @@ func setPerson(dir, name string, avatar, display, gender, role *string) (map[str
 	} else {
 		m[name] = p
 	}
-	return m, savePeople(dir, m)
+	return m, saveJSON(peoplePath(dir), m)
 }
 
 // christen gives an agent, the first time it joins, the gender fewer agents
@@ -100,7 +96,7 @@ func christen(dir, name string) (person, error) {
 		p.Display = freeName(m, p.Gender)
 	}
 	m[name] = p
-	return p, savePeople(dir, m)
+	return p, saveJSON(peoplePath(dir), m)
 }
 
 // newAgent names an agent about to join: a person's name no one here has,
@@ -122,7 +118,7 @@ func newAgent(dir string) (string, person, error) {
 		h = fmt.Sprintf("%s-%d", latin(p.Display), i)
 	}
 	m[h] = p
-	return h, p, savePeople(dir, m)
+	return h, p, saveJSON(peoplePath(dir), m)
 }
 
 // fewer: the gender fewer agents here have, she on a tie.
@@ -177,13 +173,4 @@ func christenAll(dir string) {
 			}
 		}
 	}
-}
-
-func savePeople(dir string, m map[string]person) error {
-	b, _ := json.MarshalIndent(m, "", "  ")
-	tmp := peoplePath(dir) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, peoplePath(dir))
 }

@@ -3,17 +3,14 @@ package main
 // Rights: who of the agents may set a step of a task's track, take a
 // resource, or run a skill: a role (tester, the agents doing it), or a name,
 // which may end in * (tester* is tester, tester-2…); what no rule names is
-// anyone's, and the human may do anything. Set on the
-// page only, so an agent cannot widen its own; the daemon holds card fields
-// and leases to them, the veche mod skills. Kept per device beside the other
-// settings.
+// anyone's, and the human may do anything. Set on the page only, so an agent
+// cannot widen its own; the daemon holds card fields and leases to them, the
+// veche mod skills. Kept per device beside the other settings.
 // ponytail: a write synced from another device is not checked here; it was
 // on its own device, against that device's rights.
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -29,9 +26,7 @@ func rightsPath(dir string) string { return filepath.Join(dir, "rights.json") }
 
 func loadRights(dir string) rights {
 	var r rights
-	if b, err := os.ReadFile(rightsPath(dir)); err == nil {
-		json.Unmarshal(b, &r)
-	}
+	loadJSON(rightsPath(dir), &r)
 	return r
 }
 
@@ -56,18 +51,13 @@ func saveRights(dir string, r rights) error {
 	}
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	b, _ := json.MarshalIndent(r, "", "  ")
-	tmp := rightsPath(dir) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, rightsPath(dir))
+	return saveJSON(rightsPath(dir), r)
 }
 
 // allowed: whether name, an agent doing role, may do what a rule lists who
-// may; nil rule, anyone.
+// may; a rule naming no one (none, or [] written by hand), anyone.
 func allowed(who []string, name, role string) bool {
-	if who == nil {
+	if len(who) == 0 {
 		return true
 	}
 	for _, w := range who {
@@ -79,5 +69,5 @@ func allowed(who []string, name, role string) bool {
 }
 
 func refusal(what string, who []string) error {
-	return fmt.Errorf("%s is %s's to do, not yours: ask %s", what, strings.Join(who, ", "), "@"+strings.TrimSuffix(who[0], "*"))
+	return fmt.Errorf("%s is %s's to do, not yours: ask @%s", what, strings.Join(who, ", "), strings.TrimSuffix(who[0], "*"))
 }

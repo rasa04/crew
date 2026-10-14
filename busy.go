@@ -67,16 +67,12 @@ func lastContext(path string) int64 {
 	data, _ := io.ReadAll(f)
 	lines := bytes.Split(data, []byte{'\n'})
 	for i := len(lines) - 1; i >= 0; i-- {
-		if !bytes.Contains(lines[i], []byte(`"usage"`)) {
+		if !bytes.Contains(lines[i], usageKey) {
 			continue
 		}
 		var r struct {
 			Message struct {
-				Usage *struct {
-					Input int64 `json:"input_tokens"`
-					Write int64 `json:"cache_creation_input_tokens"`
-					Read  int64 `json:"cache_read_input_tokens"`
-				} `json:"usage"`
+				Usage *tokenUsage `json:"usage"`
 			} `json:"message"`
 		}
 		if json.Unmarshal(lines[i], &r) == nil && r.Message.Usage != nil {
@@ -95,17 +91,13 @@ type busySaved struct {
 func (b *busyMap) save(path string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	data, err := json.Marshal(busySaved{b.until, b.ctx})
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
+	return saveJSON(path, busySaved{b.until, b.ctx})
 }
 
 // load takes back what save kept; what ran out meanwhile list drops.
 func (b *busyMap) load(path string) {
 	var v busySaved
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &v) != nil {
+	if loadJSON(path, &v) != nil {
 		return
 	}
 	b.mu.Lock()

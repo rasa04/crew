@@ -82,7 +82,16 @@ func countUsage(dirs []string, now time.Time) usageDay {
 	return d
 }
 
+// Only the model's replies carry usage; the rest (tool output, images) is
+// most of a transcript's bytes and is never parsed.
 var usageKey = []byte(`"usage"`)
+
+// tokenUsage: a model reply's input as a transcript logs it.
+type tokenUsage struct {
+	Input int64 `json:"input_tokens"`
+	Write int64 `json:"cache_creation_input_tokens"`
+	Read  int64 `json:"cache_read_input_tokens"`
+}
 
 func countFile(path string, start time.Time, seen map[string]bool, d *usageDay) {
 	f, err := os.Open(path)
@@ -93,19 +102,13 @@ func countFile(path string, start time.Time, seen map[string]bool, d *usageDay) 
 	r := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := r.ReadBytes('\n')
-		// Only the model's replies carry usage; the rest (tool output, images)
-		// is most of the bytes and is never parsed.
 		if bytes.Contains(line, usageKey) {
 			var rec struct {
 				Timestamp time.Time `json:"timestamp"`
 				RequestID string    `json:"requestId"`
 				Message   struct {
-					ID    string `json:"id"`
-					Usage *struct {
-						Input int64 `json:"input_tokens"`
-						Write int64 `json:"cache_creation_input_tokens"`
-						Read  int64 `json:"cache_read_input_tokens"`
-					} `json:"usage"`
+					ID    string      `json:"id"`
+					Usage *tokenUsage `json:"usage"`
 				} `json:"message"`
 			}
 			if json.Unmarshal(line, &rec) == nil && rec.Message.Usage != nil && !rec.Timestamp.Before(start) {

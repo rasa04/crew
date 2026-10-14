@@ -17,6 +17,16 @@ func TestBusyComesAndGoes(t *testing.T) {
 	if _, ok := got["a"]; !ok || len(got) != 1 {
 		t.Fatalf("busy = %v, want only a", got)
 	}
+	b.setContext("a", contextUse{10, 100})
+	p := filepath.Join(t.TempDir(), "busy.json")
+	if err := b.save(p); err != nil {
+		t.Fatal(err)
+	}
+	var back busyMap
+	back.load(p)
+	if _, ok := back.list()["a"]; !ok || back.contexts()["a"] != (contextUse{10, 100}) {
+		t.Fatalf("not kept over a restart: %v %v", back.list(), back.contexts())
+	}
 	b.until["a"] = time.Now().Add(-time.Second).UnixMilli()
 	if got := b.list(); len(got) != 0 {
 		t.Fatalf("expired busy still listed: %v", got)
