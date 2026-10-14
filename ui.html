@@ -12,21 +12,21 @@
   --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #666560; --line: #e6e5e1; --hover: #efeeea;
   --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
   --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%; --who-l: 28%;
-  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd; --ice: #2f7fc1;
+  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
     --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
     --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0; --ice: #7cc0f5;
+    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
   }
 }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
   --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
   --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0; --ice: #7cc0f5;
+  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
 }
 * { box-sizing: border-box; }
 /* Scrollbars: thin, no track, a faint thumb that shows up while the pointer is over what scrolls. */
@@ -132,7 +132,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .badge { font-size: 10.5px; line-height: 16px; }
 .rooms .pill { justify-self: end; display: flex; align-items: center; gap: 4px; }
 /* Where a task is on its way: a tag of a step's icon and word, tinted by its state; the human's audit and QA as one tag of
-   two halves; a frozen branch leads with a snowflake. */
+   two halves. */
 .stage { display: inline-flex; flex: none; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, transparent); }
 .stage > span + span { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--fg) 12%, transparent); }
@@ -142,7 +142,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage .fail { color: var(--red); }
 .stage .part { color: var(--amber); }
 .stage .merged { color: var(--violet); }
-.stage .ice { color: var(--ice); padding: 0 4px; }
 /* The pipeline: rooms every task passes through, numbered in order. */
 .rooms li.piped { padding-left: 4px; }
 .rooms li.piped .preview { display: none; }
@@ -152,8 +151,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 /* A task's way in its header: a rail of its steps, each its icon tinted by its state, the furthest told beside it; a click on a step tells it below. */
 #hTrack { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
 main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--muted); }
-#hTrack > .ice { display: inline-flex; color: var(--ice); }
-#hTrack > .ice svg { width: 14px; height: 14px; }
 .rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(7 * var(--nd) + 6 * 9px); }
 .rail::before, .rail > i { content: ''; position: absolute; left: calc(var(--nd) / 2); top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
 .rail::before { right: calc(var(--nd) / 2); }
@@ -464,7 +461,6 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .now b { font-size: 12px; }
 #tip .now .note { font-size: 11px; line-height: 16px; }
 #tip .now + .now { margin-top: 2px; }
-#tip .waitNow { margin: 0 0 5px; font-size: 11px; }
 /* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
@@ -620,7 +616,7 @@ const T = RU ? {
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
-  pipeline: 'Пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения', frozenShort: 'заморожена', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
+  pipeline: 'Пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения',
   steps: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   stepShort: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
   chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
@@ -665,7 +661,7 @@ const T = RU ? {
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
-  pipeline: 'Pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches', frozenShort: 'frozen', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
+  pipeline: 'Pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches',
   steps: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   stepShort: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
   chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
@@ -880,22 +876,21 @@ const stepOf = v => {
   const t = (v || '').trim(), [w, ...rest] = t.split(/\s+/);
   return STATES.includes(w) ? {s: w, note: rest.join(' ')} : {s: t ? 'run' : '', note: t}; // a bare note is a step under way
 };
-const frozen = tr => stepOf(tr.audit).s === 'ok' || ['run', 'ok'].includes(stepOf(tr.ship).s) || !!stepOf(tr.prod).s;
 // where: where a task stands — its furthest step, as segments of one tag;
 // the human's audit and QA go together, as they run side by side.
 function where(tr) {
   if (!tr) return null;
-  const g = k => stepOf(tr[k]), ship = g('ship'), audit = g('audit'), qa = g('qa'), ice = frozen(tr);
+  const g = k => stepOf(tr[k]), ship = g('ship'), audit = g('audit'), qa = g('qa');
   const prod = g('prod'); // shipped: three days on production, then accepted
-  if (prod.s === 'ok') return {ice: false, segs: [{k: 'prod', text: T.chip.prod.ok, cls: 'merged'}]};
-  if (prod.s) return {ice: false, segs: [{k: 'ship', text: prod.s === 'wait' ? T.chip.prod.wait : T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), cls: prod.s === 'wait' ? 'part' : 'ok'}]};
-  if (ship.s) return {ice: ship.s !== 'wait' || ice, segs: [{k: 'ship', text: T.chip.ship[ship.s] || T.chip.ship.run, cls: ship.s === 'wait' ? 'wait' : 'ok'}]};
-  if (audit.s || qa.s) return {ice, segs: [audit.s && {k: 'audit', text: T.chip.audit[audit.s], cls: audit.s}, qa.s && {k: 'qa', text: T.chip.qa[qa.s], cls: qa.s}].filter(Boolean)};
+  if (prod.s === 'ok') return {segs: [{k: 'prod', text: T.chip.prod.ok, cls: 'merged'}]};
+  if (prod.s) return {segs: [{k: 'ship', text: prod.s === 'wait' ? T.chip.prod.wait : T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), cls: prod.s === 'wait' ? 'part' : 'ok'}]};
+  if (ship.s) return {segs: [{k: 'ship', text: T.chip.ship[ship.s] || T.chip.ship.run, cls: ship.s === 'wait' ? 'wait' : 'ok'}]};
+  if (audit.s || qa.s) return {segs: [audit.s && {k: 'audit', text: T.chip.audit[audit.s], cls: audit.s}, qa.s && {k: 'qa', text: T.chip.qa[qa.s], cls: qa.s}].filter(Boolean)};
   for (const k of ['e2e', 'ai']) {
     const x = g(k);
     if (!x.s) continue;
     const n = k === 'e2e' && (x.note.match(/^\d+\/\d+/) || [])[0];
-    return {ice, segs: [{k, text: k === 'e2e' ? 'e2e' + (n ? ' ' + n : '') + (x.s === 'part' ? ' · ' + T.chip.part : '') : T.chip[k][x.s], cls: x.s}]};
+    return {segs: [{k, text: k === 'e2e' ? 'e2e' + (n ? ' ' + n : '') + (x.s === 'part' ? ' · ' + T.chip.part : '') : T.chip[k][x.s], cls: x.s}]};
   }
   return null;
 }
@@ -910,7 +905,6 @@ const GLYPHS = {
   wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
-  ice: '<path d="M2 12h20M12 2v20m8-6-4-4 4-4M4 8l4 4-4 4m12-12-4 4-4-4m0 16 4-4 4 4"/>',
 };
 const glyph = k => {
   const g = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'});
@@ -920,11 +914,11 @@ const glyph = k => {
 const chip = tr => {
   const w = where(tr);
   if (!w) return null;
-  const c = el('span', 'stage', w.ice ? el('span', 'ice', glyph('ice')) : null, ...w.segs.map(x => el('span', x.cls, glyph(x.k), x.text)));
+  const c = el('span', 'stage', ...w.segs.map(x => el('span', x.cls, glyph(x.k), x.text)));
   // The tooltip tells what the chip shows, no more: where the task stands now.
   const now = w.segs.map(x => x.k === 'ship' && tr.prod ? 'prod' : x.k); // shipped, the chip is the prod step
   c.dataset.tip = T.track;
-  c.tipOf = () => el('div', '', w.ice ? el('div', 'waitNow', glyph('ice'), T.frozen) : '', ...now.map(k => stepRow(k, stepOf(tr[k]))));
+  c.tipOf = () => el('div', '', ...now.map(k => stepRow(k, stepOf(tr[k]))));
   return c;
 };
 // stepRow: a step told in a line — its name, its state in words, its notes
@@ -949,7 +943,6 @@ function showTrack(card) {
   const furthest = STEPS[reached];
   const tell = k => stepRow(k, at(k));
   const kids = [];
-  if (frozen(tr)) { const ice = el('span', 'ice', glyph('ice')); ice.title = T.frozen; kids.push(ice); }
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
       const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackPick || furthest) ? ' cur' : ''), glyph(k));
