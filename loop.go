@@ -265,7 +265,7 @@ func (l *loops) launch(lr *loopRun) {
 
 func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
-	wait := time.Duration(0)
+	wait, asked := time.Duration(0), false
 	for {
 		t := time.NewTimer(wait)
 		select {
@@ -277,7 +277,8 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			return
 		case v, ok := <-sb.ch:
 			t.Stop()
-			if !ok { // fell behind; whatever it missed only asked for a run
+			asked = true // someone wants a look now: a watcher asks what it otherwise asks less often
+			if !ok {     // fell behind; whatever it missed only asked for a run
 				_, sb = l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
 			} else if v.Kind == "msg" && isStop(v) && l.s.Ours(v.From) {
 				l.finish(lr, "canceled", "stopped by "+v.From, false)
@@ -298,7 +299,8 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			continue
 		}
 		lr.offline = ""
-		out, failed := l.exec(ctx, lr.Loop)
+		out, failed := l.exec(ctx, lr.Loop, asked)
+		asked = false
 		if ctx.Err() != nil {
 			wait = 0
 			continue
@@ -370,13 +372,16 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 }
 
 // exec runs the command once: its stdout, or the reason it failed.
-func (l *loops) exec(ctx context.Context, lp Loop) (string, bool) {
+func (l *loops) exec(ctx context.Context, lp Loop, asked bool) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
 	// Whoever started the daemon, veche in the command writes as the loop, never as the human.
 	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room, "VECHE_LAST="+lp.Last, "VECHE_AGENT=1", "VECHE_AS="+lp.Name)
+	if asked {
+		cmd.Env = append(cmd.Env, "VECHE_ASKED=1")
+	}
 	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
 	child(cmd)
 	out, errb := &capped{}, &capped{tail: true}

@@ -59,6 +59,8 @@ Usage:
                                              state, pipeline, failed jobs, threads, 🔒 when frozen
   veche jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
                                              in a loop both keep where things stand in watch/LOOP.now (veche loops shows it)
+  veche task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
+                                             the loop is asked; in a loop, also the MRs its room's card names in mr
   veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
@@ -161,6 +163,21 @@ func run(args []string) error {
 			return err
 		}
 		fmt.Println(line)
+		return nil
+	case "task":
+		if len(pos) < 1 {
+			return errors.New("usage: veche task TICKET_URL [MR_URL...]")
+		}
+		line, card, err := taskLine(dir, pos[0], taskMRs(dir, pos[1:]))
+		if err != nil {
+			return err
+		}
+		fmt.Println(line)
+		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
+			if err := markCard(dir, as, room, card); err != nil {
+				fmt.Fprintln(os.Stderr, "veche: card:", err)
+			}
+		}
 		return nil
 	case "jira":
 		if len(pos) != 1 {

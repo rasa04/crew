@@ -69,10 +69,12 @@ func lookBack(dir, what string) seen {
 }
 
 // watches tells a loop whose command is a watcher: it says only what changed,
-// so the same line twice is news twice.
+// so the same line twice is news twice: one keeps what it saw, or (veche
+// task, whose parts keep theirs) where things stand.
 func watches(dir, loop string) bool {
 	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))
-	return err == nil
+	_, now := os.Stat(nowPath(dir, loop))
+	return err == nil || now == nil
 }
 
 // tell gives the lines for what changed and keeps what is seen now.

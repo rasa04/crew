@@ -859,7 +859,7 @@ let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
-const loopName = n => { const m = /^(mr|jira)-(.+)$/.exec(n); return m ? (m[1] === 'mr' ? 'MR !' : 'Jira ') + m[2].toUpperCase() : ''; };
+const loopName = n => { const m = /^(mr|jira|task)-(.+)$/.exec(n); return m ? ({mr: 'MR !', jira: 'Jira ', task: ''})[m[1]] + m[2].toUpperCase() : ''; };
 // roleOf: an agent's specialization, the kind of agent it runs as, in words.
 const roleOf = n => { const r = people[n] && people[n].role; return r ? T.roles[r] || r : ''; };
 
