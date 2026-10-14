@@ -272,6 +272,7 @@ type RoomInfo struct {
 	Folder      string `json:"folder,omitempty"`      // the card's folder field, or "tasks" for a room named like a ticket
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
 	Topic       string `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
+	Wait        string `json:"wait,omitempty"`        // the card's wait: what the room's agent waits on, between its turns
 	Step        string `json:"step,omitempty"`        // the card's step: a pipeline room, where agents bring every task at that step
 	// A task's way to shipping, from its card: each step "<state> [note]",
 	// state one of wait, run, ok, fail, part, skip.
@@ -1501,7 +1502,7 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val}
+		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
 		for _, k := range trackSteps {
 			if v := r.card[k].val; v != "" {
 				if info.Track == nil {

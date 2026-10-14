@@ -177,6 +177,10 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .watch .ago { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .watch .said { grid-column: 2 / -1; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch.off { opacity: .55; }
+/* What a room's agent waits on: in the list under the name, and under the track. */
+.rooms .preview .wait { display: inline-flex; align-items: center; gap: 3px; }
+.wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; }
+.waitNow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .badge { font-size: 11px; line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
 .badge.blue { background: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -580,7 +584,7 @@ const T = RU ? {
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', testerName: 'имя, например tester-2', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
-  pipeline: 'Пайплайн', track: 'Дорожка', inWork: 'В работе', watches: 'Наблюдения', frozenShort: 'заморожена', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
+  pipeline: 'Пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения', frozenShort: 'заморожена', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
   steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
     docs: {wait: 'сверка', run: 'сверка', ok: 'сверено', fail: 'расхождения', part: 'сверка', skip: 'без сверки'},
@@ -624,7 +628,7 @@ const T = RU ? {
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', testerName: 'a name, like tester-2', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
-  pipeline: 'Pipeline', track: 'Track', inWork: 'At work', watches: 'Watches', frozenShort: 'frozen', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
+  pipeline: 'Pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches', frozenShort: 'frozen', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
   steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
     docs: {wait: 'check', run: 'check', ok: 'checked', fail: 'mismatches', part: 'check', skip: 'no check'},
@@ -862,6 +866,7 @@ const GLYPHS = {
   qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
   ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   merged: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   ice: '<path d="M2 12h20M12 2v20m8-6-4-4 4-4M4 8l4 4-4 4m12-12-4 4-4-4m0 16 4-4 4 4"/>',
@@ -883,8 +888,11 @@ const chip = tr => {
 let trackPick = '';
 function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
-  $('#trackSec').hidden = !Object.keys(tr).length;
+  // What the room's agent waits on between its turns: said while it is not at work.
+  const waits = card.wait && !(card.responsible && isBusy(card.responsible)) ? el('div', 'waitNow', glyph('wait'), el('span', '', T.waits + ': ' + card.wait)) : null;
+  $('#trackSec').hidden = !Object.keys(tr).length && !waits;
   if ($('#trackSec').hidden) return;
+  if (!Object.keys(tr).length) { $('#trackSec h3 .stage')?.remove(); $('#track').replaceChildren(waits); return; }
   // A step with no record before one the task has reached was passed before
   // the track was kept: shown passed, dimmed, not as a gap.
   const reached = STEPS.reduce((n, k, i) => tr[k] ? i : n, -1);
@@ -905,7 +913,7 @@ function showTrack(card) {
   const head = $('#trackSec h3');
   head.querySelector('.stage')?.remove();
   if (ice) { const c = el('span', 'stage', el('span', 'ice', glyph('ice'), T.frozenShort)); c.title = T.frozen; head.append(c); }
-  $('#track').replaceChildren(rail, now);
+  $('#track').replaceChildren(rail, now, waits || '');
 }
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
@@ -1179,12 +1187,13 @@ function renderRooms(rooms) {
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time', pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null,
         r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, chip(r.track), asked[r.name] ? el('span', 'q', askedHere(r)) : null),
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, chip(r.track), asked[r.name] ? el('span', 'q', askedHere(r))
+        : r.wait && !(r.responsible && isBusy(r.responsible)) ? el('span', 'q wait', glyph('wait'), r.wait) : null), // what its agent waits on, while it does
       el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.querySelector('.name').title = (r.topic ? `${r.name} · ${r.topic}` : r.name) + (said(r) ? '\n' + said(r) : '');
     li.querySelector('.preview').title = li.querySelector('.preview').textContent;
-    if (!r.topic && !asked[r.name] && !where(r.track)) li.classList.add('one');
+    if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
@@ -1584,7 +1593,7 @@ const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
 const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
-const HEADED = ['responsible', 'ticket', 'topic', 'step', ...STEPS]; // shown in the header, the people list and the track, not in the card
+const HEADED = ['responsible', 'ticket', 'topic', 'step', 'wait', ...STEPS]; // shown in the header, the people list and the track, not in the card
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
