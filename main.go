@@ -50,7 +50,8 @@ Usage:
                                              run CMD on a schedule as NAME; post its output to --to
                                              (default: you) when it changes; stop when it matches RE
   veche loop stop NAME | veche loops         stop a loop | list this device's loops
-  veche gitlab MR_URL                        one line on a merge request: state, pipeline, failed jobs, threads
+  veche gitlab MR_URL                        one line on a merge request: state, pipeline, failed jobs, threads, 🔒 when frozen
+  veche prepush REMOTE_URL < refs           for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -147,11 +148,32 @@ func run(args []string) error {
 		if len(pos) != 1 {
 			return errors.New("usage: veche gitlab MR_URL")
 		}
-		line, err := gitlabLine(pos[0])
+		line, card, err := gitlabLine(pos[0])
 		if err != nil {
 			return err
 		}
 		fmt.Println(line)
+		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
+			if err := markCard(dir, as, room, card); err != nil { // the line is out; the card catches up next run
+				fmt.Fprintln(os.Stderr, "veche: card:", err)
+			}
+		}
+		return nil
+	case "prepush":
+		// git's pre-push hook: veche prepush "$2" < refs. A frozen branch is
+		// refused; VECHE_FROZEN_OK=1 pushes it anyway.
+		if len(pos) != 1 {
+			return errors.New("usage: veche prepush REMOTE_URL < refs (from a pre-push hook)")
+		}
+		why, err := prepush(pos[0], os.Stdin)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "veche: could not check whether the branch is frozen:", err)
+			return nil
+		}
+		if why != "" && os.Getenv("VECHE_FROZEN_OK") != "1" {
+			fmt.Fprintln(os.Stderr, "veche: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nPush anyway, once the human says so: VECHE_FROZEN_OK=1 git push")
+			os.Exit(1)
+		}
 		return nil
 	case "mcp":
 		return runMCP(dir)
@@ -171,7 +193,7 @@ func run(args []string) error {
 		as = os.Getenv("VECHE_AS")
 	}
 	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
-	if writes[cmd] && as == "" && inAgent() {
+	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join); the human writes from a terminal or the page")
 	}
 	wrote := func(v View, err error) error {
@@ -898,4 +920,26 @@ func roomText(st *RoomState) string {
 		s.WriteString("\n")
 	}
 	return s.String()
+}
+
+// markCard sets the card fields that differ from what the room's card holds.
+func markCard(dir, as, room string, fields map[string]string) error {
+	c, err := dial(dir)
+	if err != nil {
+		return err
+	}
+	var st RoomState
+	if err := c.get("/api/room?limit=1&name="+url.QueryEscape(room), &st); err != nil {
+		return err
+	}
+	for k, v := range fields {
+		if st.Card[k] == v {
+			delete(fields, k)
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	_, err = c.write(as, room, "card", cardBody{Fields: fields})
+	return err
 }
