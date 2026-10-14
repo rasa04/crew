@@ -247,7 +247,7 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		facts = append(facts, fact{k: "comment", v: said.who + " " + said.key + " " + said.at.Format(time.RFC3339), wake: true, news: true,
 			say: "💬 " + said.who + " в " + ref(said.key) + ": «" + string(body) + "»"})
 	}
-	line, err := lookBack(dir).tell(facts)
+	line, err := lookBack(dir, ticketURL).tell(facts)
 	return line, card, err
 }
 

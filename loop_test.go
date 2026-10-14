@@ -302,3 +302,31 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 		t.Fatalf("the same report said %d times", n)
 	}
 }
+
+// A watcher says only what changed: the same line twice is news twice.
+func TestLoopWatcherRepeatIsNews(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	os.MkdirAll(filepath.Join(s.dir, "watch"), 0o700)
+	os.WriteFile(filepath.Join(s.dir, "watch", "ci.json"), []byte("{}"), 0o600)
+	startTestLoop(t, s, t.Context())
+	reports := 0
+	for i := 0; i < 2; i++ {
+		if i > 0 {
+			mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
+		}
+		for done := false; !done; {
+			select {
+			case v := <-room.ch:
+				if v.From == "ci" && v.Kind == "msg" {
+					reports, done = reports+1, true
+				}
+			case <-time.After(3 * time.Second):
+				done = true
+			}
+		}
+	}
+	if reports != 2 {
+		t.Fatalf("the watcher's repeat said %d times, want 2", reports)
+	}
+}

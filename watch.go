@@ -41,27 +41,43 @@ type fact struct {
 
 type seen struct {
 	path string            // empty outside a loop
+	what string            // the URL it watches
 	prev map[string]string // nil: nothing seen yet
 }
+
+// watchedKey keeps, among the facts seen, the URL they are of: a loop named
+// again for another MR or ticket starts with a first look, not with a diff
+// against what its namesake saw.
+const watchedKey = "@"
 
 // nowPath: where a loop's watcher keeps where things stand.
 func nowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
 
-func lookBack(dir string) seen {
+func lookBack(dir, what string) seen {
 	loop := os.Getenv("VECHE_LOOP")
 	if !nameRe.MatchString(loop) {
 		return seen{}
 	}
-	s := seen{path: filepath.Join(dir, "watch", loop+".json")}
+	s := seen{path: filepath.Join(dir, "watch", loop+".json"), what: what}
 	if b, err := os.ReadFile(s.path); err == nil {
 		json.Unmarshal(b, &s.prev)
+	}
+	if w, ok := s.prev[watchedKey]; ok && w != what { // older files have no URL: taken as this one's
+		s.prev = nil
 	}
 	return s
 }
 
+// watches tells a loop whose command is a watcher: it says only what changed,
+// so the same line twice is news twice.
+func watches(dir, loop string) bool {
+	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))
+	return err == nil
+}
+
 // tell gives the lines for what changed and keeps what is seen now.
 func (s seen) tell(facts []fact) (string, error) {
-	now := map[string]string{}
+	now := map[string]string{watchedKey: s.what}
 	var lines, stands []string
 	wake := false
 	for _, f := range facts {

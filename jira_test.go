@@ -129,6 +129,10 @@ func TestJiraLine(t *testing.T) {
 	if b, _ := os.ReadFile(nowPath(dir, "jira-t-6")); string(b) != "Тикет: «Готово к отгрузке»\nАудит пройден — "+ref("FIRSTAUDIT-30")+"\nДевтест пройден — "+ref("DEVTEST-6")+"\nВ релизе "+ref("QA-26095")+": «master»" {
 		t.Errorf("now: %q", b)
 	}
+	// The same loop name on another ticket: a first look, not a diff against the other's facts.
+	if line, _, err := jiraLine(dir, srv.URL+"/browse/T-4"); err != nil || !strings.HasPrefix(line, "~ Тикет: «Аудит кода/Тестирование»") {
+		t.Errorf("another ticket under the loop's name: %q %v", line, err)
+	}
 	t.Setenv("VECHE_LOOP", "")
 
 	if line, card, err := jiraLine(dir, srv.URL+"/browse/T-4"); err != nil || card["audit"] != "wait бэк FIRSTAUDIT-20 Аудит ок · фронт FIRSTAUDIT-21 Нужен аудит" ||

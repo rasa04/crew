@@ -144,7 +144,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 /* A task's way in its header: a rail of its steps, each its icon tinted by its state, the furthest told beside it; a click on a step tells it below. */
 #hTrack { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
 main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--muted); }
-.rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(7 * var(--nd) + 6 * 9px); }
+.rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(6 * var(--nd) + 5 * 9px); } /* six steps, STEPS */
 .rail::before, .rail > i { content: ''; position: absolute; left: calc(var(--nd) / 2); top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
 .rail::before { right: calc(var(--nd) / 2); }
 .rail > i { width: var(--done); background: var(--green); }
@@ -182,13 +182,16 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 #trackPop .waitNow { margin: 6px 4px 2px; }
 .now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
-.watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
+.watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
 .watch .av { width: 20px; height: 20px; grid-row: span 2; }
 .watch .what { font-size: 13px; font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch .ago { font-size: 11px; color: var(--muted); white-space: nowrap; }
 .watch .said { grid-column: 2 / -1; font-size: 12px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .watch.off { opacity: .55; }
+.watch .kick { grid-row: 1; grid-column: 4; width: 18px; height: 18px; padding: 0; justify-content: center; font-size: 15px; opacity: 0; }
+.watch:hover .kick, .watch .kick:focus-visible { opacity: 1; }
+@media (hover: none) { .watch .kick { opacity: .6; } }
 /* What a room's agent waits on: in the list under the name, and under the track. */
 .rooms .preview .wait { display: inline-flex; align-items: center; gap: 3px; }
 .wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; }
@@ -362,11 +365,11 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 /* A running loop's hamster runs: its wheel turns and it bobs. */
 .av.loop { position: relative; }
 .av.loop svg { position: absolute; inset: 0; }
-.pres.on .av.loop .turn { transform-origin: 50% 46.875%; animation: turn 2.4s linear infinite; } /* the wheel's hub, 16,15 of 32 */
-.pres.on .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
+.watch:not(.off) .av.loop .turn { transform-origin: 50% 46.875%; animation: turn 2.4s linear infinite; } /* the wheel's hub, 16,15 of 32 */
+.watch:not(.off) .av.loop .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
-@media (prefers-reduced-motion: reduce) { .pres.on .av.loop .turn, .pres.on .av.loop .run { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .watch .av.loop .turn, .watch .av.loop .run { animation: none; } }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
 .asks { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 2px; }
@@ -605,7 +608,7 @@ const T = RU ? {
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
-  pipeline: 'Пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения',
+  pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения',
   steps: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   stepShort: {ai: 'ИИ-аудит', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
   chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт e2e', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
@@ -623,7 +626,7 @@ const T = RU ? {
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Перестать наблюдать', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, mention: n => `Упомянуть @${n}`, edit: 'Изменить', addField: 'Добавить поле', expand: 'Клик — развернуть, двойной — изменить', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, slowsHint: 'Пока отчёт не меняется, луп ходит реже: 3 раза в своём темпе, 5 раз раз в 5 мин, 10 раз раз в 10 мин, дальше раз в час. Любое изменение возвращает темп.', till: s => `до ${s}`,
@@ -650,7 +653,7 @@ const T = RU ? {
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
-  pipeline: 'Pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches',
+  pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches',
   steps: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   stepShort: {ai: 'AI audit', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
   chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · e2e next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
@@ -668,7 +671,7 @@ const T = RU ? {
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: 'took', released: 'released', held: 'held', until: 'until', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
+  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop watching', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, mention: n => `Mention @${n}`, edit: 'Edit', addField: 'Add field', expand: 'Click to expand, double-click to edit', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, slowsHint: 'While its report stays the same a loop runs less often: three runs at its pace, five at 5 min, ten at 10 min, then hourly. Any change brings the pace back.', till: s => `until ${s}`,
@@ -1021,7 +1024,7 @@ function rich(text) {
 // ticket; any other URL shows without its scheme and is cut to fit.
 function urlLabel(u) {
   let m;
-  if ((m = /\/-\/pipelines\/(\d+)\/?$/.exec(u))) return T.pipeline + ' #' + m[1];
+  if ((m = /\/-\/pipelines\/(\d+)\/?$/.exec(u))) return T.pipe + ' #' + m[1];
   if ((m = /\/-\/jobs\/(\d+)\/?$/.exec(u))) return T.job + ' #' + m[1];
   if ((m = /\/-\/merge_requests\/(\d+)\/?$/.exec(u))) return '!' + m[1];
   if ((m = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u))) return m[1];
@@ -1575,7 +1578,7 @@ function replyButton(v) {
 function replyTo(v, quote) {
   if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
   const md = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
-  const b = block('q', md, el('b', '', v.from), el('span', 'qt', quote));
+  const b = block('q', md, el('b', '', shown(v.from)), el('span', 'qt', quote));
   b.dataset.id = v.id;
   putBlock(b);
 }
@@ -1682,6 +1685,7 @@ async function showBusy() {
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
 const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n);
 function ctxTip(node, text) {
+  node.querySelectorAll('[title]').forEach(x => x.removeAttribute('title')); // the face's name would cover it: the row says the name
   const t = [text, node.dataset.ctx].filter(Boolean).join('\n');
   if (t) node.dataset.tip = t;
   return node;
@@ -1718,8 +1722,17 @@ function kickButton(name) {
   const b = el('button', 'icon kick', '×');
   b.type = 'button';
   b.title = T.kick;
-  b.setAttribute('aria-label', T.kick + ': ' + name);
+  b.setAttribute('aria-label', T.kick + ': ' + shown(name));
   b.onclick = async () => { if (await post0('/api/leave', {room, name})) refresh(); };
+  return b;
+}
+
+// stopButton ends a watch: the page may not stop a loop itself, it tells it to.
+function stopButton(name) {
+  const b = el('button', 'icon kick', '×');
+  [b.type, b.title] = ['button', T.stopWatch];
+  b.setAttribute('aria-label', T.stopWatch + ': ' + shown(name));
+  b.onclick = async e => { e.stopPropagation(); if (await post('msg', {text: '@' + name + ' stop', to: [name]})) refresh(); };
   return b;
 }
 
@@ -1728,7 +1741,7 @@ function kickButton(name) {
 function leadButton(name, on) {
   const b = el('button', 'icon lead' + (on ? ' on' : ''), icon('crown'));
   b.type = 'button';
-  b.title = on ? T.dropLead : T.makeLead(name);
+  b.title = on ? T.dropLead : T.makeLead(shown(name));
   b.setAttribute('aria-label', b.title);
   b.setAttribute('aria-pressed', String(on));
   if (SHARED) b.disabled = true;
@@ -1777,7 +1790,7 @@ function renderInfo(st) {
   const task = t => {
     const loop = LOOP.exec(t.title); // ended: a loop at work is a watch
     const li = el('li', 'task', el('div', 'row', avatar(t.from, loop ? 'loop' : kindOf(t.from)),
-      el('span', 'title', loop ? t.from : t.title), el('span', 'right state ' + t.state, T.st[t.state] || t.state)));
+      el('span', 'title', loop ? shown(t.from) : t.title), el('span', 'right state ' + t.state, T.st[t.state] || t.state)));
     if (loop) {
       const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
       const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
@@ -1812,7 +1825,7 @@ function renderInfo(st) {
     const now = t.now ? t.now.split('\n').map(plain) : said ? [(said.body.text || '').split('\n')[0].replace(/^~ /, '').replace(/^done · /, '').replace(key + ' ', '')] : []; // the key is in the row's name
     const li = el('li', 'watch' + (runner && !runner.listening && !runner.remote ? ' off' : ''), avatar(t.from, 'loop'),
       el('span', 'what', kind, url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd)), el('span', 'ago', said ? when(said.ts) : ''),
-      el('span', 'said', now.join(' · ') || '—'));
+      el('span', 'said', now.join(' · ') || '—'), SHARED ? null : stopButton(t.from));
     if (now.length) li.dataset.tip = now.join('\n');
     return li;
   }));

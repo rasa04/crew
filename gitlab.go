@@ -66,7 +66,7 @@ func gitlabLine(dir, mrURL string) (string, error) {
 	if _, err := gitlabGet(api+"/merge_requests/"+iid, token, &mr); err != nil {
 		return "", err
 	}
-	s := lookBack(dir)
+	s := lookBack(dir, mrURL)
 	switch mr.State {
 	case "merged": // a stacked MR merges into its parent's branch, not into the main one
 		return s.tell([]fact{{k: "state", v: "merged", say: "Влит в " + mr.TargetBranch, wake: true}})

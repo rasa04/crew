@@ -268,7 +268,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			if back {
 				said = "Снова работает"
 			}
-		case out == lr.Last: // the same report: news only after an error, waking nobody
+		case out == lr.Last && !watches(l.s.dir, lr.Name): // the same report: news only after an error, waking nobody
 			if back {
 				said = out
 			}
