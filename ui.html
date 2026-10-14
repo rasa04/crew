@@ -159,6 +159,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .node.part { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--side)); }
 .node.wait { border-color: var(--muted); }
 .node.skip { border-style: dashed; }
+.node.past { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
+.now.past { color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
 .node.cur { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 30%, transparent); }
 .now { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border-radius: 10px;
   color: var(--muted); background: color-mix(in srgb, currentColor 9%, transparent); }
@@ -586,7 +588,7 @@ const T = RU ? {
     qa: {wait: 'ждёт QA', run: 'у QA', ok: 'QA ок', fail: 'баги QA', part: 'QA', skip: 'без QA'},
     ship: {wait: 'к отгрузке', run: 'в отгрузке', ok: 'отгружено'}, prod: {run: 'отгружено', wait: 'пора принять', ok: 'принято'},
     merged: 'влит', part: 'не всё'},
-  states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно'},
+  states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
   pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем', placeholderTo: n => `Сообщение для @${n} · @имя — другому`,
@@ -630,7 +632,7 @@ const T = RU ? {
     qa: {wait: 'QA waits', run: 'in QA', ok: 'QA ok', fail: 'QA bugs', part: 'QA', skip: 'no QA'},
     ship: {wait: 'ready to ship', run: 'shipping', ok: 'shipped'}, prod: {run: 'shipped', wait: 'time to accept', ok: 'accepted'},
     merged: 'merged', part: 'partial'},
-  states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed'},
+  states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
   pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone', placeholderTo: n => `Message for @${n} · @name for someone else`,
@@ -883,17 +885,21 @@ function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
   $('#trackSec').hidden = !Object.keys(tr).length;
   if ($('#trackSec').hidden) return;
-  const ice = frozen(tr), cur = tr[trackPick] ? trackPick : [...STEPS].reverse().find(k => tr[k]);
-  const lastOk = STEPS.reduce((n, k, i) => stepOf(tr[k]).s === 'ok' || stepOf(tr[k]).s === 'skip' ? i : n, -1);
+  // A step with no record before one the task has reached was passed before
+  // the track was kept: shown passed, dimmed, not as a gap.
+  const reached = STEPS.reduce((n, k, i) => tr[k] ? i : n, -1);
+  const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
+  const ice = frozen(tr), cur = trackPick && at(trackPick).s ? trackPick : STEPS[reached];
+  const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
   const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
-    const x = stepOf(tr[k]), b = el('button', 'node ' + (x.s || 'todo') + (k === cur ? ' cur' : ''), glyph(k));
+    const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === cur ? ' cur' : ''), glyph(k));
     [b.type, b.title] = ['button', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`];
     b.setAttribute('aria-label', b.title);
     b.onclick = () => { trackPick = k === trackPick ? '' : k; showTrack(card); };
     return b;
   }));
   rail.style.setProperty('--done', `calc((100% - 26px) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
-  const x = stepOf(tr[cur]);
+  const x = at(cur);
   const now = el('div', 'now ' + (x.s || 'todo'), glyph(cur), el('b', '', T.steps[cur], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))),
     x.note ? el('span', 'note', x.note) : null);
   const head = $('#trackSec h3');
