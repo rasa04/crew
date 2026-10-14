@@ -117,7 +117,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .mark { font-size: 11px; margin-left: 5px; }
 .rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .rooms .name.topic + .time { align-self: start; padding-top: 2px; }
-.rooms .key { flex: none; font-weight: 600; color: var(--fg); opacity: .7; font-variant-numeric: tabular-nums; }
 .rooms .time { color: var(--muted); font-size: 10.5px; white-space: nowrap; justify-self: end; display: inline-flex; align-items: center; gap: 5px; }
 /* A pinned room: a small pin by its time, as the header's pin button draws it. */
 .rooms .pinned { display: inline-flex; color: var(--muted); }
@@ -1219,16 +1218,14 @@ function renderRooms(rooms) {
     if (b) b.title = forMe ? T.forMeN(forMe) : T.unreadN(unread);
     return b;
   };
-  // A room with a topic goes by it, its name leads the line under it; in an epic a ticket's number is enough.
-  const key = r => lobbies.has(r.folder) || lobbies.has(r.name) ? r.name.replace(/^[A-Z][A-Z0-9]*-(?=\d+$)/, '') : r.name;
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time', pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null,
         r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all
+      el('span', 'preview', asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
-    if (!r.topic && !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
+    if (!asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
