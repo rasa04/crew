@@ -228,3 +228,16 @@ func TestBackoff(t *testing.T) {
 		}
 	}
 }
+
+func TestSlowestHoldsTheBackoff(t *testing.T) {
+	lp := Loop{Every: 10 * time.Minute, Idle: 30, Slowest: 15 * time.Minute}
+	if got := lp.pace(); got != 15*time.Minute {
+		t.Errorf("held: %s", got)
+	}
+	if lp.Slowest = 0; lp.pace() != time.Hour {
+		t.Errorf("unheld: %s", lp.pace())
+	}
+	if lp := (Loop{Every: 20 * time.Minute, Idle: 30, Slowest: 15 * time.Minute}); lp.pace() != 20*time.Minute {
+		t.Errorf("slowest under every: %s", lp.pace())
+	}
+}

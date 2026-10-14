@@ -42,12 +42,15 @@ type Loop struct {
 	Every time.Duration `json:"every"`
 	Until string        `json:"until,omitempty"`
 	Max   time.Duration `json:"max,omitempty"` // in a start request; Ends after that
-	Ends  int64         `json:"ends,omitempty"`
-	Task  string        `json:"task,omitempty"`
-	Last  string        `json:"last,omitempty"`
-	Err   string        `json:"err,omitempty"` // the error said since Last, if any
-	Ran   int64         `json:"ran,omitempty"`
-	Idle  int           `json:"idle,omitempty"` // runs in a row that changed nothing
+	// Slowest holds the backoff: a watch on what people change by hand
+	// (a ticket's status) looks at least this often.
+	Slowest time.Duration `json:"slowest,omitempty"`
+	Ends    int64         `json:"ends,omitempty"`
+	Task    string        `json:"task,omitempty"`
+	Last    string        `json:"last,omitempty"`
+	Err     string        `json:"err,omitempty"` // the error said since Last, if any
+	Ran     int64         `json:"ran,omitempty"`
+	Idle    int           `json:"idle,omitempty"` // runs in a row that changed nothing
 }
 
 // backoff: a loop whose report stays the same runs less often: three runs at
@@ -64,6 +67,15 @@ func backoff(every time.Duration, idle int) time.Duration {
 		step = 5 * time.Minute
 	}
 	return max(every, step)
+}
+
+// pace: how long until the loop's next run.
+func (lp Loop) pace() time.Duration {
+	d := backoff(lp.Every, lp.Idle)
+	if lp.Slowest > 0 && d > lp.Slowest {
+		d = max(lp.Slowest, lp.Every)
+	}
+	return d
 }
 
 type loopRun struct {
@@ -250,7 +262,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			lr.Idle++
 		}
 		lr.Ran = time.Now().UnixMilli()
-		next := backoff(lr.Every, lr.Idle)
+		next := lr.pace()
 		l.save()
 		l.mu.Unlock()
 		if out != last && out != "" {
@@ -344,6 +356,9 @@ func (l *loops) save() {
 func describe(lp Loop) string {
 	argv := append([]string{filepath.Base(lp.Cmd[0])}, lp.Cmd[1:]...)
 	s := "↻ every " + lp.Every.String()
+	if lp.Slowest > 0 {
+		s += ", at least every " + lp.Slowest.String()
+	}
 	if lp.Until != "" {
 		s += " until " + lp.Until
 	}

@@ -49,7 +49,7 @@ Usage:
   veche share stop ROOM | veche shares       revoke its links | list live links
   veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
   veche on --for NAME -- CMD ARGS            run CMD per event, {} replaced by the line (wakes Codex: codex queue)
-  veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
+  veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
                                              run CMD on a schedule as NAME; post its output to --to
                                              (default: you) when it changes; stop when it matches RE
   veche loop stop NAME | veche loops         stop a loop | list this device's loops
@@ -513,7 +513,7 @@ func run(args []string) error {
 		for _, lp := range all {
 			ran := "not yet"
 			if lp.Ran > 0 {
-				next := time.Until(time.UnixMilli(lp.Ran).Add(backoff(lp.Every, lp.Idle))).Round(time.Second)
+				next := time.Until(time.UnixMilli(lp.Ran).Add(lp.pace())).Round(time.Second)
 				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
 			}
 			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
@@ -573,14 +573,14 @@ func run(args []string) error {
 
 func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
 	if len(pos) != 2 || len(tail) == 0 {
-		return errors.New("usage: veche loop ROOM NAME --every 2m [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
+		return errors.New("usage: veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
 	}
 	lp := Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
 	if len(lp.To) == 0 && as != "" {
 		lp.To = []string{as}
 	}
 	var err error
-	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max} {
+	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max, "slowest": &lp.Slowest} {
 		if v := fl[k]; v != "" {
 			if *d, err = time.ParseDuration(v); err != nil {
 				return fmt.Errorf("--%s: %w", k, err)
