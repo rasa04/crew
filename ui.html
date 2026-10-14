@@ -11,21 +11,21 @@
   --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #666560; --line: #e6e5e1; --hover: #efeeea;
   --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
   --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%; --who-l: 28%;
-  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf;
+  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd; --ice: #2f7fc1;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
     --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
     --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0;
+    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0; --ice: #7cc0f5;
   }
 }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
   --sel: #333333; --btn: #383838; --accent: #d97757; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
   --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0;
+  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0; --ice: #7cc0f5;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -85,17 +85,24 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .name.topic + .time { align-self: start; padding-top: 2px; }
 .rooms .key { margin-right: 6px; font-weight: 600; color: var(--fg); opacity: .7; font-variant-numeric: tabular-nums; }
 .rooms .time { color: var(--muted); font-size: 10.5px; white-space: nowrap; justify-self: end; }
-.rooms .preview { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rooms .badge, .rooms .stage { font-size: 10.5px; line-height: 16px; }
+.rooms .preview { color: var(--muted); font-size: 11.5px; display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.rooms .preview .key { margin-right: 0; flex: none; }
+.rooms .preview .q { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rooms .badge { font-size: 10.5px; line-height: 16px; }
 .rooms .pill { justify-self: end; display: flex; align-items: center; gap: 4px; }
-/* Where a task is on its way: an outlined chip, apart from the filled marks. */
-.stage { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; color: var(--muted); white-space: nowrap; }
-.stage.run { color: var(--accent); }
-.stage.ok { color: var(--green); }
-.stage.fail { color: var(--red); }
-.stage.part { color: var(--amber); }
-.stage .ice { margin-right: 3px; }
-#sub .stage { margin-right: 8px; flex: none; }
+/* Where a task is on its way: a tag of a step's icon and word, tinted by its state; the human's audit and QA as one tag of
+   two halves; a frozen branch leads with a snowflake. */
+.stage { display: inline-flex; flex: none; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, transparent); }
+.stage > span + span { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--fg) 12%, transparent); }
+.stage svg { width: 11px; height: 11px; flex: none; }
+.stage .run { color: var(--accent); }
+.stage .ok { color: var(--green); }
+.stage .fail { color: var(--red); }
+.stage .part { color: var(--amber); }
+.stage .merged { color: var(--violet); }
+.stage .ice { color: var(--ice); padding: 0 4px; }
+#sub .stage { margin-right: 8px; }
 /* The pipeline: rooms every task passes through, numbered in order. */
 .rooms li.piped { padding-left: 4px; }
 .rooms li.piped .preview { display: none; }
@@ -517,7 +524,11 @@ const T = RU ? {
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   pipeline: 'Пайплайн', track: 'Дорожка', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
   steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка'},
-  chip: {ai: 'ИИ-аудит', docs: 'сверка', audit: 'аудит', qa: 'QA', noQa: 'без QA', shipping: 'в отгрузке', merged: 'влит', part: 'не всё'},
+  chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
+    docs: {wait: 'сверка', run: 'сверка', ok: 'сверено', fail: 'расхождения', part: 'сверка', skip: 'без сверки'},
+    audit: {wait: 'на аудите', run: 'аудит идёт', ok: 'аудит ок', fail: 'аудит не ок', part: 'аудит', skip: 'без аудита'},
+    qa: {wait: 'ждёт QA', run: 'у QA', ok: 'QA ок', fail: 'баги QA', part: 'QA', skip: 'без QA'},
+    shipping: 'в отгрузке', merged: 'влит', part: 'не всё'},
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
@@ -550,7 +561,11 @@ const T = RU ? {
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   pipeline: 'Pipeline', track: 'Track', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
   steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping'},
-  chip: {ai: 'AI audit', docs: 'check', audit: 'audit', qa: 'QA', noQa: 'no QA', shipping: 'shipping', merged: 'merged', part: 'partial'},
+  chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
+    docs: {wait: 'check', run: 'check', ok: 'checked', fail: 'mismatches', part: 'check', skip: 'no check'},
+    audit: {wait: 'in audit', run: 'auditing', ok: 'audit ok', fail: 'audit failed', part: 'audit', skip: 'no audit'},
+    qa: {wait: 'QA waits', run: 'in QA', ok: 'QA ok', fail: 'QA bugs', part: 'QA', skip: 'no QA'},
+    shipping: 'shipping', merged: 'merged', part: 'partial'},
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
@@ -754,30 +769,41 @@ const stepOf = v => {
   return STATES.includes(w) ? {s: w, note: rest.join(' ')} : {s: t ? 'run' : '', note: t}; // a bare note is a step under way
 };
 const frozen = tr => ['ok'].includes(stepOf(tr.audit).s) || ['run', 'ok'].includes(stepOf(tr.ship).s);
-// where: one chip for where a task stands — its furthest step; the human's
-// audit and QA go together, as they run side by side.
+// where: where a task stands — its furthest step, as segments of one tag;
+// the human's audit and QA go together, as they run side by side.
 function where(tr) {
   if (!tr) return null;
   const g = k => stepOf(tr[k]), ship = g('ship'), audit = g('audit'), qa = g('qa'), ice = frozen(tr);
-  const mark = x => x.s === 'ok' ? ' ✓' : x.s === 'fail' ? ' ✕' : '';
-  if (ship.s) return {text: ship.s === 'ok' ? T.chip.merged : T.chip.shipping, cls: 'ok', ice: ship.s !== 'ok'};
-  if (audit.s || qa.s) {
-    const parts = [audit.s && T.chip.audit + mark(audit), qa.s && (qa.s === 'skip' ? T.chip.noQa : T.chip.qa + mark(qa))].filter(Boolean);
-    const xs = [audit, qa].filter(x => x.s);
-    return {text: parts.join(' · '), cls: xs.some(x => x.s === 'fail') ? 'fail' : xs.every(x => x.s === 'ok' || x.s === 'skip') ? 'ok' : 'wait', ice};
-  }
+  if (ship.s) return {ice: false, segs: [ship.s === 'ok' ? {k: 'merged', text: T.chip.merged, cls: 'merged'} : {k: 'ship', text: T.chip.shipping, cls: 'ok'}]};
+  if (audit.s || qa.s) return {ice, segs: [audit.s && {k: 'audit', text: T.chip.audit[audit.s], cls: audit.s}, qa.s && {k: 'qa', text: T.chip.qa[qa.s], cls: qa.s}].filter(Boolean)};
   for (const k of ['docs', 'e2e', 'ai']) {
     const x = g(k);
     if (!x.s) continue;
     const n = k === 'e2e' && (x.note.match(/^\d+\/\d+/) || [])[0];
-    return {text: (k === 'e2e' ? 'e2e' + (n ? ' ' + n : '') : T.chip[k]) + (x.s === 'part' ? ' ' + T.chip.part : mark(x)), cls: x.s, ice};
+    return {ice, segs: [{k, text: k === 'e2e' ? 'e2e' + (n ? ' ' + n : '') + (x.s === 'part' ? ' · ' + T.chip.part : '') : T.chip[k][x.s], cls: x.s}]};
   }
   return null;
 }
+// Each step's icon, drawn like the page's other icons (Lucide).
+const GLYPHS = {
+  ai: '<path d="M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z"/>',
+  e2e: '<path d="M10 2v7.53a2 2 0 0 1-.21.9L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.07-10.12A2 2 0 0 1 14 9.53V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
+  docs: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>',
+  audit: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
+  ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+  merged: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  ice: '<path d="M2 12h20M12 2v20m8-6-4-4 4-4M4 8l4 4-4 4m12-12-4 4-4-4m0 16 4-4 4 4"/>',
+};
+const glyph = k => {
+  const g = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'});
+  g.innerHTML = GLYPHS[k];
+  return g;
+};
 const chip = tr => {
   const w = where(tr);
   if (!w) return null;
-  const c = el('span', 'stage ' + w.cls, w.ice ? el('span', 'ice', '❄') : null, w.text);
+  const c = el('span', 'stage', w.ice ? el('span', 'ice', glyph('ice')) : null, ...w.segs.map(x => el('span', x.cls, glyph(x.k), x.text)));
   c.title = (w.ice ? T.frozen + '\n' : '') + STEPS.filter(k => tr[k]).map(k => `${T.steps[k]}: ${tr[k]}`).join('\n');
   return c;
 };
@@ -1066,8 +1092,8 @@ function renderRooms(rooms) {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) && !r.step ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? askedHere(r) : ''),
-      el('span', 'pill', chip(r.track), mark(r)));
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, chip(r.track), asked[r.name] ? el('span', 'q', askedHere(r)) : null),
+      el('span', 'pill', mark(r)));
     if (mine[r.name]) li.classList.add('needs');
     li.querySelector('.name').title = (r.topic ? `${r.name} · ${r.topic}` : r.name) + (said(r) ? '\n' + said(r) : '');
     li.querySelector('.preview').title = li.querySelector('.preview').textContent;
