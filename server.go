@@ -6,7 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +29,26 @@ import (
 
 //go:embed ui.html
 var uiPage []byte
+
+// The page's typefaces, Latin and Cyrillic, served from the binary: a link
+// opened without the internet looks the same.
+//
+//go:embed fonts/*.woff2
+var fontFiles embed.FS
+
+var fontFileRe = regexp.MustCompile(`^[a-z-]+\.woff2$`)
+
+func serveFont(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("file")
+	b, err := fontFiles.ReadFile("fonts/" + name)
+	if !fontFileRe.MatchString(name) || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "font/woff2")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Write(b)
+}
 
 // uiRev names this build's page: an open tab whose daemon came back with
 // another one reloads.
@@ -251,6 +272,7 @@ func (d *daemon) routes() *http.ServeMux {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(uiPage)
 	})
+	mux.HandleFunc("GET /fonts/{file}", serveFont)
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
 		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})

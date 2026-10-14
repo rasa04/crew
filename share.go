@@ -186,6 +186,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(uiPage)
 	}))
+	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { serveFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos(), "room": sh.Room, "shared": true, "until": sh.Until, "ui": uiRev})
 	}))
