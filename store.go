@@ -265,9 +265,7 @@ type MemberView struct {
 
 type RoomInfo struct {
 	Name        string `json:"name"`
-	Preview     string `json:"preview,omitempty"` // the start of the last message, on one line
-	By          string `json:"by,omitempty"`      // who wrote it
-	Entries     int    `json:"entries"`           // what people see: no service entries
+	Entries     int    `json:"entries"` // what people see: no service entries
 	Archived    bool   `json:"archived,omitempty"`
 	Folder      string `json:"folder,omitempty"`      // the card's folder field
 	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
@@ -357,6 +355,7 @@ func Open(dir string) (*Store, error) {
 	}
 	s := &Store{
 		dir:     dir,
+		devices: map[string]bool{},
 		now:     time.Now,
 		idents:  map[string]*ident{},
 		names:   map[string]string{},
@@ -378,7 +377,6 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	s.devices = map[string]bool{}
 	if cfg, err := loadPeers(dir); err != nil {
 		log.Printf("peers.json: %v", err)
 	} else {
@@ -433,9 +431,7 @@ func (s *Store) loadKeys() error {
 			log.Printf("%s: %v", f, err)
 			continue
 		}
-		id.key = ed25519.NewKeyFromSeed(seed)
-		id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
-		s.addIdent(id)
+		s.addIdent(id, seed)
 	}
 	// A key cut short by a crash: an agent's is set aside and the agent
 	// joins again under a new key. The human's cannot be replaced quietly.
@@ -448,7 +444,9 @@ func (s *Store) loadKeys() error {
 	return nil
 }
 
-func (s *Store) addIdent(id *ident) {
+func (s *Store) addIdent(id *ident, seed []byte) {
+	id.key = ed25519.NewKeyFromSeed(seed)
+	id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
 	s.idents[id.Name] = id
 	s.names[id.pub] = id.Name
 	s.kinds[id.pub] = id.Kind
@@ -478,9 +476,7 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 	if err != nil {
 		return nil, err
 	}
-	id.key = ed25519.NewKeyFromSeed(seed)
-	id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
-	s.addIdent(id)
+	s.addIdent(id, seed)
 	return id, nil
 }
 
@@ -572,9 +568,7 @@ func (s *Store) arrival(recs []*rec) []*rec {
 // arrived records an entry's place in the arrival order. ponytail: no fsync;
 // a line lost in a crash puts its entry after the others on the next start.
 func (s *Store) arrived(r *rec) {
-	if s.order != nil {
-		fmt.Fprintf(s.order, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
-	}
+	fmt.Fprintf(s.order, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
 }
 
 func before(a, b *rec) bool {
@@ -657,11 +651,9 @@ func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
 // result for the same log order, so every rule here depends only on entries.
 func (s *Store) apply(r *rec) {
 	room := r.room
-	if r.Kind != "mute" && !service(r.Kind) {
-		delete(room.muted, r.Author) // writing in a room is coming back to it
-	}
 	if !service(r.Kind) {
-		clear(room.archived) // anything new brings an archived room back
+		delete(room.muted, r.Author) // writing in a room is coming back to it
+		clear(room.archived)         // anything new brings an archived room back
 	}
 	switch r.Kind {
 	case "room":
@@ -1116,8 +1108,6 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 	return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
 }
 
-// mentions pulls @names out of a text; trailing dots and dashes are
-// punctuation, and an address like user@host is not a mention.
 // tagged: the names a text tags. Lines in quotes and code are someone else's
 // words or the machine's, and an @word near no name ('@return' in a pasted
 // docblock) is no tag; one a letter off a name is a typo, refused with the name.
@@ -1173,6 +1163,8 @@ func near(a, b string) bool {
 	return string(ra[i+1:]) == string(rb[i:]) // one letter added
 }
 
+// mentions pulls @names out of a text; trailing dots and dashes are
+// punctuation, and an address like user@host is not a mention.
 func mentions(text string) []string {
 	var out []string
 	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
@@ -1455,30 +1447,13 @@ func (s *Store) OpenAsks(name string) []AskView {
 	return out
 }
 
-// previewOf: the start of a message on one line, its lines' list and quote
-// marks out, so a message opening with a bare mention still says something.
-func previewOf(text string) string {
-	var parts []string
-	for _, l := range strings.Split(picRe.ReplaceAllString(text, "🖼 $1"), "\n") {
-		if l = lineMarkRe.ReplaceAllString(strings.TrimSpace(l), ""); l != "" {
-			parts = append(parts, l)
-		}
-		if len(parts) == 4 {
-			break
-		}
-	}
-	return strings.Join(parts, " ")
-}
-
-var lineMarkRe = regexp.MustCompile(`^(#+|>+|[-*+]|\d+[.)])\s+`)
-
 func terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
 
 // trackSteps: the card fields of a task's way, in order: the AI audit, e2e,
-// the description and checklist checked, the human's audit and QA (side by
-// side), shipping, and the days it settles on production before accepted.
+// the human's audit and QA (side by side), shipping, and the days it settles
+// on production before accepted.
 var trackSteps = []string{"ai", "e2e", "audit", "qa", "ship", "prod"}
 
 // LastSaid: the text of what name said last in room, or "".
@@ -1516,12 +1491,7 @@ func (s *Store) Rooms() []RoomInfo {
 			}
 		}
 		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
-			info.Deaf = true
-			for sb := range s.subs {
-				if sb.f.For == id.Name && (sb.f.Room == "" || sb.f.Room == r.Name) {
-					info.Deaf = false
-				}
-			}
+			info.Deaf = !s.listening(id.Name, r.Name)
 		}
 		me := Filter{For: s.owner.Name}
 		for _, e := range r.log {
@@ -1546,21 +1516,6 @@ func (s *Store) Rooms() []RoomInfo {
 		for _, t := range r.tasks {
 			if !terminal(t.state) {
 				info.Tasks++
-			}
-		}
-		for i := len(r.log) - 1; i >= 0; i-- {
-			if e := r.log[i]; e.Kind == "msg" || e.Kind == "ask" {
-				var b msgBody
-				json.Unmarshal(e.Body, &b)
-				first := previewOf(b.Text)
-				if first == "" && len(b.Files) > 0 {
-					first = "📎 " + b.Files[0].Name
-				}
-				if utf8.RuneCountInString(first) > 140 {
-					first = string([]rune(first)[:140]) + "…"
-				}
-				info.Preview, info.By = first, s.name(e.Author)
-				break
 			}
 		}
 		out = append(out, info)
@@ -1591,11 +1546,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			}
 		}
 		m.Remote = m.Kind != "human" && s.idents[m.Name] == nil
-		for sb := range s.subs {
-			if sb.f.For == m.Name && (sb.f.Room == "" || sb.f.Room == name) {
-				m.Listening = true
-			}
-		}
+		m.Listening = s.listening(m.Name, name)
 		st.Members = append(st.Members, m)
 	}
 	sort.Slice(st.Members, func(i, j int) bool {
@@ -1623,11 +1574,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
 	for _, t := range room.tasks {
-		v := TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated}
-		if b, err := os.ReadFile(nowPath(s.dir, v.From)); err == nil && nameRe.MatchString(v.From) {
-			v.Now = string(b)
-		}
-		st.Tasks = append(st.Tasks, v)
+		st.Tasks = append(st.Tasks, TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated})
 	}
 	sort.Slice(st.Tasks, func(i, j int) bool {
 		a, b := st.Tasks[i], st.Tasks[j]
@@ -1637,7 +1584,13 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		return a.Updated > b.Updated
 	})
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
-	// room and member entries are bookkeeping; Members already shows who is here.
+	for i, t := range st.Tasks { // every run of a loop is a task: only those shown read a file
+		if nameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
+			b, _ := os.ReadFile(nowPath(s.dir, t.From))
+			st.Tasks[i].Now = string(b)
+		}
+	}
+	// Service entries are bookkeeping; Members already shows who is here.
 	st.Entries = []View{}
 	for i := len(room.log) - 1; i >= 0 && len(st.Entries) < limit; i-- {
 		if r := room.log[i]; !service(r.Kind) {
@@ -1682,6 +1635,16 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 	return backlog, sb
 }
 
+// listening: someone here listens for name in room.
+func (s *Store) listening(name, room string) bool {
+	for sb := range s.subs {
+		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room) {
+			return true
+		}
+	}
+	return false
+}
+
 // Heard notes how far a listener for a name has read, so its next watch,
 // after a resume or a dead watch, picks up what came in between.
 func (s *Store) Heard(f Filter, pos uint64) {
@@ -1717,7 +1680,7 @@ func (s *Store) Unsubscribe(sb *sub) {
 			if !ok {
 				return
 			}
-			if v.Kind == "notice" && v.solo { // another listener has it otherwise
+			if v.solo { // another listener has it otherwise
 				s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
 			}
 		default:
@@ -1991,8 +1954,6 @@ func (s *Store) notice(roomName, pub, text string, toWait bool) {
 	}
 }
 
-// Enter makes a local agent a member of rooms, creating missing ones, so the
-// room-wide messages there reach it without it writing first.
 // Leave takes an agent or a loop out of a room: room-wide messages stop
 // reaching it and the room stops listing it. Its name still reaches it, and
 // writing there again brings it back.
@@ -2014,6 +1975,8 @@ func (s *Store) Leave(roomName, name string) error {
 	return err
 }
 
+// Enter makes a local agent a member of rooms, creating missing ones, so the
+// room-wide messages there reach it without it writing first.
 func (s *Store) Enter(name string, rooms []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

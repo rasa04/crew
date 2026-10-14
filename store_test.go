@@ -881,6 +881,20 @@ func TestRoomsShowADeafResponsible(t *testing.T) {
 	}
 }
 
+// A watcher's task carries where what it watches stands.
+func TestRoomTasksShowAWatchersNow(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.join("w", "loop")
+	mustPost(t, s, "w", "r", "task", taskBody{State: "working", Text: "watch"})
+	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
+	st, err := s.RoomState("r", 1)
+	if err != nil || len(st.Tasks) != 1 || st.Tasks[0].Now != "Тикет: «Готово»" {
+		t.Fatalf("tasks %+v, %v", st, err)
+	}
+}
+
 func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "r", "msg", msgBody{Text: "hi"})
@@ -900,19 +914,6 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 			if m.Name == s.owner.Name && !m.Muted {
 				t.Fatal("the room shows unmuted though this device muted it")
 			}
-		}
-	}
-}
-
-func TestPreviewOf(t *testing.T) {
-	for in, want := range map[string]string{
-		"@rasa\n1. **США** в карточке.\n2. второе": "@rasa **США** в карточке. второе",
-		"> цитата\nответ":                          "цитата ответ",
-		"одна строка":                              "одна строка",
-		"\n\n- a\n- b\n- c\n- d\n- e":              "a b c d",
-	} {
-		if got := previewOf(in); got != want {
-			t.Errorf("previewOf(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
