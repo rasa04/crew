@@ -70,8 +70,8 @@ func TestJiraLine(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	jiraHTTP.Transport = srv.Client().Transport
-	defer func() { jiraHTTP.Transport = nil }()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
 	api := jiraAPI
 	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
 	defer func() { jiraAPI = api }()
@@ -142,7 +142,7 @@ func TestJiraLine(t *testing.T) {
 	if _, card, _ := jiraLine(dir, srv.URL+"/browse/T-3"); !strings.HasPrefix(card["prod"], "run до ") {
 		t.Errorf("an hour after shipping: %v", card)
 	}
-	if line, _, _ := jiraLine(dir, srv.URL+"/browse/T-5"); line != "~ Тикет закрыт: «Принято»" { // a loop's --until '^Тикет закрыт' ends there
+	if line, _, _ := jiraLine(dir, " "+srv.URL+"/browse/T-5\n"); line != "~ Тикет закрыт: «Принято»" { // a loop's --until '^Тикет закрыт' ends there
 		t.Errorf("done: %q", line)
 	}
 	if !noDevtestRe.MatchString("Тесты будут проводиться тестировщиками после релиза раздела") || noDevtestRe.MatchString("тесты прошли") {

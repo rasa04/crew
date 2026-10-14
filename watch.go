@@ -10,10 +10,25 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
+
+// No redirects: Go would carry GitLab's PRIVATE-TOKEN to whatever host they name.
+var watchHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// secret: the variable env, or else the file of that name in the home directory.
+func secret(env, file string) string {
+	if v := strings.TrimSpace(os.Getenv(env)); v != "" {
+		return v
+	}
+	h, _ := os.UserHomeDir()
+	b, _ := os.ReadFile(filepath.Join(h, file))
+	return strings.TrimSpace(string(b))
+}
 
 // fact: one thing a watcher sees. An empty value is the thing gone, said only
 // when it was there before.

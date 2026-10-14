@@ -17,16 +17,10 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 )
-
-// No redirects: Go would carry PRIVATE-TOKEN to whatever host they name.
-var gitlabHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 type gitlabMR struct {
 	IID                 int             `json:"iid"`
@@ -35,7 +29,6 @@ type gitlabMR struct {
 	HasConflicts        bool            `json:"has_conflicts"`
 	DetailedMergeStatus string          `json:"detailed_merge_status"`
 	TargetBranch        string          `json:"target_branch"`
-	WebURL              string          `json:"web_url"`
 	HeadPipeline        *gitlabPipeline `json:"head_pipeline"`
 	Author              struct {
 		Username string `json:"username"`
@@ -278,16 +271,7 @@ func remoteProject(remote string) (host, project string, ok bool) {
 
 // gitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);
 // without one only public projects answer.
-func gitlabToken() string {
-	if t := strings.TrimSpace(os.Getenv("GITLAB_TOKEN")); t != "" {
-		return t
-	}
-	h, _ := os.UserHomeDir()
-	b, _ := os.ReadFile(filepath.Join(h, ".gitlab-token"))
-	return strings.TrimSpace(string(b))
-}
-
-const noToken = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
+func gitlabToken() string { return secret("GITLAB_TOKEN", ".gitlab-token") }
 
 func gitlabGet(u, token string, out any) (http.Header, error) {
 	req, err := http.NewRequest(http.MethodGet, u, nil)
@@ -297,19 +281,19 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 	if token != "" {
 		req.Header.Set("PRIVATE-TOKEN", token)
 	}
-	resp, err := gitlabHTTP.Do(req)
+	resp, err := watchHTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("нет связи с %s", req.URL.Host) // one line, the same every time: loops dedupe it
+		return nil, fmt.Errorf("нет связи с %s", req.URL.Host) // a line for people, not the dialer's details
 	}
 	defer resp.Body.Close()
-	hint := ""
-	if token == "" {
-		hint = noToken
-	}
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized && token != "":
 		return nil, errors.New("GitLab rejected the token (401)")
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
+		hint := ""
+		if token == "" {
+			hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
+		}
 		return nil, fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)
 	case resp.StatusCode >= 300:
 		return nil, fmt.Errorf("GitLab: %s", resp.Status)
