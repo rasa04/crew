@@ -759,7 +759,7 @@ const T = RU ? {
   fields: {},
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort',
-  profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', idle: () => 'idle', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
+  profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', idle: () => 'free', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', anyone: 'anyone', namesPh: 'who: roles, comma-separated — tester, auditor', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
@@ -2393,9 +2393,10 @@ async function renderHome() {
     return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, a.ts ? el('span', '', when(a.ts)) : null),
       el('p', '', plain(a.text)), answerControls(a));
   });
-  // Agents worth a look: the pipeline's, and those at work, asking or leading a room.
-  const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived);
-  const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (isBusy(n) || roomOf(n) || inbox.some(a => a.from === n) || ['builder', 'auditor', 'tester'].includes(people[n].role)))
+  // The pipeline's agents, free or not; a task's agent only in action — at
+  // work, asking, waiting on something: between turns it keeps its task, it is not free.
+  const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived), piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
+  const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (piped(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
   const agRow = n => {
     const r = roomOf(n), c = ctxs[n], pct = c ? ctxPct(c) : null;
