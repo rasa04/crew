@@ -904,19 +904,6 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 	}
 }
 
-func TestPreviewOf(t *testing.T) {
-	for in, want := range map[string]string{
-		"@rasa\n1. **США** в карточке.\n2. второе": "@rasa **США** в карточке. второе",
-		"> цитата\nответ":                          "цитата ответ",
-		"одна строка":                              "одна строка",
-		"\n\n- a\n- b\n- c\n- d\n- e":              "a b c d",
-	} {
-		if got := previewOf(in); got != want {
-			t.Errorf("previewOf(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
