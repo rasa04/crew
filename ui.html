@@ -923,7 +923,7 @@ function showTrack(card) {
   const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
   const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
   const furthest = STEPS[reached];
-  const tell = k => { const x = at(k); return el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))), x.note ? el('span', 'note', x.note) : null); };
+  const tell = k => { const x = at(k); return el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))), ...x.note ? x.note.split(' · ').map(n => el('span', 'note', n)) : []); }; // the back and the front audit, a line each
   const kids = [];
   if (frozen(tr)) { const ice = el('span', 'ice', glyph('ice')); ice.title = T.frozen; kids.push(ice); }
   if (reached >= 0) {

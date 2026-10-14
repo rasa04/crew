@@ -7,7 +7,9 @@ package main
 // devtest or such a comment changing wakes the ticket's agent; the ticket's
 // own status moving is said without waking anyone. Inside a loop it marks the
 // room's card: audit and qa; with no devtest, a word on the ticket that it
-// ships without one ("можно без DEVTEST") makes qa a skip. Shipping is the
+// ships without one ("можно без DEVTEST") makes qa a skip. The back and the
+// front are audited apart, each its own FIRSTAUDIT: audit goes as the side
+// furthest behind and tells both. Shipping is the
 // ticket's own status: ready, in a release (a QA card linked), shipped; then
 // the change settles on production for three days before it is accepted, and
 // "пора принять" wakes the agent to accept it. A ticket done starts its line
@@ -17,11 +19,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -99,15 +103,19 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 	if err := jiraGet(api+"3/issue/"+m[1]+"?fields=status,assignee,issuelinks", auth, &issue); err != nil {
 		return "", nil, err
 	}
-	// The newest of each: a second audit round or devtest replaces the first.
+	// The newest of each: a second devtest or release replaces the first.
 	latest := map[string]*jiraLinked{}
+	var audits []*jiraLinked
 	for _, l := range issue.Fields.Links {
 		for _, x := range []*jiraLinked{l.In, l.Out} {
 			if x == nil {
 				continue
 			}
 			p, n, _ := strings.Cut(x.Key, "-")
-			if p != "FIRSTAUDIT" && p != "DEVTEST" && p != "QA" {
+			if p == "FIRSTAUDIT" {
+				audits = append(audits, x)
+			}
+			if p != "DEVTEST" && p != "QA" {
 				continue
 			}
 			if cur := latest[p]; cur == nil || keyNum(n) > keyNum(strings.TrimPrefix(cur.Key, p+"-")) {
@@ -121,12 +129,27 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 	}
 	card := map[string]string{}
 	keys := []string{issue.Key}
-	for _, s := range []struct{ project, field, label string }{{"FIRSTAUDIT", "audit", "аудит"}, {"DEVTEST", "qa", "QA"}} {
-		if x := latest[s.project]; x != nil {
-			parts = append(parts, s.label+" "+x.Key+" "+x.Fields.Status.Name)
-			card[s.field] = jiraState(x.Fields.Status) + " " + x.Key + " " + x.Fields.Status.Name
-			keys = append(keys, x.Key)
+	sides, err := auditSides(api, auth, audits)
+	if err != nil {
+		return "", nil, err
+	}
+	var notes, states []string
+	for _, s := range sides {
+		n := strings.TrimSpace(s.name + " " + s.x.Key + " " + s.x.Fields.Status.Name)
+		parts = append(parts, "аудит "+n)
+		notes, states = append(notes, n), append(states, jiraState(s.x.Fields.Status))
+		keys = append(keys, s.x.Key)
+	}
+	for _, st := range []string{"fail", "run", "wait", "ok", "skip"} { // the side furthest behind
+		if slices.Contains(states, st) {
+			card["audit"] = st + " " + strings.Join(notes, " · ")
+			break
 		}
+	}
+	if x := latest["DEVTEST"]; x != nil {
+		parts = append(parts, "QA "+x.Key+" "+x.Fields.Status.Name)
+		card["qa"] = jiraState(x.Fields.Status) + " " + x.Key + " " + x.Fields.Status.Name
+		keys = append(keys, x.Key)
 	}
 	switch st := issue.Fields.Status.Name; st {
 	case "Готово к отгрузке":
@@ -203,6 +226,48 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 		line = "~ " + line // the first look, or only the ticket's own status moved
 	}
 	return line, card, nil
+}
+
+type auditSide struct {
+	name string // бэк or фронт; none while there is one side
+	x    *jiraLinked
+}
+
+// auditSides: the newest audit of each side, by its label backend or
+// frontend. One audit needs no look at its labels.
+func auditSides(api, auth string, audits []*jiraLinked) ([]auditSide, error) {
+	newest := map[string]*jiraLinked{}
+	for _, x := range audits {
+		side := ""
+		if len(audits) > 1 {
+			var l struct {
+				Fields struct {
+					Labels []string `json:"labels"`
+				} `json:"fields"`
+			}
+			if err := jiraGet(api+"3/issue/"+x.Key+"?fields=labels", auth, &l); err != nil {
+				return nil, err
+			}
+			for _, lb := range l.Fields.Labels {
+				if n := map[string]string{"backend": "бэк", "frontend": "фронт"}[lb]; n != "" {
+					side = n
+				}
+			}
+		}
+		if cur := newest[side]; cur == nil || keyNum(strings.TrimPrefix(x.Key, "FIRSTAUDIT-")) > keyNum(strings.TrimPrefix(cur.Key, "FIRSTAUDIT-")) {
+			newest[side] = x
+		}
+	}
+	names := slices.Sorted(maps.Keys(newest)) // бэк before фронт
+	out := make([]auditSide, 0, len(names))
+	for _, n := range names {
+		if len(names) == 1 {
+			out = append(out, auditSide{"", newest[n]})
+		} else {
+			out = append(out, auditSide{n, newest[n]})
+		}
+	}
+	return out, nil
 }
 
 // settleFor: how long a shipped change lives on production before it is accepted.

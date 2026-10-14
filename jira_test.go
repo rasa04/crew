@@ -19,7 +19,11 @@ func TestJiraLine(t *testing.T) {
 		"FIRSTAUDIT-100": `{"comments":[]}`,
 		"T-2":            `{"comments":[]}`,
 		"T-3":            `{"comments":[]}`,
+		"T-4":            `{"comments":[]}`,
+		"FIRSTAUDIT-20":  `{"comments":[]}`,
+		"FIRSTAUDIT-21":  `{"comments":[]}`,
 	}
+	labels := map[string]string{"FIRSTAUDIT-20": `["backend","core"]`, "FIRSTAUDIT-21": `["core","frontend"]`}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, _ := r.BasicAuth(); r.URL.Path != "/_edge/tenant_info" && (u != "me@x" || p != "tok") {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -35,6 +39,16 @@ func TestJiraLine(t *testing.T) {
 				{"inwardIssue":{"key":"FIRSTAUDIT-100","fields":{"status":{"name":"Аудит не ок","statusCategory":{"key":"done"}}}}},
 				{"inwardIssue":{"key":"DEVTEST-5","fields":{"status":{"name":"В процессе","statusCategory":{"key":"indeterminate"}}}}},
 				{"outwardIssue":{"key":"UXCOPY-1","fields":{"status":{"name":"Done","statusCategory":{"key":"done"}}}}}]}}`))
+		case path == "/c1/3/issue/T-4":
+			w.Write([]byte(`{"key":"T-4","fields":{"status":{"name":"Аудит кода/Тестирование","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[
+				{"inwardIssue":{"key":"FIRSTAUDIT-21","fields":{"status":{"name":"Нужен аудит","statusCategory":{"key":"new"}}}}},
+				{"inwardIssue":{"key":"FIRSTAUDIT-20","fields":{"status":{"name":"Аудит ок","statusCategory":{"key":"done"}}}}}]}}`))
+		case strings.HasPrefix(path, "/c1/3/issue/FIRSTAUDIT-"):
+			l := labels[strings.TrimPrefix(path, "/c1/3/issue/")]
+			if l == "" {
+				l = "[]"
+			}
+			w.Write([]byte(`{"fields":{"labels":` + l + `}}`))
 		case path == "/c1/3/issue/T-2" || path == "/c1/3/issue/T-3":
 			w.Write([]byte(`{"key":"` + strings.TrimPrefix(path, "/c1/3/issue/") + `","fields":{"status":{"name":"Отгружено","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
 		case strings.HasSuffix(path, "/changelog"):
@@ -72,6 +86,10 @@ func TestJiraLine(t *testing.T) {
 	t.Setenv("VECHE_LAST", "T-1 Аудит кода/Тестирование · аудит FIRSTAUDIT-9 Аудит ок")
 	if line, _, _ := jiraLine(srv.URL + "/browse/T-1"); strings.HasPrefix(line, "~ ") {
 		t.Errorf("a new audit and a comment woke nobody: %s", line)
+	}
+	if line, card, err := jiraLine(srv.URL + "/browse/T-4"); err != nil || card["audit"] != "wait бэк FIRSTAUDIT-20 Аудит ок · фронт FIRSTAUDIT-21 Нужен аудит" ||
+		!strings.Contains(line, " · аудит бэк FIRSTAUDIT-20 Аудит ок · аудит фронт FIRSTAUDIT-21 Нужен аудит") {
+		t.Errorf("the back audited, the front waiting: %s %v %v", line, card, err)
 	}
 	if _, card, err := jiraLine(srv.URL + "/browse/T-2"); err != nil || card["prod"] != "wait пора принять" || !strings.HasPrefix(card["ship"], "ok отгружено ") {
 		t.Errorf("three days after shipping: %v %v", card, err)
