@@ -21,6 +21,7 @@ func TestJiraLine(t *testing.T) {
 	}
 	labels := map[string]string{"FIRSTAUDIT-20": `["backend","core"]`, "FIRSTAUDIT-21": `["core","frontend"]`}
 	t1, devtest := "Аудит кода/Тестирование", "В процессе"
+	t6, t6qa := "Аудит кода/Тестирование", ""
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, _ := r.BasicAuth(); r.URL.Path != "/_edge/tenant_info" && (u != "me@x" || p != "tok") {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -40,6 +41,10 @@ func TestJiraLine(t *testing.T) {
 			w.Write([]byte(`{"key":"T-4","fields":{"status":{"name":"Аудит кода/Тестирование","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[
 				{"inwardIssue":{"key":"FIRSTAUDIT-21","fields":{"status":{"name":"Нужен аудит","statusCategory":{"key":"new"}}}}},
 				{"inwardIssue":{"key":"FIRSTAUDIT-20","fields":{"status":{"name":"Аудит ок","statusCategory":{"key":"done"}}}}}]}}`))
+		case path == "/c1/3/issue/T-6":
+			w.Write([]byte(`{"key":"T-6","fields":{"status":{"name":"` + t6 + `","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[` + t6qa + `
+				{"inwardIssue":{"key":"FIRSTAUDIT-30","fields":{"status":{"name":"Аудит ок","statusCategory":{"key":"done"}}}}},
+				{"inwardIssue":{"key":"DEVTEST-6","fields":{"status":{"name":"Тест ОК","statusCategory":{"key":"done"}}}}}]}}`))
 		case path == "/c1/3/issue/T-5":
 			w.Write([]byte(`{"key":"T-5","fields":{"status":{"name":"Принято","statusCategory":{"key":"done"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
 		case strings.HasPrefix(path, "/c1/3/issue/FIRSTAUDIT-"):
@@ -95,6 +100,28 @@ func TestJiraLine(t *testing.T) {
 		t1, devtest = c.t1, c.devtest
 		if line, _, err := jiraLine(dir, srv.URL+"/browse/T-1"); err != nil || line != c.want {
 			t.Errorf("%s: %q %v, want %q", c.why, line, err, c.want)
+		}
+	}
+
+	// The audit and the devtest passed: time to attach it to the service's QA card.
+	t.Setenv("VECHE_LOOP", "jira-t-6")
+	qaCard := func(k, st string) string {
+		return `{"outwardIssue":{"key":"` + k + `","fields":{"status":{"name":"` + st + `","statusCategory":{"key":"new"}}}}},`
+	}
+	ready := "Аудит и девтест пройдены: пора прикреплять к отгрузке"
+	for _, c := range []struct{ why, t6, qa, comment, want, ship string }{
+		{"ready", t6, "", "", "~ Тикет: «Аудит кода/Тестирование»\nАудит пройден — " + ref("FIRSTAUDIT-30") + "\nДевтест пройден — " + ref("DEVTEST-6") + "\n" + ready, "wait прикрепить к отгрузке"},
+		{"attached", "Готово к отгрузке", qaCard("QA-20919", "Backlog на перенос"), "", "~ Тикет: «Готово к отгрузке»\nПрикреплён к отгрузке " + ref("QA-20919") + ", ждёт сборки", "run прикреплён к QA-20919"},
+		{"the bot detached it", "Готово к отгрузке", "", "*[jira-parser] Готовность к отгрузке*\\n\\nТикет не поедет в отгрузку, пока не исправлено:\\n\\n* Нет аудита в [https://g/mr/1|https://g/mr/1].",
+			ready + "\n💬 Deployer 3000 в " + ref("T-6") + ": «Тикет не поедет в отгрузку, пока не исправлено: * Нет аудита в https://g/mr/1.»", "wait прикрепить к отгрузке"},
+		{"in a build", "Готово к отгрузке", qaCard("QA-26095", "master"), "", "~ В релизе " + ref("QA-26095") + ": «master»", "run в релизе QA-26095 master"},
+	} {
+		t6, t6qa = c.t6, c.qa
+		if c.comment != "" {
+			comments["T-6"] = `{"comments":[{"author":{"accountId":"dp","displayName":"Deployer 3000"},"created":"2026-10-14T18:21:00.000+0300","body":"` + c.comment + `"}]}`
+		}
+		if line, card, err := jiraLine(dir, srv.URL+"/browse/T-6"); err != nil || line != c.want || card["ship"] != c.ship {
+			t.Errorf("%s: %q %q %v, want %q %q", c.why, line, card["ship"], err, c.want, c.ship)
 		}
 	}
 	t.Setenv("VECHE_LOOP", "")

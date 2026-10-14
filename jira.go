@@ -9,10 +9,13 @@ package main
 // room's card: audit and qa; with no devtest, a word on the ticket that it
 // ships without one ("можно без DEVTEST") makes qa a skip. The back and the
 // front are audited apart, each its own FIRSTAUDIT: audit goes as the side
-// furthest behind and tells both. Shipping is the ticket's own status: ready,
-// in a release (a QA card linked), shipped; then the change settles on
-// production for three days before it is accepted, and "пора принять" wakes
-// the agent to accept it. A ticket done is said "Тикет закрыт".
+// furthest behind and tells both. The audit passed and the devtest passed or
+// not needed, it wakes the agent to attach the ticket to its service's QA card
+// (it blocks the card, the deployer's bot checks it and takes it into a build,
+// or detaches it with a comment that wakes the agent too). Then shipped; the
+// change settles on production for three days before it is accepted, and
+// "пора принять" wakes the agent to accept it. A ticket done is said "Тикет
+// закрыт".
 
 import (
 	"encoding/json"
@@ -156,30 +159,6 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		card["qa"] = jiraState(x.Fields.Status) + " " + x.Key + " " + x.Fields.Status.Name
 		keys = append(keys, x.Key)
 	}
-	var shipping []fact
-	switch st := issue.Fields.Status.Name; st {
-	case "Готово к отгрузке":
-		card["ship"] = "wait готово к отгрузке"
-		if rel := latest["QA"]; rel != nil {
-			card["ship"] = "run в релизе " + rel.Key + " " + rel.Fields.Status.Name
-			shipping = append(shipping, fact{k: "release", v: rel.Key + " " + rel.Fields.Status.Name, say: "В релизе " + ref(rel.Key) + ": «" + rel.Fields.Status.Name + "»"})
-		}
-	case "Отгружено":
-		at, err := jiraShippedAt(api, issue.Key, auth)
-		if err != nil {
-			return "", nil, err
-		}
-		card["ship"] = "ok отгружено " + at.Local().Format("02.01")
-		if due := at.Add(settleFor); time.Now().Before(due) {
-			card["prod"] = "run до " + due.Local().Format("02.01 15:04")
-			shipping = append(shipping, fact{k: "prod", v: "run", say: "Отгружен " + at.Local().Format("02.01") + ", проверяем на проде до " + due.Local().Format("02.01 15:04")})
-		} else {
-			card["prod"] = "wait пора принять"
-			shipping = append(shipping, fact{k: "prod", v: "wait", say: "Три дня на проде прошли: пора принять", wake: true})
-		}
-	case "Принято":
-		card["ship"], card["prod"] = "ok отгружено", "ok принято"
-	}
 	ours := ""
 	if issue.Fields.Assignee != nil {
 		ours = issue.Fields.Assignee.AccountID
@@ -206,8 +185,9 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		newest := true
 		for _, x := range c.Comments {
 			at, err := time.Parse("2006-01-02T15:04:05.000-0700", x.Created)
-			// ponytail: the deployer is told by its name, as in GitLab; its comments are launch logs
-			if err != nil || x.Author.AccountID == ours || strings.Contains(strings.ToLower(x.Author.DisplayName), "deploy") {
+			// ponytail: the deployer is told by its name, as in GitLab; its comments are launch logs, but for its bot's word on shipping
+			deployer := strings.Contains(strings.ToLower(x.Author.DisplayName), "deploy")
+			if err != nil || x.Author.AccountID == ours || deployer && !strings.Contains(x.Body, "[jira-parser]") {
 				continue
 			}
 			if newest && at.After(said.at) {
@@ -223,9 +203,44 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		card["qa"] = "skip без девтестов — " + skipBy
 		qa = fact{k: "qa", v: "skip " + skipBy, say: "Можно без девтеста — " + skipBy, wake: true}
 	}
-	facts = append(append(facts, qa), shipping...)
+	facts = append(facts, qa)
+	rel := latest["QA"]
+	switch st := issue.Fields.Status.Name; {
+	case st == "Отгружено":
+		at, err := jiraShippedAt(api, issue.Key, auth)
+		if err != nil {
+			return "", nil, err
+		}
+		card["ship"] = "ok отгружено " + at.Local().Format("02.01")
+		if due := at.Add(settleFor); time.Now().Before(due) {
+			card["prod"] = "run до " + due.Local().Format("02.01 15:04")
+			facts = append(facts, fact{k: "prod", v: "run", say: "Отгружен " + at.Local().Format("02.01") + ", проверяем на проде до " + due.Local().Format("02.01 15:04")})
+		} else {
+			card["prod"] = "wait пора принять"
+			facts = append(facts, fact{k: "prod", v: "wait", say: "Три дня на проде прошли: пора принять", wake: true})
+		}
+	case st == "Принято":
+		card["ship"], card["prod"] = "ok отгружено", "ok принято"
+	case rel != nil:
+		card["ship"] = "run в релизе " + rel.Key + " " + rel.Fields.Status.Name
+		say := "В релизе " + ref(rel.Key) + ": «" + rel.Fields.Status.Name + "»"
+		if rel.Fields.Status.Name == "Backlog на перенос" { // the service's card: a build takes the ticket from there
+			card["ship"] = "run прикреплён к " + rel.Key
+			say = "Прикреплён к отгрузке " + ref(rel.Key) + ", ждёт сборки"
+		}
+		facts = append(facts, fact{k: "release", v: rel.Key + " " + rel.Fields.Status.Name, say: say})
+	case issue.Fields.Status.Category.Key == "done":
+	case strings.HasPrefix(card["audit"], "ok") && strings.HasPrefix(card["qa"], "ok"):
+		card["ship"] = "wait прикрепить к отгрузке"
+		facts = append(facts, fact{k: "ready", v: "yes", say: "Аудит и девтест пройдены: пора прикреплять к отгрузке", wake: true})
+	case strings.HasPrefix(card["audit"], "ok") && strings.HasPrefix(card["qa"], "skip"):
+		card["ship"] = "wait прикрепить к отгрузке"
+		facts = append(facts, fact{k: "ready", v: "yes", say: "Аудит пройден, девтест не нужен: пора прикреплять к отгрузке", wake: true})
+	case st == "Готово к отгрузке":
+		card["ship"] = "wait готово к отгрузке"
+	}
 	if said.who != "" {
-		body := []rune(strings.Join(strings.Fields(jiraLinkRe.ReplaceAllString(jiraMentionRe.ReplaceAllString(said.body, "@"), "$1")), " "))
+		body := []rune(strings.Join(strings.Fields(jiraLinkRe.ReplaceAllString(jiraMentionRe.ReplaceAllString(jiraParserRe.ReplaceAllString(said.body, ""), "@"), "$1")), " "))
 		if len(body) > 200 {
 			body = append(body[:200], '…')
 		}
@@ -249,6 +264,9 @@ func verdict(s jiraStatus) string {
 
 // jiraMentionRe: a mention in a comment's text, an account id to people.
 var jiraMentionRe = regexp.MustCompile(`\[~accountid:[^\]]*\]`)
+
+// jiraParserRe: the head of the deployer's bot's comment on shipping.
+var jiraParserRe = regexp.MustCompile(`^\*\[jira-parser\][^*]*\*`)
 
 // jiraLinkRe: a link in a comment's text, [what|where], to what it says.
 var jiraLinkRe = regexp.MustCompile(`\[([^|\]]+)\|[^\]]+\]`)
