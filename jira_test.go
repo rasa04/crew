@@ -16,7 +16,7 @@ func TestJiraLine(t *testing.T) {
 		"T-1": `{"comments":[{"author":{"accountId":"me","displayName":"Me"},"created":"2026-10-14T12:09:00.000+0500"},
 			{"author":{"accountId":"rm","displayName":"Egor"},"created":"2026-10-13T10:51:00.000+0500","body":"Можно без DEVTEST"}]}`,
 		"FIRSTAUDIT-9": `{"comments":[{"author":{"accountId":"aud","displayName":"Auditor"},"created":"2026-10-14T11:00:00.000+0500"}]}`,
-		"DEVTEST-5":    `{"comments":[{"author":{"accountId":"qa","displayName":"Olga"},"created":"2026-10-14T13:20:00.000+0500","body":"Нашла баг, [~accountid:712020:abc]  смотри\nшаг 3 в [STARS-59|https://x/59]"},
+		"DEVTEST-5": `{"comments":[{"author":{"accountId":"qa","displayName":"Olga"},"created":"2026-10-14T13:20:00.000+0500","body":"Нашла баг, [~accountid:712020:abc]  смотри\nшаг 3 в [STARS-59|https://x/59]"},
 			{"author":{"accountId":"dp","displayName":"Deployer 3000"},"created":"2026-10-14T14:00:00.000+0500","body":"Запуск из STARS"}]}`,
 	}
 	labels := map[string]string{"FIRSTAUDIT-20": `["backend","core"]`, "FIRSTAUDIT-21": `["core","frontend"]`}
