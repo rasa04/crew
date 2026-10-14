@@ -385,6 +385,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
 .ask .opts button { border-radius: 999px; background: var(--btn); }
+.ask .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
 .ask .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
@@ -621,7 +622,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   running: 'работает', stopped: 'остановлен',
-  asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
+  asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: 'взял', released: 'освободил', held: 'держал', until: 'до', left: 'ещё', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
@@ -667,7 +668,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   running: 'running', stopped: 'stopped',
-  asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
+  asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: 'took', released: 'released', held: 'held', until: 'until', left: 'left', min: 'min', h: 'h', cardBy: 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
@@ -1108,14 +1109,18 @@ async function post(kind, body, roomName = room) {
 const drafts = {}; // ask id → the answer being typed
 function answerControls(a) {
   const box = el('div');
-  if (a.options && a.options.length) {
-    box.append(el('div', 'opts', ...a.options.map(o => {
-      const b = el('button', '', o);
-      b.type = 'button';
-      b.onclick = () => post('answer', {ask: a.id, text: o}, a.room);
-      return b;
-    })));
-  }
+  // A question a minute old can be waved off: «неактуально» answers it. Not
+  // at once, so a question just read is not dismissed by a slip.
+  const stale = el('button', 'stale', T.stale);
+  [stale.type, stale.onclick] = ['button', () => post('answer', {ask: a.id, text: T.stale}, a.room)];
+  const left = (a.ts || 0) + 6e4 - Date.now();
+  if (left > 0) { stale.hidden = true; setTimeout(() => { stale.hidden = false; }, left); }
+  box.append(el('div', 'opts', ...(a.options || []).map(o => {
+    const b = el('button', '', o);
+    b.type = 'button';
+    b.onclick = () => post('answer', {ask: a.id, text: o}, a.room);
+    return b;
+  }), stale));
   const inp = el('input');
   inp.placeholder = T.answerPh;
   inp.value = drafts[a.id] || '';
@@ -1437,7 +1442,7 @@ function renderFeed(st) {
         if (ans) bub.append(ans.from === v.from // its asker closed it
           ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
           : el('div', 'answer', '✓ ' + shown(ans.from) + ': ' + ans.body.text));
-        else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room}));
+        else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}));
         else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')));
         bub.append(stamp(v.ts));
         break;
