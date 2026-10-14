@@ -190,7 +190,7 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .now b span { font-weight: 400; color: currentColor; }
 .now .note { grid-column: 2; }
 #trackPop .waitNow { margin: 6px 4px 2px; }
-.now.ok { color: var(--green); } .now.run, .now.wait { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
+.now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
 .watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
@@ -454,8 +454,14 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 /* A ring round an agent's face fills with its context. */
 .pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
 .pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
-/* What it is up to and its share show over the face on hover. */
-.pres[data-tip]:hover::before { content: attr(data-tip); position: absolute; left: -2px; bottom: calc(100% + 4px); z-index: 2; width: max-content; max-width: 240px; padding: 3px 8px; border-radius: 6px; background: var(--fg); color: var(--bg); font-size: 11px; line-height: 16px; font-variant-numeric: tabular-nums; white-space: pre-line; pointer-events: none; }
+/* One tooltip for the page, in the look of the track's popover: a title's text, or the steps of a track. */
+#tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+  font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#tip.on { opacity: 1; }
+#tip.steps { width: 300px; padding: 5px; white-space: normal; }
+#tip .now { padding: 5px 8px; }
+#tip .now + .now, #tip .waitNow + .now { margin-top: 3px; }
+#tip .waitNow { margin: 2px 4px 6px; }
 /* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
@@ -915,9 +921,13 @@ const chip = tr => {
   const w = where(tr);
   if (!w) return null;
   const c = el('span', 'stage', w.ice ? el('span', 'ice', glyph('ice')) : null, ...w.segs.map(x => el('span', x.cls, glyph(x.k), x.text)));
-  c.title = (w.ice ? T.frozen + '\n' : '') + STEPS.filter(k => tr[k]).map(k => `${T.steps[k]}: ${tr[k]}`).join('\n');
+  c.dataset.tip = T.track; // the tooltip draws the steps: tipOf
+  c.tipOf = () => el('div', '', w.ice ? el('div', 'waitNow', glyph('ice'), T.frozen) : '', ...STEPS.filter(k => tr[k]).map(k => stepRow(k, stepOf(tr[k]))));
   return c;
 };
+// stepRow: a step told in a line — its name, its state in words, its notes
+// (the back and the front audit, a line each).
+const stepRow = (k, x) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))), ...x.note ? x.note.split(' · ').map(n => el('span', 'note', n)) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
 // a click on a step tells that step in a popover under the header.
@@ -935,7 +945,7 @@ function showTrack(card) {
   const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
   const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
   const furthest = STEPS[reached];
-  const tell = k => { const x = at(k); return el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))), ...x.note ? x.note.split(' · ').map(n => el('span', 'note', n)) : []); }; // the back and the front audit, a line each
+  const tell = k => stepRow(k, at(k));
   const kids = [];
   if (frozen(tr)) { const ice = el('span', 'ice', glyph('ice')); ice.title = T.frozen; kids.push(ice); }
   if (reached >= 0) {
@@ -1638,6 +1648,34 @@ function taggable(node, name) {
   node.onclick = e => { if (!e.target.closest('a, button')) mention(name); };
   return node;
 }
+// The page's one tooltip instead of the browser's: anything with a title (it
+// moves to data-tip on the first hover) or data-tip shows its text, or what its
+// tipOf draws, above it, kept inside the window.
+const tipBox = el('div', '');
+[tipBox.id, tipBox.role] = ['tip', 'tooltip'];
+document.body.append(tipBox);
+let tipAt = null, tipWait = 0;
+const tipHide = () => { clearTimeout(tipWait); tipAt = null; tipBox.classList.remove('on'); };
+document.addEventListener('mouseover', e => {
+  const n = e.target.closest?.('[title], [data-tip]');
+  if (n === tipAt) return;
+  tipHide();
+  if (!n) return;
+  if (n.title) [n.dataset.tip, n.title] = [n.title, ''];
+  tipAt = n;
+  tipWait = setTimeout(() => {
+    const body = n.tipOf ? n.tipOf() : n.dataset.tip;
+    if (tipAt !== n || !n.isConnected || !body) return;
+    tipBox.className = n.tipOf ? 'steps' : '';
+    tipBox.replaceChildren(body);
+    const r = n.getBoundingClientRect(), b = tipBox.getBoundingClientRect();
+    tipBox.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
+    tipBox.style.top = (r.top - b.height - 6 >= 6 ? r.top - b.height - 6 : r.bottom + 6) + 'px';
+    tipBox.classList.add('on');
+  }, 350);
+});
+document.addEventListener('mousedown', tipHide, true);
+addEventListener('scroll', tipHide, true);
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
