@@ -143,7 +143,8 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #muteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
-.rooms, .folder summary, .brand { user-select: none; -webkit-user-select: none; }
+nav, aside h3, #track { user-select: none; -webkit-user-select: none; } /* a click or a drag in the list selects nothing */
+nav input, nav textarea { user-select: text; -webkit-user-select: text; }
 
 /* feed: a chat. Others' messages on the left under their avatar and name,
    this human's own on the right; events of the room are quiet pills. */
