@@ -7,8 +7,11 @@ package main
 // devtest or such a comment changing wakes the ticket's agent; the ticket's
 // own status moving is said without waking anyone. Inside a loop it marks the
 // room's card: audit and qa; with no devtest, a word on the ticket that it
-// ships without one ("можно без DEVTEST") makes qa a skip. A ticket done
-// starts its line with "done".
+// ships without one ("можно без DEVTEST") makes qa a skip. Shipping is the
+// ticket's own status: ready, in a release (a QA card linked), shipped; then
+// the change settles on production for three days before it is accepted, and
+// "пора принять" wakes the agent to accept it. A ticket done starts its line
+// with "done".
 
 import (
 	"encoding/json"
@@ -104,7 +107,7 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 				continue
 			}
 			p, n, _ := strings.Cut(x.Key, "-")
-			if p != "FIRSTAUDIT" && p != "DEVTEST" {
+			if p != "FIRSTAUDIT" && p != "DEVTEST" && p != "QA" {
 				continue
 			}
 			if cur := latest[p]; cur == nil || keyNum(n) > keyNum(strings.TrimPrefix(cur.Key, p+"-")) {
@@ -124,6 +127,29 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 			card[s.field] = jiraState(x.Fields.Status) + " " + x.Key + " " + x.Fields.Status.Name
 			keys = append(keys, x.Key)
 		}
+	}
+	switch st := issue.Fields.Status.Name; st {
+	case "Готово к отгрузке":
+		card["ship"] = "wait готово к отгрузке"
+		if rel := latest["QA"]; rel != nil {
+			card["ship"] = "run в релизе " + rel.Key + " " + rel.Fields.Status.Name
+		}
+		parts = append(parts, "отгрузка: "+strings.TrimPrefix(strings.TrimPrefix(card["ship"], "wait "), "run "))
+	case "Отгружено":
+		at, err := jiraShippedAt(api, issue.Key, auth)
+		if err != nil {
+			return "", nil, err
+		}
+		card["ship"] = "ok отгружено " + at.Local().Format("02.01")
+		if due := at.Add(settleFor); time.Now().Before(due) {
+			card["prod"] = "run до " + due.Local().Format("02.01 15:04")
+			parts = append(parts, "отгружено "+at.Local().Format("02.01")+", приживается до "+due.Local().Format("02.01 15:04"))
+		} else {
+			card["prod"] = "wait пора принять"
+			parts = append(parts, "отгружено "+at.Local().Format("02.01")+", три дня прошли: пора принять")
+		}
+	case "Принято":
+		card["ship"], card["prod"] = "ok отгружено", "ok принято"
 	}
 	ours := ""
 	if issue.Fields.Assignee != nil {
@@ -177,6 +203,37 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 		line = "~ " + line // the first look, or only the ticket's own status moved
 	}
 	return line, card, nil
+}
+
+// settleFor: how long a shipped change lives on production before it is accepted.
+const settleFor = 72 * time.Hour
+
+// jiraShippedAt: when the ticket last became shipped, from its history.
+func jiraShippedAt(api, key, auth string) (time.Time, error) {
+	var h struct {
+		Values []struct {
+			Created string `json:"created"`
+			Items   []struct {
+				Field    string `json:"field"`
+				ToString string `json:"toString"`
+			} `json:"items"`
+		} `json:"values"`
+	}
+	if err := jiraGet(api+"3/issue/"+key+"/changelog?maxResults=100", auth, &h); err != nil {
+		return time.Time{}, err
+	}
+	var at time.Time
+	for _, v := range h.Values {
+		for _, it := range v.Items {
+			if t, err := time.Parse("2006-01-02T15:04:05.000-0700", v.Created); err == nil && it.Field == "status" && it.ToString == "Отгружено" && t.After(at) {
+				at = t
+			}
+		}
+	}
+	if at.IsZero() {
+		return at, errors.New(key + ": shipped, but its history does not say when")
+	}
+	return at, nil
 }
 
 // jiraNews: what of a line wakes the agent — all but the ticket's own status.

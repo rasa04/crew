@@ -10,7 +10,7 @@ package main
 // An MR whose reviewer wrote "аудит ок", or the deployer "." (it is in a
 // release), is frozen: a push takes it off the release, so the line says so,
 // its conflicts wake nobody, and `veche prepush` refuses to push its branch.
-// Inside a loop it also marks the room's card: ship (the audit is Jira's).
+// The track's audit and shipping are the ticket's, from veche jira.
 
 import (
 	"bufio"
@@ -52,7 +52,8 @@ type gitlabPipeline struct {
 	WebURL    string `json:"web_url"`
 }
 
-// gitlabLine gives the line, and the card field it settles: ship.
+// gitlabLine gives the line; the card fields it settles are none now: the
+// ticket's watcher holds the track.
 func gitlabLine(mrURL string) (string, map[string]string, error) {
 	u, err := url.Parse(mrURL)
 	if err != nil || u.Host == "" {
@@ -74,7 +75,7 @@ func gitlabLine(mrURL string) (string, map[string]string, error) {
 		return "", nil, err
 	}
 	if mr.State == "merged" { // a stacked MR merges into its parent's branch, not into the main one
-		return "merged into " + mr.TargetBranch + " · " + mr.WebURL, map[string]string{"ship": "ok влит в " + mr.TargetBranch}, nil
+		return "merged into " + mr.TargetBranch + " · " + mr.WebURL, nil, nil
 	}
 	if mr.State != "opened" {
 		return mr.State + " · " + mr.WebURL, nil, nil
@@ -119,7 +120,6 @@ func gitlabLine(mrURL string) (string, map[string]string, error) {
 	switch {
 	case n.shipped:
 		parts = append(parts, "🔒 в отгрузке")
-		card["ship"] = "run точка деплоера"
 	case n.auditOK != "":
 		parts = append(parts, "🔒 аудит ок")
 	}

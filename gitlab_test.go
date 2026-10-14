@@ -43,7 +43,7 @@ func TestGitlabLine(t *testing.T) {
 	if want := "opened · pipeline failed: unit · open threads: 2 · conflicts · " + srv.URL + "/g/p/-/pipelines/99"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got, card, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/8"); got != "merged into feature/x · mr8" || card["ship"] != "ok влит в feature/x" {
+	if got, _, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/8"); got != "merged into feature/x · mr8" {
 		t.Fatalf("merged: %s", got)
 	}
 	if _, _, err := gitlabLine(srv.URL + "/g/p/-/issues/7"); err == nil {
@@ -147,7 +147,7 @@ func TestGitlabFrozen(t *testing.T) {
 	if line != "opened · no pipeline · open threads: 1 · 🔒 в отгрузке · conflicts" { // the reviewer's thread is news; the deployer's mark is not a thread
 		t.Errorf("line: %s", line)
 	}
-	if card["audit"] != "" || card["ship"] != "run точка деплоера" {
+	if len(card) != 0 {
 		t.Errorf("card: %v", card)
 	}
 	host := strings.TrimPrefix(srv.URL, "https://")

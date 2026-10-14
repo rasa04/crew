@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestJiraLine(t *testing.T) {
@@ -16,6 +17,8 @@ func TestJiraLine(t *testing.T) {
 		"FIRSTAUDIT-9":   `{"comments":[{"author":{"accountId":"aud","displayName":"Auditor"},"created":"2026-10-14T11:00:00.000+0500"}]}`,
 		"DEVTEST-5":      `{"comments":[{"author":{"accountId":"qa","displayName":"Olga"},"created":"2026-10-14T13:20:00.000+0500"}]}`,
 		"FIRSTAUDIT-100": `{"comments":[]}`,
+		"T-2":            `{"comments":[]}`,
+		"T-3":            `{"comments":[]}`,
 	}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, _ := r.BasicAuth(); r.URL.Path != "/_edge/tenant_info" && (u != "me@x" || p != "tok") {
@@ -32,6 +35,11 @@ func TestJiraLine(t *testing.T) {
 				{"inwardIssue":{"key":"FIRSTAUDIT-100","fields":{"status":{"name":"Аудит не ок","statusCategory":{"key":"done"}}}}},
 				{"inwardIssue":{"key":"DEVTEST-5","fields":{"status":{"name":"В процессе","statusCategory":{"key":"indeterminate"}}}}},
 				{"outwardIssue":{"key":"UXCOPY-1","fields":{"status":{"name":"Done","statusCategory":{"key":"done"}}}}}]}}`))
+		case path == "/c1/3/issue/T-2" || path == "/c1/3/issue/T-3":
+			w.Write([]byte(`{"key":"` + strings.TrimPrefix(path, "/c1/3/issue/") + `","fields":{"status":{"name":"Отгружено","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
+		case strings.HasSuffix(path, "/changelog"):
+			ago := map[bool]time.Duration{true: 4 * 24 * time.Hour, false: time.Hour}[strings.Contains(path, "T-2")]
+			w.Write([]byte(`{"values":[{"created":"` + time.Now().Add(-ago).Format("2006-01-02T15:04:05.000-0700") + `","items":[{"field":"status","toString":"Отгружено"}]}]}`))
 		case strings.HasSuffix(path, "/comment"):
 			w.Write([]byte(comments[strings.TrimSuffix(strings.TrimPrefix(path, "/c1/2/issue/"), "/comment")]))
 		default:
@@ -64,6 +72,12 @@ func TestJiraLine(t *testing.T) {
 	t.Setenv("VECHE_LAST", "T-1 Аудит кода/Тестирование · аудит FIRSTAUDIT-9 Аудит ок")
 	if line, _, _ := jiraLine(srv.URL + "/browse/T-1"); strings.HasPrefix(line, "~ ") {
 		t.Errorf("a new audit and a comment woke nobody: %s", line)
+	}
+	if _, card, err := jiraLine(srv.URL + "/browse/T-2"); err != nil || card["prod"] != "wait пора принять" || !strings.HasPrefix(card["ship"], "ok отгружено ") {
+		t.Errorf("three days after shipping: %v %v", card, err)
+	}
+	if _, card, _ := jiraLine(srv.URL + "/browse/T-3"); !strings.HasPrefix(card["prod"], "run до ") {
+		t.Errorf("an hour after shipping: %v", card)
 	}
 	if !noDevtestRe.MatchString("Тесты будут проводиться тестировщиками после релиза раздела") || noDevtestRe.MatchString("тесты прошли") {
 		t.Error("the words for shipping without a devtest")

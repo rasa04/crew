@@ -563,12 +563,13 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   pipeline: 'Пайплайн', track: 'Дорожка', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
-  steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка'},
+  steps: {ai: 'ИИ-аудит', e2e: 'e2e', docs: 'Описание и чек-лист', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   chip: {ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
     docs: {wait: 'сверка', run: 'сверка', ok: 'сверено', fail: 'расхождения', part: 'сверка', skip: 'без сверки'},
     audit: {wait: 'на аудите', run: 'аудит идёт', ok: 'аудит ок', fail: 'аудит не ок', part: 'аудит', skip: 'без аудита'},
     qa: {wait: 'ждёт QA', run: 'у QA', ok: 'QA ок', fail: 'баги QA', part: 'QA', skip: 'без QA'},
-    shipping: 'в отгрузке', merged: 'влит', part: 'не всё'},
+    ship: {wait: 'к отгрузке', run: 'в отгрузке', ok: 'отгружено'}, prod: {run: 'отгружено', wait: 'пора принять', ok: 'принято'},
+    merged: 'влит', part: 'не всё'},
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
@@ -606,12 +607,13 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   pipeline: 'Pipeline', track: 'Track', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
-  steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping'},
+  steps: {ai: 'AI audit', e2e: 'e2e', docs: 'Description and checklist', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   chip: {ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
     docs: {wait: 'check', run: 'check', ok: 'checked', fail: 'mismatches', part: 'check', skip: 'no check'},
     audit: {wait: 'in audit', run: 'auditing', ok: 'audit ok', fail: 'audit failed', part: 'audit', skip: 'no audit'},
     qa: {wait: 'QA waits', run: 'in QA', ok: 'QA ok', fail: 'QA bugs', part: 'QA', skip: 'no QA'},
-    shipping: 'shipping', merged: 'merged', part: 'partial'},
+    ship: {wait: 'ready to ship', run: 'shipping', ok: 'shipped'}, prod: {run: 'shipped', wait: 'time to accept', ok: 'accepted'},
+    merged: 'merged', part: 'partial'},
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
@@ -807,20 +809,23 @@ function wheel(name) {
 }
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
-const STEPS = ['ai', 'e2e', 'docs', 'audit', 'qa', 'ship'];
+const STEPS = ['ai', 'e2e', 'docs', 'audit', 'qa', 'ship', 'prod'];
 const PIPE = ['ai', 'build', 'e2e', 'docs', 'audit', 'qa', 'ship']; // the order of pipeline rooms
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
 const stepOf = v => {
   const t = (v || '').trim(), [w, ...rest] = t.split(/\s+/);
   return STATES.includes(w) ? {s: w, note: rest.join(' ')} : {s: t ? 'run' : '', note: t}; // a bare note is a step under way
 };
-const frozen = tr => ['ok'].includes(stepOf(tr.audit).s) || ['run', 'ok'].includes(stepOf(tr.ship).s);
+const frozen = tr => stepOf(tr.audit).s === 'ok' || ['run', 'ok'].includes(stepOf(tr.ship).s) || !!stepOf(tr.prod).s;
 // where: where a task stands — its furthest step, as segments of one tag;
 // the human's audit and QA go together, as they run side by side.
 function where(tr) {
   if (!tr) return null;
   const g = k => stepOf(tr[k]), ship = g('ship'), audit = g('audit'), qa = g('qa'), ice = frozen(tr);
-  if (ship.s) return {ice: false, segs: [ship.s === 'ok' ? {k: 'merged', text: T.chip.merged, cls: 'merged'} : {k: 'ship', text: T.chip.shipping, cls: 'ok'}]};
+  const prod = g('prod'); // shipped: three days on production, then accepted
+  if (prod.s === 'ok') return {ice: false, segs: [{k: 'prod', text: T.chip.prod.ok, cls: 'merged'}]};
+  if (prod.s) return {ice: false, segs: [{k: 'ship', text: prod.s === 'wait' ? T.chip.prod.wait : T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), cls: prod.s === 'wait' ? 'part' : 'ok'}]};
+  if (ship.s) return {ice: ship.s !== 'wait' || ice, segs: [{k: 'ship', text: T.chip.ship[ship.s] || T.chip.ship.run, cls: ship.s === 'wait' ? 'wait' : 'ok'}]};
   if (audit.s || qa.s) return {ice, segs: [audit.s && {k: 'audit', text: T.chip.audit[audit.s], cls: audit.s}, qa.s && {k: 'qa', text: T.chip.qa[qa.s], cls: qa.s}].filter(Boolean)};
   for (const k of ['docs', 'e2e', 'ai']) {
     const x = g(k);
@@ -839,6 +844,7 @@ const GLYPHS = {
   qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
   ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   merged: '<circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/>',
+  prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
   ice: '<path d="M2 12h20M12 2v20m8-6-4-4 4-4M4 8l4 4-4 4m12-12-4 4-4-4m0 16 4-4 4 4"/>',
 };
@@ -866,7 +872,7 @@ function showTrack(card) {
     return el('div', 'step ' + (x.s || 'todo'), el('span', 'dot', SYM[x.s] || ''), el('span', 'label', T.steps[k]),
       x.s ? el('span', 'note', x.note || T.states[x.s]) : null);
   };
-  $('#track').replaceChildren(...['ai', 'e2e', 'docs', 'pair', 'ship'].map(k => k === 'pair' ? el('li', 'pair', step('audit'), step('qa')) : el('li', '', step(k))));
+  $('#track').replaceChildren(...['ai', 'e2e', 'docs', 'pair', 'ship', 'prod'].map(k => k === 'pair' ? el('li', 'pair', step('audit'), step('qa')) : el('li', '', step(k))));
 }
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
