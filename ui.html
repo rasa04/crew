@@ -137,7 +137,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, transparent); }
 .stage > span + span { box-shadow: inset 1px 0 0 color-mix(in srgb, var(--fg) 12%, transparent); }
 .stage svg { width: 11px; height: 11px; flex: none; }
-.stage .run { color: var(--accent); }
+.stage .run, .stage .wait { color: var(--accent); }
 .stage .ok { color: var(--green); }
 .stage .fail { color: var(--red); }
 .stage .part { color: var(--amber); }
@@ -166,7 +166,7 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .nowTxt b { font-weight: 600; }
 .nowTxt span { color: var(--muted); }
 .nowTxt span svg { width: 10px; height: 10px; vertical-align: -1px; margin-right: 3px; }
-.nowTxt.ok b { color: var(--green); } .nowTxt.run b { color: var(--accent); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
+.nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
 #trackPop { position: absolute; top: calc(100% + 6px); z-index: 6; width: 300px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } }
 .node.todo svg { opacity: .45; }
@@ -174,7 +174,11 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .node.run { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
 .node.fail { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--side)); }
 .node.part { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--side)); }
-.node.wait { border-color: var(--muted); }
+.node.wait { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--side)); } /* waiting on someone is under way too */
+/* A step under way breathes: a ring that grows and fades, transform and opacity only. */
+.node.run::after, .node.wait::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid currentColor; animation: breathe 1.8s ease-out infinite; pointer-events: none; }
+@keyframes breathe { from { transform: scale(1); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .node.run::after, .node.wait::after { animation: none; opacity: 0; } }
 .node.skip { border-style: dashed; }
 .node.past { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
 .now.past { color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
@@ -186,7 +190,7 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .now b span { font-weight: 400; color: currentColor; }
 .now .note { grid-column: 2; }
 #trackPop .waitNow { margin: 6px 4px 2px; }
-.now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
+.now.ok { color: var(--green); } .now.run, .now.wait { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
 .watch { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
