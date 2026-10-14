@@ -188,7 +188,7 @@ func (d *daemon) shareRoutes() http.Handler {
 	}))
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { serveFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Pos(), "room": sh.Room, "shared": true, "until": sh.Until, "ui": uiRev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": uiRev})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))

@@ -396,11 +396,12 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 	})
 	mux.HandleFunc("POST /peer/push", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		n, err := s.Ingest(bytes.Split(body, []byte{'\n'}), r.Context().Value(peerKey{}).(string))
-		out := map[string]any{"accepted": n}
+		peer := r.Context().Value(peerKey{}).(string)
+		_, err := s.Ingest(bytes.Split(body, []byte{'\n'}), peer)
+		out := map[string]string{}
 		if err != nil {
 			out["error"] = err.Error()
-			log.Printf("peer %s push: %v", short(r.Context().Value(peerKey{}).(string)), err)
+			log.Printf("peer %s push: %v", short(peer), err)
 		}
 		writeJSON(w, out)
 	})
@@ -447,16 +448,14 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 }
 
 type peerState struct {
-	Addr      string `json:"addr"`
-	Name      string `json:"name,omitempty"`
-	Pub       string `json:"pub"`
+	peerDial
 	Connected bool   `json:"connected"`
 	LastSync  int64  `json:"last_sync,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
 type peerClient struct {
-	d    *daemon
+	s    *Store
 	conf peerDial
 	hc   *http.Client
 }
@@ -467,7 +466,7 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 		return nil, err
 	}
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	pub, sig := p.d.store.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
+	pub, sig := p.s.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
 	req.Header.Set("Veche-Key", pub)
 	req.Header.Set("Veche-Time", ts)
 	req.Header.Set("Veche-Sig", hex.EncodeToString(sig))
@@ -511,7 +510,7 @@ func (e *refused) Error() string { return "peer refused: " + e.msg }
 func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState))) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := p.d.store
+	s := p.s
 	// Subscribe first: whatever lands while catching up is relayed after it.
 	_, sb := s.Subscribe(Filter{}, s.Pos())
 	defer s.Unsubscribe(sb)
@@ -604,7 +603,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		}
 	})
 
-	errs := make(chan error, 2)
+	errs := make(chan error, 1)
 	go func() { errs <- p.stream(ctx, remote.Pos, bad) }()
 	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
 	if len(bad) > 0 {
@@ -650,7 +649,7 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok {
 			line = bytes.Clone(line)
 			p.fetchBlobs(ctx, [][]byte{line})
-			if _, err := p.d.store.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
+			if _, err := p.s.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
 				return err
 			}
 		}
@@ -702,12 +701,12 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		}
 	}
 	for _, pd := range cfg.Dial {
-		st := &peerState{Addr: pd.Addr, Pub: pd.Pub, Name: pd.Name}
+		st := &peerState{peerDial: pd}
 		d.peerMu.Lock()
 		d.peers = append(d.peers, st)
 		d.peerMu.Unlock()
 		set := func(f func(*peerState)) { d.peerMu.Lock(); f(st); d.peerMu.Unlock() }
-		p := &peerClient{d: d, conf: pd, hc: &http.Client{Transport: &http.Transport{
+		p := &peerClient{s: d.store, conf: pd, hc: &http.Client{Transport: &http.Transport{
 			DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}).DialContext,
 			ResponseHeaderTimeout: 20 * time.Second,
 		}}}
