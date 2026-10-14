@@ -299,6 +299,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
+.md .codeBox .copy { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 7px; background: var(--btn); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); opacity: 0; } /* a chip over the block, on its hover */
+.md .codeBox .copy:hover { background: var(--sel); }
+.md .codeBox:hover .copy, .md .codeBox .copy:focus-visible, .md .codeBox .copy.done { opacity: 1; }
 /* A selection in a message gets its own reply button. */
 #quoteBtn { position: fixed; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
 #quoteBtn:hover { background: var(--accent); filter: brightness(1.08); }
@@ -312,7 +315,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
-@media (hover: none) { .copy { opacity: .7; } }
+@media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 7px 12px; overflow-wrap: anywhere; display: flow-root; }
 /* A run of one author's messages reads as one block: the corners between them stay small. */
 .msg.tail .bubble, .msg:has(+ .msg.cont) .bubble { border-bottom-left-radius: 6px; }
@@ -345,6 +348,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
   padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .md pre { margin: 6px 0; padding: 10px 12px; background: var(--inset); border-radius: 8px; overflow-x: auto; }
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
+.md .codeBox { position: relative; margin: 6px 0; padding-right: 36px; background: var(--inset); border-radius: 8px; } /* the code scrolls short of the copy button */
+.md .codeBox pre { margin: 0; background: none; border-radius: 0; }
 .md .table { overflow-x: auto; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
@@ -1044,7 +1049,7 @@ function md(text) {
       const buf = [];
       for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) buf.push(lines[i]);
       i++;
-      out.append(el('pre', '', el('code', '', buf.join('\n'))));
+      out.append(el('div', 'codeBox', el('pre', '', el('code', '', buf.join('\n'))), copyButton(buf.join('\n')))); // a block is often something to paste
     } else if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
       const cells = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       const head = cells(l), align = cells(lines[i + 1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : '');
