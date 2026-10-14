@@ -647,7 +647,7 @@ const T = RU ? {
   latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
   peersDown: names => names.length > 1 ? `не в сети: ${names.join(', ')}` : `${names[0]} не в сети`,
-  cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
+  cache: n => `кеш ${n}%`, cacheTitle: (n, r, w, f) => `Кеш Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {},
@@ -693,7 +693,7 @@ const T = RU ? {
   latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
   peersDown: names => names.length > 1 ? `offline: ${names.join(', ')}` : `${names[0]} is offline`,
-  cache: n => `cache ${n}%`, cacheTitle: (r, w, f) => `Today on this machine, every Claude Code session: ${r} read from the cache, ${w} written to it, ${f} uncached tokens. Updated every 5 minutes.`,
+  cache: n => `cache ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
@@ -1702,7 +1702,7 @@ async function showBusy() {
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
-const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
+const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n);
 function ctxTip(node, text) {
   const t = [text, node.dataset.ctx].filter(Boolean).join('\n');
   if (t) node.dataset.tip = t;
@@ -2482,14 +2482,13 @@ window.onhashchange = () => {
 
 // The daemon counts today's prompt cache every 5 minutes; asking more often
 // gets the same numbers.
-const tok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
 async function showCache() {
   const c = $('#cache');
   try {
     const u = await api('/api/usage');
     c.hidden = !(u.read + u.write + u.fresh);
     c.textContent = T.cache(Math.floor(u.hit * 100));
-    c.title = T.cacheTitle(tok(u.read), tok(u.write), tok(u.fresh));
+    c.title = T.cacheTitle(Math.floor(u.hit * 100), kTok(u.read), kTok(u.write), kTok(u.fresh)); // tokens today, every Claude Code session here
     c.classList.toggle('low', u.hit < .9);
   } catch { c.hidden = true; }
 }
