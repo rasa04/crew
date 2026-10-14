@@ -178,6 +178,13 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .agRow .lbl > b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agRow .lbl > b small { margin-left: 4px; }
 .agRow .room { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loopGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.loopTile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 10px 6px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); cursor: pointer; transition: background-color .12s; }
+.loopTile:hover, .loopTile:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
+.loopTile .av { width: 34px; height: 34px; }
+.loopTile b { max-width: 100%; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loopTile span { font-size: 10.5px; color: var(--muted); }
+.loopTile.err .av { box-shadow: 0 0 0 2px var(--red); }
 /* An agent's mood over its face, instead of words: zzz while idle, a ? while
    it asks, an hourglass turning while it waits; at work the face hops itself. */
 .pres > .mood { position: absolute; left: -6px; top: -8px; z-index: 2; pointer-events: none; font-style: normal; line-height: 1; }
@@ -2409,8 +2416,8 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 let homePick = '';
 async function renderHome() {
   const page = $('#homePage');
-  if (page.contains(document.activeElement) && document.activeElement.matches('input')) return; // an answer being typed
-  const p = await api('/api/peers').catch(() => null);
+  if (page.contains(document.activeElement) && document.activeElement.matches('input') || page.contains(tipAt)) return; // an answer being typed, a tooltip being read: the next event draws it
+  const [p, loops] = await Promise.all(['/api/peers', '/api/loops'].map(u => api(u).catch(() => null)));
   const asked = new Set(inbox.map(a => a.room));
   const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
   const stage = w => w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is the last step's, not shipping's
@@ -2453,6 +2460,15 @@ async function renderHome() {
       el('div', 'lbl', el('b', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null), r ? el('span', 'room', r.topic || r.name) : null));
     return r ? open(li, r.name) : li;
   };
+  // The loops, a tile each: its wheel turning and what it watches; where that
+  // stands is in the tooltip; a click opens its room.
+  const loopTile = lp => {
+    const url = /https?:\/\/\S+/.exec(lp.cmd.join(' ')), av = avatar(lp.name, 'loop');
+    av.classList.add('live');
+    const li = el('li', 'loopTile' + (lp.err ? ' err' : ''), av, el('b', '', url ? urlLabel(url[0]) : lp.name), lp.ran ? el('span', '', when(lp.ran)) : null);
+    li.dataset.tip = [lp.err, ...(lp.now || lp.last || '').split('\n').map(l => plain(l.replace(/^~ /, '')))].filter(Boolean).join('\n') || lp.name;
+    return open(li, lp.room);
+  };
   const host = a => a.replace(/:\d+$/, '');
   const dev = (name, cls, state, why) => {
     const li = el('li', 'devRow ' + cls, el('i'), el('b', '', name), el('span', 'sync', state));
@@ -2466,6 +2482,7 @@ async function renderHome() {
       sec(T.pipeline, null, rail, ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
     el('div', '',
       agents.length ? sec(T.roster, null, el('ul', 'sheet', ...agents.map(agRow))) : null,
+      loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null,
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
         ...peers.map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
           x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.offline,

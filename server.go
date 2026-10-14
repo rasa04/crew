@@ -308,7 +308,16 @@ func (d *daemon) routes() *http.ServeMux {
 	// Loops run commands, so only local tools start and stop them; the page
 	// stops a loop by writing "stop" to it.
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, d.loops.List())
+		type view struct {
+			Loop
+			Now string `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
+		}
+		var out []view
+		for _, lp := range d.loops.List() {
+			b, _ := os.ReadFile(nowPath(s.dir, lp.Name))
+			out = append(out, view{lp, string(b)})
+		}
+		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		var lp Loop
