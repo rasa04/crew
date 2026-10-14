@@ -232,7 +232,7 @@ nav input, nav textarea { user-select: text; -webkit-user-select: text; }
 
 /* feed: a chat. Others' messages on the left under their avatar and name,
    this human's own on the right; events of the room are quiet pills. */
-main { grid-area: feed; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gut: max(20px, calc((100% - 960px) / 2)); }
+main { grid-area: feed; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gut: max(20px, calc((100% - 960px) / 2)); }
 main header { position: relative; height: 60px; flex: none; padding: 0 14px 0 24px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 2px; }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -257,7 +257,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #infoBtn { display: none; }
 .empty { margin: auto; max-width: 420px; text-align: center; color: var(--muted); padding: 24px; }
 #feed { position: relative; flex: 1; min-height: 0; }
-#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; padding: 8px var(--gut) 12px; }
+#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; padding: 8px var(--gut) calc(var(--dock, 0px) + 12px); } /* the last message clears the floating composer */
 #log > li.day { display: flex; justify-content: center; margin: 16px 0 8px; }
 .day span { background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 500; border-radius: 999px; padding: 2px 12px; }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
@@ -385,17 +385,19 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
 .sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
-#down { position: absolute; right: var(--gut); bottom: 12px; width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+#down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 #down:hover { color: var(--fg); }
 #down svg { width: 18px; height: 18px; }
-#err { color: var(--red); padding: 0 var(--gut); font-size: 13px; }
+#err { color: var(--red); padding: 0 0 6px; font-size: 13px; }
 #err:empty { display: none; }
-#suggest { display: flex; gap: 6px; padding: 6px var(--gut) 0; flex-wrap: wrap; }
+#suggest { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
 #suggest button { border-radius: 999px; font-size: 13px; padding: 3px 10px; }
-#composer { padding: 8px var(--gut) 18px; }
+/* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
+#composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
+#composer > * { pointer-events: auto; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
@@ -564,10 +566,10 @@ aside summary:hover { color: var(--fg); }
   <div id="empty" class="empty"></div>
   <div id="settingsPage" hidden></div>
   <div id="feed" hidden><ol id="log"></ol><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-  <div id="err" role="alert"></div>
-  <div id="suggest" hidden></div>
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
+    <div id="err" role="alert"></div>
+    <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
@@ -1652,6 +1654,8 @@ document.addEventListener('mouseover', e => {
 });
 document.addEventListener('mousedown', tipHide, true);
 addEventListener('scroll', tipHide, true);
+// --dock: how tall the floating composer stands, so the feed's end clears it.
+new ResizeObserver(() => $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px')).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
