@@ -48,6 +48,8 @@ func TestJiraLine(t *testing.T) {
 				{"inwardIssue":{"key":"DEVTEST-6","fields":{"status":{"name":"Тест ОК","statusCategory":{"key":"done"}}}}}]}}`))
 		case path == "/c1/3/issue/T-5":
 			w.Write([]byte(`{"key":"T-5","fields":{"status":{"name":"Принято","statusCategory":{"key":"done"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
+		case path == "/c1/3/issue/T-7":
+			w.Write([]byte(`{"key":"T-7","fields":{"status":{"name":"К выполнению","statusCategory":{"key":"new"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
 		case strings.HasPrefix(path, "/c1/3/issue/FIRSTAUDIT-"):
 			l := labels[strings.TrimPrefix(path, "/c1/3/issue/")]
 			if l == "" {
@@ -151,6 +153,12 @@ func TestJiraLine(t *testing.T) {
 	}
 	if !noDevtestRe.MatchString("Тесты будут проводиться тестировщиками после релиза раздела") || noDevtestRe.MatchString("тесты прошли") {
 		t.Error("the words for shipping without a devtest")
+	}
+	if _, card, err := jiraLine(dir, srv.URL+"/browse/T-7"); err != nil || card["todo"] != "wait К выполнению" {
+		t.Fatalf("a ticket to do: %v %q", err, card["todo"])
+	}
+	if _, card, _ := jiraLine(dir, srv.URL+"/browse/T-4"); card["todo"] != "" {
+		t.Fatalf("a ticket taken up keeps todo %q", card["todo"])
 	}
 	if _, _, err := jiraLine(dir, srv.URL+"/browse/T-1/x"); err == nil {
 		t.Error("a URL that is no ticket passed")

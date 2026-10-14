@@ -204,6 +204,10 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		qa = fact{k: "qa", v: "skip " + skipBy, say: "Можно без девтеста — " + skipBy, wake: true}
 	}
 	facts = append(facts, qa)
+	card["todo"] = "" // waiting to be taken up while the status is To Do's; taken up, the field goes
+	if issue.Fields.Status.Category.Key == "new" {
+		card["todo"] = "wait " + issue.Fields.Status.Name
+	}
 	rel := latest["QA"]
 	switch st := issue.Fields.Status.Name; {
 	case st == "Отгружено":
