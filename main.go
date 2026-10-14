@@ -37,6 +37,8 @@ Usage:
   veche release ROOM [RES]
   veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he]
                                              how this device's page shows NAME, and an agent's gender; empty takes it off
+  veche tester [NAME [login=… password=… account=… note=…]]
+                                             testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
   veche agents [model=ID] [effort=high]     what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -97,7 +99,7 @@ func parseArgs(args []string) ([]string, map[string]string) {
 		}
 		if name, val, ok := strings.Cut(k, "="); ok {
 			fl[name] = val
-		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" && k != "off" { // --wait and --off take no value
+		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" && k != "off" && k != "env" { // --wait, --off and --env take no value
 			fl[k] = args[i+1]
 			i++
 		} else {
@@ -380,6 +382,43 @@ func run(args []string) error {
 		}
 		var m map[string]person
 		return c.post("/api/people", q, &m)
+	case "tester":
+		if len(pos) == 0 { // who has a user: names and logins, no passwords
+			var m map[string]testUser
+			if err := c.get("/api/testers", &m); err != nil {
+				return err
+			}
+			for _, n := range testerNames(m) {
+				fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
+			}
+			return nil
+		}
+		if len(pos) == 1 {
+			var m map[string]testUser
+			if err := c.get("/api/testers", &m); err != nil {
+				return err
+			}
+			if fl["env"] == "" {
+				fmt.Printf("login=%s account=%s password=%s\n", m[pos[0]].Login, m[pos[0]].Account, map[bool]string{true: "set", false: "none"}[m[pos[0]].Password != ""])
+				return nil
+			}
+			env, err := testUserEnv(pos[0], m[pos[0]])
+			if err != nil {
+				return err
+			}
+			fmt.Println(env)
+			return nil
+		}
+		q := map[string]string{"name": pos[0]}
+		for _, kv := range pos[1:] {
+			k, v, _ := strings.Cut(kv, "=")
+			if k != "login" && k != "password" && k != "account" && k != "note" {
+				return fmt.Errorf("%s: login=…, password=…, account=… or note=…", kv)
+			}
+			q[k] = v
+		}
+		var m map[string]any
+		return c.post("/api/testers", q, &m)
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {

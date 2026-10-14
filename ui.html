@@ -60,6 +60,15 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .pref { display: flex; flex-direction: column; gap: 6px; }
 .prefsSub { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
 .prefsSub b { font-size: 13px; font-weight: 600; }
+/* Testers' users: a tester a block — its name, login and password side by side, the account under them. */
+.testers { gap: 8px; }
+.tester { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.tester .tname { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
+.tester .tname button { background: none; border: 0; padding: 0 4px; color: var(--muted); cursor: pointer; }
+.tester input { min-width: 0; padding: 4px 8px; font-size: 12px; }
+.tester input.wide { grid-column: 1 / -1; }
+.testerAdd { display: flex; gap: 4px; }
+.testerAdd input { flex: 1; min-width: 0; padding: 4px 8px; font-size: 12px; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
 .seg button { background: none; padding: 4px 6px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg button:hover { color: var(--fg); background: none; }
@@ -520,6 +529,8 @@ const T = RU ? {
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
+  testers: 'Тестировщики', testersNote: 'у каждого свой юзер на стенде — тестируют параллельно; пароль здесь не показывается, агент берёт его сам',
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', testerName: 'имя, например tester-2', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   pipeline: 'Пайплайн', track: 'Дорожка', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
@@ -557,6 +568,8 @@ const T = RU ? {
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
+  testers: 'Testers', testersNote: 'a user each on the stand, so they test side by side; the password is never shown here, the agent reads it itself',
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', testerName: 'a name, like tester-2', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   pipeline: 'Pipeline', track: 'Track', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
@@ -1903,7 +1916,41 @@ async function agentPrefs() {
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
 }
-if (!SHARED) agentPrefs();
+if (!SHARED) agentPrefs().then(testerPrefs);
+// Testers' users on a stand, one each so they test side by side: set here,
+// read by their agents over the local socket; the page never gets a password.
+const fresh = new Set(); // testers added here and not saved yet: a user comes with its login
+async function testerPrefs() {
+  let m;
+  try { m = await api('/api/testers'); } catch { return; }
+  const redraw = () => testerPrefs();
+  const save = async (name, f) => { if (await post0('/api/testers', {name, ...f})) { if (f.login) fresh.delete(name); redraw(); } };
+  const row = (name, u = {}) => {
+    const field = (k, ph, cls) => {
+      const i = el('input', cls || '');
+      [i.type, i.placeholder, i.value, i.autocomplete] = [k === 'password' ? 'password' : 'text', ph, k === 'password' ? '' : u[k] || '', 'off'];
+      i.setAttribute('aria-label', `${name}: ${ph}`);
+      i.onchange = () => { if (k !== 'login' && !u.login && !i.value) return; save(name, {[k]: i.value}); };
+      i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+      return i;
+    };
+    const drop = el('button', '', '×');
+    [drop.type, drop.title] = ['button', T.dropTester];
+    drop.setAttribute('aria-label', `${T.dropTester} ${name}`);
+    drop.onclick = () => { fresh.delete(name); u.login ? save(name, {login: '', password: '', account: '', note: ''}) : redraw(); };
+    return el('div', 'tester', el('span', 'tname', name, drop), field('login', T.login), field('password', u.password ? T.passwordSet : T.password),
+      field('account', T.accountField, 'wide'));
+  };
+  const add = el('input'), addBtn = el('button', '', T.addTester);
+  [add.placeholder, addBtn.type] = [T.testerName, 'button'];
+  addBtn.onclick = () => { const n = add.value.trim(); if (/^[A-Za-z0-9._-]{1,64}$/.test(n) && !m[n]) { fresh.add(n); redraw(); } };
+  add.onkeydown = e => { if (e.key === 'Enter') addBtn.click(); };
+  const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
+  const box = el('div', 'prefsSub testers', el('b', '', T.testers), el('span', 'hint', T.testersNote),
+    ...names.map(n => row(n, m[n])), el('div', 'testerAdd', add, addBtn));
+  const old = $('#prefsPanel .testers');
+  old ? old.replaceWith(box) : $('#prefsPanel').append(box);
+}
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
 async function loadPeople() {
   try { people = await api('/api/people'); } catch { return; }

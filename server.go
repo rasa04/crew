@@ -409,6 +409,34 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, m)
 	})
+	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
+	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
+		m := loadTestUsers(s.dir)
+		if fromUI(r) {
+			writeJSON(w, testUsersSeen(m))
+			return
+		}
+		writeJSON(w, m)
+	})
+	mux.HandleFunc("POST /api/testers", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Name     string  `json:"name"`
+			Login    *string `json:"login"`
+			Password *string `json:"password"`
+			Account  *string `json:"account"`
+			Note     *string `json:"note"`
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		m, err := setTestUser(s.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, testUsersSeen(m))
+	})
 	// What subagents under Veche names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))
