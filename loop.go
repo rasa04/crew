@@ -107,7 +107,8 @@ func startLoops(ctx context.Context, s *Store) (*loops, error) {
 	}
 	var saved []Loop
 	if err := json.Unmarshal(b, &saved); err != nil {
-		return l, fmt.Errorf("%s: %w", l.path, err)
+		os.Rename(l.path, l.path+".bad") // the next save would write over it
+		return l, fmt.Errorf("%s (kept as .bad): %w", l.path, err)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -170,8 +171,10 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 		return lp, err
 	}
 	// A loop started again under its name picks up from what it said last:
-	// the same report is not news.
-	lp.Task, lp.Ends, lp.Max, lp.Last, lp.Err, lp.Ran = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name), "", 0
+	// the same report is not news. The rest of its state starts afresh,
+	// whatever the request held.
+	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name)
+	lp.Err, lp.ErrAt, lp.Ran, lp.Idle = "", 0, 0, 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	return lp, nil
 }

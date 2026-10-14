@@ -6,16 +6,16 @@ package main
 // the ticket's assignee, whose account the agents write under. The audit, the
 // devtest or such a comment changing wakes the ticket's agent; the ticket's
 // own status moving is said without waking anyone. Inside a loop it marks the
-// room's card: audit and qa; with no devtest, a word on the ticket that it
-// ships without one ("можно без DEVTEST") makes qa a skip. The back and the
-// front are audited apart, each its own FIRSTAUDIT: audit goes as the side
-// furthest behind and tells both. The audit passed and the devtest passed or
-// not needed, it wakes the agent to attach the ticket to its service's QA card
-// (it blocks the card, the deployer's bot checks it and takes it into a build,
-// or detaches it with a comment that wakes the agent too). Then shipped; the
-// change settles on production for three days before it is accepted, and
-// "пора принять" wakes the agent to accept it. A ticket done is said "Тикет
-// закрыт".
+// room's card: audit, qa, ship and prod; with no devtest, a word on the
+// ticket that it ships without one ("можно без DEVTEST") makes qa a skip. The
+// back and the front are audited apart, each its own FIRSTAUDIT: audit goes as
+// the side furthest behind and tells both. The audit passed and the devtest
+// passed or not needed, it wakes the agent to attach the ticket to its
+// service's QA card (it blocks the card, the deployer's bot checks it and
+// takes it into a build, or detaches it with a comment that wakes the agent
+// too). Then shipped; the change settles on production for three days before
+// it is accepted, and "пора принять" wakes the agent to accept it. A ticket
+// done is said "Тикет закрыт".
 
 import (
 	"encoding/json"
@@ -24,8 +24,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,7 +31,8 @@ import (
 	"time"
 )
 
-var jiraHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// jiraTime: how Jira writes a comment's or a change's time.
+const jiraTime = "2006-01-02T15:04:05.000-0700"
 
 // jiraAPI is where a site's REST API answers a token: the cloud gateway, which
 // takes scoped tokens as well as classic ones.
@@ -73,7 +72,8 @@ func jiraState(s jiraStatus) string {
 }
 
 func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
-	m := ticketURLRe.FindStringSubmatch(strings.TrimSpace(ticketURL))
+	ticketURL = strings.TrimSpace(ticketURL) // url.Parse fails on a space before it
+	m := ticketURLRe.FindStringSubmatch(ticketURL)
 	if m == nil {
 		return "", nil, fmt.Errorf("not a ticket URL (https://<site>/browse/KEY-1): %s", ticketURL)
 	}
@@ -113,14 +113,14 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 			if x == nil {
 				continue
 			}
-			p, n, _ := strings.Cut(x.Key, "-")
+			p, _, _ := strings.Cut(x.Key, "-")
 			if p == "FIRSTAUDIT" {
 				audits = append(audits, x)
 			}
 			if p != "DEVTEST" && p != "QA" {
 				continue
 			}
-			if cur := latest[p]; cur == nil || keyNum(n) > keyNum(strings.TrimPrefix(cur.Key, p+"-")) {
+			if cur := latest[p]; cur == nil || keyNum(x.Key) > keyNum(cur.Key) {
 				latest[p] = x
 			}
 		}
@@ -184,7 +184,7 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		}
 		newest := true
 		for _, x := range c.Comments {
-			at, err := time.Parse("2006-01-02T15:04:05.000-0700", x.Created)
+			at, err := time.Parse(jiraTime, x.Created)
 			// ponytail: the deployer is told by its name, as in GitLab; its comments are launch logs, but for its bot's word on shipping
 			deployer := strings.Contains(strings.ToLower(x.Author.DisplayName), "deploy")
 			if err != nil || x.Author.AccountID == ours || deployer && !strings.Contains(x.Body, "[jira-parser]") {
@@ -297,18 +297,18 @@ func auditSides(api, auth string, audits []*jiraLinked) ([]auditSide, error) {
 				}
 			}
 		}
-		if cur := newest[side]; cur == nil || keyNum(strings.TrimPrefix(x.Key, "FIRSTAUDIT-")) > keyNum(strings.TrimPrefix(cur.Key, "FIRSTAUDIT-")) {
+		if cur := newest[side]; cur == nil || keyNum(x.Key) > keyNum(cur.Key) {
 			newest[side] = x
 		}
 	}
 	names := slices.Sorted(maps.Keys(newest)) // бэк before фронт
 	out := make([]auditSide, 0, len(names))
 	for _, n := range names {
+		x := newest[n]
 		if len(names) == 1 {
-			out = append(out, auditSide{"", newest[n]})
-		} else {
-			out = append(out, auditSide{n, newest[n]})
+			n = ""
 		}
+		out = append(out, auditSide{n, x})
 	}
 	return out, nil
 }
@@ -333,7 +333,7 @@ func jiraShippedAt(api, key, auth string) (time.Time, error) {
 	var at time.Time
 	for _, v := range h.Values {
 		for _, it := range v.Items {
-			if t, err := time.Parse("2006-01-02T15:04:05.000-0700", v.Created); err == nil && it.Field == "status" && it.ToString == "Отгружено" && t.After(at) {
+			if t, err := time.Parse(jiraTime, v.Created); err == nil && it.Field == "status" && it.ToString == "Отгружено" && t.After(at) {
 				at = t
 			}
 		}
@@ -344,20 +344,13 @@ func jiraShippedAt(api, key, auth string) (time.Time, error) {
 	return at, nil
 }
 
-func keyNum(s string) int { n, _ := strconv.Atoi(s); return n }
+// keyNum: the number of a Jira key, 7 of KEY-7.
+func keyNum(key string) int { _, s, _ := strings.Cut(key, "-"); n, _ := strconv.Atoi(s); return n }
 
 // jiraAuth: JIRA_EMAIL and JIRA_TOKEN, or the files ~/.jira-email and
 // ~/.jira-token (an API token that reads Jira work: read:jira-work).
 func jiraAuth() (string, error) {
-	h, _ := os.UserHomeDir()
-	read := func(env, file string) string {
-		if v := strings.TrimSpace(os.Getenv(env)); v != "" {
-			return v
-		}
-		b, _ := os.ReadFile(filepath.Join(h, file))
-		return strings.TrimSpace(string(b))
-	}
-	email, token := read("JIRA_EMAIL", ".jira-email"), read("JIRA_TOKEN", ".jira-token")
+	email, token := secret("JIRA_EMAIL", ".jira-email"), secret("JIRA_TOKEN", ".jira-token")
 	if email == "" || token == "" {
 		return "", errors.New("no Jira token: put the account's email in ~/.jira-email and an API token (read:jira-work) in ~/.jira-token")
 	}
@@ -374,9 +367,9 @@ func jiraGet(u, auth string, out any) error {
 		req.SetBasicAuth(e, t)
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := jiraHTTP.Do(req)
+	resp, err := watchHTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("нет связи с %s", req.URL.Host) // one line, the same every time: loops dedupe it
+		return fmt.Errorf("нет связи с %s", req.URL.Host) // a line for people, not the dialer's details
 	}
 	defer resp.Body.Close()
 	switch {

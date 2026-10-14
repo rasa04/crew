@@ -22,7 +22,7 @@ func TestGitlabLine(t *testing.T) {
 			w.Write([]byte(`{"state":"opened","target_branch":"master","has_conflicts":true,"draft":false,"detailed_merge_status":"conflict",
 				"head_pipeline":{"id":99,"project_id":3,"status":"failed","web_url":"` + srv.URL + `/g/p/-/pipelines/99"}}`))
 		case "/api/v4/projects/g%2Fp/merge_requests/8":
-			w.Write([]byte(`{"state":"merged","target_branch":"feature/x","web_url":"mr8"}`))
+			w.Write([]byte(`{"state":"merged","target_branch":"feature/x"}`))
 		case "/api/v4/projects/3/pipelines/99/jobs":
 			w.Write([]byte(`[{"name":"unit","allow_failure":false},{"name":"lint","allow_failure":true}]`))
 		case mr + "/discussions":
@@ -56,7 +56,7 @@ func TestGitlabLine(t *testing.T) {
 func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"state":"merged","web_url":"got ` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
+		w.Write([]byte(`{"state":"merged","target_branch":"got ` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
 	}))
 	defer other.Close()
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
@@ -126,8 +126,8 @@ func TestGitlabFrozen(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	gitlabHTTP.Transport = srv.Client().Transport
-	defer func() { gitlabHTTP.Transport = nil }()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
 	line, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7")
 	if err != nil {
 		t.Fatal(err)
