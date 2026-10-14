@@ -448,6 +448,12 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
   font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
 #tip.on { opacity: 1; }
+/* The question before a step taken by a slip of the hand, in the tooltip's look. */
+#sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); font-size: 12.5px; line-height: 17px; }
+#sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
+#sure p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+#sure .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+#sure button { padding: 4px 12px; }
 #tip.rich { white-space: normal; }
 #tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
 #tip .agent b { font-size: 12.5px; font-weight: 600; line-height: 16px; }
@@ -643,7 +649,9 @@ const T = RU ? {
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Перестать наблюдать', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
-  people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: n => `Сделать ${n} ответственным: ему идут сообщения без тега`, dropLead: 'Снять ответственного: сообщения без тега пойдут всем',
+  people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
+  makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
+  dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
@@ -690,7 +698,9 @@ const T = RU ? {
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop watching', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
-  people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: n => `Make ${n} responsible: untagged messages go to it`, dropLead: 'Drop the responsible: untagged messages go to everyone',
+  people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
+  makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
+  dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
@@ -1674,6 +1684,24 @@ document.addEventListener('mouseover', e => {
 });
 document.addEventListener('mousedown', tipHide, true);
 addEventListener('scroll', tipHide, true);
+// sure asks before a step a slip of the hand would take: the question by what
+// was clicked, the step only on its button; a click elsewhere or Esc drops it.
+const sureBox = el('div', '');
+sureBox.id = 'sure';
+sureBox.setAttribute('popover', 'auto');
+document.body.append(sureBox);
+function sure(at, q, note, yes, go) {
+  const ok = el('button', 'primary', yes), no = el('button', '', T.cancel);
+  ok.type = no.type = 'button';
+  ok.onclick = () => { sureBox.hidePopover(); go(); };
+  no.onclick = () => sureBox.hidePopover();
+  sureBox.replaceChildren(el('b', '', q), note ? el('p', '', note) : null, el('div', 'row', no, ok));
+  sureBox.showPopover();
+  const r = at.getBoundingClientRect(), b = sureBox.getBoundingClientRect();
+  sureBox.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
+  sureBox.style.top = (r.bottom + 6 + b.height <= innerHeight - 6 ? r.bottom + 6 : Math.max(6, r.top - b.height - 6)) + 'px';
+  ok.focus();
+}
 // --dock: how tall the floating composer stands, so the feed's end clears it.
 new ResizeObserver(() => $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px')).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
@@ -1756,15 +1784,16 @@ function stopButton(name) {
 }
 
 // leadButton: the crown marks the room's responsible; on another agent it
-// hands the room over, on the responsible it takes the role off.
-function leadButton(name, on) {
-  const b = el('button', 'icon lead' + (on ? ' on' : ''), icon('crown'));
+// hands the room over, on the responsible it takes the role off — each once asked.
+function leadButton(name, lead) {
+  const on = name === lead, b = el('button', 'icon lead' + (on ? ' on' : ''), icon('crown'));
   b.type = 'button';
-  b.title = on ? T.dropLead : T.makeLead(shown(name));
+  b.title = on ? T.dropLead : T.makeLead;
   b.setAttribute('aria-label', b.title);
   b.setAttribute('aria-pressed', String(on));
   if (SHARED) b.disabled = true;
-  b.onclick = async () => { if (await post('card', {fields: {responsible: on ? '' : name}})) refresh(); };
+  b.onclick = () => sure(b.closest('.person') || b, on ? T.dropLeadQ : T.makeLeadQ(shown(name)), on ? T.dropLeadNote : T.makeLeadNote(lead && shown(lead)), on ? T.drop : T.assign,
+    async () => { if (await post('card', {fields: {responsible: on ? '' : name}})) refresh(); });
   return b;
 }
 
@@ -1778,7 +1807,7 @@ function renderInfo(st) {
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
       : m.listening ? (work ? '' : T.listening) : T.deaf;
     const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name), human ? '' : m.name);
-    if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, m.name === lead)); // the crown sits on the face
+    if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         // the dot says it listens, the crown leads; words for what an agent does and what is wrong
