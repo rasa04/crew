@@ -1129,7 +1129,7 @@ function answerControls(a) {
   const f = el('form', 'reply', inp, el('button', '', T.reply));
   f.onsubmit = async e => {
     e.preventDefault();
-    const text = inp.value.trim();
+    const text = handles(inp.value.trim());
     // A counter-question leaves the question open: it goes to its asker as a message in its thread.
     if (text && await (text.endsWith('?')
       ? post('msg', {text, to: [a.from], thread: a.id}, a.room)
@@ -2219,7 +2219,7 @@ function suggest() {
 function pick(n) {
   const r = focusCaret(), m = /@[\p{L}\d._-]*$/u.exec(beforeCaret());
   if (m) r.setStart(r.startContainer, r.startOffset - m[0].length);
-  document.execCommand('insertText', false, '@' + n + ' ');
+  document.execCommand('insertText', false, '@' + shown(n) + ' ');
 }
 const ready = () => { $('#sendBtn').disabled = !text.value.trim() && !attached.length; };
 // Files for the next message: picked, pasted or dropped; sent with it.
@@ -2279,14 +2279,19 @@ for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragleave', () => $('#composer').classList.remove('dropping'));
   zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); $('#composer').classList.remove('dropping'); attach(e.dataTransfer.files); text.focus(); } });
 }
-// mention puts @name into the composer at the cursor, once.
+// mention puts @name into the composer at the cursor, once: the name people
+// see; handles() turns it into the handle as the message goes.
 function mention(n) {
   focusCaret();
-  if (!new RegExp(`(^|\\s)@${n.replace(/\./g, '\\.')}(?![\\w.-])`).test(text.value)) {
+  if (!new RegExp(`(^|\\s)@(${reEsc(n)}|${reEsc(shown(n))})(?![\\p{L}\\d_.-])`, 'u').test(text.value)) {
     const before = beforeCaret();
-    document.execCommand('insertText', false, (before && !/\s$/.test(before) ? ' ' : '') + '@' + n + ' ');
+    document.execCommand('insertText', false, (before && !/\s$/.test(before) ? ' ' : '') + '@' + shown(n) + ' ');
   }
 }
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// handles: a mention by the name people see tags its handle, as Veche knows names by handles.
+const handles = v => members.reduce((t, m) => shown(m.name) === m.name ? t
+  : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(m.name))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${m.name}`), v);
 text.oninput = edited;
 text.onkeydown = e => {
   if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
@@ -2312,7 +2317,7 @@ document.addEventListener('selectionchange', () => { if (getSelection().isCollap
 $('#log').addEventListener('scroll', () => { quoteBtn.hidden = true; });
 $('#composer').onsubmit = async e => {
   e.preventDefault();
-  let v = text.value.trim();
+  let v = handles(text.value.trim());
   if (!v && !attached.length) return;
   $('#sendBtn').disabled = true;
   const files = [];
