@@ -924,8 +924,10 @@ const chip = tr => {
   const w = where(tr);
   if (!w) return null;
   const c = el('span', 'stage', w.ice ? el('span', 'ice', glyph('ice')) : null, ...w.segs.map(x => el('span', x.cls, glyph(x.k), x.text)));
-  c.dataset.tip = T.track; // the tooltip draws the steps: tipOf
-  c.tipOf = () => el('div', '', w.ice ? el('div', 'waitNow', glyph('ice'), T.frozen) : '', ...STEPS.filter(k => tr[k]).map(k => stepRow(k, stepOf(tr[k]))));
+  // The tooltip tells what the chip shows, no more: where the task stands now.
+  const now = w.segs.map(x => x.k === 'ship' && tr.prod ? 'prod' : x.k); // shipped, the chip is the prod step
+  c.dataset.tip = T.track;
+  c.tipOf = () => el('div', '', w.ice ? el('div', 'waitNow', glyph('ice'), T.frozen) : '', ...now.map(k => stepRow(k, stepOf(tr[k]))));
   return c;
 };
 // stepRow: a step told in a line — its name, its state in words, its notes
