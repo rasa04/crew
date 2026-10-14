@@ -71,9 +71,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #settingsPage::-webkit-scrollbar, #homePage::-webkit-scrollbar { display: none; }
 .setHead { position: sticky; top: 0; z-index: 2; height: 60px; margin: 0 -24px; padding: 0 14px 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--bg); border-bottom: 1px solid var(--line); }
-.setHead > div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .setHead h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.setHead .hint { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pageBody { max-width: 760px; margin: 0 auto; }
 .pageBody.wide { max-width: 1120px; }
 .setSec { margin: 26px 0 0; }
@@ -717,7 +715,6 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, alone: 'Синка с другими устройствами нет', noTasks: 'Задач на дорожке пока нет',
-  flowNote: (n, k, b) => [`задач: ${n}`, k && `ждут тебя: ${k}`, b && `агентов в работе: ${b}`].filter(Boolean).join(' · '),
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения',
   steps: {work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде'},
   stepShort: {work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка'},
@@ -768,7 +765,6 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, alone: 'No other devices sync here', noTasks: 'No tasks on a track yet',
-  flowNote: (n, k, b) => [`tasks: ${n}`, k && `waiting for you: ${k}`, b && `agents at work: ${b}`].filter(Boolean).join(' · '),
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches',
   steps: {work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production'},
   stepShort: {work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling'},
@@ -2413,7 +2409,7 @@ async function renderHome() {
     return li;
   };
   const peers = (p && p.peers) || [];
-  page.replaceChildren(pageHead('Veche', T.flowNote(tasks.length, asked.size, Object.keys(busy).filter(isBusy).length)), el('div', 'pageBody wide homeGrid',
+  page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
     el('div', '',
       asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.pipeline, null, rail, ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
@@ -2426,13 +2422,13 @@ async function renderHome() {
 }
 // A page in place of a room: its head with a way back to the room, a section a card.
 const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title), note ? el('p', 'hint', note) : null, ...kids);
-function pageHead(title, note) {
+function pageHead(title) {
   const close = el('button', 'icon x', '×');
   close.type = 'button';
   close.setAttribute('aria-label', T.close);
   close.onclick = () => go(lastRoom);
   close.hidden = !lastRoom; // Veche's page opened first has no room to go back to
-  return el('div', 'setHead', el('div', '', el('h2', '', title), note ? el('span', 'hint', note) : null), close);
+  return el('div', 'setHead', el('h2', '', title), close);
 }
 async function renderSettings() {
   const [agents, testers, rts, conn] = await Promise.all(['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)));
