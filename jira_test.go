@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -123,6 +124,10 @@ func TestJiraLine(t *testing.T) {
 		if line, card, err := jiraLine(dir, srv.URL+"/browse/T-6"); err != nil || line != c.want || card["ship"] != c.ship {
 			t.Errorf("%s: %q %q %v, want %q %q", c.why, line, card["ship"], err, c.want, c.ship)
 		}
+	}
+	// Where things stand, for the page: states, not the comment.
+	if b, _ := os.ReadFile(nowPath(dir, "jira-t-6")); string(b) != "Тикет: «Готово к отгрузке»\nАудит пройден — "+ref("FIRSTAUDIT-30")+"\nДевтест пройден — "+ref("DEVTEST-6")+"\nВ релизе "+ref("QA-26095")+": «master»" {
+		t.Errorf("now: %q", b)
 	}
 	t.Setenv("VECHE_LOOP", "")
 

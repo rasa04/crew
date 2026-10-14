@@ -1834,11 +1834,12 @@ function renderInfo(st) {
     const kind = /\bveche gitlab\b/.test(cmd) ? 'MR ' : /\bveche jira\b/.test(cmd) ? 'Jira ' : '';
     const said = [...st.entries].reverse().find(e => e.from === t.from && e.kind === 'msg');
     const key = url ? urlLabel(url[0]) : '';
-    const text = said ? (said.body.text || '').split('\n')[0].replace(/^~ /, '').replace(/^done · /, '').replace(key + ' ', '') : ''; // the key is in the row's name
+    // Where what it watches stands (its watcher keeps it), else what it said last.
+    const now = t.now ? t.now.split('\n').map(plain) : said ? [(said.body.text || '').split('\n')[0].replace(/^~ /, '').replace(/^done · /, '').replace(key + ' ', '')] : []; // the key is in the row's name
     const li = el('li', 'watch' + (runner && !runner.listening && !runner.remote ? ' off' : ''), avatar(t.from, 'loop'),
       el('span', 'what', kind, url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd)), el('span', 'ago', said ? when(said.ts) : ''),
-      el('span', 'said', text || '—'));
-    li.title = `${t.from}\n${text}`;
+      el('span', 'said', now.join(' · ') || '—'));
+    if (now.length) li.dataset.tip = now.join('\n');
     return li;
   }));
   const tasks = st.tasks.filter(t => !watching.includes(t));

@@ -244,7 +244,7 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		if len(body) > 200 {
 			body = append(body[:200], '…')
 		}
-		facts = append(facts, fact{k: "comment", v: said.who + " " + said.key + " " + said.at.Format(time.RFC3339), wake: true,
+		facts = append(facts, fact{k: "comment", v: said.who + " " + said.key + " " + said.at.Format(time.RFC3339), wake: true, news: true,
 			say: "💬 " + said.who + " в " + ref(said.key) + ": «" + string(body) + "»"})
 	}
 	line, err := lookBack(dir).tell(facts)

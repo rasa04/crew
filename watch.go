@@ -2,9 +2,11 @@ package main
 
 // A watcher (veche gitlab, veche jira) run by a loop says what changed since
 // its last run, a line a change, in words for people. What it saw it keeps in
-// a file per loop. Its first run, and a run outside a loop, say all there is,
-// waking nobody. A change that asks nothing of the agent starts with "~ ";
-// nothing new is no output, and the loop stays quiet and slows down.
+// a file per loop, and where things stand now, in the same words, beside it
+// (<loop>.now): the page shows that for the watch. Its first run, and a run
+// outside a loop, say all there is, waking nobody. A change that asks nothing
+// of the agent starts with "~ "; nothing new is no output, and the loop stays
+// quiet and slows down.
 
 import (
 	"encoding/json"
@@ -19,12 +21,16 @@ type fact struct {
 	k, v string // what, and its value: a new value is news
 	say  string // the line telling it; empty, kept but not said
 	wake bool   // the change is the agent's to act on
+	news bool   // an event, like a comment: said when it comes, no part of where things stand
 }
 
 type seen struct {
 	path string            // empty outside a loop
 	prev map[string]string // nil: nothing seen yet
 }
+
+// nowPath: where a loop's watcher keeps where things stand.
+func nowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
 
 func lookBack(dir string) seen {
 	loop := os.Getenv("VECHE_LOOP")
@@ -41,10 +47,13 @@ func lookBack(dir string) seen {
 // tell gives the lines for what changed and keeps what is seen now.
 func (s seen) tell(facts []fact) (string, error) {
 	now := map[string]string{}
-	var lines []string
+	var lines, stands []string
 	wake := false
 	for _, f := range facts {
 		now[f.k] = f.v
+		if f.v != "" && f.say != "" && !f.news {
+			stands = append(stands, f.say)
+		}
 		switch was := s.prev[f.k]; {
 		case f.say == "" || was == f.v && s.prev != nil:
 		case s.prev == nil: // the first look: what there is
@@ -65,6 +74,7 @@ func (s seen) tell(facts []fact) (string, error) {
 		if err := os.Rename(s.path+".tmp", s.path); err != nil {
 			return "", err
 		}
+		os.WriteFile(strings.TrimSuffix(s.path, ".json")+".now", []byte(strings.Join(stands, "\n")), 0o600)
 	}
 	out := strings.Join(lines, "\n")
 	if out != "" && !wake {

@@ -242,6 +242,7 @@ type TaskView struct {
 	Progress string `json:"progress,omitempty"`
 	Text     string `json:"text,omitempty"`
 	Updated  int64  `json:"updated"`
+	Now      string `json:"now,omitempty"` // a watching loop's: where what it watches stands (watch.go)
 }
 
 type RoomState struct {
@@ -1622,7 +1623,11 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
 	for _, t := range room.tasks {
-		st.Tasks = append(st.Tasks, TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated})
+		v := TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated}
+		if b, err := os.ReadFile(nowPath(s.dir, v.From)); err == nil && nameRe.MatchString(v.From) {
+			v.Now = string(b)
+		}
+		st.Tasks = append(st.Tasks, v)
 	}
 	sort.Slice(st.Tasks, func(i, j int) bool {
 		a, b := st.Tasks[i], st.Tasks[j]
