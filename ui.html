@@ -60,7 +60,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 /* The name, the pipeline and the settings stay; the rooms scroll between them. */
 nav > .brand, #pipeSec, #prefs { flex: none; }
 #roomsSec { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
-.brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; flex-wrap: wrap; } /* a peer-down badge takes a line of its own */
+.brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; flex-wrap: wrap; }
 .brand b { font-size: 18px; letter-spacing: -.01em; }
 #prefs { margin-bottom: -4px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 #prefsBtn { align-self: flex-start; }
@@ -586,7 +586,7 @@ aside summary:hover { color: var(--fg); }
 <body class="noroom">
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
-  <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span><span id="peers" class="badge amber" hidden></span></div>
+  <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
@@ -689,7 +689,6 @@ const T = RU ? {
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
-  peersDown: names => names.length > 1 ? `не в сети: ${names.join(', ')}` : `${names[0]} не в сети`,
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
@@ -740,7 +739,6 @@ const T = RU ? {
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
-  peersDown: names => names.length > 1 ? `offline: ${names.join(', ')}` : `${names[0]} is offline`,
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -2595,17 +2593,6 @@ async function showCache() {
     c.classList.toggle('low', u.hit < .9);
   } catch { c.hidden = true; }
 }
-// Devices this one cannot reach, by the name peers.json gives them: what
-// their agents say arrives when they are back. One still dialing has no
-// error yet and is not counted.
-async function showPeers() {
-  let p;
-  try { p = await api('/api/peers'); } catch { return; }
-  const down = (p.peers || []).filter(x => !x.connected && x.error), b = $('#peers');
-  b.hidden = !down.length;
-  b.textContent = down.length ? T.peersDown(down.map(x => x.name || x.addr.replace(/:\d+$/, ''))) : '';
-  b.title = down.map(x => (x.name ? x.name + ' · ' : '') + x.addr + ': ' + x.error).join('\n');
-}
 
 api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
@@ -2622,7 +2609,7 @@ api('/api/whoami').then(w => {
   es.onopen = () => api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {}); // back after a restart: catch up
   setInterval(refresh, 30000); // lease countdowns and expiry
   showBusy(); setInterval(showBusy, 4000); // a link shows who works too, of its room
-  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); showPeers(); setInterval(showPeers, 30000); }
+  if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
 </script>
 </body>
