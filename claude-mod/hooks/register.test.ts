@@ -423,6 +423,8 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'builder')).toBeUndefined()
   expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'settings-1')).toEqual(['builder'])
   expect(mayRun({ x: ['tester*'] }, 'x', 'tester-2')).toBeUndefined()
+  expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'lyudomir', 'builder')).toBeUndefined()
+  expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'eva', 'task')).toEqual(['builder'])
   expect(mayRun({}, 'stand-reload', undefined)).toBeUndefined()
   const ran: string[] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))

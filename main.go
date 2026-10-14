@@ -35,8 +35,9 @@ Usage:
   veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   veche release ROOM [RES]
-  veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he]
-                                             how this device's page shows NAME, and an agent's gender; empty takes it off
+  veche name                                 a new agent's handle and name: a person's name, the handle spelled from it
+  veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
+                                             how this device's page shows NAME, an agent's gender and role; empty takes it off
   veche tester [NAME [login=… password=… account=… note=…]]
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
   veche rights                               who may set a track's step, take a resource, run a skill (set on the page)
@@ -345,6 +346,14 @@ func run(args []string) error {
 			return leaseWait(c, as, pos[0], b)
 		}
 		return wrote(c.write(as, pos[0], "lease", b))
+	case "name":
+		// A new agent's handle and name: join it under the handle.
+		var out struct{ Name, Display string }
+		if err := c.post("/api/name", map[string]string{}, &out); err != nil {
+			return err
+		}
+		fmt.Printf("%s\t%s\n", out.Name, out.Display)
+		return nil
 	case "person":
 		if len(pos) == 0 {
 			return errors.New("usage: veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")

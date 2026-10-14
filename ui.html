@@ -96,7 +96,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .tester input { min-width: 0; padding: 4px 8px; font-size: 12px; }
 .tester input.wide { grid-column: 1 / -1; }
 .testerAdd { display: flex; gap: 4px; }
-.testerAdd input { flex: 1; min-width: 0; padding: 4px 8px; font-size: 12px; }
+.testerAdd select { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; font-size: 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
 .seg button { background: none; padding: 4px 6px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg button:hover { color: var(--fg); background: none; }
@@ -594,16 +594,16 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', youSaid: 'ты', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: n => `отмечают по-прежнему @${n}`, replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', youSaid: 'ты', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   pipeline: 'пайплайн', job: 'джоба', message: 'Сообщение',
   agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
   profile: 'Профиль', look: 'Вид', font: 'Шрифт', system: 'Системный', close: 'Закрыть', genders: 'Пол агентов', gendersNote: 'по нему рисуется лицо и род, в котором агент пишет о себе', she: 'она', he: 'он',
-  rights: 'Права', rightsNote: 'кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл; пусто — любой; tester* — tester, tester-2…; человек может всё',
-  rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', anyone: 'любой', namesPh: 'кто: имена через запятую', resourcePh: 'ресурс', skillPh: 'скилл',
+  rights: 'Права', rightsNote: 'кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл; роль — все агенты с ней (разработчик, тестер, аудитор, сборщик); пусто — любой; человек может всё',
+  rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', anyone: 'любой', namesPh: 'кто: роли через запятую — тестер, аудитор', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `нет: положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'у каждого свой юзер на стенде — тестируют параллельно; пароль здесь не показывается, агент берёт его сам',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', testerName: 'имя, например tester-2', addTester: 'Добавить', dropTester: 'Убрать',
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', tasks: 'Задачи', card: 'Карточка',
   pipeline: 'Пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Наблюдения', frozenShort: 'заморожена', frozen: 'Заморожена: аудит ок или точка деплоера, ветку не трогают',
@@ -640,16 +640,16 @@ const T = RU ? {
   peersDown: names => names.length > 1 ? `не в сети: ${names.join(', ')}` : `${names[0]} не в сети`,
   cache: n => `кеш ${n}%`, cacheTitle: (r, w, f) => `Сегодня на этом компьютере, все сессии Claude Code: из кеша ${r}, записано в кеш ${w}, без кеша ${f} токенов. Обновляется раз в 5 минут.`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', youSaid: 'you', navGrip: 'Drag to widen; double-click to reset', displayNote: n => `still tagged as @${n}`, replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', youSaid: 'you', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {},
   pipeline: 'pipeline', job: 'job', message: 'Message',
   agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
   profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', genders: 'Agents\' gender', gendersNote: 'their face, and how they speak of themselves', she: 'she', he: 'he',
-  rights: 'Rights', rightsNote: 'who of the agents sets a step of the track, takes a resource, runs a skill; empty is anyone; tester* is tester, tester-2…; the human may do anything',
-  rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', anyone: 'anyone', namesPh: 'who: names, comma-separated', resourcePh: 'resource', skillPh: 'skill',
+  rights: 'Rights', rightsNote: 'who of the agents sets a step of the track, takes a resource, runs a skill; a role is every agent doing it (developer, tester, auditor, builder); empty is anyone; the human may do anything',
+  rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', anyone: 'anyone', namesPh: 'who: roles, comma-separated — tester, auditor', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `none: put a token in ${f}`,
   testers: 'Testers', testersNote: 'a user each on the stand, so they test side by side; the password is never shown here, the agent reads it itself',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', testerName: 'a name, like tester-2', addTester: 'Add', dropTester: 'Remove',
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', tasks: 'Tasks', card: 'Card',
   pipeline: 'Pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Watches', frozenShort: 'frozen', frozen: 'Frozen: audit ok or the deployer\'s mark, the branch stays as it is',
@@ -693,7 +693,9 @@ const $ = s => document.querySelector(s);
 let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], inbox = [];
 let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 let people = {}; // name → {avatar, display}: a picture for its drawn face, a name shown for its handle
-const shown = n => (people[n] && people[n].display) || n;
+const shown = n => (people[n] && people[n].display) || loopName(n) || n;
+// loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
+const loopName = n => { const m = /^(mr|jira)-(.+)$/.exec(n); return m ? (m[1] === 'mr' ? 'MR !' : 'Jira ') + m[2].toUpperCase() : ''; };
 // roleOf: an agent's specialization, the kind of agent it runs as, in words.
 const roleOf = n => { const r = people[n] && people[n].role; return r ? T.roles[r] || r : ''; };
 
@@ -1003,7 +1005,6 @@ function rich(text) {
       const name = m[11].replace(/[._-]+$/, '');
       const who = name === 'all' || !members.length || members.some(x => x.name === name); // '@return' in code tags nobody
       node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + shown(name)) : '@' + name;
-      if (who && shown(name) !== name) node.title = '@' + name;
       re.lastIndex = at + 1 + name.length;
     }
     f.append(text.slice(last, at), node);
@@ -1394,7 +1395,7 @@ function renderFeed(st) {
     }
     li.dataset.id = v.id;
     li.dataset.from = v.from;
-    const copy = v.body && v.body.text ? copyButton(v.body.text) : null; // the text as sent, Markdown and all
+    const copy = v.body && v.body.text ? copyButton(forPeople(v.body.text)) : null; // the text as sent, Markdown and all, for people
     const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), copy) : copy;
     if (mine) li.append(acts, b);
     else li.append(b, acts);
@@ -1452,14 +1453,14 @@ function renderFeed(st) {
         break;
       case 'task': {
         const title = titles[b.task || v.id] || '';
-        if (!b.task) node = sys('▶', `${v.from}: ${T.task} «${title}»${b.progress ? ' · ' + b.progress : ''}`);
-        else if (isEnd(b.state)) node = sys(b.state === 'completed' ? '✓' : '✗', `${v.from}: ${T.task} «${title}» — ${T.st[b.state] || b.state}${b.text ? ': ' + b.text : ''}`);
+        if (!b.task) node = sys('▶', `${shown(v.from)}: ${T.task} «${title}»${b.progress ? ' · ' + b.progress : ''}`);
+        else if (isEnd(b.state)) node = sys(b.state === 'completed' ? '✓' : '✗', `${shown(v.from)}: ${T.task} «${title}» — ${T.st[b.state] || b.state}${b.text ? ': ' + b.text : ''}`);
         break;
       }
       case 'lease': {
         // A take and its release become one line: "held main4 13:47–13:49".
         const key = b.res + '\0' + v.from, open = taken[key];
-        const line = (ts, ttl, note) => `🔒 ${v.from} ${T.took} ${b.res} ${T.until} ${hhmm(ts + ttl * 1000)}${note ? ' — ' + note : ''}`;
+        const line = (ts, ttl, note) => `🔒 ${shown(v.from)} ${T.took} ${b.res} ${T.until} ${hhmm(ts + ttl * 1000)}${note ? ' — ' + note : ''}`;
         if (b.op === 'take' && open) { // a renewal by the same holder continues its line
           open.node.querySelector('.t').textContent = line(v.ts, b.ttl, b.note || open.note);
           open.note = b.note || open.note;
@@ -1467,14 +1468,14 @@ function renderFeed(st) {
           node = sys('', line(v.ts, b.ttl, b.note));
           taken[key] = {node, ts: v.ts, note: b.note};
         } else if (open) {
-          open.node.querySelector('.t').textContent = `🔓 ${v.from} ${T.held} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
+          open.node.querySelector('.t').textContent = `🔓 ${shown(v.from)} ${T.held} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
           open.node.querySelector('.time').textContent = '';
           delete taken[key];
-        } else node = sys('🔓', `${v.from} ${T.released} ${b.res}`);
+        } else node = sys('🔓', `${shown(v.from)} ${T.released} ${b.res}`);
         break;
       }
       case 'card':
-        node = sys('✎', `${v.from} ${T.cardBy} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
+        node = sys('✎', `${shown(v.from)} ${T.cardBy} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
         break;
     }
     if (node) {
@@ -1546,6 +1547,10 @@ async function copyText(t) {
   ta.remove();
   return ok;
 }
+// forPeople: a message as text to pass on: its opening address goes, and a
+// mention says the name people see, not the handle.
+const forPeople = t => t.replace(/^(\s*@[\w.-]+[,:]?)+\s+/, '')
+  .replace(/(^|[^\w@])@([A-Za-z0-9][\w.-]*?)(?=[._-]*(?![\w.-]))/g, (m, pre, n) => members.some(x => x.name === n) ? pre + '@' + shown(n) : m);
 function copyButton(t) {
   const b = el('button', 'copy', icon('copy'));
   b.type = 'button';
@@ -1711,8 +1716,8 @@ function renderInfo(st) {
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        // the dot says it listens; words for what an agent does, the lead, a named one's handle and what is wrong
-        human || roleOf(m.name) || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), m.name === lead ? T.lead : '', shown(m.name) !== m.name ? '@' + m.name : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
+        // the dot says it listens; words for what an agent does, the lead and what is wrong
+        human || roleOf(m.name) || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), m.name === lead ? T.lead : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
@@ -2074,7 +2079,7 @@ function agentSegs(p) {
 function gendersBox() {
   const names = Object.keys(people).filter(n => people[n].gender).sort();
   return el('div', 'genders', el('b', '', T.genders), el('span', 'hint', T.gendersNote), ...names.map(n => {
-    const row = seg(shown(n) === n ? n : `${shown(n)} · @${n}`, people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
+    const row = seg(shown(n), people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
     row.querySelector('.hint').prepend(avatar(n, 'agent'));
     return row;
   }));
@@ -2082,11 +2087,13 @@ function gendersBox() {
 // Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set here only.
 function rightsBox(got) {
   const r = {card: {...got.card}, lease: {...got.lease}, skill: {...got.skill}};
-  const list = v => v.split(',').map(x => x.trim()).filter(Boolean);
+  // Rules name roles; the page says them in words (тестер) and keeps the role (tester).
+  const label = w => T.roles[w] || w, roleIn = l => Object.keys(T.roles).find(k => T.roles[k] === l.toLowerCase()) || l;
+  const list = v => v.split(',').map(x => roleIn(x.trim())).filter(Boolean);
   const save = async () => { const back = await post0('/api/rights', r); if (back) box.replaceWith(rightsBox(back)); };
   const who = (map, k) => {
     const i = el('input');
-    [i.value, i.placeholder] = [(map[k] || []).join(', '), T.anyone];
+    [i.value, i.placeholder] = [(map[k] || []).map(label).join(', '), T.anyone];
     i.setAttribute('aria-label', k);
     i.onchange = () => { map[k] = list(i.value); save(); };
     return i;
@@ -2152,15 +2159,16 @@ function testersBox(m) {
     [drop.type, drop.title] = ['button', T.dropTester];
     drop.setAttribute('aria-label', `${T.dropTester} ${name}`);
     drop.onclick = () => { fresh.delete(name); u.login ? save(name, {login: '', password: '', account: '', note: ''}) : redraw(); };
-    return el('div', 'tester', el('span', 'tname', name, drop), field('login', T.login), field('password', u.password ? T.passwordSet : T.password),
+    return el('div', 'tester', el('span', 'tname', shown(name), drop), field('login', T.login), field('password', u.password ? T.passwordSet : T.password),
       field('account', T.accountField, 'wide'));
   };
-  const add = el('input'), addBtn = el('button', '', T.addTester);
-  [add.placeholder, addBtn.type] = [T.testerName, 'button'];
-  addBtn.onclick = () => { const n = add.value.trim(); if (/^[A-Za-z0-9._-]{1,64}$/.test(n) && !m[n]) { fresh.add(n); redraw(); } };
-  add.onkeydown = e => { if (e.key === 'Enter') addBtn.click(); };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
-  const box = el('div', 'testers', ...names.map(n => row(n, m[n])), el('div', 'testerAdd', add, addBtn));
+  // A user for an agent that tests and has none yet.
+  const add = el('select'), addBtn = el('button', '', T.addTester);
+  add.append(...Object.keys(people).filter(n => people[n].role === 'tester' && !names.includes(n)).sort().map(n => { const o = el('option', '', shown(n)); o.value = n; return o; }));
+  addBtn.type = 'button';
+  addBtn.onclick = () => { if (add.value) { fresh.add(add.value); redraw(); } };
+  const box = el('div', 'testers', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'testerAdd', add, addBtn) : null);
   return box;
 }
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
@@ -2190,7 +2198,7 @@ function avatarPref() {
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('div', 'avatarRow', el('div', 'pref', el('span', 'hint', T.avatar), el('div', 'avatarPref', avatar(me, 'human'), pick, drop, input)),
-    el('label', 'pref', el('span', 'hint', T.displayName), name, el('span', 'hint', T.displayNote(me))));
+    el('label', 'pref', el('span', 'hint', T.displayName), name, el('span', 'hint', T.displayNote)));
 }
 $('#prefsBtn').onclick = () => { location.hash = room === SETTINGS ? encodeURIComponent(lastRoom) : SETTINGS; };
 // A click elsewhere folds settings and the details over a narrow page; Escape also the share panel,
@@ -2210,7 +2218,7 @@ function suggest() {
   const names = m ? members.map(x => x.name).filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
   $('#suggest').hidden = !names.length;
   $('#suggest').replaceChildren(...names.map(n => {
-    const b = el('button', '', '@' + shown(n), shown(n) !== n ? el('span', 'hint', ' ' + n) : null);
+    const b = el('button', '', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
     b.type = 'button';
     b.onclick = () => pick(n);
     return b;

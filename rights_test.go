@@ -35,6 +35,16 @@ func TestRights(t *testing.T) {
 	if _, err := tryPost(s, "builder", "builds", "lease", leaseBody{Op: "take", Res: "main4"}); err != nil {
 		t.Errorf("the builder could not take main4: %v", err)
 	}
+	role := "tester"
+	setPerson(dir, "eva", nil, nil, nil, &role)
+	s.Join("eva")
+	saveRights(dir, rights{Card: map[string][]string{"e2e": {"tester"}}})
+	if err := card("eva", "e2e"); err != nil {
+		t.Errorf("a tester by role: %v", err)
+	}
+	if err := card("settings-1", "e2e"); err == nil {
+		t.Error("an agent of another role set e2e")
+	}
 	if _, err := tryPost(s, "settings-1", "e2e", "lease", leaseBody{Op: "take", Res: "e2e-user"}); err != nil {
 		t.Errorf("a resource no rule names: %v", err)
 	}

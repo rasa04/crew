@@ -32,8 +32,9 @@ export function forSubagent(lines: readonly string[], name: string, self?: Perso
     ...lines.map(l => `- ${l}`)].join('\n')
 }
 
-// Person: an agent as the daemon gave it on join, its face's gender and its name on the page.
-export type Person = { gender?: string; display?: string }
+// Person: an agent as the daemon gave it on join, its face's gender and its
+// name on the page, and the role it was started in.
+export type Person = { gender?: string; display?: string; role?: string }
 
 // speaks: an agent's name on the page, and how an agent drawn a she or a he there speaks of itself.
 export function speaks(p?: Person): string {
@@ -86,11 +87,12 @@ type Mod = {
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
 }
 
-// mayRun: whether a Veche name may run a skill under rules like tester* (no rule, anyone).
-export function mayRun(rules: Record<string, string[]>, skill: string, name: string | undefined): string[] | undefined {
+// mayRun: whether a Veche name, an agent doing role, may run a skill under
+// rules like builder (a role or a name) or tester* (no rule, anyone).
+export function mayRun(rules: Record<string, string[]>, skill: string, name: string | undefined, role?: string): string[] | undefined {
   const who = rules[skill]
   if (who === undefined) return undefined
-  const match = (w: string) => w.endsWith('*') ? name?.startsWith(w.slice(0, -1)) : name === w
+  const match = (w: string) => w.endsWith('*') ? name?.startsWith(w.slice(0, -1)) : name === w || role === w
   return who.some(match) ? undefined : who
 }
 
@@ -102,7 +104,7 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
   const skill = skillOf(rules)
   if (skill === undefined) return undefined
   const name = agentId === undefined ? m.self : m.names.get(agentId)
-  const who = mayRun(rules, skill, name)
+  const who = mayRun(rules, skill, name, name === undefined ? undefined : m.people.get(name)?.role)
   return who === undefined ? undefined : `${skill} is ${who.join(', ')}'s to run, not ${name ?? 'this agent'}'s: ask @${who[0].replace(/\*$/, '')} in Veche.`
 }
 
@@ -307,8 +309,9 @@ function listen($: EngineInterface, m: Mod, name: string) {
   m.watching.push(name)
   void knownContext($, m, name).catch(() => {})
   void $.process.run(['veche', 'person', name]).then(r => {
-    const { gender, display } = JSON.parse(r.stdout) as { gender?: unknown; display?: unknown }
-    m.people.set(name, { gender: typeof gender === 'string' ? gender : undefined, display: typeof display === 'string' ? display : undefined })
+    const { gender, display, role } = JSON.parse(r.stdout) as { gender?: unknown; display?: unknown; role?: unknown }
+    const str = (v: unknown) => typeof v === 'string' ? v : undefined
+    m.people.set(name, { gender: str(gender), display: str(display), role: m.people.get(name)?.role ?? str(role) })
   }).catch(() => {})
   void (async () => {
     let tail = ''
@@ -383,7 +386,10 @@ export const register: Register = on => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
     if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
     const role = typeof call.subagent_type === 'string' ? /^veche-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
-    if (role !== undefined) void $.process.run(['veche', 'person', call.description, `role=${role}`]).catch(() => {})
+    if (role !== undefined) {
+      m.people.set(call.description, { ...m.people.get(call.description), role })
+      void $.process.run(['veche', 'person', call.description, `role=${role}`]).catch(() => {})
+    }
     const p = await agentPrefs($).catch(() => ({}) as { effort?: string })
     const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.people.get(call.description)) : call.prompt
     const ran = await next({ ...e, effort: call.effort ?? p.effort, prompt })

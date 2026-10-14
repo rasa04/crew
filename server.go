@@ -561,6 +561,19 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display})
 	})
+	// A name for an agent about to join, the handle spelled from it.
+	mux.HandleFunc("POST /api/name", func(w http.ResponseWriter, r *http.Request) {
+		if fromUI(r) {
+			writeErr(w, http.StatusForbidden, errors.New("agents are named over the local socket"))
+			return
+		}
+		h, p, err := newAgent(s.dir)
+		if err != nil {
+			writeErr(w, http.StatusConflict, err)
+			return
+		}
+		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
+	})
 	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
 		var q PostReq
 		if err := readJSON(r, &q); err != nil {

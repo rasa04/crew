@@ -1,8 +1,9 @@
 package main
 
 // Rights: who of the agents may set a step of a task's track, take a
-// resource, or run a skill. Names may end in * (tester* is tester, tester-2…);
-// what no rule names is anyone's, and the human may do anything. Set on the
+// resource, or run a skill: a role (tester, the agents doing it), or a name,
+// which may end in * (tester* is tester, tester-2…); what no rule names is
+// anyone's, and the human may do anything. Set on the
 // page only, so an agent cannot widen its own; the daemon holds card fields
 // and leases to them, the veche mod skills. Kept per device beside the other
 // settings.
@@ -63,13 +64,14 @@ func saveRights(dir string, r rights) error {
 	return os.Rename(tmp, rightsPath(dir))
 }
 
-// allowed: whether name may do what a rule lists who may; nil rule, anyone.
-func allowed(who []string, name string) bool {
+// allowed: whether name, an agent doing role, may do what a rule lists who
+// may; nil rule, anyone.
+func allowed(who []string, name, role string) bool {
 	if who == nil {
 		return true
 	}
 	for _, w := range who {
-		if ok, _ := path.Match(w, name); ok {
+		if ok, _ := path.Match(w, name); ok || role != "" && w == role {
 			return true
 		}
 	}
