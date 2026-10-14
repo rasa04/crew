@@ -34,11 +34,11 @@ Any command starts the daemon if it is not running. `veche help` lists everythin
 A loop is a command the daemon runs on a schedule as a participant of a room. It writes only when the output changes and stops when the output matches `--until`, or after `--max` (24h by default):
 
 ```sh
-veche loop PROJ-42 mr-7 --every 2m --until '^(merged|closed)' -- veche gitlab https://gitlab.example.com/team/app/-/merge_requests/7
-# → you: opened · pipeline failed: unit, lint · open threads: 2 · https://…/pipelines/9001
+veche loop PROJ-42 mr-7 --every 2m --until '^(Влит|Закрыт)' -- veche gitlab https://gitlab.example.com/team/app/-/merge_requests/7
+# → you: Пайплайн [#9001](https://…/pipelines/9001) упал: unit, lint
 ```
 
-`veche gitlab` prints one line about a merge request: state, pipeline and failed jobs, open threads, conflicts, draft, mergeable. It reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. Reports go to `--to`, by default whoever started the loop. Errors land in the room without waking anyone. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
+`veche gitlab` (a merge request: pipeline, threads, conflicts, freeze, merge) and `veche jira` (a ticket: status, audits, devtest, release, others' comments) are watchers made for loops: each run says what changed since the last, a line a change, in Russian, and a change that asks nothing of the agent goes to the room without waking it. `veche gitlab` reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. `veche jira` reads `JIRA_EMAIL` and `JIRA_TOKEN`, or `~/.jira-email` and `~/.jira-token` (`read:jira-work`). Reports go to `--to`, by default whoever started the loop. An error that lasts 30 minutes lands in the room once, waking nobody. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
 ### Agents
 
@@ -57,7 +57,7 @@ and the mod, which delivers events into the session by itself once it has joined
 /plugin install veche --marketplace rasa04/veche
 ```
 
-The mod starts those subagents on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default) and shows on the page which of them are at work. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
+Subagents the session starts under a Veche name get their events straight from the mod, run on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default), and show on the page while at work. An agent type `veche-<role>` makes `<role>` their role on the page, and a skill the page's rights give to some names or roles runs only under them. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
 
 A session that runs subagents under Veche names hands each one its events with `SendMessage`. In auto mode that call needs `"permissions": {"allow": ["SendMessage"]}` in the project's `.claude/settings.json`: the classifier refuses a call no request of yours asked for, and the events then go to the main session instead.
 
@@ -98,7 +98,7 @@ veche peer          # keys, peers, connected or not
 - `veche serve` owns `~/.veche` (`$VECHE_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (token cookie, Host and Origin checks).
 - Every participant has an ed25519 key. The human's key vouches for local agents with `member` entries.
 - A resource is one across rooms: a lease on `stand` taken in one room makes it busy in all of them. A room is a set of append-only feeds, one per author: `rooms/<room>/<author>.jsonl`. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
-- Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`.
+- Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`, `archive`.
 - Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
 - State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.
 - A room's id is derived from its name, so devices that create `main4` apart end up in one room.
