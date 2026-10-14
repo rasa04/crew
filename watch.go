@@ -1,0 +1,74 @@
+package main
+
+// A watcher (veche gitlab, veche jira) run by a loop says what changed since
+// its last run, a line a change, in words for people. What it saw it keeps in
+// a file per loop. Its first run, and a run outside a loop, say all there is,
+// waking nobody. A change that asks nothing of the agent starts with "~ ";
+// nothing new is no output, and the loop stays quiet and slows down.
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// fact: one thing a watcher sees. An empty value is the thing gone, said only
+// when it was there before.
+type fact struct {
+	k, v string // what, and its value: a new value is news
+	say  string // the line telling it; empty, kept but not said
+	wake bool   // the change is the agent's to act on
+}
+
+type seen struct {
+	path string            // empty outside a loop
+	prev map[string]string // nil: nothing seen yet
+}
+
+func lookBack(dir string) seen {
+	loop := os.Getenv("VECHE_LOOP")
+	if !nameRe.MatchString(loop) {
+		return seen{}
+	}
+	s := seen{path: filepath.Join(dir, "watch", loop+".json")}
+	if b, err := os.ReadFile(s.path); err == nil {
+		json.Unmarshal(b, &s.prev)
+	}
+	return s
+}
+
+// tell gives the lines for what changed and keeps what is seen now.
+func (s seen) tell(facts []fact) (string, error) {
+	now := map[string]string{}
+	var lines []string
+	wake := false
+	for _, f := range facts {
+		now[f.k] = f.v
+		switch was := s.prev[f.k]; {
+		case f.say == "" || was == f.v && s.prev != nil:
+		case s.prev == nil: // the first look: what there is
+			if f.v != "" {
+				lines = append(lines, f.say)
+			}
+		default:
+			lines = append(lines, f.say)
+			wake = wake || f.wake
+		}
+	}
+	if s.path != "" {
+		b, _ := json.Marshal(now)
+		os.MkdirAll(filepath.Dir(s.path), 0o700)
+		if err := os.WriteFile(s.path+".tmp", b, 0o600); err != nil {
+			return "", err
+		}
+		if err := os.Rename(s.path+".tmp", s.path); err != nil {
+			return "", err
+		}
+	}
+	out := strings.Join(lines, "\n")
+	if out != "" && !wake {
+		out = "~ " + out
+	}
+	return out, nil
+}

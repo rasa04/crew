@@ -1,7 +1,7 @@
 package main
 
-// veche jira TICKET_URL prints one line about a Jira ticket, made for a loop:
-// its status, its latest audit (a linked FIRSTAUDIT) and devtest (a linked
+// veche jira TICKET_URL watches a Jira ticket for a loop (see watch.go): its
+// status, its latest audit (a linked FIRSTAUDIT) and devtest (a linked
 // DEVTEST), and the newest comment on any of them left by someone other than
 // the ticket's assignee, whose account the agents write under. The audit, the
 // devtest or such a comment changing wakes the ticket's agent; the ticket's
@@ -9,11 +9,10 @@ package main
 // room's card: audit and qa; with no devtest, a word on the ticket that it
 // ships without one ("можно без DEVTEST") makes qa a skip. The back and the
 // front are audited apart, each its own FIRSTAUDIT: audit goes as the side
-// furthest behind and tells both. Shipping is the
-// ticket's own status: ready, in a release (a QA card linked), shipped; then
-// the change settles on production for three days before it is accepted, and
-// "пора принять" wakes the agent to accept it. A ticket done starts its line
-// with "done".
+// furthest behind and tells both. Shipping is the ticket's own status: ready,
+// in a release (a QA card linked), shipped; then the change settles on
+// production for three days before it is accepted, and "пора принять" wakes
+// the agent to accept it. A ticket done is said "Тикет закрыт".
 
 import (
 	"encoding/json"
@@ -70,7 +69,7 @@ func jiraState(s jiraStatus) string {
 	return map[string]string{"new": "wait", "indeterminate": "run", "done": "ok"}[s.Category.Key]
 }
 
-func jiraLine(ticketURL string) (string, map[string]string, error) {
+func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 	m := ticketURLRe.FindStringSubmatch(strings.TrimSpace(ticketURL))
 	if m == nil {
 		return "", nil, fmt.Errorf("not a ticket URL (https://<site>/browse/KEY-1): %s", ticketURL)
@@ -123,10 +122,13 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 			}
 		}
 	}
-	parts := []string{issue.Key + " " + issue.Fields.Status.Name}
+	browse := u.Scheme + "://" + u.Host + "/browse/"
+	ref := func(k string) string { return "[" + k + "](" + browse + k + ")" }
+	status := fact{k: "status", v: issue.Fields.Status.Name, say: "Тикет: «" + issue.Fields.Status.Name + "»"}
 	if issue.Fields.Status.Category.Key == "done" {
-		parts[0] = "done · " + parts[0]
+		status.say = "Тикет закрыт: «" + issue.Fields.Status.Name + "»"
 	}
+	facts := []fact{status}
 	card := map[string]string{}
 	keys := []string{issue.Key}
 	sides, err := auditSides(api, auth, audits)
@@ -135,10 +137,12 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 	}
 	var notes, states []string
 	for _, s := range sides {
-		n := strings.TrimSpace(s.name + " " + s.x.Key + " " + s.x.Fields.Status.Name)
-		parts = append(parts, "аудит "+n)
-		notes, states = append(notes, n), append(states, jiraState(s.x.Fields.Status))
-		keys = append(keys, s.x.Key)
+		x := s.x
+		facts = append(facts, fact{k: strings.TrimSpace("audit " + s.name), v: x.Key + " " + x.Fields.Status.Name, wake: true,
+			say: map[string]string{"": "Аудит", "бэк": "Аудит бэка", "фронт": "Аудит фронта"}[s.name] + verdict(x.Fields.Status) + " — " + ref(x.Key)})
+		notes = append(notes, strings.TrimSpace(s.name+" "+x.Key+" "+x.Fields.Status.Name))
+		states = append(states, jiraState(x.Fields.Status))
+		keys = append(keys, x.Key)
 	}
 	for _, st := range []string{"fail", "run", "wait", "ok", "skip"} { // the side furthest behind
 		if slices.Contains(states, st) {
@@ -146,18 +150,20 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 			break
 		}
 	}
+	qa := fact{k: "qa"}
 	if x := latest["DEVTEST"]; x != nil {
-		parts = append(parts, "QA "+x.Key+" "+x.Fields.Status.Name)
+		qa = fact{k: "qa", v: x.Key + " " + x.Fields.Status.Name, say: "Девтест" + verdict(x.Fields.Status) + " — " + ref(x.Key), wake: true}
 		card["qa"] = jiraState(x.Fields.Status) + " " + x.Key + " " + x.Fields.Status.Name
 		keys = append(keys, x.Key)
 	}
+	var shipping []fact
 	switch st := issue.Fields.Status.Name; st {
 	case "Готово к отгрузке":
 		card["ship"] = "wait готово к отгрузке"
 		if rel := latest["QA"]; rel != nil {
 			card["ship"] = "run в релизе " + rel.Key + " " + rel.Fields.Status.Name
+			shipping = append(shipping, fact{k: "release", v: rel.Key + " " + rel.Fields.Status.Name, say: "В релизе " + ref(rel.Key) + ": «" + rel.Fields.Status.Name + "»"})
 		}
-		parts = append(parts, "отгрузка: "+strings.TrimPrefix(strings.TrimPrefix(card["ship"], "wait "), "run "))
 	case "Отгружено":
 		at, err := jiraShippedAt(api, issue.Key, auth)
 		if err != nil {
@@ -166,10 +172,10 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 		card["ship"] = "ok отгружено " + at.Local().Format("02.01")
 		if due := at.Add(settleFor); time.Now().Before(due) {
 			card["prod"] = "run до " + due.Local().Format("02.01 15:04")
-			parts = append(parts, "отгружено "+at.Local().Format("02.01")+", приживается до "+due.Local().Format("02.01 15:04"))
+			shipping = append(shipping, fact{k: "prod", v: "run", say: "Отгружен " + at.Local().Format("02.01") + ", проверяем на проде до " + due.Local().Format("02.01 15:04")})
 		} else {
 			card["prod"] = "wait пора принять"
-			parts = append(parts, "отгружено "+at.Local().Format("02.01")+", три дня прошли: пора принять")
+			shipping = append(shipping, fact{k: "prod", v: "wait", say: "Три дня на проде прошли: пора принять", wake: true})
 		}
 	case "Принято":
 		card["ship"], card["prod"] = "ok отгружено", "ok принято"
@@ -179,8 +185,8 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 		ours = issue.Fields.Assignee.AccountID
 	}
 	var said struct {
-		who, key string
-		at       time.Time
+		who, key, body string
+		at             time.Time
 	}
 	skipBy := "" // who said it ships without a devtest
 	for _, k := range keys {
@@ -200,11 +206,12 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 		newest := true
 		for _, x := range c.Comments {
 			at, err := time.Parse("2006-01-02T15:04:05.000-0700", x.Created)
-			if err != nil || x.Author.AccountID == ours {
+			// ponytail: the deployer is told by its name, as in GitLab; its comments are launch logs
+			if err != nil || x.Author.AccountID == ours || strings.Contains(strings.ToLower(x.Author.DisplayName), "deploy") {
 				continue
 			}
 			if newest && at.After(said.at) {
-				said.who, said.key, said.at = x.Author.DisplayName, k, at
+				said.who, said.key, said.body, said.at = x.Author.DisplayName, k, x.Body, at
 			}
 			newest = false
 			if k == issue.Key && skipBy == "" && noDevtestRe.MatchString(x.Body) {
@@ -214,19 +221,37 @@ func jiraLine(ticketURL string) (string, map[string]string, error) {
 	}
 	if dt := latest["DEVTEST"]; skipBy != "" && (dt == nil || jiraState(dt.Fields.Status) == "skip") {
 		card["qa"] = "skip без девтестов — " + skipBy
-		if dt == nil {
-			parts = append(parts, "QA без девтестов — "+skipBy)
-		}
+		qa = fact{k: "qa", v: "skip " + skipBy, say: "Можно без девтеста — " + skipBy, wake: true}
 	}
+	facts = append(append(facts, qa), shipping...)
 	if said.who != "" {
-		parts = append(parts, fmt.Sprintf("💬 %s в %s %s", said.who, said.key, said.at.Local().Format("02.01 15:04")))
+		body := []rune(strings.Join(strings.Fields(jiraLinkRe.ReplaceAllString(jiraMentionRe.ReplaceAllString(said.body, "@"), "$1")), " "))
+		if len(body) > 200 {
+			body = append(body[:200], '…')
+		}
+		facts = append(facts, fact{k: "comment", v: said.who + " " + said.key + " " + said.at.Format(time.RFC3339), wake: true,
+			say: "💬 " + said.who + " в " + ref(said.key) + ": «" + string(body) + "»"})
 	}
-	line := strings.Join(parts, " · ")
-	if last := os.Getenv("VECHE_LAST"); last == "" || jiraNews(last) == jiraNews(line) {
-		line = "~ " + line // the first look, or only the ticket's own status moved
-	}
-	return line, card, nil
+	line, err := lookBack(dir).tell(facts)
+	return line, card, err
 }
+
+// verdict: a step's Jira status, in a word when it is settled.
+func verdict(s jiraStatus) string {
+	switch jiraState(s) {
+	case "ok":
+		return " пройден"
+	case "fail":
+		return " не пройден"
+	}
+	return ": «" + s.Name + "»"
+}
+
+// jiraMentionRe: a mention in a comment's text, an account id to people.
+var jiraMentionRe = regexp.MustCompile(`\[~accountid:[^\]]*\]`)
+
+// jiraLinkRe: a link in a comment's text, [what|where], to what it says.
+var jiraLinkRe = regexp.MustCompile(`\[([^|\]]+)\|[^\]]+\]`)
 
 type auditSide struct {
 	name string // бэк or фронт; none while there is one side
@@ -299,12 +324,6 @@ func jiraShippedAt(api, key, auth string) (time.Time, error) {
 		return at, errors.New(key + ": shipped, but its history does not say when")
 	}
 	return at, nil
-}
-
-// jiraNews: what of a line wakes the agent — all but the ticket's own status.
-func jiraNews(line string) string {
-	parts := strings.Split(strings.TrimPrefix(strings.TrimPrefix(line, "~ "), "done · "), " · ")
-	return strings.Join(parts[1:], " · ")
 }
 
 func keyNum(s string) int { n, _ := strconv.Atoi(s); return n }

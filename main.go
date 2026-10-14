@@ -152,22 +152,17 @@ func run(args []string) error {
 		if len(pos) != 1 {
 			return errors.New("usage: veche gitlab MR_URL")
 		}
-		line, card, err := gitlabLine(pos[0])
+		line, err := gitlabLine(dir, pos[0])
 		if err != nil {
 			return err
 		}
 		fmt.Println(line)
-		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
-			if err := markCard(dir, as, room, card); err != nil { // the line is out; the card catches up next run
-				fmt.Fprintln(os.Stderr, "veche: card:", err)
-			}
-		}
 		return nil
 	case "jira":
 		if len(pos) != 1 {
 			return errors.New("usage: veche jira TICKET_URL")
 		}
-		line, card, err := jiraLine(pos[0])
+		line, card, err := jiraLine(dir, pos[0])
 		if err != nil {
 			return err
 		}

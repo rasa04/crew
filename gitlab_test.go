@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -18,7 +19,7 @@ func TestGitlabLine(t *testing.T) {
 		const mr = "/api/v4/projects/g%2Fp/merge_requests/7"
 		switch r.URL.EscapedPath() {
 		case mr:
-			w.Write([]byte(`{"state":"opened","has_conflicts":true,"draft":false,"detailed_merge_status":"conflict",
+			w.Write([]byte(`{"state":"opened","target_branch":"master","has_conflicts":true,"draft":false,"detailed_merge_status":"conflict",
 				"head_pipeline":{"id":99,"project_id":3,"status":"failed","web_url":"` + srv.URL + `/g/p/-/pipelines/99"}}`))
 		case "/api/v4/projects/g%2Fp/merge_requests/8":
 			w.Write([]byte(`{"state":"merged","target_branch":"feature/x","web_url":"mr8"}`))
@@ -36,17 +37,18 @@ func TestGitlabLine(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	got, _, err := gitlabLine(srv.URL + "/g/p/-/merge_requests/7/diffs")
+	t.Setenv("VECHE_LOOP", "") // outside a loop: all there is
+	got, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7/diffs")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "opened · pipeline failed: unit · open threads: 2 · conflicts · " + srv.URL + "/g/p/-/pipelines/99"; got != want {
+	if want := "~ Пайплайн [#99](" + srv.URL + "/g/p/-/pipelines/99) упал: unit\nОткрытых тредов: 2\nКонфликт с master"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got, _, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/8"); got != "merged into feature/x · mr8" {
+	if got, _ := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в feature/x" {
 		t.Fatalf("merged: %s", got)
 	}
-	if _, _, err := gitlabLine(srv.URL + "/g/p/-/issues/7"); err == nil {
+	if _, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/issues/7"); err == nil {
 		t.Fatal("an issue URL passed for a merge request")
 	}
 }
@@ -59,68 +61,54 @@ func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 	defer other.Close()
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
 	defer srv.Close()
-	if got, _, err := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
+	if got, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
 		t.Fatalf("a redirect was followed: %q %v", got, err)
 	}
 }
 
-func TestGitlabKeepsMergeableWhileGitlabRechecks(t *testing.T) {
+// In a loop it says what changed, and wakes the agent only for what is its to do.
+func TestGitlabTellsWhatChanged(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
+	t.Setenv("VECHE_LOOP", "mr-7")
+	mr, threads := "", "[]"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.EscapedPath() {
-		case "/api/v4/projects/g%2Fp/merge_requests/7":
-			w.Write([]byte(`{"state":"opened","detailed_merge_status":"checking","head_pipeline":{"id":5,"project_id":3,"status":"running","web_url":"u"}}`))
-		default:
-			w.Write([]byte(`[]`))
+		if strings.HasSuffix(r.URL.Path, "/discussions") {
+			w.Write([]byte(threads))
+		} else {
+			w.Write([]byte(`{"state":"opened","target_branch":"master","author":{"username":"me"},` + mr + `}`))
 		}
 	}))
 	defer srv.Close()
-	t.Setenv("VECHE_LAST", "opened · pipeline success · mergeable · u0")
-	if got, _, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "~ opened · pipeline running · mergeable · u" {
-		t.Fatalf("got %q", got)
+	dir := t.TempDir()
+	pipe := func(id int, st string) string {
+		return fmt.Sprintf(`"head_pipeline":{"id":%d,"project_id":3,"status":"%s","web_url":"p%d"}`, id, st, id)
 	}
-	t.Setenv("VECHE_LAST", "opened · pipeline success · u0")
-	if got, _, _ := gitlabLine(srv.URL + "/g/p/-/merge_requests/7"); got != "~ opened · pipeline running · u" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-// A line wakes the MR's agent only when it has something to do.
-func TestGitlabNews(t *testing.T) {
-	ok := &gitlabPipeline{Status: "success", WebURL: "p2"}
-	for _, c := range []struct {
-		why    string
-		mr     gitlabMR
-		p      *gitlabPipeline
-		open   int
-		frozen bool
-		last   string
-		wakes  bool
-	}{
-		{"a pipeline started", gitlabMR{}, &gitlabPipeline{Status: "running", WebURL: "p2"}, 0, false, "opened · pipeline success · p1", false},
-		{"it finished", gitlabMR{}, ok, 0, false, "opened · pipeline running · p2", true},
-		{"mergeable came", gitlabMR{}, ok, 0, false, "opened · pipeline success · p2", false},
-		{"it failed", gitlabMR{}, &gitlabPipeline{Status: "failed", WebURL: "p2"}, 0, false, "opened · pipeline running · p2", true},
-		{"a new thread", gitlabMR{}, ok, 2, false, "opened · pipeline success · open threads: 1 · p2", true},
-		{"a thread resolved", gitlabMR{}, ok, 1, false, "opened · pipeline success · open threads: 2 · p2", false},
-		{"conflicts", gitlabMR{HasConflicts: true}, ok, 0, false, "opened · pipeline success · p2", true},
-		{"conflicts in a frozen MR", gitlabMR{HasConflicts: true}, ok, 0, true, "opened · pipeline success · p2", false},
+	for _, c := range []struct{ why, mr, threads, want string }{
+		{"the first look", pipe(5, "running") + `,"detailed_merge_status":"mergeable"`, "[]", "~ Можно вливать"},
+		{"nothing new", pipe(5, "pending") + `,"detailed_merge_status":"mergeable"`, "[]", ""},
+		{"the pipeline passed", pipe(5, "success") + `,"detailed_merge_status":"mergeable"`, "[]", "Пайплайн [#5](p5) прошёл"},
+		{"a push: GitLab rechecks", pipe(6, "running") + `,"detailed_merge_status":"checking"`, "[]", ""},
+		{"a new thread", pipe(6, "running") + `,"detailed_merge_status":"mergeable"`, `[{"notes":[{"resolvable":true,"resolved":false,"author":{"username":"rev"}}]}]`, "Новый тред, открытых: 1"},
+		{"it resolved", pipe(6, "running") + `,"detailed_merge_status":"mergeable"`, "[]", "~ Все треды закрыты"},
+		{"conflicts", pipe(6, "running") + `,"has_conflicts":true`, "[]", "Конфликт с master"},
+		{"in a release: conflicts are not the agent's", pipe(6, "running") + `,"has_conflicts":true`, `[{"notes":[{"body":".","resolvable":true,"resolved":false,"author":{"username":"deployer"}}]}]`, "~ 🔒 В отгрузке (точка деплоера): ветку не трогать"},
 	} {
-		if got := news(c.mr, c.p, c.open, c.frozen, c.last); got != c.wakes {
-			t.Errorf("%s: wakes = %v, want %v", c.why, got, c.wakes)
+		mr, threads = c.mr, c.threads
+		if got, err := gitlabLine(dir, srv.URL+"/g/p/-/merge_requests/7"); err != nil || got != c.want {
+			t.Errorf("%s: %q %v, want %q", c.why, got, err, c.want)
 		}
 	}
 }
 
 func TestGitlabFrozen(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
-	t.Setenv("VECHE_LAST", "")
+	t.Setenv("VECHE_LOOP", "")
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const mr = "/api/v4/projects/g%2Fp/merge_requests/7"
 		switch r.URL.EscapedPath() {
 		case mr:
-			w.Write([]byte(`{"iid":7,"state":"opened","has_conflicts":true,"author":{"username":"me"}}`))
+			w.Write([]byte(`{"iid":7,"state":"opened","target_branch":"master","has_conflicts":true,"author":{"username":"me"}}`))
 		case "/api/v4/projects/g%2Fp/merge_requests":
 			if r.URL.Query().Get("source_branch") != "feature/X-1" {
 				w.Write([]byte(`[]`))
@@ -140,15 +128,12 @@ func TestGitlabFrozen(t *testing.T) {
 	defer srv.Close()
 	gitlabHTTP.Transport = srv.Client().Transport
 	defer func() { gitlabHTTP.Transport = nil }()
-	line, card, err := gitlabLine(srv.URL + "/g/p/-/merge_requests/7")
+	line, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if line != "opened · no pipeline · open threads: 1 · 🔒 в отгрузке · conflicts" { // the reviewer's thread is news; the deployer's mark is not a thread
+	if line != "~ Открытых тредов: 1\n🔒 В отгрузке (точка деплоера): ветку не трогать\nКонфликт с master" { // the deployer's mark is not a thread
 		t.Errorf("line: %s", line)
-	}
-	if len(card) != 0 {
-		t.Errorf("card: %v", card)
 	}
 	host := strings.TrimPrefix(srv.URL, "https://")
 	why, err := prepush("https://"+host+"/g/p.git", strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))

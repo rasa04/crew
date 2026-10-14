@@ -1,15 +1,12 @@
 package main
 
-// veche gitlab MR_URL prints one line about a merge request, made for a loop:
-// the line changes only when something worth a message does — the state, the
-// pipeline (and which jobs failed), open threads, conflicts, draft, mergeable.
-// The pipeline URL at the end makes every new pipeline a new line. A change
-// that asks nothing of the MR's agent (a pipeline started, mergeable came or
-// went) starts with "~ ", so the loop posts it without waking anyone.
+// veche gitlab MR_URL watches a merge request for a loop (see watch.go): a
+// pipeline that ended, new threads and conflicts wake the MR's agent; the
+// rest is said without waking anyone.
 //
 // An MR whose reviewer wrote "аудит ок", or the deployer "." (it is in a
-// release), is frozen: a push takes it off the release, so the line says so,
-// its conflicts wake nobody, and `veche prepush` refuses to push its branch.
+// release), is frozen: a push takes it off the release, so it is said, its
+// conflicts wake nobody, and `veche prepush` refuses to push its branch.
 // The track's audit and shipping are the ticket's, from veche jira.
 
 import (
@@ -52,17 +49,19 @@ type gitlabPipeline struct {
 	WebURL    string `json:"web_url"`
 }
 
-// gitlabLine gives the line; the card fields it settles are none now: the
-// ticket's watcher holds the track.
-func gitlabLine(mrURL string) (string, map[string]string, error) {
+// gitlabLine tells what changed on the MR since the loop last looked: a
+// pipeline ended (once a pipeline), threads, the freeze, conflicts, draft,
+// mergeable. A pipeline under way is kept, not said; mergeable going (a push
+// takes it away for a while) goes unsaid.
+func gitlabLine(dir, mrURL string) (string, error) {
 	u, err := url.Parse(mrURL)
 	if err != nil || u.Host == "" {
-		return "", nil, fmt.Errorf("not a merge request URL: %s", mrURL)
+		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
 	}
 	project, rest, ok := strings.Cut(strings.Trim(u.Path, "/"), "/-/merge_requests/")
 	iid, _, _ := strings.Cut(rest, "/")
 	if _, err := strconv.Atoi(iid); !ok || project == "" || err != nil {
-		return "", nil, fmt.Errorf("not a merge request URL: %s", mrURL)
+		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
 	}
 	token := gitlabToken()
 	base := u.Scheme + "://" + u.Host + "/api/v4/projects/"
@@ -72,82 +71,93 @@ func gitlabLine(mrURL string) (string, map[string]string, error) {
 	optional := func(err error) bool { return err != nil && token == "" }
 	var mr gitlabMR
 	if _, err := gitlabGet(api+"/merge_requests/"+iid, token, &mr); err != nil {
-		return "", nil, err
+		return "", err
 	}
-	if mr.State == "merged" { // a stacked MR merges into its parent's branch, not into the main one
-		return "merged into " + mr.TargetBranch + " · " + mr.WebURL, nil, nil
-	}
-	if mr.State != "opened" {
-		return mr.State + " · " + mr.WebURL, nil, nil
-	}
-	parts := []string{"opened"}
-	p := mr.HeadPipeline
-	switch {
-	case p == nil:
-		parts = append(parts, "no pipeline")
-	case p.Status == "failed":
-		var jobs []struct {
-			Name         string `json:"name"`
-			AllowFailure bool   `json:"allow_failure"`
-		}
-		if _, err := gitlabGet(fmt.Sprintf("%s%d/pipelines/%d/jobs?scope[]=failed&per_page=100", base, p.ProjectID, p.ID), token, &jobs); err != nil && !optional(err) {
-			return "", nil, err
-		}
-		var names []string
-		for _, j := range jobs {
-			if !j.AllowFailure {
-				names = append(names, j.Name)
-			}
-		}
-		if len(names) > 5 {
-			names = append(names[:5], fmt.Sprintf("+%d", len(names)-5))
-		}
-		parts = append(parts, strings.TrimSuffix("pipeline failed: "+strings.Join(names, ", "), ": "))
-	case p.Status == "created" || p.Status == "waiting_for_resource" || p.Status == "preparing" || p.Status == "pending" || p.Status == "scheduled":
-		parts = append(parts, "pipeline running") // the same news as running: it moves
+	s := lookBack(dir)
+	switch mr.State {
+	case "merged": // a stacked MR merges into its parent's branch, not into the main one
+		return s.tell([]fact{{k: "state", v: "merged", say: "Влит в " + mr.TargetBranch, wake: true}})
+	case "closed":
+		return s.tell([]fact{{k: "state", v: "closed", say: "Закрыт без вливания", wake: true}})
+	case "opened":
 	default:
-		parts = append(parts, "pipeline "+p.Status)
+		return "", nil // locked while it merges: the next look tells
+	}
+	p := mr.HeadPipeline
+	pipe := fact{k: "pipeline"}
+	if p != nil {
+		st := p.Status
+		switch st {
+		case "created", "waiting_for_resource", "preparing", "pending", "scheduled":
+			st = "running"
+		}
+		pipe.v = fmt.Sprintf("%d %s", p.ID, st)
+		ref := fmt.Sprintf("Пайплайн [#%d](%s)", p.ID, p.WebURL)
+		switch st {
+		case "running": // said when it ends
+		case "success":
+			pipe.say, pipe.wake = ref+" прошёл", true
+		case "failed":
+			var jobs []struct {
+				Name         string `json:"name"`
+				AllowFailure bool   `json:"allow_failure"`
+			}
+			if _, err := gitlabGet(fmt.Sprintf("%s%d/pipelines/%d/jobs?scope[]=failed&per_page=100", base, p.ProjectID, p.ID), token, &jobs); err != nil && !optional(err) {
+				return "", err
+			}
+			var names []string
+			for _, j := range jobs {
+				if !j.AllowFailure {
+					names = append(names, j.Name)
+				}
+			}
+			if len(names) > 5 {
+				names = append(names[:5], fmt.Sprintf("+%d", len(names)-5))
+			}
+			pipe.say, pipe.wake = strings.TrimSuffix(ref+" упал: "+strings.Join(names, ", "), ": "), true
+		default:
+			pipe.say = ref + ": " + map[string]string{"canceled": "отменён", "skipped": "пропущен", "manual": "ждёт ручного запуска"}[st]
+			pipe.say = strings.TrimSuffix(pipe.say, ": ")
+		}
 	}
 	n, err := mrNotes(api+"/merge_requests/"+iid, token, mr.Author.Username)
 	if err != nil && !optional(err) {
-		return "", nil, err
+		return "", err
 	}
-	open := n.open
-	if open > 0 {
-		parts = append(parts, fmt.Sprintf("open threads: %d", open))
+	threads := fact{k: "threads", say: "Все треды закрыты"}
+	if before, _ := strconv.Atoi(s.prev["threads"]); n.open > before && s.prev != nil {
+		threads.v, threads.say, threads.wake = strconv.Itoa(n.open), fmt.Sprintf("Новый тред, открытых: %d", n.open), true
+	} else if n.open > 0 {
+		threads.v, threads.say = strconv.Itoa(n.open), fmt.Sprintf("Открытых тредов: %d", n.open)
 	}
-	card := map[string]string{}
+	frozen := fact{k: "frozen", say: "Заморозка снята"}
 	switch {
 	case n.shipped:
-		parts = append(parts, "🔒 в отгрузке")
+		frozen.v, frozen.say = "shipped", "🔒 В отгрузке (точка деплоера): ветку не трогать"
 	case n.auditOK != "":
-		parts = append(parts, "🔒 аудит ок")
+		frozen.v, frozen.say = "audit", "🔒 Аудит ок от "+n.auditOK+": ветку не трогать"
 	}
-	frozen := n.shipped || n.auditOK != ""
+	conflicts := fact{k: "conflicts", say: "Конфликт решён"}
 	if mr.HasConflicts {
-		parts = append(parts, "conflicts")
+		conflicts.v, conflicts.say, conflicts.wake = "1", "Конфликт с "+mr.TargetBranch, frozen.v == ""
 	}
+	draft := fact{k: "draft", say: "Больше не черновик"}
 	if mr.Draft {
-		parts = append(parts, "draft")
+		draft.v, draft.say = "1", "Черновик"
 	}
 	// While GitLab rechecks after a push the status is transient: keep what
-	// the loop said last (VECHE_LAST), or every push would flap mergeable.
+	// was seen, or every push would flap mergeable.
+	mergeable := fact{k: "mergeable"}
 	switch mr.DetailedMergeStatus {
 	case "mergeable":
-		parts = append(parts, "mergeable")
+		mergeable.v = "1"
 	case "checking", "unchecked", "preparing", "approvals_syncing":
-		if strings.Contains(os.Getenv("VECHE_LAST")+" · ", " · mergeable · ") {
-			parts = append(parts, "mergeable")
-		}
+		mergeable.v = s.prev["mergeable"]
 	}
-	if p != nil {
-		parts = append(parts, p.WebURL)
+	if mergeable.v != "" {
+		mergeable.say = "Можно вливать"
 	}
-	line := strings.Join(parts, " · ")
-	if !news(mr, p, open, frozen, os.Getenv("VECHE_LAST")) {
-		line = "~ " + line
-	}
-	return line, card, nil
+	return s.tell([]fact{pipe, threads, frozen, conflicts, draft, mergeable})
 }
 
 type mrNoted struct {
@@ -264,20 +274,6 @@ func remoteProject(remote string) (host, project string, ok bool) {
 	}
 	project = strings.TrimSuffix(strings.Trim(project, "/"), ".git")
 	return host, project, host != "" && strings.Contains(project, "/")
-}
-
-var threadsRe = regexp.MustCompile(`open threads: (\d+)`)
-
-// news tells whether the MR's agent has something to do since the last line:
-// a pipeline finished (once per pipeline), more open threads, new conflicts.
-func news(mr gitlabMR, p *gitlabPipeline, open int, frozen bool, last string) bool {
-	before := 0
-	if m := threadsRe.FindStringSubmatch(last); m != nil {
-		before, _ = strconv.Atoi(m[1])
-	}
-	finished := p != nil && (p.Status == "failed" || p.Status == "success")
-	return open > before || (mr.HasConflicts && !frozen && !strings.Contains(last, " · conflicts")) ||
-		(finished && !(strings.Contains(last, "pipeline "+p.Status) && strings.HasSuffix(last, p.WebURL)))
 }
 
 // gitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);
