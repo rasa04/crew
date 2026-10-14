@@ -48,12 +48,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 .hint { color: var(--muted); font-size: 12px; }
 
 /* nav */
-nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--line); overflow-y: auto; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--line); overflow: hidden; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
+/* The name, the pipeline and the settings stay; the rooms scroll between them. */
+nav > .brand, #pipeSec, #prefs { flex: none; }
+#roomsSec { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
 .brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; flex-wrap: wrap; } /* a peer-down badge takes a line of its own */
 .brand b { font-size: 18px; letter-spacing: -.01em; }
-#prefs { margin-top: auto; position: sticky; bottom: -16px; margin-bottom: -16px; padding: 8px 0 12px; background: var(--side); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+#prefs { margin-bottom: -4px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 #prefsBtn { align-self: flex-start; }
-#prefsPanel { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
+#prefsPanel { display: flex; flex-direction: column; gap: 12px; max-height: 60vh; overflow-y: auto; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 4px 16px rgba(0, 0, 0, .12); }
 .pref { display: flex; flex-direction: column; gap: 6px; }
 .prefsSub { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
 .prefsSub b { font-size: 13px; font-weight: 600; }
@@ -67,18 +70,23 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
-/* Rooms: two lines each — name and time, then what was said last and one mark. */
-.rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; align-items: center;
-  padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+/* Rooms, compact: the name and the time, then the ticket's number, a question for this human, where the task stands and one mark.
+   What was said last shows on hover. */
+.rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; align-items: center;
+  padding: 4px 8px; border-radius: 7px; cursor: pointer; font-size: 13px; line-height: 1.35; }
+.rooms li.one { display: flex; } /* nothing for a second line: one line */
+.rooms li.one .name { flex: 1; min-width: 0; }
+.rooms li.one .preview, .rooms li.one .pill:empty { display: none; }
 .rooms li:hover { background: var(--hover); }
 .rooms li.on { background: var(--sel); }
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: 11px; margin-left: 5px; }
-.rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+.rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .rooms .name.topic + .time { align-self: start; padding-top: 2px; }
 .rooms .key { margin-right: 6px; font-weight: 600; color: var(--fg); opacity: .7; font-variant-numeric: tabular-nums; }
-.rooms .time { color: var(--muted); font-size: 11px; white-space: nowrap; justify-self: end; }
-.rooms .preview { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.rooms .time { color: var(--muted); font-size: 10.5px; white-space: nowrap; justify-self: end; }
+.rooms .preview { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rooms .badge, .rooms .stage { font-size: 10.5px; line-height: 16px; }
 .rooms .pill { justify-self: end; display: flex; align-items: center; gap: 4px; }
 /* Where a task is on its way: an outlined chip, apart from the filled marks. */
 .stage { font-size: 11px; line-height: 16px; padding: 0 6px; border-radius: 9px; border: 1px solid currentColor; color: var(--muted); white-space: nowrap; }
@@ -89,7 +97,7 @@ nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--lin
 .stage .ice { margin-right: 3px; }
 #sub .stage { margin-right: 8px; flex: none; }
 /* The pipeline: rooms every task passes through, numbered in order. */
-.rooms li.piped { grid-template-columns: 18px minmax(0, 1fr) auto auto; padding-left: 4px; } /* a line a room: what they say is inside */
+.rooms li.piped { padding-left: 4px; }
 .rooms li.piped .preview { display: none; }
 .rooms li.piped .num { align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
@@ -449,7 +457,7 @@ aside summary:hover { color: var(--fg); }
 <nav>
   <div class="brand"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span><span id="peers" class="badge amber" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
-  <section><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+  <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
   <div id="prefs">
@@ -1058,11 +1066,12 @@ function renderRooms(rooms) {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null, pinned.includes(r.name) && !r.step ? el('span', 'mark', '📌') : null),
       el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
-      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? askedHere(r) : said(r)),
+      el('span', 'preview', r.topic ? el('span', 'key', key(r)) : null, asked[r.name] ? askedHere(r) : ''),
       el('span', 'pill', chip(r.track), mark(r)));
     if (mine[r.name]) li.classList.add('needs');
-    li.querySelector('.name').title = r.topic ? `${r.name} · ${r.topic}` : r.name;
+    li.querySelector('.name').title = (r.topic ? `${r.name} · ${r.topic}` : r.name) + (said(r) ? '\n' + said(r) : '');
     li.querySelector('.preview').title = li.querySelector('.preview').textContent;
+    if (!r.topic && !asked[r.name] && !where(r.track)) li.classList.add('one');
     li.onclick = () => { location.hash = encodeURIComponent(r.name); };
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
@@ -1093,7 +1102,7 @@ function renderRooms(rooms) {
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
     li.prepend(el('span', 'num', String(i + 1)));
-    li.classList.add('piped');
+    li.classList.add('piped', 'one');
     return li;
   }));
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
@@ -1134,7 +1143,7 @@ function draggable(li, name, group) {
   });
   li.addEventListener('pointerdown', e => {
     if (e.button !== 0 || e.pointerType === 'touch') return; // a finger scrolls the list
-    const nav = $('nav'), y0 = e.clientY, s0 = nav.scrollTop;
+    const nav = $('#roomsSec'), y0 = e.clientY, s0 = nav.scrollTop;
     let on = false, items, rects, from, to, step;
     const move = m => {
       const dy = m.clientY - y0 + nav.scrollTop - s0;
