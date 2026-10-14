@@ -10,9 +10,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,9 +23,13 @@ type person struct {
 	Avatar  string `json:"avatar,omitempty"`  // a blob file
 	Display string `json:"display,omitempty"` // shown instead of the handle; @handle still tags
 	Gender  string `json:"gender,omitempty"`  // an agent's: "she" or "he", how its face is drawn and how it speaks of itself in Russian
+	Role    string `json:"role,omitempty"`    // an agent's specialization, the kind of agent it runs as (tester, builder…)
 }
 
-var picFileRe = regexp.MustCompile(`\.(png|jpe?g|gif|webp)$`)
+var (
+	picFileRe = regexp.MustCompile(`\.(png|jpe?g|gif|webp)$`)
+	roleRe    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+)
 
 func peoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 
@@ -34,8 +41,8 @@ func loadPeople(dir string) map[string]person {
 	return m
 }
 
-// setPerson changes what avatar, display and gender set; nil leaves it, empty takes it off.
-func setPerson(dir, name string, avatar, display, gender *string) (map[string]person, error) {
+// setPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
+func setPerson(dir, name string, avatar, display, gender, role *string) (map[string]person, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	m := loadPeople(dir)
@@ -61,6 +68,12 @@ func setPerson(dir, name string, avatar, display, gender *string) (map[string]pe
 		}
 		p.Gender = *gender
 	}
+	if role != nil {
+		if *role != "" && !roleRe.MatchString(*role) {
+			return m, errors.New("role: a word in lower case, like tester")
+		}
+		p.Role = *role
+	}
 	if p == (person{}) {
 		delete(m, name)
 	} else {
@@ -69,26 +82,51 @@ func setPerson(dir, name string, avatar, display, gender *string) (map[string]pe
 	return m, savePeople(dir, m)
 }
 
-// genderOf gives an agent the gender fewer agents here have, the first time
-// it joins, so they come out even; it keeps it after.
-func genderOf(dir, name string) (string, error) {
+// christen gives an agent, the first time it joins, the gender fewer agents
+// here have, so they come out even, and a name of that gender no one here
+// has; it keeps both after.
+func christen(dir, name string) (person, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	m := loadPeople(dir)
-	if g := m[name].Gender; g != "" {
-		return g, nil
-	}
-	n := 0 // she minus he
-	for _, p := range m {
-		n += map[string]int{"she": 1, "he": -1}[p.Gender]
-	}
 	p := m[name]
-	p.Gender = "she"
-	if n > 0 {
-		p.Gender = "he"
+	if p.Gender != "" && p.Display != "" {
+		return p, nil
+	}
+	if p.Gender == "" {
+		n := 0 // she minus he
+		for _, q := range m {
+			n += map[string]int{"she": 1, "he": -1}[q.Gender]
+		}
+		p.Gender = "she"
+		if n > 0 {
+			p.Gender = "he"
+		}
+	}
+	if p.Display == "" {
+		taken := map[string]bool{}
+		for _, q := range m {
+			taken[q.Display] = true
+		}
+		free := slices.DeleteFunc(slices.Clone(map[string][]string{"she": sheNames, "he": heNames}[p.Gender]), func(n string) bool { return taken[n] })
+		if len(free) > 0 {
+			p.Display = free[rand.IntN(len(free))]
+		}
 	}
 	m[name] = p
-	return p.Gender, savePeople(dir, m)
+	return p, savePeople(dir, m)
+}
+
+// christenAll names the agents that joined before agents had names: those
+// with a gender, which only agents get.
+func christenAll(dir string) {
+	for n, p := range loadPeople(dir) {
+		if p.Gender != "" && p.Display == "" {
+			if _, err := christen(dir, n); err != nil {
+				log.Printf("%s: %v", n, err)
+			}
+		}
+	}
 }
 
 func savePeople(dir string, m map[string]person) error {

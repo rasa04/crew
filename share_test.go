@@ -86,8 +86,8 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 		t.Fatal(err)
 	}
 	file, name := blobFile(pic[0].Sha, pic[0].Name), "Внутри"
-	setPerson(c.dir, "inside", &file, &name, nil)
-	setPerson(c.dir, "outside", nil, &name, nil)
+	setPerson(c.dir, "inside", &file, &name, nil, nil)
+	setPerson(c.dir, "outside", nil, &name, nil, nil)
 	var out struct{ Urls []string }
 	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
 		t.Fatalf("share: %v %v", err, out.Urls)

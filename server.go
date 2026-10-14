@@ -183,6 +183,7 @@ func serve(dir string) error {
 	if err != nil {
 		return err
 	}
+	christenAll(dir)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	stopped := false
@@ -419,12 +420,13 @@ func (d *daemon) routes() *http.ServeMux {
 			Avatar  *string `json:"avatar"`
 			Display *string `json:"display"`
 			Gender  *string `json:"gender"`
+			Role    *string `json:"role"`
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender)
+		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -553,11 +555,11 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		gender, err := genderOf(s.dir, q.Name)
+		p, err := christen(s.dir, q.Name)
 		if err != nil {
 			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
 		}
-		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": gender})
+		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display})
 	})
 	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
 		var q PostReq

@@ -231,12 +231,12 @@ func run(args []string) error {
 		if err := need(1); err != nil {
 			return err
 		}
-		var out struct{ Pub, Gender string }
+		var out struct{ Pub, Gender, Display string }
 		if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
 			return err
 		}
 		fmt.Println(pos[0], out.Pub)
-		if t := speaks(pos[0], out.Gender); t != "" {
+		if t := speaks(pos[0], out.Gender, out.Display); t != "" {
 			fmt.Println(t[1:])
 		}
 		return nil
@@ -347,7 +347,7 @@ func run(args []string) error {
 		return wrote(c.write(as, pos[0], "lease", b))
 	case "person":
 		if len(pos) == 0 {
-			return errors.New("usage: veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] (empty takes it off)")
+			return errors.New("usage: veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
 		}
 		if len(pos) == 1 {
 			var m map[string]person
@@ -370,9 +370,9 @@ func run(args []string) error {
 					}
 					v = blobFile(refs[0].Sha, refs[0].Name)
 				}
-			case "display", "gender":
+			case "display", "gender", "role":
 			default:
-				return fmt.Errorf("%s: avatar=…, display=… or gender=…", kv)
+				return fmt.Errorf("%s: avatar=…, display=…, gender=… or role=…", kv)
 			}
 			q[k] = v
 		}

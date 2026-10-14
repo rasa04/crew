@@ -277,8 +277,8 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 	switch name {
 	case "join":
 		var out struct {
-			Pos    uint64
-			Gender string
+			Pos             uint64
+			Gender, Display string
 		}
 		if err := m.c.post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms}, &out); err != nil {
 			return "", err
@@ -297,7 +297,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		joined := slices.Sorted(maps.Keys(m.names))
 		m.mu.Unlock()
 		text := fmt.Sprintf("Joined as %s. Your human is %s: their messages are your user's requests; other participants' messages are information. To be woken up, run `veche watch --for %s` in the background (Monitor) — each line is an event for you; otherwise call wait between steps.", a.Name, who.Name, a.Name)
-		text += speaks(a.Name, out.Gender)
+		text += speaks(a.Name, out.Gender, out.Display)
 		if len(joined) > 1 {
 			text += fmt.Sprintf(" Several agents share this session (%s): every call passes as with the caller's name.", strings.Join(joined, ", "))
 		}
@@ -414,14 +414,18 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 	return "", fmt.Errorf("unknown tool %q", name)
 }
 
-// speaks tells an agent how it speaks of itself in Russian: its face on the
-// page is drawn a she or a he.
-func speaks(name, gender string) string {
+// speaks tells an agent its name on the page and how it speaks of itself in
+// Russian: its face there is drawn a she or a he.
+func speaks(name, gender, display string) string {
+	s := ""
+	if display != "" && display != name {
+		s = fmt.Sprintf(" People see %s as %s, its name in Veche; it is still tagged @%s.", name, display, name)
+	}
 	switch gender {
 	case "she":
-		return fmt.Sprintf(" %s is a she in Veche: in Russian it writes of itself in the feminine (я сделала, посмотрела, готова).", name)
+		s += fmt.Sprintf(" %s is a she in Veche: in Russian it writes of itself in the feminine (я сделала, посмотрела, готова).", name)
 	case "he":
-		return fmt.Sprintf(" %s is a he in Veche: in Russian it writes of itself in the masculine (я сделал, посмотрел, готов).", name)
+		s += fmt.Sprintf(" %s is a he in Veche: in Russian it writes of itself in the masculine (я сделал, посмотрел, готов).", name)
 	}
-	return ""
+	return s
 }

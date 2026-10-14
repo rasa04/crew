@@ -252,8 +252,8 @@ test('a subagent handed its events shows as working, and so does the session at 
   expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']]) // beats; joins report idle
 })
 
-test('a subagent started under a Veche name gets the page\'s model and effort, and is told its gender', async ($, on) => {
-  const called: unknown[] = [], spawned: unknown[] = []
+test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
+  const called: unknown[] = [], spawned: unknown[] = [], ran: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     const { effort, description, prompt } = e as { effort?: string; description?: string; prompt?: string }
@@ -264,7 +264,10 @@ test('a subagent started under a Veche name gets the page\'s model and effort, a
     spawned.push({ description: e.description, model: e.model })
     return { model: e.model ?? 'inherit', agentId: 'ag1' }
   })
-  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: { agents: '{"model":"claude-sonnet-5-5","effort":"xhigh"}', person: '{"gender":"she"}' }[e.argv[1]] ?? '', stderr: '' } }))
+  on('process.run', (_$, e) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: { agents: '{"model":"claude-sonnet-5-5","effort":"xhigh"}', person: '{"gender":"she","display":"Ева"}' }[e.argv[1]] ?? '', stderr: '' } }
+  })
   on('process.spawn', async function* () {
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
@@ -276,7 +279,7 @@ test('a subagent started under a Veche name gets the page\'s model and effort, a
   await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'veche-task', model: 'haiku' })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(called).toEqual([
-    { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks('she') },
+    { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }) },
     { description: 'look around', effort: undefined, prompt: 'go' },
   ])
   expect(spawned).toEqual([
@@ -284,6 +287,8 @@ test('a subagent started under a Veche name gets the page\'s model and effort, a
     { description: 'sub-1', model: 'haiku' },
     { description: 'look around', model: 'claude-haiku-5-5' },
   ])
+  expect(ran).toContainEqual(['veche', 'person', 'sub-1', 'role=task'])
+  expect(speaks({ gender: 'she', display: 'Ева' })).toContain('your name is Ева')
 })
 
 test('a subagent gone from the list is still reached by the id it started with', async ($, on) => {

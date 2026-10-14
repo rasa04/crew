@@ -618,6 +618,7 @@ const T = RU ? {
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
   pick: 'Выбери комнату слева.', placeholder: 'Сообщение · @имя — кому, иначе всем', placeholderTo: n => `Сообщение для @${n} · @имя — другому`,
+  roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   running: 'работает', stopped: 'остановлен',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ',
@@ -663,6 +664,7 @@ const T = RU ? {
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
   pick: 'Pick a room on the left.', placeholder: 'Message · @name to address, else everyone', placeholderTo: n => `Message for @${n} · @name for someone else`,
+  roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   running: 'running', stopped: 'stopped',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer',
@@ -691,6 +693,8 @@ let me = '', room = decodeURIComponent(location.hash.slice(1)), members = [], in
 let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
 let people = {}; // name → {avatar, display}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || n;
+// roleOf: an agent's specialization, the kind of agent it runs as, in words.
+const roleOf = n => { const r = people[n] && people[n].role; return r ? T.roles[r] || r : ''; };
 
 function el(tag, cls, ...kids) {
   const e = document.createElement(tag);
@@ -997,7 +1001,8 @@ function rich(text) {
       at += m[10].length;
       const name = m[11].replace(/[._-]+$/, '');
       const who = name === 'all' || !members.length || members.some(x => x.name === name); // '@return' in code tags nobody
-      node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + name) : '@' + name;
+      node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + shown(name)) : '@' + name;
+      if (who && shown(name) !== name) node.title = '@' + name;
       re.lastIndex = at + 1 + name.length;
     }
     f.append(text.slice(last, at), node);
@@ -1372,7 +1377,8 @@ function renderFeed(st) {
     if (!mine && !cont) {
       const who = taggable(el('span', 'who', shown(v.from)), v.from);
       who.style.setProperty('--hue', hue(v.from));
-      b.prepend(el('div', 'head', who, kind && kind !== 'human' && T[kind] ? el('span', 'kind', T[kind]) : null));
+      const tag = kind === 'agent' && roleOf(v.from) || kind !== 'human' && T[kind]; // an agent says what it does
+      b.prepend(el('div', 'head', who, tag ? el('span', 'kind', tag) : null));
     }
     const li = el('li', 'msg tail' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
     if (!mine) li.append(taggable(avatar(v.from, kind), v.from));
@@ -1407,7 +1413,7 @@ function renderFeed(st) {
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
-          mark.dataset.to = '→ ' + to.map(n => '@' + n).join(' ') + '  ';
+          mark.dataset.to = '→ ' + to.map(n => '@' + shown(n)).join(' ') + '  ';
           (first && first.tagName === 'P' ? first : text).prepend(mark);
         }
         const files = filesOf(rest);
@@ -1425,14 +1431,14 @@ function renderFeed(st) {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
         if (replaced.has(v.id) && !ans) break; // its asker put a new question in its place
         node = bubble(v, prev && prev.from === v.from, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''),
-          el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + n).join(' ')),
+          el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + shown(n)).join(' ')),
           el('div', 'text md', md(b.text)));
         const bub = node.querySelector('.bubble');
         if (ans) bub.append(ans.from === v.from // its asker closed it
           ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
           : el('div', 'answer', '✓ ' + shown(ans.from) + ': ' + ans.body.text));
         else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room}));
-        else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + n).join(' ')));
+        else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')));
         bub.append(stamp(v.ts));
         break;
       }
@@ -1700,8 +1706,8 @@ function renderInfo(st) {
     return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'),
       ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind)), m.name),
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        // the dot says it listens; a word only for the lead, a human's handle and what is wrong
-        human || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : m.name === lead ? T.lead : '', shown(m.name) !== m.name ? '@' + m.name : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
+        // the dot says it listens; words for what an agent does, the lead, a named one's handle and what is wrong
+        human || roleOf(m.name) || m.name === lead || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), m.name === lead ? T.lead : '', shown(m.name) !== m.name ? '@' + m.name : '', state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
       work ? dots(m.name) : null,
       human || m.kind === 'loop' || (SHARED && m.name !== lead) ? null : leadButton(m.name, m.name === lead),
       human || SHARED ? null : kickButton(m.name, m.kind === 'loop' && m.listening)), m.name);
@@ -1718,13 +1724,13 @@ function renderInfo(st) {
   $('#sub').replaceChildren(el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
-  text.dataset.ph = lead && lead !== me ? T.placeholderTo(lead + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
+  text.dataset.ph = lead && lead !== me ? T.placeholderTo(shown(lead) + (deaf ? ` (${T.deaf})` : '')) : T.placeholder;
 
   showTrack(st.card);
   $('#leasesSec').hidden = !st.leases.length;
   $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
     el('div', 'row', el('span', 'ic', icon('lock')), el('span', 'title', l.res), el('span', 'right state working', left(l.until))),
-    el('div', 'note', `${l.holder} · ${T.until} ${hhmm(l.until)}` + (l.note ? ' — ' + l.note : '')))));
+    el('div', 'note', `${shown(l.holder)} · ${T.until} ${hhmm(l.until)}` + (l.note ? ' — ' + l.note : '')))));
 
   const task = t => {
     // A working loop's task runs only while its runner does, as People shows; one out of the room or on another device is taken at its word.
@@ -1750,7 +1756,7 @@ function renderInfo(st) {
       fill.style.width = Math.min(100, 100 * m[1] / m[2]) + '%';
       li.append(el('div', 'bar', fill));
     }
-    li.append(el('div', 'note', t.from + (t.progress ? ' · ' + t.progress : '')));
+    li.append(el('div', 'note', shown(t.from) + (t.progress ? ' · ' + t.progress : '')));
     if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
     return li;
   };
@@ -2063,7 +2069,7 @@ function agentSegs(p) {
 function gendersBox() {
   const names = Object.keys(people).filter(n => people[n].gender).sort();
   return el('div', 'genders', el('b', '', T.genders), el('span', 'hint', T.gendersNote), ...names.map(n => {
-    const row = seg(n, people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
+    const row = seg(shown(n) === n ? n : `${shown(n)} · @${n}`, people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
     row.querySelector('.hint').prepend(avatar(n, 'agent'));
     return row;
   }));
@@ -2195,18 +2201,18 @@ document.addEventListener('keydown', e => {
 $('#cardVal').placeholder = T.value;
 $('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
 function suggest() {
-  const m = /(^|\s)@([\w.-]*)$/.exec(beforeCaret());
-  const names = m ? members.map(x => x.name).filter(n => n !== me && n.startsWith(m[2])) : [];
+  const m = /(^|\s)@([\p{L}\d._-]*)$/u.exec(beforeCaret()), q = m ? m[2].toLowerCase() : '';
+  const names = m ? members.map(x => x.name).filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
   $('#suggest').hidden = !names.length;
   $('#suggest').replaceChildren(...names.map(n => {
-    const b = el('button', '', '@' + n);
+    const b = el('button', '', '@' + shown(n), shown(n) !== n ? el('span', 'hint', ' ' + n) : null);
     b.type = 'button';
     b.onclick = () => pick(n);
     return b;
   }));
 }
 function pick(n) {
-  const r = focusCaret(), m = /@[\w.-]*$/.exec(beforeCaret());
+  const r = focusCaret(), m = /@[\p{L}\d._-]*$/u.exec(beforeCaret());
   if (m) r.setStart(r.startContainer, r.startOffset - m[0].length);
   document.execCommand('insertText', false, '@' + n + ' ');
 }
