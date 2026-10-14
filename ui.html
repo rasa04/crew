@@ -64,66 +64,131 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .brand b { font-size: 18px; letter-spacing: -.01em; }
 #prefs { margin-bottom: -4px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 #prefsBtn { align-self: flex-start; }
-/* Settings: a page in place of the room, a section a card. */
-#settingsPage, #homePage { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--gut) 48px; }
-.setHead { position: sticky; top: 0; z-index: 2; height: 60px; margin: 0 calc(-1 * var(--gut)); padding: 0 14px 0 var(--gut); display: flex; align-items: center; justify-content: space-between;
+/* Pages in place of a room (Veche's own, the settings): a sticky head, then
+   sections, each a title over a sheet of rows — what it is on the left, the
+   control on the right. */
+#settingsPage, #homePage { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--gut) 56px; container-type: inline-size; }
+.setHead { position: sticky; top: 0; z-index: 2; height: 60px; margin: 0 calc(-1 * var(--gut)); padding: 0 14px 0 var(--gut); display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--bg); border-bottom: 1px solid var(--line); }
+.setHead > div { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .setHead h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.setSec { max-width: 680px; margin: 20px 0 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); display: flex; flex-direction: column; gap: 12px; }
-.setSec h3 { margin: 0; font-size: 14px; color: var(--fg); text-transform: none; letter-spacing: 0; }
-.setSec > .hint { margin: -8px 0 0; }
-/* Veche's own page: tasks by step, a cell a step, then the tasks under their step; the devices. */
+.setHead .hint { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pageBody { max-width: 760px; margin: 0 auto; }
+.pageBody.wide { max-width: 1120px; }
+.setSec { margin: 26px 0 0; }
+.setSec > h3 { margin: 0 0 8px 2px; font-size: 13px; font-weight: 600; color: var(--fg); text-transform: none; letter-spacing: 0; }
+.setSec > .hint { margin: -4px 0 10px 2px; font-size: 12px; line-height: 1.4; }
+.subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.subH:first-child { margin-top: 0; }
+.subH svg { width: 13px; height: 13px; }
+.subH .count { font-weight: 500; opacity: .75; }
+.sheet { border: 1px solid var(--line); border-radius: 12px; background: var(--side); overflow: hidden; }
+.sheet > * + * { border-top: 1px solid var(--line); }
+.srow { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; font-size: 13px; }
+.lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lbl small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.sheet input, .sheet select { min-width: 0; padding: 5px 9px; border-radius: 7px; background: var(--bg); font-size: 12.5px; }
+.sheet select { font: inherit; font-size: 12.5px; color: var(--fg); border: 1px solid var(--line); }
+.icon.x { flex: none; width: 26px; height: 26px; padding: 0; justify-content: center; font-size: 16px; }
+.linkBtn { padding: 0; border: 0; background: none; color: var(--muted); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.linkBtn:hover { background: none; color: var(--fg); }
+.agName { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 12.5px; white-space: nowrap; }
+.agName .av { width: 22px; height: 22px; border-radius: 7px; }
+.agName small { margin-left: 4px; color: var(--muted); font-size: 11.5px; }
+.seg { display: inline-grid; grid-auto-flow: column; grid-auto-columns: auto; flex: none; max-width: 100%; overflow-x: auto; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
+.seg button { background: none; padding: 4px 12px; border-radius: 7px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.seg button:hover { color: var(--fg); background: none; }
+.seg button.on { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+/* The profile: the face changes on a click, the name is edited where it stands. */
+.meCard { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); }
+.meCard .face { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; }
+.meCard .face .av { width: 52px; height: 52px; font-size: 18px; }
+.meCard .face::after { content: attr(data-l); position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-weight: 600; opacity: 0; transition: opacity .12s; }
+.meCard .face:hover::after, .meCard .face:focus-visible::after { opacity: 1; }
+.meCard .face:hover { background: none; }
+.meCard input { width: min(320px, 100%); margin-left: -9px; padding: 4px 8px; font-size: 15px; font-weight: 600; background: none; border-color: transparent; }
+.meCard input:hover { border-color: var(--line); }
+.meCard input:focus { background: var(--bg); border-color: var(--muted); }
+/* Testers: a tester a row — its login, password and account side by side. */
+.tester .lbl { flex: 0 0 140px; }
+.tester .tGrid { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px; }
+@container (max-width: 600px) { .tester { flex-wrap: wrap; } .tester .lbl { flex: 1; } .tester .tGrid { order: 3; flex-basis: 100%; grid-template-columns: 1fr 1fr; } }
+/* Rights: a rule a row, a role a column, a check where the role may. */
+.rightsGrid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rightsGrid th, .rightsGrid td { height: 42px; padding: 0; border-top: 1px solid var(--line); }
+.rightsGrid thead th { height: 38px; border-top: 0; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.rightsGrid tbody th { padding: 0 14px; text-align: left; font-weight: 400; }
+.rightsGrid tbody th small { display: block; color: var(--muted); font-size: 11.5px; }
+.rightsGrid code { font-size: 12.5px; }
+.rightsGrid td { width: 92px; text-align: center; }
+.rightsGrid td:last-child, .rightsGrid thead th:last-child { width: 96px; }
+.rightsGrid tr.grp th { height: 34px; padding-top: 6px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--bg); }
+.rightsGrid tr.add input { width: 100%; max-width: 200px; }
+.chk { width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center; border-radius: 7px; border: 1.5px solid var(--line); background: none; color: transparent; }
+.chk svg { width: 14px; height: 14px; }
+.chk:hover { border-color: var(--muted); background: none; }
+.chk.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.conn { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--amber); white-space: nowrap; }
+.conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.conn.ok { color: var(--green); }
+/* Veche's page: what waits on the human, the tasks by step, the agents and the devices beside. */
 .brand { cursor: pointer; border-radius: 8px; }
 .brand:hover b, .brand:focus-visible b { color: var(--accent); }
 .brand:focus-visible { outline: none; }
-.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 6px; }
-.flow button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 4px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
-.flow button:hover { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
-.flow svg { width: 16px; height: 16px; color: var(--accent); }
-.flow b { font-size: 20px; line-height: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.flow span { font-size: 11px; color: var(--muted); white-space: nowrap; }
-.flow .none { opacity: .45; }
-.flow .none svg { color: var(--muted); }
-.flow .fail b { color: var(--red); }
-.flow .need b { color: var(--amber); }
-.stageG h4 { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
-.stageG h4 svg { width: 13px; height: 13px; }
-.stageG .rooms { margin: 0 -8px; }
-.stageG .who { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.stageG .who .av { width: 18px; height: 18px; border-radius: 6px; }
-.devices { display: flex; flex-direction: column; gap: 8px; }
-.devices li { display: grid; grid-template-columns: 8px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; }
-.devices i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.devices .on i { background: var(--green); }
-.devices .lag i { background: var(--amber); }
-.devices .addr, .devices .sync { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-.genders { display: flex; flex-direction: column; gap: 4px; }
-.genders .pref { display: grid; grid-template-columns: minmax(0, 1fr) 150px; align-items: center; gap: 8px; }
-.genders .pref .hint { display: flex; align-items: center; gap: 8px; color: var(--fg); }
-.genders .av { width: 22px; height: 22px; }
-.rights { display: flex; flex-direction: column; gap: 14px; }
-.rightsGroup { display: flex; flex-direction: column; gap: 6px; }
-.rightsGroup b { font-size: 12px; font-weight: 600; }
-.rightRow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 28px; gap: 8px; align-items: center; font-size: 13px; }
-.rightRow input { min-width: 0; padding: 4px 8px; font-size: 12px; }
-.rightRow button { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; }
-.rightRow button.add { color: var(--accent); font-weight: 600; }
-.conn { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 8px; font-size: 13px; }
-.conn .ok { color: var(--green); }
-.pref { display: flex; flex-direction: column; gap: 6px; }
-/* Testers' users: a tester a block — its name, login and password side by side, the account under them. */
-.testers { display: flex; flex-direction: column; gap: 10px; }
-.tester { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.tester .tname { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
-.tester .tname button { background: none; border: 0; padding: 0 4px; color: var(--muted); cursor: pointer; }
-.tester input { min-width: 0; padding: 4px 8px; font-size: 12px; }
-.tester input.wide { grid-column: 1 / -1; }
-.testerAdd { display: flex; gap: 4px; }
-.testerAdd select { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; font-size: 12px; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 9px; background: var(--hover); }
-.seg button { background: none; padding: 4px 6px; border-radius: 7px; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.seg button:hover { color: var(--fg); background: none; }
-.seg button.on { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+.homeGrid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 28px; align-items: start; }
+@container (min-width: 900px) { .homeGrid { grid-template-columns: minmax(0, 1fr) 300px; } }
+.askItem { padding: 12px 14px; }
+.askHead { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.askHead .av { width: 20px; height: 20px; border-radius: 6px; }
+.askHead b { color: var(--fg); font-weight: 600; }
+.askHead a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
+.askHead a:hover { color: var(--accent); }
+.askItem p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.askItem .opts { margin-top: 10px; }
+.askItem .opts button { border-radius: 999px; background: var(--btn); }
+.askItem .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
+.askItem .reply input { background: var(--bg); }
+.stepRail { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 2px 0 4px; }
+.stepRail::before { content: ""; position: absolute; left: 6.25%; right: 6.25%; top: 21px; height: 2px; background: var(--line); }
+.stepRail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 2px 0 6px; background: none; border-radius: 10px; }
+.stepRail button:hover { background: none; }
+.stepRail .dot { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--bg); border: 2px solid var(--line); color: var(--muted); transition: border-color .12s, background-color .12s; }
+.stepRail .dot svg { width: 17px; height: 17px; }
+.stepRail button:hover .dot { border-color: var(--muted); }
+.stepRail b { margin-top: 5px; font-size: 18px; line-height: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stepRail button > span:last-child { max-width: 100%; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stepRail .none b { color: var(--muted); opacity: .55; }
+.stepRail .some .dot { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+.stepRail .need .dot { border-color: var(--amber); color: var(--amber); background: var(--amber-bg); }
+.stepRail .need b { color: var(--amber); }
+.stepRail .fail .dot { border-color: var(--red); color: var(--red); background: var(--red-bg); }
+.stepRail .fail b { color: var(--red); }
+.stepRail .on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; }
+.stepRail .on > span:last-child { color: var(--fg); font-weight: 600; }
+.trow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) 44px; align-items: center; gap: 14px; padding: 9px 14px; cursor: pointer; transition: background-color .12s; }
+.trow:hover, .trow:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
+.trow .lbl > b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .preview { display: flex; margin-top: 3px; }
+.trow .time { justify-self: end; display: inline-flex; color: var(--muted); font-size: 11px; white-space: nowrap; }
+.agRow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
+.agRow[tabindex] { cursor: pointer; transition: background-color .12s; }
+.agRow[tabindex]:hover, .agRow[tabindex]:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
+.agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
+.agRow .av { width: 30px; height: 30px; }
+.agRow .lbl > b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agRow .lbl > b small { margin-left: 4px; }
+.agRow .st { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agRow .st .run { color: var(--green); }
+.agRow .st .part { color: var(--amber); }
+.agRow .ctx { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.agRow .ctx.part { color: var(--amber); }
+.agRow .ctx.fail { color: var(--red); }
+.devRow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-size: 13px; }
+.devRow i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .6; }
+.devRow.on i { background: var(--green); opacity: 1; }
+.devRow.lag i { background: var(--amber); opacity: 1; }
+.devRow b { flex: 1; min-width: 0; font-weight: 500; }
+.devRow .sync { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Today's prompt-cache share on this machine. */
 #cache { margin-left: auto; font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
 #cache.low { color: var(--amber); background: var(--amber-bg); }
@@ -383,10 +448,6 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .av.pic { border-radius: 9px; overflow: hidden; background: var(--hover); }
 .av.pic.human { border-radius: 50%; }
 .av.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.avatarPref { display: flex; align-items: center; gap: 10px; }
-.avatarPref .av { width: 40px; height: 40px; font-size: 16px; }
-.avatarRow { display: flex; flex-direction: column; gap: 12px; }
-.avatarRow input:not([type]) { padding: 6px 10px; }
 /* A running loop's hamster runs: its wheel turns and it bobs. */
 .av.loop { position: relative; }
 .av.loop svg { position: absolute; inset: 0; }
@@ -641,15 +702,15 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Загрузить', avatarDrop: 'Убрать', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   job: 'джоба', message: 'Сообщение',
-  agents: 'Агенты Claude Code', agentsNote: 'для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
-  profile: 'Профиль', look: 'Вид', font: 'Шрифт', system: 'Системный', close: 'Закрыть', genders: 'Пол агентов', gendersNote: 'по нему рисуется лицо и род, в котором агент пишет о себе', she: 'она', he: 'он',
-  rights: 'Права', rightsNote: 'кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл; роль — все агенты с ней (разработчик, тестер, аудитор, сборщик); пусто — любой; человек может всё',
+  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
+  profile: 'Профиль', look: 'Вид', font: 'Шрифт', system: 'Системный', close: 'Закрыть', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', idle: g => g === 'she' ? 'свободна' : 'свободен', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', anyone: 'любой', namesPh: 'кто: роли через запятую — тестер, аудитор', resourcePh: 'ресурс', skillPh: 'скилл',
-  connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `нет: положи токен в ${f}`,
-  testers: 'Тестировщики', testersNote: 'у каждого свой юзер на стенде — тестируют параллельно; пароль здесь не показывается, агент берёт его сам',
+  connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
+  testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -691,15 +752,15 @@ const T = RU ? {
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Upload', avatarDrop: 'Remove', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {},
   job: 'job', message: 'Message',
-  agents: 'Claude Code agents', agentsNote: 'for those started after a change', model: 'Model', effort: 'Effort',
-  profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', genders: 'Agents\' gender', gendersNote: 'their face, and how they speak of themselves', she: 'she', he: 'he',
-  rights: 'Rights', rightsNote: 'who of the agents sets a step of the track, takes a resource, runs a skill; a role is every agent doing it (developer, tester, auditor, builder); empty is anyone; the human may do anything',
+  agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort',
+  profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', idle: () => 'idle', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
+  rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', anyone: 'anyone', namesPh: 'who: roles, comma-separated — tester, auditor', resourcePh: 'resource', skillPh: 'skill',
-  connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `none: put a token in ${f}`,
-  testers: 'Testers', testersNote: 'a user each on the stand, so they test side by side; the password is never shown here, the agent reads it itself',
+  connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
+  testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -2153,6 +2214,7 @@ text.setAttribute('aria-label', T.message);
 
 // Look settings: theme, typeface and language, kept in this browser. A theme
 // applies at once; a language reloads the page, whose words are set at load.
+// seg: a few choices side by side, the one in force pressed; pick may say no (false).
 function seg(label, now, options, pick) {
   const group = el('div', 'seg', ...options.map(([v, text]) => {
     const b = el('button', v === now ? 'on' : '', text);
@@ -2166,134 +2228,185 @@ function seg(label, now, options, pick) {
   }));
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', label);
-  return el('div', 'pref', el('span', 'hint', label), group);
+  return group;
 }
-const themePref = () => seg(T.theme, prefs.get('theme') || '', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
+// A page's rows: what a row sets on the left, a note under it, its control on the right.
+const sheet = (cls, ...rows) => el('div', 'sheet' + (cls ? ' ' + cls : ''), ...rows);
+const srow = (label, note, ...right) => el('div', 'srow', el('div', 'lbl', label, note ? el('small', '', note) : null), ...right);
+const agName = n => el('span', 'agName', avatar(n, 'agent'), el('span', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null));
+const ROLE_ORDER = ['builder', 'auditor', 'tester', 'task'];
+const roleRank = n => (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(people[n] && people[n].role));
+const themeRow = () => srow(T.theme, null, seg(T.theme, prefs.get('theme') || '', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
   prefs.set('theme', v || null);
   if (v) document.documentElement.dataset.theme = v;
   else delete document.documentElement.dataset.theme;
-});
+}));
 // The typeface: one this page carries (each button drawn in its own), or the system's.
-const fontPref = () => {
+const fontRow = () => {
   const f = prefs.get('font'), now = f === null || f === undefined ? FACE : f;
-  const row = seg(T.font, now, [['', T.system], ...Object.entries(FACES).map(([k, [n]]) => [k, n.replace(' Text', '')])], v => {
+  const g = seg(T.font, now, [['', T.system], ...Object.entries(FACES).map(([k, [n]]) => [k, n.replace(' Text', '')])], v => {
     prefs.set('font', v);
     if (FACES[v]) document.documentElement.style.setProperty('--face', `"${FACES[v][0]}"`);
     else document.documentElement.style.removeProperty('--face');
   });
-  row.querySelectorAll('button').forEach((b, i) => { b.style.fontFamily = i ? `"${Object.values(FACES)[i - 1][0]}"` : '-apple-system, BlinkMacSystemFont, sans-serif'; });
-  return row;
+  g.querySelectorAll('button').forEach((b, i) => { b.style.fontFamily = i ? `"${Object.values(FACES)[i - 1][0]}"` : '-apple-system, BlinkMacSystemFont, sans-serif'; });
+  return srow(T.font, null, g);
 };
-const langPref = () => seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); });
+const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }));
 // The model and effort Claude Code agents start on, kept by the daemon for
 // the veche mod; agents already running keep theirs.
-function agentSegs(p) {
+function agentRows(p) {
   const save = k => async v => !!(await post0('/api/agents', {[k]: v}));
-  return [seg(T.model, p.model, [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']], save('model')),
-    seg(T.effort, p.effort, [['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh']], save('effort'))];
+  return [srow(T.model, null, seg(T.model, p.model, [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']], save('model'))),
+    srow(T.effort, null, seg(T.effort, p.effort, [['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh']], save('effort')))];
 }
-// An agent's gender: its face and how it speaks of itself; the first join gives the one fewer have.
-function gendersBox() {
-  const names = Object.keys(people).filter(n => people[n].gender).sort();
-  return el('div', 'genders', el('b', '', T.genders), el('span', 'hint', T.gendersNote), ...names.map(n => {
-    const row = seg(shown(n), people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
-    row.querySelector('.hint').prepend(avatar(n, 'agent'));
-    return row;
-  }));
+// The agents of this device, by role: a face, a name, and the gender that
+// gives the face and how it speaks of itself; the first join gives the one fewer have.
+function rosterRows() {
+  const names = Object.keys(people).filter(n => people[n].gender).sort((a, b) => roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
+  return names.map(n => srow(agName(n), null,
+    seg(shown(n), people[n].gender, [['she', T.she], ['he', T.he]], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); })));
 }
-// Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set here only.
+// Rights: who of the agents sets a step of the track, takes a resource, runs a
+// skill; set here only. A table: a rule a row, a role a column, a check where
+// the role may; no check is anyone. A name that is no role rides along under
+// the rule's label, kept as it is.
 function rightsBox(got) {
   const r = {card: {...got.card}, lease: {...got.lease}, skill: {...got.skill}};
-  // Rules name roles; the page says them in words (тестер) and keeps the role (tester).
-  const label = w => T.roles[w] || w, roleIn = l => Object.keys(T.roles).find(k => T.roles[k] === l.toLowerCase()) || l;
-  const list = v => v.split(',').map(x => roleIn(x.trim())).filter(Boolean);
   const save = async () => { const back = await post0('/api/rights', r); if (back) box.replaceWith(rightsBox(back)); };
-  const who = (map, k) => {
-    const i = el('input');
-    [i.value, i.placeholder] = [(map[k] || []).map(label).join(', '), T.anyone];
-    i.setAttribute('aria-label', k);
-    i.onchange = () => { map[k] = list(i.value); save(); };
-    return i;
+  const check = (on, click, w) => {
+    const b = el('button', 'chk' + (on ? ' on' : ''), icon('check'));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(on));
+    b.setAttribute('aria-label', T.roles[w]);
+    b.onclick = click;
+    return el('td', '', b);
   };
+  const rule = (map, k, name, drop) => {
+    const now = map[k] || [], others = now.filter(w => !ROLE_ORDER.includes(w));
+    const set = v => { if (v.length) map[k] = v; else delete map[k]; save(); };
+    return el('tr', '', el('th', '', name, others.length ? el('small', '', others.join(', ')) : null),
+      ...ROLE_ORDER.map(w => check(now.includes(w), () => set(now.includes(w) ? now.filter(x => x !== w) : [...now, w]), w)), el('td', '', drop));
+  };
+  const group = title => { const th = el('th', '', title); th.colSpan = ROLE_ORDER.length + 2; return el('tr', 'grp', th); };
   const free = (map, title, keyPh) => {
-    const key = el('input'), names = el('input'), add = el('button', 'add', T.rightAdd);
-    [key.placeholder, names.placeholder, add.type, add.title] = [keyPh, T.namesPh, 'button', T.rightAdd];
-    add.textContent = '+';
-    add.onclick = () => { const k = key.value.trim(); if (k && list(names.value).length) { map[k] = list(names.value); save(); } };
-    return el('div', 'rightsGroup', el('b', '', title), ...Object.keys(map).sort().map(k => {
-      const drop = el('button', '', '×');
-      [drop.type, drop.title] = ['button', T.dropTester];
+    const key = el('input'), add = el('button', '', T.rightAdd), draft = new Set();
+    [key.placeholder, add.type] = [keyPh, 'button'];
+    key.setAttribute('aria-label', keyPh);
+    const marks = ROLE_ORDER.map(w => check(false, e => {
+      const b = e.currentTarget, on = !draft.has(w);
+      on ? draft.add(w) : draft.delete(w);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    }, w));
+    add.onclick = () => { const k = key.value.trim(); if (k && draft.size) { map[k] = ROLE_ORDER.filter(w => draft.has(w)); save(); } };
+    return [group(title), ...Object.keys(map).sort().map(k => {
+      const drop = el('button', 'icon x', '×');
+      drop.type = 'button';
+      drop.setAttribute('aria-label', `${T.dropTester}: ${k}`);
       drop.onclick = () => { delete map[k]; save(); };
-      return el('div', 'rightRow', el('code', '', k), who(map, k), drop);
-    }), el('div', 'rightRow', key, names, add));
+      return rule(map, k, el('code', '', k), drop);
+    }), el('tr', 'add', el('th', '', key), ...marks, el('td', '', add))];
   };
-  const box = el('div', 'rights',
-    el('div', 'rightsGroup', el('b', '', T.rightSteps), ...STEPS.map(k => el('div', 'rightRow', el('span', '', T.steps[k]), who(r.card, k)))),
-    free(r.lease, T.rightLease, T.resourcePh), free(r.skill, T.rightSkill, T.skillPh));
+  const box = sheet('rights', el('table', 'rightsGrid',
+    el('thead', '', el('tr', '', el('th'), ...ROLE_ORDER.map(w => el('th', '', T.roles[w])), el('th'))),
+    el('tbody', '', group(T.rightSteps), ...STEPS.map(k => rule(r.card, k, T.steps[k], null)),
+      ...free(r.lease, T.rightLease, T.resourcePh), ...free(r.skill, T.rightSkill, T.skillPh))));
   return box;
 }
-// What the daemon reaches outside: whether its tokens are there, never the tokens.
-const connBox = c => el('div', 'conn',
-  el('span', '', 'GitLab'), c.gitlab ? el('span', 'ok', T.tokenOk) : el('span', 'hint', T.tokenNone('~/.gitlab-token')),
-  el('span', '', 'Jira'), c.jira ? el('span', 'ok', T.tokenOk) : el('span', 'hint', T.tokenNone('~/.jira-token, ~/.jira-email')));
+const connBox = c => sheet('', ...[['GitLab', c.gitlab, '~/.gitlab-token'], ['Jira', c.jira, '~/.jira-token, ~/.jira-email']].map(([name, ok, f]) =>
+  srow(name, ok ? null : T.tokenNone(f), el('span', 'conn' + (ok ? ' ok' : ''), ok ? T.tokenOk : T.tokenMissing))));
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '/settings', HOME = '/veche';
 let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
-// renderHome draws Veche's own page, under its name: how many tasks stand at
-// each step and which, and the devices this one syncs with.
+// renderHome draws Veche's own page, under its name: the questions waiting on
+// the human, answered right here; the tasks by step, a click on a step shows
+// only its tasks; the agents — who works, waits or asks, on what — and the
+// devices this one syncs with. Drawn again on every event.
+let homePick = '';
 async function renderHome() {
+  const page = $('#homePage');
+  if (page.contains(document.activeElement) && document.activeElement.matches('input')) return; // an answer being typed
   const p = await api('/api/peers').catch(() => null);
   const asked = new Set(inbox.map(a => a.room));
   const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
   const stage = w => w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is the last step's, not shipping's
-  const at = k => tasks.filter(t => stage(t.w) === k), groups = {};
-  const cells = STEPS.map(k => {
-    const ts = at(k), c = el('button', ts.length ? ts.some(t => asked.has(t.r.name)) ? 'need' : ts.some(t => t.w.cls === 'fail') ? 'fail' : '' : 'none', glyph(k), el('b', '', String(ts.length)), el('span', '', T.stepShort[k]));
-    c.type = 'button';
-    c.onclick = () => groups[k]?.scrollIntoView({behavior: 'smooth', block: 'center'});
-    return c;
-  });
-  const row = ({r}) => {
-    const li = el('li', '', el('span', 'name' + (r.topic ? ' topic' : ''), r.topic || r.name),
-      el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''),
-      el('span', 'preview', asked.has(r.name) ? need(r) : chip(r)),
-      el('span', 'pill', r.responsible ? ctxTip(el('span', 'who', avatar(r.responsible, kindOf(r.responsible)), shown(r.responsible)), r.responsible) : null));
-    li.onclick = () => { location.hash = encodeURIComponent(r.name); };
-    return li;
+  const at = k => tasks.filter(t => stage(t.w) === k);
+  const open = (node, name) => {
+    node.onclick = e => { if (!e.target.closest('a, button, input, form')) location.hash = encodeURIComponent(name); };
+    node.onkeydown = e => { if (e.key === 'Enter' && e.target === node) node.click(); };
+    node.tabIndex = 0;
+    return node;
   };
-  const stages = STEPS.filter(k => at(k).length).map(k => groups[k] = el('div', 'stageG', el('h4', '', glyph(k), T.steps[k]), el('ul', 'rooms', ...at(k).map(row))));
+  const rail = el('div', 'stepRail', ...STEPS.map(k => {
+    const ts = at(k), b = el('button', [!ts.length ? 'none' : ts.some(t => asked.has(t.r.name)) ? 'need' : ts.some(t => t.w.cls === 'fail') ? 'fail' : 'some', homePick === k ? 'on' : ''].join(' '),
+      el('span', 'dot', glyph(k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k]));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(homePick === k));
+    b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };
+    return b;
+  }));
+  const trow = ({r}) => open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', asked.has(r.name) ? need(r) : chip(r))),
+    r.responsible ? ctxTip(agName(r.responsible), r.responsible) : el('span'),
+    el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name);
+  const steps = homePick ? [homePick] : STEPS.filter(k => at(k).length);
+  const groups = steps.map(k => [el('h4', 'subH', glyph(k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
+  // The questions: who asks, in which room, what, and its answers.
+  const asks = inbox.map(a => {
+    const r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room);
+    link.href = '#' + encodeURIComponent(a.room);
+    return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, a.ts ? el('span', '', when(a.ts)) : null),
+      el('p', '', plain(a.text)), answerControls(a));
+  });
+  // Agents worth a look: the pipeline's, and those at work, asking or leading a room.
+  const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived);
+  const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (isBusy(n) || roomOf(n) || inbox.some(a => a.from === n) || ['builder', 'auditor', 'tester'].includes(people[n].role)))
+    .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
+  const agRow = n => {
+    const r = roomOf(n), c = ctxs[n], pct = c ? ctxPct(c) : null;
+    const [cls, what] = isBusy(n) ? ['run', T.working] : inbox.some(a => a.from === n) ? ['part', T.asks] : r && r.wait ? ['', `${T.waits}: ${r.wait}`] : ['', T.idle(people[n].gender)];
+    const li = el('li', 'agRow', ctxTip(ring(el('span', 'pres', avatar(n, 'agent')), n), n),
+      el('div', 'lbl', el('b', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null), el('span', 'st', el('span', cls, what), r ? el('span', 'room', ' · ' + (r.topic || r.name)) : null)),
+      pct === null ? null : el('span', 'ctx ' + (pct >= 85 ? 'fail' : pct >= 60 ? 'part' : 'ok'), pct + '%'));
+    return r ? open(li, r.name) : li;
+  };
   const host = a => a.replace(/:\d+$/, '');
-  const dev = (name, addr, cls, state, why) => {
-    const li = el('li', cls, el('i'), el('b', '', name), el('span', 'addr', addr), el('span', 'sync', state));
+  const dev = (name, cls, state, why) => {
+    const li = el('li', 'devRow ' + cls, el('i'), el('b', '', name), el('span', 'sync', state));
     if (why) li.dataset.tip = why;
     return li;
   };
   const peers = (p && p.peers) || [];
-  $('#homePage').replaceChildren(pageHead('Veche'),
-    sec(T.pipeline, T.flowNote(tasks.length, tasks.filter(t => asked.has(t.r.name)).length, Object.keys(busy).filter(isBusy).length),
-      el('div', 'flow', ...cells), ...stages.length ? stages : [el('p', 'hint', T.noTasks)]),
-    sec(T.devices, peers.length ? null : T.alone, el('ul', 'devices', dev(T.thisDevice, '', 'on', ''),
-      ...peers.map(x => dev(x.name || host(x.addr), host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
-        x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.offline, x.error)))));
+  page.replaceChildren(pageHead('Veche', T.flowNote(tasks.length, asked.size, Object.keys(busy).filter(isBusy).length)), el('div', 'pageBody wide homeGrid',
+    el('div', '',
+      asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
+      sec(T.pipeline, null, rail, ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
+    el('div', '',
+      agents.length ? sec(T.roster, null, el('ul', 'sheet', ...agents.map(agRow))) : null,
+      sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
+        ...peers.map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
+          x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.offline,
+          [host(x.addr), x.error].filter(Boolean).join(': '))))))));
 }
 // A page in place of a room: its head with a way back to the room, a section a card.
 const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title), note ? el('p', 'hint', note) : null, ...kids);
-function pageHead(title) {
-  const close = el('button', 'icon', '×');
+function pageHead(title, note) {
+  const close = el('button', 'icon x', '×');
   close.type = 'button';
   close.setAttribute('aria-label', T.close);
   close.onclick = () => { location.hash = encodeURIComponent(lastRoom); };
-  return el('div', 'setHead', el('h2', '', title), close);
+  return el('div', 'setHead', el('div', '', el('h2', '', title), note ? el('span', 'hint', note) : null), close);
 }
 async function renderSettings() {
   const [agents, testers, rts, conn] = await Promise.all(['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)));
-  $('#settingsPage').replaceChildren(pageHead(T.settings),
+  $('#settingsPage').replaceChildren(pageHead(T.settings), el('div', 'pageBody',
     sec(T.profile, null, avatarPref()),
-    sec(T.look, null, themePref(), fontPref(), langPref()),
-    sec(T.agents, T.agentsNote, ...(agents ? agentSegs(agents) : []), gendersBox()),
+    sec(T.look, null, sheet('', themeRow(), fontRow(), langRow())),
+    agents ? sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))) : null,
+    sec(T.roster, T.gendersNote, sheet('', ...rosterRows())),
     sec(T.testers, T.testersNote, testersBox(testers || {})),
     sec(T.rights, T.rightsNote, rightsBox(rts || {})),
-    sec(T.connections, null, connBox(conn || {})));
+    sec(T.connections, null, connBox(conn || {}))));
 }
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
@@ -2305,29 +2418,28 @@ function testersBox(m) {
   const redraw = async () => { const got = await api('/api/testers').catch(() => null); if (got) box.replaceWith(testersBox(got)); };
   const save = async (name, f) => { if (await post0('/api/testers', {name, ...f})) { if (f.login) fresh.delete(name); redraw(); } };
   const row = (name, u = {}) => {
-    const field = (k, ph, cls) => {
-      const i = el('input', cls || '');
+    const field = (k, ph) => {
+      const i = el('input');
       [i.type, i.placeholder, i.value, i.autocomplete] = [k === 'password' ? 'password' : 'text', ph, k === 'password' ? '' : u[k] || '', 'off'];
       i.setAttribute('aria-label', `${name}: ${ph}`);
       i.onchange = () => { if (k !== 'login' && !u.login && !i.value) return; save(name, {[k]: i.value}); };
       i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
       return i;
     };
-    const drop = el('button', '', '×');
-    [drop.type, drop.title] = ['button', T.dropTester];
-    drop.setAttribute('aria-label', `${T.dropTester} ${name}`);
+    const drop = el('button', 'icon x', '×');
+    drop.type = 'button';
+    drop.setAttribute('aria-label', `${T.dropTester}: ${shown(name)}`);
     drop.onclick = () => { fresh.delete(name); u.login ? save(name, {login: '', password: '', account: '', note: ''}) : redraw(); };
-    return el('div', 'tester', el('span', 'tname', shown(name), drop), field('login', T.login), field('password', u.password ? T.passwordSet : T.password),
-      field('account', T.accountField, 'wide'));
+    return el('div', 'srow tester', el('div', 'lbl', agName(name)), el('div', 'tGrid', field('login', T.login), field('password', u.password ? T.passwordSet : T.password), field('account', T.accountField)), drop);
   };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
   // A user for an agent that tests and has none yet.
   const add = el('select'), addBtn = el('button', '', T.addTester);
   add.append(...Object.keys(people).filter(n => people[n].role === 'tester' && !names.includes(n)).sort().map(n => { const o = el('option', '', shown(n)); o.value = n; return o; }));
+  add.setAttribute('aria-label', T.addTester);
   addBtn.type = 'button';
   addBtn.onclick = () => { if (add.value) { fresh.add(add.value); redraw(); } };
-  const box = el('div', 'testers', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'testerAdd', add, addBtn) : null);
-  return box;
+  const box = sheet('testers', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'srow', add, addBtn) : null);  return box;
 }
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
 async function loadPeople() {
@@ -2347,17 +2459,18 @@ function avatarPref() {
     if (!f) return;
     try { setMe({avatar: blobName(await upload(f))}); } catch (e) { $('#err').textContent = e.message; }
   };
-  const pick = el('button', '', T.avatarPick), drop = people[me] && people[me].avatar ? el('button', '', T.avatarDrop) : null;
-  pick.type = 'button';
-  pick.onclick = () => input.click();
+  const face = el('button', 'face', avatar(me, 'human')), drop = people[me] && people[me].avatar ? el('button', 'linkBtn', T.avatarDrop) : null;
+  face.type = 'button';
+  face.dataset.l = T.avatarPick;
+  face.setAttribute('aria-label', T.avatarPick);
+  face.onclick = () => input.click();
   if (drop) { drop.type = 'button'; drop.onclick = () => setMe({avatar: ''}); }
   const name = el('input');
   [name.value, name.placeholder, name.maxLength] = [(people[me] && people[me].display) || '', me, 40];
+  name.setAttribute('aria-label', T.displayName);
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
-  return el('div', 'avatarRow', el('div', 'pref', el('span', 'hint', T.avatar), el('div', 'avatarPref', avatar(me, 'human'), pick, drop, input)),
-    el('label', 'pref', el('span', 'hint', T.displayName), name, el('span', 'hint', T.displayNote)));
-}
+  return el('div', 'meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));}
 $('#prefsBtn').onclick = () => { location.hash = room === SETTINGS ? encodeURIComponent(lastRoom) : SETTINGS; };
 $('.brand').onclick = () => { location.hash = room === HOME ? encodeURIComponent(lastRoom) : HOME; };
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
