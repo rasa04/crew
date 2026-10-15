@@ -522,6 +522,10 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .ev .title, .ev .res { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 .ev .title { color: var(--fg); font-weight: 500; -webkit-line-clamp: 2; }
 .ev .res { -webkit-line-clamp: 4; }
+#log > li.ev.line { margin: 4px 0; }
+.ev.line .card { padding: 3px 12px; font-size: 12px; }
+.ev.line .head b { font-weight: 500; }
+.ev .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 #down:hover { color: var(--fg); }
@@ -787,7 +791,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: 'взял', released: 'освободил', held: 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -837,7 +841,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: 'took', released: 'released', held: 'held', until: 'until', min: 'min', h: 'h', cardBy: 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -1640,9 +1644,17 @@ function renderFeed(st) {
       prevDay = day; prev = null; reports = {};
     }
     const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? hhmmss(v.ts) : '')));
-    const ev = (cls, icon, said, title, text) => el('li', 'sys ev ' + cls, el('div', 'card',
-      el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), el('span', 'time', v.ts ? hhmmss(v.ts) : '')),
-      el('div', 'title', rich(taskTitle(title))), text ? el('div', 'res', rich(text)) : null));
+    const she = (people[v.from] || {}).gender === 'she'; // the verbs agree with who did it
+    const ev = (cls, icon, said, title, text) => {
+      const time = el('span', 'time', v.ts ? hhmmss(v.ts) : '');
+      if (LOOP.test(title)) { // a loop starting or stopping: one quiet line, the why in its tooltip
+        const card = el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), el('span', 'what', rich(taskTitle(title))), time));
+        if (text) card.dataset.tip = text;
+        return el('li', 'sys ev line ' + cls, card);
+      }
+      return el('li', 'sys ev ' + cls, el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), time),
+        el('div', 'title', rich(taskTitle(title))), text ? el('div', 'res', rich(text)) : null));
+    };
     let node = null;
     switch (v.kind) {
       case 'msg': {
@@ -1698,7 +1710,7 @@ function renderFeed(st) {
       case 'lease': {
         // A take and its release become one line: "held main4 13:47–13:49".
         const key = b.res + '\0' + v.from, open = taken[key];
-        const line = (ts, ttl, note) => `🔒 ${shown(v.from)} ${T.took} ${b.res} ${T.until} ${hhmm(ts + ttl * 1000)}${note ? ' — ' + note : ''}`;
+        const line = (ts, ttl, note) => `🔒 ${shown(v.from)} ${T.took(she)} ${b.res} ${T.until} ${hhmm(ts + ttl * 1000)}${note ? ' — ' + note : ''}`;
         if (b.op === 'take' && open) { // a renewal by the same holder continues its line
           open.node.querySelector('.t').textContent = line(v.ts, b.ttl, b.note || open.note);
           open.note = b.note || open.note;
@@ -1706,14 +1718,14 @@ function renderFeed(st) {
           node = sys('', line(v.ts, b.ttl, b.note));
           taken[key] = {node, ts: v.ts, note: b.note};
         } else if (open) {
-          open.node.querySelector('.t').textContent = `🔓 ${shown(v.from)} ${T.held} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
+          open.node.querySelector('.t').textContent = `🔓 ${shown(v.from)} ${T.held(she)} ${b.res} ${hhmm(open.ts)}–${hhmm(v.ts)}${open.note ? ' — ' + open.note : ''}`;
           open.node.querySelector('.time').textContent = '';
           delete taken[key];
-        } else node = sys('🔓', `${shown(v.from)} ${T.released} ${b.res}`);
+        } else node = sys('🔓', `${shown(v.from)} ${T.released(she)} ${b.res}`);
         break;
       }
       case 'card':
-        node = sys('✎', `${shown(v.from)} ${T.cardBy} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
+        node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
         break;
     }
     if (node) {
