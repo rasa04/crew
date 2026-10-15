@@ -797,7 +797,7 @@ const T = RU ? {
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
-  asks: 'спрашивает', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
+  asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
@@ -847,7 +847,7 @@ const T = RU ? {
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
-  asks: 'asks', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
+  asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
@@ -1696,8 +1696,9 @@ function renderFeed(st) {
       }
       case 'ask': {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
-        if (replaced.has(v.id) && !ans) break; // its asker put a new question in its place
-        node = bubble(v, prev && prev.from === v.from, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''), el('div', 'text md', md(b.text)));
+        const swapped = replaced.has(v.id) && !ans; // its asker put a new question in its place
+        if (swapped && !threads[v.id]) break; // asked back, it stays to show what was asked
+        node = bubble(v, prev && prev.from === v.from, 'ask' + (swapped || ans && ans.from === v.from ? ' gone' : ans ? ' done' : mineAsk ? ' need' : ''), el('div', 'text md', md(b.text)));
         const bub = node.querySelector('.bubble');
         // A question says so in a tag by its author's name: to whom, and whether it still waits.
         const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
@@ -1708,6 +1709,8 @@ function renderFeed(st) {
           const gone = ans.from === v.from; // its asker closed it
           const p = el('p', '', ans.body.text, stamp(v.ts));
           bub.append(el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p));
+        } else if (swapped) {
+          bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
         } else {
           bub.append(mineAsk ? answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}) : el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')), stamp(v.ts));
         }

@@ -146,6 +146,7 @@ type askState struct {
 	id, author, text, answer, answeredBy string
 	to, options                          []string
 	ts                                   int64
+	askedBack                            bool // someone wrote in its thread: a question back to its asker
 }
 
 type taskState struct {
@@ -707,6 +708,9 @@ func (s *Store) apply(r *rec) {
 		var b msgBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			r.to = b.To
+			if a := room.asks[b.Thread]; a != nil && r.Author != a.author {
+				a.askedBack = true
+			}
 		}
 	case "ask":
 		var b askBody
@@ -996,6 +1000,17 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 				return nil, nil, fmt.Errorf("#%s is not your question", short(b.Replaces))
 			case old.answeredBy != "":
 				return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
+			}
+		}
+		if b.Replaces == "" && room != nil { // asked back, the asker asks again: the new question takes the old one's place
+			var last *askState
+			for _, a := range room.asks {
+				if a.author == id.pub && a.answeredBy == "" && a.askedBack && (last == nil || a.ts > last.ts) {
+					last = a
+				}
+			}
+			if last != nil {
+				b.Replaces = last.id
 			}
 		}
 		if room != nil { // the same question twice would be two cards to answer

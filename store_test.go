@@ -237,6 +237,25 @@ func TestAskReplaces(t *testing.T) {
 	}
 }
 
+// Asked back in its thread, the asker's next question takes the old one's place.
+func TestAskAgainAfterAskedBack(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	q := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "fix it?", To: []string{"alice"}, Options: []string{"fix", "leave"}})
+	other := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "and this?", To: []string{"alice"}})
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "what changes?", To: []string{"bot"}, Thread: q.ID})
+	mustPost(t, s, "bot", "r1", "ask", askBody{Text: "fix it, then?", To: []string{"alice"}, Options: []string{"fix", "leave"}})
+	asks := s.OpenAsks("alice")
+	if len(asks) != 2 || asks[0].ID != other.ID && asks[1].ID != other.ID {
+		t.Fatalf("the asked-back question stays open, or the other one closed: %+v", asks)
+	}
+	for _, a := range asks {
+		if a.ID == q.ID {
+			t.Fatal("the asked-back question is still open")
+		}
+	}
+}
+
 // An observer mirroring alice's questions hears them close, whoever closes
 // them; alice's own listener does not hear her own answer.
 func TestObserverHearsAsksClose(t *testing.T) {
