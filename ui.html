@@ -373,11 +373,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 /* Only what people wrote is selectable; a button copies a message whole. */
 #log, main header { -webkit-user-select: none; user-select: none; }
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
-#log .text .to { display: inline-flex; align-items: center; gap: 3px; height: 20px; margin-right: 6px; padding: 0 8px 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 16%, transparent); vertical-align: 1px; font-weight: 600; line-height: 1; }
-#log .text .to::before { content: ''; width: 12px; height: 12px; background: currentColor;
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3Cpath d='m12 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat; }
-#log .text .to::after { content: attr(data-to); white-space: pre; }
+#log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
 .acts { flex: none; align-self: center; display: flex; flex-direction: column; gap: 2px; }
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
 .copy svg { width: 15px; height: 15px; }
@@ -457,7 +453,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .md a.url, aside a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .kind { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
-.to { font-size: 12px; color: var(--accent); }
+.to { color: var(--accent); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent); font-weight: 500; }
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; letter-spacing: -.02em; }
@@ -1673,7 +1669,7 @@ function renderFeed(st) {
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
-          mark.dataset.to = to.map(n => shown(n)).join(', ');
+          mark.dataset.to = to.map(n => '@' + shown(n)).join(' ');
           (first && first.tagName === 'P' ? first : text).prepend(mark);
         }
         const files = filesOf(rest);
