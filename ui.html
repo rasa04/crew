@@ -449,8 +449,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
 .md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 .md tbody tr:last-child td { border-bottom: 0; }
-.md a, aside a { color: var(--link); text-decoration: none; }
-.md a:hover, aside a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.md a, aside a, .ev a { color: var(--link); text-decoration: none; }
+.md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .md a.url, aside a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .kind { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .to { font-size: 12px; color: var(--accent); }
@@ -512,6 +512,16 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
 .sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
+/* A task's start and end: who and how up top, its title, what it said */
+.ev .card { min-width: min(86%, 320px); max-width: min(86%, 640px); background: var(--hover); border-radius: 12px; padding: 7px 12px 8px; font-size: 12.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.ev .head { display: flex; align-items: baseline; gap: 6px; }
+.ev .head b { color: var(--fg); font-weight: 600; }
+.ev .head .time { margin-left: auto; padding-left: 10px; font-size: 11.5px; opacity: .75; }
+.ev .ic { font-weight: 700; }
+.ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent); }
+.ev .title, .ev .res { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.ev .title { color: var(--fg); font-weight: 500; -webkit-line-clamp: 2; }
+.ev .res { -webkit-line-clamp: 4; }
 #down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 #down:hover { color: var(--fg); }
@@ -1630,6 +1640,9 @@ function renderFeed(st) {
       prevDay = day; prev = null; reports = {};
     }
     const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? hhmmss(v.ts) : '')));
+    const ev = (cls, icon, said, title, text) => el('li', 'sys ev ' + cls, el('div', 'card',
+      el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), el('span', 'time', v.ts ? hhmmss(v.ts) : '')),
+      el('div', 'title', rich(taskTitle(title))), text ? el('div', 'res', rich(text)) : null));
     let node = null;
     switch (v.kind) {
       case 'msg': {
@@ -1678,8 +1691,8 @@ function renderFeed(st) {
         break;
       case 'task': {
         const title = titles[b.task || v.id] || '';
-        if (!b.task) node = sys('▶', `${shown(v.from)}: ${T.task} «${title}»${b.progress ? ' · ' + b.progress : ''}`);
-        else if (isEnd(b.state)) node = sys(b.state === 'completed' ? '✓' : '✗', `${shown(v.from)}: ${T.task} «${title}» — ${T.st[b.state] || b.state}${b.text ? ': ' + b.text : ''}`);
+        if (!b.task) node = ev('run', '▶', T.st.working, title, b.progress);
+        else if (isEnd(b.state)) node = ev(b.state === 'completed' ? 'ok' : 'fail', b.state === 'completed' ? '✓' : '✗', T.st[b.state] || b.state, title, b.text);
         break;
       }
       case 'lease': {
@@ -1932,6 +1945,8 @@ new ResizeObserver(() => $('main').style.setProperty('--dock', $('#composer').of
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
+// A loop's title said short: its pace and its command, without the binary's path.
+const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=veche\b)/, '')}` : t; };
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
