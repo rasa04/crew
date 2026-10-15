@@ -758,7 +758,7 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, alone: 'Синка с другими устройствами нет', noTasks: 'Задач на дорожке пока нет',
-  pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы',
+  pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
   chip: {accepted: 'принято', todo: 'к выполнению', work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
@@ -808,7 +808,7 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, alone: 'No other devices sync here', noTasks: 'No tasks on a track yet',
-  pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops',
+  pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
   chip: {accepted: 'accepted', todo: 'to do', work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
@@ -2514,13 +2514,15 @@ async function renderHome() {
       el('div', 'lbl', el('b', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null), r ? el('span', 'room', r.topic || r.name) : null));
     return r ? open(li, r.name) : li;
   };
-  // The loops, a tile each: its wheel turning and what it watches; where that
-  // stands is in the tooltip; a click opens its room.
+  // The loops, a tile each: its wheel turning and what it watches; what it
+  // asks and when it asks next is in the tooltip; a click opens its room.
+  const checkOf = c => el('span', 'st', el('b', '', (/\/browse\//.test(c.url) ? 'Jira ' : /merge_requests/.test(c.url) ? 'MR ' : '') + urlLabel(c.url)),
+    '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
   const loopTile = lp => {
     const url = /https?:\/\/\S+/.exec(lp.cmd.join(' ')), av = avatar(lp.name, 'loop');
     av.classList.add('live');
     const li = el('li', 'loopTile' + (lp.err ? ' err' : ''), av, el('b', '', url ? urlLabel(url[0]) : lp.name), lp.ran ? el('span', '', when(lp.ran)) : null);
-    li.dataset.tip = [lp.err, ...(lp.now || lp.last || '').split('\n').map(l => plain(l.replace(/^~ /, '')))].filter(Boolean).join('\n') || lp.name;
+    [li.dataset.tip, li.tipOf] = ['1', () => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, ...(lp.checks || []).map(checkOf))];
     return open(li, lp.room);
   };
   const host = a => a.replace(/:\d+$/, '');

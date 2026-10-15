@@ -310,12 +310,13 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
 		type view struct {
 			Loop
-			Now string `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
+			Now    string      `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
+			Checks []loopCheck `json:"checks"`
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
 			b, _ := os.ReadFile(nowPath(s.dir, lp.Name))
-			out = append(out, view{lp, string(b)})
+			out = append(out, view{lp, string(b), lp.checks(s.dir, s.cardOf(lp.Room, "mr"))})
 		}
 		writeJSON(w, out)
 	})

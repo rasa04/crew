@@ -95,25 +95,57 @@ func taskLine(dir, ticketURL string, mrs []string) (string, map[string]string, e
 // with and those its room's card names; a new MR in the card is watched from
 // the next run.
 func taskMRs(dir string, args []string) []string {
+	texts := slices.Clone(args)
+	if room := os.Getenv("VECHE_ROOM"); room != "" {
+		if c, err := dial(dir); err == nil {
+			if st, err := c.room(room, 1); err == nil {
+				texts = append(texts, st.Card["mr"])
+			}
+		}
+	}
+	return mrURLs(texts)
+}
+
+// mrURLs: the merge requests the texts name, each once.
+func mrURLs(texts []string) []string {
 	var urls []string
-	add := func(s string) {
+	for _, s := range texts {
 		for _, u := range mrURLRe.FindAllString(s, -1) {
 			if !slices.Contains(urls, u) {
 				urls = append(urls, u)
 			}
 		}
 	}
-	for _, a := range args {
-		add(a)
+	return urls
+}
+
+// loopCheck: one thing a loop asks, and when it asks it next (unix ms).
+type loopCheck struct {
+	URL  string `json:"url"`
+	Next int64  `json:"next"`
+}
+
+// checks: what a loop asks and when. A task's loop asks its ticket once ten
+// minutes have passed and each MR not yet merged or closed at every run
+// (cardMR: what its room's card names); any other loop its command.
+func (lp Loop) checks(dir, cardMR string) []loopCheck {
+	pace := lp.pace().Milliseconds()
+	next := max(lp.Ran+pace, time.Now().UnixMilli()) // overdue: it is running
+	if len(lp.Cmd) < 3 || filepath.Base(lp.Cmd[0]) != "veche" || lp.Cmd[1] != "task" {
+		return []loopCheck{{strings.Join(lp.Cmd, " "), next}}
 	}
-	if room := os.Getenv("VECHE_ROOM"); room != "" {
-		if c, err := dial(dir); err == nil {
-			if st, err := c.room(room, 1); err == nil {
-				add(st.Card["mr"])
-			}
+	jira := next
+	if fi, err := os.Stat(filepath.Join(dir, "watch", lp.Name+".jira.json")); err == nil {
+		for due := fi.ModTime().Add(jiraEvery).UnixMilli(); jira < due; jira += pace { // the first run once it is stale
 		}
 	}
-	return urls
+	out := []loopCheck{{lp.Cmd[2], jira}}
+	for _, u := range mrURLs(append(slices.Clone(lp.Cmd[3:]), cardMR)) {
+		if !closedMR(dir, lp.Name+".mr-"+u[strings.LastIndex(u, "/")+1:]) {
+			out = append(out, loopCheck{u, next})
+		}
+	}
+	return out
 }
 
 // stale: whether a part's state is older than d, or there is none yet.

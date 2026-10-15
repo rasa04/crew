@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
@@ -72,6 +73,13 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	t.Setenv("VECHE_ASKED", "1")
 	if taskLine(dir, srv.URL+"/browse/T-9", mrs); hit("/c1/3/issue/T-9") != 2 {
 		t.Fatal("asked, the loop does not look at the ticket")
+	}
+
+	ran := time.Now().UnixMilli()
+	lp := Loop{Name: "task-t-9", Cmd: []string{"/bin/veche", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
+	got := lp.checks(dir, "[!8]("+mrs[1]+") влит")
+	if len(got) != 2 || got[1] != (loopCheck{mrs[0], ran + 180000}) || got[0].URL != srv.URL+"/browse/T-9" || got[0].Next != ran+720000 {
+		t.Fatalf("the ticket at the first run ten minutes on, the open MR at the next run, the merged one not at all: %+v", got)
 	}
 }
 

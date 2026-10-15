@@ -1310,6 +1310,16 @@ func (s *Store) room(name string) *Room {
 	return s.byName[name]
 }
 
+// cardOf: one field of a room's card; "" when there is no such room.
+func (s *Store) cardOf(room, k string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r := s.room(room); r != nil {
+		return r.card[k].val
+	}
+	return ""
+}
+
 func (s *Store) createRoom(name string, by *ident) (*Room, error) {
 	// Entries from a peer can arrive before their room's own entry: the room
 	// is already here, nameless, and keeps them.
