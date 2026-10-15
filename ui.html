@@ -499,10 +499,14 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 @media (prefers-reduced-motion: reduce) { .av.face, .av.face * { animation: none !important; } }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
-.asks { font-size: 12px; font-weight: 600; color: var(--amber); margin-bottom: 2px; }
-.ask.done .asks { color: var(--muted); }
-.ask .answer { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--green); }
-.ask .answer.gone { color: var(--muted); }
+.asks { display: inline-flex; align-items: center; gap: 4px; align-self: center; height: 18px; padding: 0 7px 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.asks svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.2; }
+.ask.done .asks, .ask.gone .asks { background: var(--inset); color: var(--muted); }
+.ask .answer { margin-top: 8px; padding: 5px 10px 6px; border-left: 3px solid var(--green); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--green) 10%, transparent); }
+.ask .answer b { display: block; font-size: 12px; font-weight: 600; color: var(--green); }
+.ask .answer p { margin: 0; }
+.ask .answer.gone { border-left-color: var(--muted); background: var(--inset); }
+.ask .answer.gone b { color: var(--muted); }
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
 .ask .opts button { border-radius: 999px; background: var(--btn); }
@@ -790,7 +794,7 @@ const T = RU ? {
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
-  asks: 'спрашивает', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
+  asks: 'спрашивает', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
@@ -840,7 +844,7 @@ const T = RU ? {
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
-  asks: 'asks', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
+  asks: 'asks', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
@@ -1686,16 +1690,19 @@ function renderFeed(st) {
       case 'ask': {
         const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
         if (replaced.has(v.id) && !ans) break; // its asker put a new question in its place
-        node = bubble(v, prev && prev.from === v.from, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''),
-          el('div', 'asks', '? ' + T.asks + ' ' + to.map(n => '@' + shown(n)).join(' ')),
-          el('div', 'text md', md(b.text)));
+        node = bubble(v, prev && prev.from === v.from, 'ask' + (ans ? (ans.from === v.from ? ' gone' : ' done') : mineAsk ? ' need' : ''), el('div', 'text md', md(b.text)));
         const bub = node.querySelector('.bubble');
-        if (ans) bub.append(ans.from === v.from // its asker closed it
-          ? el('div', 'answer gone', '✕ ' + T.withdrawn + ': ' + ans.body.text)
-          : el('div', 'answer', '✓ ' + shown(ans.from) + ': ' + ans.body.text));
-        else if (mineAsk) bub.append(answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}));
-        else bub.append(el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')));
-        bub.append(stamp(v.ts));
+        // A question says so in a tag by its author's name: to whom, and whether it still waits.
+        const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
+        const head = bub.querySelector('.head');
+        if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
+        if (ans) { // the answer under it, as a reply: who and what, the time at its end
+          const gone = ans.from === v.from; // its asker closed it
+          const p = el('p', '', ans.body.text, stamp(v.ts));
+          bub.append(el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p));
+        } else {
+          bub.append(mineAsk ? answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}) : el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')), stamp(v.ts));
+        }
         break;
       }
       case 'answer':
