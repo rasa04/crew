@@ -374,7 +374,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log, main header { -webkit-user-select: none; user-select: none; }
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
-.acts { flex: none; align-self: center; display: flex; flex-direction: column; gap: 2px; }
+.acts { flex: none; align-self: flex-end; display: flex; gap: 0; margin-bottom: 4px; } /* reply and copy side by side, by the time */
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
 .copy svg { width: 15px; height: 15px; }
 /* Files: waiting above the composer, then in the message. */
