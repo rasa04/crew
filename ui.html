@@ -1945,6 +1945,11 @@ new ResizeObserver(() => $('main').style.setProperty('--dock', $('#composer').of
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
+// A loop's tooltip: what it asks and when it asks next, its error first.
+let loopsSeen = {}; // the daemon's loops by name, as last fetched
+const checkOf = c => el('span', 'st', el('b', '', (/\/browse\//.test(c.url) ? 'Jira ' : /merge_requests/.test(c.url) ? 'MR ' : '') + urlLabel(c.url)),
+  '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
+const loopTip = lp => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, ...(lp.checks || []).map(checkOf));
 // A loop's title said short: its pace and its command, without the binary's path.
 const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=veche\b)/, '')}` : t; };
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
@@ -2112,6 +2117,7 @@ function renderInfo(st) {
   };
   // Loops at work are watches, told apart from the agents' tasks.
   const watching = st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state));
+  if (watching.length && !SHARED) api('/api/loops').then(ls => { loopsSeen = Object.fromEntries(ls.map(lp => [lp.name, lp])); }, () => {});
   $('#watchSec').hidden = !watching.length;
   $('#watches').replaceChildren(...watching.map(t => {
     const [, , , cmd] = LOOP.exec(t.title), url = /https?:\/\/\S+/.exec(cmd), runner = st.members.find(x => x.name === t.from);
@@ -2123,7 +2129,7 @@ function renderInfo(st) {
     const li = el('li', 'watch' + (runner && !runner.listening && !runner.remote ? ' off' : ''), avatar(t.from, 'loop'),
       el('span', 'what', kind, url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd)), el('span', 'ago', said ? when(said.ts) : ''),
       el('span', 'said', now.join(' · ') || '—'), SHARED ? null : stopButton(t.from));
-    if (now.length) li.dataset.tip = now.join('\n');
+    [li.dataset.tip, li.tipOf] = ['1', () => loopsSeen[t.from] ? loopTip(loopsSeen[t.from]) : now.length ? el('div', '', ...now.map(l => el('div', '', l))) : ''];
     return li;
   }));
   const tasks = st.tasks.filter(t => !watching.includes(t));
@@ -2536,13 +2542,12 @@ async function renderHome() {
   };
   // The loops, a tile each: its wheel turning and what it watches; what it
   // asks and when it asks next is in the tooltip; a click opens its room.
-  const checkOf = c => el('span', 'st', el('b', '', (/\/browse\//.test(c.url) ? 'Jira ' : /merge_requests/.test(c.url) ? 'MR ' : '') + urlLabel(c.url)),
-    '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
+  loopsSeen = Object.fromEntries((loops || []).map(lp => [lp.name, lp]));
   const loopTile = lp => {
     const url = /https?:\/\/\S+/.exec(lp.cmd.join(' ')), av = avatar(lp.name, 'loop');
     av.classList.add('live');
     const li = el('li', 'loopTile' + (lp.err ? ' err' : ''), av, el('b', '', url ? urlLabel(url[0]) : lp.name), lp.ran ? el('span', '', when(lp.ran)) : null);
-    [li.dataset.tip, li.tipOf] = ['1', () => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, ...(lp.checks || []).map(checkOf))];
+    [li.dataset.tip, li.tipOf] = ['1', () => loopTip(lp)];
     return open(li, lp.room);
   };
   const host = a => a.replace(/:\d+$/, '');
