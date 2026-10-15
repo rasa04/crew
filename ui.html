@@ -502,10 +502,13 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .asks { display: inline-flex; align-items: center; gap: 4px; align-self: center; height: 18px; padding: 0 7px 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .asks svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.2; }
 .ask.done .asks, .ask.gone .asks { background: var(--inset); color: var(--muted); }
-.ask .answer { margin-top: 8px; padding: 5px 10px 6px; border-left: 3px solid var(--green); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--green) 10%, transparent); }
+.ask .answer { display: flow-root; margin-top: 8px; padding: 5px 10px 6px; border-left: 3px solid var(--green); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--green) 10%, transparent); }
 .ask .answer b { display: block; font-size: 12px; font-weight: 600; color: var(--green); }
 .ask .answer p { margin: 0; }
 .ask .answer.gone { border-left-color: var(--muted); background: var(--inset); }
+.ask .answer.thread { border-left-color: var(--accent); background: var(--inset); }
+.ask .answer.thread b { color: var(--fg); }
+.ask .answer.thread + .answer { margin-top: 4px; }
 .ask .answer.gone b { color: var(--muted); }
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
@@ -1605,6 +1608,9 @@ function renderFeed(st) {
     if (v.kind === 'task' && !v.body.task) { titles[v.id] = v.body.text; if (LOOP.test(v.body.text)) kindOf[v.from] ??= 'loop'; }
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
+  // Messages in a question's thread (a counter-question to it) stand under the question, not in the feed.
+  const threads = {};
+  for (const v of st.entries) if (v.kind === 'msg' && askIds.has(v.body.thread)) (threads[v.body.thread] ??= []).push(v);
   const authors = new Set([...Object.keys(kindOf), ...st.entries.map(v => v.from)]);
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   const items = [];
@@ -1662,6 +1668,7 @@ function renderFeed(st) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
+        if (askIds.has(b.thread)) break; // under its question
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
         if (older) items.splice(items.indexOf(older.node), 1); // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
@@ -1696,6 +1703,7 @@ function renderFeed(st) {
         const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
         const head = bub.querySelector('.head');
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
+        for (const r of threads[v.id] || []) bub.append(el('div', 'answer thread', el('b', '', shown(r.from)), el('p', '', rich(r.body.text || ''), stamp(r.ts))));
         if (ans) { // the answer under it, as a reply: who and what, the time at its end
           const gone = ans.from === v.from; // its asker closed it
           const p = el('p', '', ans.body.text, stamp(v.ts));
