@@ -537,11 +537,16 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	mux.HandleFunc("POST /api/join", local("agents join over the local socket", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
-			Name  string
-			Rooms []string
+			Name    string
+			Rooms   []string
+			Session int // the joining session's process: a name another session listens for is refused
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if q.Session != 0 && s.heldElsewhere(q.Name, q.Session) {
+			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name))
 			return
 		}
 		pub, err := s.Join(q.Name)
@@ -631,7 +636,8 @@ func filterOf(r *http.Request, s *Store) (Filter, uint64) {
 	if n, err := strconv.ParseUint(a, 10, 64); err == nil {
 		after = n
 	}
-	return Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1"}, after
+	session, _ := strconv.Atoi(q.Get("session"))
+	return Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
 }
 
 func readJSON(r *http.Request, v any) error {
@@ -808,7 +814,7 @@ func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
 
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
 func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
-	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}}
+	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(os.Getppid())}}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {
 		return after, err

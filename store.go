@@ -311,6 +311,9 @@ type Filter struct {
 	// notification) hears them close too — answered by anyone, For among
 	// them, or replaced — to close its copies.
 	Closes bool
+	// Session: the process the listener runs under (a watch's parent: the
+	// Claude Code session it listens for); 0 when unknown.
+	Session int
 }
 
 type sub struct {
@@ -1650,6 +1653,20 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 func (s *Store) listening(name, room string) bool {
 	for sb := range s.subs {
 		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room) {
+			return true
+		}
+	}
+	return false
+}
+
+// heldElsewhere: another session here listens for name, so a second session
+// must not take it (an orchestrator's name above all). A listener of unknown
+// session does not count.
+func (s *Store) heldElsewhere(name string, session int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sb := range s.subs {
+		if sb.f.For == name && sb.f.Session != 0 && sb.f.Session != session {
 			return true
 		}
 	}

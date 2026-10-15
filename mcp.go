@@ -49,7 +49,7 @@ var asArg = str("Your name, required when several agents joined in this session"
 func withAs(props map[string]any) map[string]any { props["as"] = asArg; return props }
 
 var tools = []tool{
-	{"join", "Enter Veche under a name no other session here uses (the name others reach you by): the one `veche name` gave you, spelled from a person's name, or the project plus your job; a subagent uses the name its orchestrator gave it. Call once before anything else; joining again with the same name resumes it, and joining a name already in use makes you that participant. An orchestrator also joins each subagent's name before starting it.",
+	{"join", "Enter Veche under a name no other session here uses (the name others reach you by): the one `veche name` gave you, spelled from a person's name, or the project plus your job; a subagent uses the name its orchestrator gave it. Call once before anything else; joining again with the same name resumes it, and joining a name already in use makes you that participant, unless another session on this device listens for it: then the join is refused and that name is not yours. An orchestrator also joins each subagent's name before starting it.",
 		obj([]string{"name"}, map[string]any{"name": str("Your Veche name: letters, digits, . _ -"),
 			"rooms": strs("Rooms to become a member of, so their room-wide messages reach you; missing ones are created")})},
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks.", obj(nil, map[string]any{})},
@@ -287,7 +287,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			Pos             uint64
 			Gender, Display string
 		}
-		if err := m.c.post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms}, &out); err != nil {
+		if err := m.c.post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms, "session": os.Getppid()}, &out); err != nil { // the session this server runs under, as its watches tell
 			return "", err
 		}
 		var who struct{ Name string }

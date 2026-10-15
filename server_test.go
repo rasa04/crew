@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -49,6 +50,33 @@ func TestSecondDaemonRefused(t *testing.T) {
 	d, _ := startTest(t)
 	if _, err := startDaemon(d.store.dir); err == nil {
 		t.Fatal("two daemons on one directory")
+	}
+}
+
+func TestJoinRefusesAnotherSessionsName(t *testing.T) {
+	d, c := startTest(t)
+	me := os.Getppid() // a watch tells its parent, the session it runs under
+	if err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go c.watch(ctx, Filter{For: "orchestrator"}, d.store.Pos(), func(View) {})
+	for i := 0; !d.store.heldElsewhere("orchestrator", -1); i++ {
+		if i > 100 {
+			t.Fatal("the watch never listened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me + 1}, nil)
+	if err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("a second session took the orchestrator's name: %v", err)
+	}
+	if err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatalf("the session itself joins again: %v", err)
+	}
+	if err := c.post("/api/join", map[string]any{"name": "orchestrator"}, nil); err != nil {
+		t.Fatalf("a join that does not tell its session: %v", err)
 	}
 }
 
