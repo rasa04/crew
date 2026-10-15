@@ -217,6 +217,11 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one { display: flex; } /* nothing for a second line: one line */
 .rooms li.one .name { flex: 1; min-width: 0; }
 .rooms li.one .preview, .rooms li.one .pill:empty { display: none; }
+.rooms li.one.asked .name { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rooms li.one.asked .preview { display: block; order: 1; margin-right: auto; } /* a pipeline room waiting on this human says so in its line, before the time */
+.rooms li.one.asked .preview { flex: none; }
+.rooms li.one.asked .time { display: none; } /* the line is short: the question says more than the time */
+.rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: the open room's tint without its frame — about to open, not open. */
 .rooms li { transition: background-color .12s; }
 .rooms li:hover, .rooms li:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
@@ -1504,7 +1509,7 @@ function renderRooms(rooms) {
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
     li.prepend(el('span', 'num', String(i + 1)));
-    li.classList.add('piped', 'one');
+    li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
