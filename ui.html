@@ -1384,11 +1384,8 @@ function answerControls(a) {
   const f = el('form', 'reply', inp, el('button', '', T.reply));
   f.onsubmit = async e => {
     e.preventDefault();
-    const text = handles(inp.value.trim());
-    // A counter-question leaves the question open: it goes to its asker as a message in its thread.
-    if (text && await (text.endsWith('?')
-      ? post('msg', {text, to: [a.from], thread: a.id}, a.room)
-      : post('answer', {ask: a.id, text}, a.room))) delete drafts[a.id];
+    const text = handles(inp.value.trim()); // whatever is written here answers the question, a question back too
+    if (text && await post('answer', {ask: a.id, text}, a.room)) delete drafts[a.id];
   };
   box.append(f);
   return box;
