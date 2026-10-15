@@ -1155,9 +1155,13 @@ const glyph = k => {
   g.innerHTML = GLYPHS[k];
   return g;
 };
+// asksIn: the rooms a question waits in — its own and, asked in a pipeline
+// room, the tasks it names: e2e asks once for two tasks, both wait on the human.
+const asksIn = a => [a.room, ...(allRooms.find(r => r.name === a.room)?.step
+  ? allRooms.filter(r => !r.step && !r.archived && new RegExp(`(?<![\\w-])${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(a.text)).map(r => r.name) : [])];
 // need: the status of a room waiting on this human; the question in its tooltip.
 const need = r => {
-  const n = inbox.filter(a => a.room === r.name), c = el('span', 'stage', el('span', 'need', glyph('ask'), n.length > 1 ? `${T.needsYou} · ${n.length}` : T.needsYou));
+  const n = inbox.filter(a => asksIn(a).includes(r.name)), c = el('span', 'stage', el('span', 'need', glyph('ask'), n.length > 1 ? `${T.needsYou} · ${n.length}` : T.needsYou));
   c.dataset.tip = n.map(a => '? ' + plain(a.text).split('\n')[0]).join('\n');
   return c;
 };
@@ -1434,7 +1438,7 @@ function renderRooms(rooms) {
   const focused = document.activeElement?.dataset.room; // the list is redrawn on every event: focus comes back after
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // questions for this human by room, and the newest of them
-  for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; asked[a.room] = a; }
+  for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; for (const n of asksIn(a)) asked[n] = a; }
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
     if (seenMe[r.name] === undefined) seenMe[r.name] = firstVisit || firstMe ? r.for_me || 0 : 0;
@@ -2523,7 +2527,7 @@ async function renderHome() {
   const page = $('#homePage');
   if (page.contains(document.activeElement) && document.activeElement.matches('input') || page.contains(tipAt)) return; // an answer being typed, a tooltip being read: the next event draws it
   const [p, loops] = await Promise.all(['/api/peers', '/api/loops'].map(u => api(u).catch(() => null)));
-  const asked = new Set(inbox.map(a => a.room));
+  const asked = new Set(inbox.flatMap(asksIn));
   const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
   const stage = w => w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
   const at = k => tasks.filter(t => stage(t.w) === k);
