@@ -116,14 +116,14 @@ async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, st
   return m.skills.rules
 }
 
-const BEAT_MS = 30_000 // `veche busy` lasts 3 minutes; a beat this often keeps it
+const BEAT_MS = 30_000 // the context ring's pace; `veche busy` lasts 10 minutes, as a long command takes no steps
 
 // doingOf: a tool call as the page shows it while it runs: the command for
 // Bash, a file, a search or a page for the rest; none for the mod's and
 // Veche's own calls, which the room shows anyway.
 export function doingOf(e: Record<string, unknown>): string | undefined {
   const tool = String(e.tool ?? ''), s = (k: string) => (typeof e[k] === 'string' ? (e[k] as string) : '')
-  if (tool === '' || ['SendMessage', 'ToolSearch', 'TodoWrite'].includes(tool) || tool.startsWith('mcp__veche__')) return undefined
+  if (tool === '' || ['SendMessage', 'SubagentHandback', 'ToolSearch', 'TodoWrite'].includes(tool) || tool.startsWith('mcp__veche__')) return undefined
   const base = (path: string) => path.replace(/^.*[\\/]/, '')
   const said = {
     Bash: () => '$ ' + masked(s('command')).replace(/\s+/g, ' '),
@@ -140,6 +140,28 @@ export function doingOf(e: Record<string, unknown>): string | undefined {
   if (said !== undefined) return said().slice(0, 200)
   const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
   return mcp === null ? tool : `${mcp[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')} · ${mcp[2]}`
+}
+
+type Chunk = { kind?: string; index?: number; name?: string; json?: string }
+
+// doingIn: what a step of the loop does, from the chunks it streamed: the
+// first tool call it ends in that the page shows.
+export function doingIn(chunks: Chunk[]): string | undefined {
+  const calls: { tool: string; json: string }[] = []
+  for (const c of chunks) {
+    if (c.kind === 'tool' && c.index !== undefined) calls[c.index] = { tool: String(c.name), json: '' }
+    else if (c.kind === 'input' && c.index !== undefined && calls[c.index] !== undefined) calls[c.index].json += c.json ?? ''
+  }
+  return calls.map(call => doingOf({ ...inputOf(call.json), tool: call.tool })).find(d => d !== undefined)
+}
+
+// inputOf: a tool call's input as its step streamed it; none when cut short.
+function inputOf(json: string): Record<string, unknown> {
+  try {
+    return JSON.parse(json) as Record<string, unknown>
+  } catch {
+    return {}
+  }
 }
 
 // masked: a command with what looks like a secret put out of sight.
@@ -172,7 +194,7 @@ async function working($: EngineInterface, m: Mod, agentId: string | undefined, 
   if (told) m.doing.set(name, doing)
   if (!on) m.doing.delete(name)
   const ctx = beat ? await contextArgs($, m, agentId).catch(() => []) : []
-  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off']), ...(told ? [`--doing=${doing}`] : []), ...ctx])
+  await $.process.run(['veche', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...(told ? [`--doing=${doing}`] : []), ...ctx])
 }
 
 // knownContext reports a name's context as it joins, before it next works:
@@ -385,11 +407,22 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // An agent at work: each tool call of its loop says so, the end of its turn
-  // that it stopped.
-  on('tool.call', ($, e, next) => {
-    void working($, m, e.agentId, true, doingOf(e as Record<string, unknown>)).catch(() => {})
-    return next(e)
+  // An agent at work: each step of its loop says so, and the tool call the
+  // step ends in is what it does; the end of its turn says it stopped. Steps,
+  // not tool calls: an agent this mod woke runs as the mod's own call, and a
+  // mod never sees its own calls, only their steps.
+  on('turn.step', async function* ($, e, next) {
+    void working($, m, e.agentId, true).catch(() => {})
+    const steps = next(e), chunks: Chunk[] = []
+    for (;;) {
+      const c = await steps.next()
+      if (c.done === true) return c.value
+      const v = c.value as Chunk
+      if (v.kind === 'tool' || v.kind === 'input') chunks.push(v)
+      const doing = v.kind === 'stop' ? doingIn(chunks) : undefined
+      if (doing !== undefined) void working($, m, e.agentId, true, doing).catch(() => {})
+      yield c.value
+    }
   })
   on('turn.complete', ($, e, next) => {
     void working($, m, e.agentId, false).catch(() => {})

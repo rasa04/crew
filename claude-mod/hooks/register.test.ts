@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { doingOf, forSubagent, frame, mayRun, masked, speaks, split } from './register'
+import { doingIn, doingOf, forSubagent, frame, mayRun, masked, speaks, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
@@ -13,6 +13,10 @@ test('a tool call shows as what it does, a secret in a command masked', () => {
   expect(doingOf({ tool: 'mcp__claude_ai_Atlassian_MCP__getJiraIssue' })).toBe('Atlassian MCP · getJiraIssue')
   expect(doingOf({ tool: 'mcp__veche__send' })).toBeUndefined()
   expect(doingOf({ tool: 'SendMessage' })).toBeUndefined()
+  expect(doingOf({ tool: 'SubagentHandback' })).toBeUndefined()
+  expect(doingIn([{ kind: 'tool', index: 0, name: 'mcp__veche__send' }, { kind: 'tool', index: 1, name: 'Bash' }, { kind: 'input', index: 1, json: '{"command": "go ' }, { kind: 'input', index: 1, json: 'test ."}' }])).toBe('$ go test .')
+  expect(doingIn([{ kind: 'tool', index: 0, name: 'Read' }, { kind: 'input', index: 0, json: '{"file_pa' }])).toBe('Read ')
+  expect(doingIn([])).toBeUndefined()
   expect(masked('mysql -pS3cret -h db')).toBe('mysql -p••• -h db')
   expect(masked('curl -H "Authorization: Bearer abc.def" --data password=x')).toBe('curl -H "Authorization: Bearer •••" --data password=•••')
   expect(masked('mkdir -p dir && git push')).toBe('mkdir -p dir && git push')
@@ -239,11 +243,10 @@ test('an event that names the session itself reaches it, though a subagent took 
   expect(submitted).toEqual([frame([both])])
 })
 
-test('a subagent handed its events shows as working, and so does the session at its tools', async ($, on) => {
+test('a subagent handed its events shows as working', async ($, on) => {
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
-  on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
   on('process.run', (_$, e) => {
     busy.push(e.argv)
@@ -257,10 +260,7 @@ test('a subagent handed its events shows as working, and so does the session at 
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 400))
-  await $.tool.call({ tool: 'Read', file_path: 'a' })
-  await $.tool.call({ tool: 'Read', file_path: 'b' })
-  await new Promise(resolve => setTimeout(resolve, 50))
-  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1'], ['veche', 'busy', 'boss', '--doing=Read a'], ['veche', 'busy', 'boss', '--doing=Read b']]) // beats, then each new call; joins report idle
+  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'sub-1', '--for', '10m']]) // joins report idle
 })
 
 test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
@@ -426,8 +426,7 @@ test('a working subagent reports where its context is read from and against what
   // Joining reports what is known before anyone works.
   expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
   await new Promise(resolve => setTimeout(resolve, 350))
-  expect(busy).toContainEqual(['veche', 'busy', 'boss', '--tokens', '300000', '--window', '1000000'])
-  expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+    expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
 })
 
 test('a skill the page gave to the builder runs only under its name', async ($, on) => {
