@@ -510,7 +510,7 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts()})
+		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings()}) // a share link gets no doing: commands stay on this device
 	})
 	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -519,6 +519,7 @@ func (d *daemon) routes() *http.ServeMux {
 			Tokens     int64  // its context now, when the session knows it
 			Transcript string // else the transcript to read it from
 			Window     int64  // what the context is measured against
+			Doing      string // the tool call it is in now: a command, a file
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -529,6 +530,12 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		d.busy.set(q.Name, time.Duration(q.For)*time.Second)
+		if r := []rune(q.Doing); len(r) > 200 {
+			q.Doing = string(r[:200]) + "…"
+		}
+		if q.For > 0 && q.Doing != "" {
+			d.busy.setDoing(q.Name, q.Doing)
+		}
 		if q.Tokens == 0 && strings.HasSuffix(q.Transcript, ".jsonl") {
 			q.Tokens = lastContext(q.Transcript)
 		}

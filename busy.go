@@ -21,6 +21,38 @@ type busyMap struct {
 	mu    sync.Mutex
 	until map[string]int64      // name → ms
 	ctx   map[string]contextUse // name → its context at its last report
+	doing map[string]doingNow   // name → the tool call it is in; never saved, never shared
+}
+
+// doingNow: the tool call an agent is in, as its mod saw it start: a command,
+// a file, a search.
+type doingNow struct {
+	Text string `json:"text"`
+	At   int64  `json:"at"` // ms
+}
+
+// setDoing keeps what name does now, until its turn ends.
+func (b *busyMap) setDoing(name, text string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.doing == nil {
+		b.doing = map[string]doingNow{}
+	}
+	b.doing[name] = doingNow{Text: text, At: time.Now().UnixMilli()}
+}
+
+// doings: what the busy ones do now.
+func (b *busyMap) doings() map[string]doingNow {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now().UnixMilli()
+	out := map[string]doingNow{}
+	for n, d := range b.doing {
+		if b.until[n] > now {
+			out[n] = d
+		}
+	}
+	return out
 }
 
 type contextUse struct {
@@ -114,6 +146,7 @@ func (b *busyMap) set(name string, d time.Duration) {
 	}
 	if d <= 0 {
 		delete(b.until, name)
+		delete(b.doing, name)
 		return
 	}
 	b.until[name] = time.Now().Add(d).UnixMilli()
@@ -130,6 +163,7 @@ func (b *busyMap) list() map[string]int64 {
 			out[n] = t
 		} else {
 			delete(b.until, n)
+			delete(b.doing, n)
 		}
 	}
 	return out

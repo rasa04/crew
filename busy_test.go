@@ -33,6 +33,21 @@ func TestBusyComesAndGoes(t *testing.T) {
 	}
 }
 
+func TestDoingLastsTheTurn(t *testing.T) {
+	var b busyMap
+	b.set("a", time.Minute)
+	b.setDoing("a", "$ kubectl get pods")
+	b.setDoing("b", "$ ls") // not busy: not shown
+	if got := b.doings(); len(got) != 1 || got["a"].Text != "$ kubectl get pods" {
+		t.Fatalf("doings = %v", got)
+	}
+	b.set("a", 0) // its turn ended
+	b.set("a", time.Minute)
+	if got := b.doings(); len(got) != 0 {
+		t.Fatalf("a finished call still shown: %v", got)
+	}
+}
+
 func TestLastContextReadsTheLastResponse(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "agent-x.jsonl")
 	os.WriteFile(p, []byte(`{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":10,"cache_read_input_tokens":100}}}

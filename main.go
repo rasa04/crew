@@ -471,7 +471,7 @@ func run(args []string) error {
 		tokens, _ := strconv.ParseInt(fl["tokens"], 10, 64)
 		window, _ := strconv.ParseInt(fl["window"], 10, 64)
 		return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
-			"tokens": tokens, "transcript": fl["transcript"], "window": window}, nil)
+			"tokens": tokens, "transcript": fl["transcript"], "window": window, "doing": fl["doing"]}, nil)
 	case "mute", "unmute", "archive", "unarchive":
 		if err := need(1); err != nil {
 			return err

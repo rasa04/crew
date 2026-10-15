@@ -1,10 +1,21 @@
 import { expect, test } from 'claude-code/testing'
 
-import { forSubagent, frame, mayRun, speaks, split } from './register'
+import { doingOf, forSubagent, frame, mayRun, masked, speaks, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
   expect(split('o\n\n')).toEqual([['o'], ''])
+})
+
+test('a tool call shows as what it does, a secret in a command masked', () => {
+  expect(doingOf({ tool: 'Bash', command: 'kubectl -n nfs-logs  get pods' })).toBe('$ kubectl -n nfs-logs get pods')
+  expect(doingOf({ tool: 'Read', file_path: '/a/b/store.go' })).toBe('Read store.go')
+  expect(doingOf({ tool: 'mcp__claude_ai_Atlassian_MCP__getJiraIssue' })).toBe('Atlassian MCP · getJiraIssue')
+  expect(doingOf({ tool: 'mcp__veche__send' })).toBeUndefined()
+  expect(doingOf({ tool: 'SendMessage' })).toBeUndefined()
+  expect(masked('mysql -pS3cret -h db')).toBe('mysql -p••• -h db')
+  expect(masked('curl -H "Authorization: Bearer abc.def" --data password=x')).toBe('curl -H "Authorization: Bearer •••" --data password=•••')
+  expect(masked('mkdir -p dir && git push')).toBe('mkdir -p dir && git push')
 })
 
 test('a prompt says who the events are from', () => {
@@ -249,7 +260,7 @@ test('a subagent handed its events shows as working, and so does the session at 
   await $.tool.call({ tool: 'Read', file_path: 'a' })
   await $.tool.call({ tool: 'Read', file_path: 'b' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1']]) // beats; joins report idle
+  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'boss'], ['veche', 'busy', 'sub-1'], ['veche', 'busy', 'boss', '--doing=Read a'], ['veche', 'busy', 'boss', '--doing=Read b']]) // beats, then each new call; joins report idle
 })
 
 test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {

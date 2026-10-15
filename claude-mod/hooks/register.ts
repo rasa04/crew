@@ -82,6 +82,7 @@ type Mod = {
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
+  doing: Map<string, string> // name → the tool call the daemon last heard it is in
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
 }
@@ -117,10 +118,43 @@ async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, st
 
 const BEAT_MS = 30_000 // `veche busy` lasts 3 minutes; a beat this often keeps it
 
+// doingOf: a tool call as the page shows it while it runs: the command for
+// Bash, a file, a search or a page for the rest; none for the mod's and
+// Veche's own calls, which the room shows anyway.
+export function doingOf(e: Record<string, unknown>): string | undefined {
+  const tool = String(e.tool ?? ''), s = (k: string) => (typeof e[k] === 'string' ? (e[k] as string) : '')
+  if (tool === '' || ['SendMessage', 'ToolSearch', 'TodoWrite'].includes(tool) || tool.startsWith('mcp__veche__')) return undefined
+  const base = (path: string) => path.replace(/^.*[\\/]/, '')
+  const said = {
+    Bash: () => '$ ' + masked(s('command')).replace(/\s+/g, ' '),
+    Read: () => `Read ${base(s('file_path'))}`,
+    Edit: () => `Edit ${base(s('file_path'))}`,
+    Write: () => `Write ${base(s('file_path'))}`,
+    Grep: () => `Grep ${s('pattern')}`,
+    Glob: () => `Glob ${s('pattern')}`,
+    WebFetch: () => `WebFetch ${s('url')}`,
+    WebSearch: () => `WebSearch ${s('query')}`,
+    Agent: () => `Agent ${s('description')}`,
+    Skill: () => `Skill ${s('skill')}`,
+  }[tool]
+  if (said !== undefined) return said().slice(0, 200)
+  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
+  return mcp === null ? tool : `${mcp[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')} · ${mcp[2]}`
+}
+
+// masked: a command with what looks like a secret put out of sight.
+// ponytail: a pattern, not a guarantee; secrets stay out of commands anyway,
+// and the page shows this on this device alone (no share link gets it).
+export function masked(command: string): string {
+  return command
+    .replace(/((?:pass(?:word)?|passwd|pwd|token|secret|api[_-]?key|authorization|cookie)["']?\s*[=:]\s*["']?(?:bearer\s+|basic\s+)?)[^\s"'&;]+/gi, '$1•••')
+    .replace(/(\s-p)(?=[^\s-])\S+/g, '$1•••')
+}
+
 // working tells the daemon whether a Veche name of this session is at work:
 // the main loop is the session's own name, a subagent the name it was
 // started under. The page shows it; a busy beat goes at most every BEAT_MS.
-async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean) {
+async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean, doing?: string) {
   let name = m.self
   if (agentId !== undefined) {
     if (!m.names.has(agentId)) {
@@ -131,11 +165,14 @@ async function working($: EngineInterface, m: Mod, agentId: string | undefined, 
     name = m.names.get(agentId)
   }
   if (name === undefined || !m.watching.includes(name)) return
-  const now = Date.now()
-  if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
-  m.beats.set(name, on ? now : 0)
-  const ctx = await contextArgs($, m, agentId).catch(() => [])
-  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off']), ...ctx])
+  const now = Date.now(), beat = !on || now - (m.beats.get(name) ?? 0) >= BEAT_MS
+  const told = on && doing !== undefined && doing !== m.doing.get(name) // the page shows each new call as it starts
+  if (!beat && !told) return
+  if (beat) m.beats.set(name, on ? now : 0)
+  if (told) m.doing.set(name, doing)
+  if (!on) m.doing.delete(name)
+  const ctx = beat ? await contextArgs($, m, agentId).catch(() => []) : []
+  await $.process.run(['veche', 'busy', name, ...(on ? [] : ['--off']), ...(told ? [`--doing=${doing}`] : []), ...ctx])
 }
 
 // knownContext reports a name's context as it joins, before it next works:
@@ -328,7 +365,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), people: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), doing: new Map(), windows: new Map(), people: new Map() }
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -351,7 +388,7 @@ export const register: Register = on => {
   // An agent at work: each tool call of its loop says so, the end of its turn
   // that it stopped.
   on('tool.call', ($, e, next) => {
-    void working($, m, e.agentId, true).catch(() => {})
+    void working($, m, e.agentId, true, doingOf(e as Record<string, unknown>)).catch(() => {})
     return next(e)
   })
   on('turn.complete', ($, e, next) => {

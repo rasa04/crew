@@ -551,6 +551,15 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #composer > * { pointer-events: auto; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
+/* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
+#doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
+#doing .row { display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+#doing .row::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 var(--green); animation: breathe 1.8s ease-out infinite; }
+#doing b { flex: none; color: var(--fg); font-weight: 600; }
+#doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+#doing .ago { flex: none; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { #doing .row::before { animation: none; } }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
@@ -744,6 +753,7 @@ aside summary:hover { color: var(--fg); }
     <div id="err" role="alert"></div>
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
+    <div id="doing" hidden></div>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
@@ -803,7 +813,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -853,7 +863,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -880,7 +890,7 @@ const $ = s => document.querySelector(s);
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
 let me = '', room = pathRoom(), members = [], inbox = [];
-let busy = {}, ctxs = {}, busyKey = '', lastSt = null;
+let busy = {}, ctxs = {}, doing = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
@@ -2003,6 +2013,8 @@ async function showBusy() {
   try { b = await api('/api/busy'); } catch { return; }
   busy = (b && b.busy) || {};
   ctxs = (b && b.ctx) || {};
+  doing = (b && b.doing) || {};
+  renderDoing();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
   const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
   if (k === busyKey) return;
@@ -2010,6 +2022,19 @@ async function showBusy() {
   if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
   if (room === HOME) renderHome();
+}
+// renderDoing: the room's agents at work, each with the call it is in and
+// for how long, above the box; a share link gets none.
+function renderDoing() {
+  const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
+  const rows = here.filter(n => n !== me && isBusy(n) && doing[n]).map(n => {
+    const s = Math.max(0, Math.round((Date.now() - doing[n].at) / 1000));
+    const r = el('div', 'row', el('b', '', shown(n)), el('code', '', doing[n].text), el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`));
+    r.title = doing[n].text;
+    return r;
+  });
+  $('#doing').replaceChildren(...rows);
+  $('#doing').hidden = !rows.length;
 }
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
@@ -2270,6 +2295,7 @@ function show(st) {
   tip($('#muteBtn'), mutedHere() ? T.unmute : T.mute, mutedHere());
   renderFeed(st);
   renderInfo(st);
+  renderDoing();
 }
 
 let timer, refreshErr = '';
@@ -2955,7 +2981,7 @@ api('/api/whoami').then(w => {
   es.onerror = () => setTimeout(refresh, 1000);
   es.onopen = () => api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {}); // back after a restart: catch up
   setInterval(refresh, 30000); // lease countdowns and expiry
-  showBusy(); setInterval(showBusy, 4000); // a link shows who works too, of its room
+  showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
 </script>
