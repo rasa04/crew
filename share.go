@@ -204,7 +204,7 @@ func (d *daemon) shareRoutes() http.Handler {
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		_, after := filterOf(r, s)
-		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room}, after)
+		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room}, after, nil)
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {

@@ -552,6 +552,9 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
+.meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
+.meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
+.meta .seen .av + .av { margin-left: -4px; }
 #doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
 #doing .row { display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid var(--line);
   background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
@@ -813,7 +816,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -863,7 +866,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -890,7 +893,7 @@ const $ = s => document.querySelector(s);
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
 let me = '', room = pathRoom(), members = [], inbox = [];
-let busy = {}, ctxs = {}, doing = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone
+let busy = {}, ctxs = {}, doing = {}, seenBy = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
@@ -2014,7 +2017,9 @@ async function showBusy() {
   busy = (b && b.busy) || {};
   ctxs = (b && b.ctx) || {};
   doing = (b && b.doing) || {};
+  seenBy = (b && b.seen) || {};
   renderDoing();
+  renderSeen();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
   const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
   if (k === busyKey) return;
@@ -2035,6 +2040,22 @@ function renderDoing() {
   });
   $('#doing').replaceChildren(...rows);
   $('#doing').hidden = !rows.length;
+}
+// renderSeen: by the time of one's own message, the agents that have it in
+// their context; one at work on an older message takes it in at its next step.
+function renderSeen() {
+  const kinds = new Map((lastSt ? lastSt.members : []).map(m => [m.name, m.kind]));
+  for (const li of document.querySelectorAll('#log .msg.mine[data-id]')) {
+    const names = (seenBy[li.dataset.id] || []).filter(n => n !== me), meta = li.querySelector('.bubble .meta');
+    const was = meta && meta.querySelector('.seen');
+    if (!meta || (was ? was.dataset.k : '') === names.join()) continue;
+    was?.remove();
+    if (!names.length) continue;
+    const s = el('span', 'seen', ...names.map(n => avatar(n, kinds.get(n) || 'agent')));
+    s.dataset.k = names.join();
+    s.title = T.seenBy(names.map(shown).join(', '));
+    meta.prepend(s);
+  }
 }
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
@@ -2296,6 +2317,7 @@ function show(st) {
   renderFeed(st);
   renderInfo(st);
   renderDoing();
+  renderSeen();
 }
 
 let timer, refreshErr = '';

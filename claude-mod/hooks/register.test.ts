@@ -243,11 +243,18 @@ test('an event that names the session itself reaches it, though a subagent took 
   expect(submitted).toEqual([frame([both])])
 })
 
-test('a subagent handed its events shows as working', async ($, on) => {
+test('a subagent handed its events shows as working and sees them at its next step, and so does the session at its steps, with the call each ends in', async ($, on) => {
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('turn.step', async function* (_$, e) {
+    yield { kind: 'tool', index: 0, id: `toolu_${e.index}`, name: 'Read' }
+    yield { kind: 'input', index: 0, json: '{"file_path": ' }
+    yield { kind: 'input', index: 0, json: `"${e.agentId === undefined ? 'b' : 'a'}"}` }
+    yield { kind: 'stop', stopReason: 'tool_use', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }
+  })
   on('process.run', (_$, e) => {
     busy.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
@@ -257,10 +264,21 @@ test('a subagent handed its events shows as working', async ($, on) => {
     await new Promise(resolve => setTimeout(resolve, 600))
     return { value: { code: 0, signal: null } }
   })
+  const step = async (index: number, agentId?: string) => {
+    for await (const c of $.turn.step({ turnId: 'u1', index, model: 'm', effort: 'high', messageCount: index, ...(agentId === undefined ? {} : { agentId }) })) void c
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 400))
-  expect(busy.filter(argv => argv[1] === 'busy' && !argv.includes('--off'))).toEqual([['veche', 'busy', 'sub-1', '--for', '10m']]) // joins report idle
+  const at = (n: string) => busy.filter(argv => argv[1] !== 'person' && argv[2] === n && !argv.includes('--off'))
+  expect(at('sub-1')).toEqual([['veche', 'busy', 'sub-1', '--for', '10m']]) // handed its events; joins report idle
+  await step(1, 'ag1')
+  expect(at('sub-1').slice(1).map(argv => argv[1] === 'seen' ? argv.slice(0, 3) : argv)).toEqual([['veche', 'seen', 'sub-1'], ['veche', 'busy', 'sub-1', '--for', '10m', '--doing=Read a']])
+  await step(2, 'ag1')
+  expect(at('sub-1').filter(argv => argv[1] === 'seen').length).toBe(1) // taken in once
+  await step(3)
+  expect(at('boss')).toEqual([['veche', 'busy', 'boss', '--for', '10m'], ['veche', 'busy', 'boss', '--for', '10m', '--doing=Read b']])
 })
 
 test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {

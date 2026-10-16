@@ -83,6 +83,7 @@ type Mod = {
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
   doing: Map<string, string> // name → the tool call the daemon last heard it is in
+  unseen: Map<string, number> // name → when it was handed events it has yet to take in, at its next step
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
 }
@@ -173,19 +174,34 @@ export function masked(command: string): string {
     .replace(/(\s-p)(?=[^\s-])\S+/g, '$1•••')
 }
 
+// nameOf: the Veche name a loop of this session works as: the session's own
+// for the main loop, a subagent the one it was started under.
+async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string | undefined> {
+  if (agentId === undefined) return m.self
+  if (!m.names.has(agentId)) {
+    const a = (await $.agent.list()).find(x => x.id === agentId)
+    if (a === undefined) return undefined
+    m.names.set(agentId, a.description)
+  }
+  return m.names.get(agentId)
+}
+
+// stepped: a step of a loop takes in what was handed to it before: the page
+// shows the human that the agent saw their message, even one at work on an
+// older one.
+async function stepped($: EngineInterface, m: Mod, agentId: string | undefined) {
+  const name = await nameOf($, m, agentId)
+  const at = name === undefined ? undefined : m.unseen.get(name)
+  if (name === undefined || at === undefined) return
+  m.unseen.delete(name)
+  await $.process.run(['veche', 'seen', name, `--before=${at}`])
+}
+
 // working tells the daemon whether a Veche name of this session is at work:
 // the main loop is the session's own name, a subagent the name it was
 // started under. The page shows it; a busy beat goes at most every BEAT_MS.
 async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean, doing?: string) {
-  let name = m.self
-  if (agentId !== undefined) {
-    if (!m.names.has(agentId)) {
-      const a = (await $.agent.list()).find(x => x.id === agentId)
-      if (a === undefined) return
-      m.names.set(agentId, a.description)
-    }
-    name = m.names.get(agentId)
-  }
+  const name = await nameOf($, m, agentId)
   if (name === undefined || !m.watching.includes(name)) return
   const now = Date.now(), beat = !on || now - (m.beats.get(name) ?? 0) >= BEAT_MS
   const told = on && doing !== undefined && doing !== m.doing.get(name) // the page shows each new call as it starts
@@ -271,6 +287,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const s = await subagent($, m, name)
     if (s === undefined) return false
     m.sending = true
+    m.unseen.set(name, Date.now()) // before the send: a subagent it wakes may take its first step before the send returns
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Veche events for ${name}`, message: forSubagent(lines, name, m.people.get(name)) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
@@ -353,6 +370,8 @@ async function flush($: EngineInterface, m: Mod) {
     prompts.set(key, [...(prompts.get(key) ?? []), line])
   }
   for (const [key, got] of prompts) {
+    const at = Date.now()
+    for (const n of [m.self, ...(key === '' ? [] : key.split(','))]) if (n !== undefined) m.unseen.set(n, at) // the subagent the session starts for them takes them in its first step
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
     void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(','), m.self === undefined ? undefined : m.people.get(m.self)) })
   }
@@ -387,7 +406,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), doing: new Map(), windows: new Map(), people: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), doing: new Map(), unseen: new Map(), windows: new Map(), people: new Map() }
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -412,6 +431,7 @@ export const register: Register = on => {
   // not tool calls: an agent this mod woke runs as the mod's own call, and a
   // mod never sees its own calls, only their steps.
   on('turn.step', async function* ($, e, next) {
+    void stepped($, m, e.agentId).catch(() => {})
     void working($, m, e.agentId, true).catch(() => {})
     const steps = next(e), chunks: Chunk[] = []
     for (;;) {

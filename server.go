@@ -510,8 +510,26 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings()}) // a share link gets no doing: commands stay on this device
+		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy()}) // a share link gets no doing: commands stay on this device
 	})
+	// An agent's mod says it took its next step: what its watch got before
+	// it was handed over is in its context now.
+	mux.HandleFunc("POST /api/seen", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
+		var q struct {
+			Name   string
+			Before int64 // ms
+		}
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if !s.localAgent(q.Name) {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
+			return
+		}
+		d.busy.saw(q.Name, q.Before)
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
 	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Name       string
@@ -627,7 +645,11 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		serveWatch(w, r, s, f, after)
+		serveWatch(w, r, s, f, after, func(v View) {
+			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
+				d.busy.handed(f.For, v.ID, time.Now().UnixMilli())
+			}
+		})
 	})
 	return mux
 }
@@ -846,8 +868,9 @@ func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View
 	return after, io.ErrUnexpectedEOF
 }
 
-// serveWatch streams what matches f as server-sent events until the client goes.
-func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, after uint64) {
+// serveWatch streams what matches f as server-sent events until the client
+// goes, telling sent (if any) of each event it got out.
+func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, after uint64, sent func(View)) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	rc := http.NewResponseController(w)
@@ -859,6 +882,9 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, afte
 		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
 		if err == nil && v.Kind != "notice" {
 			s.Heard(f, v.Pos)
+		}
+		if err == nil && sent != nil {
+			sent(v)
 		}
 		return err
 	}

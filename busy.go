@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 )
@@ -22,6 +23,67 @@ type busyMap struct {
 	until map[string]int64      // name → ms
 	ctx   map[string]contextUse // name → its context at its last report
 	doing map[string]doingNow   // name → the tool call it is in; never saved, never shared
+	sent  map[string][]handout  // name → what its watch got that it has not yet seen
+	seen  map[string][]string   // entry id → the agents that have it in their context
+	order []string              // seen's ids, oldest first, to forget the oldest
+}
+
+// handout: an entry a watch got, and when.
+type handout struct {
+	ID string
+	At int64 // ms
+}
+
+// handed notes that name's watch got entry id: its agent sees it at the
+// first step it takes after its mod hands it over (veche seen).
+func (b *busyMap) handed(name, id string, at int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.sent == nil {
+		b.sent = map[string][]handout{}
+	}
+	b.sent[name] = append(b.sent[name], handout{id, at})
+	if n := len(b.sent[name]); n > 500 {
+		b.sent[name] = b.sent[name][n-500:]
+	}
+}
+
+// saw: name has in its context what its watch got by before.
+func (b *busyMap) saw(name string, before int64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.seen == nil {
+		b.seen = map[string][]string{}
+	}
+	var rest []handout
+	for _, h := range b.sent[name] {
+		if h.At > before {
+			rest = append(rest, h)
+			continue
+		}
+		if _, ok := b.seen[h.ID]; !ok {
+			b.order = append(b.order, h.ID)
+		}
+		if !slices.Contains(b.seen[h.ID], name) {
+			b.seen[h.ID] = append(b.seen[h.ID], name)
+		}
+	}
+	b.sent[name] = rest
+	for len(b.order) > 2000 {
+		delete(b.seen, b.order[0])
+		b.order = b.order[1:]
+	}
+}
+
+// seenBy: who has seen each entry, for the page.
+func (b *busyMap) seenBy() map[string][]string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make(map[string][]string, len(b.seen))
+	for id, names := range b.seen {
+		out[id] = slices.Clone(names)
+	}
+	return out
 }
 
 // doingNow: the tool call an agent is in, as its mod saw it start: a command,

@@ -44,6 +44,7 @@ Usage:
   veche agents [model=ID] [effort=high]      what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
+  veche seen NAME --before MS                what NAME's watch got by then is in its context; its session's mod says so
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
   veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
@@ -472,6 +473,15 @@ func run(args []string) error {
 		window, _ := strconv.ParseInt(fl["window"], 10, 64)
 		return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
 			"tokens": tokens, "transcript": fl["transcript"], "window": window, "doing": fl["doing"]}, nil)
+	case "seen":
+		if err := need(1); err != nil {
+			return err
+		}
+		before, err := strconv.ParseInt(fl["before"], 10, 64)
+		if err != nil {
+			return errors.New("usage: veche seen NAME --before MS")
+		}
+		return c.post("/api/seen", map[string]any{"name": pos[0], "before": before}, nil)
 	case "mute", "unmute", "archive", "unarchive":
 		if err := need(1); err != nil {
 			return err

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -60,5 +61,22 @@ func TestLastContextReadsTheLastResponse(t *testing.T) {
 	}
 	if got := lastContext(filepath.Join(t.TempDir(), "none.jsonl")); got != 0 {
 		t.Fatalf("a missing transcript gave %d", got)
+	}
+}
+
+func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
+	var b busyMap
+	b.handed("a", "e1", 100)
+	b.handed("b", "e1", 100)
+	b.handed("a", "e2", 300) // came after the handover: the next step takes it
+	b.saw("a", 200)
+	if got := b.seenBy(); !slices.Equal(got["e1"], []string{"a"}) || got["e2"] != nil {
+		t.Fatalf("after a's step: %v", got)
+	}
+	b.saw("b", 200)
+	b.saw("a", 400)
+	b.saw("a", 400) // a step that was handed nothing new changes nothing
+	if got := b.seenBy(); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
+		t.Fatalf("after both: %v", got)
 	}
 }
