@@ -218,6 +218,10 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	if err := set(map[string]string{"name": "bot", "role": "auditor"}); err == nil {
 		t.Fatal("an agent changed its role")
 	}
+	c.post("/api/join", map[string]any{"name": "ivy", "rooms": []string{"fresh"}}, nil) // its orchestrator joins it into a new room, as the skill says
+	if err := set(map[string]string{"name": "ivy", "role": "tester"}); err != nil {
+		t.Fatal("the first role of an agent joined into a new room:", err)
+	}
 	c.post("/api/join", map[string]string{"name": "eva"}, nil)
 	c.write("eva", "r", "msg", msgBody{Text: "at work"})
 	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {

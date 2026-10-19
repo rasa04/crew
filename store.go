@@ -1087,17 +1087,13 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 
 func (s *Store) known(n string) bool { return s.pubOf(n) != "" }
 
-// wrote: whether name has written in any room.
+// wrote: whether name has said or done anything in a room: a room its join
+// created is bookkeeping, not work.
 func (s *Store) wrote(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pub := s.pubOf(name)
-	for _, r := range s.rooms {
-		if pub != "" && r.feeds[pub].seq > 0 {
-			return true
-		}
-	}
-	return false
+	return pub != "" && slices.ContainsFunc(s.all, func(r *rec) bool { return r.Author == pub && !service(r.Kind) })
 }
 
 // Known tells whether n is a participant's name, on this device or another.
