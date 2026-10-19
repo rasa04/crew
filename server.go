@@ -153,6 +153,9 @@ func (d *daemon) close() {
 	if d.cancel != nil {
 		d.cancel()
 	}
+	if d.loops != nil {
+		d.loops.wait(5 * time.Second)
+	}
 	if d.peerSrv != nil {
 		d.peerSrv.Close()
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func startTestLoop(t *testing.T, s *Store, ctx context.Context) (*loops, string) {
@@ -394,5 +395,14 @@ func TestNetGateDialsOnceAMinute(t *testing.T) {
 	g.down[ln.Addr().String()] = time.Now().Add(-2 * time.Minute)
 	if !g.up(ln.Addr().String()) || !g.up(ln.Addr().String()) {
 		t.Fatal("a host back is still down")
+	}
+}
+
+// A long report keeps what it can show: bytes not in UTF-8 early on do not cut it short.
+func TestClipKeepsTheReport(t *testing.T) {
+	s := "\x8f" + strings.Repeat("я", maxOutput) // a tool's own code page first, a rune cut in two at the end
+	got := clip(s)
+	if !utf8.ValidString(got) || len(got) < maxOutput-utf8.UTFMax || !strings.HasSuffix(got, "…") {
+		t.Fatalf("%d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
 }

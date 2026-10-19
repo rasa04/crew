@@ -22,7 +22,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 )
 
 const (
@@ -97,6 +96,7 @@ type loops struct {
 
 	errFor    time.Duration // how long a loop fails before the room hears it; under mu
 	waitDelay time.Duration // how long a run's pipes may outlive it
+	running   sync.WaitGroup
 }
 
 // offline is a watcher's word that its host does not answer: the VPN is off,
@@ -164,6 +164,7 @@ func startLoops(ctx context.Context, s *Store) (*loops, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, lp := range saved {
+		lp.Every = max(lp.Every, minEvery) // a hand-edited file must not spin a loop
 		re, err := compileUntil(lp.Until)
 		if err != nil {
 			log.Printf("loop %s: %v", lp.Name, err)
@@ -260,7 +261,18 @@ func (l *loops) launch(lr *loopRun) {
 	l.save()
 	// Subscribed before it runs, so a message right after the start is heard.
 	_, sb := l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
-	go l.run(ctx, lr, sb)
+	l.running.Go(func() { l.run(ctx, lr, sb) })
+}
+
+// wait gives the loops, their context done, up to d to end their runs: a
+// report a run was making is kept, not cut by the daemon's exit.
+func (l *loops) wait(d time.Duration) {
+	done := make(chan struct{})
+	go func() { l.running.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(d):
+	}
 }
 
 func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
@@ -503,9 +515,5 @@ func clip(s string) string {
 	if len(s) <= maxOutput {
 		return s
 	}
-	s = s[:maxOutput]
-	for !utf8.ValidString(s) {
-		s = s[:len(s)-1]
-	}
-	return s + "…"
+	return strings.ToValidUTF8(s[:maxOutput], "�") + "…" // a rune cut in two, or a tool's own code page, is one mark
 }
