@@ -416,10 +416,15 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		m.mu.Lock()
 		if a.Room == "" {
 			w.cursor = max(w.cursor, read)
+			// What a wait on its room handed over already is not handed again.
+			vs = slices.DeleteFunc(vs, func(v View) bool { return v.Kind != "notice" && v.Pos <= w.cursors[v.Room] })
 		} else {
 			w.cursors[a.Room] = max(w.cursors[a.Room], read)
 		}
 		m.mu.Unlock()
+		if len(vs) == 0 {
+			return "nothing new", nil
+		}
 		var s strings.Builder
 		for _, v := range vs {
 			s.WriteString(lineOf(v))

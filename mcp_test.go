@@ -82,3 +82,24 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 		t.Fatalf("wrote as a name another session holds: %v", err)
 	}
 }
+
+// A wait over all rooms does not hand over again what a wait on one room did:
+// the agent would act on the same request twice.
+func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	c.write("", "r", "msg", msgBody{Text: "deploy main4 now", To: []string{"a2"}})
+	if got, _ := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); !strings.Contains(got, "deploy main4 now") {
+		t.Fatalf("the room's wait: %q", got)
+	}
+	c.write("", "q", "msg", msgBody{Text: "and this", To: []string{"a2"}})
+	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); strings.Contains(got, "deploy main4 now") || !strings.Contains(got, "and this") {
+		t.Fatalf("the wait over all rooms: %q", got)
+	}
+	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":0}`)); got != "nothing new" {
+		t.Fatalf("then: %q", got)
+	}
+}
