@@ -141,6 +141,7 @@ type leaseState struct {
 
 type askState struct {
 	id, author, text, answer, answeredBy string
+	closedBy                             string // the entry that answered or replaced it: the one the fold keeps
 	to, options                          []string
 	ts                                   int64
 }
@@ -570,14 +571,14 @@ func (s *Store) apply(r *rec) {
 			r.to = b.To
 			room.asks[r.ID] = &askState{id: r.ID, author: r.Author, text: b.Text, to: b.To, options: b.Options, ts: r.TS}
 			if old := room.asks[b.Replaces]; old != nil && old.author == r.Author && old.answeredBy == "" {
-				old.answer, old.answeredBy = "replaced by #"+short(r.ID), r.Author
+				old.answer, old.answeredBy, old.closedBy = "replaced by #"+short(r.ID), r.Author, r.ID
 			}
 		}
 	case "answer":
 		var b answerBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" {
-				a.answer, a.answeredBy = b.Text, r.Author
+				a.answer, a.answeredBy, a.closedBy = b.Text, r.Author, r.ID
 			}
 		}
 	case "card":
@@ -1605,7 +1606,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 		var b answerBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			a := r.room.asks[b.Ask]
-			return a != nil && s.sameHuman(a.author, me)
+			return a != nil && s.sameHuman(a.author, me) && a.closedBy == r.ID // an answer the fold dropped wakes no one
 		}
 	}
 	return false

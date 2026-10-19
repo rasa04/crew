@@ -635,3 +635,26 @@ func TestAskIsThePersonsAcrossLoginNames(t *testing.T) {
 		t.Fatalf("the person answers on the PC: %v", err)
 	}
 }
+
+// The person answers on both devices before they meet; the fold keeps the
+// first. The answer that lost does not reach the asker as if it counted.
+func TestLosingAnswerWakesNoOne(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", askBody{Text: "deploy?", To: []string{"alice"}})
+	b.Ingest(allLines(a), "peer")
+	mustPost(t, a, "", "r", "answer", answerBody{Ask: ask.ID, Text: "no"})
+	mustPost(t, b, "", "r", "msg", msgBody{Text: "looking"}) // b's answer gets the later clock
+	mustPost(t, b, "", "r", "answer", answerBody{Ask: ask.ID, Text: "yes"})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos()) // pa has "no" already
+	defer a.Unsubscribe(sb)
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	for len(sb.ch) > 0 {
+		if v := <-sb.ch; v.Kind == "answer" {
+			t.Fatalf("pa woken by the answer the fold dropped: %s", v.Body)
+		}
+	}
+}
