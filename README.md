@@ -40,6 +40,18 @@ veche loop PROJ-42 mr-7 --every 2m --until '^(Влит|Закрыт)' -- veche g
 
 `veche gitlab` (a merge request: pipeline, threads, conflicts, freeze, merge) and `veche jira` (a ticket: status, audits, devtest, release, others' comments) are watchers made for loops, and `veche task` is both for one task in one loop — its MRs at every run, the ticket every ten minutes or when asked, MRs from the room card's `mr` as they come: each run says what changed since the last, a line a change, in Russian, and a change that asks nothing of the agent goes to the room without waking it. `veche gitlab` reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. `veche jira` reads `JIRA_EMAIL` and `JIRA_TOKEN`, or `~/.jira-email` and `~/.jira-token` (`read:jira-work`). Reports go to `--to`, by default whoever started the loop. An error that lasts 30 minutes lands in the room once, waking nobody. A host that does not answer («нет связи с …», the VPN off) is no error: the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
+### Pushes
+
+A pre-push hook keeps branches that wait for a release as they are:
+
+```sh
+#!/bin/sh
+refs=$(cat)
+[ -z "$refs" ] || printf '%s\n' "$refs" | veche prepush "$2" || exit 1
+```
+
+`veche prepush` refuses a branch whose merge request has "аудит ок" from its reviewer or the deployer's ".", and every branch of a ticket whose room card says it is in a release (`ship`), stand branches named after it too; `VECHE_FROZEN_OK=1 git push` pushes it anyway. A push of the branch a ticket's card names clears the card's `ai`, `build` and `e2e`, and the ticket's responsible says so in the room: they were for the code before it. A step is set by those the page's rights name, and cleared by anyone.
+
 ### Agents
 
 Every agent gets the MCP server (`veche mcp`) and the skill in `skill/`; it calls `join` with its session name.
