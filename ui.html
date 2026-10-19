@@ -1682,7 +1682,7 @@ function sortBtn(f) {
         if (next.by === base.by && next.up === base.up) delete folderSort[f]; else folderSort[f] = next;
         prefs.set('folderSort', folderSort);
         sortMenu.hidePopover();
-        renderRooms(allRooms);
+        renderRooms(allRooms, true); // an order picked shows at once, the pointer over the list or not
       };
       return o;
     }));
@@ -1706,7 +1706,7 @@ function dragOrder(rooms) {
 }
 $('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
 
-function renderRooms(rooms) {
+function renderRooms(rooms, picked = false) {
   allRooms = rooms;
   const focused = document.activeElement?.dataset?.fk; // the list is redrawn on every event: focus comes back after, to a room, a block's head, a folder or its order
   $('#noRooms').hidden = rooms.length > 0;
@@ -1724,7 +1724,7 @@ function renderRooms(rooms) {
   prefs.set('seenMe', seenMe);
   const at = r => (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step));
   const pipe = rooms.filter(r => r.step && !r.archived).sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name)); // every task passes these, in this order
-  const hold = shownAt.size > 0 && $('nav').matches(':hover');
+  const hold = !picked && shownAt.size > 0 && matchMedia('(hover: hover)').matches && $('nav').matches(':hover'); // a touch screen's :hover sticks after a tap
   const live = sortRooms(rooms.filter(r => !r.archived && !r.step), hold), away = rooms.filter(r => r.archived);
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
