@@ -1656,6 +1656,7 @@ const sortMenu = el('div', '');
 document.body.append(sortMenu);
 function sortBtn(f) {
   const b = el('button', 'sortBtn', glyph('sort')); // the same whatever the order: the list shows it, the menu marks it
+  b.dataset.fk = 'sort ' + f;
   b.type = 'button';
   b.setAttribute('aria-label', T.sortRooms);
   b.onkeydown = e => e.stopPropagation(); // Enter opens the menu, not the room or the folder
@@ -1697,7 +1698,7 @@ $('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
 
 function renderRooms(rooms) {
   allRooms = rooms;
-  const focused = document.activeElement?.closest?.('.rooms li')?.dataset.room; // the list is redrawn on every event: focus comes back after
+  const focused = document.activeElement?.dataset?.fk; // the list is redrawn on every event: focus comes back after, to a room, a block's head, a folder or its order
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // what waits on this human by room — its questions, a pipeline room's about it, its agent's prompt — and the newest question
   for (const a of inbox) for (const n of asksIn(a)) { mine[n] = (mine[n] || 0) + 1; asked[n] = a; }
@@ -1751,7 +1752,7 @@ function renderRooms(rooms) {
     // The name is the link, Tab walks the rooms by it and Enter opens one; the
     // row's buttons (an epic's fold) stand beside it, not inside a link.
     const name = li.querySelector('.name');
-    name.tabIndex = 0;
+    [name.tabIndex, name.dataset.fk] = [0, 'room ' + r.name];
     name.setAttribute('role', 'link');
     if (r.name === room) name.setAttribute('aria-current', 'page');
     name.onkeydown = e => { if (e.key === 'Enter') li.click(); };
@@ -1777,7 +1778,7 @@ function renderRooms(rooms) {
       let g = blocks.get(k);
       if (!g) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
         const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
-        [head.tabIndex, head.role] = [0, 'button'];
+        [head.tabIndex, head.role, head.dataset.fk] = [0, 'button', 'st ' + id];
         head.setAttribute('aria-expanded', String(!shut));
         head.onclick = e => { e.stopPropagation(); if (shut) delete closed[id]; else closed[id] = true; prefs.set('closed', closed); renderRooms(allRooms); };
         head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
@@ -1794,6 +1795,7 @@ function renderRooms(rooms) {
   // An epic: its room is the folder's head, the arrow folds the subtasks under it; folded, it carries their questions.
   const epic = (f, lobby, rs, waiting) => {
     const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
+    fold.dataset.fk = 'fold ' + f;
     fold.type = 'button';
     fold.setAttribute('aria-label', T.subtasks(rs.length));
     fold.setAttribute('aria-expanded', String(open));
@@ -1825,6 +1827,7 @@ function renderRooms(rooms) {
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
       el('ul', 'rooms', ...listOf(f, rs)));
     d.open = !closed[f];
+    d.firstChild.dataset.fk = 'folder ' + f;
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
   };
@@ -1852,7 +1855,7 @@ function renderRooms(rooms) {
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
-  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"] > .name`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
+  if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
 }
 
 // draggable: a pinned room is held and carried among the pinned; the others make way
