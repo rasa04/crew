@@ -212,6 +212,15 @@ func TestGitlabTokenGoesOnlyWhereItBelongs(t *testing.T) {
 	if tokenFor("git.example", false) != "tok" || tokenFor("evil.example", true) != "" {
 		t.Fatal("a host set: it alone gets the token, whoever named it")
 	}
+	// A card's MR GitLab hides from no token says where the token goes, not that there is none.
+	t.Setenv("GITLAB_HOST", "")
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
+	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", false); err == nil || !strings.Contains(err.Error(), "GITLAB_HOST") {
+		t.Fatalf("the token held back: %v", err)
+	}
 }
 
 // Without a token, threads closed to anonymous reads go unsaid; a blip of

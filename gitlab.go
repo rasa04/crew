@@ -380,7 +380,10 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 			return errors.New("GitLab rejected the token (401)")
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
 			hint := ""
-			if token == "" {
+			switch {
+			case token == "" && gitlabToken() != "": // held back: a card's URL, GITLAB_HOST unset or another host
+				hint = "; the token goes to GITLAB_HOST alone: set it to this host in the daemon's environment"
+			case token == "":
 				hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
 			}
 			return noAccess{fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)}
