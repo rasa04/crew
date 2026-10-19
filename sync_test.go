@@ -722,3 +722,20 @@ func TestCloseReachesTheObserverAcrossLoginNames(t *testing.T) {
 		t.Fatalf("the observer on the PC heard %v, want the question and its close", kinds)
 	}
 }
+
+// The person's names the page answers as are those the daemon takes an answer
+// under: a name an agent here holds too resolves to the agent, and is not one.
+func TestPersonNamesAreTheDaemonsToo(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	b.Join("alice")               // an agent on the PC, before the Mac's entries came
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", askBody{Text: "deploy?", To: []string{"alice"}})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	names := b.PersonNames()
+	if _, err := tryPost(b, "", "r", "answer", answerBody{Ask: ask.ID, Text: "yes"}); slices.Contains(names, "alice") && err != nil {
+		t.Fatalf("the page answers as %v, the daemon refuses: %v", names, err)
+	}
+}

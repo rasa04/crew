@@ -1657,7 +1657,8 @@ func (s *Store) PersonNames() []string {
 	defer s.mu.Unlock()
 	var out []string
 	for pub, n := range s.names {
-		if s.kinds[pub] == "human" && s.sameHuman(pub, s.owner.pub) && !slices.Contains(out, n) {
+		// As meant reads a name: by the key pubOf gives it (a local agent's first).
+		if s.kinds[pub] == "human" && s.sameHuman(s.pubOf(n), s.owner.pub) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
