@@ -661,6 +661,10 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
 #doing .what { display: contents; }
 #doing span.think { font-style: italic; }
+/* A click shows the whole call, wrapped; another folds it back. */
+#doing .row { cursor: pointer; }
+#doing .row.open { height: auto; align-items: flex-start; border-radius: 13px; }
+#doing .row.open code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What an agent does, in a face of its own: a pen writes while it thinks,
    text types in a terminal, a line runs down a page, a pen moves, a lens
    circles, a globe turns, waves go out to a service, a dot hops to an agent
@@ -2466,18 +2470,18 @@ function renderDoing() {
     if (!r) {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
+      r.onclick = () => { if (!getSelection().toString()) r.classList.toggle('open'); };
     }
     if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
       r.querySelector('.act').replaceWith(actIcon(k));
       r.dataset.kind = k;
     }
-    r.className = 'row ' + k;
+    r.className = 'row ' + k + (r.classList.contains('open') ? ' open' : '');
     const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
       r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.permIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
       r.dataset.text = k + (d ? d.text : '');
-      r.title = a ? T.permTip(shown(n), askHost(n), d.text) : d ? d.text : '';
       if (w0) spring(r, w0, r.offsetWidth);
     } else if (d) r.querySelector('.ago').textContent = ago;
     r.style.setProperty('--i', hue(n) % 7); // its own phase, the same at every poll
