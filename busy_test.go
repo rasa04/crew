@@ -67,6 +67,7 @@ func TestLastContextReadsTheLastResponse(t *testing.T) {
 
 func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
 	var b busyMap
+	b.saw("a", 50) // a fresh daemon: nothing handed yet
 	b.handed("a", "e1", 100)
 	b.handed("b", "e1", 100)
 	b.handed("a", "e2", 300) // came after the handover: the next step takes it

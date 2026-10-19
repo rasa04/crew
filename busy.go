@@ -55,6 +55,9 @@ func (b *busyMap) handed(name, id string, at int64) {
 func (b *busyMap) saw(name string, before int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if len(b.sent[name]) == 0 { // nothing handed since the daemon started
+		return
+	}
 	if b.seen == nil {
 		b.seen = map[string][]string{}
 	}

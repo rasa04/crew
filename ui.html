@@ -1729,7 +1729,7 @@ function renderFeed(st) {
         for (const r of threads[v.id] || []) bub.append(el('div', 'answer thread', el('b', '', shown(r.from)), el('p', '', rich(r.body.text || ''), stamp(r.ts))));
         if (ans) { // the answer under it, as a reply: who and what, the time at its end
           const gone = ans.from === v.from; // its asker closed it
-          const p = el('p', '', ans.body.text, stamp(v.ts));
+          const p = el('p', '', ans.body.text, stamp(ans.ts)); // when it was answered, not asked
           bub.append(el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p));
         } else if (swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
