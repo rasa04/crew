@@ -515,7 +515,9 @@ func (s *Store) apply(r *rec) {
 		// rooms from before ids came from names keep theirs.
 		if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
 			room.Name = b.Name
-			if _, taken := s.byName[b.Name]; !taken {
+			// Twins made apart before ids came from names: the lesser id is
+			// the name's, whichever came first, here and after a restart.
+			if cur, taken := s.byName[b.Name]; !taken || room.ID < cur.ID {
 				s.byName[b.Name] = room
 			}
 		}

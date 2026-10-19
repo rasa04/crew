@@ -658,3 +658,43 @@ func TestLosingAnswerWakesNoOne(t *testing.T) {
 		}
 	}
 }
+
+// Two devices made "x" apart before room ids came from names: "x" stays the
+// same room of the two, live and after a restart, whichever entry came first.
+func TestLegacyTwinRoomsKeepOneName(t *testing.T) {
+	legacy := func(s *Store, id string) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		room := newRoom(id)
+		os.MkdirAll(filepath.Join(s.dir, "rooms", id), 0o700)
+		s.rooms[id] = room
+		if _, err := s.append(room, s.owner, "room", roomBody{Name: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	a, b := openTest(t, dir), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	mustPost(t, a, "", "other", "msg", msgBody{Text: "a's clock runs ahead"})
+	legacy(a, strings.Repeat("b", 32))
+	legacy(b, strings.Repeat("a", 32)) // sorts first after a restart
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	roomOf := func(s *Store, v View) string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, r := range s.all {
+			if r.ID == v.ID {
+				return r.room.ID
+			}
+		}
+		return ""
+	}
+	before := roomOf(a, mustPost(t, a, "", "x", "msg", msgBody{Text: "one"}))
+	a.Close()
+	a2 := openTest(t, dir)
+	if after := roomOf(a2, mustPost(t, a2, "", "x", "msg", msgBody{Text: "two"})); after != before {
+		t.Fatalf("x was room %s.. live, %s.. after a restart", before[:4], after[:4])
+	}
+}
