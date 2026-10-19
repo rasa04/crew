@@ -320,6 +320,8 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 #pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 /* Folders and the archive: a quiet header that folds. */
 .folder { margin-top: 14px; }
+#folders > ul.rooms { margin-top: 14px; } /* rooms after a folder stand off it as a folder does */
+#folders > ul.rooms:first-child { margin-top: 0; }
 .folder summary { list-style: none; display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: pointer;
   color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
 .folder summary::-webkit-details-marker { display: none; }
@@ -1659,8 +1661,7 @@ function renderRooms(rooms) {
   $('#roomsSec h3 .sortBtn')?.remove();
   $('#roomsSec h3').append(sortBtn(''));
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins))); // the pinned alone are dragged into place
-  $('#rooms').replaceChildren(...groups.get('').map(r => item(r)));
-  $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
+  const folder = (f, rs) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
     const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
@@ -1669,7 +1670,24 @@ function renderRooms(rooms) {
     d.open = !closed[f];
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
-  }));
+  };
+  // Rooms and folders in one order, a folder among the rooms as one of them:
+  // by its newest room (by time), its task furthest behind (by status) or its
+  // name. Rooms side by side make one list.
+  const o = folderSort[''] || {by: 'time', up: false};
+  const blocks = [...[...groups].filter(([f]) => f).map(([f, rs]) => ({f, rs, of: lobbies.has(f) ? [...rs, lobbies.get(f)] : rs, name: lobbies.get(f)?.topic || f})),
+    ...groups.get('').map(r => ({r, of: [r], name: r.topic || r.name}))];
+  const newest = b => Math.max(...b.of.map(r => placedAt[r.name] || 0)), behind = b => Math.min(...b.of.map(stepRank));
+  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => behind(a) - behind(b) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
+  if (o.up) blocks.reverse();
+  const parts = [];
+  for (const b of blocks) {
+    if (!b.r) parts.push(folder(b.f, b.rs));
+    else if (parts.at(-1)?.tagName === 'UL') parts.at(-1).append(item(b.r));
+    else parts.push(el('ul', 'rooms', item(b.r)));
+  }
+  $('#rooms').replaceChildren();
+  $('#folders').replaceChildren(...parts);
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
