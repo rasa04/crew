@@ -353,10 +353,19 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .node::before { content: ''; position: absolute; inset: -4px; }
 .fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
 .epic.open .fold::before { transform: rotate(90deg); }
-/* A status said once over its rooms, as the rooms sorted by status go. */
-.rooms li.stHead { display: flex; padding: 8px 8px 2px; cursor: default; }
-.rooms li.stHead:hover { background: none; }
-.rooms li.stHead:first-child { padding-top: 2px; }
+/* Sorted by status, each status is a block: said once, its rooms under it on
+   a rail of its colour, and room between the blocks. */
+.rooms li.stGroup { display: block; padding: 0; margin-top: 12px; border-radius: 0; cursor: default; --st: var(--muted); }
+.rooms li.stGroup:first-child { margin-top: 2px; }
+.rooms li.stGroup:hover { background: none; }
+.rooms li.stGroup.run { --st: var(--accent-text); }
+.rooms li.stGroup.ok { --st: var(--green); }
+.rooms li.stGroup.fail { --st: var(--red); }
+.rooms li.stGroup.part { --st: var(--amber); }
+.rooms li.stGroup.merged { --st: var(--violet); }
+.stGroup .stHead { display: flex; align-items: center; gap: 6px; padding: 0 8px 3px 6px; }
+.stGroup .stHead .n { margin-left: auto; font-size: calc(11px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.stGroup > .rooms { margin-left: 6px; padding-left: 3px; border-left: 2px solid color-mix(in srgb, var(--st) 50%, transparent); }
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
@@ -1698,8 +1707,26 @@ function renderRooms(rooms) {
   // Sorted by status, the rooms of one status go under it, said once; a room
   // with no track keeps what it waits on in its own line.
   const stKey = r => (w => w ? w.cls + ' ' + w.text : '')(where(r.track));
-  const listOf = (f, rs) => (folderSort[f] || folderSort[''] || {}).by !== 'status' ? rs.map(r => item(r))
-    : rs.flatMap((r, i) => !stKey(r) ? [item(r)] : [...i && stKey(rs[i - 1]) === stKey(r) ? [] : [el('li', 'stHead', chip(r))], item(r, null, true)]);
+  const listOf = (f, rs) => {
+    if ((folderSort[f] || folderSort[''] || {}).by !== 'status') return rs.map(r => item(r));
+    const out = [];
+    for (const r of rs) {
+      const k = stKey(r);
+      if (!k) { out.push(item(r)); continue; }
+      let g = out.at(-1);
+      if (g?.dataset.st !== k) { // a block of its own: the status over its rooms, on a rail of its colour
+        const c = chip(r);
+        [c.tipOf, c.dataset.tip] = [null, '']; // the steps it tells are one room's
+        g = el('li', 'stGroup ' + where(r.track).cls, el('div', 'stHead', c, el('span', 'n')), el('ul', 'rooms'));
+        g.dataset.st = k;
+        out.push(g);
+      }
+      g.lastElementChild.append(item(r, null, true));
+      const n = g.lastElementChild.children.length;
+      g.querySelector('.n').textContent = n > 1 ? n : '';
+    }
+    return out;
+  };
   // An epic: its room is the folder's head, the arrow folds the subtasks under it; folded, it carries their questions.
   const epic = (f, lobby, rs, waiting) => {
     const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
