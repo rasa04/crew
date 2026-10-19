@@ -560,9 +560,10 @@ func run(args []string) error {
 	case "watch":
 		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 		session, _ := strconv.Atoi(fl["session"])
-		names := list(fl["for"])
+		forWhom := cmp.Or(fl["for"], fl["as"]) // --as names whom, as for every other command
+		names := list(forWhom)
 		if len(names) < 2 {
-			return watchCmd(c, Filter{For: fl["for"], Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
+			return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
 		}
 		// Several names in one process (a session's agents): each line goes
 		// out after its name and a tab; a name refused says so on stderr, after
@@ -582,7 +583,7 @@ func run(args []string) error {
 			})
 		}
 		wg.Wait()
-		return errors.New("not listening for any of " + fl["for"])
+		return errors.New("not listening for any of " + forWhom)
 	case "on":
 		if len(tail) == 0 || fl["for"] == "" {
 			return errors.New("usage: veche on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")

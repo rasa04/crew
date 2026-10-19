@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The commands of the help text, from a human's terminal, against a daemon.
@@ -79,5 +80,22 @@ func TestFetchOfflineOnlyWhenTheDialFails(t *testing.T) {
 	req, _ = http.NewRequest(http.MethodGet, srv.URL, nil)
 	if _, err := fetch(req, &struct{}{}, nil); err == nil || offlineRe.MatchString(err.Error()) {
 		t.Fatalf("a TLS failure taken for no connection: %v", err)
+	}
+}
+
+// veche watch --as names whom it listens for, as --as does for every other
+// command: ignored, the watch printed every event of every room.
+func TestWatchAsIsWhomItListensFor(t *testing.T) {
+	_, c := startTest(t)
+	t.Setenv("VECHE_HOME", c.dir)
+	done := make(chan error, 1)
+	go func() { done <- run([]string{"watch", "--as", "nobody"}) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "nobody") {
+			t.Fatalf("watch --as nobody: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch --as nobody listened to everything")
 	}
 }
