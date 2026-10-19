@@ -148,9 +148,12 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .askHead b { color: var(--fg); font-weight: 600; }
 .askHead a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .askHead a:hover { color: var(--accent-text); }
-/* A question reads two lines, a click shows it whole; its answers and a field for one's own share a row. */
-.askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
-.askItem p.open { -webkit-line-clamp: unset; cursor: auto; }
+/* Home's questions sit aside, two lines each; a click opens one whole with its answers, and its head folds it back. */
+.askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.askItem.open p { -webkit-line-clamp: unset; }
+.askItem:not(.open), .askItem.open .askHead { cursor: pointer; }
+.askItem:not(.open) { transition: background-color .12s; }
+.askItem:not(.open):hover, .askItem:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
 .askQ + .askQ { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } /* one agent's questions in one room, under one head */
 .askQ > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .askQ .opts { display: contents; }
@@ -3104,7 +3107,7 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
-let homePick = '', homeOpen = new Set(); // the questions read in full
+let homePick = '', homeOpen = new Set(); // the question opened with its answers
 let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
@@ -3140,17 +3143,21 @@ async function renderHome() {
   const steps = homePick ? [homePick] : STEPS.filter(k => at(k).length);
   const groups = steps.map(k => [el('h4', 'subH', glyph(k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
   // The questions: who asks, in which room, what, and its answers.
-  const said = q => {
-    const p = el('p', homeOpen.has(q.id) ? 'open' : '', plain(q.text));
-    p.onclick = () => { if (!p.classList.contains('open') && !getSelection().toString()) { homeOpen.add(q.id); p.classList.add('open'); } };
-    return p;
-  };
+  // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
   const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
-    const a = qs[0], r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room), ts = Math.max(...qs.map(q => q.ts || 0));
+    const a = qs[0], r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room), ts = Math.max(...qs.map(q => q.ts || 0)), open = qs.some(q => homeOpen.has(q.id));
     link.href = '/' + encodeURIComponent(a.room);
     link.onclick = e => { e.preventDefault(); go(a.room); };
-    return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, ts ? el('span', '', when(ts)) : null),
-      ...qs.map(q => el('div', 'askQ', said(q), answerControls(q))));
+    const item = el('div', 'askItem' + (open ? ' open' : ''), el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, ts ? el('span', '', when(ts)) : null),
+      ...qs.map(q => el('div', 'askQ', el('p', '', plain(q.text)), open ? answerControls(q) : null)));
+    item.onclick = e => {
+      if (e.target.closest('a, button, input, form') || getSelection().toString() || open && !e.target.closest('.askHead')) return;
+      homeOpen = new Set(open ? [] : qs.map(q => q.id));
+      renderHome();
+    };
+    item.onkeydown = e => { if (e.key === 'Enter' && e.target === item) item.click(); };
+    item.tabIndex = 0;
+    return item;
   });
   // The pipeline's agents, free or not; a task's agent only in action — at
   // work, asking, waiting on something: between turns it keeps its task, it is not free.
@@ -3182,9 +3189,9 @@ async function renderHome() {
   const peers = (p && p.peers) || [];
   page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
     el('div', '',
-      asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.pipeline, null, rail, ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
     el('div', '',
+      asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
         ...peers.map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
           x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.offline,
