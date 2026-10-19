@@ -95,7 +95,8 @@ type loops struct {
 	m    map[string]*loopRun
 	gate netGate
 
-	errFor time.Duration // how long a loop fails before the room hears it; under mu
+	errFor    time.Duration // how long a loop fails before the room hears it; under mu
+	waitDelay time.Duration // how long a run's pipes may outlive it
 }
 
 // offline is a watcher's word that its host does not answer: the VPN is off,
@@ -147,7 +148,7 @@ func (g *netGate) up(host string) bool {
 }
 
 func startLoops(ctx context.Context, s *Store) (*loops, error) {
-	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute}
+	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return l, nil
@@ -381,7 +382,7 @@ func (l *loops) exec(ctx context.Context, lp Loop, asked bool) (string, bool) {
 	if asked {
 		cmd.Env = append(cmd.Env, "VECHE_ASKED=1")
 	}
-	cmd.WaitDelay = 5 * time.Second // a grandchild holding the pipes must not hang the loop
+	cmd.WaitDelay = l.waitDelay // a grandchild holding the pipes must not hang the loop
 	child(cmd)
 	out, errb := &capped{}, &capped{tail: true}
 	cmd.Stdout, cmd.Stderr = out, errb

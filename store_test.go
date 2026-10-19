@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -147,9 +148,12 @@ func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
 	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
-	os.Chmod(files[0], 0)
+	// A directory in its place reads as damaged everywhere; chmod 0 does not stop root or Windows.
+	os.Rename(files[0], files[0]+".x")
+	os.Mkdir(files[0], 0o700)
 	s2 := openTest(t, dir)
-	os.Chmod(files[0], 0o600) // fixed while the daemon runs
+	os.Remove(files[0]) // fixed while the daemon runs
+	os.Rename(files[0]+".x", files[0])
 	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "two"}); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Fatalf("err = %v, want the feed blocked until a restart reads it", err)
 	}
@@ -459,125 +463,129 @@ func TestMute(t *testing.T) {
 }
 
 func TestLeaseWaitersHearWhenFree(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	for _, n := range []string{"a1", "a2"} {
-		if _, err := s.Join(n); err != nil {
-			t.Fatal(err)
+	synctest.Test(t, func(t *testing.T) { // its leases run out on the bubble's clock, at once
+		s := openTest(t, t.TempDir())
+		for _, n := range []string{"a1", "a2"} {
+			if _, err := s.Join(n); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
-	notice := func() string {
-		t.Helper()
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
+		notice := func() string {
+			t.Helper()
+			select {
+			case v := <-sb.ch:
+				if v.Kind != "notice" {
+					t.Fatalf("got %s", v.Kind)
+				}
+				var b msgBody
+				json.Unmarshal(v.Body, &b)
+				return b.Text
+			case <-time.After(3 * time.Second):
+				t.Fatal("no notice")
+			}
+			return ""
+		}
+		var busy *BusyError
+		if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+			t.Fatalf("want busy, got %v", err)
+		}
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
+			t.Fatalf("release notice %q", got)
+		}
+		// A lease nobody releases still frees its waiters when it runs out, and
+		// its holder hears that it no longer holds it.
+		_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
+		if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+			t.Fatalf("want busy, got %v", err)
+		}
+		if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
+			t.Fatalf("expiry notice %q", got)
+		}
+		select {
+		case v := <-holder.ch:
+			if !strings.Contains(string(v.Body), "your lease on m4 ran out") {
+				t.Fatalf("holder got %s", v.Body)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the holder was not told its lease ran out")
+		}
+		s.Unsubscribe(holder)
+		// Between two waits nobody listens: the notice waits for the next one,
+		// whatever its cursor, and goes out once.
+		s.Unsubscribe(sb)
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		cursor := s.Pos()
+		mustPost(t, s, "a1", "other", "msg", msgBody{Text: "unread, in another room", To: []string{"a2"}})
+		poll := func(f Filter, after uint64) []View { // what one wait gets
+			backlog, sb := s.Subscribe(f, after)
+			s.Unsubscribe(sb)
+			return backlog
+		}
+		backlog := poll(Filter{For: "a2", Room: "r"}, cursor)
+		if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != cursor {
+			t.Fatalf("backlog %+v (a notice dated past the cursor would skip the other room)", backlog)
+		}
+		if again := poll(Filter{For: "a2"}, s.Pos()); len(again) != 0 {
+			t.Fatalf("the notice came back: %+v", again)
+		}
+		// A wait returns the first event and leaves; a notice queued behind it
+		// is not lost.
+		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done with m4", To: []string{"a2"}})
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if v := <-sb.ch; v.Kind != "msg" {
+			t.Fatalf("first event %s", v.Kind)
+		}
+		s.Unsubscribe(sb)
+		if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 1 || next[0].Kind != "notice" {
+			t.Fatalf("after the wait: %+v", next)
+		}
+		// With a second listener (the mod's watch) the notice reached it, so a
+		// wait that leaves does not put it back for a second delivery.
+		_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
+		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done again", To: []string{"a2"}})
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		<-sb.ch
+		s.Unsubscribe(sb)
+		if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 0 {
+			t.Fatalf("delivered twice: %+v", next)
+		}
+		if <-watch.ch; len(watch.ch) != 1 {
+			t.Fatal("the watch did not get the notice")
+		}
+	})
+}
+
+func TestLeaseRenewedShorterFreesWaitersOnTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // its leases run out on the bubble's clock, at once
+		s := openTest(t, t.TempDir())
+		s.Join("a1")
+		s.Join("a2")
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 7200})
+		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
+		defer s.Unsubscribe(sb)
+		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
 		select {
 		case v := <-sb.ch:
 			if v.Kind != "notice" {
 				t.Fatalf("got %s", v.Kind)
 			}
-			var b msgBody
-			json.Unmarshal(v.Body, &b)
-			return b.Text
 		case <-time.After(3 * time.Second):
-			t.Fatal("no notice")
+			t.Fatal("the waiter heard nothing after the shortened lease ran out")
 		}
-		return ""
-	}
-	var busy *BusyError
-	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
-		t.Fatalf("want busy, got %v", err)
-	}
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
-	if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
-		t.Fatalf("release notice %q", got)
-	}
-	// A lease nobody releases still frees its waiters when it runs out, and
-	// its holder hears that it no longer holds it.
-	_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
-	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
-		t.Fatalf("want busy, got %v", err)
-	}
-	if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
-		t.Fatalf("expiry notice %q", got)
-	}
-	select {
-	case v := <-holder.ch:
-		if !strings.Contains(string(v.Body), "your lease on m4 ran out") {
-			t.Fatalf("holder got %s", v.Body)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("the holder was not told its lease ran out")
-	}
-	s.Unsubscribe(holder)
-	// Between two waits nobody listens: the notice waits for the next one,
-	// whatever its cursor, and goes out once.
-	s.Unsubscribe(sb)
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
-	cursor := s.Pos()
-	mustPost(t, s, "a1", "other", "msg", msgBody{Text: "unread, in another room", To: []string{"a2"}})
-	poll := func(f Filter, after uint64) []View { // what one wait gets
-		backlog, sb := s.Subscribe(f, after)
-		s.Unsubscribe(sb)
-		return backlog
-	}
-	backlog := poll(Filter{For: "a2", Room: "r"}, cursor)
-	if len(backlog) != 1 || backlog[0].Kind != "notice" || backlog[0].Pos != cursor {
-		t.Fatalf("backlog %+v (a notice dated past the cursor would skip the other room)", backlog)
-	}
-	if again := poll(Filter{For: "a2"}, s.Pos()); len(again) != 0 {
-		t.Fatalf("the notice came back: %+v", again)
-	}
-	// A wait returns the first event and leaves; a notice queued behind it
-	// is not lost.
-	_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done with m4", To: []string{"a2"}})
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
-	if v := <-sb.ch; v.Kind != "msg" {
-		t.Fatalf("first event %s", v.Kind)
-	}
-	s.Unsubscribe(sb)
-	if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 1 || next[0].Kind != "notice" {
-		t.Fatalf("after the wait: %+v", next)
-	}
-	// With a second listener (the mod's watch) the notice reached it, so a
-	// wait that leaves does not put it back for a second delivery.
-	_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
-	_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done again", To: []string{"a2"}})
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
-	<-sb.ch
-	s.Unsubscribe(sb)
-	if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 0 {
-		t.Fatalf("delivered twice: %+v", next)
-	}
-	if <-watch.ch; len(watch.ch) != 1 {
-		t.Fatal("the watch did not get the notice")
-	}
-}
-
-func TestLeaseRenewedShorterFreesWaitersOnTime(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	s.Join("a1")
-	s.Join("a2")
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 7200})
-	_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
-	defer s.Unsubscribe(sb)
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
-	select {
-	case v := <-sb.ch:
-		if v.Kind != "notice" {
-			t.Fatalf("got %s", v.Kind)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("the waiter heard nothing after the shortened lease ran out")
-	}
+	})
 }
 
 func TestBrokenAgentKeyIsSetAside(t *testing.T) {

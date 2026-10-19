@@ -18,6 +18,7 @@ func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	l.waitDelay = 100 * time.Millisecond
 	pidFile := filepath.Join(t.TempDir(), "pid")
 	t.Cleanup(func() {
 		b, _ := os.ReadFile(pidFile)

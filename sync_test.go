@@ -141,12 +141,11 @@ func TestTwoDevicesSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "bot known on b", func() bool { return b.store.Pos() > 0 && strings.Contains(texts(b.store, "r1"), "bot here") })
-	got := make(chan []View, 1)
+	got, pos := make(chan []View, 1), a.store.Pos() // read before b writes: the ping comes after it
 	go func() {
-		vs, _ := ca.wait(Filter{For: "bot"}, a.store.Pos(), 5)
+		vs, _ := ca.wait(Filter{For: "bot"}, pos, 5)
 		got <- vs
 	}()
-	time.Sleep(50 * time.Millisecond)
 	if _, err := cb.write("", "r1", "msg", msgBody{Text: "@bot ping from b"}); err != nil {
 		t.Fatal(err)
 	}
@@ -438,18 +437,20 @@ func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	}
 	s := &Store{rooms: map[string]*Room{"r": room}}
 	lines := s.FeedAfter("r", "a", 0, peerBatch)
-	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > maxPeerBody/2 {
+	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > feedBytes {
 		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
 	}
 }
 
 // A dialer back with a backlog longer than one batch pushes all of it.
 func TestCatchUpPushesEveryBatch(t *testing.T) {
+	feedBytes = 4 * maxBody // a few posts span several batches
+	t.Cleanup(func() { feedBytes = maxPeerBody / 2 })
 	a, b, _, _ := pair(t)
 	a.close()
 	s := openTest(t, a.store.dir)
 	long := msgBody{Text: strings.Repeat("x", maxBody-100), To: []string{"all"}}
-	for range maxPeerBody/2/maxBody + 10 {
+	for range feedBytes/maxBody + 10 {
 		mustPost(t, s, "", "r", "msg", long)
 	}
 	a, err := startDaemon(a.store.dir)

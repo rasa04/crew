@@ -121,7 +121,7 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
 					return b, true
 				}
-			case <-time.After(time.Second):
+			case <-time.After(400 * time.Millisecond): // a run takes milliseconds
 				return msgBody{}, false
 			}
 		}
@@ -299,7 +299,11 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 	if _, err := l.Start(lp); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	for deadline := time.Now().Add(5 * time.Second); len(l.List()) == 0 || l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the restarted loop never ran")
+		}
+	}
 	if n := said(); n != 1 {
 		t.Fatalf("the same report said %d times", n)
 	}

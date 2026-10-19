@@ -111,7 +111,7 @@ func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]by
 	// room.log is in lamport order, and an author's lamport grows with its seq.
 	for _, r := range room.log {
 		if r.Author == author && r.Seq > after {
-			if len(out) == limit || size+len(r.raw) > maxPeerBody/2 {
+			if len(out) == limit || size+len(r.raw) > feedBytes {
 				break
 			}
 			out = append(out, r.raw)
@@ -120,6 +120,9 @@ func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]by
 	}
 	return out
 }
+
+// feedBytes: the most a batch of entries carries, half a peer request.
+var feedBytes = maxPeerBody / 2
 
 // Ingest stores entries that came from a peer. Each must be signed by its
 // author and continue that author's feed; duplicates are skipped and anything
