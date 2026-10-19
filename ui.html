@@ -1690,9 +1690,9 @@ function renderRooms(rooms) {
   allRooms = rooms;
   const focused = document.activeElement?.closest?.('.rooms li')?.dataset.room; // the list is redrawn on every event: focus comes back after
   $('#noRooms').hidden = rooms.length > 0;
-  const mine = {}, asked = {}; // questions for this human by room, and the newest of them
-  for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; for (const n of asksIn(a)) asked[n] = a; }
-  for (const n in asking) { const r = roomOf(n); if (r) asked[r.name] ??= {room: r.name}; } // its agent waits on a prompt
+  const mine = {}, asked = {}; // what waits on this human by room — its questions, a pipeline room's about it, its agent's prompt — and the newest question
+  for (const a of inbox) for (const n of asksIn(a)) { mine[n] = (mine[n] || 0) + 1; asked[n] = a; }
+  for (const n in asking) { const r = roomOf(n); if (r) { mine[r.name] = (mine[r.name] || 0) + 1; asked[r.name] ??= {room: r.name}; } } // its agent waits on a prompt
   const needs = r => asked[r.name] ? 0 : 1;
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
