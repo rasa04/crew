@@ -142,14 +142,23 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .brand:focus-visible { outline: none; }
 .homeGrid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 28px; align-items: start; }
 @container (min-width: 900px) { .homeGrid { grid-template-columns: minmax(0, 1fr) 300px; } }
-.askItem { padding: 12px 14px; }
+.askItem { padding: 10px 14px; }
 .askHead { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .askHead .av { width: 20px; height: 20px; border-radius: 6px; }
 .askHead b { color: var(--fg); font-weight: 600; }
 .askHead a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
 .askHead a:hover { color: var(--accent-text); }
-.askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.askItem .opts { margin-top: 10px; }
+/* A question reads two lines, a click shows it whole; its answers and a field for one's own share a row. */
+.askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.askItem p.open { -webkit-line-clamp: unset; cursor: auto; }
+.askQ + .askQ { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } /* one agent's questions in one room, under one head */
+.askQ > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.askQ .opts { display: contents; }
+.askQ :is(button, input) { font-size: calc(12px * var(--fs, 1)); } /* a size under the question they answer */
+.askQ .reply { flex: 0 0 150px; margin: 0; transition: flex-grow .3s ease-out; } /* one more chip at the end of the answers; it takes the rest of the row once written in */
+.askQ .reply:focus-within, .askQ .reply:has(input:not(:placeholder-shown)) { flex-grow: 1; }
+.askItem .askQ .reply input { border-radius: 999px; padding: 4px 12px; background: none; }
+.askQ .reply:has(input:placeholder-shown) button { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); } /* Enter sends; the button shows once there is something to send, and stays in the form unseen so Enter keeps working */
 .stepRail { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 2px 0 4px; }
 .stepRail::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 21px; height: 2px; opacity: .45;
   background: linear-gradient(90deg, hsl(0 62% var(--rl)), hsl(60 62% var(--rl)), hsl(120 50% var(--rl)), hsl(220 62% var(--rl))); }
@@ -3095,7 +3104,7 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
-let homePick = '';
+let homePick = '', homeOpen = new Set(); // the questions read in full
 let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
@@ -3131,12 +3140,17 @@ async function renderHome() {
   const steps = homePick ? [homePick] : STEPS.filter(k => at(k).length);
   const groups = steps.map(k => [el('h4', 'subH', glyph(k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
   // The questions: who asks, in which room, what, and its answers.
-  const asks = inbox.map(a => {
-    const r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room);
+  const said = q => {
+    const p = el('p', homeOpen.has(q.id) ? 'open' : '', plain(q.text));
+    p.onclick = () => { if (!p.classList.contains('open') && !getSelection().toString()) { homeOpen.add(q.id); p.classList.add('open'); } };
+    return p;
+  };
+  const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
+    const a = qs[0], r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room), ts = Math.max(...qs.map(q => q.ts || 0));
     link.href = '/' + encodeURIComponent(a.room);
     link.onclick = e => { e.preventDefault(); go(a.room); };
-    return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, a.ts ? el('span', '', when(a.ts)) : null),
-      el('p', '', plain(a.text)), answerControls(a));
+    return el('div', 'askItem', el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, ts ? el('span', '', when(ts)) : null),
+      ...qs.map(q => el('div', 'askQ', said(q), answerControls(q))));
   });
   // The pipeline's agents, free or not; a task's agent only in action — at
   // work, asking, waiting on something: between turns it keeps its task, it is not free.
