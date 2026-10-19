@@ -1534,7 +1534,8 @@ func (s *Store) Heard(f Filter, pos uint64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.heard[f.For] = max(s.heard[f.For], min(pos, uint64(len(s.all)))) // a cursor past the end would skip what comes next
+	end := uint64(len(s.all)) // a cursor past the end, given or kept, would skip what comes next
+	s.heard[f.For] = max(min(s.heard[f.For], end), min(pos, end))
 }
 
 // Resume is where a new listener for name starts: after what its last one

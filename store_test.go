@@ -1109,3 +1109,19 @@ func TestResumeStopsAtTheEnd(t *testing.T) {
 		t.Fatalf("eva resumes at %d, the log ends at %d", p, end)
 	}
 }
+
+// A cursor kept past the end is brought back to it as its name reads on: left
+// there, what came while no one listened was skipped at the next resume.
+func TestStaleCursorComesBackToTheEnd(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "waits.json"), []byte(`{"Heard":{"eva":1000}}`), 0o600)
+	s := openTest(t, dir)
+	s.Join("eva")
+	s.Heard(Filter{For: "eva"}, s.Pos()) // a listener read it all, then went
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@eva wake", To: []string{"eva"}})
+	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 {
+		t.Fatalf("resume %d, the log ends at %d: %d entries", s.Resume("eva"), s.Pos(), len(backlog))
+	}
+}
