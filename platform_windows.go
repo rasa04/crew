@@ -15,6 +15,7 @@ import (
 
 const (
 	errorSharingViolation  syscall.Errno = 32
+	errorInvalidParameter  syscall.Errno = 87 // OpenProcess of a pid no process has
 	detachedProcess                      = 0x00000008
 	createBreakawayFromJob               = 0x01000000
 	createNoWindow                       = 0x08000000
@@ -95,13 +96,18 @@ func child(cmd *exec.Cmd) {
 // session a watcher prints to died, and nothing reads it any more.
 func onOrphan(fn func()) { onExit(os.Getppid(), fn) }
 
-// onExit calls fn once process pid is gone.
+// onExit calls fn once process pid is gone, at once when it already is.
 func onExit(pid int, fn func()) {
 	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
+	if err == errorInvalidParameter {
+		go fn()
+		return
+	}
 	if err != nil {
-		return // already gone or out of reach: keep going
+		return // out of reach (another user's): keep going
 	}
 	go func() {
+		defer syscall.CloseHandle(h)
 		syscall.WaitForSingleObject(h, syscall.INFINITE)
 		fn()
 	}()
