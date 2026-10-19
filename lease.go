@@ -4,6 +4,8 @@ package main
 // hear when it frees, kept over a restart in waits.json.
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -154,29 +156,57 @@ func (s *Store) freed(res, why string) {
 }
 
 // waits.json holds who waits for a resource, the notices nobody heard and
-// how far each name read, while the daemon restarts. ponytail: written as it
-// stops, so a kill -9 still loses them; write it on every change if that bites.
+// how far each name read, while the daemon restarts. It is written as the
+// daemon stops and every few seconds while it changes (keepWaits): a daemon
+// killed with no warning, as a Windows logoff kills it, loses those seconds.
 type waits struct {
 	Waiters map[string]map[string]string
 	Mailbox map[string][]View
 	Heard   map[string]uint64
 }
 
+// SaveWaits writes waits.json when it changed since its last write: one write
+// at a time, each of the state as it starts, so the newest lands last.
 func (s *Store) SaveWaits() error {
+	s.waitsMu.Lock()
+	defer s.waitsMu.Unlock()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	b, _ := json.Marshal(waits{s.waiters, s.mailbox, s.heard})
-	return writeFile(filepath.Join(s.dir, "waits.json"), b)
+	s.mu.Unlock()
+	if bytes.Equal(b, s.waitsLast) {
+		return nil
+	}
+	if err := writeFile(filepath.Join(s.dir, "waits.json"), b); err != nil {
+		return err
+	}
+	s.waitsLast = b
+	return nil
 }
 
-// loadWaits takes them back, once: a resource freed meanwhile is announced now.
+// keepWaits saves the waits every so often, until ctx ends.
+func (s *Store) keepWaits(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := s.SaveWaits(); err != nil {
+				log.Printf("waits: %v", err)
+			}
+		}
+	}
+}
+
+// loadWaits takes them back: a resource freed meanwhile is announced now. The
+// file stays, for keepWaits to bring up to date.
 func (s *Store) loadWaits() {
 	var w waits
 	path := filepath.Join(s.dir, "waits.json")
 	if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &w) != nil {
 		return
 	}
-	os.Remove(path)
 	maps.Copy(s.mailbox, w.Mailbox)
 	maps.Copy(s.heard, w.Heard)
 	for res, who := range w.Waiters {

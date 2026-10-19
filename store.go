@@ -349,6 +349,9 @@ type Store struct {
 	devices map[string]bool // this person's other devices (peers.json): they vouch for members
 	order   *os.File        // arrival order of entries, so positions survive a restart
 	fsync   func(*os.File) error
+
+	waitsMu   sync.Mutex // one waits.json write at a time
+	waitsLast []byte     // what it last wrote
 }
 
 func Open(dir string) (*Store, error) {

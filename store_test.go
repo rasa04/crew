@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -859,6 +860,41 @@ func TestWaitersOutliveARestart(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("the waiter was forgotten by the restart")
+	}
+}
+
+// A daemon killed with no warning (a Windows logoff, a crash) keeps its
+// waiters and cursors as they were seconds before: nobody calls SaveWaits.
+func TestWaitersOutliveAKill(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("a1")
+	s.Join("a2")
+	go s.keepWaits(t.Context(), 10*time.Millisecond)
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	s.Heard(Filter{For: "a2"}, 1)
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if b, _ := os.ReadFile(filepath.Join(dir, "waits.json")); bytes.Contains(b, []byte(`"a2":1`)) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("waits.json never written")
+		}
+	}
+	s2 := openTest(t, dir) // the first never closed: killed
+	_, sb := s2.Subscribe(Filter{For: "a2"}, s2.Resume("a2"))
+	defer s2.Unsubscribe(sb)
+	mustPost(t, s2, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	for {
+		select {
+		case v := <-sb.ch:
+			if v.Kind == "notice" && strings.Contains(string(v.Body), "m4 is free") {
+				return
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the kill lost the waiter")
+		}
 	}
 }
 

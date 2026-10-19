@@ -123,6 +123,7 @@ func startDaemon(dir string) (*daemon, error) {
 	if d.loops, err = startLoops(ctx, st); err != nil {
 		log.Printf("loops: %v", err)
 	}
+	go st.keepWaits(ctx, 10*time.Second)
 	mux := d.routes()
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go d.api.Serve(ln)
