@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -696,5 +697,25 @@ func TestLegacyTwinRoomsKeepOneName(t *testing.T) {
 	a2 := openTest(t, dir)
 	if after := roomOf(a2, mustPost(t, a2, "", "x", "msg", msgBody{Text: "two"})); after != before {
 		t.Fatalf("x was room %s.. live, %s.. after a restart", before[:4], after[:4])
+	}
+}
+
+// An observer mirroring the person's questions (closes=1) hears one close on
+// either device, as it heard it asked there.
+func TestCloseReachesTheObserverAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", askBody{Text: "deploy?", To: []string{"alice"}})
+	_, sb := b.Subscribe(Filter{For: "Abdurasul", Closes: true}, b.Pos())
+	defer b.Unsubscribe(sb)
+	b.Ingest(allLines(a), "peer")
+	mustPost(t, b, "", "r", "answer", answerBody{Ask: ask.ID, Text: "yes"})
+	var kinds []string
+	for len(sb.ch) > 0 {
+		kinds = append(kinds, (<-sb.ch).Kind)
+	}
+	if !slices.Contains(kinds, "ask") || !slices.Contains(kinds, "answer") {
+		t.Fatalf("the observer on the PC heard %v, want the question and its close", kinds)
 	}
 }

@@ -1641,7 +1641,7 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 	if r.Kind == "ask" {
 		a = r.room.asks[b.Replaces]
 	}
-	return a != nil && (slices.Contains(a.to, name) || slices.Contains(a.to, "all"))
+	return a != nil && (slices.Contains(a.to, name) || s.meant(a.to, s.pubOf(name)) || slices.Contains(a.to, "all"))
 }
 
 // sameHuman tells whether two keys belong to the same person: one key, one
