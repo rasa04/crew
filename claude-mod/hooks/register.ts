@@ -61,9 +61,11 @@ export function split(buffer: string): [string[], string] {
 const toAll = (line: string) => line.includes(' → all: ')
 
 // One event can wake several names of a session: a message to all reaches
-// every member of the room. Each name has its own watch, so the same line
-// comes from each; heard collects them for a moment and prompts once.
-const GATHER_MS = 300
+// every member of the room, and each name's copy comes on its own line (from
+// one watch, or from the watches of names joined apart); heard collects them
+// for a moment and prompts once. A tenth of a second covers both, and leaves
+// tests that wait on it a wide margin.
+const GATHER_MS = 100
 const LATE_MS = 60_000 // a copy this late from another watch (a reconnect) is still the same event
 
 // What one session's mod keeps: the names it watches, events gathering for a
