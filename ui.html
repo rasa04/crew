@@ -325,7 +325,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 /* A room carried to a new place: lifted over the others, then settled. */
 .rooms li.lifted { position: relative; z-index: 4; background: var(--sel); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); cursor: grabbing; }
 .rooms li.settling { transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s; box-shadow: none; }
-#pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
+#pinned:not(:empty) { margin-bottom: 10px; } /* the pinned stand apart by room alone, no rule */
 /* Folders and the archive: a quiet header that folds. */
 .folder { margin-top: 14px; }
 #folders > ul.rooms { margin-top: 14px; } /* rooms after a folder stand off it as a folder does */
