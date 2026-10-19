@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -631,5 +632,16 @@ func TestLogIsTrimmed(t *testing.T) {
 	b, _ := os.ReadFile(path)
 	if len(b) > 1<<20 || len(b) < 1<<19 || !strings.HasPrefix(string(b), line) {
 		t.Fatalf("%d bytes, starts %q", len(b), b[:10])
+	}
+}
+
+// A read asking for more than the daemon gives gets the most it gives, not its default.
+func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
+	d, c := startTest(t)
+	for i := range 60 {
+		mustPost(t, d.store, "", "r", "msg", msgBody{Text: strconv.Itoa(i)})
+	}
+	if st, err := c.room("r", 6000); err != nil || len(st.Entries) != 60 {
+		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)
 	}
 }

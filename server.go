@@ -396,10 +396,10 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit <= 0 || limit > 5000 { // the page reads further back as its reader scrolls up
+		if limit <= 0 {
 			limit = 50
 		}
-		st, err := s.RoomState(r.URL.Query().Get("name"), limit)
+		st, err := s.RoomState(r.URL.Query().Get("name"), min(limit, 5000)) // the page reads further back as its reader scrolls up
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err)
 			return
