@@ -6,32 +6,24 @@
 <title>Veche</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97757'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.268 21a2 2 0 0 0 3.464 0'/%3E%3Cpath d='M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'/%3E%3C/g%3E%3C/svg%3E"> <!-- the veche bell -->
 <script>try { const t = JSON.parse(localStorage.getItem('veche.theme')); if (t) document.documentElement.dataset.theme = t; const fs = JSON.parse(localStorage.getItem('veche.fs')); if (fs) document.documentElement.style.setProperty('--fs', fs); } catch {}</script>
-<script>/* The typefaces this page carries, and the one picked, before anything is drawn. */ const FACES = {onest: ['Onest', 'onest']}, FACE = 'onest'; { const base = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], st = document.createElement('style'); st.textContent = Object.values(FACES).flatMap(([n, f]) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'], ['cyrillic', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116']].map(([k, r]) => `@font-face{font-family:"${n}";src:url(${base}/fonts/${f}-${k}-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${r}}`)).join(''); document.head.append(st); let f = FACE; try { const v = JSON.parse(localStorage.getItem('veche.font')); if (v === '' || FACES[v]) f = v; } catch {} /* a face no longer carried falls back to Onest */ if (FACES[f]) document.documentElement.style.setProperty('--face', `"${FACES[f][0]}"`); }</script>
+<script>/* The typefaces this page carries, and the one picked, before anything is drawn. */ const FACES = {onest: ['Onest', 'onest']}, FACE = 'onest'; { const base = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], st = document.createElement('style'); st.textContent = Object.values(FACES).flatMap(([n, f]) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'], ['cyrillic', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116']].map(([k, r]) => `@font-face{font-family:"${n}";src:url(${base}/fonts/${f}-${k}-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${r}}`)).join(''); document.head.append(st); let f = FACE; try { const v = JSON.parse(localStorage.getItem('veche.font')); if (v === '' || FACES[v]) f = v; } catch {} /* a face no longer carried falls back to Onest */ if (FACES[f]) { document.documentElement.style.setProperty('--face', `"${FACES[f][0]}"`); for (const k of ['latin', 'cyrillic']) document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: `${base}/fonts/${FACES[f][1]}-${k}-wght-normal.woff2`})); } /* loaded before the first paint, not swapped in after it */ }</script>
 <style>
-/* Colors after the Claude app: near-black panes, a darker side, grey selection, terracotta accent. */
-:root {
-  --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #666560; --line: #e6e5e1; --hover: #efeeea;
-  --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-text: #a54d2c; /* text in the accent: 4.5:1 on every light surface */ --rl: 46%; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
-  --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%; --who-l: 28%;
-  --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd;
+/* Colors after the Claude app: near-black panes, a darker side, grey selection, terracotta accent.
+   Each colour once, its light and dark side by side; the theme is the color-scheme, picked or the system's.
+   --accent-text: text in the accent, 4.5:1 on every light surface. */
+:root { color-scheme: light dark; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; /* native controls follow the theme too */
+  --bg: light-dark(#ffffff, #151515); --side: light-dark(#f7f7f5, #111111); --panel: light-dark(#f3f3f1, #212121); --fg: light-dark(#1f1e1d, #ecebe8);
+  --muted: light-dark(#666560, #9b9993); --line: light-dark(#e6e5e1, #2a2a2a); --hover: light-dark(#efeeea, #1d1d1d); --sel: light-dark(#e7e6e2, #333333);
+  --btn: light-dark(#ecebe8, #383838); --accent: light-dark(#c96442, #d97757); --accent-text: light-dark(#a54d2c, #d97757); --accent-bg: light-dark(#f6e4dc, #3a2620);
+  --on-accent: light-dark(#ffffff, #1f1e1d); --code: light-dark(#b4532a, #f08d8a); --amber: light-dark(#9a5b00, #e8b04a); --amber-bg: light-dark(#fbefd9, #2a2316);
+  --green: light-dark(#2f7d4f, #74c08a); --green-bg: light-dark(#e3f2e8, #1a2a1e); --red: light-dark(#b3261e, #f07a78); --red-bg: light-dark(#fbe9e7, #2e1a19);
+  --bubble: light-dark(#f3f3f1, #232322); --mine: light-dark(#f6e6de, #36261f); --inset: light-dark(rgba(0, 0, 0, .05), rgba(0, 0, 0, .25)); --link: light-dark(#2f6fbf, #7fb2f0);
+  --violet: light-dark(#7c4dbd, #b18cf0);
+  --rl: 46%; --av-l: 46%; --who-l: 28%; /* lightness, not colours: light-dark() takes colours alone */
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-    --sel: #333333; --btn: #383838; --accent: #d97757; --accent-text: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
-    --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-    --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
-  }
-}
-:root { color-scheme: light dark; } /* native controls, scrollbars and pickers follow the theme */
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
-:root[data-theme="dark"] {
-  --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-  --sel: #333333; --btn: #383838; --accent: #d97757; --accent-text: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
-  --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
-  --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
-}
+:root[data-theme="dark"] { color-scheme: dark; --rl: 62%; --av-l: 66%; --who-l: 70%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rl: 62%; --av-l: 66%; --who-l: 70%; } }
 * { box-sizing: border-box; }
 /* Scrollbars: thin, no track, a faint thumb that shows up while the pointer is over what scrolls. */
 * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
@@ -158,9 +150,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .askHead a:hover { color: var(--accent-text); }
 .askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .askItem .opts { margin-top: 10px; }
-.askItem .opts button { border-radius: 999px; background: var(--btn); }
-.askItem .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
-.askItem .reply input { background: var(--bg); }
 .stepRail { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 2px 0 4px; }
 .stepRail::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 21px; height: 2px; opacity: .45;
   background: linear-gradient(90deg, hsl(0 62% var(--rl)), hsl(60 62% var(--rl)), hsl(120 50% var(--rl)), hsl(220 62% var(--rl))); }
@@ -180,20 +169,18 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 14px; padding: 9px 14px; cursor: pointer; transition: background-color .12s; }
 .trow .pres, .agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .trow .av { width: 26px; height: 26px; }
-.trow:hover, .trow:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
+.trow:hover, .trow:focus-visible, .agRow[tabindex]:hover, .agRow[tabindex]:focus-visible, .loopTile:hover, .loopTile:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
 .trow .lbl > b { font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow .preview { display: flex; margin-top: 3px; }
 .trow .time { justify-self: end; display: inline-flex; color: var(--muted); font-size: calc(11px * var(--fs, 1)); white-space: nowrap; }
 .agRow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
 .agRow[tabindex] { cursor: pointer; transition: background-color .12s; }
-.agRow[tabindex]:hover, .agRow[tabindex]:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
 .agRow .av { width: 30px; height: 30px; }
 .agRow .lbl > b { font-size: calc(13px * var(--fs, 1)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agRow .lbl > b small { margin-left: 4px; }
 .agRow .room { font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loopGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
 .loopTile { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 10px 3px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); cursor: pointer; transition: background-color .12s; }
-.loopTile:hover, .loopTile:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
 .loopTile .av { width: 34px; height: 34px; }
 .loopTile b { max-width: 100%; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loopTile span { font-size: calc(10.5px * var(--fs, 1)); color: var(--muted); }
@@ -211,7 +198,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .mood.wait { background: var(--hover); color: var(--fg); }
 .mood.wait svg { width: 10px; height: 10px; animation: flip 2.4s ease-in-out infinite; }
 @keyframes flip { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; } }
 .devRow { display: flex; align-items: center; gap: 10px; padding: 10px 12px; font-size: calc(13px * var(--fs, 1)); }
 .devRow i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .6; }
 .devRow.on i { background: var(--green); opacity: 1; }
@@ -237,7 +223,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: the open room's tint without its frame — about to open, not open. */
 .rooms li { transition: background-color .12s; }
-.rooms li:hover, .rooms li:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rooms li:hover, .rooms li:has(> .name:focus-visible) { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rooms li > .name:focus-visible { outline: none; }
 .rooms li.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); } /* the open room, in the accent: not mistaken for a hover */
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: calc(11px * var(--fs, 1)); margin-left: 5px; }
@@ -283,7 +270,9 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .nowTxt span { color: var(--muted); }
 .nowTxt span svg { width: 10px; height: 10px; vertical-align: -1px; margin-right: 3px; }
 .nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent-text); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
-#trackPop { position: absolute; top: calc(100% + 6px); z-index: 6; width: 300px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+/* Every floating box looks one way: the track's steps, the sort menu, tips and confirmations. */
+#trackPop, #sortMenu, #tip, #sure { border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+#trackPop { position: fixed; inset: auto; margin: 0; z-index: 6; width: 300px; padding: 6px; border-radius: 12px; }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
 .node.todo svg { opacity: .45; }
 .node.ok { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--side)); }
@@ -294,7 +283,6 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 /* A step under way breathes: a ring that grows and fades, transform and opacity only. */
 .node.run::after, .node.wait::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid currentColor; animation: breathe 1.8s ease-out infinite; pointer-events: none; }
 @keyframes breathe { from { transform: scale(1); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .node.run::after, .node.wait::after { animation: none; opacity: 0; } }
 .node.skip { border-style: dashed; }
 .node.past { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
 .now.past { color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
@@ -329,7 +317,6 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 /* A room carried to a new place: lifted over the others, then settled. */
 .rooms li.lifted { position: relative; z-index: 4; background: var(--sel); box-shadow: 0 8px 22px rgba(0, 0, 0, .28); cursor: grabbing; }
 .rooms li.settling { transition: transform .18s cubic-bezier(.2, .8, .2, 1), box-shadow .18s; box-shadow: none; }
-@media (prefers-reduced-motion: reduce) { .rooms li { transition: none !important; } }
 #pinned:not(:empty) { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin-bottom: 6px; }
 /* Folders and the archive: a quiet header that folds. */
 .folder { margin-top: 14px; }
@@ -349,7 +336,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .sortBtn.set { color: var(--accent-text); } /* a folder in an order of its own says so */
 .sortBtn:hover { color: var(--fg); background: var(--hover); }
 .sortBtn svg { width: 14px; height: 14px; }
-#sortMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+#sortMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border-radius: 10px; }
 #sortMenu .h { padding: 4px 10px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #sortMenu button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: calc(13px * var(--fs, 1)); text-align: left; cursor: pointer; }
 #sortMenu button:hover { background: var(--hover); }
@@ -392,10 +379,10 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .icon svg { width: 18px; height: 18px; flex: none; }
 .icon .label:empty { display: none; }
 /* The share panel: the read-only link at each address, under the header. */
-#sharePanel { position: absolute; right: 14px; top: calc(100% + 6px); z-index: 3; width: min(520px, calc(100% - 28px));
+#sharePanel { position: fixed; inset: auto 14px auto auto; margin: 0; z-index: 3; width: min(520px, calc(100% - 28px)); color: var(--fg);
   background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
 #sharePanel .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 6px 0; }
-#sharePanel .url { font: calc(12px * var(--fs, 1))/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+#sharePanel .url { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
 #sharePanel .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
 #sharePanel .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
@@ -421,7 +408,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .att.pic { padding: 0; width: 72px; height: 72px; overflow: hidden; }
 .att.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .att .fname, .files .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.att .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
+.att .drop, #text .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
 #composer.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 #attachBtn { align-self: flex-end; margin-left: -8px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -477,7 +464,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .md li + li { margin-top: 2px; }
 .md li.sub { margin-left: 18px; list-style: circle; }
 .md blockquote { margin: 4px 0 6px; padding-left: 10px; border-left: 3px solid var(--line); color: var(--muted); }
-.md code { font: calc(12.5px * var(--fs, 1))/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--inset); color: var(--code);
+.md code { font: calc(12.5px * var(--fs, 1))/1.45 var(--mono); background: var(--inset); color: var(--code);
   padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .md pre { margin: 6px 0; padding: 10px 12px; background: var(--inset); border-radius: 8px; overflow-x: auto; }
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
@@ -510,7 +497,6 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .watch:not(.off) .av.loop .run, .av.loop.live .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
-@media (prefers-reduced-motion: reduce) { .av.loop .turn, .av.loop .run { animation: none; } }
 /* Agents live like the loops' hamsters: open eyes blink now and then; one at
    work hops, and what it wears on its head moves. */
 .av.face .blinky { animation: wink 6s ease-in-out infinite; }
@@ -519,7 +505,8 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 @keyframes hop { 50% { transform: translateY(-1.5px); } }
 .av.face .pulse { animation: twinkle 6s ease-in-out infinite; }
 @keyframes twinkle { 0%, 90%, 100% { transform: scale(1); } 95% { transform: scale(1.3); } }
-.av.face .peek .shades { animation: slide 7s ease-in-out infinite; animation-delay: inherit; }
+.av.face .peek .shades { animation: slide 7s ease-in-out infinite; }
+.av.face, .av.face * { animation-delay: var(--born, 0s) !important; } /* over every shorthand above: see avatar() */
 @keyframes slide { 0%, 84%, 100% { transform: translateY(0); } 88%, 95% { transform: translateY(2.6px); } }
 /* Faces in the feed rest, but the one pointed at and the newest: a hundred of
    them blinking at once kept the page from ever going idle. */
@@ -540,7 +527,6 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 @keyframes sway { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
 @keyframes tilt { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 @keyframes hover { to { transform: translateY(-1.2px); } }
-@media (prefers-reduced-motion: reduce) { .av.face, .av.face * { animation: none !important; } }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
 .asks { display: inline-flex; align-items: center; gap: 4px; align-self: center; height: 18px; padding: 0 7px 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: calc(11px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
@@ -556,9 +542,9 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .ask .answer.gone b { color: var(--muted); }
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
-.ask .opts button { border-radius: 999px; background: var(--btn); }
-.ask .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
-.ask .reply input { background: var(--bg); }
+.ask .opts button, .askItem .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
+.ask .opts .stale, .askItem .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
+.ask .reply input, .askItem .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
 .sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
@@ -617,9 +603,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @keyframes rowOut { to { opacity: 0; transform: translateY(8px) scale(.9); filter: blur(5px); } }
 @keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
 @keyframes rowFlow { to { --flow: 1turn; } }
-@media (prefers-reduced-motion: reduce) { #doing .row, #doing .act { animation: none !important; } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
-#doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+#doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/1.45 var(--mono); color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
 #doing .what { display: contents; }
 #doing span.think { font-style: italic; }
@@ -659,7 +644,6 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @keyframes actStar { 0%, 100% { transform: rotate(0) scale(.85); } 50% { transform: rotate(72deg) scale(1.08); } }
 .act.tool .wrench { animation: actWiggle .9s ease-in-out infinite; }
 @keyframes actWiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
-@media (prefers-reduced-motion: reduce) { .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
@@ -669,7 +653,6 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #text .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
 #text .pic .frame { display: inline-block; position: relative; vertical-align: top; }
 #text .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
-#text .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
 #text .q .drop { background: none; color: var(--muted); }
 #text .q .drop:hover { color: var(--fg); background: var(--hover); }
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
@@ -686,7 +669,6 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
   82% { transform: scale(1.05) rotate(1deg); }
   100% { transform: scale(1) rotate(0); }
 }
-@media (prefers-reduced-motion: reduce) { .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; } }
 .send svg { width: 18px; height: 18px; }
 
 /* info */
@@ -707,11 +689,11 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
 .pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
 /* One tooltip for the page, in the look of the track's popover: a title's text, or the steps of a track. */
-#tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25);
+#tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border-radius: 10px;
   font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
 #tip.on { opacity: 1; }
 /* The question before a step taken by a slip of the hand, in the tooltip's look. */
-#sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); font-size: calc(12.5px * var(--fs, 1)); line-height: 17px; }
+#sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border-radius: 12px; font-size: calc(12.5px * var(--fs, 1)); line-height: 17px; }
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 #sure p { margin: 3px 0 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
 #sure .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
@@ -740,7 +722,6 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .dots i:nth-child(2) { animation-delay: .2s; }
 .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
 .person .kick { flex: none; }
 /* The crown sits on the face's top corner: on the responsible always, on the others when the row is under the pointer. */
 .person .lead { position: absolute; top: -6px; right: -6px; z-index: 1; width: 17px; height: 17px; padding: 0; justify-content: center; border-radius: 50%;
@@ -764,7 +745,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person .acting:empty, .person.busy .role { display: none; } /* at work, what it does stands for its role */
 .person .acting .act { width: 13px; height: 13px; }
 .person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .acting:not(.think) .t { font: calc(11.5px * var(--fs, 1))/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+.person .acting:not(.think) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
 .person .acting.think .t { font-style: italic; }
 .person.off .name { color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 6px; }
@@ -830,6 +811,18 @@ aside summary:hover { color: var(--fg); }
   .bubble { max-width: 88%; }
 }
 #backBtn { display: none; flex: none; }
+/* Reduced motion: everything that moves holds still. */
+@media (prefers-reduced-motion: reduce) {
+  .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
+  .node.run::after, .node.wait::after { animation: none; opacity: 0; }
+  .rooms li { transition: none !important; }
+  .av.loop .turn, .av.loop .run { animation: none; }
+  .av.face, .av.face * { animation: none !important; }
+  #doing .row, #doing .act { animation: none !important; }
+  .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
+  .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; }
+  .dots i { animation: none; opacity: .7; }
+}
 </style>
 </head>
 <body class="noroom">
@@ -847,13 +840,13 @@ aside summary:hover { color: var(--fg); }
 <main>
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
-    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" hidden></div>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
     <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
     <button id="muteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/></svg></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
-    <div id="sharePanel" hidden></div>
+    <div id="sharePanel" popover="auto"></div>
   </header>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -895,7 +888,7 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   job: 'джоба', message: 'Сообщение',
-  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие', explore: 'Explore', exploreNote: 'поиск по коду в сессиях Вече: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
+  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Вече: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
   profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
@@ -944,9 +937,9 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {},
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract'},
   job: 'job', message: 'Message',
-  agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort', explore: 'Explore', exploreNote: 'code search in Veche sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
+  agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Veche sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
   profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
@@ -1158,7 +1151,7 @@ function face(name, gender) {
   const eye = robot ? [0, 3, 4, 5, 6, 8][pick(6)] : pick(eyes.length);
   // eyes blink now and then, each face at its own moment, closed ones squeeze;
   // hearts and stars twinkle, shades slide down the nose
-  const eyeG = svg('g', {class: [5, 6].includes(eye) ? 'pulse' : eye === 7 ? 'peek' : 'blinky', style: `transform-origin: 16px ${Y}px; animation-delay: -${hash(name) % 60 / 10}s`}, ...eyes[eye]());
+  const eyeG = svg('g', {class: [5, 6].includes(eye) ? 'pulse' : eye === 7 ? 'peek' : 'blinky', style: `transform-origin: 16px ${Y}px`}, ...eyes[eye]());
   s.append(eyeG);
   // lashes out of a round eye's upper rim, or hanging from a closed one
   const lash = (cx, side, r) => svg('path', {...line(.8, dark), d: `M${cx + side * r * .7} ${Y - r * .7} l${side * 1.3} -1.3 M${cx + side * r * .2} ${Y - r * .98} l${side * .5} -1.6`});
@@ -1284,10 +1277,12 @@ const glyph = k => {
   g.innerHTML = GLYPHS[k];
   return g;
 };
+// roomOf: the room an agent is responsible for, not put away.
+const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived);
 // asksIn: the rooms a question waits in — its own and, asked in a pipeline
 // room, the tasks it names: e2e asks once for two tasks, both wait on the human.
 const asksIn = a => [a.room, ...(allRooms.find(r => r.name === a.room)?.step
-  ? allRooms.filter(r => !r.step && !r.archived && new RegExp(`(?<![\\w-])${r.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\w)`, 'i').test(a.text)).map(r => r.name) : [])];
+  ? allRooms.filter(r => !r.step && !r.archived && new RegExp(`(?<![\\w-])${reEsc(r.name)}(?!\\w)`, 'i').test(a.text)).map(r => r.name) : [])];
 // need: the status of a room waiting on this human; the question in its tooltip.
 const need = r => {
   const n = inbox.filter(a => asksIn(a).includes(r.name)), c = el('span', 'stage', el('span', 'need', glyph('ask'), n.length > 1 ? `${T.needsYou} · ${n.length}` : T.needsYou));
@@ -1317,7 +1312,7 @@ function showTrack(card) {
   const box = $('#hTrack'), pop = $('#trackPop');
   box.hidden = !Object.keys(tr).length && !waiting;
   $('#sub').hidden = !box.hidden; // the header's second line: the track, or who is in the room
-  if (box.hidden) { pop.hidden = true; return; }
+  if (box.hidden) { shut(pop); return; }
   // A step with no record before one the task has reached was passed before
   // the track was kept: shown passed, dimmed, not as a gap.
   const reached = STEPS.reduce((n, k, i) => tr[k] ? i : n, -1);
@@ -1331,7 +1326,7 @@ function showTrack(card) {
       const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackPick || furthest) ? ' cur' : ''), glyph(k));
       b.type = 'button';
       b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`); // a click tells it, no hover
-      b.onclick = e => { e.stopPropagation(); trackPick = k === trackPick ? '' : k; showTrack(card); };
+      b.onclick = e => { e.stopPropagation(); trackPick = k === trackPick || k === pop.closedPick && justShut(pop) ? '' : k; showTrack(card); }; // its own node closes it
       return b;
     }));
     rail.style.setProperty('--n', STEPS.length);
@@ -1340,13 +1335,20 @@ function showTrack(card) {
     kids.push(rail, el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[furthest]), el('span', '', ...(waiting ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '']))));
   } else kids.push(el('div', 'nowTxt', el('span', '', glyph('wait'), T.waits + ': ' + waiting)));
   box.replaceChildren(...kids);
-  pop.hidden = !trackPick || !tr[trackPick] && at(trackPick).s !== 'past';
-  if (!pop.hidden) {
-    pop.replaceChildren(tell(trackPick), waiting ? el('div', 'waitNow', glyph('wait'), el('span', '', T.waits + ': ' + waiting)) : '');
-    pop.style.left = box.offsetLeft + 'px'; // the header is the box's offset parent
-  }
+  if (!trackPick || !tr[trackPick] && at(trackPick).s !== 'past') return shut(pop);
+  pop.replaceChildren(tell(trackPick), waiting ? el('div', 'waitNow', glyph('wait'), el('span', '', T.waits + ': ' + waiting)) : '');
+  if (!pop.matches(':popover-open')) pop.showPopover();
+  placeNear(pop, box, true);
 }
-document.addEventListener('click', e => { if (trackPick && !e.target.closest('#trackPop, #hTrack')) { trackPick = ''; if (lastSt) showTrack(lastSt.card); } });
+// The track's step and the share panel are popovers: a click elsewhere or Esc
+// closes them. A click on their own opener right after closes it for good.
+const shut = box => { if (box.matches(':popover-open')) box.hidePopover(); };
+const justShut = box => performance.now() - (box.closedAt || 0) < 400;
+for (const box of [$('#trackPop'), $('#sharePanel')]) box.addEventListener('toggle', e => {
+  if (e.newState !== 'closed') return;
+  box.closedAt = performance.now();
+  if (box.id === 'trackPop' && trackPick) { $('#trackPop').closedPick = trackPick; trackPick = ''; if (lastSt) showTrack(lastSt.card); }
+});
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
 // drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
@@ -1368,6 +1370,10 @@ function avatar(name, kind) {
     a = el('span', 'av human', initials(name));
     a.style.setProperty('--hue', hue(name));
   }
+  // A face is drawn anew on every event: born back at the page's start, it
+  // goes on where its last copy was, and does not jump.
+  // Each face in a phase of its own, by its name, so they do not blink as one.
+  if (a.classList.contains('face')) a.style.setProperty('--born', -((document.timeline.currentTime || 0) / 1000 + hash(name) % 60 / 10) + 's');
   a.setAttribute('aria-label', shown(name)); // the name stands beside the face
   return a;
 }
@@ -1477,10 +1483,10 @@ const isEnd = s => s === 'completed' || s === 'failed' || s === 'canceled';
 
 // A read-only link (/s/<token>) shows one room: no list, no writing.
 const BASE = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], SHARED = !!BASE;
-async function api(path, body) {
+async function api(path, body, signal) {
   let r;
-  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {}); }
-  catch { throw new Error(T.offline); } // no answer at all, not "Failed to fetch"
+  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal}); }
+  catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
   return json(r);
 }
 // json reads a reply; one that is not JSON (the login guard, a dead link, a proxy) fails with its own text.
@@ -1616,7 +1622,7 @@ $('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
 
 function renderRooms(rooms) {
   allRooms = rooms;
-  const focused = document.activeElement?.dataset.room; // the list is redrawn on every event: focus comes back after
+  const focused = document.activeElement?.closest?.('.rooms li')?.dataset.room; // the list is redrawn on every event: focus comes back after
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // questions for this human by room, and the newest of them
   for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; for (const n of asksIn(a)) asked[n] = a; }
@@ -1662,11 +1668,14 @@ function renderRooms(rooms) {
     if (!asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     if (r.deaf) li.querySelector('.time').dataset.tip = T.deaf;
     li.onclick = () => go(r.name);
-    li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
-    li.setAttribute('role', 'link');
-    if (r.name === room) li.setAttribute('aria-current', 'page');
-    li.onkeydown = e => { if (e.key === 'Enter') li.click(); };
+    // The name is the link, Tab walks the rooms by it and Enter opens one; the
+    // row's buttons (an epic's fold) stand beside it, not inside a link.
+    const name = li.querySelector('.name');
+    name.tabIndex = 0;
+    name.setAttribute('role', 'link');
+    if (r.name === room) name.setAttribute('aria-current', 'page');
+    name.onkeydown = e => { if (e.key === 'Enter') li.click(); };
     if (group) draggable(li, r.name, group);
     return li;
   };
@@ -1726,7 +1735,7 @@ function renderRooms(rooms) {
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
-  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
+  if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"] > .name`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
 }
 
 // draggable: a pinned room is held and carried among the pinned; the others make way
@@ -1797,12 +1806,33 @@ function draggable(li, name, group) {
 // row share one name on the first and one avatar by the last, this human's own sit on the right; a
 // question carries its answer; a loop's reports in a row fold into the newest;
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
+// feed: what the feed was last drawn from, and its drawing, to draw only
+// what came after when nothing new touches what is drawn.
+let feed = null;
+// feedSig: what a drawing leans on besides the entries: who is here, as what, and the loops at work.
+const feedSig = st => st.members.map(m => m.name + ':' + m.kind).join() + '|' + st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from).join();
 function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
   // The highest pos, not the last: an entry synced from a peer may land mid-log.
   const key = [room, st.entries.reduce((n, v) => Math.max(n, v.pos), 0), st.entries.length, new Date().toDateString()].join(' '); // its length: read further back
   if (log.dataset.key === key) return;
+  const dayKey = log.dataset.key?.split(' ').slice(3).join(' ');
   log.dataset.key = key;
+  // New messages and questions at the end, touching nothing drawn (no answer, no
+  // thread of a question, no question replaced, the same people): drawn and
+  // added, not the whole feed again.
+  const added = feed && feed.room === room && feed.sig === feedSig(st) && dayKey === new Date().toDateString() && st.entries[feed.count - 1]?.id === feed.lastId ? st.entries.slice(feed.count) : null;
+  if (added?.length && added.every(v => v.kind === 'msg' && !feed.askIds.has(v.body?.thread) || v.kind === 'ask' && !v.body?.replaces)) {
+    const atEnd = stick;
+    for (const v of added) {
+      if (v.kind === 'ask') feed.askIds.add(v.id);
+      log.append(...feed.draw(v));
+    }
+    [feed.count, feed.lastId] = [st.entries.length, st.entries.at(-1).id];
+    if (atEnd) log.scrollTop = log.scrollHeight;
+    $('#down').hidden = atEnd;
+    return;
+  }
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const live = new Set(st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from));
   const answers = {}, titles = {};
@@ -1850,12 +1880,15 @@ function renderFeed(st) {
     else li.append(b, acts);
     return li;
   };
-  for (const v of st.entries) {
+  // draw makes an entry's lines, on the state of all before it, and gives back what it added.
+  const draw = v => {
+    const out = [];
     const day = dayOf(v.ts), b = v.body || {};
     if (day !== prevDay) { // no line in the feed: the day shows over it as the reader scrolls back
       const d = el('li', 'day');
       d.dataset.day = dayLabel(v.ts);
       items.push(d);
+      out.push(d);
       prevDay = day; prev = null; reports = {};
     }
     const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? hhmmss(v.ts) : '')));
@@ -1875,13 +1908,12 @@ function renderFeed(st) {
       case 'msg': {
         if (askIds.has(b.thread)) break; // under its question
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
-        if (older) items.splice(items.indexOf(older.node), 1); // the newest report stands for the run
+        if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
         const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
-        pics = new Map((b.files || []).map(f => [blobName(f), f]));
-        const text = el('div', 'text md', md(b.text)), rest = [...pics.values()];
-        pics = new Map();
-        for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors);
+        const [body, rest] = mdFiles(b.text, b.files || []);
+        const text = el('div', 'text md', body);
+        for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
         if (to.length) {
           const first = text.firstElementChild;
           const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
@@ -1957,10 +1989,14 @@ function renderFeed(st) {
     if (node) {
       const said = v.kind === 'msg' || v.kind === 'ask'; // a question goes on its author's run
       items.push(node);
+      out.push(node);
       prev = said ? v : null;
       if (said && kindOf[v.from] !== 'loop') reports = {}; // someone spoke: the next report starts its own line
     }
-  }
+    return out;
+  };
+  for (const v of st.entries) draw(v);
+  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds};
   const fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
@@ -1983,8 +2019,15 @@ function filesOf(files) {
   return el('div', 'files', ...files.map(fileNode));
 }
 const blobName = f => f.sha + ((/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0]);
-// The message being drawn: its files by blob name, until its text places them.
+// The message being drawn: its files by blob name, until its text places them;
+// only mdFiles sets it, for one md() and back.
 let pics = new Map();
+// mdFiles renders a message's text with its pictures where it names them, and
+// gives back the files it did not place.
+function mdFiles(text, files) {
+  pics = new Map(files.map(f => [blobName(f), f]));
+  try { return [md(text), [...pics.values()]]; } finally { pics = new Map(); }
+}
 function placed(file, written) {
   const f = pics.get(file);
   if (!f) return written; // not this message's: as it was written
@@ -2070,18 +2113,21 @@ function quoting(v, thread) {
 // quoteHead turns a quote's "name:" line into its author's name; a click finds
 // the quoted words among that author's messages.
 // ponytail: found by text, so a quote of words edited or out of the loaded feed leads nowhere.
-function quoteHead(q, authors) {
+// A quote is headed by its author only when its words are among what they
+// said here: a message cannot put words in someone's mouth.
+const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function quoteHead(q, authors, entries) {
   const p = q.firstElementChild, t = p && p.tagName === 'P' ? p.firstChild : null;
   const m = t && t.nodeType === 3 && /^(\S+):$/.exec(t.data.trim());
   if (!m || !authors.has(m[1])) return;
+  const want = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')).slice(0, 80);
+  if (!entries.some(v => v.from === m[1] && v.kind === 'msg' && words(v.body.text || '').includes(want))) return;
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
   q.prepend(el('div', 'qwho', shown(m[1])));
   q.onclick = e => {
     if (e.target.closest('a') || !getSelection().isCollapsed) return;
-    const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    const want = words([...q.childNodes].slice(1).map(n => n.textContent).join(' ')).slice(0, 80);
     const li = [...log.querySelectorAll(`li.msg[data-from="${CSS.escape(m[1])}"]`)].reverse()
       .find(l => l !== q.closest('li') && words(l.querySelector('.text')?.textContent || '').includes(want));
     if (li) showEntry(li.dataset.id);
@@ -2119,7 +2165,7 @@ const tipBox = el('div', '');
 [tipBox.id, tipBox.role] = ['tip', 'tooltip'];
 document.body.append(tipBox);
 let tipAt = null, tipWait = 0;
-const tipHide = () => { clearTimeout(tipWait); tipAt = null; tipBox.classList.remove('on'); };
+const tipHide = () => { clearTimeout(tipWait); tipAt?.removeAttribute('aria-describedby'); tipAt = null; tipBox.classList.remove('on'); };
 // A tip shows on hover, on focus from the keyboard, and on a long press on a touch screen.
 document.addEventListener('mouseover', e => showTip(e.target));
 document.addEventListener('focusin', e => { if (e.target.matches?.(':focus-visible')) showTip(e.target); });
@@ -2139,9 +2185,8 @@ function showTip(target) {
     if (!n.tipOf && body.trim() === n.textContent.trim() && n.scrollWidth <= n.clientWidth) return; // it would only say what is in sight
     tipBox.className = n.tipOf ? 'rich' : '';
     tipBox.replaceChildren(body);
-    const r = n.getBoundingClientRect(), b = tipBox.getBoundingClientRect();
-    tipBox.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
-    tipBox.style.top = (r.top - b.height - 6 >= 6 ? r.top - b.height - 6 : r.bottom + 6) + 'px';
+    placeNear(tipBox, n, false);
+    n.setAttribute('aria-describedby', 'tip'); // a screen reader reads it with what it is about
     tipBox.classList.add('on');
   }, 350);
 }
@@ -2156,9 +2201,15 @@ document.body.append(sureBox);
 function popAt(at, ...kids) {
   sureBox.replaceChildren(...kids);
   sureBox.showPopover();
-  const r = at.getBoundingClientRect(), b = sureBox.getBoundingClientRect();
-  sureBox.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
-  sureBox.style.top = (r.bottom + 6 + b.height <= innerHeight - 6 ? r.bottom + 6 : Math.max(6, r.top - b.height - 6)) + 'px';
+  placeNear(sureBox, at, true);
+}
+// placeNear puts a floating box by an element, inside the window: below it
+// or above, whichever was asked, if it fits there.
+function placeNear(box, at, below) {
+  const r = at.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const under = r.bottom + 6, over = r.top - b.height - 6;
+  box.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
+  box.style.top = Math.max(6, below ? (under + b.height <= innerHeight - 6 ? under : over) : (over >= 6 ? over : under)) + 'px';
 }
 function sure(at, q, note, yes, go) {
   const ok = el('button', 'primary', yes), no = el('button', '', T.cancel);
@@ -2175,7 +2226,9 @@ const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).k
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
 // A loop's tooltip: what it asks and when it asks next, its error first.
 let loopsSeen = {}; // the daemon's loops by name, as last fetched
-const checkOf = c => el('span', 'st', el('b', '', (/\/browse\//.test(c.url) ? 'Jira ' : /merge_requests/.test(c.url) ? 'MR ' : '') + urlLabel(c.url)),
+// urlKind: what a watched URL is, said before its label (urlLabel): a ticket or an MR.
+const urlKind = u => /\/browse\//.test(u) ? 'Jira ' : /merge_requests/.test(u) ? 'MR ' : '';
+const checkOf = c => el('span', 'st', el('b', '', urlKind(c.url) + urlLabel(c.url)),
   '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
 const loopTip = lp => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, ...(lp.checks || []).map(checkOf));
 // A loop's title said short: its pace and its command, without the binary's path.
@@ -2327,7 +2380,7 @@ function ring(node, name) {
 // mood: what an agent's face shows over it — a ? while it asks, an hourglass
 // while it waits on something, zzz while idle; at work the face hops on its own.
 function mood(n) {
-  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (allRooms.find(x => x.responsible === n && !x.archived) || {}).wait ? 'wait' : 'idle';
+  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (roomOf(n) || {}).wait ? 'wait' : 'idle';
   if (!m) return null;
   const i = el('i', 'mood ' + m, ...(m === 'ask' ? ['?'] : m === 'wait' ? [glyph('wait')] : ['z', 'z', 'z'].map(z => el('b', '', z))));
   i.setAttribute('aria-hidden', 'true'); // the tooltip on the face says it in words
@@ -2336,7 +2389,7 @@ function mood(n) {
 // agentTip: what an agent is up to, for its face — the room it leads (one task
 // at a time) and where that stands, what it does now, how full its context is.
 function agentTip(name) {
-  const r = allRooms.find(x => x.responsible === name && !x.archived), w = r && where(r.track);
+  const r = roomOf(name), w = r && where(r.track);
   const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
   const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
@@ -2354,21 +2407,22 @@ function dots(name) {
 }
 
 // kickButton takes an agent out of the room; one that writes there again comes back.
-function kickButton(name) {
-  const b = el('button', 'icon kick', '×');
+// btn: a button that sends no form, named for screen readers.
+function btn(cls, text, label, onclick) {
+  const b = el('button', cls, text);
   b.type = 'button';
-  b.setAttribute('aria-label', T.kick + ': ' + shown(name));
-  b.onclick = () => sure(b.closest('.person') || b, T.kickQ(shown(name)), null, T.kick, async () => { if (await post0('/api/leave', {room, name})) refresh(); });
+  b.setAttribute('aria-label', label);
+  b.onclick = onclick;
+  return b;
+}
+function kickButton(name) {
+  const b = btn('icon kick', '×', T.kick + ': ' + shown(name), () => sure(b.closest('.person') || b, T.kickQ(shown(name)), null, T.kick, async () => { if (await post0('/api/leave', {room, name})) refresh(); }));
   return b;
 }
 
 // stopButton ends a watch: the page may not stop a loop itself, it tells it to.
 function stopButton(name) {
-  const b = el('button', 'icon kick', '×');
-  b.type = 'button';
-  b.setAttribute('aria-label', T.stopWatch + ': ' + shown(name));
-  b.onclick = async e => { e.stopPropagation(); if (await post('msg', {text: '@' + name + ' stop', to: [name]})) refresh(); };
-  return b;
+  return btn('icon kick', '×', T.stopWatch + ': ' + shown(name), async e => { e.stopPropagation(); if (await post('msg', {text: '@' + name + ' stop', to: [name]})) refresh(); });
 }
 
 // leadButton: the crown marks the room's responsible; on another agent it
@@ -2393,7 +2447,7 @@ function renderInfo(st) {
   // they are up to: at work, asking this human, waiting on something, idle,
   // not listening; by the name people see within each.
   const orch = n => n === 'orchestrator' || (people[n] || {}).role === 'orchestrator';
-  const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (allRooms.find(x => x.responsible === m.name && !x.archived) || {}).wait ? 2 : m.listening && !m.muted ? 3 : 4;
+  const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (roomOf(m.name) || {}).wait ? 2 : m.listening && !m.muted ? 3 : 4;
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
   const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
   const at = n => held.indexOf(n);
@@ -2430,8 +2484,9 @@ function renderInfo(st) {
   text.dataset.ph = lead && lead !== me ? (deaf ? T.placeholderDeaf(shown(lead)) : pick(T.placeholderTo(shown(lead)))) : pick(T.placeholder);
 
   showTrack(st.card);
-  $('#leasesSec').hidden = !st.leases.length;
-  $('#leases').replaceChildren(...st.leases.map(l => el('li', 'lease',
+  const leases = st.leases.filter(l => l.until > Date.now()); // one run out goes without asking the daemon
+  $('#leasesSec').hidden = !leases.length;
+  $('#leases').replaceChildren(...leases.map(l => el('li', 'lease',
     el('div', 'row', el('span', 'ic', icon('lock')), el('span', 'title', l.res), el('span', 'right state working', left(l.until))),
     el('div', 'note', `${shown(l.holder)} · ${T.until} ${hhmm(l.until)}` + (l.note ? ' — ' + l.note : '')))));
 
@@ -2465,7 +2520,7 @@ function renderInfo(st) {
   $('#watchSec').hidden = !watching.length;
   $('#watches').replaceChildren(...watching.map(t => {
     const [, , , cmd] = LOOP.exec(t.title), url = /https?:\/\/\S+/.exec(cmd), runner = st.members.find(x => x.name === t.from);
-    const kind = /\bveche gitlab\b/.test(cmd) ? 'MR ' : /\bveche jira\b/.test(cmd) ? 'Jira ' : '';
+    const kind = url ? urlKind(url[0]) : '';
     const said = [...st.entries].reverse().find(e => e.from === t.from && e.kind === 'msg');
     const key = url ? urlLabel(url[0]) : '';
     // Where what it watches stands (its watcher keeps it), else what it said last.
@@ -2567,10 +2622,14 @@ async function loadRoom() {
   if (!SHARED) showShare(false).catch(() => {});
   const name = room;
   if (seenStates.has(name) && lastSt?.name !== name) show(seenStates.get(name)); // a room looked at before shows at once, then comes fresh
-  const st = await api(`/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name)).catch(e => {
+  roomFetch?.abort(); // another room picked meanwhile: its 300 entries need not come
+  roomFetch = new AbortController();
+  const st = await api(`/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), null, roomFetch.signal).catch(e => {
+    if (e.name === 'AbortError') return null;
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
+  if (!st) return; // left for another room
   seenStates.delete(name); // the rooms looked at last, five of them
   seenStates.set(name, st);
   if (seenStates.size > 5) seenStates.delete(seenStates.keys().next().value);
@@ -2578,6 +2637,7 @@ async function loadRoom() {
 }
 const seenStates = new Map(); // room → its state when last fetched
 const roomLimit = new Map(); // room → how many entries its reader scrolled back to; 300 at first
+let roomFetch; // the room's state on its way
 // older reads 300 entries further back once the reader is at the top of the feed, where they were.
 let loadingOlder = false;
 async function older() {
@@ -2806,7 +2866,7 @@ const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [[
 function agentRows(p) {
   const save = k => async v => !!(await post0('/api/agents', {[k]: v}));
   return [srow(T.model, null, seg(T.model, p.model, [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']], save('model'))),
-    srow(T.effort, null, seg(T.effort, p.effort, [['medium', 'medium'], ['high', 'high'], ['xhigh', 'xhigh']], save('effort'))),
+    srow(T.effort, null, seg(T.effort, p.effort, [['medium', T.efforts.medium], ['high', T.efforts.high], ['xhigh', T.efforts.xhigh]], save('effort'))),
     srow(T.explore, T.exploreNote, seg(T.explore, p.explore, [['inherit', T.inherit], ['claude-haiku-5-5', 'Haiku'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-opus-5-5', 'Opus']], save('explore')))];
 }
 // The agents of this device, by role: a face, a name, and the gender that
@@ -2850,10 +2910,7 @@ function rightsBox(got) {
     }, w));
     add.onclick = () => { const k = key.value.trim(); if (k && draft.size) { map[k] = ROLE_ORDER.filter(w => draft.has(w)); save(); } };
     return [group(title), ...Object.keys(map).sort().map(k => {
-      const drop = el('button', 'icon x', '×');
-      drop.type = 'button';
-      drop.setAttribute('aria-label', `${T.dropTester}: ${k}`);
-      drop.onclick = () => sure(drop, T.dropQ(k), null, T.dropTester, () => { delete map[k]; save(); });
+      const drop = btn('icon x', '×', `${T.dropTester}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropTester, () => { delete map[k]; save(); }));
       return rule(map, k, el('code', '', k), drop);
     }), el('tr', 'add', el('th', '', key), ...marks, el('td', '', add))];
   };
@@ -2918,7 +2975,7 @@ async function renderHome() {
   });
   // The pipeline's agents, free or not; a task's agent only in action — at
   // work, asking, waiting on something: between turns it keeps its task, it is not free.
-  const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived), piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
+  const piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
   const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (piped(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
   const agRow = n => {
@@ -2995,10 +3052,7 @@ function testersBox(m) {
       i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
       return i;
     };
-    const drop = el('button', 'icon x', '×');
-    drop.type = 'button';
-    drop.setAttribute('aria-label', `${T.dropTester}: ${shown(name)}`);
-    drop.onclick = () => u.login ? sure(drop, T.dropQ(shown(name)), T.dropTesterNote, T.dropTester, () => { fresh.delete(name); save(name, {login: '', password: '', account: '', note: ''}); }) : (fresh.delete(name), redraw());
+    const drop = btn('icon x', '×', `${T.dropTester}: ${shown(name)}`, () => u.login ? sure(drop, T.dropQ(shown(name)), T.dropTesterNote, T.dropTester, () => { fresh.delete(name); save(name, {login: '', password: '', account: '', note: ''}); }) : (fresh.delete(name), redraw()));
     return el('div', 'srow tester', el('div', 'lbl', agName(name)), el('div', 'tGrid', field('login', T.login), field('password', u.password ? T.passwordSet : T.password), field('account', T.accountField)), drop);
   };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
@@ -3053,7 +3107,6 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || e.target.closest('#card')) return;
-  $('#sharePanel').hidden = true;
   document.body.classList.remove('info');
 }, true); // before the field's own Escape takes it out of the card
 $('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
@@ -3241,7 +3294,7 @@ async function showShare(open) {
   const btn = $('#shareBtn'), panel = $('#sharePanel');
   tip(btn, live ? T.sharedUntil(hhmm(live.until)) : T.share, !!live);
   btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
-  if (!open || !live) { if (!live) panel.hidden = true; return; }
+  if (!open || !live) { if (!live) shut(panel); return; }
   const kind = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u) ? T.tailnet : T.lan;
   panel.replaceChildren(el('b', '', T.shareTitle), ...live.urls.map(u => {
     const b = el('button', '', T.copy);
@@ -3251,19 +3304,20 @@ async function showShare(open) {
   }), el('div', 'foot', el('span', 'hint', T.shareNote(hhmm(live.until))), (() => {
     const r = el('button', '', T.revoke);
     r.type = 'button';
-    r.onclick = async () => { await api('/api/share', {room, stop: true}); panel.hidden = true; showShare(false); };
+    r.onclick = async () => { await api('/api/share', {room, stop: true}); shut(panel); showShare(false); };
     return r;
   })(), (() => {
     const c = el('button', '', T.close);
     c.type = 'button';
-    c.onclick = () => { panel.hidden = true; };
+    c.onclick = () => shut(panel);
     return c;
   })()));
-  panel.hidden = false;
+  if (!panel.matches(':popover-open')) panel.showPopover();
+  panel.style.top = $('main header').getBoundingClientRect().bottom + 6 + 'px';
 }
 $('#shareBtn').onclick = async () => {
   const panel = $('#sharePanel');
-  if (!panel.hidden) { panel.hidden = true; return; }
+  if (panel.matches(':popover-open') || justShut(panel)) return shut(panel); // the button closes what it opened
   try {
     if ((await api('/api/shares')).some(s => s.room === room)) return await showShare(true);
     // A link serves the room on the network for hours: asked first, not made by a stray click.
@@ -3287,7 +3341,7 @@ $('#archiveBtn').onclick = async () => {
 };
 function route() {
   if (SHARED) return;
-  $('#sharePanel').hidden = true; room = pathRoom(); document.body.classList.remove('info');
+  shut($('#sharePanel')); room = pathRoom(); document.body.classList.remove('info');
   if (room !== SETTINGS && room !== HOME) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   $('#err').textContent = ''; // an error belongs to the page it came on
@@ -3337,7 +3391,7 @@ api('/api/whoami').then(w => {
     document.body.classList.remove('offline');
     api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
   };
-  setInterval(refresh, 30000); // lease countdowns and expiry
+  setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
   showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in

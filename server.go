@@ -44,8 +44,9 @@ func serveFont(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "font/woff2")
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Write(b)
+	w.Header().Set("Cache-Control", "no-cache") // asked again each time, answered 304: a font a new build changes reaches the page
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(b)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
 }
 
 // uiRev names this build's page: an open tab whose daemon came back with
