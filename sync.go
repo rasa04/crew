@@ -134,7 +134,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		fresh    []*rec
 		firstErr error
 		dirty    = map[*Room]bool{}
-		held     map[*Room]map[string]string // own leases before this batch, in every room: one may lose to another room's
+		held     map[*Room]map[string]*leaseState // own leases before this batch, in every room: one may lose to another room's
 	)
 	for _, line := range lines {
 		r, err := s.ingestLine(line, via)
@@ -149,7 +149,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 		fresh = append(fresh, r)
 		if held == nil {
-			held = map[*Room]map[string]string{}
+			held = map[*Room]map[string]*leaseState{}
 			for _, room := range s.rooms {
 				held[room] = s.ownLeases(room)
 			}

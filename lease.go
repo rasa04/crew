@@ -16,14 +16,22 @@ import (
 // lostLeases: a take from another device that sorts first wins, in this room
 // or another, and the local holder that already went ahead (held: the own
 // leases before a sync) has to hear it. Its lease in another room is
-// released, or it would hold the resource again once the winner lets go;
-// s.mu is held.
-func (s *Store) lostLeases(held map[*Room]map[string]string) {
+// released, or it would hold the resource again once the winner lets go. A
+// take the winner's lease outlived in the fold never held at all, though the
+// winner has let go since: its holder hears that, and those waiting for it
+// that it is free; s.mu is held.
+func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 	now := s.now().UnixMilli()
 	for room, own := range held {
-		for res, pub := range own {
+		for res, was := range own {
+			pub := was.holder
 			l, _ := s.activeLease(res)
-			if l == nil || l.holder == pub {
+			switch {
+			case l != nil && l.holder == pub, l == nil && was.until <= now: // still its own, or ran out: the timer tells
+				continue
+			case l == nil:
+				s.notice(room.Name, pub, "your lease on "+res+" is void: a take from another device came first; it is free now, lease it again if you still use it", false)
+				s.freed(res, "")
 				continue
 			}
 			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
@@ -180,12 +188,12 @@ func (s *Store) loadWaits() {
 
 // ownLeases lists what this device's identities hold in a room: live leases
 // there that no other room's lease comes before.
-func (s *Store) ownLeases(room *Room) map[string]string {
-	out := map[string]string{}
+func (s *Store) ownLeases(room *Room) map[string]*leaseState {
+	out := map[string]*leaseState{}
 	for res, l := range room.leases {
 		id := s.idents[s.names[l.holder]]
 		if held, _ := s.activeLease(res); held == l && id != nil && id.pub == l.holder {
-			out[res] = l.holder
+			out[res] = l
 		}
 	}
 	return out

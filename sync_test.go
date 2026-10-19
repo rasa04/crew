@@ -205,6 +205,60 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 	}
 }
 
+// A take that sorts after another device's, which was released or ran out
+// before the devices met, never held: its holder hears so, and so do those
+// waiting for it, when nobody else told them it is free.
+func TestLeaseVoidedInSyncIsTold(t *testing.T) {
+	for _, released := range []bool{true, false} {
+		t0 := time.Now().Add(-10 * time.Minute)
+		at := func(d time.Duration) func() time.Time { return func() time.Time { return t0.Add(d) } }
+		a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		a.devices[b.owner.pub] = true
+		a.Join("pa")
+		a.Join("pc")
+		b.Join("pb")
+		b.now = at(0)
+		mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 60})
+		a.now = at(30 * time.Second) // pb's lease still runs: pa's take loses to it in the fold
+		for range 5 {
+			mustPost(t, a, "pa", "r", "msg", msgBody{Text: "busy"})
+		}
+		mustPost(t, a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		if _, err := tryPost(a, "pc", "r", "lease", leaseBody{Res: "m4", Op: "take"}); err == nil {
+			t.Fatal("pc took m4 from pa")
+		}
+		if released {
+			b.now = at(40 * time.Second)
+			for range 20 { // pb's release sorts after pa's take
+				mustPost(t, b, "pb", "r", "msg", msgBody{Text: "work"})
+			}
+			mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		}
+		a.now = at(90 * time.Second)
+		_, sa := a.Subscribe(Filter{For: "pa"}, a.Pos())
+		_, sc := a.Subscribe(Filter{For: "pc"}, a.Pos())
+		if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		heard := func(sb *sub) string {
+			select {
+			case v := <-sb.ch:
+				var m msgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		if pa, pc := heard(sa), heard(sc); !strings.HasPrefix(pa, "your lease on m4 is void") || !strings.HasPrefix(pc, "m4 is free") {
+			t.Fatalf("released %v: pa heard %q, pc heard %q", released, pa, pc)
+		}
+		if st, _ := a.RoomState("r", 1); len(st.Leases) != 0 {
+			t.Fatalf("leases %+v", st.Leases)
+		}
+	}
+}
+
 func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
