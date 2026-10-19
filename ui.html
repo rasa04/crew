@@ -676,6 +676,13 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @keyframes actStar { 0%, 100% { transform: rotate(0) scale(.85); } 50% { transform: rotate(72deg) scale(1.08); } }
 .act.tool .wrench { animation: actWiggle .9s ease-in-out infinite; }
 @keyframes actWiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+/* Waiting: on the human's answer a question mark nods, on others the glass turns. */
+.act.q { color: var(--amber); }
+.act.q .mark { transform-origin: 50% 60%; animation: actNod 1.6s ease-in-out infinite; }
+@keyframes actNod { 0%, 70%, 100% { transform: none; } 80% { transform: rotate(-12deg); } 90% { transform: rotate(10deg); } }
+.act.wait { color: var(--muted); }
+.act.wait .glass { transform-origin: 50% 50%; animation: actGlass 3s ease-in-out infinite; }
+@keyframes actGlass { 0%, 40% { transform: none; } 55%, 100% { transform: rotate(180deg); } }
 /* Waiting on a prompt: the row in amber and a hand that waves for the human. */
 .act.ask { color: var(--amber); }
 .act.ask .hand { transform-origin: 50% 90%; animation: actWave2 1.3s ease-in-out infinite; }
@@ -781,11 +788,12 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 @media (hover: none) { .person .kick { opacity: .6; } }
 .person .role { font-size: calc(12px * var(--fs, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
-.person .acting:empty, .person.busy .role { display: none; } /* at work, what it does stands for its role */
+.person .acting:empty, .person.said .role { display: none; } /* what it does or waits on stands for its role */
 .person .acting .act { width: 13px; height: 13px; }
 .person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .acting:not(.think, .ask) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
-.person .acting.ask .t { color: var(--amber); font-weight: 500; } /* the human is needed in a session's window */
+.person .acting:not(.think, .ask, .q, .wait) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
+.person .acting.ask .t, .person .acting.q .t { color: var(--amber); font-weight: 500; } /* the human is needed: a session's window, or an answer */
+.person .acting.wait .t { color: var(--muted); } /* it waits on someone else: said in words */
 .person .acting.think .t { font-style: italic; }
 .person.off .name { color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 6px; }
@@ -957,7 +965,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', asks: 'ждёт разрешения', asksIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', asksTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -1008,7 +1016,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', asks: 'waits for permission', asksIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', asksTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -1334,7 +1342,7 @@ const asksIn = a => [a.room, ...(allRooms.find(r => r.name === a.room)?.step
 const need = r => {
   const n = inbox.filter(a => asksIn(a).includes(r.name)), p = Object.keys(asking).filter(x => roomOf(x) === r), k = n.length + p.length;
   const c = el('span', 'stage', el('span', 'need', glyph('ask'), k > 1 ? `${T.needsYou} · ${k}` : T.needsYou));
-  c.dataset.tip = [...p.map(x => T.asksTip(shown(x), askHost(x), asking[x].text)), ...n.map(a => '? ' + plain(a.text).split('\n')[0])].join('\n');
+  c.dataset.tip = [...p.map(x => T.permTip(shown(x), askHost(x), asking[x].text)), ...n.map(a => '? ' + plain(a.text).split('\n')[0])].join('\n');
   return c;
 };
 // chip: a room's one status. Its tooltip tells the steps it stands on and
@@ -2404,6 +2412,8 @@ const ACTS = {
   net: '<circle cx="6" cy="18" r="2"/><path class="w1" d="M6 11.5a6.5 6.5 0 0 1 6.5 6.5"/><path class="w2" d="M6 5a13 13 0 0 1 13 13"/>',
   agent: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path class="faint" d="M8 12h8"/><circle class="hop" cx="9" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   skill: '<path class="star" d="M12 3l2 5.6 6 .4-4.6 3.8 1.5 5.8L12 15.4 7.1 18.6l1.5-5.8L4 9l6-.4z"/>',
+  q: '<circle cx="12" cy="12" r="9"/><path class="mark" d="M9.6 9.2a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path class="mark" d="M12 17h.01"/>',
+  wait: '<g class="glass"><path d="M7 3h10M7 21h10"/><path d="M8 3c0 4 4 5 4 9s-4 5-4 9M16 3c0 4-4 5-4 9s4 5 4 9"/></g><path class="sand" d="M10 18.5h4"/>',
   ask: '<g class="hand"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>',
   tool: '<path class="wrench" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
 };
@@ -2433,9 +2443,9 @@ function renderDoing() {
     const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
-      r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.asksIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
+      r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.permIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
       r.dataset.text = k + (d ? d.text : '');
-      r.title = a ? T.asksTip(shown(n), askHost(n), d.text) : d ? d.text : '';
+      r.title = a ? T.permTip(shown(n), askHost(n), d.text) : d ? d.text : '';
       if (w0) spring(r, w0, r.offsetWidth);
     } else if (d) r.querySelector('.ago').textContent = ago;
     r.style.setProperty('--i', hue(n) % 7); // its own phase, the same at every poll
@@ -2466,14 +2476,16 @@ function renderNow() {
   for (const li of document.querySelectorAll('#people li.person[data-who]')) {
     const n = li.dataset.who, now = li.querySelector('.acting');
     if (!now) continue;
-    const on = isBusy(n), a = asking[n], d = a || doing[n], k = !on ? '' : a ? 'ask' : doingKind(d && d.text);
+    const on = isBusy(n), a = asking[n], d = a || doing[n], q = !on && inbox.find(x => x.from === n), w = !on && !q && (roomOf(n) || {}).wait;
+    const k = on ? (a ? 'ask' : doingKind(d && d.text)) : q ? 'q' : w ? 'wait' : '';
     li.classList.toggle('busy', on);
+    li.classList.toggle('said', !!k); // what it does or waits on stands for its role
     if (now.dataset.kind !== k) {
-      now.replaceChildren(...on ? [actIcon(k), el('span', 't')] : []);
+      now.replaceChildren(...k ? [actIcon(k), el('span', 't')] : []);
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    if (on) [now.querySelector('.t').textContent, now.title] = a ? [T.asks, T.asksTip(shown(n), askHost(n), d.text)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    if (k) [now.querySelector('.t').textContent, now.title] = a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
   }
 }
 // renderSeen: by the time of one's own message, the agents that have it in
@@ -2511,8 +2523,9 @@ function ring(node, name) {
 }
 // mood: what an agent's face shows over it — a ? while it asks, an hourglass
 // while it waits on something, zzz while idle; at work the face hops on its own.
-function mood(n) {
-  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (roomOf(n) || {}).wait ? 'wait' : 'idle';
+// told: the line beside the face says what it waits on, so no hourglass on it.
+function mood(n, told) {
+  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (roomOf(n) || {}).wait ? (told ? '' : 'wait') : 'idle';
   if (!m) return null;
   const i = el('i', 'mood ' + m, ...(m === 'ask' ? ['?'] : m === 'wait' ? [glyph('wait')] : ['z', 'z', 'z'].map(z => el('b', '', z))));
   i.setAttribute('aria-hidden', 'true'); // the tooltip on the face says it in words
@@ -2589,7 +2602,7 @@ function renderInfo(st) {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
       : m.listening ? (work ? '' : T.listening) : T.deaf;
-    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name)), m.name), human ? '' : m.name);
+    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true)), m.name), human ? '' : m.name);
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
