@@ -609,7 +609,12 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s, margin .3s ease-out, padding .3s ease-out; }
+/* Idle and empty, the box waits a size smaller; a focus springs it out to full size and it settles back softly.
+   Its top margin takes what its padding gives, at the same pace, so the composer stays one height and the feed stays put. */
+#composer:not(:focus-within) .box:has(#text:empty) { margin: 8px min(12%, 80px) 0; padding-block: 2px; }
+#composer:focus-within .box { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  transition: border-color .15s, margin .6s var(--spring), padding .6s var(--spring); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
 .clk { display: inline-grid; justify-items: end; }
@@ -873,6 +878,7 @@ aside summary:hover { color: var(--fg); }
   #doing .row, #doing .act { animation: none !important; }
   .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
   .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; }
+  #composer .box { transition: border-color .15s !important; }
   .dots i { animation: none; opacity: .7; }
 }
 </style>
