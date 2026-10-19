@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -121,5 +122,35 @@ func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 	ln.Close()
 	if hs := shareHosts(addr); len(hs) != 1 || !strings.Contains(hs[0], "localhost") && !strings.Contains(hs[0], "[::]") {
 		t.Errorf("nothing listens, got %v", hs)
+	}
+}
+
+// A guest's live feed is the room as its page shows it: no member, mute or
+// archive bookkeeping, which names every key ever in the room and its owner.
+func TestShareWatchHasNoBookkeeping(t *testing.T) {
+	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	d.store.Join("kicked")
+	c.write("kicked", "open", "msg", msgBody{Text: "x"})
+	d.store.Leave("open", "kicked")
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch?after=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	br := bufio.NewReader(resp.Body)
+	var kinds []string
+	for line := ""; line != ": ok\n"; {
+		if line, err = br.ReadString('\n'); err != nil {
+			t.Fatal(err)
+		}
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			var v View
+			json.Unmarshal([]byte(data), &v)
+			kinds = append(kinds, v.Kind)
+		}
+	}
+	if strings.Join(kinds, " ") != "msg" {
+		t.Fatalf("the guest got %v, want the message alone", kinds)
 	}
 }
