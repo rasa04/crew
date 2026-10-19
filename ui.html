@@ -455,12 +455,15 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
 .msg.flash .bubble { animation: flash 1.2s ease-out; }
-.bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
+.bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
+.bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta, .bubble:has(.files a.pic) .text > :not(.files, .pics) { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
+.bubble:has(.files a.pic) .text > :first-child:not(.files, .pics), .bubble:has(.files a.pic) > .head { padding-top: 2px; }
+.bubble:has(.files a.pic) .files a.pic img { border-radius: 12px; }
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
 @media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
-.bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 7px 12px; overflow-wrap: anywhere; display: flow-root; }
+.bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* A run of one author's messages reads as one block: the corners between them stay small. */
 .msg.tail .bubble, .msg:has(+ .msg.cont) .bubble { border-bottom-left-radius: 6px; }
 .msg.cont .bubble { border-top-left-radius: 6px; }
