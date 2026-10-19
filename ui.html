@@ -23,6 +23,9 @@
     --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
   }
 }
+:root { color-scheme: light dark; } /* native controls, scrollbars and pickers follow the theme */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
   --sel: #333333; --btn: #383838; --accent: #d97757; --accent-text: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
@@ -44,7 +47,8 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
 /* The room list's edge drags it wider; a double click puts it back. */
 #navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 3px); width: 6px; cursor: col-resize; z-index: 3; }
-#navGrip:hover, #navGrip.on { background: var(--accent); opacity: .5; }
+#navGrip:hover, #navGrip.on, #navGrip:focus-visible { background: var(--accent); opacity: .5; outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.shared #navGrip { display: none; }
 button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: var(--btn); border: 1px solid transparent; border-radius: 8px; padding: 4px 12px; }
@@ -239,6 +243,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .mark { font-size: 11px; margin-left: 5px; }
 .rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .rooms .name.topic + .time { align-self: start; padding-top: 2px; }
+.rooms .time.deaf { opacity: .5; } /* its responsible does not listen: the time stays, dimmed; the tip says why */
 .rooms .time { color: var(--muted); font-size: 10.5px; white-space: nowrap; justify-self: end; display: inline-flex; align-items: center; gap: 5px; }
 /* A pinned room: a small pin by its time, as the header's pin button draws it. */
 .rooms .pinned { display: inline-flex; margin-right: 5px; vertical-align: -1px; color: var(--muted); }
@@ -853,6 +858,7 @@ aside summary:hover { color: var(--fg); }
   </form>
 </main>
 <div id="err" role="alert"></div>
+<div id="announce" class="sr" aria-live="polite"></div>
 <aside>
   <section id="tasksSec"><h3><span data-t="inWork"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
@@ -1400,6 +1406,7 @@ function urlLabel(u) {
 function link(href, label, bare) {
   const a = el('a', bare ? 'url' : '', label);
   a.href = href;
+  if (!bare) try { a.title = new URL(href).host; } catch {} // a label can say any host: the tip says the real one
   a.target = '_blank';
   a.rel = 'noopener noreferrer';
   return a;
@@ -1640,10 +1647,11 @@ function renderRooms(rooms) {
   const item = (r, group) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
-      el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.deaf ? T.deaf : r.last ? when(r.last) : ''),
+      el('span', 'time' + (r.deaf ? ' deaf' : ''), r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
       el('span', 'preview', asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
     if (!asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
+    if (r.deaf) li.querySelector('.time').dataset.tip = T.deaf;
     li.onclick = () => go(r.name);
     li.tabIndex = 0; // Tab walks the rooms, Enter opens one
     li.dataset.room = r.name;
@@ -1783,7 +1791,7 @@ function draggable(li, name, group) {
 function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
   // The highest pos, not the last: an entry synced from a peer may land mid-log.
-  const key = [room, st.entries.reduce((n, v) => Math.max(n, v.pos), 0), new Date().toDateString()].join(' ');
+  const key = [room, st.entries.reduce((n, v) => Math.max(n, v.pos), 0), st.entries.length, new Date().toDateString()].join(' '); // its length: read further back
   if (log.dataset.key === key) return;
   log.dataset.key = key;
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
@@ -2547,7 +2555,7 @@ async function loadRoom() {
   if (!SHARED) showShare(false).catch(() => {});
   const name = room;
   if (seenStates.has(name) && lastSt?.name !== name) show(seenStates.get(name)); // a room looked at before shows at once, then comes fresh
-  const st = await api('/api/room?limit=300&name=' + encodeURIComponent(name)).catch(e => {
+  const st = await api(`/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name)).catch(e => {
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
@@ -2557,6 +2565,17 @@ async function loadRoom() {
   if (name === room) show(st); // another room was picked meanwhile
 }
 const seenStates = new Map(); // room → its state when last fetched
+const roomLimit = new Map(); // room → how many entries its reader scrolled back to; 300 at first
+// older reads 300 entries further back once the reader is at the top of the feed, where they were.
+let loadingOlder = false;
+async function older() {
+  const n = roomLimit.get(room) || 300;
+  if (loadingOlder || !lastSt || lastSt.name !== room || lastSt.entries.length < n || n >= 3000) return; // all there is, or as far as a page holds
+  loadingOlder = true;
+  roomLimit.set(room, n + 300);
+  const h = log.scrollHeight;
+  try { await loadRoom(); log.scrollTop += log.scrollHeight - h; } finally { loadingOlder = false; }
+}
 function show(st) {
   members = st.members;
   lastSt = st;
@@ -2615,13 +2634,21 @@ function refresh(roomToo = true) {
     };
   };
   grip.ondblclick = () => { document.body.style.removeProperty('--nav-w'); prefs.set('navW', null); };
+  grip.tabIndex = 0; // the keyboard moves it too, by the arrows
+  grip.onkeydown = e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const w = Math.max(200, Math.min(560, ($('nav').getBoundingClientRect().width | 0) + (e.key === 'ArrowRight' ? 16 : -16)));
+    set(w);
+    prefs.set('navW', w);
+  };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); showBusy(); } });
 // A daemon back from a restart may serve a newer page than this one: the page
 // takes it at once, or as soon as nothing typed would be lost.
-let stale = false;
+let pageStale = false;
 function takeNewPage() {
-  if (!stale) return;
+  if (!pageStale) return;
   // A draft counts while its question is still open for this human: one answered or withdrawn has no field left.
   if (text.value.trim() || attached.length || inbox.some(a => (drafts[a.id] || '').trim()) || $('#cardKey').value || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
   else location.reload();
@@ -3168,6 +3195,7 @@ let stick = true; // the reader is at the newest: the feed keeps them there as i
 let dayOff;
 log.onscroll = () => {
   stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
   // Scrolled back, the day of what is at the top shows a moment above the feed.
   const pill = $('#dayPill'), top = log.getBoundingClientRect().top + 24;
@@ -3273,7 +3301,12 @@ api('/api/whoami').then(w => {
   refresh();
   loadPeople();
   const es = new EventSource(BASE + '/api/watch');
-  es.onmessage = e => { let v; try { v = JSON.parse(e.data); } catch {} refresh(!v || v.room === room); };
+  es.onmessage = e => {
+    let v;
+    try { v = JSON.parse(e.data); } catch {}
+    if (v && v.room === room && (v.kind === 'msg' || v.kind === 'ask') && v.from !== me) $('#announce').textContent = `${shown(v.from)}: ${(v.body?.text || '').split('\n')[0]}`; // a screen reader hears what came
+    refresh(!v || v.room === room);
+  };
   document.body.dataset.offline = T.offline;
   es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
     setTimeout(refresh, 1000);
@@ -3281,7 +3314,7 @@ api('/api/whoami').then(w => {
   };
   es.onopen = () => { // back after a restart: catch up
     document.body.classList.remove('offline');
-    api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
+    api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
   };
   setInterval(refresh, 30000); // lease countdowns and expiry
   showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
