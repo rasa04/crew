@@ -204,9 +204,14 @@ func roomID(name string) string {
 
 // commit writes an entry, signed and checked, to its feed and takes it in:
 // the one way an entry lands, made here (append) or from a peer (ingestLine).
-// line ends with its newline; via names the peer it came from.
-func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string) (*rec, error) {
-	if err := appendLine(filepath.Join(s.dir, "rooms", room.ID, e.Author+".jsonl"), line); err != nil {
+// line ends with its newline; via names the peer it came from. Unsynced, its
+// feed is the caller's to sync before the store's lock lets anyone see it.
+func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string, synced bool) (*rec, error) {
+	sync := s.fsync
+	if !synced {
+		sync = nil
+	}
+	if err := appendLine(s.feedPath(room.ID, e.Author), line, sync); err != nil {
 		return nil, err
 	}
 	r := &rec{Entry: e, ID: id, Pos: uint64(len(s.all)) + 1, room: room, raw: line[:len(line)-1], via: via}
@@ -217,9 +222,14 @@ func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string) 
 	return r, nil
 }
 
+func (s *Store) feedPath(roomID, author string) string {
+	return filepath.Join(s.dir, "rooms", roomID, author+".jsonl")
+}
+
 // appendLine writes a whole line or nothing: a failed write is cut back so the
-// feed never holds garbage in the middle.
-func appendLine(path string, line []byte) error {
+// feed never holds garbage in the middle. sync makes it durable; nil leaves
+// that to syncPath.
+func appendLine(path string, line []byte, sync func(*os.File) error) error {
 	// Not O_APPEND: on Windows such a handle cannot truncate. One daemon
 	// writes, so seeking to the end is as good.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
@@ -231,11 +241,25 @@ func appendLine(path string, line []byte) error {
 	if err != nil {
 		return err
 	}
-	if _, err = f.Write(line); err == nil {
-		err = f.Sync()
+	if _, err = f.Write(line); err == nil && sync != nil {
+		err = sync(f)
 	}
 	if err != nil {
 		f.Truncate(end)
+	}
+	return err
+}
+
+// syncPath makes what was written to path durable; on Windows only a handle
+// that may write flushes it.
+func syncPath(path string, sync func(*os.File) error) error {
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	err = sync(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
 	return err
 }

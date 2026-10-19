@@ -348,6 +348,7 @@ type Store struct {
 
 	devices map[string]bool // this person's other devices (peers.json): they vouch for members
 	order   *os.File        // arrival order of entries, so positions survive a restart
+	fsync   func(*os.File) error
 }
 
 func Open(dir string) (*Store, error) {
@@ -360,6 +361,7 @@ func Open(dir string) (*Store, error) {
 		dir:     dir,
 		devices: map[string]bool{},
 		now:     time.Now,
+		fsync:   (*os.File).Sync,
 		idents:  map[string]*ident{},
 		names:   map[string]string{},
 		kinds:   map[string]string{},
@@ -1231,7 +1233,7 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	line = hex.AppendEncode(line, sig)
 	line = append(line, "\"}\n"...)
 	sum := sha256.Sum256(raw)
-	r, err := s.commit(room, e, hex.EncodeToString(sum[:]), line, "")
+	r, err := s.commit(room, e, hex.EncodeToString(sum[:]), line, "", true)
 	if err != nil {
 		return nil, err
 	}

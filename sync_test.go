@@ -282,6 +282,26 @@ func TestFeedServedToPeersAtOnce(t *testing.T) {
 	wg.Wait()
 }
 
+// A catch-up makes each feed durable once, not each entry: the store's lock,
+// held meanwhile, stopped the page and every agent for a second a few hundred.
+func TestIngestSyncsAFeedOnceABatch(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	for i := range 50 {
+		mustPost(t, a, "", "r1", "msg", msgBody{Text: fmt.Sprint(i)})
+	}
+	syncs := 0
+	b.fsync = func(f *os.File) error { syncs++; return f.Sync() }
+	if n, err := b.Ingest(allLines(a), "peer"); err != nil || n < 50 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if syncs != 1 {
+		t.Fatalf("%d syncs for one feed", syncs)
+	}
+	if st, _ := openTest(t, b.dir).RoomState("r1", 100); len(st.Entries) != 50 {
+		t.Fatalf("%d entries after a restart", len(st.Entries))
+	}
+}
+
 func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true

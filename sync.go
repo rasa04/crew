@@ -134,6 +134,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		fresh    []*rec
 		firstErr error
 		dirty    = map[*Room]bool{}
+		written  = map[string]bool{}              // feeds written unsynced: each is synced once, below
 		held     map[*Room]map[string]*leaseState // own leases before this batch, in every room: one may lose to another room's
 	)
 	for _, line := range lines {
@@ -148,6 +149,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			continue
 		}
 		fresh = append(fresh, r)
+		written[s.feedPath(r.room.ID, r.Author)] = true
 		if held == nil {
 			held = map[*Room]map[string]*leaseState{}
 			for _, room := range s.rooms {
@@ -156,6 +158,14 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 		if !s.place(r) {
 			dirty[r.room] = true
+		}
+	}
+	// A sync a feed, not one an entry: the lock is held through them, and
+	// nothing of the batch is seen before they are done.
+	for p := range written {
+		if err := syncPath(p, s.fsync); err != nil {
+			log.Printf("feed %s: %v", p, err)
+			firstErr = cmp.Or(firstErr, err)
 		}
 	}
 	for room := range dirty {
@@ -222,7 +232,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case e.Seq != head.seq+1 || e.Prev != head.id:
 		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, short(e.Author), e.Seq, head.seq)
 	}
-	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via)
+	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via, false) // Ingest syncs the feed once a batch
 }
 
 // place inserts r into its room's log in (lamport, author) order and applies
