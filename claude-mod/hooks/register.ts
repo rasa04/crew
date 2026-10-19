@@ -84,6 +84,7 @@ type Mod = {
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
+  reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
   prefs?: { at: number; got: Prefs } // what subagents under Veche names run on
@@ -151,8 +152,17 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
 // the main loop is the session's own name, a subagent the name it was
 // started under. The page shows it, and what the name does and has seen the
 // daemon reads from the transcript it is told of; a beat goes at most every
-// BEAT_MS.
-async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean) {
+// BEAT_MS. One agent's reports go one after another, in the order its steps
+// and its end came: an end overtaking a slow step's report left it at work
+// for ten minutes after its turn.
+function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean): Promise<void> {
+  const key = agentId ?? ''
+  const run = (m.reports.get(key) ?? Promise.resolve()).then(() => report($, m, agentId, on)).catch(() => {})
+  m.reports.set(key, run)
+  return run
+}
+
+async function report($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean) {
   const name = await nameOf($, m, agentId)
   if (name === undefined || !m.watching.includes(name)) return
   const now = Date.now()
@@ -420,7 +430,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), people: new Map(), batch: [] }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), reports: new Map(), windows: new Map(), people: new Map(), batch: [] }
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
