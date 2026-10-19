@@ -315,8 +315,8 @@ type Filter struct {
 	// Skip: a peer whose entries the listener leaves out, as they came from
 	// it; a catch-up from that peer then never fills the listener's buffer.
 	Skip string
-	// Guest: a share link's reader gets what its page shows, no bookkeeping
-	// (member, mute, archive entries name every key ever in the room).
+	// Guest: a share link's reader gets bookkeeping (member, mute, archive)
+	// as a bare event its page redraws on, not the keys those entries name.
 	Guest bool
 }
 
@@ -1594,7 +1594,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 	if f.Skip != "" && r.via == f.Skip {
 		return false
 	}
-	if f.Room != "" && r.room.Name != f.Room || f.Guest && service(r.Kind) {
+	if f.Room != "" && r.room.Name != f.Room {
 		return false
 	}
 	if f.For == "" {

@@ -904,6 +904,9 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, afte
 	defer s.Unsubscribe(sb)
 	s.Heard(f, after)
 	send := func(v View) error {
+		if f.Guest && service(v.Kind) {
+			v.Body = json.RawMessage(`{}`)
+		}
 		b, _ := json.Marshal(v)
 		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
 		if err == nil && v.Kind != "notice" {

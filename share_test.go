@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,14 +126,16 @@ func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 	}
 }
 
-// A guest's live feed is the room as its page shows it: no member, mute or
-// archive bookkeeping, which names every key ever in the room and its owner.
-func TestShareWatchHasNoBookkeeping(t *testing.T) {
+// A guest's live feed carries no keys: bookkeeping (member, mute, archive)
+// comes as a bare event, which its page redraws on, without the keys of
+// everyone ever in the room and its owner's.
+func TestShareWatchHasNoKeys(t *testing.T) {
 	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	d.store.Join("kicked")
+	kicked, _ := d.store.Join("kicked")
 	c.write("kicked", "open", "msg", msgBody{Text: "x"})
 	d.store.Leave("open", "kicked")
+	keys := []string{kicked, d.store.owner.pub}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch?after=0")
 	if err != nil {
 		t.Fatal(err)
@@ -145,12 +148,15 @@ func TestShareWatchHasNoBookkeeping(t *testing.T) {
 			t.Fatal(err)
 		}
 		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			if slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(data, k) }) {
+				t.Fatalf("a key went to the guest: %s", data)
+			}
 			var v View
 			json.Unmarshal([]byte(data), &v)
 			kinds = append(kinds, v.Kind)
 		}
 	}
-	if strings.Join(kinds, " ") != "msg" {
-		t.Fatalf("the guest got %v, want the message alone", kinds)
+	if !slices.Contains(kinds, "member") || !slices.Contains(kinds, "msg") {
+		t.Fatalf("the guest got %v: the message, and members coming and going for its page to redraw", kinds)
 	}
 }
