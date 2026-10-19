@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -169,7 +170,8 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 		os.Remove(sock)
 		ln, err := net.Listen("unix", sock)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err) // also from the goroutine that brings it back
+			return &http.Server{}
 		}
 		srv := &http.Server{}
 		mux := http.NewServeMux()
@@ -192,24 +194,22 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 	}
 	s1 := serve(true)
 	defer s1.Close()
-	c, err := dial(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c.hc.Transport.(*http.Transport).DisableKeepAlives = true
+	c := &client{dir: dir, hc: &http.Client{Transport: &http.Transport{DisableKeepAlives: true, // each request dials: the stop shows
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
+		},
+	}}}
 	out := &bytes.Buffer{}
 	m := &mcpServer{c: c, out: out}
 	m.listen("a1", 0)
+	back := make(chan *http.Server, 1) // the daemon comes back, as its service manager would bring it
 	go func() {
 		time.Sleep(500 * time.Millisecond)
-		s2 := serve(false)
-		t.Cleanup(func() { s2.Close() })
+		back <- serve(false)
 	}()
+	defer func() { (<-back).Close() }()
 	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"card","arguments":{"room":"r","set":{"step":"build"},"as":"a1"}}}`))
 	if n := posts.Load(); n != 1 {
 		t.Fatalf("one card call posted %d times: %s", n, out)
 	}
-	t.Logf("reply: %s", out)
-	_ = json.Valid
-	_ = strings.Contains
 }
