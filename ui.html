@@ -1637,9 +1637,10 @@ const placedAt = {}; // room → the last entry it is sorted by
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
 const stepRank = r => (w => w ? STEPS.indexOf(w.k) : -1)(where(r.track));
+const stOf = r => (w => w ? w.cls + ' ' + w.text : '')(where(r.track)); // a room's status as it is said: rooms of one stand together
 const ORDERS = {
   time: (a, b) => (b.last || 0) - (a.last || 0),
-  status: (a, b) => stepRank(a) - stepRank(b) || (b.last || 0) - (a.last || 0),
+  status: (a, b) => stepRank(a) - stepRank(b) || stOf(a).localeCompare(stOf(b)) || (b.last || 0) - (a.last || 0),
   name: (a, b) => (a.topic || a.name).localeCompare(b.topic || b.name),
 };
 // By status, the rooms waiting on this human (need: 0) go first, the newest on top.
@@ -1759,7 +1760,7 @@ function renderRooms(rooms) {
   // Sorted by status, the rooms of one status go under it, said once, those
   // waiting on this human first; a room with no track keeps what it waits on
   // in its own line.
-  const stKey = r => asked[r.name] ? 'need' : (w => w ? w.cls + ' ' + w.text : '')(where(r.track));
+  const stKey = r => asked[r.name] ? 'need' : stOf(r);
   const stHead = r => {
     if (asked[r.name]) return el('span', 'stage', el('span', 'need', glyph('ask'), T.needsYou));
     const c = chip(r);
@@ -1833,8 +1834,9 @@ function renderRooms(rooms) {
   const blocks = [...[...groups].filter(([f]) => f).map(([f, rs]) => ({f, rs, of: lobbies.has(f) ? [...rs, lobbies.get(f)] : rs, name: lobbies.get(f)?.topic || f})),
     ...groups.get('').map(r => ({r, of: [r], name: r.topic || r.name}))];
   const newest = b => Math.max(...b.of.map(r => placedAt[r.name] || 0)), behind = b => Math.min(...b.of.map(stepRank));
-  const waits = b => b.of.some(r => asked[r.name]) ? 0 : 1; // by status, a folder waiting on this human goes first too
-  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || behind(a) - behind(b) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
+  const waits = b => b.of.some(r => asked[r.name]) ? 0 : 1; // by status, rooms and folders waiting on this human go first, the newest on top
+  const key = b => b.r ? stKey(b.r) : ''; // rooms of one status stand together, a folder after them: a block is not cut in two
+  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || waits(a) && behind(a) - behind(b) || !a.r - !b.r || key(a).localeCompare(key(b)) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
   if (o.up) blocks.reverse();
   const parts = [];
   for (let i = 0; i < blocks.length; i++) { // rooms side by side go in one list, by status under their status
