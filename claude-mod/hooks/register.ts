@@ -224,7 +224,10 @@ async function compactWindow($: EngineInterface, type: string): Promise<number |
 async function configDir($: EngineInterface): Promise<string> {
   const dir = await $.env.get('CLAUDE_CONFIG_DIR')
   if (dir !== undefined) return dir
-  const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) // Windows: Claude Code's home, whatever HOME Git Bash sets (/c/Users/…)
+  // On Windows Claude Code's home is USERPROFILE, whatever HOME Git Bash sets
+  // (/c/Users/…); elsewhere HOME, though WSL may pass USERPROFILE along.
+  const [user, home0] = [await $.env.get('USERPROFILE'), await $.env.get('HOME')]
+  const home = (await $.env.get('OS')) === 'Windows_NT' ? user ?? home0 : home0 ?? user
   if (home === undefined) throw new Error('no home directory')
   return `${home}/.claude`
 }
