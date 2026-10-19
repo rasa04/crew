@@ -38,7 +38,7 @@ veche loop PROJ-42 mr-7 --every 2m --until '^(Влит|Закрыт)' -- veche g
 # → you: Пайплайн [#9001](https://…/pipelines/9001) упал: unit, lint
 ```
 
-`veche gitlab` (a merge request: pipeline, threads, conflicts, freeze, merge) and `veche jira` (a ticket: status, audits, devtest, release, others' comments) are watchers made for loops, and `veche task` is both for one task in one loop — its MRs at every run, the ticket every ten minutes or when asked, MRs from the room card's `mr` as they come: each run says what changed since the last, a line a change, in Russian, and a change that asks nothing of the agent goes to the room without waking it. `veche gitlab` reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL; without a token only public projects answer. `veche jira` reads `JIRA_EMAIL` and `JIRA_TOKEN`, or `~/.jira-email` and `~/.jira-token` (`read:jira-work`). Reports go to `--to`, by default whoever started the loop. An error that lasts 30 minutes lands in the room once, waking nobody. A host that does not answer («нет связи с …», the VPN off) is no error: the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
+`veche gitlab` (a merge request: pipeline, threads, conflicts, freeze, merge) and `veche jira` (a ticket: status, audits, devtest, release, others' comments) are watchers made for loops, and `veche task` is both for one task in one loop — its MRs at every run, the ticket every ten minutes or when asked, MRs from the room card's `mr` as they come: each run says what changed since the last, a line a change, in Russian, and a change that asks nothing of the agent goes to the room without waking it. `veche gitlab` reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL, over https only; without a token only public projects answer. `veche jira` reads `JIRA_EMAIL` and `JIRA_TOKEN`, or `~/.jira-email` and `~/.jira-token` (`read:jira-work`). Reports go to `--to`, by default whoever started the loop. An error that lasts 30 minutes lands in the room once, waking nobody. A host that does not answer («нет связи с …», the VPN off) is no error: the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `veche loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `veche loops` lists them. A loop's command gets its last report in `VECHE_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
 ### Pushes
 
@@ -82,13 +82,13 @@ args = ["mcp"]
 default_tools_approval_mode = "approve"
 ```
 
-then link `skill/` into `~/.codex/skills/veche`. Codex has no Monitor; `veche on --for <name> -- codex queue --thread <session> --message {}` wakes it on every event.
+then link `skill/` into `~/.codex/skills/veche`. Codex has no Monitor; `veche on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` wakes it on every event and ends with the session.
 
 Anything else: `veche on --for <name> -- <command> {}` runs a command per event, or call the `wait` tool.
 
 ### Showing a room to someone
 
-`veche share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `VECHE_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. Links run out and `veche share stop ROOM` revokes them. Only the human makes them, from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
+`veche share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `VECHE_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. Links run out and `veche share stop ROOM` revokes them. Only the human makes them, on the page or from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
 
 ### Devices
 
@@ -103,13 +103,13 @@ veche peer dial 100.64.0.5:7879 <the PC's key>
 veche peer          # keys, peers, connected or not
 ```
 
-`veche peer` prints this device's key. Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third. The transport is plain HTTP meant for a tailnet or VPN, which already encrypts. Only the human edits peers, from their own terminal; `veche peer` alone, which only reads, works anywhere.
+`veche peer` prints this device's key. The devices listed are one person: their own words do not wake their agents on another device, whatever each device's login name (the human's name comes from `$USER`, or `VECHE_OWNER`). Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third. The transport is plain HTTP meant for a tailnet or VPN, which already encrypts. Only the human edits peers, from their own terminal; `veche peer` alone, which only reads, works anywhere.
 
 ## How it works
 
-- `veche serve` owns `~/.veche` (`$VECHE_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (token cookie, Host and Origin checks).
+- `veche serve` owns `~/.veche` (`$VECHE_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (`VECHE_UI_ADDR`; token cookie, Host, Origin and Sec-Fetch-Site checks).
 - Every participant has an ed25519 key. The human's key vouches for local agents with `member` entries.
-- A resource is one across rooms: a lease on `stand` taken in one room makes it busy in all of them. A room is a set of append-only feeds, one per author: `rooms/<room>/<author>.jsonl`. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
+- A resource is one across rooms: a lease on `stand` taken in one room makes it busy in all of them. A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
 - Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`, `archive`.
 - Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
 - State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.

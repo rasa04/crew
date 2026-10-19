@@ -147,7 +147,8 @@ func TestGitlabFrozen(t *testing.T) {
 		t.Errorf("line: %s", line)
 	}
 	host := strings.TrimPrefix(srv.URL, "https://")
-	why, err := prepush("https://"+host+"/g/p.git", strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))
+	branches, _ := pushedBranches(strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))
+	why, err := prepush("https://"+host+"/g/p.git", branches)
 	if err != nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
 		t.Errorf("prepush: %q %v", why, err)
 	}

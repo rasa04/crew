@@ -31,3 +31,19 @@ func TestOnOrphanFiresWhenTheParentDies(t *testing.T) {
 		}
 	}
 }
+
+func TestOnExitFiresWhenTheProcessEnds(t *testing.T) {
+	t.Parallel()
+	cmd := exec.Command("sleep", "0.1")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go cmd.Wait() // reaped, as the session's own parent reaps it
+	gone := make(chan struct{})
+	onExit(cmd.Process.Pid, func() { close(gone) })
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
+		t.Fatal("never heard the process end")
+	}
+}

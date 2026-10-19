@@ -82,10 +82,13 @@ func child(cmd *exec.Cmd) {
 
 // onOrphan calls fn once the process that started this one exits: the
 // session a watcher prints to died, and nothing reads it any more.
-func onOrphan(fn func()) {
-	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(os.Getppid()))
+func onOrphan(fn func()) { onExit(os.Getppid(), fn) }
+
+// onExit calls fn once process pid is gone.
+func onExit(pid int, fn func()) {
+	h, err := syscall.OpenProcess(syscall.SYNCHRONIZE, false, uint32(pid))
 	if err != nil {
-		return // the parent is already gone or out of reach: keep watching
+		return // already gone or out of reach: keep going
 	}
 	go func() {
 		syscall.WaitForSingleObject(h, syscall.INFINITE)

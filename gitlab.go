@@ -214,19 +214,15 @@ func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 	return n, nil
 }
 
-// prepush reads what git pushes (its pre-push hook's stdin) to remote and
-// names the branches that are frozen, with why; empty when none is.
-func prepush(remote string, refs io.Reader) (string, error) {
+// prepush names the branches pushed to remote that are frozen, with why;
+// empty when none is.
+func prepush(remote string, branches []string) (string, error) {
 	host, project, ok := remoteProject(remote)
 	if !ok {
 		return "", nil // not a GitLab we know how to ask
 	}
 	token := gitlabToken()
 	api := "https://" + host + "/api/v4/projects/" + url.PathEscape(project)
-	branches, err := pushedBranches(refs)
-	if err != nil {
-		return "", err
-	}
 	var why []string
 	for _, branch := range branches {
 		var mrs []gitlabMR
@@ -291,8 +287,11 @@ func annulTrack(c *client, branches []string) {
 	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
 	for _, b := range branches {
 		key := ticketKeyRe.FindString(b)
+		if key == "" {
+			continue
+		}
 		st, err := c.room(key, 1)
-		if key == "" || err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
+		if err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
 			continue
 		}
 		fields, gone := map[string]string{}, []string{}

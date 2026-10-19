@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -45,11 +46,13 @@ func todayUsage() usageDay {
 	return usageCache.day
 }
 
-// claudeDirs: the projects directories of Claude Code profiles on this machine.
+// claudeDirs: the projects directories of Claude Code profiles on this
+// machine: ~/.claude and any ~/.claude-* a CLAUDE_CONFIG_DIR points at, which
+// a daemon under a service manager does not see in its environment.
 func claudeDirs() []string {
 	h, _ := os.UserHomeDir()
-	dirs := []string{filepath.Join(h, ".claude", "projects"), filepath.Join(h, ".claude-cli", "projects")}
-	if c := os.Getenv("CLAUDE_CONFIG_DIR"); c != "" {
+	dirs, _ := filepath.Glob(filepath.Join(h, ".claude*", "projects"))
+	if c := os.Getenv("CLAUDE_CONFIG_DIR"); c != "" && !slices.Contains(dirs, filepath.Join(c, "projects")) {
 		dirs = append(dirs, filepath.Join(c, "projects"))
 	}
 	return dirs

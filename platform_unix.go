@@ -23,6 +23,16 @@ func onOrphan(fn func()) {
 	}()
 }
 
+// onExit calls fn once process pid is gone.
+func onExit(pid int, fn func()) {
+	go func() {
+		for syscall.Kill(pid, 0) != syscall.ESRCH {
+			time.Sleep(2 * time.Second)
+		}
+		fn()
+	}()
+}
+
 // lockFile takes an exclusive lock that lives as long as the returned file.
 func lockFile(path string) (*os.File, error) {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)

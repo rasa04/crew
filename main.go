@@ -1,13 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -52,7 +50,7 @@ Usage:
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
   veche rights                               who may set a track's step, take a resource, run a skill (set on the page)
   veche agents [model=ID] [effort=high]      what Claude Code subagents under Veche names run on
-  veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
+  veche busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
@@ -61,8 +59,9 @@ Usage:
   veche watch [--for NAME] [--room ROOM] [--session PID]
                                              one line per event, for Monitor or a terminal; PID: the agent session
                                              it prints to (from a Monitor: $PPID), so that session's later join is its own
-  veche on --for NAME [--room ROOM] -- CMD ARGS
-                                             run CMD per event, {} replaced by the line (wakes Codex: codex queue)
+  veche on --for NAME [--room ROOM] [--pid PID] -- CMD ARGS
+                                             run CMD per event, {} replaced by the line (wakes Codex: codex queue);
+                                             it ends with process PID, the session it wakes
   veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
                                              run CMD on a schedule as NAME; post its output to --to
                                              (default: you) when it changes; stop when it matches RE
@@ -105,7 +104,7 @@ func home() string {
 	return filepath.Join(h, ".veche")
 }
 
-var knownFlags = strings.Fields("as env every file for hours id max n note off options progress replaces room session slowest thread to tokens transcript ttl until wait window")
+var knownFlags = strings.Fields("as env every file for hours id max n note off options pid progress replaces room session slowest thread to tokens transcript ttl until wait window")
 
 // parseArgs splits positionals from --flags, which may appear anywhere.
 func parseArgs(args []string) ([]string, map[string]string) {
@@ -128,6 +127,22 @@ func parseArgs(args []string) ([]string, map[string]string) {
 		}
 	}
 	return pos, fl
+}
+
+// kv reads key=value arguments; allowed, when given, are the keys there may be.
+func kv(args []string, allowed ...string) (map[string]string, error) {
+	m := map[string]string{}
+	for _, a := range args {
+		k, v, ok := strings.Cut(a, "=")
+		if !ok || len(allowed) > 0 && !slices.Contains(allowed, k) {
+			if len(allowed) == 0 {
+				return nil, fmt.Errorf("%q: fields go as key=value", a)
+			}
+			return nil, fmt.Errorf("%q: one of %s=…", a, strings.Join(allowed, "=…, "))
+		}
+		m[k] = v
+	}
+	return m, nil
 }
 
 func list(s string) []string {
@@ -225,12 +240,11 @@ func run(args []string) error {
 		if len(pos) != 1 {
 			return errors.New("usage: veche prepush REMOTE_URL < refs (from a pre-push hook)")
 		}
-		refs, _ := io.ReadAll(os.Stdin)
-		why, err := prepush(pos[0], bytes.NewReader(refs))
+		branches, _ := pushedBranches(os.Stdin)
+		why, err := prepush(pos[0], branches)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "veche: could not check whether the branch is frozen:", err)
 		}
-		branches, _ := pushedBranches(bytes.NewReader(refs))
 		c, err := dial(dir)
 		if err == nil {
 			why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
@@ -353,13 +367,9 @@ func run(args []string) error {
 			fmt.Print(cardText(st.Card))
 			return nil
 		}
-		fields := map[string]string{}
-		for _, kv := range pos[1:] {
-			k, v, ok := strings.Cut(kv, "=")
-			if !ok {
-				return fmt.Errorf("card fields go as key=value, got %q", kv)
-			}
-			fields[k] = v
+		fields, err := kv(pos[1:])
+		if err != nil {
+			return err
 		}
 		return wrote(c.write(as, pos[0], "card", cardBody{Fields: fields}))
 	case "task":
@@ -408,24 +418,18 @@ func run(args []string) error {
 			}
 			return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
 		}
-		q := map[string]string{"name": pos[0]}
-		for _, kv := range pos[1:] {
-			k, v, _ := strings.Cut(kv, "=")
-			switch k {
-			case "avatar":
-				if v != "" {
-					refs, err := attach(home(), []string{v})
-					if err != nil {
-						return err
-					}
-					v = blobFile(refs[0].Sha, refs[0].Name)
-				}
-			case "display", "gender", "role":
-			default:
-				return fmt.Errorf("%s: avatar=…, display=…, gender=… or role=…", kv)
-			}
-			q[k] = v
+		q, err := kv(pos[1:], "avatar", "display", "gender", "role")
+		if err != nil {
+			return err
 		}
+		if v := q["avatar"]; v != "" {
+			refs, err := attach(home(), []string{v})
+			if err != nil {
+				return err
+			}
+			q["avatar"] = blobFile(refs[0].Sha, refs[0].Name)
+		}
+		q["name"] = pos[0]
 		var m map[string]person
 		return c.post("/api/people", q, &m)
 	case "tester":
@@ -452,14 +456,11 @@ func run(args []string) error {
 			fmt.Println(env)
 			return nil
 		}
-		q := map[string]string{"name": pos[0]}
-		for _, kv := range pos[1:] {
-			k, v, _ := strings.Cut(kv, "=")
-			if k != "login" && k != "password" && k != "account" && k != "note" {
-				return fmt.Errorf("%s: login=…, password=…, account=… or note=…", kv)
-			}
-			q[k] = v
+		q, err := kv(pos[1:], "login", "password", "account", "note")
+		if err != nil {
+			return err
 		}
+		q["name"] = pos[0]
 		var m map[string]any
 		return c.post("/api/testers", q, &m)
 	case "rights":
@@ -471,17 +472,11 @@ func run(args []string) error {
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {
-			for _, kv := range pos {
-				k, v, _ := strings.Cut(kv, "=")
-				switch k {
-				case "model":
-					p.Model = v
-				case "effort":
-					p.Effort = v
-				default:
-					return fmt.Errorf("%s: model=… or effort=…", kv)
-				}
+			f, err := kv(pos, "model", "effort")
+			if err != nil {
+				return err
 			}
+			p.Model, p.Effort = f["model"], f["effort"]
 			if err := c.post("/api/agents", p, &p); err != nil {
 				return err
 			}
@@ -521,14 +516,19 @@ func run(args []string) error {
 		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
 	case "on":
 		if len(tail) == 0 || fl["for"] == "" {
-			return errors.New("usage: veche on --for NAME [--room ROOM] -- COMMAND ARGS ({} becomes the event line)")
+			return errors.New("usage: veche on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
+		}
+		if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
+			onExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 		}
 		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
 			argv := make([]string, len(tail))
 			for i, a := range tail {
 				argv[i] = strings.ReplaceAll(a, "{}", line)
 			}
-			cmd := exec.Command(argv[0], argv[1:]...)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // one hung run must not hold every next event
+			defer cancel()
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 			if err := cmd.Run(); err != nil {
 				fmt.Fprintln(os.Stderr, "veche on:", err)
@@ -733,6 +733,13 @@ func peerCmd(c *client, dir string, pos []string) error {
 		}
 		return pos[i], nil
 	}
+	key := func(i int) (string, error) {
+		pub, err := arg(i)
+		if err == nil && !isHexID(pub, 64) {
+			err = errors.New("a key is 64 hex characters, see `veche peer` on the other device")
+		}
+		return pub, err
+	}
 	switch pos[0] {
 	case "listen":
 		a, err := arg(1)
@@ -744,12 +751,9 @@ func peerCmd(c *client, dir string, pos []string) error {
 		}
 		cfg.Listen = a
 	case "allow":
-		pub, err := arg(1)
+		pub, err := key(1)
 		if err != nil {
 			return err
-		}
-		if !isHexID(pub, 64) {
-			return errors.New("a key is 64 hex characters, see `veche peer` on the other device")
 		}
 		if !slices.Contains(cfg.Allow, pub) {
 			cfg.Allow = append(cfg.Allow, pub)
@@ -759,12 +763,9 @@ func peerCmd(c *client, dir string, pos []string) error {
 		if err != nil {
 			return err
 		}
-		pub, err := arg(2)
+		pub, err := key(2)
 		if err != nil {
 			return err
-		}
-		if !isHexID(pub, 64) {
-			return errors.New("a key is 64 hex characters, see `veche peer` on the other device")
 		}
 		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peerDial) bool { return d.Pub == pub })
 		cfg.Dial = append(cfg.Dial, peerDial{Addr: addr, Pub: pub})
