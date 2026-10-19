@@ -327,7 +327,7 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .folder[open] summary::before { transform: rotate(90deg); }
 .folder summary .count { font-weight: 500; opacity: .7; }
 .sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
-.folder summary:hover .sortBtn, .rooms li.lobby:hover .sortBtn, .sortBtn:focus-visible, .sortBtn.set { opacity: 1; }
+#roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:hover .sortBtn, .sortBtn:focus-visible, .sortBtn.set { opacity: 1; }
 .sortBtn.set { color: var(--accent); } /* a folder in an order of its own says so */
 .sortBtn:hover { color: var(--fg); background: var(--hover); }
 .sortBtn svg { width: 14px; height: 14px; }
@@ -1504,7 +1504,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
-let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser; none: by time, the dragged order kept
+let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as all rooms, and they by time
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
 let firstVisit = !seen; // on the very first visit everything already there counts as read
@@ -1512,9 +1512,9 @@ let firstMe = !seenMe; // and when this browser first counts what is for the hum
 seen ||= {};
 seenMe ||= {};
 
-// Rooms never dragged come first, the newest on top; the rest keep their place.
-// While the pointer is over the list nothing moves, so a click lands where it
-// aimed; a room new meanwhile waits at the bottom until the pointer leaves.
+// Rooms go newest on top. While the pointer is over the list nothing moves,
+// so a click lands where it aimed; a room new meanwhile waits at the bottom
+// until the pointer leaves. The pinned go as they were dragged instead.
 const placedAt = {}; // room → the last entry it is sorted by
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
@@ -1525,8 +1525,9 @@ const ORDERS = {
   name: (a, b) => (a.topic || a.name).localeCompare(b.topic || b.name),
 };
 const ordered = (rs, s) => (o => s.up ? o.reverse() : o)([...rs].sort(ORDERS[s.by] || ORDERS.time));
-// sortBtn opens a folder's order: the one picked is marked, picked again it
-// turns round; by time newest first is the default and keeps the dragged order.
+// sortBtn opens the order of a folder, or of all rooms (''): the one in use
+// is marked, picked again it turns round. All rooms go by time, newest first,
+// unless picked; a folder as all rooms, unless it picks an order of its own.
 const sortMenu = el('div', '');
 [sortMenu.id, sortMenu.popover] = ['sortMenu', 'auto'];
 document.body.append(sortMenu);
@@ -1538,13 +1539,13 @@ function sortBtn(f) {
   b.onclick = e => {
     e.preventDefault();
     e.stopPropagation();
-    const s = folderSort[f] || {by: 'time', up: false};
+    const base = (f && folderSort['']) || {by: 'time', up: false}, s = folderSort[f] || base;
     sortMenu.replaceChildren(el('div', 'h', T.sortRooms), ...Object.keys(ORDERS).map(k => {
       const o = el('button', k === s.by ? 'on' : '', T.sortBy[k], k === s.by ? el('span', 'dir', s.up ? '↑' : '↓') : null);
       o.type = 'button';
       o.onclick = () => {
         const next = {by: k, up: k === s.by ? !s.up : false};
-        if (next.by === 'time' && !next.up) delete folderSort[f]; else folderSort[f] = next;
+        if (next.by === base.by && next.up === base.up) delete folderSort[f]; else folderSort[f] = next;
         prefs.set('folderSort', folderSort);
         sortMenu.hidePopover();
         renderRooms(allRooms);
@@ -1561,11 +1562,14 @@ function sortBtn(f) {
 function sortRooms(rooms) {
   const hold = $('nav').matches(':hover');
   for (const r of rooms) if (!hold || !(r.name in placedAt)) placedAt[r.name] = hold ? 0 : r.last;
+  return [...rooms].sort((a, b) => placedAt[b.name] - placedAt[a.name]);
+}
+// dragOrder: the pinned as they were dragged; one never dragged comes first, the newest on top.
+function dragOrder(rooms) {
   const at = new Map(order.map((n, i) => [n, i]));
   return [...rooms].sort((a, b) => {
     const ia = at.get(a.name), ib = at.get(b.name);
-    if (ia === undefined || ib === undefined) return ia === ib ? placedAt[b.name] - placedAt[a.name] : ia === undefined ? -1 : 1;
-    return ia - ib;
+    return ia === undefined || ib === undefined ? (ia === ib ? 0 : ia === undefined ? -1 : 1) : ia - ib;
   });
 }
 $('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
@@ -1590,14 +1594,17 @@ function renderRooms(rooms) {
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
   const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
-  const pins = live.filter(r => isPinned(r) && !r.folder && !lobbies.has(r.name)); // a folder keeps its pinned rooms on its own top
+  const pins = dragOrder(live.filter(r => isPinned(r) && !r.folder && !lobbies.has(r.name))); // a folder keeps its pinned rooms on its own top
   const groups = new Map([['', []]]); // folder → its rooms, pinned first, in the dragged order; '' stays on top
   for (const r of [...live.filter(isPinned), ...live.filter(r => !isPinned(r))]) {
     if (pins.includes(r) || lobbies.has(r.name)) continue;
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
-  for (const [f, rs] of groups) if (folderSort[f]) groups.set(f, [...ordered(rs.filter(isPinned), folderSort[f]), ...ordered(rs.filter(r => !isPinned(r)), folderSort[f])]); // its pinned stay on its top
+  for (const [f, rs] of groups) { // each folder in its own order or that of all rooms, its pinned on its top; by time they already are
+    const o = folderSort[f] || folderSort[''];
+    if (o) groups.set(f, [...ordered(rs.filter(isPinned), o), ...ordered(rs.filter(r => !isPinned(r)), o)]);
+  }
   // One mark a room: what was addressed to this human (blue), then the rest
   // (grey: agents among themselves); a question for them is the room's status.
   const mark = r => {
@@ -1637,7 +1644,7 @@ function renderRooms(rooms) {
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
       head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
-    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, folderSort[f] ? undefined : rs))) : null);
+    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r))) : null);
   };
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
@@ -1646,14 +1653,16 @@ function renderRooms(rooms) {
     li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
-  $('#pinned').replaceChildren(...pins.map(r => item(r, pins)));
-  $('#rooms').replaceChildren(...groups.get('').map(r => item(r, groups.get(''))));
+  $('#roomsSec h3 .sortBtn')?.remove();
+  $('#roomsSec h3').append(sortBtn(''));
+  $('#pinned').replaceChildren(...pins.map(r => item(r, pins))); // the pinned alone are dragged into place
+  $('#rooms').replaceChildren(...groups.get('').map(r => item(r)));
   $('#folders').replaceChildren(...[...groups].filter(([f]) => f).map(([f, rs]) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
     const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
-      el('ul', 'rooms', ...rs.map(r => item(r, folderSort[f] ? undefined : rs))));
+      el('ul', 'rooms', ...rs.map(r => item(r))));
     d.open = !closed[f];
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
@@ -1664,7 +1673,7 @@ function renderRooms(rooms) {
   if (focused) document.querySelector(`.rooms li[data-room="${CSS.escape(focused)}"]`)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
 }
 
-// draggable: a room is held and carried within its group; the others make way
+// draggable: a pinned room is held and carried among the pinned; the others make way
 // as it passes and it settles into its slot. Alt+↑/↓ moves the focused one.
 // This browser keeps the order.
 function draggable(li, name, group) {
