@@ -324,7 +324,7 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /fonts/{file}", serveFont)
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})
 	})
 	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"stopping": true})

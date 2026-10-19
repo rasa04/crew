@@ -632,6 +632,9 @@ func TestAskIsThePersonsAcrossLoginNames(t *testing.T) {
 	if rooms := b.Rooms(); len(rooms) != 1 || rooms[0].ForMe != 1 {
 		t.Fatalf("the question is not counted for the person on the PC: %+v", rooms)
 	}
+	if names := b.PersonNames(); !slices.Equal(names, []string{"Abdurasul", "alice"}) { // the page answers questions to either
+		t.Fatalf("the person's names on the PC: %v", names)
+	}
 	if _, err := tryPost(b, "", "r", "answer", answerBody{Ask: ask.ID, Text: "yes"}); err != nil {
 		t.Fatalf("the person answers on the PC: %v", err)
 	}

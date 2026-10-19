@@ -1654,6 +1654,20 @@ func (s *Store) sameHuman(a, b string) bool {
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b]) || mine(a) && mine(b)
 }
 
+// PersonNames: the human's names on all their devices, each device's login.
+func (s *Store) PersonNames() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for pub, n := range s.names {
+		if s.kinds[pub] == "human" && s.sameHuman(pub, s.owner.pub) && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // meant: whether recipients to name pub's participant, under whatever name:
 // a person is one under each device's login.
 func (s *Store) meant(to []string, pub string) bool {

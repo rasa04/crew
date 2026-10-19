@@ -1074,7 +1074,7 @@ const $ = s => document.querySelector(s);
 // a link from before, /#<name>, comes over to its path.
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
-let me = '', room = pathRoom(), members = [], inbox = [];
+let me = '', myNames = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
 let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
@@ -2086,7 +2086,7 @@ function renderFeed(st) {
         break;
       }
       case 'ask': {
-        const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.includes(me) || to.includes('all'));
+        const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
         const swapped = replaced.has(v.id) && !ans; // its asker put a new question in its place
         if (swapped && !threads[v.id]) break; // asked back, it stays to show what was asked
         node = bubble(v, prev && prev.from === v.from, 'ask' + (swapped || ans && ans.from === v.from ? ' gone' : ans ? ' done' : mineAsk ? ' need' : ''), el('div', 'text md', md(b.text)));
@@ -3568,7 +3568,7 @@ api('/api/whoami').then(w => {
     room = w.room;
     document.body.classList.add('shared');
     document.title = w.room + ' · Veche';
-  } else me = w.name;
+  } else [me, myNames] = [w.name, w.names || []];
   $('#me').textContent = w.name;
   refresh();
   loadPeople();
