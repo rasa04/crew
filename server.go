@@ -443,8 +443,9 @@ func (d *daemon) routes() *http.ServeMux {
 				writeErr(w, http.StatusForbidden, errors.New("the human's own look changes on the page"))
 				return
 			}
-			if cur := loadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != "" && cur != *q.Role {
-				writeErr(w, http.StatusForbidden, fmt.Errorf("%s is %s; a role changes on the page", q.Name, cur))
+			// A first role goes as the agent starts (the mod sets it), not once it is at work.
+			if cur := loadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.wrote(q.Name)) {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name))
 				return
 			}
 		}

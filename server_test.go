@@ -217,6 +217,11 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	if err := set(map[string]string{"name": "bot", "role": "auditor"}); err == nil {
 		t.Fatal("an agent changed its role")
 	}
+	c.post("/api/join", map[string]string{"name": "eva"}, nil)
+	c.write("eva", "r", "msg", msgBody{Text: "at work"})
+	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {
+		t.Fatal("an agent at work gave itself a role, and the rights that go with it")
+	}
 	if err := set(map[string]string{"name": d.store.Owner(), "display": "x"}); err == nil {
 		t.Fatal("a local tool changed the human's look")
 	}
