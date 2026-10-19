@@ -424,7 +424,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
 .acts { flex: none; align-self: flex-end; display: flex; gap: 0; margin-bottom: 4px; } /* reply and copy side by side, by the time */
-.copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .12s; }
+.copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .18s ease-out; }
 .copy svg { width: 15px; height: 15px; }
 /* Files: waiting above the composer, then in the message. */
 #attached { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
@@ -475,7 +475,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .bubble .who { font-weight: 600; color: hsl(var(--hue) 55% var(--who-l)); } /* 4.5:1 on a bubble whatever the hue */
 .tag { cursor: pointer; }
 .bubble .who.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
-.msg > .av.tag { transition: transform .12s; }
+.msg > .av.tag { transition: transform .18s; }
 .msg > .av.tag:hover { transform: scale(1.06); }
 /* The time sits at the end of the last line when it fits, else under it. */
 .meta { float: right; margin: 6px -2px -5px 12px; font-size: calc(11px * var(--fs, 1)); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
@@ -616,7 +616,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .clk > * { grid-area: 1 / 1; white-space: nowrap; }
 .clk .full { visibility: hidden; }
 .clk .vis { display: inline-flex; }
-.clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .28s cubic-bezier(.2, .8, .3, 1), opacity .22s, transform .28s cubic-bezier(.2, .8, .3, 1); }
+.clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .42s cubic-bezier(.2, .8, .3, 1), opacity .33s, transform .42s cubic-bezier(.2, .8, .3, 1); }
 #log li:hover .clk .sec, #log li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .clk .sec { transition: none; } }
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
