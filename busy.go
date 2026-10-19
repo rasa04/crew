@@ -10,10 +10,12 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"io"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -31,6 +33,81 @@ type busyMap struct {
 	order []string              // seen's ids, oldest first, to forget the oldest
 	paths map[string]string     // name → its transcript, where what it does and has seen are read
 	reads map[string]transcriptRead
+	asks  map[string]askingNow // name → the call it waits to be let run, in its session's window
+}
+
+// askingNow: a call its session asks the human to let run (its
+// PermissionRequest hook, veche asking); the agent waits on it until the
+// call's result is in path, the transcript the call is in.
+type askingNow struct {
+	Text string `json:"text"`
+	Host string `json:"host,omitempty"` // the session's own name, whose window shows the prompt
+	At   int64  `json:"at"`             // ms
+	path string
+}
+
+// promptText: a call as its prompt is told, the same from a hook's input and
+// from a transcript: what the page shows it doing, or its tool's name.
+func promptText(tool string, in map[string]any) string { return cmp.Or(doingText(tool, in), tool) }
+
+// subagentPath: the transcript of a subagent of the session whose transcript is main.
+func subagentPath(main, agentID string) string {
+	return filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+agentID+".jsonl")
+}
+
+// nameAt: whose transcript path is, as their mod reported it.
+func (b *busyMap) nameAt(path string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for n, p := range b.paths {
+		if filepath.Clean(p) == filepath.Clean(path) {
+			return n
+		}
+	}
+	return ""
+}
+
+// askerOf: the agent a prompt in the session of transcript main holds up —
+// the subagent whose call it is, or the one that started it (a firstaudit
+// run under the auditor), up to the session itself. A subagent is known by
+// its mod's report or by the Veche name it was started with.
+func (b *busyMap) askerOf(main, agentID string, known func(string) bool) string {
+	for id := agentID; id != ""; {
+		p := subagentPath(main, id)
+		if n := b.nameAt(p); n != "" {
+			return n
+		}
+		var meta struct {
+			Description   string `json:"description"`
+			ParentAgentID string `json:"parentAgentId"`
+		}
+		raw, err := os.ReadFile(strings.TrimSuffix(p, ".jsonl") + ".meta.json")
+		if err != nil || json.Unmarshal(raw, &meta) != nil {
+			break
+		}
+		if known(meta.Description) {
+			return meta.Description
+		}
+		id = meta.ParentAgentID
+	}
+	return b.nameAt(main)
+}
+
+// setAsking: name waits on the human to let a call run.
+func (b *busyMap) setAsking(name string, a askingNow) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.asks == nil {
+		b.asks = map[string]askingNow{}
+	}
+	b.asks[name] = a
+}
+
+// asking: who waits on a prompt now, for the page.
+func (b *busyMap) asking() map[string]askingNow {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return maps.Clone(b.asks)
 }
 
 // transcriptRead: what a transcript said at a size and time; one unchanged
@@ -144,34 +221,59 @@ func (b *busyMap) readTranscripts() {
 			paths[n] = p
 		}
 	}
+	asks := maps.Clone(b.asks)
 	old := b.reads
 	b.mu.Unlock()
 	reads := map[string]transcriptRead{} // of the agents at work now, so the agents gone are forgotten
-	for n, p := range paths {
+	read := func(p string) (transcriptRead, bool) {
+		if r, ok := reads[p]; ok {
+			return r, true
+		}
 		fi, err := os.Stat(p)
 		if err != nil {
-			continue
+			return transcriptRead{}, false
 		}
 		r, ok := old[p]
 		if !ok || r.size != fi.Size() || !r.mod.Equal(fi.ModTime()) {
 			r = transcriptRead{fi.Size(), fi.ModTime(), readTranscript(p)}
 		}
 		reads[p] = r
+		return r, true
+	}
+	for n, p := range paths {
+		r, ok := read(p)
+		if !ok {
+			continue
+		}
 		b.setDoing(n, r.now.doing)
 		if r.now.took > 0 {
 			b.saw(n, r.now.took)
 		}
 	}
+	// A prompt is answered once its call has a result, let run or refused. Its
+	// first seconds are its own: the hook may run before the call is written.
+	var answered []string
+	for n, a := range asks { // a prompt outlasts its agent's beat: read whether busy or not
+		if r, ok := read(a.path); now-a.At > 5000 && !(ok && slices.Contains(r.now.open, a.Text)) {
+			answered = append(answered, n)
+		}
+	}
 	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, n := range answered {
+		if b.asks[n].At == asks[n].At { // not a newer prompt meanwhile
+			delete(b.asks, n)
+		}
+	}
 	b.reads = reads
-	b.mu.Unlock()
 }
 
 // transcriptNow: the tool call a transcript is in, the last with no result
 // after it, and when it last took in events its mod handed over.
 type transcriptNow struct {
 	doing doingNow
-	took  int64 // ms
+	took  int64    // ms
+	open  []string // the calls with no result yet, as promptText tells them
 }
 
 var handedKey = "Veche: new events for" // how the mod's events open, for the session and its subagents alike
@@ -179,8 +281,8 @@ var handedKey = "Veche: new events for" // how the mod's events open, for the se
 func readTranscript(path string) transcriptNow {
 	var out transcriptNow
 	type call struct {
-		id string
-		d  doingNow
+		id, text string
+		d        doingNow
 	}
 	var open []call
 	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
@@ -210,9 +312,8 @@ func readTranscript(path string) transcriptNow {
 		for _, bl := range blocks {
 			switch bl.Type {
 			case "tool_use":
-				if t := doingText(bl.Name, bl.Input); t != "" {
-					open = append(open, call{bl.ID, doingNow{t, at}})
-				}
+				t := doingText(bl.Name, bl.Input)
+				open = append(open, call{bl.ID, cmp.Or(t, bl.Name), doingNow{t, at}})
 			case "tool_result":
 				open = slices.DeleteFunc(open, func(c call) bool { return c.id == bl.ToolUseID })
 			case "text":
@@ -223,8 +324,11 @@ func readTranscript(path string) transcriptNow {
 			out.took = at
 		}
 	}
-	if len(open) > 0 {
-		out.doing = open[len(open)-1].d
+	for _, c := range open {
+		out.open = append(out.open, c.text)
+		if c.d.Text != "" { // the session's own bookkeeping is not what it does
+			out.doing = c.d
+		}
 	}
 	return out
 }
@@ -387,9 +491,10 @@ func (b *busyMap) set(name string, d time.Duration) {
 	if b.until == nil {
 		b.until = map[string]int64{}
 	}
-	if d <= 0 {
+	if d <= 0 { // its turn is over: no call of it waits
 		delete(b.until, name)
 		delete(b.doing, name)
+		delete(b.asks, name)
 		return
 	}
 	b.until[name] = time.Now().Add(d).UnixMilli()

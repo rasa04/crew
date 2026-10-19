@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -76,6 +77,7 @@ Usage:
   veche task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
                                              the loop is asked; in a loop, also the MRs its room's card names in mr
   veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's ".", or whose ticket is in a release; a task's push clears its AI audit, build and e2e
+  veche asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -259,6 +261,18 @@ func run(args []string) error {
 		}
 		if err == nil {
 			annulTrack(c, branches)
+		}
+		return nil
+	case "asking":
+		// A session's PermissionRequest hook: veche asking < the hook's input.
+		// The page says which agent waits on the prompt; the hook says nothing
+		// and decides nothing, so the prompt shows as ever.
+		var in json.RawMessage
+		if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in) != nil {
+			return nil
+		}
+		if c, err := dial(dir); err == nil {
+			c.post("/api/asking", in, nil)
 		}
 		return nil
 	case "mcp":

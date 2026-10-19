@@ -69,7 +69,7 @@ and the mod, which delivers events into the session by itself once it has joined
 /plugin install veche --marketplace rasa04/veche
 ```
 
-Subagents the session starts under a Veche name get their events straight from the mod, run on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default), and show on the page while at work. An agent type `veche-<role>` makes `<role>` their role on the page, and a skill the page's rights give to some names or roles runs only under them. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
+Subagents the session starts under a Veche name get their events straight from the mod, run on the model and effort picked in the page's settings (`veche agents` in a terminal; Opus 5.5, high by default), and show on the page while at work. A permission prompt in the session's window shows there too: the agent it holds up waits for permission, and its room needs you until the call runs or is refused. An agent type `veche-<role>` makes `<role>` their role on the page, and a skill the page's rights give to some names or roles runs only under them. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
 
 A session that runs subagents under Veche names hands each one its events with `SendMessage`. In auto mode that call needs `"permissions": {"allow": ["SendMessage"]}` in the project's `.claude/settings.json`: the classifier refuses a call no request of yours asked for, and the events then go to the main session instead.
 

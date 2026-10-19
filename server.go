@@ -508,8 +508,30 @@ func (d *daemon) routes() *http.ServeMux {
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		d.busy.readTranscripts()
-		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy()}) // a share link gets no doing: commands stay on this device
+		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy(), "asking": d.busy.asking()}) // a share link gets no doing: commands stay on this device
 	})
+	// A session is about to show a permission prompt (its PermissionRequest
+	// hook runs veche asking): the agent it holds up waits on the human there.
+	mux.HandleFunc("POST /api/asking", local("a session's hook reports it", func(w http.ResponseWriter, r *http.Request) {
+		var q struct { // the hook's input as Claude Code gives it
+			TranscriptPath string         `json:"transcript_path"` // the session's own
+			AgentID        string         `json:"agent_id"`        // the subagent whose call it is, if one
+			ToolName       string         `json:"tool_name"`
+			ToolInput      map[string]any `json:"tool_input"`
+		}
+		if err := readJSON(r, &q); err != nil || !strings.HasSuffix(q.TranscriptPath, ".jsonl") {
+			writeErr(w, http.StatusBadRequest, errors.New("a PermissionRequest hook's input, with its transcript_path"))
+			return
+		}
+		path := q.TranscriptPath
+		if q.AgentID != "" {
+			path = subagentPath(path, q.AgentID)
+		}
+		if n := d.busy.askerOf(q.TranscriptPath, q.AgentID, s.localAgent); n != "" {
+			d.busy.setAsking(n, askingNow{promptText(q.ToolName, q.ToolInput), d.busy.nameAt(q.TranscriptPath), time.Now().UnixMilli(), path})
+		}
+		writeJSON(w, map[string]bool{"ok": true})
+	}))
 	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Name       string

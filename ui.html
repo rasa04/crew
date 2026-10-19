@@ -592,7 +592,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
    a phase of its own (--i), and it sinks away when done. The rim turns in steps,
    four a second: drawn each frame, it kept the page from ever going idle. */
 @property --flow { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
-#doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid transparent;
+#doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; box-sizing: border-box; height: 26px; line-height: 18px; padding: 3px 11px 3px 9px; /* one height whatever it says: a row a fraction taller moved the feed */ border-radius: 999px; border: 1px solid transparent;
   background: linear-gradient(color-mix(in srgb, var(--panel) 96%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)) padding-box,
     conic-gradient(from var(--flow), color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent)) border-box;
   font-size: calc(12px * var(--fs, 1)); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); will-change: translate, scale; /* no backdrop blur: redrawn each frame it floats, it made the feed lag */
@@ -604,7 +604,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
 @keyframes rowFlow { to { --flow: 1turn; } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
-#doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/1.45 var(--mono); color: var(--fg); }
+#doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/18px var(--mono); color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
 #doing .what { display: contents; }
 #doing span.think { font-style: italic; }
@@ -644,6 +644,13 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @keyframes actStar { 0%, 100% { transform: rotate(0) scale(.85); } 50% { transform: rotate(72deg) scale(1.08); } }
 .act.tool .wrench { animation: actWiggle .9s ease-in-out infinite; }
 @keyframes actWiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
+/* Waiting on a prompt: the row in amber and a hand that waves for the human. */
+.act.ask { color: var(--amber); }
+.act.ask .hand { transform-origin: 50% 90%; animation: actWave2 1.3s ease-in-out infinite; }
+@keyframes actWave2 { 0%, 60%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); } }
+#doing .row.ask { color: var(--amber); background: linear-gradient(color-mix(in srgb, var(--amber-bg) 92%, transparent), color-mix(in srgb, var(--amber-bg) 92%, transparent)) padding-box,
+  linear-gradient(color-mix(in srgb, var(--amber) 70%, transparent), color-mix(in srgb, var(--amber) 70%, transparent)) border-box; }
+#doing .row.ask .asks { flex: none; font-weight: 500; }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
@@ -745,7 +752,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person .acting:empty, .person.busy .role { display: none; } /* at work, what it does stands for its role */
 .person .acting .act { width: 13px; height: 13px; }
 .person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .acting:not(.think) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
+.person .acting:not(.think, .ask) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
+.person .acting.ask .t { color: var(--amber); font-weight: 500; } /* the human is needed in a session's window */
 .person .acting.think .t { font-style: italic; }
 .person.off .name { color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 6px; }
@@ -917,7 +925,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', asks: 'ждёт разрешения', asksIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', asksTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -968,7 +976,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', asks: 'waits for permission', asksIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', asksTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -996,7 +1004,7 @@ const $ = s => document.querySelector(s);
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
 let me = '', room = pathRoom(), members = [], inbox = [];
-let busy = {}, ctxs = {}, doing = {}, seenBy = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in
+let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
@@ -1285,8 +1293,9 @@ const asksIn = a => [a.room, ...(allRooms.find(r => r.name === a.room)?.step
   ? allRooms.filter(r => !r.step && !r.archived && new RegExp(`(?<![\\w-])${reEsc(r.name)}(?!\\w)`, 'i').test(a.text)).map(r => r.name) : [])];
 // need: the status of a room waiting on this human; the question in its tooltip.
 const need = r => {
-  const n = inbox.filter(a => asksIn(a).includes(r.name)), c = el('span', 'stage', el('span', 'need', glyph('ask'), n.length > 1 ? `${T.needsYou} · ${n.length}` : T.needsYou));
-  c.dataset.tip = n.map(a => '? ' + plain(a.text).split('\n')[0]).join('\n');
+  const n = inbox.filter(a => asksIn(a).includes(r.name)), p = Object.keys(asking).filter(x => roomOf(x) === r), k = n.length + p.length;
+  const c = el('span', 'stage', el('span', 'need', glyph('ask'), k > 1 ? `${T.needsYou} · ${k}` : T.needsYou));
+  c.dataset.tip = [...p.map(x => T.asksTip(shown(x), askHost(x), asking[x].text)), ...n.map(a => '? ' + plain(a.text).split('\n')[0])].join('\n');
   return c;
 };
 // chip: a room's one status. Its tooltip tells the steps it stands on and
@@ -1538,7 +1547,8 @@ function answerControls(a) {
 // Questions for this human are answered in their rooms; the list only marks
 // those rooms, and the tab title counts them.
 function renderInbox() {
-  document.title = (inbox.length ? `(${inbox.length}) ` : '') + 'Veche';
+  const n = inbox.length + Object.keys(asking).length; // a prompt in a session's window waits on this human too
+  document.title = (n ? `(${n}) ` : '') + 'Veche';
 }
 
 // View preferences of this browser: the order rooms were dragged into and
@@ -1626,6 +1636,7 @@ function renderRooms(rooms) {
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // questions for this human by room, and the newest of them
   for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; for (const n of asksIn(a)) asked[n] = a; }
+  for (const n in asking) { const r = roomOf(n); if (r) asked[r.name] ??= {room: r.name}; } // its agent waits on a prompt
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
     if (seenMe[r.name] === undefined) seenMe[r.name] = firstVisit || firstMe ? r.for_me || 0 : 0;
@@ -2220,7 +2231,21 @@ function sure(at, q, note, yes, go) {
   ok.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
-new ResizeObserver(() => { $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px'); toEnd(); }).observe($('#composer')); // a reader at the newest stays there
+// The rows of agents at work count at the most they stood since the room
+// opened: a row that came, went or changed moved the feed under its reader.
+// The room they leave is given back once it is out of sight, below the view.
+let dockKeep = 0, dockRows = 0, dockRoom = '';
+function dock() {
+  const d = $('#doing');
+  dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom);
+  if (dockRoom !== room) [dockKeep, dockRoom] = [0, room];
+  if (dockRows > dockKeep || log.scrollHeight - log.scrollTop - log.clientHeight >= dockKeep - dockRows + 8) dockKeep = dockRows; // and the reader stays off the end, not put back at it
+  const h = $('#composer').offsetHeight - dockRows + dockKeep, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
+  if (Math.abs(h - was) < .5) return;
+  $('main').style.setProperty('--dock', h + 'px');
+  if (h > was && stick) log.scrollTo({top: log.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); // a reader at the newest stays there, gliding as the row rises in
+}
+new ResizeObserver(dock).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
@@ -2241,7 +2266,9 @@ const HEADED = ['responsible', 'ticket', 'topic', 'step', 'wait', ...STEPS]; // 
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
-const isBusy = n => (busy[n] || 0) > Date.now();
+const isBusy = n => (busy[n] || 0) > Date.now() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
+// askHost: whose window shows an agent's prompt, unless its own.
+const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown(asking[n].host) : '';
 async function showBusy() {
   if (document.hidden) return;
   let b;
@@ -2250,13 +2277,15 @@ async function showBusy() {
   ctxs = (b && b.ctx) || {};
   doing = (b && b.doing) || {};
   seenBy = (b && b.seen) || {};
+  asking = (b && b.asking) || {};
   renderDoing();
   renderNow();
   renderSeen();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
-  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
+  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join() + '|' + Object.keys(asking).sort().join();
   if (k === busyKey) return;
   busyKey = k;
+  renderInbox();
   if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
   if (room === HOME) renderHome();
@@ -2274,6 +2303,7 @@ const ACTS = {
   net: '<circle cx="6" cy="18" r="2"/><path class="w1" d="M6 11.5a6.5 6.5 0 0 1 6.5 6.5"/><path class="w2" d="M6 5a13 13 0 0 1 13 13"/>',
   agent: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path class="faint" d="M8 12h8"/><circle class="hop" cx="9" cy="12" r="1.6" fill="currentColor" stroke="none"/>',
   skill: '<path class="star" d="M12 3l2 5.6 6 .4-4.6 3.8 1.5 5.8L12 15.4 7.1 18.6l1.5-5.8L4 9l6-.4z"/>',
+  ask: '<g class="hand"><path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></g>',
   tool: '<path class="wrench" d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/>',
 };
 const actIcon = k => {
@@ -2288,7 +2318,7 @@ function renderDoing() {
   const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
   const box = $('#doing');
   const rows = here.filter(n => n !== me && isBusy(n)).map(n => { // the whole turn, thinking between calls too: a row that came and went with each call shook the feed
-    const d = doing[n], k = doingKind(d && d.text);
+    const a = asking[n], d = a || doing[n], k = a ? 'ask' : doingKind(d && d.text); // a prompt it waits on before what it does
     let r = [...box.children].find(x => x.dataset.who === n && !x.classList.contains('out'));
     if (!r) {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
@@ -2300,10 +2330,11 @@ function renderDoing() {
     }
     r.className = 'row ' + k;
     const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
-    if (r.dataset.text !== (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
+    if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
-      r.querySelector('.what').replaceChildren(...d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
-      r.dataset.text = r.title = d ? d.text : '';
+      r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.asksIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
+      r.dataset.text = k + (d ? d.text : '');
+      r.title = a ? T.asksTip(shown(n), askHost(n), d.text) : d ? d.text : '';
       if (w0) spring(r, w0, r.offsetWidth);
     } else if (d) r.querySelector('.ago').textContent = ago;
     r.style.setProperty('--i', hue(n) % 7); // its own phase, the same at every poll
@@ -2334,14 +2365,14 @@ function renderNow() {
   for (const li of document.querySelectorAll('#people li.person[data-who]')) {
     const n = li.dataset.who, now = li.querySelector('.acting');
     if (!now) continue;
-    const on = isBusy(n), d = doing[n], k = on ? doingKind(d && d.text) : '';
+    const on = isBusy(n), a = asking[n], d = a || doing[n], k = !on ? '' : a ? 'ask' : doingKind(d && d.text);
     li.classList.toggle('busy', on);
     if (now.dataset.kind !== k) {
       now.replaceChildren(...on ? [actIcon(k), el('span', 't')] : []);
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    if (on) now.querySelector('.t').textContent = now.title = d ? d.text : T.thinking;
+    if (on) [now.querySelector('.t').textContent, now.title] = a ? [T.asks, T.asksTip(shown(n), askHost(n), d.text)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
   }
 }
 // renderSeen: by the time of one's own message, the agents that have it in
@@ -3268,7 +3299,8 @@ const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
 let dayOff;
 log.onscroll = () => {
-  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  if (dockKeep > dockRows) dock(); // the room rows left may be out of sight now
+  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8; // scrolled back at all, nothing pulls the reader down
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
   // Scrolled back, the day of what is at the top shows a moment above the feed.
@@ -3285,7 +3317,7 @@ log.onscroll = () => {
 };
 const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
-new ResizeObserver(toEnd).observe(log); // the composer grows with text and files
+new ResizeObserver(toEnd).observe(log, {box: 'border-box'}); // the window resized; not its padding, which dock() moves to the end itself
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room.

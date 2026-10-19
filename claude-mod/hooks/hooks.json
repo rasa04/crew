@@ -1,1 +1,2 @@
-{ "modules": ["./register.ts"] }
+{ "modules": ["./register.ts"],
+  "hooks": { "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "veche asking", "timeout": 5 }] }] } }

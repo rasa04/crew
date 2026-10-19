@@ -145,3 +145,44 @@ func TestTranscriptReadOnlyWhenItChanged(t *testing.T) {
 		t.Fatalf("a changed transcript not read: %+v", b.doing["a"])
 	}
 }
+
+// A prompt holds up the Veche agent whose call it is, or whose subagent's
+// call (a firstaudit run under the auditor), until the call has a result.
+func TestAskingLastsUntilTheCallHasAResult(t *testing.T) {
+	main := filepath.Join(t.TempDir(), "s.jsonl")
+	sub := strings.TrimSuffix(main, ".jsonl") + "/subagents/"
+	os.MkdirAll(sub, 0o700)
+	os.WriteFile(sub+"agent-a1.meta.json", []byte(`{"description":"auditor"}`), 0o600)
+	os.WriteFile(sub+"agent-a2.meta.json", []byte(`{"description":"Аудит !1","parentAgentId":"a1"}`), 0o600)
+	call := `{"type":"assistant","timestamp":"2026-10-19T09:00:00Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"audit_post.py --publish"}}]}}`
+	os.WriteFile(sub+"agent-a2.jsonl", []byte(call+"\n"), 0o600)
+	var b busyMap
+	b.setTranscript("orchestrator", main)
+	known := func(n string) bool { return n == "auditor" }
+	if n := b.askerOf(main, "a2", known); n != "auditor" {
+		t.Fatalf("asker = %q, want auditor", n)
+	}
+	if n := b.askerOf(main, "", known); n != "orchestrator" {
+		t.Fatalf("the session's own prompt: %q", n)
+	}
+	text := promptText("Bash", map[string]any{"command": "audit_post.py --publish"})
+	b.setAsking("auditor", askingNow{text, "orchestrator", time.Now().Add(-time.Minute).UnixMilli(), subagentPath(main, "a2")})
+	b.readTranscripts()
+	if a := b.asking()["auditor"]; a.Text != "$ audit_post.py --publish" || a.Host != "orchestrator" {
+		t.Fatalf("waiting on its prompt: %+v", b.asking())
+	}
+	os.WriteFile(sub+"agent-a2.jsonl", []byte(call+"\n"+`{"type":"user","timestamp":"2026-10-19T09:14:00Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`+"\n"), 0o600)
+	b.readTranscripts()
+	if len(b.asking()) != 0 {
+		t.Fatalf("let run, still asking: %+v", b.asking())
+	}
+	b.setAsking("auditor", askingNow{text, "", time.Now().UnixMilli(), filepath.Join(sub, "gone.jsonl")})
+	b.readTranscripts()
+	if len(b.asking()) != 1 {
+		t.Fatal("a prompt just reported, its call not yet written, is kept for its first seconds")
+	}
+	b.set("auditor", 0)
+	if len(b.asking()) != 0 {
+		t.Fatal("a turn over leaves no prompt")
+	}
+}
