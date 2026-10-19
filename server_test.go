@@ -522,3 +522,31 @@ func TestFontsServedFromTheBinary(t *testing.T) {
 		}
 	}
 }
+
+func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
+	d, c := startTest(t)
+	for _, n := range []string{"dev", "auditor"} {
+		if err := c.post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	saveRights(d.store.dir, rights{Card: map[string][]string{"ai": {"auditor"}}})
+	c.write("", "TT-1", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
+	c.write("auditor", "TT-1", "card", cardBody{Fields: map[string]string{"ai": "ok"}})
+	c.write("", "TT-2", "card", cardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
+	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
+		t.Fatalf("in release: %q", why)
+	}
+	annulTrack(c, []string{"TT-1-m4"}) // a stand branch is not the task's own
+	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
+		t.Fatalf("a stand branch took the track back: %v", st.Card)
+	}
+	annulTrack(c, []string{"feature/TT-1"})
+	st, _ := c.room("TT-1", 5)
+	if st.Card["ai"] != "" || st.Card["build"] != "" || st.Card["branch"] == "" {
+		t.Fatalf("after the push: %v", st.Card)
+	}
+	if last := st.Entries[len(st.Entries)-1]; last.From != "dev" || !strings.Contains(string(last.Body), "ИИ-аудит, сборка сброшены") {
+		t.Fatalf("said: %s %s", last.From, last.Body)
+	}
+}

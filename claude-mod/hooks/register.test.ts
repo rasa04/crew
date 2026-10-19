@@ -1,25 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { doingIn, doingOf, forSubagent, frame, mayRun, masked, speaks, split } from './register'
+import { forSubagent, frame, mayRun, speaks, split } from './register'
 
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
   expect(split('o\n\n')).toEqual([['o'], ''])
-})
-
-test('a tool call shows as what it does, a secret in a command masked', () => {
-  expect(doingOf({ tool: 'Bash', command: 'kubectl -n nfs-logs  get pods' })).toBe('$ kubectl -n nfs-logs get pods')
-  expect(doingOf({ tool: 'Read', file_path: '/a/b/store.go' })).toBe('Read store.go')
-  expect(doingOf({ tool: 'mcp__claude_ai_Atlassian_MCP__getJiraIssue' })).toBe('Atlassian MCP · getJiraIssue')
-  expect(doingOf({ tool: 'mcp__veche__send' })).toBeUndefined()
-  expect(doingOf({ tool: 'SendMessage' })).toBeUndefined()
-  expect(doingOf({ tool: 'SubagentHandback' })).toBeUndefined()
-  expect(doingIn([{ kind: 'tool', index: 0, name: 'mcp__veche__send' }, { kind: 'tool', index: 1, name: 'Bash' }, { kind: 'input', index: 1, json: '{"command": "go ' }, { kind: 'input', index: 1, json: 'test ."}' }])).toBe('$ go test .')
-  expect(doingIn([{ kind: 'tool', index: 0, name: 'Read' }, { kind: 'input', index: 0, json: '{"file_pa' }])).toBe('Read ')
-  expect(doingIn([])).toBeUndefined()
-  expect(masked('mysql -pS3cret -h db')).toBe('mysql -p••• -h db')
-  expect(masked('curl -H "Authorization: Bearer abc.def" --data password=x')).toBe('curl -H "Authorization: Bearer •••" --data password=•••')
-  expect(masked('mkdir -p dir && git push')).toBe('mkdir -p dir && git push')
 })
 
 test('a prompt says who the events are from', () => {
@@ -243,7 +228,7 @@ test('an event that names the session itself reaches it, though a subagent took 
   expect(submitted).toEqual([frame([both])])
 })
 
-test('a subagent handed its events shows as working and sees them at its next step, and so does the session at its steps, with the call each ends in', async ($, on) => {
+test('a subagent handed its events shows as working, and so does the session at its steps', async ($, on) => {
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
@@ -271,14 +256,12 @@ test('a subagent handed its events shows as working and sees them at its next st
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 400))
-  const at = (n: string) => busy.filter(argv => argv[1] !== 'person' && argv[2] === n && !argv.includes('--off'))
+  const at = (n: string) => busy.filter(argv => argv[1] === 'busy' && argv[2] === n && !argv.includes('--off')).map(argv => argv.slice(0, 5))
   expect(at('sub-1')).toEqual([['veche', 'busy', 'sub-1', '--for', '10m']]) // handed its events; joins report idle
   await step(1, 'ag1')
-  expect(at('sub-1').slice(1).map(argv => argv[1] === 'seen' ? argv.slice(0, 3) : argv)).toEqual([['veche', 'seen', 'sub-1'], ['veche', 'busy', 'sub-1', '--for', '10m', '--doing=Read a']])
-  await step(2, 'ag1')
-  expect(at('sub-1').filter(argv => argv[1] === 'seen').length).toBe(1) // taken in once
-  await step(3)
-  expect(at('boss')).toEqual([['veche', 'busy', 'boss', '--for', '10m'], ['veche', 'busy', 'boss', '--for', '10m', '--doing=Read b']])
+  expect(at('sub-1').length).toBe(1) // a beat at most every 30 s
+  await step(2)
+  expect(at('boss')).toEqual([['veche', 'busy', 'boss', '--for', '10m']])
 })
 
 test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
@@ -443,6 +426,7 @@ test('a working subagent reports where its context is read from and against what
   await new Promise(resolve => setTimeout(resolve, 100))
   // Joining reports what is known before anyone works.
   expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+  expect(busy).toContainEqual(['veche', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
   await new Promise(resolve => setTimeout(resolve, 350))
     expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
 })

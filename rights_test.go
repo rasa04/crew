@@ -27,6 +27,9 @@ func TestRights(t *testing.T) {
 	if err := card("settings-1", "ai"); err == nil || !strings.Contains(err.Error(), "@auditor") {
 		t.Errorf("a task agent set its AI audit: %v", err)
 	}
+	if _, err := tryPost(s, "settings-1", "T-1", "card", cardBody{Fields: map[string]string{"ai": ""}}); err != nil {
+		t.Errorf("a task agent could not take its AI audit back after a push: %v", err)
+	}
 	for _, c := range [][2]string{{"auditor", "ai"}, {"tester-2", "e2e"}, {"settings-1", "branch"}, {"", "ai"}} {
 		if err := card(c[0], c[1]); err != nil {
 			t.Errorf("%s setting %s: %v", c[0], c[1], err)

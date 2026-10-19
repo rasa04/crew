@@ -82,8 +82,6 @@ type Mod = {
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file
   beats: Map<string, number> // name → when the daemon last heard it works
-  doing: Map<string, string> // name → the tool call the daemon last heard it is in
-  unseen: Map<string, number> // name → when it was handed events it has yet to take in, at its next step
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
 }
@@ -119,61 +117,6 @@ async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, st
 
 const BEAT_MS = 30_000 // the context ring's pace; `veche busy` lasts 10 minutes, as a long command takes no steps
 
-// doingOf: a tool call as the page shows it while it runs: the command for
-// Bash, a file, a search or a page for the rest; none for the mod's and
-// Veche's own calls, which the room shows anyway.
-export function doingOf(e: Record<string, unknown>): string | undefined {
-  const tool = String(e.tool ?? ''), s = (k: string) => (typeof e[k] === 'string' ? (e[k] as string) : '')
-  if (tool === '' || ['SendMessage', 'SubagentHandback', 'ToolSearch', 'TodoWrite'].includes(tool) || tool.startsWith('mcp__veche__')) return undefined
-  const base = (path: string) => path.replace(/^.*[\\/]/, '')
-  const said = {
-    Bash: () => '$ ' + masked(s('command')).replace(/\s+/g, ' '),
-    Read: () => `Read ${base(s('file_path'))}`,
-    Edit: () => `Edit ${base(s('file_path'))}`,
-    Write: () => `Write ${base(s('file_path'))}`,
-    Grep: () => `Grep ${s('pattern')}`,
-    Glob: () => `Glob ${s('pattern')}`,
-    WebFetch: () => `WebFetch ${s('url')}`,
-    WebSearch: () => `WebSearch ${s('query')}`,
-    Agent: () => `Agent ${s('description')}`,
-    Skill: () => `Skill ${s('skill')}`,
-  }[tool]
-  if (said !== undefined) return said().slice(0, 200)
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(tool)
-  return mcp === null ? tool : `${mcp[1].replace(/^claude_ai_/, '').replace(/_/g, ' ')} · ${mcp[2]}`
-}
-
-type Chunk = { kind?: string; index?: number; name?: string; json?: string }
-
-// doingIn: what a step of the loop does, from the chunks it streamed: the
-// first tool call it ends in that the page shows.
-export function doingIn(chunks: Chunk[]): string | undefined {
-  const calls: { tool: string; json: string }[] = []
-  for (const c of chunks) {
-    if (c.kind === 'tool' && c.index !== undefined) calls[c.index] = { tool: String(c.name), json: '' }
-    else if (c.kind === 'input' && c.index !== undefined && calls[c.index] !== undefined) calls[c.index].json += c.json ?? ''
-  }
-  return calls.map(call => doingOf({ ...inputOf(call.json), tool: call.tool })).find(d => d !== undefined)
-}
-
-// inputOf: a tool call's input as its step streamed it; none when cut short.
-function inputOf(json: string): Record<string, unknown> {
-  try {
-    return JSON.parse(json) as Record<string, unknown>
-  } catch {
-    return {}
-  }
-}
-
-// masked: a command with what looks like a secret put out of sight.
-// ponytail: a pattern, not a guarantee; secrets stay out of commands anyway,
-// and the page shows this on this device alone (no share link gets it).
-export function masked(command: string): string {
-  return command
-    .replace(/((?:pass(?:word)?|passwd|pwd|token|secret|api[_-]?key|authorization|cookie)["']?\s*[=:]\s*["']?(?:bearer\s+|basic\s+)?)[^\s"'&;]+/gi, '$1•••')
-    .replace(/(\s-p)(?=[^\s-])\S+/g, '$1•••')
-}
-
 // nameOf: the Veche name a loop of this session works as: the session's own
 // for the main loop, a subagent the one it was started under.
 async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string | undefined> {
@@ -186,31 +129,19 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
   return m.names.get(agentId)
 }
 
-// stepped: a step of a loop takes in what was handed to it before: the page
-// shows the human that the agent saw their message, even one at work on an
-// older one.
-async function stepped($: EngineInterface, m: Mod, agentId: string | undefined) {
-  const name = await nameOf($, m, agentId)
-  const at = name === undefined ? undefined : m.unseen.get(name)
-  if (name === undefined || at === undefined) return
-  m.unseen.delete(name)
-  await $.process.run(['veche', 'seen', name, `--before=${at}`])
-}
-
 // working tells the daemon whether a Veche name of this session is at work:
 // the main loop is the session's own name, a subagent the name it was
-// started under. The page shows it; a busy beat goes at most every BEAT_MS.
-async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean, doing?: string) {
+// started under. The page shows it, and what the name does and has seen the
+// daemon reads from the transcript it is told of; a beat goes at most every
+// BEAT_MS.
+async function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean) {
   const name = await nameOf($, m, agentId)
   if (name === undefined || !m.watching.includes(name)) return
-  const now = Date.now(), beat = !on || now - (m.beats.get(name) ?? 0) >= BEAT_MS
-  const told = on && doing !== undefined && doing !== m.doing.get(name) // the page shows each new call as it starts
-  if (!beat && !told) return
-  if (beat) m.beats.set(name, on ? now : 0)
-  if (told) m.doing.set(name, doing)
-  if (!on) m.doing.delete(name)
-  const ctx = beat ? await contextArgs($, m, agentId).catch(() => []) : []
-  await $.process.run(['veche', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...(told ? [`--doing=${doing}`] : []), ...ctx])
+  const now = Date.now()
+  if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
+  m.beats.set(name, on ? now : 0)
+  const ctx = await contextArgs($, m, agentId).catch(() => [])
+  await $.process.run(['veche', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx])
 }
 
 // knownContext reports a name's context as it joins, before it next works:
@@ -240,7 +171,7 @@ async function subagent($: EngineInterface, m: Mod, name: string): Promise<{ id:
 // transcript, measured against the compaction window its agent file sets.
 async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string[]> {
   const { context } = await $.session.usage()
-  if (agentId === undefined) return context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : []
+  if (agentId === undefined) return ['--transcript', `${await sessionDir($)}.jsonl`, ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
   if (type !== undefined && !m.windows.has(type)) m.windows.set(type, await compactWindow($, type))
   const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
@@ -287,7 +218,6 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const s = await subagent($, m, name)
     if (s === undefined) return false
     m.sending = true
-    m.unseen.set(name, Date.now()) // before the send: a subagent it wakes may take its first step before the send returns
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Veche events for ${name}`, message: forSubagent(lines, name, m.people.get(name)) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
@@ -370,8 +300,6 @@ async function flush($: EngineInterface, m: Mod) {
     prompts.set(key, [...(prompts.get(key) ?? []), line])
   }
   for (const [key, got] of prompts) {
-    const at = Date.now()
-    for (const n of [m.self, ...(key === '' ? [] : key.split(','))]) if (n !== undefined) m.unseen.set(n, at) // the subagent the session starts for them takes them in its first step
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Veche events`)
     void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(','), m.self === undefined ? undefined : m.people.get(m.self)) })
   }
@@ -406,7 +334,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), doing: new Map(), unseen: new Map(), windows: new Map(), people: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), people: new Map() }
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -426,23 +354,13 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // An agent at work: each step of its loop says so, and the tool call the
-  // step ends in is what it does; the end of its turn says it stopped. Steps,
-  // not tool calls: an agent this mod woke runs as the mod's own call, and a
-  // mod never sees its own calls, only their steps.
+  // An agent at work: each step of its loop says so, the end of its turn that
+  // it stopped. An agent this mod woke runs as the mod's own call, and a mod
+  // sees neither the tool calls nor the steps of its own calls: such an agent
+  // shows from its handover to the end of its turn.
   on('turn.step', async function* ($, e, next) {
-    void stepped($, m, e.agentId).catch(() => {})
     void working($, m, e.agentId, true).catch(() => {})
-    const steps = next(e), chunks: Chunk[] = []
-    for (;;) {
-      const c = await steps.next()
-      if (c.done === true) return c.value
-      const v = c.value as Chunk
-      if (v.kind === 'tool' || v.kind === 'input') chunks.push(v)
-      const doing = v.kind === 'stop' ? doingIn(chunks) : undefined
-      if (doing !== undefined) void working($, m, e.agentId, true, doing).catch(() => {})
-      yield c.value
-    }
+    return yield* next(e)
   })
   on('turn.complete', ($, e, next) => {
     void working($, m, e.agentId, false).catch(() => {})

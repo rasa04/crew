@@ -173,3 +173,17 @@ func TestRemoteProject(t *testing.T) {
 		}
 	}
 }
+
+func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
+	for field, want := range map[string]bool{
+		"feature/SETTINGS-274 @ ea14afb2dca (без кеша)":           true,
+		"feature/SETTINGS-274":                                    true,
+		"стек: feature/SETTINGS-273 → master; SETTINGS-274 → 273": false,
+		"SETTINGS-274-m4 @ b6ec5936ff3":                           false,
+		"":                                                        false,
+	} {
+		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
+			t.Errorf("%q: %v", field, got)
+		}
+	}
+}

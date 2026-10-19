@@ -562,6 +562,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
+#doing .think { font-style: italic; }
 @media (prefers-reduced-motion: reduce) { #doing .row::before { animation: none; } }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
@@ -816,7 +817,7 @@ const T = RU ? {
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
@@ -866,7 +867,7 @@ const T = RU ? {
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
@@ -1990,7 +1991,7 @@ function roomRequest(at) {
   inp.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
-new ResizeObserver(() => $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px')).observe($('#composer'));
+new ResizeObserver(() => { $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px'); toEnd(); }).observe($('#composer')); // a reader at the newest stays there
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
@@ -2032,10 +2033,10 @@ async function showBusy() {
 // for how long, above the box; a share link gets none.
 function renderDoing() {
   const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
-  const rows = here.filter(n => n !== me && isBusy(n) && doing[n]).map(n => {
-    const s = Math.max(0, Math.round((Date.now() - doing[n].at) / 1000));
-    const r = el('div', 'row', el('b', '', shown(n)), el('code', '', doing[n].text), el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`));
-    r.title = doing[n].text;
+  const rows = here.filter(n => n !== me && isBusy(n)).map(n => { // the whole turn, thinking between calls too: a row that came and went with each call shook the feed
+    const d = doing[n], s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0;
+    const r = el('div', 'row', el('b', '', shown(n)), d ? el('code', '', d.text) : el('span', 'think', T.thinking), d ? el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`) : null);
+    if (d) r.title = d.text;
     return r;
   });
   $('#doing').replaceChildren(...rows);

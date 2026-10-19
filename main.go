@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -44,7 +46,6 @@ Usage:
   veche agents [model=ID] [effort=high]      what Claude Code subagents under Veche names run on
   veche busy NAME [--for 3m] [--off] [--tokens N | --transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
-  veche seen NAME --before MS                what NAME's watch got by then is in its context; its session's mod says so
   veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
   veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
@@ -62,7 +63,7 @@ Usage:
                                              in a loop both keep where things stand in watch/LOOP.now (veche loops shows it)
   veche task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
                                              the loop is asked; in a loop, also the MRs its room's card names in mr
-  veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's "."
+  veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's ".", or whose ticket is in a release; a task's push clears its AI audit, build and e2e
   veche join NAME                            create an agent identity
   veche mcp                                  MCP server on stdio (Claude Code, Codex)
   veche peer                                 this device's key, peers and their state
@@ -196,19 +197,28 @@ func run(args []string) error {
 		}
 		return nil
 	case "prepush":
-		// git's pre-push hook: veche prepush "$2" < refs. A frozen branch is
-		// refused; VECHE_FROZEN_OK=1 pushes it anyway.
+		// git's pre-push hook: veche prepush "$2" < refs. A frozen branch, or
+		// one of a ticket in a release, is refused; VECHE_FROZEN_OK=1 pushes it
+		// anyway. A push of a task's branch takes its AI audit, build and e2e back.
 		if len(pos) != 1 {
 			return errors.New("usage: veche prepush REMOTE_URL < refs (from a pre-push hook)")
 		}
-		why, err := prepush(pos[0], os.Stdin)
+		refs, _ := io.ReadAll(os.Stdin)
+		why, err := prepush(pos[0], bytes.NewReader(refs))
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "veche: could not check whether the branch is frozen:", err)
-			return nil
+		}
+		branches, _ := pushedBranches(bytes.NewReader(refs))
+		c, err := dial(dir)
+		if err == nil {
+			why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
 		}
 		if why != "" && os.Getenv("VECHE_FROZEN_OK") != "1" {
-			fmt.Fprintln(os.Stderr, "veche: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nPush anyway, once the human says so: VECHE_FROZEN_OK=1 git push")
+			fmt.Fprintln(os.Stderr, "veche: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: VECHE_FROZEN_OK=1 git push")
 			os.Exit(1)
+		}
+		if err == nil {
+			annulTrack(c, branches)
 		}
 		return nil
 	case "mcp":
@@ -472,16 +482,7 @@ func run(args []string) error {
 		tokens, _ := strconv.ParseInt(fl["tokens"], 10, 64)
 		window, _ := strconv.ParseInt(fl["window"], 10, 64)
 		return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
-			"tokens": tokens, "transcript": fl["transcript"], "window": window, "doing": fl["doing"]}, nil)
-	case "seen":
-		if err := need(1); err != nil {
-			return err
-		}
-		before, err := strconv.ParseInt(fl["before"], 10, 64)
-		if err != nil {
-			return errors.New("usage: veche seen NAME --before MS")
-		}
-		return c.post("/api/seen", map[string]any{"name": pos[0], "before": before}, nil)
+			"tokens": tokens, "transcript": fl["transcript"], "window": window}, nil)
 	case "mute", "unmute", "archive", "unarchive":
 		if err := need(1); err != nil {
 			return err

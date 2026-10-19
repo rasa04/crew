@@ -13,7 +13,9 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"regexp"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -26,6 +28,7 @@ type busyMap struct {
 	sent  map[string][]handout  // name → what its watch got that it has not yet seen
 	seen  map[string][]string   // entry id → the agents that have it in their context
 	order []string              // seen's ids, oldest first, to forget the oldest
+	paths map[string]string     // name → its transcript, where what it does and has seen are read
 }
 
 // handout: an entry a watch got, and when.
@@ -93,14 +96,178 @@ type doingNow struct {
 	At   int64  `json:"at"` // ms
 }
 
-// setDoing keeps what name does now, until its turn ends.
-func (b *busyMap) setDoing(name, text string) {
+// setDoing keeps what name does now, until its turn ends; none takes it off.
+func (b *busyMap) setDoing(name string, d doingNow) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.doing == nil {
 		b.doing = map[string]doingNow{}
 	}
-	b.doing[name] = doingNow{Text: text, At: time.Now().UnixMilli()}
+	if d.Text == "" {
+		delete(b.doing, name)
+		return
+	}
+	b.doing[name] = d
+}
+
+// setTranscript: where name's session writes what it does.
+func (b *busyMap) setTranscript(name, path string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.paths == nil {
+		b.paths = map[string]string{}
+	}
+	b.paths[name] = path
+}
+
+// readTranscripts takes what each agent at work does now and what it has
+// taken in from its transcript. Its mod cannot tell: an agent the mod woke
+// runs as the mod's own call, and a mod never sees its own calls' steps.
+func (b *busyMap) readTranscripts() {
+	b.mu.Lock()
+	now, paths := time.Now().UnixMilli(), map[string]string{}
+	for n, p := range b.paths {
+		if b.until[n] > now {
+			paths[n] = p
+		}
+	}
+	b.mu.Unlock()
+	for n, p := range paths { // ponytail: read anew at every poll, cache by size if many agents work at once
+		t := readTranscript(p)
+		b.setDoing(n, t.doing)
+		if t.took > 0 {
+			b.saw(n, t.took)
+		}
+	}
+}
+
+// transcriptNow: the tool call a transcript is in, the last with no result
+// after it, and when it last took in events its mod handed over.
+type transcriptNow struct {
+	doing doingNow
+	took  int64 // ms
+}
+
+var handedKey = "Veche: new events for" // how the mod's events open, for the session and its subagents alike
+
+func readTranscript(path string) transcriptNow {
+	var out transcriptNow
+	type call struct {
+		id string
+		d  doingNow
+	}
+	var open []call
+	for _, line := range bytes.Split(tailOf(path, 512<<10), []byte{'\n'}) {
+		var r struct {
+			Timestamp time.Time `json:"timestamp"`
+			Message   struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &r) != nil || len(r.Message.Content) == 0 {
+			continue
+		}
+		at := r.Timestamp.UnixMilli()
+		var text string
+		var blocks []struct {
+			Type      string         `json:"type"`
+			ID        string         `json:"id"`
+			Name      string         `json:"name"`
+			Input     map[string]any `json:"input"`
+			ToolUseID string         `json:"tool_use_id"`
+			Text      string         `json:"text"`
+		}
+		if json.Unmarshal(r.Message.Content, &text) != nil {
+			json.Unmarshal(r.Message.Content, &blocks)
+		}
+		for _, bl := range blocks {
+			switch bl.Type {
+			case "tool_use":
+				if t := doingText(bl.Name, bl.Input); t != "" {
+					open = append(open, call{bl.ID, doingNow{t, at}})
+				}
+			case "tool_result":
+				open = slices.DeleteFunc(open, func(c call) bool { return c.id == bl.ToolUseID })
+			case "text":
+				text += bl.Text
+			}
+		}
+		if r.Message.Role == "user" && strings.Contains(text, handedKey) {
+			out.took = at
+		}
+	}
+	if len(open) > 0 {
+		out.doing = open[len(open)-1].d
+	}
+	return out
+}
+
+// doingText: a tool call as the page shows it while it runs: the command for
+// Bash, a file, a search or a page for the rest; none for Veche's and the
+// session's own bookkeeping, which the room shows anyway.
+func doingText(tool string, in map[string]any) string {
+	s := func(k string) string { v, _ := in[k].(string); return v }
+	base := func(p string) string { return p[strings.LastIndexAny(p, `/\`)+1:] }
+	var t string
+	switch tool {
+	case "", "SendMessage", "SubagentHandback", "ToolSearch", "TodoWrite":
+		return ""
+	case "Bash":
+		t = "$ " + strings.Join(strings.Fields(masked(s("command"))), " ")
+	case "Read", "Edit", "Write":
+		t = tool + " " + base(s("file_path"))
+	case "Grep", "Glob":
+		t = tool + " " + s("pattern")
+	case "WebFetch":
+		t = tool + " " + s("url")
+	case "WebSearch":
+		t = tool + " " + s("query")
+	case "Agent":
+		t = tool + " " + s("description")
+	case "Skill":
+		t = tool + " " + s("skill")
+	default:
+		server, name, ok := strings.Cut(strings.TrimPrefix(tool, "mcp__"), "__")
+		switch {
+		case !strings.HasPrefix(tool, "mcp__") || !ok:
+			t = tool
+		case server == "veche":
+			return ""
+		default:
+			t = strings.ReplaceAll(strings.TrimPrefix(server, "claude_ai_"), "_", " ") + " · " + name
+		}
+	}
+	if r := []rune(t); len(r) > 200 {
+		t = string(r[:200]) + "…"
+	}
+	return t
+}
+
+var (
+	secretRe = regexp.MustCompile(`(?i)((?:pass(?:word)?|passwd|pwd|token|secret|api[_-]?key|authorization|cookie)["']?\s*[=:]\s*["']?(?:bearer\s+|basic\s+)?)[^\s"'&;]+`)
+	dashPRe  = regexp.MustCompile(`(\s-p)[^\s-]\S*`)
+)
+
+// masked: a command with what looks like a secret put out of sight.
+// ponytail: a pattern, not a guarantee; secrets stay out of commands anyway,
+// and the page shows this on this device alone (no share link gets it).
+func masked(command string) string {
+	return dashPRe.ReplaceAllString(secretRe.ReplaceAllString(command, "${1}•••"), "${1}•••")
+}
+
+// tailOf: the end of a file, at most n bytes; the first line may be cut.
+func tailOf(path string, n int64) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > n {
+		f.Seek(st.Size()-n, io.SeekStart)
+	}
+	data, _ := io.ReadAll(f)
+	return data
 }
 
 // doings: what the busy ones do now.
@@ -149,17 +316,7 @@ func (b *busyMap) contexts() map[string]contextUse {
 // of the last model response, cached or not, are the context it answered
 // over. Only the tail is read, so a long transcript costs the same.
 func lastContext(path string) int64 {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0
-	}
-	defer f.Close()
-	const tail = 512 << 10
-	if st, err := f.Stat(); err == nil && st.Size() > tail {
-		f.Seek(st.Size()-tail, io.SeekStart)
-	}
-	data, _ := io.ReadAll(f)
-	lines := bytes.Split(data, []byte{'\n'})
+	lines := bytes.Split(tailOf(path, 512<<10), []byte{'\n'})
 	for i := len(lines) - 1; i >= 0; i-- {
 		if !bytes.Contains(lines[i], usageKey) {
 			continue

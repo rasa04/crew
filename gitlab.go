@@ -17,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -223,14 +224,12 @@ func prepush(remote string, refs io.Reader) (string, error) {
 	}
 	token := gitlabToken()
 	api := "https://" + host + "/api/v4/projects/" + url.PathEscape(project)
+	branches, err := pushedBranches(refs)
+	if err != nil {
+		return "", err
+	}
 	var why []string
-	sc := bufio.NewScanner(refs)
-	for sc.Scan() {
-		f := strings.Fields(sc.Text()) // <local ref> <local sha> <remote ref> <remote sha>
-		if len(f) != 4 || strings.Trim(f[1], "0") == "" || !strings.HasPrefix(f[2], "refs/heads/") {
-			continue // a deletion, or not a branch
-		}
-		branch := strings.TrimPrefix(f[2], "refs/heads/")
+	for _, branch := range branches {
 		var mrs []gitlabMR
 		if _, err := gitlabGet(api+"/merge_requests?state=opened&source_branch="+url.QueryEscape(branch), token, &mrs); err != nil {
 			return "", err
@@ -248,7 +247,88 @@ func prepush(remote string, refs io.Reader) (string, error) {
 			}
 		}
 	}
-	return strings.Join(why, "\n"), sc.Err()
+	return strings.Join(why, "\n"), nil
+}
+
+// pushedBranches: the branches a pre-push hook's stdin updates, not the ones it deletes.
+func pushedBranches(refs io.Reader) ([]string, error) {
+	var out []string
+	sc := bufio.NewScanner(refs)
+	for sc.Scan() {
+		f := strings.Fields(sc.Text()) // <local ref> <local sha> <remote ref> <remote sha>
+		if len(f) == 4 && strings.Trim(f[1], "0") != "" && strings.HasPrefix(f[2], "refs/heads/") {
+			out = append(out, strings.TrimPrefix(f[2], "refs/heads/"))
+		}
+	}
+	return out, sc.Err()
+}
+
+var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
+
+// inRelease names the pushed branches whose ticket is in a release or
+// shipped, by the card of the ticket's room: such a ticket's branches stay
+// as they ship, stand branches built from it too.
+func inRelease(c *client, branches []string) string {
+	var why []string
+	for _, b := range branches {
+		key := ticketKeyRe.FindString(b)
+		if key == "" {
+			continue
+		}
+		if st, err := c.room(key, 1); err == nil {
+			if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
+				why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
+			}
+		}
+	}
+	return strings.Join(why, "\n")
+}
+
+// annulTrack: a push of a task's own branch takes back its AI audit, build
+// and e2e, as they were for the code before it; its responsible tells the
+// room's people. A step is its owner's to set and anyone's to clear.
+// ponytail: cleared as the push starts, so a push git then refuses clears them too.
+func annulTrack(c *client, branches []string) {
+	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
+	for _, b := range branches {
+		key := ticketKeyRe.FindString(b)
+		st, err := c.room(key, 1)
+		if key == "" || err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
+			continue
+		}
+		fields, gone := map[string]string{}, []string{}
+		for _, k := range []string{"ai", "build", "e2e"} {
+			if st.Card[k] != "" {
+				fields[k] = ""
+				gone = append(gone, names[k])
+			}
+		}
+		if len(fields) == 0 {
+			continue
+		}
+		as := st.Card["responsible"]
+		if _, err := c.write(as, key, "card", cardBody{Fields: fields}); err != nil {
+			fmt.Fprintln(os.Stderr, "veche: could not take the track back:", err)
+			continue
+		}
+		var people []string
+		for _, m := range st.Members {
+			if m.Kind == "human" {
+				people = append(people, m.Name)
+			}
+		}
+		c.write(as, key, "msg", msgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
+	}
+}
+
+// ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
+func ownBranch(field, branch string) bool {
+	for _, w := range strings.Fields(field) {
+		if strings.Trim(w, "():;,") == branch {
+			return true
+		}
+	}
+	return false
 }
 
 // remoteProject takes a git remote: git@host:group/proj.git, ssh://git@host:port/group/proj.git, https://host/group/proj.git.

@@ -510,34 +510,16 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
+		d.busy.readTranscripts()
 		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy()}) // a share link gets no doing: commands stay on this device
 	})
-	// An agent's mod says it took its next step: what its watch got before
-	// it was handed over is in its context now.
-	mux.HandleFunc("POST /api/seen", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Name   string
-			Before int64 // ms
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		if !s.localAgent(q.Name) {
-			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
-			return
-		}
-		d.busy.saw(q.Name, q.Before)
-		writeJSON(w, map[string]bool{"ok": true})
-	}))
 	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
 			Name       string
 			For        int64  // seconds; 0 ends it
 			Tokens     int64  // its context now, when the session knows it
-			Transcript string // else the transcript to read it from
+			Transcript string // its transcript: what it does and has seen, and its context if not given
 			Window     int64  // what the context is measured against
-			Doing      string // the tool call it is in now: a command, a file
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -548,14 +530,11 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		d.busy.set(q.Name, time.Duration(q.For)*time.Second)
-		if r := []rune(q.Doing); len(r) > 200 {
-			q.Doing = string(r[:200]) + "…"
-		}
-		if q.For > 0 && q.Doing != "" {
-			d.busy.setDoing(q.Name, q.Doing)
-		}
-		if q.Tokens == 0 && strings.HasSuffix(q.Transcript, ".jsonl") {
-			q.Tokens = lastContext(q.Transcript)
+		if strings.HasSuffix(q.Transcript, ".jsonl") {
+			d.busy.setTranscript(q.Name, q.Transcript)
+			if q.Tokens == 0 {
+				q.Tokens = lastContext(q.Transcript)
+			}
 		}
 		d.busy.setContext(q.Name, contextUse{q.Tokens, q.Window})
 		writeJSON(w, map[string]bool{"ok": true})

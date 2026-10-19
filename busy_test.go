@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -37,8 +38,8 @@ func TestBusyComesAndGoes(t *testing.T) {
 func TestDoingLastsTheTurn(t *testing.T) {
 	var b busyMap
 	b.set("a", time.Minute)
-	b.setDoing("a", "$ kubectl get pods")
-	b.setDoing("b", "$ ls") // not busy: not shown
+	b.setDoing("a", doingNow{Text: "$ kubectl get pods"})
+	b.setDoing("b", doingNow{Text: "$ ls"}) // not busy: not shown
 	if got := b.doings(); len(got) != 1 || got["a"].Text != "$ kubectl get pods" {
 		t.Fatalf("doings = %v", got)
 	}
@@ -78,5 +79,44 @@ func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
 	b.saw("a", 400) // a step that was handed nothing new changes nothing
 	if got := b.seenBy(); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
 		t.Fatalf("after both: %v", got)
+	}
+}
+
+func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	lines := []string{
+		`{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"The coordinator sent a message while you were working:\nVeche: new events for you, a. …"}}`,
+		`{"type":"assistant","timestamp":"2026-10-19T09:00:02Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__veche__send","input":{"text":"on it"}}]}}`,
+		`{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go  test ."}}]}}`,
+		`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"sent"}]}}`,
+	}
+	os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	got := readTranscript(path)
+	if got.doing.Text != "$ go test ." || got.doing.At != time.Date(2026, 10, 19, 9, 0, 3, 0, time.UTC).UnixMilli() {
+		t.Fatalf("doing = %+v", got.doing)
+	}
+	if got.took != time.Date(2026, 10, 19, 9, 0, 0, 0, time.UTC).UnixMilli() {
+		t.Fatalf("took = %d", got.took)
+	}
+	os.WriteFile(path, []byte(strings.Join(append(lines, `{"type":"user","timestamp":"2026-10-19T09:00:09Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}`), "\n")), 0o600)
+	if got := readTranscript(path); got.doing.Text != "" {
+		t.Fatalf("a finished call still shown: %+v", got.doing)
+	}
+}
+
+func TestDoingTextShowsTheCallAndHidesSecrets(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"Bash", "kubectl -n nfs-logs  get pods"}:                             "$ kubectl -n nfs-logs get pods",
+		{"Bash", "mysql -pS3cret -h db"}:                                      "$ mysql -p••• -h db",
+		{"Bash", `curl -H "Authorization: Bearer abc.def" --data password=x`}: `$ curl -H "Authorization: Bearer •••" --data password=•••`,
+		{"Bash", "mkdir -p dir && git push"}:                                  "$ mkdir -p dir && git push",
+		{"Read", "/a/b/store.go"}:                                             "Read store.go",
+		{"mcp__claude_ai_Atlassian_MCP__getJiraIssue", ""}:                    "Atlassian MCP · getJiraIssue",
+		{"mcp__veche__send", ""}:                                              "",
+		{"SubagentHandback", ""}:                                              "",
+	} {
+		if got := doingText(in[0], map[string]any{"command": in[1], "file_path": in[1]}); got != want {
+			t.Errorf("%v: %q, want %q", in, got, want)
+		}
 	}
 }

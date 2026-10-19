@@ -1022,7 +1022,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 				return nil, nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 			}
-			if who := loadRights(s.dir).Card[k]; id.Kind != "human" && !allowed(who, id.Name, loadPeople(s.dir)[id.Name].Role) {
+			if who := loadRights(s.dir).Card[k]; v != "" && id.Kind != "human" && !allowed(who, id.Name, loadPeople(s.dir)[id.Name].Role) { // clearing a step is anyone's: it only takes it back
 				return nil, nil, refusal("setting the card's "+k, who)
 			}
 		}
