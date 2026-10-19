@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -708,8 +709,9 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 
 // client talks to the daemon over its unix socket, starting it if needed.
 type client struct {
-	dir string
-	hc  *http.Client
+	dir     string
+	hc      *http.Client
+	reached atomic.Int64 // requests the daemon answered: a call none of whose reached it did nothing
 }
 
 // managedWait is how long a client waits for a managed daemon to come back;
@@ -802,6 +804,7 @@ func (c *client) open(ctx context.Context, method, path string, in any) (*http.R
 	if err != nil {
 		return nil, err
 	}
+	c.reached.Add(1)
 	if resp.StatusCode >= 300 {
 		defer resp.Body.Close()
 		var e struct{ Error string }

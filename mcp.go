@@ -179,11 +179,12 @@ func (m *mcpServer) handle(b []byte) {
 			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
+		reached := m.c.reached.Load()
 		text, err := m.call(p.Name, p.Arguments)
-		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" {
+		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" && m.c.reached.Load() == reached {
 			// The daemon is gone (stopped, restarting): waited out or started
-			// as the CLI's dial does, then asked once more. A call that never
-			// reached it did nothing to repeat.
+			// as the CLI's dial does, then asked once more. Only a call none of
+			// whose requests reached it did nothing to repeat.
 			if _, derr := dial(m.c.dir); derr == nil {
 				text, err = m.call(p.Name, p.Arguments)
 			}
@@ -247,7 +248,10 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 			Pos   uint64
 			Agent bool
 		}
-		if m.c.get("/api/whoami?for="+url.QueryEscape(as), &who) == nil && who.Agent {
+		if err := m.c.get("/api/whoami?for="+url.QueryEscape(as), &who); err != nil {
+			return "", nil, err // the daemon gone: said as such, and the call waits it out
+		}
+		if who.Agent {
 			// Taken up as its join would be: a name another session here
 			// listens for is not this session's to act as.
 			var out struct{ Pos uint64 }

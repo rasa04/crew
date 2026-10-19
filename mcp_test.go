@@ -3,9 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -145,4 +148,68 @@ func TestMCPNumbersAreNumbers(t *testing.T) {
 	if _, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1.0}`)); err != nil {
 		t.Fatalf("wait with timeout 1.0: %v", err)
 	}
+}
+
+// A tool call that wrote and then lost the daemon is not made again: its
+// write reached the daemon. Only a call that reached nothing is repeated.
+func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	t.Setenv("VECHE_HOME", dir)
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // wait, never spawn
+	old := managedWait
+	managedWait = 3 * time.Second
+	defer func() { managedWait = old }()
+	sock := filepath.Join(dir, "veche.sock")
+	var posts atomic.Int32
+	serve := func(dieAfterPost bool) *http.Server {
+		os.Remove(sock)
+		ln, err := net.Listen("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := &http.Server{}
+		mux := http.NewServeMux()
+		mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"name":"alice","agent":true}`))
+		})
+		mux.HandleFunc("POST /api/join", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
+		mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
+			posts.Add(1)
+			if dieAfterPost {
+				ln.Close() // the daemon stops right after the write; this reply still goes out
+				os.Remove(sock)
+			}
+			w.Write([]byte(`{"pos":1,"room":"r","from":"a1","kind":"task","body":{}}`))
+		})
+		mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{}`)) })
+		srv.Handler = mux
+		go srv.Serve(ln)
+		return srv
+	}
+	s1 := serve(true)
+	defer s1.Close()
+	c, err := dial(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.hc.Transport.(*http.Transport).DisableKeepAlives = true
+	out := &bytes.Buffer{}
+	m := &mcpServer{c: c, out: out}
+	m.listen("a1", 0)
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		s2 := serve(false)
+		t.Cleanup(func() { s2.Close() })
+	}()
+	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"card","arguments":{"room":"r","set":{"step":"build"},"as":"a1"}}}`))
+	if n := posts.Load(); n != 1 {
+		t.Fatalf("one card call posted %d times: %s", n, out)
+	}
+	t.Logf("reply: %s", out)
+	_ = json.Valid
+	_ = strings.Contains
 }
