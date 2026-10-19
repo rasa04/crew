@@ -1631,9 +1631,11 @@ seen ||= {};
 seenMe ||= {};
 
 // Rooms go newest on top. While the pointer is over the list nothing moves,
-// so a click lands where it aimed; a room new meanwhile waits at the bottom
-// until the pointer leaves. The pinned go as they were dragged instead.
-const placedAt = {}; // room → the last entry it is sorted by
+// so a click lands where it aimed: whatever the order, rooms keep the places
+// they were last drawn in, and a room new meanwhile waits at the bottom until
+// the pointer leaves. The pinned go as they were dragged instead.
+let shownAt = new Map(); // room → its place as last drawn with the pointer away
+const held = rs => [...rs].sort((a, b) => (shownAt.get(a.name) ?? 1e9) - (shownAt.get(b.name) ?? 1e9));
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
 const stepRank = r => (w => w ? STEPS.indexOf(w.k) : -1)(where(r.track));
@@ -1680,10 +1682,8 @@ function sortBtn(f) {
   };
   return b;
 }
-function sortRooms(rooms) {
-  const hold = $('nav').matches(':hover');
-  for (const r of rooms) if (!hold || !(r.name in placedAt)) placedAt[r.name] = hold ? 0 : r.last;
-  return [...rooms].sort((a, b) => placedAt[b.name] - placedAt[a.name]);
+function sortRooms(rooms, hold) {
+  return hold ? held(rooms) : [...rooms].sort(ORDERS.time);
 }
 // dragOrder: the pinned as they were dragged; one never dragged comes first, the newest on top.
 function dragOrder(rooms) {
@@ -1713,7 +1713,8 @@ function renderRooms(rooms) {
   prefs.set('seenMe', seenMe);
   const at = r => (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step));
   const pipe = rooms.filter(r => r.step && !r.archived).sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name)); // every task passes these, in this order
-  const live = sortRooms(rooms.filter(r => !r.archived && !r.step)), away = rooms.filter(r => r.archived);
+  const hold = shownAt.size > 0 && $('nav').matches(':hover');
+  const live = sortRooms(rooms.filter(r => !r.archived && !r.step), hold), away = rooms.filter(r => r.archived);
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
   const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
@@ -1726,7 +1727,7 @@ function renderRooms(rooms) {
   }
   for (const [f, rs] of groups) { // each folder in its own order or that of all rooms, its pinned on its top; by time they already are
     const o = folderSort[f] || folderSort[''];
-    if (o) groups.set(f, [...ordered(rs.filter(isPinned), o, needs), ...ordered(rs.filter(r => !isPinned(r)), o, needs)]);
+    if (o && !hold) groups.set(f, [...ordered(rs.filter(isPinned), o, needs), ...ordered(rs.filter(r => !isPinned(r)), o, needs)]);
   }
   // One mark a room: what was addressed to this human (blue), then the rest
   // (grey: agents among themselves); a question for them is the room's status.
@@ -1833,11 +1834,12 @@ function renderRooms(rooms) {
   const o = folderSort[''] || {by: 'time', up: false};
   const blocks = [...[...groups].filter(([f]) => f).map(([f, rs]) => ({f, rs, of: lobbies.has(f) ? [...rs, lobbies.get(f)] : rs, name: lobbies.get(f)?.topic || f})),
     ...groups.get('').map(r => ({r, of: [r], name: r.topic || r.name}))];
-  const newest = b => Math.max(...b.of.map(r => placedAt[r.name] || 0)), behind = b => Math.min(...b.of.map(stepRank));
+  const newest = b => Math.max(...b.of.map(r => r.last || 0)), behind = b => Math.min(...b.of.map(stepRank)), first = b => Math.min(...b.of.map(r => shownAt.get(r.name) ?? 1e9));
   const waits = b => b.of.some(r => asked[r.name]) ? 0 : 1; // by status, rooms and folders waiting on this human go first, the newest on top
   const key = b => b.r ? stKey(b.r) : ''; // rooms of one status stand together, a folder after them: a block is not cut in two
-  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || waits(a) && behind(a) - behind(b) || !a.r - !b.r || key(a).localeCompare(key(b)) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
-  if (o.up) blocks.reverse();
+  blocks.sort(hold ? ((a, b) => first(a) - first(b)) : {time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || waits(a) && behind(a) - behind(b) || !a.r - !b.r || key(a).localeCompare(key(b)) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
+  if (o.up && !hold) blocks.reverse();
+  if (!hold) shownAt = new Map(blocks.flatMap(b => b.of).map((r, i) => [r.name, i]));
   const parts = [];
   for (let i = 0; i < blocks.length; i++) { // rooms side by side go in one list, by status under their status
     const b = blocks[i];
