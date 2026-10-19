@@ -1083,3 +1083,17 @@ func TestSessionOneIsNoSession(t *testing.T) {
 		t.Fatal("a session of 1 is unknown, another known session is another")
 	}
 }
+
+// A cursor from a client past the log's end (stale, foreign, made up) is not
+// where the name resumes: what comes for it next would be skipped for good.
+func TestHeardStopsAtTheEnd(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("eva")
+	s.Heard(Filter{For: "eva"}, 1<<63)
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "@eva wake", To: []string{"eva"}})
+	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 {
+		t.Fatalf("resume %d past the log (%d): %d entries", s.Resume("eva"), s.Pos(), len(backlog))
+	}
+}
