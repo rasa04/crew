@@ -1657,7 +1657,13 @@ func (s *Store) sameHuman(a, b string) bool {
 // meant: whether recipients to name pub's participant, under whatever name:
 // a person is one under each device's login.
 func (s *Store) meant(to []string, pub string) bool {
-	return pub != "" && slices.ContainsFunc(to, func(n string) bool { p := s.pubOf(n); return p != "" && s.sameHuman(p, pub) })
+	return pub != "" && slices.ContainsFunc(to, func(n string) bool { // "all" is no one's name: pubOf would walk every name for it
+		p := ""
+		if n != "all" {
+			p = s.pubOf(n)
+		}
+		return p != "" && s.sameHuman(p, pub)
+	})
 }
 
 // notice tells one local participant something that is not an entry: it is
