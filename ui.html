@@ -290,9 +290,17 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .now { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border-radius: 10px;
   color: var(--muted); background: color-mix(in srgb, currentColor 9%, transparent); }
 .now svg { width: 14px; height: 14px; }
-.now b { font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); }
-.now b span { font-weight: 400; color: currentColor; }
+.now b { display: flex; align-items: baseline; gap: 10px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); }
+.now b .state { margin-left: auto; font-size: calc(12px * var(--fs, 1)); font-weight: 500; color: currentColor; }
 .now .note { grid-column: 2; }
+.now .note.kv { display: grid; grid-template-columns: 3.4em auto minmax(0, 1fr); gap: 8px; align-items: baseline; margin-top: 3px; font-size: calc(12px * var(--fs, 1)); }
+.now .note.kv.one { grid-template-columns: auto minmax(0, 1fr); } /* an issue of no side: the step's own */
+.now .note.kv .side { color: var(--fg); }
+.now .note.kv .key { font: calc(11.5px * var(--fs, 1)) var(--mono); color: var(--muted); }
+.now .note.kv a.key { color: var(--link); text-decoration: none; }
+.now .note.kv a.key:hover { text-decoration: underline; text-underline-offset: 2px; }
+.now .note.kv .st { justify-self: end; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.now .note.kv .st.ok { color: var(--green); } .now .note.kv .st.fail { color: var(--red); } .now .note.kv .st.run { color: var(--accent-text); }
 #trackPop .waitNow { margin: 6px 4px 2px; }
 .now.ok { color: var(--green); } .now.run { color: var(--accent-text); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
@@ -1323,7 +1331,19 @@ const chip = r => {
 };
 // stepRow: a step told in a line — its name, its state in words, its notes
 // (the back and the front audit, a line each).
-const stepRow = (k, x) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], ' ', el('span', '', '· ' + (T.states[x.s] || '—'))), ...x.note ? x.note.split(' · ').map(n => el('span', 'note', n)) : []);
+// A note that names a Jira issue («бэк FIRSTAUDIT-1 Аудит ок») is a row: the
+// side, the issue (a link where the room's ticket tells Jira's address) and
+// its status, toned by what it says.
+const NOTE = /^(?:(\S+)\s+)?([A-Z][A-Z0-9]+-\d+)\s+(.+)$/;
+const toneOf = t => /не\s*ок|not ok|fail|отклон/i.test(t) ? 'fail' : /(^|\s)(ок|ok)$|пройден|готов|done|влит/i.test(t) ? 'ok' : /процесс|progress/i.test(t) ? 'run' : 'wait';
+const noteRow = (n, jira) => {
+  const m = NOTE.exec(n);
+  if (!m) return el('span', 'note', n);
+  const key = el(jira ? 'a' : 'span', 'key', m[2]);
+  if (jira) [key.href, key.target, key.rel] = [jira + '/browse/' + m[2], '_blank', 'noopener'];
+  return el('span', 'note kv' + (m[1] ? '' : ' one'), m[1] ? el('span', 'side', m[1]) : null, key, el('span', 'st ' + toneOf(m[3]), m[3]));
+};
+const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
 // a click on a step tells that step in a popover under the header.
@@ -1341,7 +1361,8 @@ function showTrack(card) {
   const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
   const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
   const furthest = STEPS[reached];
-  const tell = k => stepRow(k, at(k));
+  const jira = (() => { try { return /\/browse\//.test(card.ticket) ? new URL(card.ticket).origin : ''; } catch { return ''; } })();
+  const tell = k => stepRow(k, at(k), jira);
   const kids = [];
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
@@ -1354,11 +1375,13 @@ function showTrack(card) {
     rail.style.setProperty('--n', STEPS.length);
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
     const x = at(furthest);
-    kids.push(rail, el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[furthest]), el('span', '', ...(waiting ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '']))));
+    const said = el('span', '', ...(waiting ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '']));
+    said.title = waiting ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
+    kids.push(rail, el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[furthest]), said));
   } else kids.push(el('div', 'nowTxt', el('span', '', glyph('wait'), T.waits + ': ' + waiting)));
   box.replaceChildren(...kids);
   if (!trackPick || !tr[trackPick] && at(trackPick).s !== 'past') return shut(pop);
-  pop.replaceChildren(tell(trackPick), waiting ? el('div', 'waitNow', glyph('wait'), el('span', '', T.waits + ': ' + waiting)) : '');
+  pop.replaceChildren(tell(trackPick)); // what the task waits on is in the header, whole in its tip
   if (!pop.matches(':popover-open')) pop.showPopover();
   placeNear(pop, box, true);
 }
