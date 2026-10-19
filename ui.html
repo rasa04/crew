@@ -461,6 +461,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .to { color: var(--accent); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent); font-weight: 500; }
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
+.mention.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; letter-spacing: -.02em; }
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: var(--bg); }
 .av.face { border-radius: 9px; overflow: hidden; }
@@ -1283,6 +1284,7 @@ function rich(text) {
       const name = m[11].replace(/[._-]+$/, '');
       const who = name === 'all' || !members.length || members.some(x => x.name === name); // '@return' in code tags nobody
       node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + shown(name)) : '@' + name;
+      if (who && name !== 'all') taggable(node, name); // a click tags them in the composer, as their name over a message does
       re.lastIndex = at + 1 + name.length;
     }
     f.append(text.slice(last, at), node);
