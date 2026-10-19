@@ -524,20 +524,20 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
 .sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: 12px; line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
-/* A task's start and end: who and how up top, its title, what it said */
+/* A task's start and end, and a loop's: who, how, what, when, in one line */
 .ev .card { min-width: min(86%, 320px); max-width: min(86%, 640px); background: var(--hover); border-radius: 12px; padding: 7px 12px 8px; font-size: 12.5px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 .ev .head { display: flex; align-items: baseline; gap: 6px; }
 .ev .head b { color: var(--fg); font-weight: 600; }
 .ev .head .time { margin-left: auto; padding-left: 10px; font-size: 11.5px; opacity: .75; }
 .ev .ic { font-weight: 700; }
 .ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent); }
-.ev .title, .ev .res { margin-top: 2px; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.ev .title { color: var(--fg); font-weight: 500; -webkit-line-clamp: 2; }
-.ev .res { -webkit-line-clamp: 4; }
 #log > li.ev.line { margin: 4px 0; }
 .ev.line .card { padding: 3px 12px; font-size: 12px; }
 .ev.line .head b { font-weight: 500; }
 .ev .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev .what { flex: 1 1 auto; color: var(--fg); }
+.ev .head > .ic, .ev .head > b, .ev .head > .st, .ev .head > .time { flex: none; white-space: nowrap; } /* only the title gives way */
+.ev .what .res { display: inline; color: var(--muted); }
 #down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 #down:hover { color: var(--fg); }
@@ -1675,15 +1675,15 @@ function renderFeed(st) {
     }
     const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? hhmmss(v.ts) : '')));
     const she = (people[v.from] || {}).gender === 'she'; // the verbs agree with who did it
+    // A task's start, progress and end: one quiet line, what it said after its
+    // title, the whole of both in its tooltip; a loop's line keeps its why there alone.
     const ev = (cls, icon, said, title, text) => {
-      const time = el('span', 'time', v.ts ? hhmmss(v.ts) : '');
-      if (LOOP.test(title)) { // a loop starting or stopping: one quiet line, the why in its tooltip
-        const card = el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), el('span', 'what', rich(taskTitle(title))), time));
-        if (text) card.dataset.tip = text;
-        return el('li', 'sys ev line ' + cls, card);
-      }
-      return el('li', 'sys ev ' + cls, el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), time),
-        el('div', 'title', rich(taskTitle(title))), text ? el('div', 'res', rich(text)) : null));
+      const time = el('span', 'time', v.ts ? hhmmss(v.ts) : ''), loopy = LOOP.test(title);
+      const what = el('span', 'what', rich(taskTitle(title)), text && !loopy ? el('span', 'res', ' · ', rich(text)) : null);
+      const card = el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), what, time));
+      const tip = loopy ? text : [taskTitle(title), text].filter(Boolean).join('\n');
+      if (tip) card.dataset.tip = tip;
+      return el('li', 'sys ev line ' + cls, card);
     };
     let node = null;
     switch (v.kind) {
