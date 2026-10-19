@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -21,8 +22,14 @@ func TestTestUsers(t *testing.T) {
 		t.Errorf("the page saw %v", seen)
 	}
 	env, err := testUserEnv("tester", m["tester"])
-	if err != nil || env != `E2E_LOGIN='e2e-1@x.ru' E2E_PASSWORD='it'\''s s3cret' E2E_ACCOUNT='acme 12345678'` {
+	if err != nil || env != `export E2E_LOGIN='e2e-1@x.ru' E2E_PASSWORD='it'\''s s3cret' E2E_ACCOUNT='acme 12345678'` {
 		t.Errorf("env: %s %v", env, err)
+	}
+	if runtime.GOOS != "windows" { // eval'd, it reaches the tool the shell runs next, not only the shell
+		out, err := exec.Command("sh", "-c", `eval "$0"; sh -c 'printf %s "$E2E_PASSWORD"'`, env).Output()
+		if err != nil || string(out) != pass {
+			t.Errorf("the tool after eval got %q %v", out, err)
+		}
 	}
 	if _, err := testUserEnv("tester-2", m["tester-2"]); err == nil {
 		t.Error("a tester with no user got an env")

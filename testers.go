@@ -71,7 +71,7 @@ func testUserEnv(name string, u testUser) (string, error) {
 		return "", errors.New(name + " has no test user yet: veche tester " + name + " login=… password=… account=…")
 	}
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	return fmt.Sprintf("E2E_LOGIN=%s E2E_PASSWORD=%s E2E_ACCOUNT=%s", q(u.Login), q(u.Password), q(u.Account)), nil
+	return fmt.Sprintf("export E2E_LOGIN=%s E2E_PASSWORD=%s E2E_ACCOUNT=%s", q(u.Login), q(u.Password), q(u.Account)), nil // exported: the tool run next reads them
 }
 
 func testerNames(m map[string]testUser) []string { return slices.Sorted(maps.Keys(m)) }
