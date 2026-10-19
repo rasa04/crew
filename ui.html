@@ -2335,11 +2335,16 @@ function leadButton(name, lead) {
 }
 
 function renderInfo(st) {
-  // Me, people, the responsible, then agents; loops are in the watches.
+  // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
-  const rank = m => m.name === me ? 0 : m.kind === 'human' ? 1 : m.name === lead ? 2 : 3;
-  const people = st.members.filter(m => m.kind !== 'loop').map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(p => p[0]);
-  $('#people').replaceChildren(...people.map(m => {
+  // Me, the responsible, the orchestrator, other people, then agents by what
+  // they are up to: at work, asking this human, waiting on something, idle,
+  // not listening; by the name people see within each.
+  const orch = n => n === 'orchestrator' || (people[n] || {}).role === 'orchestrator';
+  const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (allRooms.find(x => x.responsible === m.name && !x.archived) || {}).wait ? 2 : m.listening && !m.muted ? 3 : 4;
+  const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
+  const folks = st.members.filter(m => m.kind !== 'loop').sort((a, b) => rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
+  $('#people').replaceChildren(...folks.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
       : m.listening ? (work ? '' : T.listening) : T.deaf;
@@ -2355,7 +2360,7 @@ function renderInfo(st) {
     return li;
   }));
   renderNow();
-  $('#peopleN').textContent = people.length;
+  $('#peopleN').textContent = folks.length;
   // The card's ticket links the room's name, its topic says under it what the room is about.
   const ticket = /^https?:\/\/\S+$/.test(st.card.ticket || '') ? st.card.ticket : '', topic = st.card.topic || '';
   const a = ticket ? el('a', '', room, icon('out')) : null;
