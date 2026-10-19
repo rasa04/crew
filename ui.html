@@ -353,6 +353,10 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .node::before { content: ''; position: absolute; inset: -4px; }
 .fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
 .epic.open .fold::before { transform: rotate(90deg); }
+/* A status said once over its rooms, as the rooms sorted by status go. */
+.rooms li.stHead { display: flex; padding: 8px 8px 2px; cursor: default; }
+.rooms li.stHead:hover { background: none; }
+.rooms li.stHead:first-child { padding-top: 2px; }
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
@@ -1670,13 +1674,14 @@ function renderRooms(rooms) {
     if (b) b.setAttribute('aria-label', forMe ? T.forMeN(forMe) : T.unreadN(unread));
     return b;
   };
-  const item = (r, group) => {
+  // bare: a room under its status said once, as rooms sorted by it go.
+  const item = (r, group, bare) => {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time' + (r.deaf ? ' deaf' : ''), r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
-      el('span', 'preview', asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
+      el('span', 'preview', asked[r.name] ? need(r) : bare ? null : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
-    if (!asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
+    if (!asked[r.name] && (bare || !where(r.track) && !r.wait)) li.classList.add('one');
     if (r.deaf) li.querySelector('.time').dataset.tip = T.deaf;
     li.onclick = () => go(r.name);
     li.dataset.room = r.name;
@@ -1690,6 +1695,11 @@ function renderRooms(rooms) {
     if (group) draggable(li, r.name, group);
     return li;
   };
+  // Sorted by status, the rooms of one status go under it, said once; a room
+  // with no track keeps what it waits on in its own line.
+  const stKey = r => (w => w ? w.cls + ' ' + w.text : '')(where(r.track));
+  const listOf = (f, rs) => (folderSort[f] || folderSort[''] || {}).by !== 'status' ? rs.map(r => item(r))
+    : rs.flatMap((r, i) => !stKey(r) ? [item(r)] : [...i && stKey(rs[i - 1]) === stKey(r) ? [] : [el('li', 'stHead', chip(r))], item(r, null, true)]);
   // An epic: its room is the folder's head, the arrow folds the subtasks under it; folded, it carries their questions.
   const epic = (f, lobby, rs, waiting) => {
     const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
@@ -1705,7 +1715,7 @@ function renderRooms(rooms) {
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
       head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
-    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r))) : null);
+    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...listOf(f, rs)) : null);
   };
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
@@ -1722,7 +1732,7 @@ function renderRooms(rooms) {
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
     const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
-      el('ul', 'rooms', ...rs.map(r => item(r))));
+      el('ul', 'rooms', ...listOf(f, rs)));
     d.open = !closed[f];
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
@@ -1737,10 +1747,12 @@ function renderRooms(rooms) {
   blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => behind(a) - behind(b) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
   if (o.up) blocks.reverse();
   const parts = [];
-  for (const b of blocks) {
-    if (!b.r) parts.push(folder(b.f, b.rs));
-    else if (parts.at(-1)?.tagName === 'UL') parts.at(-1).append(item(b.r));
-    else parts.push(el('ul', 'rooms', item(b.r)));
+  for (let i = 0; i < blocks.length; i++) { // rooms side by side go in one list, by status under their status
+    const b = blocks[i];
+    if (!b.r) { parts.push(folder(b.f, b.rs)); continue; }
+    const run = [b.r];
+    while (blocks[i + 1]?.r) run.push(blocks[++i].r);
+    parts.push(el('ul', 'rooms', ...listOf('', run)));
   }
   $('#folders').replaceChildren(...parts);
   $('#archived').hidden = !away.length;
