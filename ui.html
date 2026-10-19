@@ -223,9 +223,9 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: the open room's tint without its frame — about to open, not open. */
 .rooms li { transition: background-color .12s; }
-.rooms li:hover, .rooms li:has(> .name:focus-visible) { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.rooms li:hover, .rooms li:has(> .name:focus-visible) { outline: none; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .rooms li > .name:focus-visible { outline: none; }
-.rooms li.on { background: var(--accent-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); } /* the open room, in the accent: not mistaken for a hover */
+.rooms li.on, .rooms li.on:hover { background: var(--sel); } /* the open room: a plain grey fill, as the Claude app; a hover only hints at it */
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: calc(11px * var(--fs, 1)); margin-left: 5px; }
 .rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
