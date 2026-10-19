@@ -109,12 +109,32 @@ func home() string {
 	return filepath.Join(h, ".veche")
 }
 
-var knownFlags = strings.Fields("as env every file for hours id max n note off options pid progress replaces room session slowest thread to tokens transcript ttl until wait window")
+// flagsOf: the flags each command takes, --as besides: another command's
+// flag would be taken for nothing (veche lease --for 2h leases for 30m).
+var flagsOf = map[string][]string{
+	"read": {"n"}, "send": {"file", "to", "thread"}, "ask": {"options", "replaces", "to"}, "task": {"id", "progress"},
+	"lease": {"note", "ttl", "wait"}, "tester": {"env"}, "busy": {"for", "off", "tokens", "transcript", "window"},
+	"share": {"hours"}, "watch": {"for", "room", "session"}, "on": {"for", "pid", "room"},
+	"loop": {"every", "max", "slowest", "to", "until"},
+}
+
+// listFlags take several values, given once with commas or as many times.
+var listFlags = []string{"file", "for", "options", "to"}
 
 // parseArgs splits positionals from --flags, which may appear anywhere.
-func parseArgs(args []string) ([]string, map[string]string) {
+func parseArgs(args []string) ([]string, map[string]string, error) {
 	var pos []string
 	fl := map[string]string{}
+	set := func(k, v string) error {
+		if old, ok := fl[k]; ok {
+			if !slices.Contains(listFlags, k) {
+				return fmt.Errorf("--%s given twice", k)
+			}
+			v = old + "," + v
+		}
+		fl[k] = v
+		return nil
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		k, ok := strings.CutPrefix(a, "--")
@@ -122,16 +142,18 @@ func parseArgs(args []string) ([]string, map[string]string) {
 			pos = append(pos, a)
 			continue
 		}
+		v := "true"
 		if name, val, ok := strings.Cut(k, "="); ok {
-			fl[name] = val
+			k, v = name, val
 		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" && k != "off" && k != "env" { // --wait, --off and --env take no value
-			fl[k] = args[i+1]
+			v = args[i+1]
 			i++
-		} else {
-			fl[k] = "true"
+		}
+		if err := set(k, v); err != nil {
+			return nil, nil, err
 		}
 	}
-	return pos, fl
+	return pos, fl, nil
 }
 
 // kv reads key=value arguments; allowed, when given, are the keys there may be.
@@ -170,10 +192,13 @@ func run(args []string) error {
 	if i := slices.Index(args, "--"); i > 0 {
 		args, tail = args[:i], args[i+1:]
 	}
-	pos, fl := parseArgs(args[1:])
+	pos, fl, err := parseArgs(args[1:])
+	if err != nil {
+		return err
+	}
 	for k := range fl {
-		if !slices.Contains(knownFlags, k) { // a typo of --until must not start a loop that never stops
-			return fmt.Errorf("unknown flag --%s; see veche help", k)
+		if k != "as" && !slices.Contains(flagsOf[cmd], k) { // a typo of --until must not start a loop that never stops
+			return fmt.Errorf("veche %s takes no --%s; see veche help", cmd, k)
 		}
 	}
 	dir := home()

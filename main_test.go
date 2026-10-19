@@ -47,7 +47,11 @@ func TestRunCommands(t *testing.T) {
 		{[]string{"read", "r", "--n", "5"}, "# r"},
 		{[]string{"rooms"}, "r "},
 		{[]string{"mute", "r"}, "muted r"},
-		{[]string{"loop", "r", "x", "--evry", "20s", "--", "echo", "hi"}, "unknown flag --evry"},
+		{[]string{"loop", "r", "x", "--evry", "20s", "--", "echo", "hi"}, "veche loop takes no --evry"},
+		{[]string{"lease", "r", "stand", "--for", "2h"}, "veche lease takes no --for"}, // another command's flag: the lease would be 30 min
+		{[]string{"ask", "r", "ship?", "--to", "bob", "--file", "a.png"}, "veche ask takes no --file"},
+		{[]string{"lease", "r", "stand", "--ttl", "1h", "--ttl", "2h"}, "--ttl given twice"},
+		{[]string{"send", "r", "to two", "--to", "nobody", "--to", "alice"}, `unknown recipient "nobody"`}, // a list flag twice is one list
 		{[]string{"task"}, "task needs 2 argument(s)"},
 		{[]string{"nope"}, `unknown command "nope"`},
 	} {
