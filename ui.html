@@ -391,7 +391,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #sharePanel .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
-#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; padding: 8px var(--gut) calc(var(--dock, 0px) + 12px); } /* the last message clears the floating composer */
+#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: 8px var(--gut) calc(var(--dock, 0px) + 12px); } /* the last message clears the floating composer */
 #dayPill { position: absolute; top: 8px; left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18); color: var(--fg); font-size: 12.5px; font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
@@ -446,7 +446,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .msg.mine .bubble { background: var(--mine); border-radius: 16px; }
 .msg.mine.tail .bubble, .msg.mine:has(+ .msg.cont) .bubble { border-bottom-left-radius: 16px; border-bottom-right-radius: 6px; }
 .msg.mine.cont .bubble { border-top-right-radius: 6px; }
-.bubble .head { display: flex; gap: 6px; align-items: baseline; margin-bottom: 1px; font-size: 13px; }
+.bubble .head { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; margin-bottom: 1px; font-size: 13px; }
+.bubble .head > * { white-space: nowrap; } /* a name breaks whole onto the next line, not mid-word */
 .bubble .who { font-weight: 600; color: hsl(var(--hue) 55% var(--who-l)); } /* 4.5:1 on a bubble whatever the hue */
 .tag { cursor: pointer; }
 .bubble .who.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -567,8 +568,13 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
 #down:hover { color: var(--fg); }
 #down svg { width: 18px; height: 18px; }
-#err { color: var(--red); padding: 0 0 6px; font-size: 13px; }
+/* One place for errors on every page, Home and Settings too; a click puts it away. */
+#err { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
 #err:empty { display: none; }
+/* The daemon gone: said on top, and nothing below pretends to work. */
+body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: 13px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
+body.offline main :is(button, input, select, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
+body.offline #err { display: none; } /* every failure now is that one, said on top */
 #suggest { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
 #suggest button { border-radius: 999px; font-size: 13px; padding: 3px 10px; }
 /* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
@@ -716,16 +722,14 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .now .note { font-size: 11px; line-height: 16px; }
 #tip .now + .now { margin-top: 2px; }
 #tip .waitNow { margin: 4px 0 0; font-size: 11px; }
-/* Three dots blink while an agent works: by it in the people list, by its room in the rooms. */
+/* Three dots blink by the room of an agent at work. */
 .dots { display: inline-flex; align-items: center; gap: 3px; }
 .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s infinite both; }
 .dots i:nth-child(2) { animation-delay: .2s; }
 .dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
-.person .dots { margin-left: auto; padding: 0 4px; }
-.person .dots + .kick { margin-left: 0; }
-.person .dots, .person .kick { flex: none; }
+.person .kick { flex: none; }
 /* The crown sits on the face's top corner: on the responsible always, on the others when the row is under the pointer. */
 .person .lead { position: absolute; top: -6px; right: -6px; z-index: 1; width: 17px; height: 17px; padding: 0; justify-content: center; border-radius: 50%;
   background: var(--side); color: var(--muted); opacity: 0; transition: opacity .12s; }
@@ -815,11 +819,11 @@ aside summary:hover { color: var(--fg); }
 <nav>
   <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
-  <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+  <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
   <div id="prefs">
-    <button id="prefsBtn" type="button" aria-expanded="false"><span class="meAv"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="prefsBtn" type="button"><span class="meAv" aria-hidden="true"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </div>
 </nav>
 <main>
@@ -837,13 +841,13 @@ aside summary:hover { color: var(--fg); }
   <div id="feed" hidden><ol id="log"></ol><div id="dayPill" aria-hidden="true"></div><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
-    <div id="err" role="alert"></div>
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
     <div id="doing" hidden></div>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
+<div id="err" role="alert"></div>
 <aside>
   <section id="tasksSec"><h3><span data-t="inWork"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
@@ -868,20 +872,20 @@ aside summary:hover { color: var(--fg); }
 // The language picked in settings, else the browser's.
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
-  openTicket: 'Открыть тикет', avatar: 'Аватарка', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
+  openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие',
   profile: 'Профиль', look: 'Вид', font: 'Шрифт', system: 'Системный', close: 'Закрыть', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
-  rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', anyone: 'любой', namesPh: 'кто: роли через запятую — тестер, аудитор', resourcePh: 'ресурс', skillPh: 'скилл',
+  rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
-  devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, alone: 'Синка с другими устройствами нет', noTasks: 'Задач на дорожке пока нет',
+  devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -901,7 +905,7 @@ const T = RU ? {
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
-  task: 'задача', done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
+  done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
@@ -916,22 +920,23 @@ const T = RU ? {
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
+  offline: 'Вече не отвечает, переподключаюсь…',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
-  openTicket: 'Open the ticket', avatar: 'Avatar', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
+  openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {},
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort',
   profile: 'Profile', look: 'Look', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
-  rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', anyone: 'anyone', namesPh: 'who: roles, comma-separated — tester, auditor', resourcePh: 'resource', skillPh: 'skill',
+  rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
-  devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, alone: 'No other devices sync here', noTasks: 'No tasks on a track yet',
+  devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -951,7 +956,7 @@ const T = RU ? {
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
-  task: 'task', done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
+  done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
@@ -966,6 +971,7 @@ const T = RU ? {
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Veche was updated: the page reloads once you are done typing',
+  offline: 'Veche is not answering, reconnecting…',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -1349,7 +1355,7 @@ function avatar(name, kind) {
 // nothing is parsed as HTML — so a message cannot inject markup.
 // rich renders one line: `code`, [links](https://…), bare URLs, **bold**,
 // *italic*, _italic_, ~~strike~~ and @mentions.
-const INLINE = /(`+)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)|!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)|!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
 function rich(text) {
   const f = document.createDocumentFragment(), re = new RegExp(INLINE.source, 'g');
   let last = 0, m;
@@ -1451,7 +1457,10 @@ const isEnd = s => s === 'completed' || s === 'failed' || s === 'canceled';
 // A read-only link (/s/<token>) shows one room: no list, no writing.
 const BASE = (location.pathname.match(/^\/s\/[0-9a-f]+/) || [''])[0], SHARED = !!BASE;
 async function api(path, body) {
-  return json(await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {}));
+  let r;
+  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)} : {}); }
+  catch { throw new Error(T.offline); } // no answer at all, not "Failed to fetch"
+  return json(r);
 }
 // json reads a reply; one that is not JSON (the login guard, a dead link, a proxy) fails with its own text.
 async function json(r) {
@@ -1691,7 +1700,6 @@ function renderRooms(rooms) {
     else if (parts.at(-1)?.tagName === 'UL') parts.at(-1).append(item(b.r));
     else parts.push(el('ul', 'rooms', item(b.r)));
   }
-  $('#rooms').replaceChildren();
   $('#folders').replaceChildren(...parts);
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
@@ -1879,14 +1887,17 @@ function renderFeed(st) {
         const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
         const head = bub.querySelector('.head');
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
-        for (const r of threads[v.id] || []) bub.append(el('div', 'answer thread', el('b', '', shown(r.from)), el('p', '', rich(r.body.text || ''), stamp(r.ts))));
-        if (ans) { // the answer under it, as a reply: who and what, the time at its end
+        // Its thread and its answer under it, in the order they were said: a reply to an answer comes after it.
+        const replies = (threads[v.id] || []).map(r => [r.ts, el('div', 'answer thread', el('b', '', shown(r.from)), el('p', '', rich(r.body.text || ''), stamp(r.ts)))]);
+        if (ans) { // the answer as a reply: who and what, the time at its end
           const gone = ans.from === v.from; // its asker closed it
           const p = el('p', '', ans.body.text, stamp(ans.ts)); // when it was answered, not asked
-          bub.append(el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p));
-        } else if (swapped) {
+          replies.push([ans.ts, el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p)]);
+        }
+        bub.append(...replies.sort((x, y) => x[0] - y[0]).map(r => r[1]));
+        if (!ans && swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
-        } else {
+        } else if (!ans) {
           bub.append(mineAsk ? answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}) : el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')), stamp(v.ts));
         }
         break;
@@ -2319,7 +2330,7 @@ function kickButton(name) {
   const b = el('button', 'icon kick', '×');
   b.type = 'button';
   b.setAttribute('aria-label', T.kick + ': ' + shown(name));
-  b.onclick = async () => { if (await post0('/api/leave', {room, name})) refresh(); };
+  b.onclick = () => sure(b.closest('.person') || b, T.kickQ(shown(name)), null, T.kick, async () => { if (await post0('/api/leave', {room, name})) refresh(); });
   return b;
 }
 
@@ -2596,7 +2607,7 @@ function takeNewPage() {
 
 // Composer: Enter sends, Shift+Enter breaks the line, @ suggests people in the room.
 const text = $('#text');
-text.dataset.ph = T.placeholder;
+text.dataset.ph = T.placeholder[0];
 // The composer's text is its Markdown: typed lines as they are, each block as
 // what it stands for.
 Object.defineProperty(text, 'value', {
@@ -2774,7 +2785,7 @@ function rightsBox(got) {
       const drop = el('button', 'icon x', '×');
       drop.type = 'button';
       drop.setAttribute('aria-label', `${T.dropTester}: ${k}`);
-      drop.onclick = () => { delete map[k]; save(); };
+      drop.onclick = () => sure(drop, T.dropQ(k), null, T.dropTester, () => { delete map[k]; save(); });
       return rule(map, k, el('code', '', k), drop);
     }), el('tr', 'add', el('th', '', key), ...marks, el('td', '', add))];
   };
@@ -2914,7 +2925,7 @@ function testersBox(m) {
     const drop = el('button', 'icon x', '×');
     drop.type = 'button';
     drop.setAttribute('aria-label', `${T.dropTester}: ${shown(name)}`);
-    drop.onclick = () => { fresh.delete(name); u.login ? save(name, {login: '', password: '', account: '', note: ''}) : redraw(); };
+    drop.onclick = () => u.login ? sure(drop, T.dropQ(shown(name)), T.dropTesterNote, T.dropTester, () => { fresh.delete(name); save(name, {login: '', password: '', account: '', note: ''}); }) : (fresh.delete(name), redraw());
     return el('div', 'srow tester', el('div', 'lbl', agName(name)), el('div', 'tGrid', field('login', T.login), field('password', u.password ? T.passwordSet : T.password), field('account', T.accountField)), drop);
   };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
@@ -2958,6 +2969,7 @@ function avatarPref() {
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('div', 'meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));}
 $('#prefsBtn').title = T.settings;
+$('#prefsBtn').setAttribute('aria-label', T.settings); // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
 $('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
@@ -3189,6 +3201,7 @@ function route() {
   $('#sharePanel').hidden = true; room = pathRoom(); document.body.classList.remove('info');
   if (room !== SETTINGS && room !== HOME) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
+  $('#err').textContent = ''; // an error belongs to the page it came on
   // A picked room comes at once, not after the debounce that gathers events.
   clearTimeout(timer);
   renderRooms(allRooms);
@@ -3209,6 +3222,7 @@ async function showCache() {
   } catch { c.hidden = true; }
 }
 
+$('#err').onclick = e => { e.currentTarget.textContent = ''; };
 api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
     room = w.room;
@@ -3220,8 +3234,15 @@ api('/api/whoami').then(w => {
   loadPeople();
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = refresh;
-  es.onerror = () => setTimeout(refresh, 1000);
-  es.onopen = () => api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {}); // back after a restart: catch up
+  document.body.dataset.offline = T.offline;
+  es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
+    setTimeout(refresh, 1000);
+    setTimeout(() => document.body.classList.toggle('offline', es.readyState !== EventSource.OPEN), 2000);
+  };
+  es.onopen = () => { // back after a restart: catch up
+    document.body.classList.remove('offline');
+    api('/api/whoami').then(n => { stale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
+  };
   setInterval(refresh, 30000); // lease countdowns and expiry
   showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
