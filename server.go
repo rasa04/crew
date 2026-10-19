@@ -173,6 +173,7 @@ func (d *daemon) close() {
 		log.Printf("busy: %v", err)
 	}
 	os.Remove(d.sock)
+	d.store.Close()
 	d.lock.Close()
 }
 

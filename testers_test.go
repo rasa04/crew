@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,7 @@ func TestTestUsers(t *testing.T) {
 	if _, err := setTestUser(dir, "tester", map[string]*string{"login": &login, "password": &pass, "account": &acc}); err != nil {
 		t.Fatal(err)
 	}
-	if fi, _ := os.Stat(testUsersPath(dir)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(testUsersPath(dir)); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows has no such bits
 		t.Errorf("readable by others: %v", fi.Mode())
 	}
 	m := loadTestUsers(dir)

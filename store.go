@@ -402,6 +402,14 @@ func Open(dir string) (*Store, error) {
 	return s, nil
 }
 
+// Close lets go of the files the store keeps open: on Windows an open file
+// cannot be removed, and its directory with it.
+func (s *Store) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.order.Close()
+}
+
 func ownerName() string {
 	for _, n := range []string{os.Getenv("VECHE_OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
 		if nameRe.MatchString(n) {
