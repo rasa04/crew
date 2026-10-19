@@ -67,6 +67,17 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 	return err
 }
 
+// replace puts from in place of to. A reader holding to open (Go opens files
+// without delete sharing) makes the rename fail until it lets go: a moment.
+func replace(from, to string) error {
+	err := os.Rename(from, to)
+	for i := 0; err != nil && i < 20; i++ {
+		time.Sleep(10 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
+}
+
 // batchFile: name runs as a .bat or .cmd, under cmd.exe, which reads its
 // command line again by rules of its own: no quoting Go does keeps a quote,
 // & or % in an argument from running as a command there.

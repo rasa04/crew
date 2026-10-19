@@ -34,3 +34,22 @@ func TestOnExitOfAProcessAlreadyGone(t *testing.T) {
 		t.Fatal("never heard a process that was already gone")
 	}
 }
+
+// A file a reader holds open is replaced once it lets go, not refused.
+func TestWriteFileWaitsOutAReader(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "people.json")
+	if err := os.WriteFile(p, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { time.Sleep(50 * time.Millisecond); f.Close() }()
+	if err := writeFile(p, []byte(`{"a":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != `{"a":1}` {
+		t.Fatalf("%s", b)
+	}
+}

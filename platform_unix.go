@@ -71,6 +71,9 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 	return cmd.Process.Release()
 }
 
+// replace puts from in place of to.
+func replace(from, to string) error { return os.Rename(from, to) }
+
 // batchFile: only Windows runs a command through cmd.exe unasked.
 func batchFile(string) bool { return false }
 
