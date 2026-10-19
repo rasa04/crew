@@ -88,14 +88,20 @@ func TestFetchOfflineOnlyWhenTheDialFails(t *testing.T) {
 func TestWatchAsIsWhomItListensFor(t *testing.T) {
 	_, c := startTest(t)
 	t.Setenv("VECHE_HOME", c.dir)
-	done := make(chan error, 1)
-	go func() { done <- run([]string{"watch", "--as", "nobody"}) }()
-	select {
-	case err := <-done:
-		if err == nil || !strings.Contains(err.Error(), "nobody") {
-			t.Fatalf("watch --as nobody: %v", err)
+	for _, c := range []struct {
+		args []string
+		env  string
+	}{{[]string{"watch", "--as", "nobody"}, ""}, {[]string{"watch"}, "nobody"}} {
+		t.Setenv("VECHE_AS", c.env)
+		done := make(chan error, 1)
+		go func() { done <- run(c.args) }()
+		select {
+		case err := <-done:
+			if err == nil || !strings.Contains(err.Error(), "nobody") {
+				t.Fatalf("%v VECHE_AS=%s: %v", c.args, c.env, err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%v VECHE_AS=%s listened to everything", c.args, c.env)
 		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("watch --as nobody listened to everything")
 	}
 }

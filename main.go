@@ -560,7 +560,7 @@ func run(args []string) error {
 	case "watch":
 		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 		session, _ := strconv.Atoi(fl["session"])
-		forWhom := cmp.Or(fl["for"], fl["as"]) // --as names whom, as for every other command
+		forWhom := cmp.Or(fl["for"], as) // --as or VECHE_AS names whom, as for every other command
 		names := list(forWhom)
 		if len(names) < 2 {
 			return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
