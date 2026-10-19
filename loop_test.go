@@ -310,6 +310,43 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 	}
 }
 
+// A loop whose time ran out, started again, still knows its last report:
+// the notice that it stopped is no report.
+func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	s := openTest(t, t.TempDir())
+	l, err := startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lp := Loop{Name: "ci", Room: "r", Every: time.Hour, Max: 300 * time.Millisecond, Cmd: []string{"sh", "-c", "echo green"}}
+	if _, err := l.Start(lp); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, l)
+	lp.Max = time.Hour
+	if got, err := l.Start(lp); err != nil || got.Last != "green" {
+		t.Fatalf("VECHE_LAST of the loop started again: %q %v", got.Last, err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the loop started again never ran")
+		}
+	}
+	st, _ := s.RoomState("r", 100)
+	n := 0
+	for _, e := range st.Entries {
+		if e.From == "ci" && e.Kind == "msg" && strings.Contains(string(e.Body), `"green"`) {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("the same report said %d times", n)
+	}
+}
+
 // A watcher says only what changed: the same line twice is news twice.
 func TestLoopWatcherRepeatIsNews(t *testing.T) {
 	s := openTest(t, t.TempDir())

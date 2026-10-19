@@ -225,7 +225,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	// A loop started again under its name picks up from what it said last:
 	// the same report is not news. The rest of its state starts afresh,
 	// whatever the request held.
-	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name)
+	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name, report)
 	lp.Err, lp.ErrAt, lp.Ran, lp.Idle = "", 0, 0, 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	return lp, nil
@@ -456,6 +456,12 @@ func (l *loops) save() {
 	if err != nil {
 		log.Printf("loops: %v", err)
 	}
+}
+
+// report: a loop's message that tells what its command said, not what the
+// loop says of itself (run, finish): that it stopped, fails, works again.
+func report(text string) bool {
+	return !strings.HasPrefix(text, "loop stopped: ") && !strings.HasPrefix(text, "Не работает с ") && text != "Снова работает"
 }
 
 func describe(lp Loop) string {

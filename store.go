@@ -1294,16 +1294,17 @@ func terminal(state string) bool {
 // and accepted.
 var trackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
 
-// LastSaid: the text of what name said last in room, or "".
-func (s *Store) LastSaid(room, name string) string {
+// LastSaid: the text of what name said last in room that ok takes, or "".
+func (s *Store) LastSaid(room, name string, ok func(string) bool) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.room(room); r != nil {
 		for i := len(r.log) - 1; i >= 0; i-- {
 			if e := r.log[i]; e.Kind == "msg" && s.names[e.Author] == name {
 				var b msgBody
-				json.Unmarshal(e.Body, &b)
-				return b.Text
+				if json.Unmarshal(e.Body, &b) == nil && ok(b.Text) {
+					return b.Text
+				}
 			}
 		}
 	}
