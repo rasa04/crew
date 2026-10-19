@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The JSON-RPC layer agents talk to: each line in, its reply out.
@@ -57,5 +59,26 @@ func TestMCPProtocol(t *testing.T) {
 	res := r["result"].(map[string]any)
 	if r["id"] != "8" || res["isError"] != false || !strings.Contains(res["content"].([]any)[0].(map[string]any)["text"].(string), "bot: hi there") {
 		t.Errorf("send: %v", r)
+	}
+}
+
+// A name another session here listens for is not this session's to act as,
+// joined or not: its join is refused, and so is a write under it.
+func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
+	d, c := startTest(t)
+	other := os.Getppid() + 1 // the other session
+	if err := c.post("/api/join", map[string]any{"name": "tess", "session": other}, nil); err != nil {
+		t.Fatal(err)
+	}
+	go c.watch(t.Context(), Filter{For: "tess", Session: other}, d.store.Pos(), func(View) {})
+	for i := 0; !d.store.heldElsewhere("tess", os.Getppid()); i++ {
+		if i > 100 {
+			t.Fatal("the watch never listened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	m := &mcpServer{c: c}
+	if _, err := m.call("send", json.RawMessage(`{"room":"r","as":"tess","text":"hi"}`)); err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("wrote as a name another session holds: %v", err)
 	}
 }

@@ -239,7 +239,13 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 			Agent bool
 		}
 		if m.c.get("/api/whoami?for="+url.QueryEscape(as), &who) == nil && who.Agent {
-			return as, m.listen(as, who.Pos), nil
+			// Taken up as its join would be: a name another session here
+			// listens for is not this session's to act as.
+			var out struct{ Pos uint64 }
+			if err := m.c.post("/api/join", map[string]any{"name": as, "session": os.Getppid()}, &out); err != nil {
+				return "", nil, err
+			}
+			return as, m.listen(as, out.Pos), nil
 		}
 		return "", nil, fmt.Errorf("%q has not joined in this session; call join with that name first", as)
 	}
