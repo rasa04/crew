@@ -235,11 +235,13 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   try {
     const s = await subagent($, m, name)
     if (s === undefined) return false
+    // At work on the orchestrator's task, its result is the orchestrator's: only a run this mod wakes answers in Veche.
+    const busy = (await $.agent.list()).find(x => x.id === s.id)?.status === 'running'
     m.sending = true
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Veche events for ${name}`, message: forSubagent(lines, name, m.people.get(name)) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
-    m.handed.set(s.id, { name, to: s.to })
+    if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
     void working($, m, s.id, true).catch(() => {})
     return true
