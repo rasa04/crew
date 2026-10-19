@@ -8,6 +8,7 @@ package main
 // theirs together. The ticket comes first: its «Тикет закрыт» ends the loop.
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -52,11 +53,11 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		}
 	}
 	var marks map[string]string
-	var jiraErr error
+	var failed error // the ticket's, or else the first MR's: the loop's own once nothing else is said
 	name := as("jira")
 	if name == "" || os.Getenv("VECHE_ASKED") != "" || stale(dir, name, jiraEvery) {
 		out, c, err := jiraLine(dir, name, ticketURL)
-		jiraErr = err
+		failed = err
 		add(out, "")
 		marks = c
 	}
@@ -71,7 +72,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 				if m := offlineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
 					markDown(dir, m[1])
 				} else {
-					fmt.Fprintln(os.Stderr, "veche:", prefix+err.Error())
+					failed = cmp.Or(failed, error(fmt.Errorf("%s%w", prefix, err)))
 				}
 			} else {
 				os.Remove(downPath(dir, host))
@@ -84,11 +85,11 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		os.WriteFile(nowPath(dir, loop), []byte(strings.Join(nows, "\n")), 0o600)
 	}
 	out := strings.Join(lines, "\n")
-	if jiraErr != nil { // the ticket is the loop's own: its error is the loop's, once the MRs have had their say
+	if failed != nil { // an error is the loop's, once the rest has had its say
 		if out == "" {
-			return "", nil, jiraErr
+			return "", nil, failed
 		}
-		fmt.Fprintln(os.Stderr, "veche:", jiraErr)
+		fmt.Fprintln(os.Stderr, "veche:", failed)
 	}
 	if out != "" && !wake {
 		out = "~ " + out

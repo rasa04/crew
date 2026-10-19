@@ -110,3 +110,38 @@ func TestTaskMRsFromArgsDeduped(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// An MR GitLab will not show (a token gone stale, no access) is the loop's
+// error like the ticket's, not a line on stderr nobody reads.
+func TestTaskLoopSaysAnMRItCannotRead(t *testing.T) {
+	t.Setenv("JIRA_EMAIL", "me@x")
+	t.Setenv("JIRA_TOKEN", "tok")
+	t.Setenv("GITLAB_TOKEN", "tok")
+	t.Setenv("VECHE_ROOM", "")
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.EscapedPath() {
+		case "/_edge/tenant_info":
+			w.Write([]byte(`{"cloudId":"c1"}`))
+		case "/c1/3/issue/T-9":
+			w.Write([]byte(`{"key":"T-9","fields":{"status":{"name":"В работе","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
+		case "/c1/2/issue/T-9/comment":
+			w.Write([]byte(`{"comments":[]}`))
+		default:
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer srv.Close()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
+	api := jiraAPI
+	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { jiraAPI = api }()
+	dir, mr := t.TempDir(), srv.URL+"/g/p/-/merge_requests/7"
+
+	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err != nil || line != "~ Тикет: «В работе»" {
+		t.Fatalf("the ticket speaks, the MR's error goes with it: %q %v", line, err)
+	}
+	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || err.Error() != "!7 · GitLab rejected the token (401)" || line != "" {
+		t.Fatalf("nothing else to say, the MR's error is the run's: %q %v", line, err)
+	}
+}
