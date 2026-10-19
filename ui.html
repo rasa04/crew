@@ -2313,16 +2313,23 @@ function sure(at, q, note, yes, go) {
 // The rows of agents at work count at the most they stood since the room
 // opened: a row that came, went or changed moved the feed under its reader.
 // The room they leave is given back once it is out of sight, below the view.
-let dockKeep = 0, dockRows = 0, dockRoom = '';
+// A reader at the newest stays there: at once as the box grows (text, a
+// picture), gliding as a row rises in. A glide's own steps do not count as the
+// reader scrolling back (glideUntil), or a box growing in it is left behind.
+let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0;
 function dock() {
-  const d = $('#doing');
+  const d = $('#doing'), kept = dockKeep;
   dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom);
   if (dockRoom !== room) [dockKeep, dockRoom] = [0, room];
   if (dockRows > dockKeep || log.scrollHeight - log.scrollTop - log.clientHeight >= dockKeep - dockRows + 8) dockKeep = dockRows; // and the reader stays off the end, not put back at it
   const h = $('#composer').offsetHeight - dockRows + dockKeep, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
   if (Math.abs(h - was) < .5) return;
   $('main').style.setProperty('--dock', h + 'px');
-  if (h > was && stick) log.scrollTo({top: log.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); // a reader at the newest stays there, gliding as the row rises in
+  if (!(h > was && stick)) return;
+  if (dockKeep > kept && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    glideUntil = performance.now() + 800;
+    log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
+  } else log.scrollTop = log.scrollHeight;
 }
 new ResizeObserver(dock).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
@@ -3379,7 +3386,7 @@ let stick = true; // the reader is at the newest: the feed keeps them there as i
 let dayOff;
 log.onscroll = () => {
   if (dockKeep > dockRows) dock(); // the room rows left may be out of sight now
-  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8; // scrolled back at all, nothing pulls the reader down
+  if (performance.now() > glideUntil) stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8; // scrolled back at all, nothing pulls the reader down
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
   // Scrolled back, the day of what is at the top shows a moment above the feed.
@@ -3395,6 +3402,7 @@ log.onscroll = () => {
   dayOff = setTimeout(() => pill.classList.remove('on'), 1200);
 };
 const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
+for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) log.addEventListener(ev, () => { glideUntil = 0; }, {passive: true}); // the reader's own scroll ends a glide's grace
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
 new ResizeObserver(toEnd).observe(log, {box: 'border-box'}); // the window resized; not its padding, which dock() moves to the end itself
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
