@@ -213,3 +213,43 @@ func TestGitlabTokenGoesOnlyWhereItBelongs(t *testing.T) {
 		t.Fatal("a host set: it alone gets the token, whoever named it")
 	}
 }
+
+// Without a token, threads closed to anonymous reads go unsaid; a blip of
+// GitLab's is an error, not threads closed that open again and wake the agent.
+func TestGitlabTokenlessBlipIsNoNews(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "")
+	t.Setenv("GITLAB_HOST", "")
+	t.Setenv("HOME", t.TempDir())
+	answer := http.StatusOK
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/discussions") {
+			w.Write([]byte(`{"state":"opened","target_branch":"master","author":{"username":"me"}}`))
+		} else if answer != http.StatusOK {
+			w.WriteHeader(answer)
+		} else {
+			w.Write([]byte(`[{"notes":[{"body":"fix","resolvable":true,"author":{"username":"rev"}}]},{"notes":[{"body":"and this","resolvable":true,"author":{"username":"rev"}}]}]`))
+		}
+	}))
+	defer srv.Close()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
+	u := srv.URL + "/g/p/-/merge_requests/7"
+
+	answer = http.StatusUnauthorized
+	if got, err := gitlabLine(t.TempDir(), "mr-7", u, false); err != nil || got != "" {
+		t.Fatalf("threads closed to anonymous reads: %q %v", got, err)
+	}
+	dir := t.TempDir()
+	answer = http.StatusOK
+	if got, err := gitlabLine(dir, "mr-7", u, false); err != nil || got != "~ Открытых тредов: 2" {
+		t.Fatalf("the first look: %q %v", got, err)
+	}
+	answer = http.StatusBadGateway
+	if got, err := gitlabLine(dir, "mr-7", u, false); err == nil {
+		t.Fatalf("a 502 read as threads: %q", got)
+	}
+	answer = http.StatusOK
+	if got, err := gitlabLine(dir, "mr-7", u, false); err != nil || got != "" {
+		t.Fatalf("after the blip: %q %v", got, err)
+	}
+}

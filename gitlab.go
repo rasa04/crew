@@ -63,7 +63,9 @@ func gitlabLine(dir, loop, mrURL string, typed bool) (string, error) {
 	api := base + url.PathEscape(project)
 	// Without a token a public project still shows the MR and its pipeline;
 	// jobs and threads may be closed to anonymous reads, and then go unsaid.
-	optional := func(err error) bool { return err != nil && token == "" }
+	// Any other failure is an error: read as no threads, a blip would close
+	// them and the next look open them again, waking the agent.
+	optional := func(err error) bool { return token == "" && errors.As(err, new(noAccess)) }
 	var mr gitlabMR
 	if _, err := gitlabGet(api+"/merge_requests/"+iid, token, &mr); err != nil {
 		return "", err
@@ -381,8 +383,13 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 			if token == "" {
 				hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
 			}
-			return fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)
+			return noAccess{fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)}
+		case resp.StatusCode == http.StatusForbidden:
+			return noAccess{fmt.Errorf("GitLab: %s", resp.Status)}
 		}
 		return fmt.Errorf("GitLab: %s", resp.Status)
 	})
 }
+
+// noAccess: GitLab does not show it to this token, or to none.
+type noAccess struct{ error }
