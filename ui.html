@@ -64,8 +64,16 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #roomsSec { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
 .brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; flex-wrap: wrap; }
 .brand b { font-size: 18px; letter-spacing: -.01em; }
-#prefs { margin-bottom: -4px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
-#prefsBtn, #newRoomBtn { align-self: flex-start; }
+/* The bottom: who this is, and the way into the settings. */
+#prefs { margin: 0 -6px -6px; padding-top: 10px; border-top: 1px solid var(--line); }
+#prefsBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+#prefsBtn:hover, #prefsBtn:focus-visible { background: var(--hover); outline: none; }
+#prefsBtn.on { background: var(--accent-bg); }
+#prefsBtn .av { width: 30px; height: 30px; font-size: 12px; flex: none; }
+#me { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#prefsBtn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
+#prefsBtn:hover svg { transform: rotate(90deg); color: var(--fg); }
+#prefsBtn.on svg { color: var(--accent); }
 /* Pages in place of a room (Veche's own, the settings): a sticky head, then
    sections, each a title over a sheet of rows — what it is on the left, the
    control on the right. */
@@ -805,14 +813,13 @@ aside summary:hover { color: var(--fg); }
 <body class="noroom">
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
-  <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="me" class="hint"></span><span id="cache" hidden></span></div>
+  <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><ul id="rooms" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
   <div id="prefs">
-    <button id="newRoomBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span data-t="newRoom"></span></button>
-    <button id="prefsBtn" class="icon" type="button" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span data-t="settings"></span></button>
+    <button id="prefsBtn" type="button" aria-expanded="false"><span class="meAv"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
   </div>
 </nav>
 <main>
@@ -887,7 +894,6 @@ const T = RU ? {
     ship: {wait: 'к отгрузке', run: 'в отгрузке', ok: 'отгружено'}, prod: {run: 'отгружено', wait: 'пора принять', ok: 'принято'},
     part: 'не всё'},
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
-  newRoom: 'Новая комната', newRoomNote: 'Заявка уйдёт оркестратору: он заведёт комнату и посадит в неё агента.', newRoomPh: 'Тикет или о чём комната', newRoomSent: 'Заявка ушла оркестратору', requestsTopic: 'Заявки на комнаты', roomAsk: t => `Заведи комнату: ${t}`,
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
@@ -938,7 +944,6 @@ const T = RU ? {
     ship: {wait: 'ready to ship', run: 'shipping', ok: 'shipped'}, prod: {run: 'shipped', wait: 'time to accept', ok: 'accepted'},
     part: 'partial'},
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
-  newRoom: 'New room', newRoomNote: 'The request goes to the orchestrator: it opens the room and puts an agent in it.', newRoomPh: 'A ticket, or what the room is for', newRoomSent: 'Sent to the orchestrator', requestsTopic: 'Room requests', roomAsk: t => `Open a room: ${t}`,
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
@@ -2124,29 +2129,6 @@ function sure(at, q, note, yes, go) {
   popAt(at, el('b', '', q), note ? el('p', '', note) : null, el('div', 'row', no, ok));
   ok.focus();
 }
-// roomRequest asks the orchestrator for a room: a ticket or a few words of
-// what it is for, in the room of requests; the orchestrator opens the room,
-// puts an agent in it and answers there.
-const ORCHESTRATOR = 'orchestrator', REQUESTS = 'requests';
-function roomRequest(at) {
-  const inp = el('input'), send = el('button', 'primary', T.send), no = el('button', '', T.cancel);
-  [inp.placeholder, inp.maxLength, send.type, no.type] = [T.newRoomPh, 300, 'submit', 'button'];
-  inp.setAttribute('aria-label', T.newRoomPh);
-  no.onclick = () => sureBox.hidePopover();
-  const f = el('form', '', el('b', '', T.newRoom), el('p', '', T.newRoomNote), inp, el('div', 'row', no, send));
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const t = inp.value.trim(), fresh = !allRooms.some(r => r.name === REQUESTS);
-    if (!t) return inp.focus();
-    if (!(await post('msg', {text: T.roomAsk(t), to: [ORCHESTRATOR]}, REQUESTS))) return;
-    if (fresh) await post('card', {fields: {topic: T.requestsTopic}}, REQUESTS);
-    f.replaceChildren(el('b', '', T.newRoomSent));
-    setTimeout(() => sureBox.hidePopover(), 1500);
-    refresh();
-  };
-  popAt(at, f);
-  inp.focus();
-}
 // --dock: how tall the floating composer stands, so the feed's end clears it.
 new ResizeObserver(() => { $('main').style.setProperty('--dock', $('#composer').offsetHeight + 'px'); toEnd(); }).observe($('#composer')); // a reader at the newest stays there
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
@@ -2949,6 +2931,7 @@ async function loadPeople() {
   try { people = await api('/api/people'); } catch { return; }
   log.dataset.key = ''; // the feed draws its names and faces again
   $('#me').textContent = shown(me);
+  $('#prefs .meAv').replaceChildren(avatar(me, 'human'));
   refresh();
   $('#settingsPage .avatarRow')?.replaceWith(avatarPref());
 }
@@ -2974,8 +2957,8 @@ function avatarPref() {
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('div', 'meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));}
+$('#prefsBtn').title = T.settings;
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
-$('#newRoomBtn').onclick = () => roomRequest($('#newRoomBtn'));
 $('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
 // A click elsewhere folds the details over a narrow page; Escape also the share panel,
