@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Veche</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97757'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.268 21a2 2 0 0 0 3.464 0'/%3E%3Cpath d='M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'/%3E%3C/g%3E%3C/svg%3E"> <!-- the veche bell -->
 <script>try { const t = JSON.parse(localStorage.getItem('veche.theme')); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
@@ -38,6 +38,7 @@
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 35%, transparent); }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 [hidden] { display: none !important; }
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; } /* no pinch zoom on a touch screen */
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 var(--face, -apple-system), BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   display: grid; grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
@@ -567,19 +568,37 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
 #doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
-#doing .row { display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+/* A row floats like a drop of glass: it rises in from a blur and springs, bobs
+   and gives a little as it hangs there, colour runs round its rim and light
+   slides over it; each in a phase of its own (--i), and it sinks away when done. */
+@property --flow { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
+#doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid transparent;
+  background: linear-gradient(color-mix(in srgb, var(--panel) 96%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)) padding-box,
+    conic-gradient(from var(--flow), color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent)) border-box;
+  font-size: 12px; color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); will-change: translate, scale; /* no backdrop blur: redrawn each frame it floats, it made the feed lag */
+  animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both, rowFloat 4.2s ease-in-out infinite, rowFlow 5s linear infinite;
+  animation-delay: 0s, calc(var(--i, 0) * -.9s), calc(var(--i, 0) * -1.3s); }
+#doing .row::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .1) 50%, transparent 62%) 0 0 / 260% 100% no-repeat; animation: rowSheen 3.6s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.7s); }
+#doing .row.out { animation: rowOut .4s ease-in forwards; }
+@keyframes rowIn { from { opacity: 0; transform: translateY(12px) scale(.86); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes rowOut { to { opacity: 0; transform: translateY(8px) scale(.9); filter: blur(5px); } }
+@keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
+@keyframes rowFlow { to { --flow: 1turn; } }
+@keyframes rowSheen { 0% { background-position: 140% 0; } 55%, 100% { background-position: -40% 0; } }
+@media (prefers-reduced-motion: reduce) { #doing .row, #doing .row::after { animation: none !important; } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
+#doing .what { display: contents; }
 #doing span.think { font-style: italic; }
 /* What an agent does, in a face of its own: a pen writes while it thinks,
    text types in a terminal, a line runs down a page, a pen moves, a lens
    circles, a globe turns, waves go out to a service, a dot hops to an agent
    it starts, a star turns for a skill, a wrench works for the rest. */
-#doing .act { flex: none; width: 15px; height: 15px; color: var(--green); overflow: visible; }
-#doing .act.think { color: var(--accent); }
-#doing .act * { transform-box: fill-box; transform-origin: center; }
+.act { flex: none; width: 15px; height: 15px; color: var(--green); overflow: visible; }
+.act.think { color: var(--accent); }
+.act * { transform-box: fill-box; transform-origin: center; }
 .act .faint { opacity: .35; }
 .act.think .ink, .act.write .line { stroke-dasharray: 1; animation: actInk 2.2s ease-in-out infinite; }
 @keyframes actInk { 0% { stroke-dashoffset: 1; opacity: 1; } 55%, 75% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
@@ -607,7 +626,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 @keyframes actStar { 0%, 100% { transform: rotate(0) scale(.85); } 50% { transform: rotate(72deg) scale(1.08); } }
 .act.tool .wrench { animation: actWiggle .9s ease-in-out infinite; }
 @keyframes actWiggle { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(14deg); } }
-@media (prefers-reduced-motion: reduce) { #doing .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
+@media (prefers-reduced-motion: reduce) { .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; } }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
@@ -710,6 +729,12 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person:hover .kick, .person .kick:focus-visible { opacity: 1; }
 @media (hover: none) { .person .kick { opacity: .6; } }
 .person .role { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; color: var(--muted); }
+.person .acting:empty, .person.busy .role { display: none; } /* at work, what it does stands for its role */
+.person .acting .act { width: 13px; height: 13px; }
+.person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .acting:not(.think) .t { font: 11.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
+.person .acting.think .t { font-style: italic; }
 .person.off .name { color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 6px; }
 .lease, .task { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -2013,6 +2038,13 @@ function taggable(node, name) {
 // The page's one tooltip instead of the browser's: anything with a title (it
 // moves to data-tip on the first hover) or data-tip shows its text, or what its
 // tipOf draws, above it, kept inside the window.
+// The chat does not zoom: not by a pinch on a trackpad or ctrl and the wheel
+// (a wheel with ctrlKey), nor by ⌘/Ctrl with + or −, nor by Safari's
+// gestures or a pinch on a phone (the viewport and touch-action). ⌘/Ctrl+0
+// still puts back a zoom the browser kept from before.
+addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, {passive: false});
+addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && ['+', '=', '-', '_'].includes(e.key)) e.preventDefault(); });
+for (const g of ['gesturestart', 'gesturechange']) addEventListener(g, e => e.preventDefault());
 const tipBox = el('div', '');
 [tipBox.id, tipBox.role] = ['tip', 'tooltip'];
 document.body.append(tipBox);
@@ -2113,6 +2145,7 @@ async function showBusy() {
   doing = (b && b.doing) || {};
   seenBy = (b && b.seen) || {};
   renderDoing();
+  renderNow();
   renderSeen();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
   const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join();
@@ -2143,27 +2176,54 @@ const actIcon = k => {
   return g;
 };
 // renderDoing: the room's agents at work, each with the call it is in and
-// for how long, above the box; a share link gets none. A row is kept while
-// its agent does the same kind of thing, so its face moves on unbroken.
+// for how long, above the box; a share link gets none. A row stays the
+// same while its agent works, so its face moves on and the feed stays put.
 function renderDoing() {
   const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
   const box = $('#doing');
   const rows = here.filter(n => n !== me && isBusy(n)).map(n => { // the whole turn, thinking between calls too: a row that came and went with each call shook the feed
     const d = doing[n], k = doingKind(d && d.text);
-    let r = [...box.children].find(x => x.dataset.who === n);
-    if (!r || r.dataset.kind !== k) {
-      r = el('div', 'row ' + k, actIcon(k), el('b', '', shown(n)), d ? el('code', '') : el('span', 'think', T.thinking), d ? el('span', 'ago') : null);
+    let r = [...box.children].find(x => x.dataset.who === n && !x.classList.contains('out'));
+    if (!r) {
+      r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
     }
-    if (d) {
-      const s = Math.max(0, Math.round((Date.now() - d.at) / 1000));
-      r.querySelector('code').textContent = r.title = d.text;
-      r.querySelector('.ago').textContent = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
+    if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
+      r.querySelector('.act').replaceWith(actIcon(k));
+      r.dataset.kind = k;
     }
+    r.className = 'row ' + k;
+    const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0;
+    r.querySelector('.what').replaceChildren(...d ? [el('code', '', d.text), el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`)] : [el('span', 'think', T.thinking)]);
+    r.title = d ? d.text : '';
+    r.style.setProperty('--i', hue(n) % 7); // its own phase, the same at every poll
     return r;
   });
-  if (rows.length !== box.children.length || rows.some((r, i) => box.children[i] !== r)) box.replaceChildren(...rows);
-  box.hidden = !rows.length;
+  // In place, not anew: a node put back in starts its animations over. A row
+  // done sinks away first.
+  const gone = [...box.children].filter(x => !rows.includes(x));
+  for (const x of gone) if (!x.classList.contains('out')) {
+    x.classList.add('out');
+    setTimeout(() => { x.remove(); box.hidden = !box.children.length; }, 400);
+  }
+  [...rows, ...gone].forEach((r, i) => { if (box.children[i] !== r) box.insertBefore(r, box.children[i] || null); });
+  box.hidden = !box.children.length;
+}
+// renderNow: under an agent at work among the room's people, what it does,
+// as over the box: kept in place while it does the same kind of thing.
+function renderNow() {
+  for (const li of document.querySelectorAll('#people li.person[data-who]')) {
+    const n = li.dataset.who, now = li.querySelector('.acting');
+    if (!now) continue;
+    const on = isBusy(n), d = doing[n], k = on ? doingKind(d && d.text) : '';
+    li.classList.toggle('busy', on);
+    if (now.dataset.kind !== k) {
+      now.replaceChildren(...on ? [actIcon(k), el('span', 't')] : []);
+      now.className = 'acting ' + k;
+      now.dataset.kind = k;
+    }
+    if (on) now.querySelector('.t').textContent = now.title = d ? d.text : T.thinking;
+  }
 }
 // renderSeen: by the time of one's own message, the agents that have it in
 // their context; one at work on an older message takes it in at its next step.
@@ -2270,13 +2330,16 @@ function renderInfo(st) {
       : m.listening ? (work ? '' : T.listening) : T.deaf;
     const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name)), m.name), human ? '' : m.name);
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
-    return taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
+    const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         // the dot says it listens, the crown leads; words for what an agent does and what is wrong
-        human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null),
-      work ? dots(m.name) : null,
+        human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleOf(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null,
+        human ? null : el('span', 'acting')),
       human || SHARED ? null : kickButton(m.name)), m.name);
+    li.dataset.who = m.name;
+    return li;
   }));
+  renderNow();
   $('#peopleN').textContent = people.length;
   // The card's ticket links the room's name, its topic says under it what the room is about.
   const ticket = /^https?:\/\/\S+$/.test(st.card.ticket || '') ? st.card.ticket : '', topic = st.card.topic || '';
