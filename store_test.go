@@ -589,6 +589,30 @@ func TestLeaseRenewedShorterFreesWaitersOnTime(t *testing.T) {
 	})
 }
 
+// A waiter that took the lease itself waits no longer: it is not told its
+// own lease frees.
+func TestLeaseWaiterThatTookItIsNotToldOfItsOwn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openTest(t, t.TempDir())
+		s.Join("a1")
+		s.Join("a2")
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
+		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}) // refused: a2 waits
+		time.Sleep(time.Second)                                          // a1's lease is out, before the waiters' timer
+		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
+		defer s.Unsubscribe(sb)
+		time.Sleep(time.Second)
+		synctest.Wait()
+		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		select {
+		case v := <-sb.ch:
+			t.Fatalf("a2 told of its own lease: %s", v.Body)
+		default:
+		}
+	})
+}
+
 func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)

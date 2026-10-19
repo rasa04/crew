@@ -123,6 +123,9 @@ func (s *Store) released(r *rec) {
 	if r.Kind != "lease" || json.Unmarshal(r.Body, &b) != nil {
 		return
 	}
+	if b.Op == "take" {
+		delete(s.waiters[b.Res], r.Author) // it has what it waited for
+	}
 	if l, _ := s.activeLease(b.Res); b.Op == "take" && l != nil && len(s.waiters[b.Res]) > 0 {
 		s.armWait(b.Res, l.until)
 	}
