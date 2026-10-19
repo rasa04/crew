@@ -614,3 +614,24 @@ func pcOf(t *testing.T, mac *Store) *Store {
 	mac.devices[pc.owner.pub], pc.devices[mac.owner.pub] = true, true
 	return pc
 }
+
+// A question to the person reaches them on their other device too, under its
+// login, and is theirs to answer there.
+func TestAskIsThePersonsAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", askBody{Text: "deploy?", To: []string{"alice"}})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(b.OpenAsks(b.Owner())); n != 1 {
+		t.Fatalf("the PC lists %d of the person's questions", n)
+	}
+	if rooms := b.Rooms(); len(rooms) != 1 || rooms[0].ForMe != 1 {
+		t.Fatalf("the question is not counted for the person on the PC: %+v", rooms)
+	}
+	if _, err := tryPost(b, "", "r", "answer", answerBody{Ask: ask.ID, Text: "yes"}); err != nil {
+		t.Fatalf("the person answers on the PC: %v", err)
+	}
+}

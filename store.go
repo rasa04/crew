@@ -753,7 +753,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
 		}
 		// Its asker answers to close a question that no longer matters.
-		if !slices.Contains(a.to, id.Name) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
+		if !s.meant(a.to, id.pub) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
 			return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
 		}
 		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
@@ -1282,10 +1282,10 @@ func service(kind string) bool {
 func (s *Store) OpenAsks(name string) []AskView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := []AskView{}
+	out, me := []AskView{}, s.pubOf(name)
 	for _, r := range s.rooms {
 		for _, a := range r.asks {
-			if a.answeredBy == "" && (slices.Contains(a.to, name) || slices.Contains(a.to, "all")) {
+			if a.answeredBy == "" && (slices.Contains(a.to, name) || s.meant(a.to, me) || slices.Contains(a.to, "all")) {
 				v := s.askView(a)
 				v.Room = r.Name
 				out = append(out, v)
@@ -1597,7 +1597,7 @@ func (s *Store) match(f Filter, r *rec) bool {
 	}
 	switch r.Kind {
 	case "msg", "ask":
-		if !slices.Contains(r.to, f.For) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.kinds[me] != "loop") {
+		if !slices.Contains(r.to, f.For) && !s.meant(r.to, me) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.kinds[me] != "loop") {
 			return false
 		}
 		return !r.room.muted[me] || s.sameHuman(r.Author, s.ownerOf[me])
@@ -1636,6 +1636,12 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 func (s *Store) sameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b]) || mine(a) && mine(b)
+}
+
+// meant: whether recipients to name pub's participant, under whatever name:
+// a person is one under each device's login.
+func (s *Store) meant(to []string, pub string) bool {
+	return pub != "" && slices.ContainsFunc(to, func(n string) bool { p := s.pubOf(n); return p != "" && s.sameHuman(p, pub) })
 }
 
 // notice tells one local participant something that is not an entry: it is
