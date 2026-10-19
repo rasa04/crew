@@ -29,6 +29,15 @@ type busyMap struct {
 	seen  map[string][]string   // entry id → the agents that have it in their context
 	order []string              // seen's ids, oldest first, to forget the oldest
 	paths map[string]string     // name → its transcript, where what it does and has seen are read
+	reads map[string]transcriptRead
+}
+
+// transcriptRead: what a transcript said at a size and time; one unchanged
+// since is not read again, though every open page asks every 2 s.
+type transcriptRead struct {
+	size int64
+	mod  time.Time
+	now  transcriptNow
 }
 
 // handout: an entry a watch got, and when.
@@ -134,14 +143,27 @@ func (b *busyMap) readTranscripts() {
 			paths[n] = p
 		}
 	}
+	old := b.reads
 	b.mu.Unlock()
-	for n, p := range paths { // ponytail: read anew at every poll, cache by size if many agents work at once
-		t := readTranscript(p)
-		b.setDoing(n, t.doing)
-		if t.took > 0 {
-			b.saw(n, t.took)
+	reads := map[string]transcriptRead{} // of the agents at work now, so the agents gone are forgotten
+	for n, p := range paths {
+		fi, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		r, ok := old[p]
+		if !ok || r.size != fi.Size() || !r.mod.Equal(fi.ModTime()) {
+			r = transcriptRead{fi.Size(), fi.ModTime(), readTranscript(p)}
+		}
+		reads[p] = r
+		b.setDoing(n, r.now.doing)
+		if r.now.took > 0 {
+			b.saw(n, r.now.took)
 		}
 	}
+	b.mu.Lock()
+	b.reads = reads
+	b.mu.Unlock()
 }
 
 // transcriptNow: the tool call a transcript is in, the last with no result

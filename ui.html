@@ -2536,7 +2536,9 @@ async function loadRoom() {
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
+  seenStates.delete(name); // the rooms looked at last, five of them
   seenStates.set(name, st);
+  if (seenStates.size > 5) seenStates.delete(seenStates.keys().next().value);
   if (name === room) show(st); // another room was picked meanwhile
 }
 const seenStates = new Map(); // room → its state when last fetched
@@ -2550,7 +2552,7 @@ function show(st) {
   renderSeen();
 }
 
-let timer, refreshErr = '';
+let timer, refreshErr = '', roomDue = false;
 async function loadRooms() {
   if (SHARED) return;
   const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
@@ -2560,7 +2562,10 @@ async function loadRooms() {
   else renderRooms(rooms);
   if (room === HOME) renderHome();
 }
-function refresh() {
+// refresh draws the rooms anew, and the open room too unless roomToo is false:
+// an event in another room changes the list, not the 300 entries on screen.
+function refresh(roomToo = true) {
+  roomDue ||= roomToo;
   clearTimeout(timer);
   timer = setTimeout(async () => {
     try {
@@ -2569,7 +2574,9 @@ function refresh() {
         renderInbox();
         return;
       }
-      await Promise.all([loadRooms(), loadRoom()]);
+      const withRoom = roomDue;
+      roomDue = false;
+      await Promise.all([loadRooms(), withRoom && loadRoom()]);
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
@@ -2806,10 +2813,15 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
 let homePick = '';
+let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
   if (page.contains(document.activeElement) && document.activeElement.matches('input') || page.contains(tipAt)) return; // an answer being typed, a tooltip being read: the next event draws it
-  const [p, loops] = await Promise.all(['/api/peers', '/api/loops'].map(u => api(u).catch(() => null)));
+  if (Date.now() - homeAt > 30000) { // they change slowly: not asked again at every event
+    homeExtra = await Promise.all(['/api/peers', '/api/loops'].map(u => api(u).catch(() => null)));
+    homeAt = Date.now();
+  }
+  const [p, loops] = homeExtra;
   const asked = new Set(inbox.flatMap(asksIn));
   const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
   const stage = w => w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
@@ -3233,7 +3245,7 @@ api('/api/whoami').then(w => {
   refresh();
   loadPeople();
   const es = new EventSource(BASE + '/api/watch');
-  es.onmessage = refresh;
+  es.onmessage = e => { let v; try { v = JSON.parse(e.data); } catch {} refresh(!v || v.room === room); };
   document.body.dataset.offline = T.offline;
   es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
     setTimeout(refresh, 1000);

@@ -121,3 +121,27 @@ func TestDoingTextShowsTheCallAndHidesSecrets(t *testing.T) {
 		}
 	}
 }
+
+// A transcript unchanged since its last read is not read again; a changed one is.
+func TestTranscriptReadOnlyWhenItChanged(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	call := `{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go test ."}}]}}` + "\n"
+	os.WriteFile(path, []byte(call), 0o600)
+	at := time.Now().Add(-time.Minute)
+	os.Chtimes(path, at, at)
+	var b busyMap
+	b.set("a", time.Minute)
+	b.setTranscript("a", path)
+	b.readTranscripts()
+	os.WriteFile(path, []byte(strings.Repeat(" ", len(call))), 0o600) // the same size and time: taken as unchanged
+	os.Chtimes(path, at, at)
+	b.readTranscripts()
+	if b.doing["a"].Text != "$ go test ." {
+		t.Fatalf("read again: %+v", b.doing["a"])
+	}
+	os.Chtimes(path, time.Now(), time.Now())
+	b.readTranscripts()
+	if b.doing["a"].Text != "" {
+		t.Fatalf("a changed transcript not read: %+v", b.doing["a"])
+	}
+}
