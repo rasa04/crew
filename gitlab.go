@@ -11,7 +11,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -47,9 +46,9 @@ type gitlabPipeline struct {
 // pipeline ended (once a pipeline), threads, the freeze, conflicts, draft,
 // mergeable. A pipeline under way is kept, not said; mergeable going (a push
 // takes it away for a while) goes unsaid.
-func gitlabLine(dir, mrURL string) (string, error) {
+func gitlabLine(dir, loop, mrURL string) (string, error) {
 	u, err := url.Parse(mrURL)
-	if err != nil || u.Host == "" {
+	if err != nil || u.Host == "" || u.User != nil { // https://git.example@evil.example/… reads as git.example, asks evil.example
 		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
 	}
 	project, rest, ok := strings.Cut(strings.Trim(u.Path, "/"), "/-/merge_requests/")
@@ -67,7 +66,7 @@ func gitlabLine(dir, mrURL string) (string, error) {
 	if _, err := gitlabGet(api+"/merge_requests/"+iid, token, &mr); err != nil {
 		return "", err
 	}
-	s := lookBack(dir, mrURL)
+	s := lookBack(dir, loop, mrURL)
 	switch mr.State {
 	case "merged": // a stacked MR merges into its parent's branch, not into the main one
 		return s.tell([]fact{{k: "state", v: "merged", say: "Влит в " + mr.TargetBranch, wake: true}})
@@ -358,25 +357,20 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	if token != "" {
+	if token != "" && req.URL.Scheme == "https" { // never in the clear
 		req.Header.Set("PRIVATE-TOKEN", token)
 	}
-	resp, err := watchHTTP.Do(req)
-	if err != nil {
-		return nil, offline(req.URL.Host)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized && token != "":
-		return nil, errors.New("GitLab rejected the token (401)")
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
-		hint := ""
-		if token == "" {
-			hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
+	return fetch(req, out, func(resp *http.Response) error {
+		switch {
+		case resp.StatusCode == http.StatusUnauthorized && token != "":
+			return errors.New("GitLab rejected the token (401)")
+		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
+			hint := ""
+			if token == "" {
+				hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"
+			}
+			return fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)
 		}
-		return nil, fmt.Errorf("GitLab: not found or no access (%d)%s", resp.StatusCode, hint)
-	case resp.StatusCode >= 300:
-		return nil, fmt.Errorf("GitLab: %s", resp.Status)
-	}
-	return resp.Header, json.NewDecoder(resp.Body).Decode(out)
+		return fmt.Errorf("GitLab: %s", resp.Status)
+	})
 }

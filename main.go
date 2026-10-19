@@ -95,6 +95,8 @@ func home() string {
 	return filepath.Join(h, ".veche")
 }
 
+var knownFlags = strings.Fields("as env every file for hours id max n note off options progress replaces room slowest thread to tokens transcript ttl until wait window")
+
 // parseArgs splits positionals from --flags, which may appear anywhere.
 func parseArgs(args []string) ([]string, map[string]string) {
 	var pos []string
@@ -139,6 +141,11 @@ func run(args []string) error {
 		args, tail = args[:i], args[i+1:]
 	}
 	pos, fl := parseArgs(args[1:])
+	for k := range fl {
+		if !slices.Contains(knownFlags, k) { // a typo of --until must not start a loop that never stops
+			return fmt.Errorf("unknown flag --%s; see veche help", k)
+		}
+	}
 	dir := home()
 	switch cmd {
 	case "help", "-h", "--help":
@@ -160,41 +167,46 @@ func run(args []string) error {
 		if len(pos) != 1 {
 			return errors.New("usage: veche gitlab MR_URL")
 		}
-		line, err := gitlabLine(dir, pos[0])
+		line, err := gitlabLine(dir, os.Getenv("VECHE_LOOP"), pos[0])
 		if err != nil {
 			return err
 		}
 		fmt.Println(line)
 		return nil
-	case "task":
-		if len(pos) < 1 {
-			return errors.New("usage: veche task TICKET_URL [MR_URL...]")
+	case "task", "jira":
+		if cmd == "task" && (len(pos) == 0 || !strings.Contains(pos[0], "://")) {
+			break // veche task ROOM STATE: a task's progress, below
 		}
-		line, card, err := taskLine(dir, pos[0], taskMRs(dir, pos[1:]))
-		if err != nil {
-			return err
-		}
-		fmt.Println(line)
-		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
-			if err := markCard(dir, as, room, card); err != nil {
-				fmt.Fprintln(os.Stderr, "veche: card:", err)
-			}
-		}
-		return nil
-	case "jira":
-		if len(pos) != 1 {
+		var line string
+		var card map[string]string
+		var err error
+		if cmd == "task" {
+			line, card, err = taskLine(dir, os.Getenv("VECHE_LOOP"), pos[0], taskMRs(dir, pos[1:]))
+		} else if len(pos) != 1 {
 			return errors.New("usage: veche jira TICKET_URL")
+		} else {
+			line, card, err = jiraLine(dir, os.Getenv("VECHE_LOOP"), pos[0])
 		}
-		line, card, err := jiraLine(dir, pos[0])
 		if err != nil {
 			return err
 		}
-		fmt.Println(line)
 		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
 			if err := markCard(dir, as, room, card); err != nil {
-				fmt.Fprintln(os.Stderr, "veche: card:", err)
+				// Said in the room, once: a loop keeps stderr for failed runs alone.
+				// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
+				refused := "Карточка не обновилась: " + err.Error()
+				p := filepath.Join(dir, "watch", os.Getenv("VECHE_LOOP")+".refused")
+				if b, _ := os.ReadFile(p); string(b) != refused {
+					os.WriteFile(p, []byte(refused), 0o600)
+					if line == "" {
+						line = "~ " + refused
+					} else {
+						line += "\n" + refused
+					}
+				}
 			}
 		}
+		fmt.Println(line)
 		return nil
 	case "prepush":
 		// git's pre-push hook: veche prepush "$2" < refs. A frozen branch, or
@@ -784,7 +796,7 @@ func inAgent() bool {
 		return true
 	}
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "CODEX_") {
+		if strings.HasPrefix(kv, "CODEX_") && !strings.HasPrefix(kv, "CODEX_HOME=") { // CODEX_HOME is the human's own setting
 			return true
 		}
 	}

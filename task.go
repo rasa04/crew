@@ -10,6 +10,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -23,14 +24,11 @@ var jiraEvery = 10 * time.Minute
 
 var mrURLRe = regexp.MustCompile(`https?://[^\s)\]]+?/-/merge_requests/\d+`)
 
-func taskLine(dir, ticketURL string, mrs []string) (string, map[string]string, error) {
-	loop := os.Getenv("VECHE_LOOP")
-	defer os.Setenv("VECHE_LOOP", loop)
+func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]string, error) {
 	as := func(part string) string { // the state a part keeps: its own file beside the loop's
 		if loop == "" {
 			return ""
 		}
-		os.Setenv("VECHE_LOOP", loop+"."+part)
 		return loop + "." + part
 	}
 	var lines, nows []string
@@ -52,23 +50,22 @@ func taskLine(dir, ticketURL string, mrs []string) (string, map[string]string, e
 		}
 	}
 	var card map[string]string
+	var jiraErr error
 	name := as("jira")
 	if name == "" || os.Getenv("VECHE_ASKED") != "" || stale(dir, name, jiraEvery) {
-		out, c, err := jiraLine(dir, ticketURL)
-		if err != nil {
-			return "", nil, err // the ticket is the loop's own: its error is the loop's
-		}
+		out, c, err := jiraLine(dir, name, ticketURL)
+		jiraErr = err
 		add(out, "")
 		card = c
 	}
 	now(name, "")
 	for _, u := range mrs {
-		iid := u[strings.LastIndex(u, "/")+1:]
-		name, prefix := as("mr-"+iid), "!"+iid+" · "
+		part, prefix := mrPart(u, mrs)
+		name := as(part)
 		if name == "" || !closedMR(dir, name) {
 			if host := hostOf(u); downNow(dir, host) {
 				// another loop found it unreachable a moment ago: not asked again yet
-			} else if out, err := gitlabLine(dir, u); err != nil {
+			} else if out, err := gitlabLine(dir, name, u); err != nil {
 				if m := offlineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
 					markDown(dir, m[1])
 				} else {
@@ -85,10 +82,31 @@ func taskLine(dir, ticketURL string, mrs []string) (string, map[string]string, e
 		os.WriteFile(nowPath(dir, loop), []byte(strings.Join(nows, "\n")), 0o600)
 	}
 	out := strings.Join(lines, "\n")
+	if jiraErr != nil { // the ticket is the loop's own: its error is the loop's, once the MRs have had their say
+		if out == "" {
+			return "", nil, jiraErr
+		}
+		fmt.Fprintln(os.Stderr, "veche:", jiraErr)
+	}
 	if out != "" && !wake {
 		out = "~ " + out
 	}
 	return out, card, nil
+}
+
+// mrPart: the name of an MR's state beside its task's loop, and its prefix in
+// the loop's lines: by its number, and its project too when another MR of the
+// task has the same number.
+func mrPart(u string, all []string) (part, prefix string) {
+	iid := u[strings.LastIndex(u, "/")+1:]
+	for _, o := range all {
+		if o != u && o[strings.LastIndex(o, "/")+1:] == iid {
+			p, _ := url.Parse(u) // mrURLRe's: it parses
+			project, _, _ := strings.Cut(strings.Trim(p.Path, "/"), "/-/")
+			return "mr-" + strings.ReplaceAll(project, "/", "_") + "-" + iid, project + "!" + iid + " · "
+		}
+	}
+	return "mr-" + iid, "!" + iid + " · "
 }
 
 // taskMRs: the merge requests a task's loop watches — those it was started
@@ -131,17 +149,19 @@ type loopCheck struct {
 func (lp Loop) checks(dir, cardMR string) []loopCheck {
 	pace := lp.pace().Milliseconds()
 	next := max(lp.Ran+pace, time.Now().UnixMilli()) // overdue: it is running
-	if len(lp.Cmd) < 3 || filepath.Base(lp.Cmd[0]) != "veche" || lp.Cmd[1] != "task" {
+	if len(lp.Cmd) < 3 || strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe") != "veche" || lp.Cmd[1] != "task" {
 		return []loopCheck{{strings.Join(lp.Cmd, " "), next}}
 	}
 	jira := next
-	if fi, err := os.Stat(filepath.Join(dir, "watch", lp.Name+".jira.json")); err == nil {
-		for due := fi.ModTime().Add(jiraEvery).UnixMilli(); jira < due; jira += pace { // the first run once it is stale
+	if fi, err := os.Stat(filepath.Join(dir, "watch", lp.Name+".jira.json")); err == nil && pace > 0 {
+		if due := fi.ModTime().Add(jiraEvery).UnixMilli(); jira < due { // the first run once it is stale
+			jira += (due - jira + pace - 1) / pace * pace
 		}
 	}
 	out := []loopCheck{{lp.Cmd[2], jira}}
-	for _, u := range mrURLs(append(slices.Clone(lp.Cmd[3:]), cardMR)) {
-		if !closedMR(dir, lp.Name+".mr-"+u[strings.LastIndex(u, "/")+1:]) {
+	mrs := mrURLs(append(slices.Clone(lp.Cmd[3:]), cardMR))
+	for _, u := range mrs {
+		if part, _ := mrPart(u, mrs); !closedMR(dir, lp.Name+"."+part) {
 			out = append(out, loopCheck{u, next})
 		}
 	}
@@ -164,8 +184,11 @@ func closedMR(dir, name string) bool {
 
 // A host one loop found unreachable is not asked by any loop for a minute:
 // while the VPN is off, one dial a minute asks for all of them.
-func downPath(dir, host string) string {
-	return filepath.Join(dir, "watch", "down", "_"+strings.NewReplacer("/", "_", "\\", "_", ":", "_").Replace(host)) // a file name, whatever the host says
+func downPath(dir, host string) string { return hostPath(dir, "down", host) }
+
+// hostPath: a file of what loops keep about a host, under watch/kind.
+func hostPath(dir, kind, host string) string {
+	return filepath.Join(dir, "watch", kind, "_"+strings.NewReplacer("/", "_", "\\", "_", ":", "_").Replace(host)) // a file name, whatever the host says
 }
 
 func markDown(dir, host string) {

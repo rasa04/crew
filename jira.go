@@ -18,12 +18,13 @@ package main
 // done is said "Тикет закрыт".
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -71,7 +72,7 @@ func jiraState(s jiraStatus) string {
 	return map[string]string{"new": "wait", "indeterminate": "run", "done": "ok"}[s.Category.Key]
 }
 
-func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
+func jiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
 	ticketURL = strings.TrimSpace(ticketURL) // url.Parse fails on a space before it
 	m := ticketURLRe.FindStringSubmatch(ticketURL)
 	if m == nil {
@@ -82,11 +83,17 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	// A site's cloud id never changes: asked once, kept.
 	var tenant struct {
 		CloudID string `json:"cloudId"`
 	}
-	if err := jiraGet(u.Scheme+"://"+u.Host+"/_edge/tenant_info", "", &tenant); err != nil || tenant.CloudID == "" {
+	cloud := hostPath(dir, "cloud", u.Host)
+	if b, _ := os.ReadFile(cloud); len(b) > 0 {
+		tenant.CloudID = string(b)
+	} else if err := jiraGet(u.Scheme+"://"+u.Host+"/_edge/tenant_info", "", &tenant); err != nil || tenant.CloudID == "" {
 		return "", nil, fmt.Errorf("no cloud id for %s: %v", u.Host, err)
+	} else if os.MkdirAll(filepath.Dir(cloud), 0o700) == nil {
+		os.WriteFile(cloud, []byte(tenant.CloudID), 0o600)
 	}
 	api := jiraAPI(tenant.CloudID)
 	var issue struct {
@@ -251,7 +258,7 @@ func jiraLine(dir, ticketURL string) (string, map[string]string, error) {
 		facts = append(facts, fact{k: "comment", v: said.who + " " + said.key + " " + said.at.Format(time.RFC3339), wake: true, news: true,
 			say: "💬 " + said.who + " в " + ref(said.key) + ": «" + string(body) + "»"})
 	}
-	line, err := lookBack(dir, ticketURL).tell(facts)
+	line, err := lookBack(dir, loop, ticketURL).tell(facts)
 	return line, card, err
 }
 
@@ -323,6 +330,7 @@ const settleFor = 72 * time.Hour
 // jiraShippedAt: when the ticket last became shipped, from its history.
 func jiraShippedAt(api, key, auth string) (time.Time, error) {
 	var h struct {
+		Total  int `json:"total"`
 		Values []struct {
 			Created string `json:"created"`
 			Items   []struct {
@@ -331,8 +339,16 @@ func jiraShippedAt(api, key, auth string) (time.Time, error) {
 			} `json:"items"`
 		} `json:"values"`
 	}
-	if err := jiraGet(api+"3/issue/"+key+"/changelog?maxResults=100", auth, &h); err != nil {
+	page := func(start int) error {
+		return jiraGet(fmt.Sprintf("%s3/issue/%s/changelog?startAt=%d&maxResults=100", api, key, start), auth, &h)
+	}
+	if err := page(0); err != nil {
 		return time.Time{}, err
+	}
+	if h.Total > len(h.Values) { // the oldest come first: the last shipping is on the last page
+		if err := page(h.Total - 100); err != nil {
+			return time.Time{}, err
+		}
 	}
 	var at time.Time
 	for _, v := range h.Values {
@@ -371,18 +387,14 @@ func jiraGet(u, auth string, out any) error {
 		req.SetBasicAuth(e, t)
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := watchHTTP.Do(req)
-	if err != nil {
-		return offline(req.URL.Host)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusUnauthorized:
-		return errors.New("Jira rejected the token (401): expired, or without read:jira-work")
-	case resp.StatusCode == http.StatusNotFound:
-		return errors.New("Jira: not found or no access (404)")
-	case resp.StatusCode >= 300:
+	_, err = fetch(req, out, func(resp *http.Response) error {
+		switch resp.StatusCode {
+		case http.StatusUnauthorized:
+			return errors.New("Jira rejected the token (401): expired, or without read:jira-work")
+		case http.StatusNotFound:
+			return errors.New("Jira: not found or no access (404)")
+		}
 		return fmt.Errorf("Jira: %s", resp.Status)
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	})
+	return err
 }

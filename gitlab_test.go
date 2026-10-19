@@ -11,7 +11,7 @@ import (
 func TestGitlabLine(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
 	var srv *httptest.Server
-	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("PRIVATE-TOKEN") != "tok" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -37,19 +37,30 @@ func TestGitlabLine(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	t.Setenv("VECHE_LOOP", "") // outside a loop: all there is
-	got, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7/diffs")
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
+	got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7/diffs")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "~ Пайплайн [#99](" + srv.URL + "/g/p/-/pipelines/99) упал: unit\nОткрытых тредов: 2\nКонфликт с master"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got, _ := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в feature/x" {
+	if got, _ := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в feature/x" {
 		t.Fatalf("merged: %s", got)
 	}
-	if _, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/issues/7"); err == nil {
+	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/issues/7"); err == nil {
 		t.Fatal("an issue URL passed for a merge request")
+	}
+	if _, err := gitlabLine(t.TempDir(), "", strings.Replace(srv.URL, "://", "://git.example@", 1)+"/g/p/-/merge_requests/7"); err == nil {
+		t.Fatal("a URL that names one host and asks another passed")
+	}
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"state":"merged","target_branch":"` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
+	}))
+	defer plain.Close()
+	if got, _ := gitlabLine(t.TempDir(), "", plain.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в " {
+		t.Fatalf("the token went in the clear: %q", got)
 	}
 }
 
@@ -61,7 +72,7 @@ func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 	defer other.Close()
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
 	defer srv.Close()
-	if got, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
+	if got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
 		t.Fatalf("a redirect was followed: %q %v", got, err)
 	}
 }
@@ -69,9 +80,8 @@ func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 // In a loop it says what changed, and wakes the agent only for what is its to do.
 func TestGitlabTellsWhatChanged(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
-	t.Setenv("VECHE_LOOP", "mr-7")
 	mr, threads := "", "[]"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/discussions") {
 			w.Write([]byte(threads))
 		} else {
@@ -79,6 +89,8 @@ func TestGitlabTellsWhatChanged(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
 	dir := t.TempDir()
 	pipe := func(id int, st string) string {
 		return fmt.Sprintf(`"head_pipeline":{"id":%d,"project_id":3,"status":"%s","web_url":"p%d"}`, id, st, id)
@@ -94,7 +106,7 @@ func TestGitlabTellsWhatChanged(t *testing.T) {
 		{"in a release: conflicts are not the agent's", pipe(6, "running") + `,"has_conflicts":true`, `[{"notes":[{"body":".","resolvable":true,"resolved":false,"author":{"username":"deployer"}}]}]`, "~ 🔒 В отгрузке (точка деплоера): ветку не трогать"},
 	} {
 		mr, threads = c.mr, c.threads
-		if got, err := gitlabLine(dir, srv.URL+"/g/p/-/merge_requests/7"); err != nil || got != c.want {
+		if got, err := gitlabLine(dir, "mr-7", srv.URL+"/g/p/-/merge_requests/7"); err != nil || got != c.want {
 			t.Errorf("%s: %q %v, want %q", c.why, got, err, c.want)
 		}
 	}
@@ -102,7 +114,6 @@ func TestGitlabTellsWhatChanged(t *testing.T) {
 
 func TestGitlabFrozen(t *testing.T) {
 	t.Setenv("GITLAB_TOKEN", "tok")
-	t.Setenv("VECHE_LOOP", "")
 	var srv *httptest.Server
 	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const mr = "/api/v4/projects/g%2Fp/merge_requests/7"
@@ -128,7 +139,7 @@ func TestGitlabFrozen(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	line, err := gitlabLine(t.TempDir(), srv.URL+"/g/p/-/merge_requests/7")
+	line, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -17,8 +20,38 @@ import (
 	"time"
 )
 
-// No redirects: Go would carry GitLab's PRIVATE-TOKEN to whatever host they name.
-var watchHTTP = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// No redirects: Go would carry GitLab's PRIVATE-TOKEN to whatever host they
+// name. A dial gives up before the client does, so a host out of reach (the
+// VPN off) reads as a failed dial, not as a slow answer.
+var watchHTTP = &http.Client{
+	Timeout:       20 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport: func() http.RoundTripper {
+		t := http.DefaultTransport.(*http.Transport).Clone()
+		t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+		return t
+	}(),
+}
+
+// fetch asks a watched host for JSON. A host it cannot reach is offline: the
+// loop holds without a word. Anything else that fails is an error the loop
+// reports once it lasts; a status of 300 and up is refused's to put in words.
+func fetch(req *http.Request, out any, refused func(*http.Response) error) (http.Header, error) {
+	resp, err := watchHTTP.Do(req)
+	var dns *net.DNSError
+	var op *net.OpError
+	if errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" {
+		return nil, offline(req.URL.Host)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, refused(resp)
+	}
+	return resp.Header, json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out)
+}
 
 // secret: the variable env, or else the file of that name in the home directory.
 func secret(env, file string) string {
@@ -53,8 +86,9 @@ const watchedKey = "@"
 // nowPath: where a loop's watcher keeps where things stand.
 func nowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
 
-func lookBack(dir, what string) seen {
-	loop := os.Getenv("VECHE_LOOP")
+// lookBack: what the loop's watcher saw of what last time; outside a loop
+// (no loop) nothing.
+func lookBack(dir, loop, what string) seen {
 	if !nameRe.MatchString(loop) {
 		return seen{}
 	}
