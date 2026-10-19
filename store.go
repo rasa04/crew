@@ -539,7 +539,7 @@ func (s *Store) arrival(recs []*rec) []*rec {
 	out := make([]*rec, 0, len(recs))
 	path := filepath.Join(s.dir, "order")
 	b, _ := os.ReadFile(path)
-	for _, line := range bytes.Split(b, []byte{'\n'}) {
+	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
 		f := strings.Fields(string(line))
 		if len(f) != 3 {
 			continue
@@ -1117,7 +1117,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 func (s *Store) tagged(text string) ([]string, error) {
 	var out []string
 	fence := false
-	for _, l := range strings.Split(text, "\n") {
+	for l := range strings.SplitSeq(text, "\n") {
 		t := strings.TrimSpace(l)
 		if strings.HasPrefix(t, "```") {
 			fence = !fence
@@ -1218,22 +1218,10 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 	return out, nil
 }
 
-func (s *Store) known(n string) bool {
-	for _, v := range s.names {
-		if v == n {
-			return true
-		}
-	}
-	return false
-}
+func (s *Store) known(n string) bool { return s.pubOf(n) != "" }
 
 func (s *Store) knownNames() []string {
-	var out []string
-	for _, v := range s.names {
-		out = append(out, v)
-	}
-	sort.Strings(out)
-	return slices.Compact(out)
+	return slices.Compact(slices.Sorted(maps.Values(s.names)))
 }
 
 // resolve expands a short entry id within a room.

@@ -132,7 +132,7 @@ func parseArgs(args []string) ([]string, map[string]string) {
 
 func list(s string) []string {
 	var out []string
-	for _, p := range strings.Split(s, ",") {
+	for p := range strings.SplitSeq(s, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}
@@ -962,7 +962,7 @@ func roomText(st *RoomState) string {
 	}
 	if len(st.Card) > 0 {
 		s.WriteString("card:\n")
-		for _, l := range strings.Split(strings.TrimSpace(cardText(st.Card)), "\n") {
+		for l := range strings.SplitSeq(strings.TrimSpace(cardText(st.Card)), "\n") {
 			fmt.Fprintf(&s, "  %s\n", l)
 		}
 	}

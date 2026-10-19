@@ -12,6 +12,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -182,7 +183,7 @@ func readTranscript(path string) transcriptNow {
 		d  doingNow
 	}
 	var open []call
-	for _, line := range bytes.Split(tailOf(path, 512<<10), []byte{'\n'}) {
+	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
 		var r struct {
 			Timestamp time.Time `json:"timestamp"`
 			Message   struct {
@@ -331,9 +332,7 @@ func (b *busyMap) contexts() map[string]contextUse {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	out := make(map[string]contextUse, len(b.ctx))
-	for n, c := range b.ctx {
-		out[n] = c
-	}
+	maps.Copy(out, b.ctx)
 	return out
 }
 

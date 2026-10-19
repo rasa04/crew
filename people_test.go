@@ -59,10 +59,6 @@ func TestAgentsComeOutEven(t *testing.T) {
 	if p, _ := christen(dir, "a"); p != a || p.Gender != "she" {
 		t.Errorf("a joined again as %+v, was %+v", p, a)
 	}
-	christenAll(dir)
-	if loadPeople(dir)["builder"].Display == "" {
-		t.Error("an agent from before names stayed without one")
-	}
 	bad, tester := "it", "tester"
 	if _, err := setPerson(dir, "a", nil, nil, &bad, nil); err == nil {
 		t.Error("a gender other than she or he was taken")

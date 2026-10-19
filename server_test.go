@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -59,8 +58,7 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	if err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
 		t.Fatal(err)
 	}
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
+	ctx := t.Context()
 	go c.watch(ctx, Filter{For: "orchestrator"}, d.store.Pos(), func(View) {})
 	for i := 0; !d.store.heldElsewhere("orchestrator", -1); i++ {
 		if i > 100 {

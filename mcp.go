@@ -111,11 +111,9 @@ func runMCP(dir string) error {
 		b, err := r.ReadBytes('\n')
 		if len(bytes.TrimSpace(b)) > 0 {
 			// wait blocks for up to 50 s; other calls must not queue behind it.
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				m.handle(b)
-			}()
+			})
 		}
 		if err != nil {
 			wg.Wait()

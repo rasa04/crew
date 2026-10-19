@@ -317,7 +317,7 @@ func TestLoopWatcherRepeatIsNews(t *testing.T) {
 	os.WriteFile(filepath.Join(s.dir, "watch", "ci.json"), []byte("{}"), 0o600)
 	startTestLoop(t, s, t.Context())
 	reports := 0
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if i > 0 {
 			mustPost(t, s, "", "r", "msg", msgBody{Text: "@ci check"})
 		}

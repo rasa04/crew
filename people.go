@@ -9,7 +9,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"log"
 	"math/rand/v2"
 	"path/filepath"
 	"regexp"
@@ -166,16 +165,4 @@ func latin(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// christenAll names the agents that joined before agents had names: those
-// with a gender, which only agents get.
-func christenAll(dir string) {
-	for n, p := range loadPeople(dir) {
-		if p.Gender != "" && p.Display == "" {
-			if _, err := christen(dir, n); err != nil {
-				log.Printf("%s: %v", n, err)
-			}
-		}
-	}
 }

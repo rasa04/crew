@@ -12,7 +12,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log"
@@ -92,9 +91,7 @@ func (d *daemon) share(room string, ttl time.Duration) (share, []string, error) 
 	if ttl <= 0 {
 		ttl = defaultShare
 	}
-	tok := make([]byte, 16)
-	rand.Read(tok)
-	sh := share{Room: room, Token: hex.EncodeToString(tok), Until: time.Now().Add(ttl).UnixMilli()}
+	sh := share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli()}
 	d.shareMu.Lock()
 	d.shares = append(d.shares, sh)
 	d.saveShares()

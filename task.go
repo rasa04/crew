@@ -38,13 +38,13 @@ func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]str
 			return
 		}
 		wake = wake || !strings.HasPrefix(out, "~ ")
-		for _, l := range strings.Split(strings.TrimPrefix(out, "~ "), "\n") {
+		for l := range strings.SplitSeq(strings.TrimPrefix(out, "~ "), "\n") {
 			lines = append(lines, prefix+l)
 		}
 	}
 	now := func(name, prefix string) {
 		if b, _ := os.ReadFile(nowPath(dir, name)); len(b) > 0 {
-			for _, l := range strings.Split(string(b), "\n") {
+			for l := range strings.SplitSeq(string(b), "\n") {
 				nows = append(nows, prefix+l)
 			}
 		}

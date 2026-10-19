@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -179,7 +178,6 @@ func serve(dir string) error {
 	if err != nil {
 		return err
 	}
-	christenAll(dir)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	stopped := false
@@ -217,9 +215,7 @@ func uiToken(dir string) (string, error) {
 	if b, err := os.ReadFile(path); err == nil && len(b) > 0 {
 		return strings.TrimSpace(string(b)), nil
 	}
-	b := make([]byte, 16)
-	rand.Read(b)
-	t := hex.EncodeToString(b)
+	t := rand.Text()
 	return t, os.WriteFile(path, []byte(t), 0o600)
 }
 
@@ -312,8 +308,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		pub, _ := s.sign(nil)
-		writeJSON(w, map[string]any{"name": s.Owner(), "pub": pub, "config": cfg, "peers": d.peerStates()})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.owner.pub, "config": cfg, "peers": d.peerStates()})
 	})
 	// Loops run commands, so only local tools start and stop them; the page
 	// stops a loop by writing "stop" to it.
@@ -388,7 +383,7 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, todayUsage())
 	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, s.OpenAsks(cmp.Or(r.URL.Query().Get("to"), s.Owner())))
+		writeJSON(w, s.OpenAsks(s.Owner()))
 	})
 	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))

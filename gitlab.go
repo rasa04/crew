@@ -322,7 +322,7 @@ func annulTrack(c *client, branches []string) {
 
 // ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
 func ownBranch(field, branch string) bool {
-	for _, w := range strings.Fields(field) {
+	for w := range strings.FieldsSeq(field) {
 		if strings.Trim(w, "():;,") == branch {
 			return true
 		}
