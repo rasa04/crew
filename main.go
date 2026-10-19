@@ -300,7 +300,7 @@ func run(args []string) error {
 		if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in) != nil {
 			return nil
 		}
-		if c, err := dial(dir); err == nil {
+		if c := socketClient(dir); c.alive() { // a daemon down is not started or waited for: the prompt would wait with it
 			c.post("/api/asking", in, nil)
 		}
 		return nil

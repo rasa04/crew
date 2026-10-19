@@ -718,13 +718,18 @@ type client struct {
 // launchd waits 10 s between restarts.
 var managedWait = 15 * time.Second
 
-func dial(dir string) (*client, error) {
+// socketClient talks to the daemon's socket, starting nothing.
+func socketClient(dir string) *client {
 	sock := filepath.Join(dir, "veche.sock")
-	c := &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
+	return &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
 		},
 	}}}
+}
+
+func dial(dir string) (*client, error) {
+	c := socketClient(dir)
 	if c.alive() {
 		return c, nil
 	}

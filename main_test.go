@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -103,5 +104,27 @@ func TestWatchAsIsWhomItListensFor(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Fatalf("%v VECHE_AS=%s listened to everything", c.args, c.env)
 		}
+	}
+}
+
+// A permission prompt's hook (veche asking) neither starts the daemon nor
+// waits for a managed one to come back: the prompt would wait with it.
+func TestAskingHookDoesNotWaitForTheDaemon(t *testing.T) {
+	dir, _ := os.MkdirTemp("", "va")
+	defer os.RemoveAll(dir)
+	t.Setenv("VECHE_HOME", dir)
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600)
+	in, _ := os.CreateTemp(dir, "in")
+	in.WriteString(`{"transcript_path":"/x/s.jsonl","tool_name":"Bash","tool_input":{"command":"ls"}}`)
+	in.Seek(0, 0)
+	stdin := os.Stdin
+	os.Stdin = in
+	defer func() { os.Stdin = stdin }()
+	t0 := time.Now()
+	if err := run([]string{"asking"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(t0); d > time.Second {
+		t.Fatalf("the hook waited %s for a daemon that is down", d)
 	}
 }
