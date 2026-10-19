@@ -14,8 +14,9 @@ package main
 // service's QA card (it blocks the card, the deployer's bot checks it and
 // takes it into a build, or detaches it with a comment that wakes the agent
 // too). Then shipped; the change settles on production for three days before
-// it is accepted, and "пора принять" wakes the agent to accept it. A ticket
-// done is said "Тикет закрыт".
+// it is accepted, and "пора принять" wakes the agent to tell its human: the
+// ticket is accepted by its developer or the task's manager, never by an
+// agent. A ticket done is said "Тикет закрыт".
 
 import (
 	"errors"
