@@ -455,6 +455,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
 .msg.flash .bubble { animation: flash 1.2s ease-out; }
+.bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
