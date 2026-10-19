@@ -240,16 +240,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case e.Seq != head.seq+1 || e.Prev != head.id:
 		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, short(e.Author), e.Seq, head.seq)
 	}
-	raw := append(bytes.Clone(line), '\n')
-	if err := appendLine(filepath.Join(s.dir, "rooms", e.Room, e.Author+".jsonl"), raw); err != nil {
-		return nil, err
-	}
-	r := &rec{Entry: e, ID: id, Pos: uint64(len(s.all)) + 1, room: room, raw: raw[:len(raw)-1], via: via}
-	s.lamport = max(s.lamport, e.Lamport)
-	s.all = append(s.all, r)
-	s.arrived(r)
-	room.feeds[e.Author] = feedHead{seq: e.Seq, id: r.ID}
-	return r, nil
+	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via)
 }
 
 // place inserts r into its room's log in (lamport, author) order and applies

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -10,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"maps"
 	"os"
@@ -18,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -484,180 +481,6 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 	}
 	s.addIdent(id, seed)
 	return id, nil
-}
-
-func (s *Store) loadRooms() error {
-	dirs, err := os.ReadDir(filepath.Join(s.dir, "rooms"))
-	if err != nil {
-		return err
-	}
-	var recs []*rec
-	for _, d := range dirs {
-		if !d.IsDir() {
-			continue
-		}
-		room := newRoom(d.Name())
-		s.rooms[room.ID] = room
-		feeds, err := filepath.Glob(filepath.Join(s.dir, "rooms", room.ID, "*.jsonl"))
-		if err != nil {
-			return err
-		}
-		for _, f := range feeds {
-			rs, err := readFeed(f, room)
-			if err != nil {
-				log.Printf("feed %s: %v; writes to it are blocked until it is fixed", f, err)
-			}
-			recs = append(recs, rs...)
-		}
-	}
-	// One global (lamport, author) order makes replay deterministic on every node.
-	sort.Slice(recs, func(i, j int) bool { return before(recs[i], recs[j]) })
-	for _, r := range recs {
-		s.lamport = max(s.lamport, r.Lamport)
-		r.room.log = append(r.room.log, r)
-		s.apply(r)
-	}
-	// Positions follow arrival, as they did before the restart: cursors held
-	// by watchers stay valid.
-	s.all = s.arrival(recs)
-	for i, r := range s.all {
-		r.Pos = uint64(i) + 1
-	}
-	return nil
-}
-
-type entryKey struct {
-	room, author string
-	seq          uint64
-}
-
-// arrival orders recs as the order file saw them arrive. Entries it lacks
-// (from before it existed, or a line lost in a crash) follow in fold order,
-// and the file is rewritten to hold them.
-func (s *Store) arrival(recs []*rec) []*rec {
-	left := make(map[entryKey]*rec, len(recs))
-	for _, r := range recs {
-		left[entryKey{r.room.ID, r.Author, r.Seq}] = r
-	}
-	out := make([]*rec, 0, len(recs))
-	path := filepath.Join(s.dir, "order")
-	b, _ := os.ReadFile(path)
-	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
-		f := strings.Fields(string(line))
-		if len(f) != 3 {
-			continue
-		}
-		seq, _ := strconv.ParseUint(f[2], 10, 64)
-		if k := (entryKey{f[0], f[1], seq}); left[k] != nil {
-			out = append(out, left[k])
-			delete(left, k)
-		}
-	}
-	if len(left) == 0 {
-		return out
-	}
-	for _, r := range recs {
-		if left[entryKey{r.room.ID, r.Author, r.Seq}] != nil {
-			out = append(out, r)
-		}
-	}
-	var w bytes.Buffer
-	for _, r := range out {
-		fmt.Fprintf(&w, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
-	}
-	if err := os.WriteFile(path+".tmp", w.Bytes(), 0o600); err == nil {
-		os.Rename(path+".tmp", path)
-	}
-	return out
-}
-
-// arrived records an entry's place in the arrival order. ponytail: no fsync;
-// a line lost in a crash puts its entry after the others on the next start.
-func (s *Store) arrived(r *rec) {
-	fmt.Fprintf(s.order, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
-}
-
-func before(a, b *rec) bool {
-	return a.Lamport < b.Lamport || (a.Lamport == b.Lamport && a.Author < b.Author)
-}
-
-func newer(l uint64, a string, curL uint64, curA string) bool {
-	return l > curL || (l == curL && a > curA)
-}
-
-// readFeed loads one author's feed. A partial last line is what a crash
-// mid-append leaves behind, so it is cut off; any other damage stops the read
-// and marks the feed broken.
-func readFeed(path string, room *Room) ([]*rec, error) {
-	author := strings.TrimSuffix(filepath.Base(path), ".jsonl")
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
-	if err != nil {
-		room.feeds[author] = feedHead{broken: true} // seq 1 again would fork it
-		return nil, err
-	}
-	defer f.Close()
-	var (
-		out  []*rec
-		off  int64
-		head feedHead
-	)
-	defer func() { room.feeds[author] = head }()
-	br := bufio.NewReaderSize(f, 64<<10)
-	for {
-		b, err := br.ReadBytes('\n')
-		if err == io.EOF {
-			if len(b) > 0 {
-				log.Printf("feed %s: dropping %d-byte partial tail", path, len(b))
-				if err := f.Truncate(off); err != nil {
-					head.broken = true
-					return out, err
-				}
-			}
-			return out, nil
-		}
-		if err != nil {
-			head.broken = true
-			return out, err
-		}
-		r, err := parseLine(b, room.ID, author, head)
-		if err != nil {
-			head.broken = true
-			return out, fmt.Errorf("byte %d: %w", off, err)
-		}
-		r.room, r.raw = room, b[:len(b)-1]
-		out = append(out, r)
-		head = feedHead{seq: r.Seq, id: r.ID}
-		off += int64(len(b))
-	}
-}
-
-// parseLine decodes one feed line and checks it continues the chain.
-// ponytail: signatures are not re-verified on load, the files are our own;
-// entries arriving from other nodes must be verified before they are stored.
-// decodeLine: a stored line's envelope and the entry it signs.
-func decodeLine(b []byte) (stored, Entry, error) {
-	var st stored
-	var e Entry
-	err := json.Unmarshal(b, &st)
-	if err == nil {
-		err = json.Unmarshal(st.E, &e)
-	}
-	return st, e, err
-}
-
-func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
-	st, e, err := decodeLine(b)
-	if err != nil {
-		return nil, err
-	}
-	if e.Room != roomID || e.Author != author {
-		return nil, errors.New("entry belongs to another feed")
-	}
-	if e.Seq != head.seq+1 || e.Prev != head.id {
-		return nil, fmt.Errorf("chain breaks at seq %d", e.Seq)
-	}
-	sum := sha256.Sum256(st.E)
-	return &rec{Entry: e, ID: hex.EncodeToString(sum[:])}, nil
 }
 
 // apply folds one entry into the room's derived state. It must give the same
@@ -1322,13 +1145,6 @@ func (s *Store) findAsk(roomName, prefix string) (*Room, *askState, error) {
 	return room, ask, nil
 }
 
-// roomID derives a room's id from its name, so devices that create "main4"
-// apart from each other end up in the same room once they sync.
-func roomID(name string) string {
-	sum := sha256.Sum256([]byte("veche-room\x00" + name))
-	return hex.EncodeToString(sum[:16])
-}
-
 // room finds a room by name, preferring the one whose id the name derives;
 // rooms made before ids were derived are still found by name.
 func (s *Store) room(name string) *Room {
@@ -1406,43 +1222,15 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	line = append(line, `,"sig":"`...)
 	line = hex.AppendEncode(line, sig)
 	line = append(line, "\"}\n"...)
-	if err := appendLine(filepath.Join(s.dir, "rooms", room.ID, id.pub+".jsonl"), line); err != nil {
+	sum := sha256.Sum256(raw)
+	r, err := s.commit(room, e, hex.EncodeToString(sum[:]), line, "")
+	if err != nil {
 		return nil, err
 	}
-
-	sum := sha256.Sum256(raw)
-	r := &rec{Entry: e, ID: hex.EncodeToString(sum[:]), Pos: uint64(len(s.all)) + 1, room: room, raw: line[:len(line)-1]}
-	s.lamport = e.Lamport
-	s.all = append(s.all, r)
-	s.arrived(r)
-	room.log = append(room.log, r)
-	room.feeds[id.pub] = feedHead{seq: e.Seq, id: r.ID}
+	room.log = append(room.log, r) // the newest of all: it goes last and applies at once
 	s.apply(r)
 	s.publish(r)
 	return r, nil
-}
-
-// appendLine writes a whole line or nothing: a failed write is cut back so the
-// feed never holds garbage in the middle.
-func appendLine(path string, line []byte) error {
-	// Not O_APPEND: on Windows such a handle cannot truncate. One daemon
-	// writes, so seeking to the end is as good.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	end, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return err
-	}
-	if _, err = f.Write(line); err == nil {
-		err = f.Sync()
-	}
-	if err != nil {
-		f.Truncate(end)
-	}
-	return err
 }
 
 func (s *Store) name(pub string) string {
@@ -1823,161 +1611,6 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 func (s *Store) sameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b]) || mine(a) && mine(b)
-}
-
-// activeLease finds the live lease on a resource in any room; s.mu is held.
-// Two devices apart can each grant it in a different room: the one taken
-// first in (lamport, holder) order holds it, the same on every device, and
-// the loser's device releases the other (Ingest). ponytail: a loser's device
-// that never syncs again leaves its lease to hold once the winner lets go,
-// until its ttl.
-func (s *Store) activeLease(res string) (*leaseState, *Room) {
-	now := s.now().UnixMilli()
-	var best *leaseState
-	var where *Room
-	for _, room := range s.rooms {
-		if l := leaseIn(room, res, now); l != nil && (best == nil || newer(best.since, best.holder, l.since, l.holder)) {
-			best, where = l, room
-		}
-	}
-	return best, where
-}
-
-func leaseIn(room *Room, res string, now int64) *leaseState {
-	if room == nil || room.leases[res] == nil || room.leases[res].until <= now {
-		return nil
-	}
-	return room.leases[res]
-}
-
-// addWaiter remembers a refused participant and wakes it, in the room it
-// asked in, when the resource is released or its lease runs out. ponytail:
-// everyone waiting hears at once and the first take wins; a FIFO queue entry
-// when agents start fighting over a stand.
-func (s *Store) addWaiter(roomName, res, pub string, until int64) {
-	if s.waiters[res] == nil {
-		s.waiters[res] = map[string]string{}
-	}
-	s.waiters[res][pub] = roomName
-	s.armWait(res, until)
-}
-
-func (s *Store) armWait(res string, until int64) {
-	if t := s.waitT[res]; t != nil {
-		t.Stop()
-	}
-	d := time.Duration(until-s.now().UnixMilli())*time.Millisecond + 50*time.Millisecond
-	s.waitT[res] = time.AfterFunc(d, func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		if len(s.waiters[res]) == 0 {
-			return
-		}
-		if l, _ := s.activeLease(res); l != nil {
-			s.armWait(res, l.until) // extended or taken again
-			return
-		}
-		var last *leaseState
-		var where *Room
-		for _, room := range s.rooms {
-			if l := room.leases[res]; l != nil && (last == nil || l.until > last.until) {
-				last, where = l, room
-			}
-		}
-		if last == nil {
-			s.freed(res, "")
-			return
-		}
-		s.freed(res, s.name(last.holder)+"'s lease ran out")
-		// A holder still at work (a build longer than its ttl) must not go on as if it held it.
-		if id := s.idents[s.names[last.holder]]; id != nil && id.pub == last.holder {
-			s.notice(where.Name, last.holder, "your lease on "+res+" ran out and those waiting were told it is free; lease it again now if you still use it", false)
-		}
-	})
-}
-
-// released wakes the waiters of a resource a new entry has just released, and
-// moves their timer when a take renews it shorter; not part of apply, which
-// also replays old entries on a rebuild.
-func (s *Store) released(r *rec) {
-	var b leaseBody
-	if r.Kind != "lease" || json.Unmarshal(r.Body, &b) != nil {
-		return
-	}
-	if l, _ := s.activeLease(b.Res); b.Op == "take" && l != nil && len(s.waiters[b.Res]) > 0 {
-		s.armWait(b.Res, l.until)
-	}
-	if b.Op != "release" || r.room.leases[b.Res] != nil {
-		return
-	}
-	if l, _ := s.activeLease(b.Res); l == nil {
-		s.freed(b.Res, "released by "+s.name(r.Author))
-	}
-}
-
-// freed tells the waiters of a resource that it is free; s.mu is held.
-func (s *Store) freed(res, why string) {
-	if t := s.waitT[res]; t != nil {
-		t.Stop()
-		delete(s.waitT, res)
-	}
-	text := res + " is free"
-	if why != "" {
-		text += " (" + why + ")"
-	}
-	for pub, roomName := range s.waiters[res] {
-		s.notice(roomName, pub, text+"; lease it now if you still need it", true)
-	}
-	delete(s.waiters, res)
-}
-
-// waits.json holds who waits for a resource, the notices nobody heard and
-// how far each name read, while the daemon restarts. ponytail: written as it
-// stops, so a kill -9 still loses them; write it on every change if that bites.
-type waits struct {
-	Waiters map[string]map[string]string
-	Mailbox map[string][]View
-	Heard   map[string]uint64
-}
-
-func (s *Store) SaveWaits() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	b, _ := json.Marshal(waits{s.waiters, s.mailbox, s.heard})
-	return writeFile(filepath.Join(s.dir, "waits.json"), b)
-}
-
-// loadWaits takes them back, once: a resource freed meanwhile is announced now.
-func (s *Store) loadWaits() {
-	var w waits
-	path := filepath.Join(s.dir, "waits.json")
-	if b, err := os.ReadFile(path); err != nil || json.Unmarshal(b, &w) != nil {
-		return
-	}
-	os.Remove(path)
-	maps.Copy(s.mailbox, w.Mailbox)
-	maps.Copy(s.heard, w.Heard)
-	for res, who := range w.Waiters {
-		s.waiters[res] = who
-		if l, _ := s.activeLease(res); l != nil {
-			s.armWait(res, l.until)
-		} else {
-			s.freed(res, "")
-		}
-	}
-}
-
-// ownLeases lists what this device's identities hold in a room: live leases
-// there that no other room's lease comes before.
-func (s *Store) ownLeases(room *Room) map[string]string {
-	out := map[string]string{}
-	for res, l := range room.leases {
-		id := s.idents[s.names[l.holder]]
-		if held, _ := s.activeLease(res); held == l && id != nil && id.pub == l.holder {
-			out[res] = l.holder
-		}
-	}
-	return out
 }
 
 // notice tells one local participant something that is not an entry: it is
