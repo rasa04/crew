@@ -1760,19 +1760,19 @@ function renderRooms(rooms) {
   };
   const listOf = (f, rs) => {
     if ((folderSort[f] || folderSort[''] || {}).by !== 'status') return rs.map(r => item(r));
-    const out = [];
+    const out = [], blocks = new Map(); // a status is one block, where its first room stands, whatever order its rooms come in
     for (const r of rs) {
       const k = stKey(r);
       if (!k) { out.push(item(r)); continue; }
-      let g = out.at(-1);
-      if (g?.dataset.st !== k) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
+      let g = blocks.get(k);
+      if (!g) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
         const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
         [head.tabIndex, head.role] = [0, 'button'];
         head.setAttribute('aria-expanded', String(!shut));
         head.onclick = e => { e.stopPropagation(); if (shut) delete closed[id]; else closed[id] = true; prefs.set('closed', closed); renderRooms(allRooms); };
         head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
         g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls) + (shut ? ' shut' : ''), head, el('ul', 'rooms'));
-        g.dataset.st = k;
+        blocks.set(k, g);
         out.push(g);
       }
       g.lastElementChild.append(item(r, null, true));
