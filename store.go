@@ -1488,12 +1488,16 @@ func (s *Store) listening(name, room string) bool {
 
 // heldElsewhere: another session here listens for name, so a second session
 // must not take it (an orchestrator's name above all). A listener of unknown
-// session does not count.
+// session does not count, nor one of session 1: Git Bash on Windows gives a
+// native parent's $PPID as 1, whichever session it is.
 func (s *Store) heldElsewhere(name string, session int) bool {
+	if session <= 1 {
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for sb := range s.subs {
-		if sb.f.For == name && sb.f.Session != 0 && sb.f.Session != session {
+		if sb.f.For == name && sb.f.Session > 1 && sb.f.Session != session {
 			return true
 		}
 	}

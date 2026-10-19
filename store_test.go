@@ -1030,3 +1030,20 @@ func TestMRIsAJiraTasks(t *testing.T) {
 	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"ticket": "https://x.atlassian.net/browse/T-1", "mr": "https://git.example/g/p/-/merge_requests/1"}})
 	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/2"}})
 }
+
+// A session of 1 is none known: Git Bash on Windows gives $PPID as 1 under a
+// native parent, so a watch started with it must not lock its own session out.
+func TestSessionOneIsNoSession(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("eva")
+	_, sb := s.Subscribe(Filter{For: "eva", Session: 1}, s.Pos())
+	if s.heldElsewhere("eva", 4242) {
+		t.Fatal("a watch of session 1 held eva against its own session")
+	}
+	s.Unsubscribe(sb)
+	_, sb = s.Subscribe(Filter{For: "eva", Session: 4242}, s.Pos())
+	defer s.Unsubscribe(sb)
+	if s.heldElsewhere("eva", 1) || !s.heldElsewhere("eva", 5555) {
+		t.Fatal("a session of 1 is unknown, another known session is another")
+	}
+}

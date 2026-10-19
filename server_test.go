@@ -60,7 +60,7 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	}
 	ctx := t.Context()
 	go c.watch(ctx, Filter{For: "orchestrator"}, d.store.Pos(), func(View) {})
-	for i := 0; !d.store.heldElsewhere("orchestrator", -1); i++ {
+	for i := 0; !d.store.heldElsewhere("orchestrator", me+2); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
 		}
