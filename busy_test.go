@@ -99,9 +99,11 @@ func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	if got.took != time.Date(2026, 10, 19, 9, 0, 0, 0, time.UTC).UnixMilli() {
 		t.Fatalf("took = %d", got.took)
 	}
-	os.WriteFile(path, []byte(strings.Join(append(lines, `{"type":"user","timestamp":"2026-10-19T09:00:09Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}`), "\n")), 0o600)
-	if got := readTranscript(path); got.doing.Text != "" {
-		t.Fatalf("a finished call still shown: %+v", got.doing)
+	done := append(lines, `{"type":"user","timestamp":"2026-10-19T09:00:09Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}`,
+		`{"type":"api-request-blob","hash":"h","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go test ."}}]}}`) // a request's copy, after its result
+	os.WriteFile(path, []byte(strings.Join(done, "\n")), 0o600)
+	if got := readTranscript(path); got.doing.Text != "" || len(got.open) != 0 {
+		t.Fatalf("a finished call still shown: %+v", got)
 	}
 }
 

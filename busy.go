@@ -287,13 +287,16 @@ func readTranscript(path string) transcriptNow {
 	var open []call
 	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
 		var r struct {
+			Type      string    `json:"type"`
 			Timestamp time.Time `json:"timestamp"`
 			Message   struct {
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
 		}
-		if json.Unmarshal(line, &r) != nil || len(r.Message.Content) == 0 {
+		// The turns alone: a copy of a request (api-request-blob) repeats its
+		// calls with no time and no results after it.
+		if json.Unmarshal(line, &r) != nil || len(r.Message.Content) == 0 || r.Type != "assistant" && r.Type != "user" || r.Timestamp.IsZero() {
 			continue
 		}
 		at := r.Timestamp.UnixMilli()
