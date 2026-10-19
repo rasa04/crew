@@ -196,6 +196,15 @@ func TestUIGuard(t *testing.T) {
 	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" {
 		t.Errorf("the page can be framed: %v", err)
 	}
+	req, _ = http.NewRequest("GET", base+"/api/peers", nil)
+	req.AddCookie(cookie)
+	if resp, err := noRedirect.Do(req); err == nil {
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(b), "config") || !strings.Contains(string(b), "peers") {
+			t.Errorf("the page got more than the devices: %s", b)
+		}
+	}
 }
 
 // An agent cannot dress up as the human or change the role its rights go by; the page can.
@@ -594,5 +603,17 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 	}
 	if last := st.Entries[len(st.Entries)-1]; last.From != "dev" || !strings.Contains(string(last.Body), "ИИ-аудит, сборка сброшены") {
 		t.Fatalf("said: %s %s", last.From, last.Body)
+	}
+}
+
+// A log past eight megabytes keeps its last one, from a whole line.
+func TestLogIsTrimmed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "veche.log")
+	line := strings.Repeat("x", 99) + "\n"
+	os.WriteFile(path, []byte(strings.Repeat(line, 9<<20/len(line))), 0o600)
+	trimLog(path)
+	b, _ := os.ReadFile(path)
+	if len(b) > 1<<20 || len(b) < 1<<19 || !strings.HasPrefix(string(b), line) {
+		t.Fatalf("%d bytes, starts %q", len(b), b[:10])
 	}
 }

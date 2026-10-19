@@ -177,7 +177,28 @@ func (d *daemon) close() {
 	d.lock.Close()
 }
 
+// trimLog keeps veche.log, where the daemon's output goes (a service
+// manager's, or the one a command started), to its last megabyte once it
+// passes eight: the log is for the latest trouble.
+func trimLog(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || fi.Size() < 8<<20 {
+		return
+	}
+	f.Seek(-1<<20, io.SeekEnd)
+	b, _ := io.ReadAll(f)
+	if i := bytes.IndexByte(b, '\n'); i >= 0 {
+		b = b[i+1:] // from a whole line
+	}
+	os.WriteFile(path, b, 0o600) // its writer appends: it goes on at the new end
+}
+
 func serve(dir string) error {
+	trimLog(filepath.Join(dir, "veche.log"))
 	d, err := startDaemon(dir)
 	if err != nil {
 		return err
@@ -311,6 +332,10 @@ func (d *daemon) routes() *http.ServeMux {
 		cfg, err := loadPeers(s.dir)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		if fromUI(r) { // the page shows the devices; the keys it trusts are the terminal's to see
+			writeJSON(w, map[string]any{"peers": d.peerStates()})
 			return
 		}
 		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.owner.pub, "config": cfg, "peers": d.peerStates()})

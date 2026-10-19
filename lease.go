@@ -5,11 +5,36 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
 	"time"
 )
+
+// lostLeases: a take from another device that sorts first wins, in this room
+// or another, and the local holder that already went ahead (held: the own
+// leases before a sync) has to hear it. Its lease in another room is
+// released, or it would hold the resource again once the winner lets go;
+// s.mu is held.
+func (s *Store) lostLeases(held map[*Room]map[string]string) {
+	now := s.now().UnixMilli()
+	for room, own := range held {
+		for res, pub := range own {
+			l, _ := s.activeLease(res)
+			if l == nil || l.holder == pub {
+				continue
+			}
+			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
+			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
+				if _, err := s.append(room, s.idents[s.names[pub]], "lease", leaseBody{Res: res, Op: "release"}); err != nil {
+					log.Printf("releasing the lost lease on %s: %v", res, err)
+				}
+			}
+		}
+	}
+}
 
 // activeLease finds the live lease on a resource in any room; s.mu is held.
 // Two devices apart can each grant it in a different room: the one taken
