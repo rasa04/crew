@@ -223,9 +223,9 @@ type toolArgs struct {
 	Progress       string            `json:"progress"`
 	Res            string            `json:"res"`
 	Note           string            `json:"note"`
-	Limit          int               `json:"limit"`
+	Limit          float64           `json:"limit"` // the schema's numbers: 10.0 is ten
 	TTLMinutes     float64           `json:"ttl_minutes"`
-	TimeoutSeconds int               `json:"timeout_seconds"`
+	TimeoutSeconds float64           `json:"timeout_seconds"`
 	As             string            `json:"as"`
 	Rooms          []string          `json:"rooms"`
 	Replaces       string            `json:"replaces"`
@@ -341,7 +341,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return s.String(), nil
 	case "read":
-		limit := a.Limit
+		limit := int(a.Limit)
 		if limit <= 0 {
 			limit = 30
 		}
@@ -399,7 +399,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return name + "d " + a.Room, nil
 	case "wait":
-		timeout := a.TimeoutSeconds
+		timeout := int(a.TimeoutSeconds)
 		if timeout <= 0 {
 			timeout = 30
 		}

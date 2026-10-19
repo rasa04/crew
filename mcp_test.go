@@ -132,3 +132,17 @@ func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 		t.Fatalf("a call across the restart: %s", out.String())
 	}
 }
+
+// Numbers are JSON numbers, as the tools' schema says: 10.0 is ten.
+func TestMCPNumbersAreNumbers(t *testing.T) {
+	_, c := startTest(t)
+	c.write("", "r", "msg", msgBody{Text: "hi"})
+	m := &mcpServer{c: c}
+	if _, err := m.call("read", json.RawMessage(`{"room":"r","limit":10.0}`)); err != nil {
+		t.Fatalf("read with limit 10.0: %v", err)
+	}
+	m.call("join", json.RawMessage(`{"name":"a1"}`))
+	if _, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1.0}`)); err != nil {
+		t.Fatalf("wait with timeout 1.0: %v", err)
+	}
+}
