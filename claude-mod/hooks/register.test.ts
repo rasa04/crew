@@ -2,6 +2,36 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { forSubagent, frame, mayRun, speaks, split } from './register'
 
+// spawnWatch stands for `veche watch --for a,b`: each name's lines as perName
+// yields them, after the name and a tab when there are several.
+type Chunk = { stream: 'stdout' | 'stderr'; text: string }
+function spawnWatch(perName: (name: string) => AsyncGenerator<Chunk, void>, spawned?: string[][]) {
+  return async function* (_$: unknown, e: { argv: readonly string[] }) {
+    spawned?.push([...e.argv])
+    const names = e.argv[3].split(',')
+    const queue: Chunk[] = []
+    let wake: (() => void) | undefined, left = names.length
+    for (const n of names) {
+      void (async () => {
+        for await (const c of perName(n)) {
+          queue.push(names.length > 1 && c.stream === 'stdout' ? { ...c, text: c.text.replace(/^(?=.)/gm, `${n}\t`) } : c)
+          wake?.()
+        }
+        left--
+        wake?.()
+      })()
+    }
+    while (left > 0 || queue.length > 0) {
+      if (queue.length === 0) {
+        await new Promise<void>(resolve => { wake = resolve })
+        wake = undefined
+      }
+      while (queue.length > 0) yield queue.shift() as Chunk
+    }
+    return { value: { code: 0, signal: null } }
+  }
+}
+
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
   expect(split('o\n\n')).toEqual([['o'], ''])
@@ -52,18 +82,17 @@ test('a resumed session listens again as the names it joined, its own first', as
     if (files[e.path] === undefined) throw new Error('no such file')
     return { value: files[e.path] }
   })
-  on('process.spawn', async function* (_$, e) {
-    spawned.push(e.argv)
-    if (e.argv[3] === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: back?\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: back?\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }, spawned))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
   })
   await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
-  expect(spawned).toEqual([['veche', 'watch', '--for', 'sub-1'], ['veche', 'watch', '--for', 'boss']])
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(spawned).toEqual([['veche', 'watch', '--for', 'sub-1,boss']]) // one process for the names it joined
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])]) // its own, not a subagent's
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-2' })
@@ -98,16 +127,14 @@ test('without HOME the names are saved under USERPROFILE, and without either now
   expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/veche.json'])
 })
 
-test('a second name in the session gets its own watch, and its events say whose they are', async ($, on) => {
+test('names joined together share one watch, and its events say whose they are', async ($, on) => {
   const submitted: string[] = []
   const spawned: string[][] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('process.spawn', async function* (_$, e) {
-    spawned.push(e.argv)
-    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 200))
-    return { value: { code: 0, signal: null } }
-  })
+  }, spawned))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
@@ -116,7 +143,7 @@ test('a second name in the session gets its own watch, and its events say whose 
   const ran = await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   expect(ran.context?.at(-1)).toContain('passes as')
   await new Promise(resolve => setTimeout(resolve, 400))
-  expect(spawned).toEqual([['veche', 'watch', '--for', 'boss'], ['veche', 'watch', '--for', 'sub-1']])
+  expect(spawned).toEqual([['veche', 'watch', '--for', 'boss,sub-1']]) // joined together: one process
   expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: fix it'], ['sub-1'])])
   expect(submitted[0]).toContain('hand them to the subagent working as sub-1')
 })
@@ -124,11 +151,10 @@ test('a second name in the session gets its own watch, and its events say whose 
 test('a subagent joining first does not take the session\'s own name', async ($, on) => {
   const submitted: string[] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: you there?\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: you there?\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
@@ -143,14 +169,13 @@ test('an event for several names of the session comes once, for its agents, and 
   const submitted: string[] = []
   const all = '16:22 [T-1] rasa → all: check it\n'
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('process.spawn', async function* (_$, e) {
+  on('process.spawn', spawnWatch(async function* (name) {
     await new Promise(resolve => setTimeout(resolve, 100))
-    if (e.argv[3] !== 'b-2') yield { stream: 'stdout', text: all }
-    if (e.argv[3] === 'boss') yield { stream: 'stdout', text: '16:23 [ops] rasa → boss: and you\n' }
+    if (name !== 'b-2') yield { stream: 'stdout', text: all }
+    if (name === 'boss') yield { stream: 'stdout', text: '16:23 [ops] rasa → boss: and you\n' }
     await new Promise(resolve => setTimeout(resolve, 1000))
-    if (e.argv[3] === 'b-2') yield { stream: 'stdout', text: all } // a late copy, as after a reconnect
-    return { value: { code: 0, signal: null } }
-  })
+    if (name === 'b-2') yield { stream: 'stdout', text: all } // a late copy, as after a reconnect
+  }))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
@@ -173,11 +198,10 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
@@ -207,16 +231,15 @@ test('an event that names the session itself reaches it, though a subagent took 
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'veche-task', status: 'idle' }] }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
     else {
       yield { stream: 'stdout', text: `${both}\n${all}\n` }
       await new Promise(resolve => setTimeout(resolve, 500))
       yield { stream: 'stdout', text: late + '\n' } // the session's own copy, after a-1 took the event
     }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
@@ -244,11 +267,10 @@ test('a subagent handed its events shows as working, and so does the session at 
     busy.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   const step = async (index: number, agentId?: string) => {
     for await (const c of $.turn.step({ turnId: 'u1', index, model: 'm', effort: 'high', messageCount: index, ...(agentId === undefined ? {} : { agentId }) })) void c
     await new Promise(resolve => setTimeout(resolve, 50))
@@ -313,14 +335,13 @@ test('a subagent gone from the list is still reached by the id it started with',
   })
   on('agent.list', () => ({ value: [] }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') {
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') {
       await new Promise(resolve => setTimeout(resolve, 100))
       yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: still there?\n' }
     }
     await new Promise(resolve => setTimeout(resolve, 700))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task' })
@@ -349,14 +370,13 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
   })
   on('fs.read', (_$, e) => ({ value: JSON.stringify({ description: e.path.includes('old1') || e.path.includes('new2') ? 'sub-1' : 'x' }) }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') {
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') {
       await new Promise(resolve => setTimeout(resolve, 100))
       yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: and now?\n' }
     }
     await new Promise(resolve => setTimeout(resolve, 700))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 600))
@@ -382,14 +402,13 @@ test('a subagent known before its files are read stays the newest under its name
   ] }))
   on('fs.read', () => ({ value: JSON.stringify({ description: 'sub-1' }) }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') {
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') {
       await new Promise(resolve => setTimeout(resolve, 200))
       yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: and now?\n' }
     }
     await new Promise(resolve => setTimeout(resolve, 700))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 50))
@@ -416,11 +435,10 @@ test('a working subagent reports where its context is read from and against what
     busy.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
-  on('process.spawn', async function* (_$, e) {
-    if (e.argv[3] === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: go\n' }
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: go\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
-    return { value: { code: 0, signal: null } }
-  })
+  }))
   await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 100))
@@ -481,6 +499,7 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
     return { text: e.text }
   })
   await $.tool.call({ tool: 'mcp__veche__join', name: 'w-1' })
+  await new Promise(resolve => setTimeout(resolve, 150)) // the names joined in a moment are gathered first
   await clock.settle()
   await clock.advance(5_000)
   await new Promise(resolve => setTimeout(resolve, 500))
@@ -497,4 +516,28 @@ test('a session not in Veche keeps its own model for Explore', async ($, on) => 
   })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(spawned).toEqual([undefined])
+})
+
+test('a name another session holds leaves the shared watch; the others stay in it', async ($, on) => {
+  const submitted: string[] = []
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'held') {
+      yield { stream: 'stderr', text: 'veche: held: held is taken by another session on this device\n' }
+      return
+    }
+    await new Promise(resolve => setTimeout(resolve, 100))
+    yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: still here\n' }
+    await new Promise(resolve => setTimeout(resolve, 900))
+  }))
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'held' })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])])
+  const again = await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })

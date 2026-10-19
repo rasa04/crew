@@ -85,6 +85,8 @@ type Mod = {
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
   prefs?: { at: number; got: Prefs } // what subagents under Veche names run on
+  batch: string[] // names joined a moment ago, to watch in one process
+  batching?: ReturnType<typeof setTimeout>
 }
 
 // ASK_MS: how long a hook waits on the veche CLI; a daemon that is down then
@@ -330,9 +332,13 @@ async function flush($: EngineInterface, m: Mod) {
   }
 }
 
-// listen runs `veche watch` for name for the session's life; each printed
-// event becomes a prompt, which waits until the session is idle, so nothing
-// is lost.
+// listen watches name for the session's life; each printed event becomes a
+// prompt, which waits until the session is idle, so nothing is lost. Names
+// joined together (a resumed session's, an orchestrator starting its team)
+// share one `veche watch`; a name joined later gets one of its own, so no
+// running watch is cut, and no event in flight with it.
+const BATCH_MS = 50
+
 function listen($: EngineInterface, m: Mod, name: string) {
   if (m.watching.includes(name)) return
   m.watching.push(name)
@@ -341,44 +347,76 @@ function listen($: EngineInterface, m: Mod, name: string) {
     const { gender, display, role } = JSON.parse(r.stdout) as Person
     m.people.set(name, { gender, display, role: m.people.get(name)?.role ?? role })
   }).catch(() => {})
-  void (async () => {
-    // A watch that fails (a daemon restarting longer than it waits) starts
-    // again; one refused (another session holds the name) or ended does not.
-    let said = ''
-    for (;;) {
-      let tail = '', code: number | null = 0, cannot = false
-      said = ''
-      try {
-        const watch = $.process.spawn({ argv: ['veche', 'watch', '--for', name] })
-        for await (const chunk of watch) {
-          if (!('text' in chunk)) continue
-          if (chunk.stream === 'stderr') { // its errors, no events
-            said += chunk.text
-            continue
-          }
-          const [got, rest] = split(tail + chunk.text)
-          tail = rest
-          if (got.length > 0) heard($, m, name, got)
+  m.batch.push(name)
+  m.batching ??= setTimeout(() => {
+    m.batching = undefined
+    void watchNames($, m, m.batch.splice(0))
+  }, BATCH_MS)
+}
+
+// REFUSED: what `veche watch` says of a name that is not this session's to watch.
+const REFUSED = /taken by another session|unknown recipient/
+
+// watchNames runs one `veche watch` for names: with several, each line comes
+// after its name and a tab. A watch that fails (a daemon restarting longer
+// than it waits) starts again; a name refused goes, the others stay.
+async function watchNames($: EngineInterface, m: Mod, names: string[]) {
+  let said = ''
+  for (;;) {
+    const multi = names.length > 1 // its lines come after their name and a tab
+    let tail = '', code: number | null = 0, cannot = false
+    said = ''
+    // A name refused goes at once; the others stay in the watch.
+    const refuse = (text: string) => {
+      for (const l of text.split('\n')) {
+        const n = multi ? names.find(x => l.startsWith(`veche: ${x}: `)) : names[0]
+        if (n !== undefined && REFUSED.test(l)) {
+          stopListening($, m, n, l)
+          names = names.filter(x => x !== n)
         }
-        code = (await watch.result).code
-      } catch (err) {
-        said += String(err)
-        cannot = true // it could not start, or the module is going: no use trying again
-      }
-      if (code === 0 || cannot || /taken by another session|unknown recipient/.test(said)) break
-      try {
-        await $.clock.sleep(5_000)
-      } catch {
-        break // the module reloaded: its new self listens
       }
     }
-    $.ui.status(`not listening for ${name}: ${said.trim().slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "veche:"
-    m.watching.splice(m.watching.indexOf(name), 1)
-  })()
+    try {
+      const watch = $.process.spawn({ argv: ['veche', 'watch', '--for', names.join(',')] })
+      for await (const chunk of watch) {
+        if (!('text' in chunk)) continue
+        if (chunk.stream === 'stderr') { // its errors, no events
+          said += chunk.text
+          refuse(chunk.text)
+          continue
+        }
+        const [got, rest] = split(tail + chunk.text)
+        tail = rest
+        const byName = new Map<string, string[]>()
+        for (const l of got) {
+          const tab = multi ? l.indexOf('\t') : -1
+          const [n, line] = tab < 0 ? [names[0], l] : [l.slice(0, tab), l.slice(tab + 1)]
+          if (n !== undefined) byName.set(n, [...(byName.get(n) ?? []), line])
+        }
+        for (const [n, lines] of byName) heard($, m, n, lines)
+      }
+      code = (await watch.result).code
+    } catch (err) {
+      said += String(err)
+      cannot = true // it could not start, or the module is going: no use trying again
+    }
+    if (code === 0 || cannot || names.length === 0) break
+    try {
+      await $.clock.sleep(5_000)
+    } catch {
+      break // the module reloaded: its new self listens
+    }
+  }
+  for (const n of names) stopListening($, m, n, said)
+}
+
+function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
+  $.ui.status(`not listening for ${name}: ${said.trim().replace(/^veche: /, '').slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "veche:"
+  if (m.watching.includes(name)) m.watching.splice(m.watching.indexOf(name), 1)
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), people: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), windows: new Map(), people: new Map(), batch: [] }
 
   // A subagent the mod woke answers in Veche; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
