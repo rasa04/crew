@@ -586,7 +586,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 @keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
 @keyframes rowFlow { to { --flow: 1turn; } }
 @keyframes rowSheen { 0% { background-position: 140% 0; } 55%, 100% { background-position: -40% 0; } }
-@media (prefers-reduced-motion: reduce) { #doing .row, #doing .row::after { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { #doing .row, #doing .row::after, #doing .act { animation: none !important; } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
@@ -597,6 +597,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
    circles, a globe turns, waves go out to a service, a dot hops to an agent
    it starts, a star turns for a skill, a wrench works for the rest. */
 .act { flex: none; width: 15px; height: 15px; color: var(--green); overflow: visible; }
+#doing .act { animation: actPop .45s cubic-bezier(.2, .9, .3, 1.6) both; } /* a new kind of call pops its face in */
+@keyframes actPop { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
 .act.think { color: var(--accent); }
 .act * { transform-box: fill-box; transform-origin: center; }
 .act .faint { opacity: .35; }
@@ -2193,9 +2195,14 @@ function renderDoing() {
       r.dataset.kind = k;
     }
     r.className = 'row ' + k;
+    if (r.dataset.text !== (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
+      const w0 = r.isConnected ? r.offsetWidth : 0;
+      r.querySelector('.what').replaceChildren(...d ? [el('code', '', d.text), el('span', 'ago')] : [el('span', 'think', T.thinking)]);
+      r.dataset.text = r.title = d ? d.text : '';
+      if (w0) spring(r, w0, r.offsetWidth);
+    }
     const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0;
-    r.querySelector('.what').replaceChildren(...d ? [el('code', '', d.text), el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`)] : [el('span', 'think', T.thinking)]);
-    r.title = d ? d.text : '';
+    if (d) r.querySelector('.ago').textContent = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     r.style.setProperty('--i', hue(n) % 7); // its own phase, the same at every poll
     return r;
   });
@@ -2208,6 +2215,15 @@ function renderDoing() {
   }
   [...rows, ...gone].forEach((r, i) => { if (box.children[i] !== r) box.insertBefore(r, box.children[i] || null); });
   box.hidden = !box.children.length;
+}
+// spring: a row's width goes from what it was to what it is now past it and
+// back, twice, each time less, as something with give would.
+function spring(row, from, to) {
+  const dw = to - from;
+  if (Math.abs(dw) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  row.getAnimations().filter(a => a.id === 'spring').forEach(a => a.cancel());
+  row.animate([{width: from + 'px'}, {width: to + dw * .14 + 'px', offset: .42}, {width: to - dw * .06 + 'px', offset: .68}, {width: to + dw * .02 + 'px', offset: .86}, {width: to + 'px'}],
+    {duration: 680, easing: 'cubic-bezier(.3, .7, .4, 1)'}).id = 'spring';
 }
 // renderNow: under an agent at work among the room's people, what it does,
 // as over the box: kept in place while it does the same kind of thing.
