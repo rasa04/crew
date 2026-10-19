@@ -592,9 +592,20 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
 		t.Fatalf("in release: %q", why)
 	}
+	if why := inRelease(c, []string{"stand/TT-1-TT-2"}); !strings.Contains(why, "TT-2 в отгрузке") { // a stand branch built from two tickets
+		t.Fatalf("a stand branch of a ticket in a release, named second: %q", why)
+	}
 	annulTrack(c, []string{"TT-1-m4"}) // a stand branch is not the task's own
 	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
 		t.Fatalf("a stand branch took the track back: %v", st.Card)
+	}
+	annulTrack(c, []string{"feature/PHP-8-TT-1"}) // not the task's own branch, whichever its keys
+	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
+		t.Fatalf("another branch took the track back: %v", st.Card)
+	}
+	c.write("", "TT-3", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
+	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.room("TT-3", 5); return st.Card["build"] }() != "" {
+		t.Fatal("the task's own branch, its key named second, kept its build")
 	}
 	annulTrack(c, []string{"feature/TT-1"})
 	st, _ := c.room("TT-1", 5)

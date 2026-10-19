@@ -275,13 +275,11 @@ var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
 func inRelease(c *client, branches []string) string {
 	var why []string
 	for _, b := range branches {
-		key := ticketKeyRe.FindString(b)
-		if key == "" {
-			continue
-		}
-		if st, err := c.room(key, 1); err == nil {
-			if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
-				why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
+		for _, key := range ticketKeyRe.FindAllString(b, -1) { // a stand branch names every ticket built into it
+			if st, err := c.room(key, 1); err == nil {
+				if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
+					why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
+				}
 			}
 		}
 	}
@@ -295,37 +293,40 @@ func inRelease(c *client, branches []string) string {
 func annulTrack(c *client, branches []string) {
 	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
 	for _, b := range branches {
-		key := ticketKeyRe.FindString(b)
-		if key == "" {
-			continue
+		for _, key := range ticketKeyRe.FindAllString(b, -1) { // fix/PHP-8-ABC-1 is ABC-1's, whichever key comes first
+			annulOne(c, b, key, names)
 		}
-		st, err := c.room(key, 1)
-		if err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
-			continue
-		}
-		fields, gone := map[string]string{}, []string{}
-		for _, k := range []string{"ai", "build", "e2e"} {
-			if st.Card[k] != "" {
-				fields[k] = ""
-				gone = append(gone, names[k])
-			}
-		}
-		if len(fields) == 0 {
-			continue
-		}
-		as := st.Card["responsible"]
-		if _, err := c.write(as, key, "card", cardBody{Fields: fields}); err != nil {
-			fmt.Fprintln(os.Stderr, "veche: could not take the track back:", err)
-			continue
-		}
-		var people []string
-		for _, m := range st.Members {
-			if m.Kind == "human" {
-				people = append(people, m.Name)
-			}
-		}
-		c.write(as, key, "msg", msgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
 	}
+}
+
+// annulOne takes back the track of the ticket key, when b is its own branch.
+func annulOne(c *client, b, key string, names map[string]string) {
+	st, err := c.room(key, 1)
+	if err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
+		return
+	}
+	fields, gone := map[string]string{}, []string{}
+	for _, k := range []string{"ai", "build", "e2e"} {
+		if st.Card[k] != "" {
+			fields[k] = ""
+			gone = append(gone, names[k])
+		}
+	}
+	if len(fields) == 0 {
+		return
+	}
+	as := st.Card["responsible"]
+	if _, err := c.write(as, key, "card", cardBody{Fields: fields}); err != nil {
+		fmt.Fprintln(os.Stderr, "veche: could not take the track back:", err)
+		return
+	}
+	var people []string
+	for _, m := range st.Members {
+		if m.Kind == "human" {
+			people = append(people, m.Name)
+		}
+	}
+	c.write(as, key, "msg", msgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
 }
 
 // ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
