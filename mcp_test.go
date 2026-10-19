@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -101,5 +102,33 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 	}
 	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); got != "nothing new" {
 		t.Fatalf("then: %q", got)
+	}
+}
+
+// A daemon gone for a restart is waited out, as the CLI waits it out: every
+// tool call failed until something else brought the daemon back.
+func TestMCPWaitsOutADaemonRestart(t *testing.T) {
+	d, c := startTest(t)
+	dir := d.store.dir
+	t.Setenv("VECHE_HOME", dir)
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
+	d.close()
+	back := make(chan *daemon, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		d2, err := startDaemon(dir)
+		if err != nil {
+			t.Error(err)
+		}
+		back <- d2
+	}()
+	var out bytes.Buffer
+	m := &mcpServer{c: c, out: &out}
+	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rooms","arguments":{}}}`))
+	if d2 := <-back; d2 != nil {
+		d2.close()
+	}
+	if strings.Contains(out.String(), `"isError":true`) {
+		t.Fatalf("a call across the restart: %s", out.String())
 	}
 }

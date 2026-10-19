@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -179,6 +180,14 @@ func (m *mcpServer) handle(b []byte) {
 			return
 		}
 		text, err := m.call(p.Name, p.Arguments)
+		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" {
+			// The daemon is gone (stopped, restarting): waited out or started
+			// as the CLI's dial does, then asked once more. A call that never
+			// reached it did nothing to repeat.
+			if _, derr := dial(m.c.dir); derr == nil {
+				text, err = m.call(p.Name, p.Arguments)
+			}
+		}
 		if err != nil {
 			text = err.Error()
 		}
