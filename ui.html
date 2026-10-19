@@ -974,7 +974,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
@@ -1025,7 +1025,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
@@ -1788,7 +1788,7 @@ function renderRooms(rooms) {
       }
       g.lastElementChild.append(item(r, null, true));
       const n = g.lastElementChild.children.length;
-      g.querySelector('.n').textContent = n > 1 || g.classList.contains('shut') ? n : ''; // folded, it says how many it holds
+      g.querySelector('.n').textContent = n > 1 || g.classList.contains('shut') ? T.nTasks(n) : ''; // folded, it says how many it holds, in words
     }
     return out;
   };
