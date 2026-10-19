@@ -1548,7 +1548,7 @@ func (s *Store) Resume(name string) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if p, ok := s.heard[name]; ok {
-		return p
+		return min(p, uint64(len(s.all))) // one kept past the end (waits.json from before Heard stopped there)
 	}
 	return uint64(len(s.all))
 }

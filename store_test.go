@@ -1097,3 +1097,15 @@ func TestHeardStopsAtTheEnd(t *testing.T) {
 		t.Fatalf("resume %d past the log (%d): %d entries", s.Resume("eva"), s.Pos(), len(backlog))
 	}
 }
+
+// A cursor kept past the log's end before cursors stopped there is no place
+// to resume either: the name would skip what comes until the log caught up.
+func TestResumeStopsAtTheEnd(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "waits.json"), []byte(`{"Heard":{"eva":1000}}`), 0o600)
+	s := openTest(t, dir)
+	s.Join("eva")
+	if p, end := s.Resume("eva"), s.Pos(); p > end {
+		t.Fatalf("eva resumes at %d, the log ends at %d", p, end)
+	}
+}
