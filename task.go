@@ -85,9 +85,9 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		os.WriteFile(nowPath(dir, loop), []byte(strings.Join(nows, "\n")), 0o600)
 	}
 	out := strings.Join(lines, "\n")
-	if failed != nil { // an error is the loop's, once the rest has had its say
+	if failed != nil { // an error is the loop's, once the rest has had its say; the ticket's marks go all the same
 		if out == "" {
-			return "", nil, failed
+			return "", marks, failed
 		}
 		fmt.Fprintln(os.Stderr, "veche:", failed)
 	}

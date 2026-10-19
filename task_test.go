@@ -144,4 +144,8 @@ func TestTaskLoopSaysAnMRItCannotRead(t *testing.T) {
 	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || err.Error() != "!7 · GitLab rejected the token (401)" || line != "" {
 		t.Fatalf("nothing else to say, the MR's error is the run's: %q %v", line, err)
 	}
+	t.Setenv("VECHE_ASKED", "1") // the ticket looked at again, with nothing to say: its marks for the card still go
+	if line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || line != "" || card == nil {
+		t.Fatalf("the ticket's marks went with the MR's error: %q %v %v", line, card, err)
+	}
 }

@@ -218,14 +218,13 @@ func run(args []string) error {
 		} else {
 			line, card, err = jiraLine(dir, os.Getenv("VECHE_LOOP"), pos[0])
 		}
-		if err != nil {
-			return err
-		}
+		// The card is marked whatever failed beside it: its watcher has kept
+		// what it saw and will not mark it again.
 		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
-			if err := markCard(dir, as, room, card); err != nil {
+			if merr := markCard(dir, as, room, card); merr != nil && err == nil { // a failed run says its error alone: the next look marks again
 				// Said in the room, once: a loop keeps stderr for failed runs alone.
 				// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
-				refused := "Карточка не обновилась: " + err.Error()
+				refused := "Карточка не обновилась: " + merr.Error()
 				p := filepath.Join(dir, "watch", os.Getenv("VECHE_LOOP")+".refused")
 				if b, _ := os.ReadFile(p); string(b) != refused {
 					os.WriteFile(p, []byte(refused), 0o600)
@@ -236,6 +235,9 @@ func run(args []string) error {
 					}
 				}
 			}
+		}
+		if err != nil {
+			return err
 		}
 		fmt.Println(line)
 		return nil
