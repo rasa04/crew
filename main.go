@@ -256,6 +256,8 @@ func run(args []string) error {
 		c, err := dial(dir)
 		if err == nil {
 			why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
+		} else {
+			fmt.Fprintln(os.Stderr, "veche: could not check whether a ticket is in a release:", err)
 		}
 		if why != "" && os.Getenv("VECHE_FROZEN_OK") != "1" {
 			fmt.Fprintln(os.Stderr, "veche: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: VECHE_FROZEN_OK=1 git push")

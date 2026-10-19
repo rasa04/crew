@@ -11,6 +11,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -219,7 +220,8 @@ func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 }
 
 // prepush names the branches pushed to remote that are frozen, with why;
-// empty when none is.
+// empty when none is. A branch GitLab fails to answer for is the error, and
+// the others are still asked: one found frozen stays found.
 func prepush(remote string, branches []string) (string, error) {
 	host, project, ok := remoteProject(remote)
 	if !ok {
@@ -228,15 +230,18 @@ func prepush(remote string, branches []string) (string, error) {
 	token := tokenFor(host, true) // the remote of the person's own repository
 	api := "https://" + host + "/api/v4/projects/" + url.PathEscape(project)
 	var why []string
+	var failed error
 	for _, branch := range branches {
 		var mrs []gitlabMR
 		if _, err := gitlabGet(api+"/merge_requests?state=opened&source_branch="+url.QueryEscape(branch), token, &mrs); err != nil {
-			return "", err
+			failed = cmp.Or(failed, err)
+			continue
 		}
 		for _, mr := range mrs {
 			n, err := mrNotes(fmt.Sprintf("%s/merge_requests/%d", api, mr.IID), token, mr.Author.Username)
 			if err != nil {
-				return "", err
+				failed = cmp.Or(failed, err)
+				continue
 			}
 			switch {
 			case n.shipped:
@@ -246,7 +251,7 @@ func prepush(remote string, branches []string) (string, error) {
 			}
 		}
 	}
-	return strings.Join(why, "\n"), nil
+	return strings.Join(why, "\n"), failed
 }
 
 // pushedBranches: the branches a pre-push hook's stdin updates, not the ones it deletes.

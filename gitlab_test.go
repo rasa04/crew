@@ -121,6 +121,10 @@ func TestGitlabFrozen(t *testing.T) {
 		case mr:
 			w.Write([]byte(`{"iid":7,"state":"opened","target_branch":"master","has_conflicts":true,"author":{"username":"me"}}`))
 		case "/api/v4/projects/g%2Fp/merge_requests":
+			if r.URL.Query().Get("source_branch") == "broken" {
+				http.Error(w, "boom", http.StatusInternalServerError)
+				return
+			}
 			if r.URL.Query().Get("source_branch") != "feature/X-1" {
 				w.Write([]byte(`[]`))
 				return
@@ -151,6 +155,10 @@ func TestGitlabFrozen(t *testing.T) {
 	why, err := prepush("https://"+host+"/g/p.git", branches)
 	if err != nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
 		t.Errorf("prepush: %q %v", why, err)
+	}
+	// A branch GitLab fails to answer for does not let through one found frozen.
+	if why, err := prepush("https://"+host+"/g/p.git", []string{"feature/X-1", "broken"}); err == nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
+		t.Errorf("prepush past a failed lookup: %q %v", why, err)
 	}
 }
 
