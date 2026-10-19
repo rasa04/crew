@@ -333,7 +333,8 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		after, _ := strconv.ParseUint(q.Get("after"), 10, 64)
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		for _, l := range s.FeedAfter(q.Get("room"), q.Get("author"), after, peerBatch) {
-			w.Write(append(l, '\n'))
+			w.Write(l) // a stored line: appending to it would write into the store, under no lock
+			w.Write([]byte{'\n'})
 		}
 	})
 	mux.HandleFunc("GET /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {

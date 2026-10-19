@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -257,6 +259,27 @@ func TestLeaseVoidedInSyncIsTold(t *testing.T) {
 			t.Fatalf("leases %+v", st.Leases)
 		}
 	}
+}
+
+// Two peers reading one feed at once only read it: the stored lines stay
+// as they are (go test -race).
+func TestFeedServedToPeersAtOnce(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "x"})
+	mux := (&daemon{store: s}).peerRoutes()
+	url := "/peer/feed?room=" + roomID("r1") + "&author=" + s.owner.pub + "&after=0"
+	want := len(s.FeedAfter(roomID("r1"), s.owner.pub, 0, peerBatch))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, url, nil))
+			if n := bytes.Count(w.Body.Bytes(), []byte{'\n'}); n != want || want == 0 {
+				t.Errorf("%d lines: %s", n, w.Body)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
