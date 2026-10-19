@@ -361,7 +361,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li.stGroup.run { --st: var(--accent-text); }
 .rooms li.stGroup.ok { --st: var(--green); }
 .rooms li.stGroup.fail { --st: var(--red); }
-.rooms li.stGroup.part { --st: var(--amber); }
+.rooms li.stGroup.part, .rooms li.stGroup.need { --st: var(--amber); }
 .rooms li.stGroup.merged { --st: var(--violet); }
 .stGroup .stHead { display: flex; align-items: center; gap: 6px; padding: 0 8px 3px 6px; }
 .stGroup .stHead .n { margin-left: auto; font-size: calc(11px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1593,7 +1593,9 @@ const ORDERS = {
   status: (a, b) => stepRank(a) - stepRank(b) || (b.last || 0) - (a.last || 0),
   name: (a, b) => (a.topic || a.name).localeCompare(b.topic || b.name),
 };
-const ordered = (rs, s) => (o => s.up ? o.reverse() : o)([...rs].sort(ORDERS[s.by] || ORDERS.time));
+// By status, the rooms waiting on this human (need: 0) go first, the newest on top.
+const ordered = (rs, s, need = () => 1) => (o => s.up ? o.reverse() : o)([...rs].sort((a, b) =>
+  s.by === 'status' ? need(a) - need(b) || (need(a) ? ORDERS.status : ORDERS.time)(a, b) : (ORDERS[s.by] || ORDERS.time)(a, b)));
 // sortBtn opens the order of a folder, or of all rooms (''): the one in use
 // is marked, picked again it turns round. All rooms go by time, newest first,
 // unless picked; a folder as all rooms, unless it picks an order of its own.
@@ -1650,6 +1652,7 @@ function renderRooms(rooms) {
   const mine = {}, asked = {}; // questions for this human by room, and the newest of them
   for (const a of inbox) { mine[a.room] = (mine[a.room] || 0) + 1; for (const n of asksIn(a)) asked[n] = a; }
   for (const n in asking) { const r = roomOf(n); if (r) asked[r.name] ??= {room: r.name}; } // its agent waits on a prompt
+  const needs = r => asked[r.name] ? 0 : 1;
   for (const r of rooms) {
     if (seen[r.name] === undefined) seen[r.name] = firstVisit ? r.entries : 0;
     if (seenMe[r.name] === undefined) seenMe[r.name] = firstVisit || firstMe ? r.for_me || 0 : 0;
@@ -1673,7 +1676,7 @@ function renderRooms(rooms) {
   }
   for (const [f, rs] of groups) { // each folder in its own order or that of all rooms, its pinned on its top; by time they already are
     const o = folderSort[f] || folderSort[''];
-    if (o) groups.set(f, [...ordered(rs.filter(isPinned), o), ...ordered(rs.filter(r => !isPinned(r)), o)]);
+    if (o) groups.set(f, [...ordered(rs.filter(isPinned), o, needs), ...ordered(rs.filter(r => !isPinned(r)), o, needs)]);
   }
   // One mark a room: what was addressed to this human (blue), then the rest
   // (grey: agents among themselves); a question for them is the room's status.
@@ -1688,9 +1691,9 @@ function renderRooms(rooms) {
     const li = el('li', r.name === room ? 'on' : '',
       el('span', 'name' + (r.topic ? ' topic' : ''), pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time' + (r.deaf ? ' deaf' : ''), r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
-      el('span', 'preview', asked[r.name] ? need(r) : bare ? null : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
+      el('span', 'preview', bare ? null : asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
-    if (!asked[r.name] && (bare || !where(r.track) && !r.wait)) li.classList.add('one');
+    if (bare || !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
     if (r.deaf) li.querySelector('.time').dataset.tip = T.deaf;
     li.onclick = () => go(r.name);
     li.dataset.room = r.name;
@@ -1704,9 +1707,16 @@ function renderRooms(rooms) {
     if (group) draggable(li, r.name, group);
     return li;
   };
-  // Sorted by status, the rooms of one status go under it, said once; a room
-  // with no track keeps what it waits on in its own line.
-  const stKey = r => (w => w ? w.cls + ' ' + w.text : '')(where(r.track));
+  // Sorted by status, the rooms of one status go under it, said once, those
+  // waiting on this human first; a room with no track keeps what it waits on
+  // in its own line.
+  const stKey = r => asked[r.name] ? 'need' : (w => w ? w.cls + ' ' + w.text : '')(where(r.track));
+  const stHead = r => {
+    if (asked[r.name]) return el('span', 'stage', el('span', 'need', glyph('ask'), T.needsYou));
+    const c = chip(r);
+    [c.tipOf, c.dataset.tip] = [null, '']; // the steps it tells are one room's
+    return c;
+  };
   const listOf = (f, rs) => {
     if ((folderSort[f] || folderSort[''] || {}).by !== 'status') return rs.map(r => item(r));
     const out = [];
@@ -1715,9 +1725,7 @@ function renderRooms(rooms) {
       if (!k) { out.push(item(r)); continue; }
       let g = out.at(-1);
       if (g?.dataset.st !== k) { // a block of its own: the status over its rooms, on a rail of its colour
-        const c = chip(r);
-        [c.tipOf, c.dataset.tip] = [null, '']; // the steps it tells are one room's
-        g = el('li', 'stGroup ' + where(r.track).cls, el('div', 'stHead', c, el('span', 'n')), el('ul', 'rooms'));
+        g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls), el('div', 'stHead', stHead(r), el('span', 'n')), el('ul', 'rooms'));
         g.dataset.st = k;
         out.push(g);
       }
@@ -1771,7 +1779,8 @@ function renderRooms(rooms) {
   const blocks = [...[...groups].filter(([f]) => f).map(([f, rs]) => ({f, rs, of: lobbies.has(f) ? [...rs, lobbies.get(f)] : rs, name: lobbies.get(f)?.topic || f})),
     ...groups.get('').map(r => ({r, of: [r], name: r.topic || r.name}))];
   const newest = b => Math.max(...b.of.map(r => placedAt[r.name] || 0)), behind = b => Math.min(...b.of.map(stepRank));
-  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => behind(a) - behind(b) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
+  const waits = b => b.of.some(r => asked[r.name]) ? 0 : 1; // by status, a folder waiting on this human goes first too
+  blocks.sort({time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || behind(a) - behind(b) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0));
   if (o.up) blocks.reverse();
   const parts = [];
   for (let i = 0; i < blocks.length; i++) { // rooms side by side go in one list, by status under their status
