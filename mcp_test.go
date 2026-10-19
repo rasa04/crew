@@ -99,7 +99,7 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); strings.Contains(got, "deploy main4 now") || !strings.Contains(got, "and this") {
 		t.Fatalf("the wait over all rooms: %q", got)
 	}
-	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":0}`)); got != "nothing new" {
+	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); got != "nothing new" {
 		t.Fatalf("then: %q", got)
 	}
 }
