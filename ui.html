@@ -607,6 +607,14 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s; }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
+/* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
+.clk { display: inline-grid; justify-items: end; }
+.clk > * { grid-area: 1 / 1; white-space: nowrap; }
+.clk .full { visibility: hidden; }
+.clk .vis { display: inline-flex; }
+.clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .28s cubic-bezier(.2, .8, .3, 1), opacity .22s, transform .28s cubic-bezier(.2, .8, .3, 1); }
+#log li:hover .clk .sec, #log li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .clk .sec { transition: none; } }
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
@@ -1044,7 +1052,14 @@ function el(tag, cls, ...kids) {
 }
 const pad = n => String(n).padStart(2, '0');
 const hhmm = ms => { const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
-const hhmmss = ms => hhmm(ms) + ':' + pad(new Date(ms).getSeconds()); // the feed's own times
+const hhmmss = ms => hhmm(ms) + ':' + pad(new Date(ms).getSeconds());
+// clock: a time of the feed as hh:mm, its seconds sliding in while its entry is
+// pointed at; the room for them is kept, so the line around it never moves.
+const clock = ms => {
+  const full = el('span', 'full', hhmmss(ms));
+  full.setAttribute('aria-hidden', 'true');
+  return el('span', 'clk', full, el('span', 'vis', hhmm(ms), el('span', 'sec', ':' + pad(new Date(ms).getSeconds()))));
+};
 const dayOf = ms => new Date(ms).toDateString();
 function dayLabel(ms) {
   const d = dayOf(ms);
@@ -1941,7 +1956,7 @@ function renderFeed(st) {
   const items = [];
   let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
-  const stamp = ts => el('span', 'meta', hhmmss(ts)); // the day stands over the feed
+  const stamp = ts => el('span', 'meta', clock(ts)); // the day stands over the feed
   const bubble = (v, cont, cls, ...kids) => {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
@@ -1981,12 +1996,12 @@ function renderFeed(st) {
       out.push(d);
       prevDay = day; prev = null; reports = {};
     }
-    const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? hhmmss(v.ts) : '')));
+    const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? clock(v.ts) : '')));
     const she = (people[v.from] || {}).gender === 'she'; // the verbs agree with who did it
     // A task's start, progress and end: one quiet line, what it said after its
     // title, the whole of both in its tooltip; a loop's line keeps its why there alone.
     const ev = (cls, icon, said, title, text) => {
-      const time = el('span', 'time', v.ts ? hhmmss(v.ts) : ''), loopy = LOOP.test(title);
+      const time = el('span', 'time', v.ts ? clock(v.ts) : ''), loopy = LOOP.test(title);
       const what = el('span', 'what', rich(taskTitle(title)), text && !loopy ? el('span', 'res', ' · ', rich(text)) : null);
       const card = el('div', 'card', el('div', 'head', el('span', 'ic', icon), el('b', '', shown(v.from)), el('span', 'st', said), what, time));
       const tip = loopy ? text : [taskTitle(title), text].filter(Boolean).join('\n');
