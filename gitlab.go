@@ -46,7 +46,9 @@ type gitlabPipeline struct {
 // pipeline ended (once a pipeline), threads, the freeze, conflicts, draft,
 // mergeable. A pipeline under way is kept, not said; mergeable going (a push
 // takes it away for a while) goes unsaid.
-func gitlabLine(dir, loop, mrURL string) (string, error) {
+// typed: a person named the URL (the loop's command, a terminal), not a card
+// an agent wrote; see tokenFor.
+func gitlabLine(dir, loop, mrURL string, typed bool) (string, error) {
 	u, err := url.Parse(mrURL)
 	if err != nil || u.Host == "" || u.User != nil { // https://git.example@evil.example/… reads as git.example, asks evil.example
 		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
@@ -56,7 +58,7 @@ func gitlabLine(dir, loop, mrURL string) (string, error) {
 	if _, err := strconv.Atoi(iid); !ok || project == "" || err != nil {
 		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
 	}
-	token := gitlabToken()
+	token := tokenFor(u.Host, typed)
 	base := u.Scheme + "://" + u.Host + "/api/v4/projects/"
 	api := base + url.PathEscape(project)
 	// Without a token a public project still shows the MR and its pipeline;
@@ -221,7 +223,7 @@ func prepush(remote string, branches []string) (string, error) {
 	if !ok {
 		return "", nil // not a GitLab we know how to ask
 	}
-	token := gitlabToken()
+	token := tokenFor(host, true) // the remote of the person's own repository
 	api := "https://" + host + "/api/v4/projects/" + url.PathEscape(project)
 	var why []string
 	for _, branch := range branches {
@@ -350,6 +352,17 @@ func remoteProject(remote string) (host, project string, ok bool) {
 // gitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);
 // without one only public projects answer.
 func gitlabToken() string { return secret("GITLAB_TOKEN", ".gitlab-token") }
+
+// tokenFor: the GitLab token for host, when it may go there. With
+// GITLAB_HOST set (in the daemon's environment: loops run there), the token
+// goes to that host alone; unset, to a host a person named, never to one an
+// agent put in a card, which a Jira comment may have talked it into.
+func tokenFor(host string, typed bool) string {
+	if h := os.Getenv("GITLAB_HOST"); h != "" && h != host || h == "" && !typed {
+		return ""
+	}
+	return gitlabToken()
+}
 
 func gitlabGet(u, token string, out any) (http.Header, error) {
 	req, err := http.NewRequest(http.MethodGet, u, nil)

@@ -193,7 +193,7 @@ func TestUIGuard(t *testing.T) {
 	}
 	req, _ = http.NewRequest("GET", base+"/", nil)
 	req.AddCookie(cookie)
-	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "DENY" {
+	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" {
 		t.Errorf("the page can be framed: %v", err)
 	}
 }
@@ -560,7 +560,7 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 func TestFontsServedFromTheBinary(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /fonts/{file}", serveFont)
-	for path, want := range map[string]int{"/fonts/onest-cyrillic-wght-normal.woff2": 200, "/fonts/golos-text-latin-wght-normal.woff2": 200, "/fonts/nope.woff2": 404, "/fonts/..%2Fui.html": 404} {
+	for path, want := range map[string]int{"/fonts/onest-cyrillic-wght-normal.woff2": 200, "/fonts/onest-latin-wght-normal.woff2": 200, "/fonts/golos-text-latin-wght-normal.woff2": 404, "/fonts/nope.woff2": 404, "/fonts/..%2Fui.html": 404} {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if w.Code != want || (want == 200 && w.Header().Get("Content-Type") != "font/woff2") {

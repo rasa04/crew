@@ -304,8 +304,8 @@ func TestRecipientsAreChecked(t *testing.T) {
 func TestCardLastWriterWins(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	mustPost(t, s, "", "r1", "card", cardBody{Fields: map[string]string{"branch": "a", "mr": "1"}})
-	mustPost(t, s, "bot", "r1", "card", cardBody{Fields: map[string]string{"branch": "b", "mr": ""}})
+	mustPost(t, s, "", "r1", "card", cardBody{Fields: map[string]string{"branch": "a", "stand": "1"}})
+	mustPost(t, s, "bot", "r1", "card", cardBody{Fields: map[string]string{"branch": "b", "stand": ""}})
 	st, _ := s.RoomState("r1", 1)
 	if st.Card["branch"] != "b" || len(st.Card) != 1 {
 		t.Fatalf("card = %v", st.Card)
@@ -994,4 +994,14 @@ func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
 	if stranger := strings.Repeat("c", 64); s.sameHuman(stranger, s.owner.pub) {
 		t.Fatal("a stranger taken for the person")
 	}
+}
+
+// MRs are a Jira task's: a room whose card names no ticket takes none.
+func TestMRIsAJiraTasks(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	if _, err := tryPost(s, "", "research", "card", cardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/1"}}); err == nil {
+		t.Fatal("a room with no ticket took an MR")
+	}
+	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"ticket": "https://x.atlassian.net/browse/T-1", "mr": "https://git.example/g/p/-/merge_requests/1"}})
+	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/2"}})
 }

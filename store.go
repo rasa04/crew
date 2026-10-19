@@ -1028,6 +1028,16 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if len(b.Fields) == 0 {
 			return nil, nil, errors.New("no card fields")
 		}
+		// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
+		if b.Fields["mr"] != "" {
+			ticket, set := b.Fields["ticket"]
+			if !set && room != nil {
+				ticket = room.card["ticket"].val
+			}
+			if ticket == "" {
+				return nil, nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
+			}
+		}
 		r, role := loadRights(s.dir), loadPeople(s.dir)[id.Name].Role // read once, not per field, under the store's lock
 		for k, v := range b.Fields {
 			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {

@@ -290,8 +290,8 @@ func (d *daemon) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("X-Frame-Options", "DENY") // no other page frames it to borrow a click
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN") // no other page frames it to borrow a click
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
 		w.Write(uiPage)
 	}
 	mux.HandleFunc("GET /{$}", page)

@@ -84,7 +84,7 @@ type Mod = {
   beats: Map<string, number> // name → when the daemon last heard it works
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
-  prefs?: { at: number; got: { model?: string; effort?: string } } // what subagents under Veche names run on
+  prefs?: { at: number; got: Prefs } // what subagents under Veche names run on
 }
 
 // ASK_MS: how long a hook waits on the veche CLI; a daemon that is down then
@@ -248,7 +248,9 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
 
 // agentPrefs: the model and effort the page set for subagents under Veche
 // names (veche agents); a failure is nothing set, until the next look.
-async function agentPrefs($: EngineInterface, m: Mod): Promise<{ model?: string; effort?: string }> {
+type Prefs = { model?: string; effort?: string; explore?: string }
+
+async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
   if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
     let got = {}
     try {
@@ -446,8 +448,13 @@ export const register: Register = on => {
     return ran
   })
   on('agent.spawn', async ($, e, next) => {
-    // Explore inherits the parent's model; a search needs no Opus.
-    if (e.model === undefined && e.subagentType === 'Explore') return next({ ...e, model: 'claude-haiku-5-5' })
+    // Explore, Claude Code's read-only code search, runs on the model the page
+    // set (Haiku unless changed; inherit: the session's). Only in a session in
+    // Veche: the mod leaves others alone.
+    if (e.model === undefined && e.subagentType === 'Explore' && m.watching.length > 0) {
+      const { explore = 'haiku' } = await agentPrefs($, m)
+      return next(explore === 'inherit' ? e : { ...e, model: explore })
+    }
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
     const p = await agentPrefs($, m)
     return next(p.model === undefined ? e : { ...e, model: p.model })

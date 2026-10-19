@@ -297,7 +297,7 @@ test('a subagent started under a Veche name gets the page\'s model and effort, i
   expect(spawned).toEqual([
     { description: 'sub-1', model: 'claude-sonnet-5-5' },
     { description: 'sub-1', model: 'haiku' },
-    { description: 'look around', model: 'claude-haiku-5-5' },
+    { description: 'look around', model: 'haiku' },
   ])
   expect(ran).toContainEqual(['veche', 'person', 'sub-1', 'role=task'])
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('your name is Ева')
@@ -487,4 +487,14 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
   expect(runs).toBe(2)
   expect(submitted.join('\n')).toContain('rasa → w-1: back')
   expect(submitted.join('\n')).not.toContain('did not come back')
+})
+
+test('a session not in Veche keeps its own model for Explore', async ($, on) => {
+  const spawned: (string | undefined)[] = []
+  on('agent.spawn', (_$, e) => {
+    spawned.push(e.model)
+    return { model: e.model ?? 'inherit', agentId: 'a1' }
+  })
+  await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
+  expect(spawned).toEqual([undefined])
 })

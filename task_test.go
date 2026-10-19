@@ -53,7 +53,7 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	dir := t.TempDir()
 	mrs := []string{srv.URL + "/g/p/-/merge_requests/7", srv.URL + "/g/p/-/merge_requests/8", "https://127.0.0.1:1/g/p/-/merge_requests/5"}
 
-	line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs)
+	line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,12 +67,12 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 		t.Fatalf("now: %q", b)
 	}
 
-	if line, _, _ := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs); line != "" || hit("/c1/3/issue/T-9") != 1 ||
+	if line, _, _ := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); line != "" || hit("/c1/3/issue/T-9") != 1 ||
 		hit("/api/v4/projects/g%2Fp/merge_requests/7") != 2 || hit("/api/v4/projects/g%2Fp/merge_requests/8") != 1 {
 		t.Fatalf("the next run asks the MR only, the merged one not at all: %q %v", line, hits)
 	}
 	t.Setenv("VECHE_ASKED", "1")
-	if taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs); hit("/c1/3/issue/T-9") != 2 {
+	if taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); hit("/c1/3/issue/T-9") != 2 {
 		t.Fatal("asked, the loop does not look at the ticket")
 	}
 
@@ -86,7 +86,7 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	mu.Lock()
 	jiraDown, mr7 = true, `{"state":"merged","target_branch":"master"}`
 	mu.Unlock()
-	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs); err != nil || line != "!7 · Влит в master" {
+	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); err != nil || line != "!7 · Влит в master" {
 		t.Fatalf("Jira down, the MRs still speak: %q %v", line, err)
 	}
 }
@@ -105,7 +105,7 @@ func TestMRsOfOneNumberKeepTheirOwnState(t *testing.T) {
 
 func TestTaskMRsFromArgsDeduped(t *testing.T) {
 	t.Setenv("VECHE_ROOM", "")
-	got := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
+	got, _ := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
 	if strings.Join(got, " ") != "https://g/x/-/merge_requests/1 https://g/y/-/merge_requests/2" {
 		t.Fatalf("%q", got)
 	}

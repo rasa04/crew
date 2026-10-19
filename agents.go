@@ -1,8 +1,9 @@
 package main
 
 // The model and effort Claude Code subagents run on when they start under a
-// Veche name: the human picks them on the page, the veche mod applies them
-// as the Agent tool starts one. Kept per device, beside its other settings.
+// Veche name, and the model of Explore, Claude Code's code search, in a
+// session in Veche: the human picks them on the page, the veche mod applies
+// them as a subagent starts. Kept per device, beside its other settings.
 
 import (
 	"encoding/json"
@@ -16,8 +17,9 @@ import (
 )
 
 type agentPrefs struct {
-	Model  string `json:"model"`
-	Effort string `json:"effort"`
+	Model   string `json:"model"`
+	Effort  string `json:"effort"`
+	Explore string `json:"explore"` // a model, or "inherit": the model of the session that starts it
 }
 
 // Models by full id: an alias moves to the next release on its own.
@@ -78,10 +80,13 @@ func writeFile(path string, b []byte) error {
 }
 
 func loadAgentPrefs(dir string) agentPrefs {
-	p := agentPrefs{Model: agentModels[0], Effort: "high"}
+	p := agentPrefs{Model: agentModels[0], Effort: "high", Explore: "claude-haiku-5-5"} // a search needs no Opus
 	loadJSON(agentPrefsPath(dir), &p)
 	if !slices.Contains(agentModels, p.Model) { // an alias saved before ids, or a retired model
 		p.Model = agentModels[0]
+	}
+	if p.Explore != "inherit" && !slices.Contains(agentModels, p.Explore) {
+		p.Explore = "claude-haiku-5-5"
 	}
 	return p
 }
@@ -103,8 +108,14 @@ func saveAgentPrefs(dir string, q agentPrefs) (agentPrefs, error) {
 		}
 		p.Effort = q.Effort
 	}
-	if q.Model == "" && q.Effort == "" {
-		return p, errors.New("nothing to set: model or effort")
+	if q.Explore != "" {
+		if q.Explore != "inherit" && !slices.Contains(agentModels, q.Explore) {
+			return p, fmt.Errorf("explore %q: inherit or one of %v", q.Explore, agentModels)
+		}
+		p.Explore = q.Explore
+	}
+	if q.Model == "" && q.Effort == "" && q.Explore == "" {
+		return p, errors.New("nothing to set: model, effort or explore")
 	}
 	return p, saveJSON(agentPrefsPath(dir), p)
 }

@@ -39,27 +39,27 @@ func TestGitlabLine(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7/diffs")
+	got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7/diffs", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "~ Пайплайн [#99](" + srv.URL + "/g/p/-/pipelines/99) упал: unit\nОткрытых тредов: 2\nКонфликт с master"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got, _ := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в feature/x" {
+	if got, _ := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в feature/x" {
 		t.Fatalf("merged: %s", got)
 	}
-	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/issues/7"); err == nil {
+	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/issues/7", true); err == nil {
 		t.Fatal("an issue URL passed for a merge request")
 	}
-	if _, err := gitlabLine(t.TempDir(), "", strings.Replace(srv.URL, "://", "://git.example@", 1)+"/g/p/-/merge_requests/7"); err == nil {
+	if _, err := gitlabLine(t.TempDir(), "", strings.Replace(srv.URL, "://", "://git.example@", 1)+"/g/p/-/merge_requests/7", true); err == nil {
 		t.Fatal("a URL that names one host and asks another passed")
 	}
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"state":"merged","target_branch":"` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
 	}))
 	defer plain.Close()
-	if got, _ := gitlabLine(t.TempDir(), "", plain.URL+"/g/p/-/merge_requests/8"); got != "~ Влит в " {
+	if got, _ := gitlabLine(t.TempDir(), "", plain.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в " {
 		t.Fatalf("the token went in the clear: %q", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 	defer other.Close()
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
 	defer srv.Close()
-	if got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7"); err == nil || err.Error() != "GitLab: 302 Found" {
+	if got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true); err == nil || err.Error() != "GitLab: 302 Found" {
 		t.Fatalf("a redirect was followed: %q %v", got, err)
 	}
 }
@@ -106,7 +106,7 @@ func TestGitlabTellsWhatChanged(t *testing.T) {
 		{"in a release: conflicts are not the agent's", pipe(6, "running") + `,"has_conflicts":true`, `[{"notes":[{"body":".","resolvable":true,"resolved":false,"author":{"username":"deployer"}}]}]`, "~ 🔒 В отгрузке (точка деплоера): ветку не трогать"},
 	} {
 		mr, threads = c.mr, c.threads
-		if got, err := gitlabLine(dir, "mr-7", srv.URL+"/g/p/-/merge_requests/7"); err != nil || got != c.want {
+		if got, err := gitlabLine(dir, "mr-7", srv.URL+"/g/p/-/merge_requests/7", true); err != nil || got != c.want {
 			t.Errorf("%s: %q %v, want %q", c.why, got, err, c.want)
 		}
 	}
@@ -139,7 +139,7 @@ func TestGitlabFrozen(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	line, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7")
+	line, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,5 +197,19 @@ func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
 		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
 			t.Errorf("%q: %v", field, got)
 		}
+	}
+}
+
+// The token goes where it belongs: to its own host when one is set, else
+// only to a host a person named, never to one an agent put in a card.
+func TestGitlabTokenGoesOnlyWhereItBelongs(t *testing.T) {
+	t.Setenv("GITLAB_TOKEN", "tok")
+	t.Setenv("GITLAB_HOST", "")
+	if tokenFor("git.example", true) != "tok" || tokenFor("evil.example", false) != "" {
+		t.Fatal("no host set: a typed URL gets it, a card's does not")
+	}
+	t.Setenv("GITLAB_HOST", "git.example")
+	if tokenFor("git.example", false) != "tok" || tokenFor("evil.example", true) != "" {
+		t.Fatal("a host set: it alone gets the token, whoever named it")
 	}
 }

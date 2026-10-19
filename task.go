@@ -24,7 +24,9 @@ var jiraEvery = 10 * time.Minute
 
 var mrURLRe = regexp.MustCompile(`https?://[^\s)\]]+?/-/merge_requests/\d+`)
 
-func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]string, error) {
+// typed: the MRs a person named in the loop's command; card: those its room's card names.
+func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[string]string, error) {
+	mrs := append(slices.Clone(typed), card...)
 	as := func(part string) string { // the state a part keeps: its own file beside the loop's
 		if loop == "" {
 			return ""
@@ -49,14 +51,14 @@ func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]str
 			}
 		}
 	}
-	var card map[string]string
+	var marks map[string]string
 	var jiraErr error
 	name := as("jira")
 	if name == "" || os.Getenv("VECHE_ASKED") != "" || stale(dir, name, jiraEvery) {
 		out, c, err := jiraLine(dir, name, ticketURL)
 		jiraErr = err
 		add(out, "")
-		card = c
+		marks = c
 	}
 	now(name, "")
 	for _, u := range mrs {
@@ -65,7 +67,7 @@ func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]str
 		if name == "" || !closedMR(dir, name) {
 			if host := hostOf(u); downNow(dir, host) {
 				// another loop found it unreachable a moment ago: not asked again yet
-			} else if out, err := gitlabLine(dir, name, u); err != nil {
+			} else if out, err := gitlabLine(dir, name, u, slices.Contains(typed, u)); err != nil {
 				if m := offlineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
 					markDown(dir, m[1])
 				} else {
@@ -91,7 +93,7 @@ func taskLine(dir, loop, ticketURL string, mrs []string) (string, map[string]str
 	if out != "" && !wake {
 		out = "~ " + out
 	}
-	return out, card, nil
+	return out, marks, nil
 }
 
 // mrPart: the name of an MR's state beside its task's loop, and its prefix in
@@ -110,18 +112,22 @@ func mrPart(u string, all []string) (part, prefix string) {
 }
 
 // taskMRs: the merge requests a task's loop watches — those it was started
-// with and those its room's card names; a new MR in the card is watched from
-// the next run.
-func taskMRs(dir string, args []string) []string {
-	texts := slices.Clone(args)
+// with, and those its room's card names but the command does not; a new MR
+// in the card is watched from the next run.
+func taskMRs(dir string, args []string) (typed, card []string) {
+	typed = mrURLs(args)
 	if room := os.Getenv("VECHE_ROOM"); room != "" {
 		if c, err := dial(dir); err == nil {
 			if st, err := c.room(room, 1); err == nil {
-				texts = append(texts, st.Card["mr"])
+				for _, u := range mrURLs([]string{st.Card["mr"]}) {
+					if !slices.Contains(typed, u) {
+						card = append(card, u)
+					}
+				}
 			}
 		}
 	}
-	return mrURLs(texts)
+	return typed, card
 }
 
 // mrURLs: the merge requests the texts name, each once.
