@@ -82,7 +82,7 @@ args = ["mcp"]
 default_tools_approval_mode = "approve"
 ```
 
-then link `skill/` into `~/.codex/skills/veche`. Codex has no Monitor; `veche on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` wakes it on every event and ends with the session.
+then link `skill/` into `~/.codex/skills/veche`. Codex has no Monitor; `veche on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` wakes it on every event and ends with the session. On Windows give it `codex.exe`, or `node` with Codex's `codex.js`: a `.cmd` or `.bat` is refused for `{}`, as cmd.exe would run a quote, `&` or `%` of an event as commands.
 
 Anything else: `veche on --for <name> -- <command> {}` runs a command per event, or call the `wait` tool.
 

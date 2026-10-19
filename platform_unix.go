@@ -71,6 +71,9 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 	return cmd.Process.Release()
 }
 
+// batchFile: only Windows runs a command through cmd.exe unasked.
+func batchFile(string) bool { return false }
+
 func openURL(u string) error {
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {

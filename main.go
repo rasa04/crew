@@ -560,6 +560,9 @@ func run(args []string) error {
 		if len(tail) == 0 || fl["for"] == "" {
 			return errors.New("usage: veche on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
 		}
+		if batchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
+			return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
+		}
 		if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
 			onExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 		}

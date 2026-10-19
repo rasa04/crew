@@ -6,7 +6,9 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -62,6 +64,15 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 		}
 	}
 	return err
+}
+
+// batchFile: name runs as a .bat or .cmd, under cmd.exe, which reads its
+// command line again by rules of its own: no quoting Go does keeps a quote,
+// & or % in an argument from running as a command there.
+func batchFile(name string) bool {
+	p, err := exec.LookPath(name)
+	ext := strings.ToLower(filepath.Ext(p))
+	return err == nil && (ext == ".bat" || ext == ".cmd")
 }
 
 func openURL(u string) error {
