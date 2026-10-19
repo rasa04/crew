@@ -371,7 +371,11 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li.stGroup.fail { --st: var(--red); }
 .rooms li.stGroup.part, .rooms li.stGroup.need { --st: var(--amber); }
 .rooms li.stGroup.merged { --st: var(--violet); }
-.stGroup .stHead { display: flex; align-items: center; gap: 6px; padding: 0 8px 3px 6px; }
+.stGroup .stHead { display: flex; align-items: center; gap: 6px; padding: 2px 8px 3px 4px; border-radius: 7px; cursor: pointer; outline: none; }
+.stGroup .stHead::before { content: '▸'; width: 10px; font-size: calc(11px * var(--fs, 1)); color: var(--muted); transform: rotate(90deg); transition: transform .15s; }
+.stGroup.shut .stHead::before { transform: none; }
+.stGroup .stHead:hover, .stGroup .stHead:focus-visible { background: var(--hover); }
+.stGroup.shut > .rooms { display: none; }
 .stGroup .stHead .n { margin-left: auto; font-size: calc(11px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
 .stGroup > .rooms { margin-left: 6px; padding-left: 3px; border-left: 2px solid color-mix(in srgb, var(--st) 50%, transparent); }
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
@@ -1747,14 +1751,19 @@ function renderRooms(rooms) {
       const k = stKey(r);
       if (!k) { out.push(item(r)); continue; }
       let g = out.at(-1);
-      if (g?.dataset.st !== k) { // a block of its own: the status over its rooms, on a rail of its colour
-        g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls), el('div', 'stHead', stHead(r), el('span', 'n')), el('ul', 'rooms'));
+      if (g?.dataset.st !== k) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
+        const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
+        [head.tabIndex, head.role] = [0, 'button'];
+        head.setAttribute('aria-expanded', String(!shut));
+        head.onclick = e => { e.stopPropagation(); if (shut) delete closed[id]; else closed[id] = true; prefs.set('closed', closed); renderRooms(allRooms); };
+        head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
+        g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls) + (shut ? ' shut' : ''), head, el('ul', 'rooms'));
         g.dataset.st = k;
         out.push(g);
       }
       g.lastElementChild.append(item(r, null, true));
       const n = g.lastElementChild.children.length;
-      g.querySelector('.n').textContent = n > 1 ? n : '';
+      g.querySelector('.n').textContent = n > 1 || g.classList.contains('shut') ? n : ''; // folded, it says how many it holds
     }
     return out;
   };
