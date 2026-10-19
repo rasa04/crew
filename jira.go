@@ -249,6 +249,8 @@ func jiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
 		facts = append(facts, fact{k: "ready", v: "yes", say: "Аудит пройден, девтест не нужен: пора прикреплять к отгрузке", wake: true})
 	case st == "Готово к отгрузке":
 		card["ship"] = "wait готово к отгрузке"
+	default: // off its release, not shipped: the card must not keep saying it is, or veche prepush keeps its branches
+		card["ship"], card["prod"] = "", ""
 	}
 	if said.who != "" {
 		body := []rune(strings.Join(strings.Fields(jiraLinkRe.ReplaceAllString(jiraMentionRe.ReplaceAllString(jiraParserRe.ReplaceAllString(said.body, ""), "@"), "$1")), " "))

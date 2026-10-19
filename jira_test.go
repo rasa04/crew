@@ -45,6 +45,10 @@ func TestJiraLine(t *testing.T) {
 			w.Write([]byte(`{"key":"T-6","fields":{"status":{"name":"` + t6 + `","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[` + t6qa + `
 				{"inwardIssue":{"key":"FIRSTAUDIT-30","fields":{"status":{"name":"Аудит ок","statusCategory":{"key":"done"}}}}},
 				{"inwardIssue":{"key":"DEVTEST-6","fields":{"status":{"name":"Тест ОК","statusCategory":{"key":"done"}}}}}]}}`))
+		case path == "/c1/3/issue/T-8": // taken off its release: the devtest found a bug
+			w.Write([]byte(`{"key":"T-8","fields":{"status":{"name":"В работе","statusCategory":{"key":"indeterminate"}},"assignee":{"accountId":"me"},"issuelinks":[
+				{"inwardIssue":{"key":"FIRSTAUDIT-31","fields":{"status":{"name":"Аудит ок","statusCategory":{"key":"done"}}}}},
+				{"inwardIssue":{"key":"DEVTEST-8","fields":{"status":{"name":"ТЕСТ НЕ ОК","statusCategory":{"key":"done"}}}}}]}}`))
 		case path == "/c1/3/issue/T-5":
 			w.Write([]byte(`{"key":"T-5","fields":{"status":{"name":"Принято","statusCategory":{"key":"done"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
 		case path == "/c1/3/issue/T-7":
@@ -159,6 +163,14 @@ func TestJiraLine(t *testing.T) {
 	}
 	if _, card, _ := jiraLine(dir, "", srv.URL+"/browse/T-4"); card["todo"] != "" {
 		t.Fatalf("a ticket taken up keeps todo %q", card["todo"])
+	}
+	// Its card said «in a release» and veche prepush keeps its branches as they are: the card must hear it is out.
+	_, card, err = jiraLine(dir, "", srv.URL+"/browse/T-8")
+	if ship, set := card["ship"]; err != nil || !set || ship != "" {
+		t.Fatalf("a ticket off its release leaves the card's ship as it was: %v %v", card, err)
+	}
+	if prod, set := card["prod"]; !set || prod != "" {
+		t.Fatalf("a ticket off its release leaves the card's prod as it was: %v", card)
 	}
 	if _, _, err := jiraLine(dir, "", srv.URL+"/browse/T-1/x"); err == nil {
 		t.Error("a URL that is no ticket passed")
