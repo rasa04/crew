@@ -135,10 +135,7 @@ func (s seen) tell(facts []fact) (string, error) {
 	if s.path != "" {
 		b, _ := json.Marshal(now)
 		os.MkdirAll(filepath.Dir(s.path), 0o700)
-		if err := os.WriteFile(s.path+".tmp", b, 0o600); err != nil {
-			return "", err
-		}
-		if err := os.Rename(s.path+".tmp", s.path); err != nil {
+		if err := writeFile(s.path, b); err != nil {
 			return "", err
 		}
 		os.WriteFile(strings.TrimSuffix(s.path, ".json")+".now", []byte(strings.Join(stands, "\n")), 0o600)

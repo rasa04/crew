@@ -61,23 +61,13 @@ func peersPath(dir string) string { return filepath.Join(dir, "peers.json") }
 
 func loadPeers(dir string) (peerConfig, error) {
 	var c peerConfig
-	b, err := os.ReadFile(peersPath(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
-	}
-	if err != nil {
+	if err := loadJSON(peersPath(dir), &c); !errors.Is(err, os.ErrNotExist) {
 		return c, err
 	}
-	return c, json.Unmarshal(b, &c)
+	return c, nil
 }
 
-func savePeers(dir string, c peerConfig) error {
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(peersPath(dir), append(b, '\n'), 0o600)
-}
+func savePeers(dir string, c peerConfig) error { return saveJSON(peersPath(dir), c) }
 
 func isHexID(s string, n int) bool {
 	if len(s) != n {

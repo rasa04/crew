@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -81,5 +82,23 @@ func TestAgentsComeOutEven(t *testing.T) {
 	}
 	if len(sheNames) != 500 || len(heNames) != 500 {
 		t.Errorf("names: %d she, %d he", len(sheNames), len(heNames))
+	}
+}
+
+// A settings file that does not parse is kept aside, not written over by the next save.
+func TestBadSettingsFileIsKeptAside(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(peoplePath(dir), []byte(`{"bob":{"display":"Bo`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	eva := "Ева"
+	if _, err := setPerson(dir, "eva", nil, &eva, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(peoplePath(dir) + ".bad"); string(b) != `{"bob":{"display":"Bo` {
+		t.Fatalf("the bad file: %q", b)
+	}
+	if loadPeople(dir)["eva"].Display != "Ева" {
+		t.Fatal("the save after it")
 	}
 }

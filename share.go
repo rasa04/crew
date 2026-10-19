@@ -13,7 +13,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -40,14 +39,7 @@ const defaultShare = 8 * time.Hour
 func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
 
 func (d *daemon) loadShares() error {
-	b, err := os.ReadFile(sharesPath(d.store.dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err == nil {
-		err = json.Unmarshal(b, &d.shares)
-	}
-	if err != nil {
+	if err := loadJSON(sharesPath(d.store.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if len(d.liveShares(false)) > 0 {
@@ -66,8 +58,7 @@ func (d *daemon) saveShares() {
 		}
 	}
 	d.shares = live
-	b, _ := json.MarshalIndent(d.shares, "", "  ")
-	if err := os.WriteFile(sharesPath(d.store.dir), b, 0o600); err != nil {
+	if err := saveJSON(sharesPath(d.store.dir), d.shares); err != nil {
 		log.Printf("shares: %v", err)
 	}
 }

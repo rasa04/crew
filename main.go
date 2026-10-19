@@ -50,7 +50,9 @@ Usage:
   veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
   veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
   veche share stop ROOM | veche shares       revoke its links | list live links
-  veche watch [--for NAME] [--room ROOM]     one line per event, for Monitor or a terminal
+  veche watch [--for NAME] [--room ROOM] [--session PID]
+                                             one line per event, for Monitor or a terminal; PID: the agent session
+                                             it prints to (from a Monitor: $PPID), so that session's later join is its own
   veche on --for NAME [--room ROOM] -- CMD ARGS
                                              run CMD per event, {} replaced by the line (wakes Codex: codex queue)
   veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
@@ -95,7 +97,7 @@ func home() string {
 	return filepath.Join(h, ".veche")
 }
 
-var knownFlags = strings.Fields("as env every file for hours id max n note off options progress replaces room slowest thread to tokens transcript ttl until wait window")
+var knownFlags = strings.Fields("as env every file for hours id max n note off options progress replaces room session slowest thread to tokens transcript ttl until wait window")
 
 // parseArgs splits positionals from --flags, which may appear anywhere.
 func parseArgs(args []string) ([]string, map[string]string) {
@@ -507,7 +509,8 @@ func run(args []string) error {
 		return nil
 	case "watch":
 		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
-		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) { fmt.Println(line) })
+		session, _ := strconv.Atoi(fl["session"])
+		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
 	case "on":
 		if len(tail) == 0 || fl["for"] == "" {
 			return errors.New("usage: veche on --for NAME [--room ROOM] -- COMMAND ARGS ({} becomes the event line)")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -136,5 +137,24 @@ func TestPlacedPictures(t *testing.T) {
 	// a picture of another message stays as it was written
 	if got, _ := placedPictures(dir, "![x]("+other.Sha+".png)", refs); got != "![x]("+other.Sha+".png)" {
 		t.Fatalf("foreign picture rewritten: %q", got)
+	}
+}
+
+// A file cut short by a crash is not sent as it is: it goes, and its feed syncs on.
+func TestCutFileDoesNotHoldBackItsFeed(t *testing.T) {
+	a, b, ca, _ := pair(t)
+	files, err := attach(ca.dir, []string{writeTemp(t, "shot.png", "pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(blobPath(ca.dir, files[0].Sha+".png"), []byte("pix"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the message on b", func() bool { return fmt.Sprint(b.store.Heads()) == fmt.Sprint(a.store.Heads()) })
+	if hasBlob(ca.dir, files[0].Sha+".png") {
+		t.Fatal("the cut file stayed")
 	}
 }

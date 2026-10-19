@@ -255,6 +255,14 @@ func guard(next http.Handler, token, addr string) http.Handler {
 			http.Error(w, "This tab is not signed in. Run `veche ui` in a terminal: it opens Veche signed in.", http.StatusUnauthorized)
 			return
 		}
+		// A page on another port of this host is same-site: it carries the cookie.
+		// Only our own page calls the API; opening a page from a link is fine.
+		site := r.Header.Get("Sec-Fetch-Site")
+		nav := r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") == "navigate" && !strings.HasPrefix(r.URL.Path, "/api/")
+		if site != "" && site != "same-origin" && site != "none" && !nav {
+			http.Error(w, "not from Veche's page", http.StatusForbidden)
+			return
+		}
 		if r.Method != http.MethodGet {
 			if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
 				http.Error(w, "bad origin", http.StatusForbidden)
@@ -283,6 +291,8 @@ func (d *daemon) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("X-Frame-Options", "DENY") // no other page frames it to borrow a click
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		w.Write(uiPage)
 	}
 	mux.HandleFunc("GET /{$}", page)
@@ -429,6 +439,22 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		// A local tool may be an agent: it cannot dress up as the human, nor give
+		// itself a role, which rights go by; the mod sets one as an agent starts.
+		if !fromUI(r) {
+			if q.Name == s.Owner() {
+				writeErr(w, http.StatusForbidden, errors.New("the human's own look changes on the page"))
+				return
+			}
+			if cur := loadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != "" && cur != *q.Role {
+				writeErr(w, http.StatusForbidden, fmt.Errorf("%s is %s; a role changes on the page", q.Name, cur))
+				return
+			}
+		}
+		if q.Display != nil && q.Name != s.Owner() && strings.EqualFold(strings.TrimSpace(*q.Display), s.Owner()) {
+			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is the human's name", *q.Display))
 			return
 		}
 		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
@@ -622,6 +648,10 @@ func (d *daemon) routes() *http.ServeMux {
 		f, after := filterOf(r, s)
 		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
 			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		if f.Session != 0 && s.heldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
+			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
 			return
 		}
 		serveWatch(w, r, s, f, after, func(v View) {
@@ -822,7 +852,8 @@ func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
 
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
 func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
-	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(os.Getppid())}}
+	session := cmp.Or(f.Session, os.Getppid()) // the session it prints to, unless told: a Monitor's watch runs under a shell
+	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {
 		return after, err

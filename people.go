@@ -57,6 +57,11 @@ func setPerson(dir, name string, avatar, display, gender, role *string) (map[str
 		if len([]rune(p.Display)) > 40 {
 			return m, errors.New("a display name of 40 characters at most")
 		}
+		for k, o := range m { // the page shows display names alone: two alike pass for one
+			if k != name && p.Display != "" && (strings.EqualFold(o.Display, p.Display) || strings.EqualFold(k, p.Display)) {
+				return m, fmt.Errorf("%q is shown for %s already", p.Display, k)
+			}
+		}
 	}
 	if gender != nil {
 		if *gender != "" && *gender != "she" && *gender != "he" {

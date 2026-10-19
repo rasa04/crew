@@ -132,11 +132,7 @@ func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return ref, err
 	}
-	tmp := p + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return ref, err
-	}
-	return ref, os.Rename(tmp, p)
+	return ref, writeFile(p, data)
 }
 
 // attach stores local files for a message written on this device.
@@ -259,6 +255,10 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 			data, err := os.ReadFile(blobPath(dir, b))
 			if err != nil {
 				return err
+			}
+			if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
+				os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
+				continue
 			}
 			resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
 			if err != nil {

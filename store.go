@@ -1911,7 +1911,7 @@ func (s *Store) SaveWaits() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	b, _ := json.Marshal(waits{s.waiters, s.mailbox, s.heard})
-	return os.WriteFile(filepath.Join(s.dir, "waits.json"), b, 0o600)
+	return writeFile(filepath.Join(s.dir, "waits.json"), b)
 }
 
 // loadWaits takes them back, once: a resource freed meanwhile is announced now.

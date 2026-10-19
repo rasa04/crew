@@ -78,6 +78,10 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	if err := c.post("/api/join", map[string]any{"name": "orchestrator"}, nil); err != nil {
 		t.Fatalf("a join that does not tell its session: %v", err)
 	}
+	// A second session's watch is refused as its join is: two must not act on one name's events.
+	if _, err := c.watch(ctx, Filter{For: "orchestrator", Session: me + 1}, d.store.Pos(), func(View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("another session's watch: %v", err)
+	}
 }
 
 func TestWaitDeliversOverSocket(t *testing.T) {
@@ -167,6 +171,50 @@ func TestUIGuard(t *testing.T) {
 		if code := status(req); code != want {
 			t.Fatalf("old cookie %q: %d, want %d", value, code, want)
 		}
+	}
+	// What only local tools may do, the page may not: loops run commands.
+	for _, path := range []string{"/api/stop", "/api/loop", "/api/loop/stop", "/api/busy", "/api/name", "/api/join"} {
+		req, _ = http.NewRequest("POST", base+path, strings.NewReader(`{}`))
+		req.AddCookie(cookie)
+		if code := status(req); code != http.StatusForbidden {
+			t.Errorf("%s from the page: %d", path, code)
+		}
+	}
+	// A page on another port of this host carries the cookie: it gets nothing but a link opened.
+	for _, c := range []struct {
+		path, mode string
+		want       int
+	}{{"/api/watch?for=x", "no-cors", http.StatusForbidden}, {"/api/rooms", "cors", http.StatusForbidden}, {"/api/watch?for=x", "navigate", http.StatusForbidden}, {"/r1", "navigate", http.StatusOK}} {
+		req, _ = http.NewRequest("GET", base+c.path, nil)
+		req.AddCookie(cookie)
+		req.Header.Set("Sec-Fetch-Site", "same-site")
+		req.Header.Set("Sec-Fetch-Mode", c.mode)
+		if code := status(req); code != c.want {
+			t.Errorf("same-site %s %s: %d, want %d", c.mode, c.path, code, c.want)
+		}
+	}
+	req, _ = http.NewRequest("GET", base+"/", nil)
+	req.AddCookie(cookie)
+	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "DENY" {
+		t.Errorf("the page can be framed: %v", err)
+	}
+}
+
+// An agent cannot dress up as the human or change the role its rights go by; the page can.
+func TestLocalToolsCannotTakeRoles(t *testing.T) {
+	d, c := startTest(t)
+	set := func(q map[string]string) error { var m map[string]person; return c.post("/api/people", q, &m) }
+	if err := set(map[string]string{"name": "bot", "role": "tester"}); err != nil {
+		t.Fatal("the first role, as the mod sets it:", err)
+	}
+	if err := set(map[string]string{"name": "bot", "role": "auditor"}); err == nil {
+		t.Fatal("an agent changed its role")
+	}
+	if err := set(map[string]string{"name": d.store.Owner(), "display": "x"}); err == nil {
+		t.Fatal("a local tool changed the human's look")
+	}
+	if err := set(map[string]string{"name": "bot", "display": d.store.Owner()}); err == nil {
+		t.Fatal("an agent took the human's name for its display")
 	}
 }
 
