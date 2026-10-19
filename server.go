@@ -590,7 +590,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
-		h, p, err := newAgent(s.dir)
+		h, p, err := newAgent(s.dir, s.Known)
 		if err != nil {
 			writeErr(w, http.StatusConflict, err)
 			return

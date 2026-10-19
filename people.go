@@ -106,7 +106,8 @@ func christen(dir, name string) (person, error) {
 // newAgent names an agent about to join: a person's name no one here has,
 // of the gender fewer agents have, and a handle spelled from it in Latin
 // letters (Ева, eva), so the handle says who it is, not what it works on.
-func newAgent(dir string) (string, person, error) {
+// taken says a handle is someone's already, here or on another device.
+func newAgent(dir string, taken func(string) bool) (string, person, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	m := loadPeople(dir)
@@ -116,7 +117,7 @@ func newAgent(dir string) (string, person, error) {
 	}
 	h := latin(p.Display)
 	for i := 2; ; i++ {
-		if _, taken := m[h]; !taken {
+		if _, held := m[h]; !held && !taken(h) {
 			break
 		}
 		h = fmt.Sprintf("%s-%d", latin(p.Display), i)

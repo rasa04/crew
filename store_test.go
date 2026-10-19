@@ -981,3 +981,17 @@ func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 		}
 	}
 }
+
+// One person's devices are one human, though each has its own login name.
+func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	pc := strings.Repeat("b", 64)
+	s.devices[pc] = true
+	s.kinds[pc], s.names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
+	if !s.sameHuman(pc, s.owner.pub) {
+		t.Fatal("the person's other device taken for someone else")
+	}
+	if stranger := strings.Repeat("c", 64); s.sameHuman(stranger, s.owner.pub) {
+		t.Fatal("a stranger taken for the person")
+	}
+}

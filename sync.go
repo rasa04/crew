@@ -403,12 +403,9 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		peer := r.Context().Value(peerKey{}).(string)
 		w.Header().Set("Content-Type", "text/event-stream")
 		rc := http.NewResponseController(w)
-		backlog, sb := s.Subscribe(Filter{}, after)
+		backlog, sb := s.Subscribe(Filter{Skip: peer}, after)
 		defer s.Unsubscribe(sb)
 		send := func(v View) error {
-			if v.via == peer {
-				return nil
-			}
 			_, err := fmt.Fprintf(w, "data: %s\n\n", v.raw)
 			return err
 		}
@@ -505,7 +502,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	defer cancel()
 	s := p.s
 	// Subscribe first: whatever lands while catching up is relayed after it.
-	_, sb := s.Subscribe(Filter{}, s.Pos())
+	_, sb := s.Subscribe(Filter{Skip: p.conf.Pub}, s.Pos())
 	defer s.Unsubscribe(sb)
 
 	resp, err := p.do(ctx, http.MethodGet, "/peer/heads", nil)
@@ -610,7 +607,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if v.via != p.conf.Pub && !bad[feedOfLine(v.raw)] {
+			if !bad[feedOfLine(v.raw)] {
 				if err := p.sendBlobs(ctx, [][]byte{v.raw}); err != nil {
 					return err
 				}

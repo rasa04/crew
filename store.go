@@ -314,6 +314,9 @@ type Filter struct {
 	// Session: the process the listener runs under (a watch's parent: the
 	// Claude Code session it listens for); 0 when unknown.
 	Session int
+	// Skip: a peer whose entries the listener leaves out, as they came from
+	// it; a catch-up from that peer then never fills the listener's buffer.
+	Skip string
 }
 
 type sub struct {
@@ -1220,6 +1223,13 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 
 func (s *Store) known(n string) bool { return s.pubOf(n) != "" }
 
+// Known tells whether n is a participant's name, on this device or another.
+func (s *Store) Known(n string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.known(n)
+}
+
 func (s *Store) knownNames() []string {
 	return slices.Compact(slices.Sorted(maps.Values(s.names)))
 }
@@ -1726,6 +1736,9 @@ func (s *Store) publish(r *rec) {
 // the participant muted only lets through its own human and answers to its
 // questions.
 func (s *Store) match(f Filter, r *rec) bool {
+	if f.Skip != "" && r.via == f.Skip {
+		return false
+	}
 	if f.Room != "" && r.room.Name != f.Room {
 		return false
 	}
@@ -1772,12 +1785,14 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 	return a != nil && (slices.Contains(a.to, name) || slices.Contains(a.to, "all"))
 }
 
-// sameHuman tells whether two keys belong to the same person.
+// sameHuman tells whether two keys belong to the same person: one key, one
+// human name, or this person's devices, whatever their login names.
 // ponytail: a person is a human name, and every device of theirs has its own
 // key under it; fine among one's own synced devices, teams need device keys
 // certified by the person's key.
 func (s *Store) sameHuman(a, b string) bool {
-	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b])
+	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
+	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b]) || mine(a) && mine(b)
 }
 
 // activeLease finds the live lease on a resource in any room; s.mu is held.

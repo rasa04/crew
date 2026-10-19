@@ -69,9 +69,12 @@ func TestAgentsComeOutEven(t *testing.T) {
 	if word := "Тестер!"; func() error { _, err := setPerson(dir, "a", nil, nil, nil, &word); return err }() == nil {
 		t.Error("a role that is no word was taken")
 	}
-	h, p, err := newAgent(dir)
+	h, p, err := newAgent(dir, func(string) bool { return false })
 	if err != nil || h != latin(p.Display) || loadPeople(dir)[h] != p || !nameRe.MatchString(h) {
 		t.Errorf("a new agent: %q %+v %v", h, p, err)
+	}
+	if h, p, _ := newAgent(dir, func(h string) bool { return !strings.Contains(h, "-") }); h != latin(p.Display)+"-2" { // a participant holds the plain one
+		t.Errorf("a handle in use handed out: %q", h)
 	}
 	if latin("Велислав") != "velislav" || latin("Хельмут") != "khelmut" || latin("Ия") != "iya" {
 		t.Error("spelled in Latin wrong")

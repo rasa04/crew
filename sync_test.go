@@ -461,3 +461,23 @@ func TestCatchUpPushesEveryBatch(t *testing.T) {
 	want := fmt.Sprint(s.Heads())
 	eventually(t, "the whole backlog on b", func() bool { return fmt.Sprint(b.store.Heads()) == want })
 }
+
+// A catch-up of more than a listener's buffer from one peer does not cut the
+// sync with it: its own entries are left out of its listener.
+func TestCatchUpFromAPeerSkipsItsListener(t *testing.T) {
+	a := openTest(t, t.TempDir())
+	b := openTest(t, t.TempDir())
+	for i := range 300 {
+		mustPost(t, a, "", "r1", "msg", msgBody{Text: fmt.Sprint(i)})
+	}
+	_, sb := b.Subscribe(Filter{Skip: "peer"}, b.Pos())
+	defer b.Unsubscribe(sb)
+	if _, err := b.Ingest(a.FeedAfter(a.room("r1").ID, a.owner.pub, 0, 1000), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v, ok := <-sb.ch:
+		t.Fatalf("the peer's own entries reached its listener: %v %v", ok, v.Kind)
+	default:
+	}
+}
