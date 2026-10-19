@@ -156,7 +156,7 @@ func TestUIGuard(t *testing.T) {
 	if code := status(req); code != http.StatusForbidden {
 		t.Fatalf("join from browser: %d", code)
 	}
-	for _, path := range []string{"/", "/SETTINGS-273", "/settings"} { // a room's address opens the page
+	for _, path := range []string{"/", "/SETTINGS-273", "/settings", "/-/settings"} { // a room's address, and the settings', open the page
 		req, _ = http.NewRequest("GET", base+path, nil)
 		req.AddCookie(cookie)
 		if code := status(req); code != http.StatusOK {

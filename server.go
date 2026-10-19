@@ -295,7 +295,8 @@ func (d *daemon) routes() *http.ServeMux {
 		w.Write(uiPage)
 	}
 	mux.HandleFunc("GET /{$}", page)
-	mux.HandleFunc("GET /{room}", page) // a room's address, or the settings': the page reads which from the path
+	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path
+	mux.HandleFunc("GET /-/settings", page)
 	mux.HandleFunc("GET /fonts/{file}", serveFont)
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
