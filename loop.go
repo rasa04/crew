@@ -451,10 +451,7 @@ func (l *loops) save() {
 	}
 	b, err := json.MarshalIndent(all, "", "  ")
 	if err == nil {
-		tmp := l.path + ".tmp"
-		if err = os.WriteFile(tmp, b, 0o600); err == nil {
-			err = os.Rename(tmp, l.path)
-		}
+		err = writeFile(l.path, b) // synced before its rename: a power cut must not leave it empty, every loop gone
 	}
 	if err != nil {
 		log.Printf("loops: %v", err)

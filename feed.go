@@ -100,8 +100,8 @@ func (s *Store) arrival(recs []*rec) []*rec {
 	for _, r := range out {
 		fmt.Fprintf(&w, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
 	}
-	if err := os.WriteFile(path+".tmp", w.Bytes(), 0o600); err == nil {
-		os.Rename(path+".tmp", path)
+	if err := writeFile(path, w.Bytes()); err != nil { // synced before its rename: a power cut must not leave it empty
+		log.Printf("order: %v", err)
 	}
 	return out
 }
