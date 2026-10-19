@@ -478,9 +478,9 @@ export const register: Register = on => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
     if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
     const role = typeof call.subagent_type === 'string' ? /^veche-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
-    if (role !== undefined) {
-      m.people.set(call.description, { ...m.people.get(call.description), role })
-      void $.process.run(['veche', 'person', call.description, `role=${role}`]).catch(() => {})
+    if (role !== undefined) { // the role the daemon took, not one it refused (an agent at work, a role set on the page)
+      const r = await $.process.run(['veche', 'person', call.description, `role=${role}`], { timeoutMs: ASK_MS }).catch(() => undefined)
+      if (r?.exitCode === 0) m.people.set(call.description, { ...m.people.get(call.description), role })
     }
     const p = await agentPrefs($, m)
     const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.people.get(call.description)) : call.prompt
