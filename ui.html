@@ -325,6 +325,16 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .folder summary::before { content: '▸'; font-size: 12px; width: 10px; transition: transform .15s; }
 .folder[open] summary::before { transform: rotate(90deg); }
 .folder summary .count { font-weight: 500; opacity: .7; }
+.sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.folder summary:hover .sortBtn, .rooms li.lobby:hover .sortBtn, .sortBtn:focus-visible, .sortBtn.set { opacity: 1; }
+.sortBtn.set { color: var(--accent); } /* a folder in an order of its own says so */
+.sortBtn:hover { color: var(--fg); background: var(--hover); }
+.sortBtn svg { width: 14px; height: 14px; }
+#sortMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+#sortMenu .h { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+#sortMenu button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+#sortMenu button:hover { background: var(--hover); }
+#sortMenu button.on { color: var(--accent); font-weight: 600; }
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
 #archived > ul { opacity: .7; }
@@ -559,7 +569,10 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
 #doing .row { display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; padding: 3px 11px 3px 9px; border-radius: 999px; border: 1px solid var(--line);
   background: color-mix(in srgb, var(--panel) 90%, transparent); backdrop-filter: blur(6px); font-size: 12px; color: var(--muted); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
-#doing .row::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 0 var(--green); animation: breathe 1.8s ease-out infinite; }
+#doing .row::before { content: ''; flex: none; width: 11px; height: 11px; border-radius: 50%; background: conic-gradient(from 0turn, transparent 0 .2turn, color-mix(in srgb, var(--green) 35%, transparent) .45turn, var(--green));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); animation: doingSpin .8s linear infinite; } /* a ring that runs while a call does */
+#doing .row.thinking::before { background: conic-gradient(from 0turn, transparent 0 .2turn, color-mix(in srgb, var(--accent) 35%, transparent) .45turn, var(--accent)); animation-duration: 2s; } /* slower while it thinks */
+@keyframes doingSpin { to { transform: rotate(1turn); } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
@@ -797,6 +810,7 @@ const T = RU ? {
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать',
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
+  sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, alone: 'Синка с другими устройствами нет', noTasks: 'Задач на дорожке пока нет',
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
@@ -847,6 +861,7 @@ const T = RU ? {
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove',
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
+  sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, alone: 'No other devices sync here', noTasks: 'No tasks on a track yet',
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
@@ -1156,6 +1171,7 @@ function where(tr) {
 }
 // Each step's icon, drawn like the page's other icons (Lucide).
 const GLYPHS = {
+  sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
   todo: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
   work: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   build: '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
@@ -1431,6 +1447,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
+let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser; none: by time, the dragged order kept
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
 let firstVisit = !seen; // on the very first visit everything already there counts as read
@@ -1442,6 +1459,48 @@ seenMe ||= {};
 // While the pointer is over the list nothing moves, so a click lands where it
 // aimed; a room new meanwhile waits at the bottom until the pointer leaves.
 const placedAt = {}; // room → the last entry it is sorted by
+// ordered: rooms by what a folder's order picked: by time, newest first; by
+// status, the earliest step of the track first; by name; up turns it round.
+const stepRank = r => (w => w ? STEPS.indexOf(w.k) : -1)(where(r.track));
+const ORDERS = {
+  time: (a, b) => (b.last || 0) - (a.last || 0),
+  status: (a, b) => stepRank(a) - stepRank(b) || (b.last || 0) - (a.last || 0),
+  name: (a, b) => (a.topic || a.name).localeCompare(b.topic || b.name),
+};
+const ordered = (rs, s) => (o => s.up ? o.reverse() : o)([...rs].sort(ORDERS[s.by] || ORDERS.time));
+// sortBtn opens a folder's order: the one picked is marked, picked again it
+// turns round; by time newest first is the default and keeps the dragged order.
+const sortMenu = el('div', '');
+[sortMenu.id, sortMenu.popover] = ['sortMenu', 'auto'];
+document.body.append(sortMenu);
+function sortBtn(f) {
+  const b = el('button', 'sortBtn' + (folderSort[f] ? ' set' : ''), glyph('sort'));
+  b.type = 'button';
+  b.setAttribute('aria-label', T.sortRooms);
+  b.onkeydown = e => e.stopPropagation(); // Enter opens the menu, not the room or the folder
+  b.onclick = e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const s = folderSort[f] || {by: 'time', up: false};
+    sortMenu.replaceChildren(el('div', 'h', T.sortRooms), ...Object.keys(ORDERS).map(k => {
+      const o = el('button', k === s.by ? 'on' : '', T.sortBy[k], k === s.by ? el('span', 'dir', s.up ? '↑' : '↓') : null);
+      o.type = 'button';
+      o.onclick = () => {
+        const next = {by: k, up: k === s.by ? !s.up : false};
+        if (next.by === 'time' && !next.up) delete folderSort[f]; else folderSort[f] = next;
+        prefs.set('folderSort', folderSort);
+        sortMenu.hidePopover();
+        renderRooms(allRooms);
+      };
+      return o;
+    }));
+    sortMenu.showPopover();
+    const r = b.getBoundingClientRect();
+    sortMenu.style.top = r.bottom + 4 + 'px';
+    sortMenu.style.left = Math.max(8, Math.min(r.right - sortMenu.offsetWidth, innerWidth - sortMenu.offsetWidth - 8)) + 'px';
+  };
+  return b;
+}
 function sortRooms(rooms) {
   const hold = $('nav').matches(':hover');
   for (const r of rooms) if (!hold || !(r.name in placedAt)) placedAt[r.name] = hold ? 0 : r.last;
@@ -1481,6 +1540,7 @@ function renderRooms(rooms) {
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
   }
+  for (const [f, rs] of groups) if (folderSort[f]) groups.set(f, [...ordered(rs.filter(isPinned), folderSort[f]), ...ordered(rs.filter(r => !isPinned(r)), folderSort[f])]); // its pinned stay on its top
   // One mark a room: what was addressed to this human (blue), then the rest
   // (grey: agents among themselves); a question for them is the room's status.
   const mark = r => {
@@ -1514,12 +1574,13 @@ function renderRooms(rooms) {
     fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
     head.prepend(fold);
+    head.querySelector('.name').append(sortBtn(f));
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
       head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
-    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, rs))) : null);
+    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...rs.map(r => item(r, folderSort[f] ? undefined : rs))) : null);
   };
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
@@ -1534,8 +1595,8 @@ function renderRooms(rooms) {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
     const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
-        waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null),
-      el('ul', 'rooms', ...rs.map(r => item(r, rs))));
+        waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
+      el('ul', 'rooms', ...rs.map(r => item(r, folderSort[f] ? undefined : rs))));
     d.open = !closed[f];
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
@@ -2037,7 +2098,7 @@ function renderDoing() {
   const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
   const rows = here.filter(n => n !== me && isBusy(n)).map(n => { // the whole turn, thinking between calls too: a row that came and went with each call shook the feed
     const d = doing[n], s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0;
-    const r = el('div', 'row', el('b', '', shown(n)), d ? el('code', '', d.text) : el('span', 'think', T.thinking), d ? el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`) : null);
+    const r = el('div', 'row' + (d ? '' : ' thinking'), el('b', '', shown(n)), d ? el('code', '', d.text) : el('span', 'think', T.thinking), d ? el('span', 'ago', s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`) : null);
     if (d) r.title = d.text;
     return r;
   });
