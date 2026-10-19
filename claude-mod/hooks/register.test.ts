@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { forSubagent, frame, mayRun, speaks, split } from './register'
 
@@ -439,6 +439,8 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'eva', 'task')).toEqual(['builder'])
   expect(mayRun({}, 'stand-reload', undefined)).toBeUndefined()
   expect(mayRun({ 'stand-reload': [] }, 'stand-reload', 'eva')).toBeUndefined() // an empty rule, as the daemon takes it: anyone
+  expect(mayRun({ x: ['tester-?'] }, 'x', 'tester-2')).toBeUndefined() // the daemon's patterns: path.Match
+  expect(mayRun({ x: ['*-builder'] }, 'x', 'eva')).toEqual(['*-builder'])
   const ran: string[] = []
   on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Skill' }, (_$, e) => { ran.push(String((e as { skill?: unknown }).skill)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
@@ -454,7 +456,35 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   const skill = await $.tool.call({ tool: 'Skill', skill: 'team-skills:stand-reload' })
   const bash = await $.tool.call({ tool: 'Bash', command: 'bash ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/scripts/reload.sh main4' })
   await $.tool.call({ tool: 'Bash', command: 'git status' })
+  await $.tool.call({ tool: 'Bash', command: 'cat ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/SKILL.md' }) // reading how to ask is anyone's
   expect((skill as { deny?: string }).deny).toContain('@builder')
   expect((bash as { deny?: string }).deny).toContain('@builder')
-  expect(ran).toEqual(['team-skills:stand-reload', 'git status'])
+  expect(ran).toEqual(['team-skills:stand-reload', 'git status', 'cat ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/SKILL.md'])
+})
+
+test('a watch that fails starts again, and what it says on stderr is no event', async ($, on) => {
+  const clock = mock.clock(on)
+  const submitted: string[] = []
+  let runs = 0
+  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', async function* () {
+    if (++runs === 1) { // the daemon restarting longer than the watch waits
+      yield { stream: 'stderr', text: 'veche: daemon did not come back\n' }
+      return { value: { code: 1, signal: null } }
+    }
+    yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: back\n' }
+    await new Promise(resolve => setTimeout(resolve, 800))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__veche__join', name: 'w-1' })
+  await clock.settle()
+  await clock.advance(5_000)
+  await new Promise(resolve => setTimeout(resolve, 500))
+  expect(runs).toBe(2)
+  expect(submitted.join('\n')).toContain('rasa → w-1: back')
+  expect(submitted.join('\n')).not.toContain('did not come back')
 })

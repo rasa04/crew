@@ -84,14 +84,22 @@ type Mod = {
   beats: Map<string, number> // name → when the daemon last heard it works
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
+  prefs?: { at: number; got: { model?: string; effort?: string } } // what subagents under Veche names run on
 }
+
+// ASK_MS: how long a hook waits on the veche CLI; a daemon that is down then
+// costs a tool call that much once in CACHE_MS, not every call its 15 s wait.
+const ASK_MS = 2_000, CACHE_MS = 30_000
+
+// glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class.
+const glob = (w: string) => new RegExp('^' + w.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$')
 
 // mayRun: whether a Veche name, an agent doing role, may run a skill under
 // rules like builder (a role or a name) or tester* (no rule or an empty one, anyone).
 export function mayRun(rules: Record<string, string[]>, skill: string, name: string | undefined, role?: string): string[] | undefined {
   const who = rules[skill]
   if (!who?.length) return undefined
-  const match = (w: string) => w.endsWith('*') ? name?.startsWith(w.slice(0, -1)) : name === w || role === w
+  const match = (w: string) => (name !== undefined && glob(w).test(name)) || role === w
   return who.some(match) ? undefined : who
 }
 
@@ -108,9 +116,15 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
 }
 
 async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, string[]>> {
-  if (m.skills === undefined || Date.now() - m.skills.at > 30_000) {
-    const r = await $.process.run(['veche', 'rights'])
-    m.skills = { at: Date.now(), rules: (JSON.parse(r.stdout) as { skill?: Record<string, string[]> }).skill ?? {} }
+  if (m.skills === undefined || Date.now() - m.skills.at > CACHE_MS) {
+    let rules: Record<string, string[]> = {} // no answer: no rule, until the next look
+    try {
+      const r = await $.process.run(['veche', 'rights'], { timeoutMs: ASK_MS })
+      if (r.exitCode === 0) rules = (JSON.parse(r.stdout) as { skill?: Record<string, string[]> }).skill ?? {}
+    } catch {
+      // the daemon is down or slow
+    }
+    m.skills = { at: Date.now(), rules }
   }
   return m.skills.rules
 }
@@ -233,10 +247,19 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
 }
 
 // agentPrefs: the model and effort the page set for subagents under Veche
-// names (veche agents); its callers take a failure for nothing set.
-async function agentPrefs($: EngineInterface): Promise<{ model?: string; effort?: string }> {
-  const { exitCode, stdout } = await $.process.run(['veche', 'agents'])
-  return exitCode === 0 ? JSON.parse(stdout) : {}
+// names (veche agents); a failure is nothing set, until the next look.
+async function agentPrefs($: EngineInterface, m: Mod): Promise<{ model?: string; effort?: string }> {
+  if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
+    let got = {}
+    try {
+      const { exitCode, stdout } = await $.process.run(['veche', 'agents'], { timeoutMs: ASK_MS })
+      if (exitCode === 0) got = JSON.parse(stdout)
+    } catch {
+      // the daemon is down or slow
+    }
+    m.prefs = { at: Date.now(), got }
+  }
+  return m.prefs.got
 }
 
 // readSubagents learns the ids of the session's subagents from the files
@@ -317,18 +340,37 @@ function listen($: EngineInterface, m: Mod, name: string) {
     m.people.set(name, { gender, display, role: m.people.get(name)?.role ?? role })
   }).catch(() => {})
   void (async () => {
-    let tail = ''
-    try {
-      for await (const chunk of $.process.spawn({ argv: ['veche', 'watch', '--for', name] })) {
-        if (!('text' in chunk)) continue
-        const [got, rest] = split(tail + chunk.text)
-        tail = rest
-        if (got.length > 0) heard($, m, name, got)
+    // A watch that fails (a daemon restarting longer than it waits) starts
+    // again; one refused (another session holds the name) or ended does not.
+    let said = ''
+    for (;;) {
+      let tail = '', code: number | null = 0, cannot = false
+      said = ''
+      try {
+        const watch = $.process.spawn({ argv: ['veche', 'watch', '--for', name] })
+        for await (const chunk of watch) {
+          if (!('text' in chunk)) continue
+          if (chunk.stream === 'stderr') { // its errors, no events
+            said += chunk.text
+            continue
+          }
+          const [got, rest] = split(tail + chunk.text)
+          tail = rest
+          if (got.length > 0) heard($, m, name, got)
+        }
+        code = (await watch.result).code
+      } catch (err) {
+        said += String(err)
+        cannot = true // it could not start, or the module is going: no use trying again
       }
-      $.ui.status(`not listening for ${name}: join again to get its events`) // the engine prefixes "veche:"
-    } catch (err) {
-      $.ui.status(`not listening for ${name}: ${String(err).slice(0, 60)}`)
+      if (code === 0 || cannot || /taken by another session|unknown recipient/.test(said)) break
+      try {
+        await $.clock.sleep(5_000)
+      } catch {
+        break // the module reloaded: its new self listens
+      }
     }
+    $.ui.status(`not listening for ${name}: ${said.trim().slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "veche:"
     m.watching.splice(m.watching.indexOf(name), 1)
   })()
 }
@@ -376,7 +418,9 @@ export const register: Register = on => {
   })
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const command = String((e as { command?: unknown }).command ?? '')
-    const deny = await skillDeny($, m, e.agentId, rules => Object.keys(rules).find(k => command.includes(`/${k}/`)))
+    // A script under the skill's folder, as a path: reading its SKILL.md is anyone's. It guards against
+    // slips, not against an agent set on it (cd into the folder, a variable).
+    const deny = await skillDeny($, m, e.agentId, rules => Object.keys(rules).find(k => new RegExp(`/${k.replace(/[^\w-]/g, '\\$&')}/(?:[^\\s/]+/)*scripts/`).test(command)))
     return deny === undefined ? next(e) : { deny }
   })
 
@@ -394,7 +438,7 @@ export const register: Register = on => {
       m.people.set(call.description, { ...m.people.get(call.description), role })
       void $.process.run(['veche', 'person', call.description, `role=${role}`]).catch(() => {})
     }
-    const p = await agentPrefs($).catch(() => ({}) as { effort?: string })
+    const p = await agentPrefs($, m)
     const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.people.get(call.description)) : call.prompt
     const ran = await next({ ...e, effort: call.effort ?? p.effort, prompt })
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
@@ -405,7 +449,7 @@ export const register: Register = on => {
     // Explore inherits the parent's model; a search needs no Opus.
     if (e.model === undefined && e.subagentType === 'Explore') return next({ ...e, model: 'claude-haiku-5-5' })
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
-    const p = await agentPrefs($).catch(() => ({}) as { model?: string })
+    const p = await agentPrefs($, m)
     return next(p.model === undefined ? e : { ...e, model: p.model })
   })
 
