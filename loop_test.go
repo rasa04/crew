@@ -347,6 +347,30 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	}
 }
 
+// A command that ends its lines with CRLF, as Windows tools do, reads as one
+// that ends them with LF: its until matches, its task text has no \r.
+func TestLoopReadsCRLFAsLF(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	s := openTest(t, t.TempDir())
+	l, err := startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "(?m)^merged$", Cmd: []string{"sh", "-c", `printf 'merged\r\nmaster\r\n'`}}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("until never matched a CRLF line")
+		}
+	}
+	if task := loopTask(t, s); task.State != "completed" || task.Text != "merged" {
+		t.Fatalf("task %+v", task)
+	}
+}
+
 // A watcher says only what changed: the same line twice is news twice.
 func TestLoopWatcherRepeatIsNews(t *testing.T) {
 	s := openTest(t, t.TempDir())

@@ -529,7 +529,8 @@ func (c *capped) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (c *capped) String() string { return string(c.b) }
+// String: what was kept, its lines ended by LF whatever the command used (Windows tools end them CRLF).
+func (c *capped) String() string { return strings.ReplaceAll(string(c.b), "\r\n", "\n") }
 
 func firstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
