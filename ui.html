@@ -642,20 +642,23 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
 /* A row floats like a drop of glass: it rises in from a blur and springs, bobs
    and gives a little as it hangs there, and colour runs round its rim; each in
-   a phase of its own (--i), and it sinks away when done. The rim turns in steps,
-   four a second: drawn each frame, it kept the page from ever going idle. */
-@property --flow { syntax: '<angle>'; inherits: false; initial-value: 0turn; }
-#doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; box-sizing: border-box; height: 26px; line-height: 18px; padding: 3px 11px 3px 9px; /* one height whatever it says: a row a fraction taller moved the feed */ border-radius: 999px; border: 1px solid transparent;
-  background: linear-gradient(color-mix(in srgb, var(--panel) 96%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)) padding-box,
-    conic-gradient(from var(--flow), color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent)) border-box;
+   a phase of its own (--i), and it sinks away when done. The rim is a conic
+   gradient under the row's fill, showing in a 1px ring round it; it turns whole,
+   on the compositor: smooth, and nothing is painted again each frame (an angle
+   animated in the gradient itself was, and kept the page from ever going idle). */
+#doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; box-sizing: border-box; height: 26px; line-height: 18px; padding: 4px 12px 4px 10px; /* one height whatever it says: a row a fraction taller moved the feed */ border-radius: 999px;
   font-size: calc(12px * var(--fs, 1)); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); will-change: translate, scale; /* no backdrop blur: redrawn each frame it floats, it made the feed lag */
-  animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both, rowFloat 4.2s ease-in-out infinite, rowFlow 5s steps(20) infinite;
-  animation-delay: 0s, calc(var(--i, 0) * -.9s), calc(var(--i, 0) * -1.3s); }
+  animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both, rowFloat 4.2s ease-in-out infinite;
+  animation-delay: 0s, calc(var(--i, 0) * -.9s); }
+#doing .row::before { content: ''; position: absolute; z-index: -2; left: 50%; top: 50%; width: calc(100% + 60px); aspect-ratio: 1; transform: translate(-50%, -50%); /* wide enough to cover the row at any turn */
+  background: conic-gradient(color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent));
+  animation: rowFlow 5s linear infinite; animation-delay: calc(var(--i, 0) * -1.3s); }
+#doing .row::after { content: ''; position: absolute; z-index: -1; inset: 1px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 96%, transparent); }
 #doing .row.out { animation: rowOut .4s ease-in forwards; }
 @keyframes rowIn { from { opacity: 0; transform: translateY(12px) scale(.86); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes rowOut { to { opacity: 0; transform: translateY(8px) scale(.9); filter: blur(5px); } }
 @keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
-@keyframes rowFlow { to { --flow: 1turn; } }
+@keyframes rowFlow { to { transform: translate(-50%, -50%) rotate(1turn); } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/18px var(--mono); color: var(--fg); }
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
@@ -664,6 +667,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* A click shows the whole call, wrapped; another folds it back. */
 #doing .row { cursor: pointer; }
 #doing .row.open { height: auto; align-items: flex-start; border-radius: 13px; }
+#doing .row.open::after { border-radius: 12px; }
 #doing .row.open code { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What an agent does, in a face of its own: a pen writes while it thinks,
    text types in a terminal, a line runs down a page, a pen moves, a lens
@@ -712,8 +716,9 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .act.ask { color: var(--amber); }
 .act.ask .hand { transform-origin: 50% 90%; animation: actWave2 1.3s ease-in-out infinite; }
 @keyframes actWave2 { 0%, 60%, 100% { transform: rotate(0); } 15%, 45% { transform: rotate(-14deg); } 30% { transform: rotate(12deg); } }
-#doing .row.ask { color: var(--amber); background: linear-gradient(color-mix(in srgb, var(--amber-bg) 92%, transparent), color-mix(in srgb, var(--amber-bg) 92%, transparent)) padding-box,
-  linear-gradient(color-mix(in srgb, var(--amber) 70%, transparent), color-mix(in srgb, var(--amber) 70%, transparent)) border-box; }
+#doing .row.ask { color: var(--amber); }
+#doing .row.ask::before { background: color-mix(in srgb, var(--amber) 70%, transparent); animation: none; }
+#doing .row.ask::after { background: color-mix(in srgb, var(--amber-bg) 92%, transparent); }
 #doing .row.ask .asks { flex: none; font-weight: 500; }
 #text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
 #text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
@@ -891,7 +896,7 @@ aside summary:hover { color: var(--fg); }
   .rooms li { transition: none !important; }
   .av.loop .turn, .av.loop .run { animation: none; }
   .av.face, .av.face * { animation: none !important; }
-  #doing .row, #doing .act { animation: none !important; }
+  #doing .row, #doing .row::before, #doing .act { animation: none !important; }
   .act * { animation: none !important; stroke-dashoffset: 0 !important; opacity: 1 !important; }
   .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; }
   #composer .box { transition: border-color .15s !important; }
