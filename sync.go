@@ -196,12 +196,8 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	if len(line) == 0 || len(line) > 4*maxBody {
 		return nil, errors.New("bad line size")
 	}
-	var st stored
-	if err := json.Unmarshal(line, &st); err != nil {
-		return nil, err
-	}
-	var e Entry
-	if err := json.Unmarshal(st.E, &e); err != nil {
+	st, e, err := decodeLine(line)
+	if err != nil {
 		return nil, err
 	}
 	// Room and author become path components: only hex gets that far.

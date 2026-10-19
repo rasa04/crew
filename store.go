@@ -634,13 +634,20 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 // parseLine decodes one feed line and checks it continues the chain.
 // ponytail: signatures are not re-verified on load, the files are our own;
 // entries arriving from other nodes must be verified before they are stored.
-func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
+// decodeLine: a stored line's envelope and the entry it signs.
+func decodeLine(b []byte) (stored, Entry, error) {
 	var st stored
-	if err := json.Unmarshal(b, &st); err != nil {
-		return nil, err
-	}
 	var e Entry
-	if err := json.Unmarshal(st.E, &e); err != nil {
+	err := json.Unmarshal(b, &st)
+	if err == nil {
+		err = json.Unmarshal(st.E, &e)
+	}
+	return st, e, err
+}
+
+func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
+	st, e, err := decodeLine(b)
+	if err != nil {
 		return nil, err
 	}
 	if e.Room != roomID || e.Author != author {
@@ -1021,11 +1028,12 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if len(b.Fields) == 0 {
 			return nil, nil, errors.New("no card fields")
 		}
+		r, role := loadRights(s.dir), loadPeople(s.dir)[id.Name].Role // read once, not per field, under the store's lock
 		for k, v := range b.Fields {
 			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 				return nil, nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 			}
-			if who := loadRights(s.dir).Card[k]; v != "" && id.Kind != "human" && !allowed(who, id.Name, loadPeople(s.dir)[id.Name].Role) { // clearing a step is anyone's: it only takes it back
+			if who := r.Card[k]; v != "" && id.Kind != "human" && !allowed(who, id.Name, role) { // clearing a step is anyone's: it only takes it back
 				return nil, nil, refusal("setting the card's "+k, who)
 			}
 		}
@@ -1074,7 +1082,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 			}
 			if l != nil && l.holder != id.pub {
 				s.addWaiter(name, b.Res, id.pub, l.until)
-				busy := &BusyError{LeaseView{Res: b.Res, Holder: s.name(l.holder), Until: l.until, Note: l.note}}
+				busy := &BusyError{s.leaseView(b.Res, l)}
 				if where != room {
 					busy.Room = where.Name
 				}
@@ -1232,6 +1240,15 @@ func (s *Store) Known(n string) bool {
 
 func (s *Store) knownNames() []string {
 	return slices.Compact(slices.Sorted(maps.Values(s.names)))
+}
+
+// askView and leaseView: a question and a lease as tools and the page see them.
+func (s *Store) askView(a *askState) AskView {
+	return AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts}
+}
+
+func (s *Store) leaseView(res string, l *leaseState) LeaseView {
+	return LeaseView{Res: res, Holder: s.name(l.holder), Until: l.until, Note: l.note}
 }
 
 // resolve expands a short entry id within a room.
@@ -1432,7 +1449,8 @@ func (s *Store) view(r *rec) View {
 	var b answerBody
 	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
 		if a := r.room.asks[b.Ask]; a != nil {
-			v.Asked = &AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts}
+			av := s.askView(a)
+			v.Asked = &av
 		}
 	}
 	return v
@@ -1450,7 +1468,9 @@ func (s *Store) OpenAsks(name string) []AskView {
 	for _, r := range s.rooms {
 		for _, a := range r.asks {
 			if a.answeredBy == "" && (slices.Contains(a.to, name) || slices.Contains(a.to, "all")) {
-				out = append(out, AskView{ID: a.id, Room: r.Name, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts})
+				v := s.askView(a)
+				v.Room = r.Name
+				out = append(out, v)
 			}
 		}
 	}
@@ -1575,13 +1595,13 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	for res, l := range room.leases {
 		if l.until > now {
-			st.Leases = append(st.Leases, LeaseView{Res: res, Holder: s.name(l.holder), Until: l.until, Note: l.note})
+			st.Leases = append(st.Leases, s.leaseView(res, l))
 		}
 	}
 	sort.Slice(st.Leases, func(i, j int) bool { return st.Leases[i].Res < st.Leases[j].Res })
 	for _, a := range room.asks {
 		if a.answeredBy == "" {
-			st.Asks = append(st.Asks, AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts})
+			st.Asks = append(st.Asks, s.askView(a))
 		}
 	}
 	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
