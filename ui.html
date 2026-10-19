@@ -11,21 +11,21 @@
 /* Colors after the Claude app: near-black panes, a darker side, grey selection, terracotta accent. */
 :root {
   --bg: #ffffff; --side: #f7f7f5; --panel: #f3f3f1; --fg: #1f1e1d; --muted: #666560; --line: #e6e5e1; --hover: #efeeea;
-  --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --rl: 46%; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
+  --sel: #e7e6e2; --btn: #ecebe8; --accent: #c96442; --accent-text: #a54d2c; /* text in the accent: 4.5:1 on every light surface */ --rl: 46%; --accent-bg: #f6e4dc; --on-accent: #ffffff; --code: #b4532a;
   --amber: #9a5b00; --amber-bg: #fbefd9; --green: #2f7d4f; --green-bg: #e3f2e8; --red: #b3261e; --red-bg: #fbe9e7; --av-l: 46%; --who-l: 28%;
   --bubble: #f3f3f1; --mine: #f6e6de; --inset: rgba(0, 0, 0, .05); --link: #2f6fbf; --violet: #7c4dbd;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-    --sel: #333333; --btn: #383838; --accent: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
+    --sel: #333333; --btn: #383838; --accent: #d97757; --accent-text: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
     --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
     --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
   }
 }
 :root[data-theme="dark"] {
   --bg: #151515; --side: #111111; --panel: #212121; --fg: #ecebe8; --muted: #9b9993; --line: #2a2a2a; --hover: #1d1d1d;
-  --sel: #333333; --btn: #383838; --accent: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
+  --sel: #333333; --btn: #383838; --accent: #d97757; --accent-text: #d97757; --rl: 62%; --accent-bg: #3a2620; --on-accent: #1f1e1d; --code: #f08d8a;
   --amber: #e8b04a; --amber-bg: #2a2316; --green: #74c08a; --green-bg: #1a2a1e; --red: #f07a78; --red-bg: #2e1a19; --av-l: 66%; --who-l: 70%;
   --bubble: #232322; --mine: #36261f; --inset: rgba(0, 0, 0, .25); --link: #7fb2f0; --violet: #b18cf0;
 }
@@ -73,7 +73,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #me { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #prefsBtn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
 #prefsBtn:hover svg { transform: rotate(90deg); color: var(--fg); }
-#prefsBtn.on svg { color: var(--accent); }
+#prefsBtn.on svg { color: var(--accent-text); }
 /* Pages in place of a room (Veche's own, the settings): a sticky head, then
    sections, each a title over a sheet of rows — what it is on the left, the
    control on the right. */
@@ -142,7 +142,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .conn.ok { color: var(--green); }
 /* Veche's page: what waits on the human, the tasks by step, the agents and the devices beside. */
 .brand { cursor: pointer; border-radius: 8px; }
-.brand:hover b, .brand:focus-visible b { color: var(--accent); }
+.brand:hover b, .brand:focus-visible b { color: var(--accent-text); }
 .brand:focus-visible { outline: none; }
 .homeGrid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 28px; align-items: start; }
 @container (min-width: 900px) { .homeGrid { grid-template-columns: minmax(0, 1fr) 300px; } }
@@ -151,7 +151,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .askHead .av { width: 20px; height: 20px; border-radius: 6px; }
 .askHead b { color: var(--fg); font-weight: 600; }
 .askHead a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
-.askHead a:hover { color: var(--accent); }
+.askHead a:hover { color: var(--accent-text); }
 .askItem p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .askItem .opts { margin-top: 10px; }
 .askItem .opts button { border-radius: 999px; background: var(--btn); }
@@ -252,7 +252,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage { display: inline-flex; flex: none; height: 18px; border-radius: 5px; overflow: hidden; font-size: 10.5px; font-weight: 600; line-height: 18px; white-space: nowrap; }
 .stage > span { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; color: var(--muted); background: color-mix(in srgb, currentColor 15%, var(--side)); } /* opaque: a hovered or open room's tint does not show through */
 .stage svg { width: 11px; height: 11px; flex: none; }
-.stage .run { color: var(--accent); } /* a wait is no alarm: it stays grey */
+.stage .run { color: var(--accent-text); } /* a wait is no alarm: it stays grey */
 .stage .ok { color: var(--green); }
 .stage .fail { color: var(--red); }
 .stage .part, .stage .need { color: var(--amber); }
@@ -277,15 +277,15 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .nowTxt b { font-weight: 600; }
 .nowTxt span { color: var(--muted); }
 .nowTxt span svg { width: 10px; height: 10px; vertical-align: -1px; margin-right: 3px; }
-.nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
+.nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent-text); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
 #trackPop { position: absolute; top: calc(100% + 6px); z-index: 6; width: 300px; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } }
 .node.todo svg { opacity: .45; }
 .node.ok { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--side)); }
-.node.run { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
+.node.run { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
 .node.fail { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--side)); }
 .node.part { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--side)); }
-.node.wait { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--side)); } /* waiting on someone is under way too */
+.node.wait { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--side)); } /* waiting on someone is under way too */
 /* A step under way breathes: a ring that grows and fades, transform and opacity only. */
 .node.run::after, .node.wait::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid currentColor; animation: breathe 1.8s ease-out infinite; pointer-events: none; }
 @keyframes breathe { from { transform: scale(1); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
@@ -301,7 +301,7 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 .now b span { font-weight: 400; color: currentColor; }
 .now .note { grid-column: 2; }
 #trackPop .waitNow { margin: 6px 4px 2px; }
-.now.ok { color: var(--green); } .now.run { color: var(--accent); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
+.now.ok { color: var(--green); } .now.run { color: var(--accent-text); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
 .watch { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
@@ -341,20 +341,24 @@ main header h2 .htopic { margin-left: 8px; font-size: 14px; font-weight: 400; co
 #roomsSec h3 { display: flex; align-items: center; padding-right: 10px; }
 #roomsSec h3 .sortBtn { margin-left: auto; opacity: .75; } /* the order of all rooms is always in sight; a folder's shows on hover */
 #roomsSec h3 .sortBtn:hover, #roomsSec h3 .sortBtn.set { opacity: 1; }
-.sortBtn.set { color: var(--accent); } /* a folder in an order of its own says so */
+.sortBtn.set { color: var(--accent-text); } /* a folder in an order of its own says so */
 .sortBtn:hover { color: var(--fg); background: var(--hover); }
 .sortBtn svg { width: 14px; height: 14px; }
 #sortMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
 #sortMenu .h { padding: 4px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #sortMenu button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 6px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
 #sortMenu button:hover { background: var(--hover); }
-#sortMenu button.on { color: var(--accent); font-weight: 600; }
+#sortMenu button.on { color: var(--accent-text); font-weight: 600; }
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
 #archived > ul { opacity: .7; }
 .rooms li.lobby { grid-template-columns: 18px minmax(0, 1fr) auto; padding-left: 2px; }
-.fold { grid-row: span 2; align-self: stretch; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: 14px; border-radius: 6px; }
+.fold { grid-row: span 2; align-self: stretch; flex: none; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: 14px; border-radius: 6px; }
 .fold:hover { color: var(--fg); background: var(--hover); }
+/* Small controls take a finger's touch: a 24 px hit area around what they draw. */
+:is(.sortBtn, .watch .kick)::before { content: ''; position: absolute; inset: -3px; }
+:is(.sortBtn, .watch .kick) { position: relative; }
+.node::before { content: ''; position: absolute; inset: -4px; }
 .fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
 .epic.open .fold::before { transform: rotate(90deg); }
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
@@ -376,10 +380,10 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 #title a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
 #title a svg { width: 14px; height: 14px; color: var(--muted); }
 #title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-#title a:hover svg { color: var(--accent); }
+#title a:hover svg { color: var(--accent-text); }
 .icon { background: none; border: 0; color: var(--muted); padding: 7px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; line-height: 1; font-size: 13px; }
 .icon:hover { background: var(--hover); color: var(--fg); }
-.icon.on { color: var(--accent); }
+.icon.on { color: var(--accent-text); }
 .icon svg { width: 18px; height: 18px; flex: none; }
 .icon .label:empty { display: none; }
 /* The share panel: the read-only link at each address, under the header. */
@@ -483,8 +487,8 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .md a.url, aside a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .kind { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
-.to { color: var(--accent); font-weight: 500; } /* whom it is for, said as a mention */
-.mention { color: var(--accent); font-weight: 500; }
+.to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
+.mention { color: var(--accent-text); font-weight: 500; }
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .mention.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; letter-spacing: -.02em; }
@@ -556,7 +560,7 @@ main header h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.25
 .ev .head b { color: var(--fg); font-weight: 600; }
 .ev .head .time { margin-left: auto; padding-left: 10px; font-size: 11.5px; opacity: .75; }
 .ev .ic { font-weight: 700; }
-.ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent); }
+.ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent-text); }
 #log > li.ev.line { margin: 4px 0; }
 .ev.line .card { padding: 3px 12px; font-size: 12px; }
 .ev.line .head b { font-weight: 500; }
@@ -577,6 +581,7 @@ body.offline main :is(button, input, select, textarea, [contenteditable]) { poin
 body.offline #err { display: none; } /* every failure now is that one, said on top */
 #suggest { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
 #suggest button { border-radius: 999px; font-size: 13px; padding: 3px 10px; }
+#suggest button.on { background: var(--accent-bg); }
 /* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
@@ -618,7 +623,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .act { flex: none; width: 15px; height: 15px; color: var(--green); overflow: visible; }
 #doing .act { animation: actPop .45s cubic-bezier(.2, .9, .3, 1.6) both; } /* a new kind of call pops its face in */
 @keyframes actPop { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
-.act.think { color: var(--accent); }
+.act.think { color: var(--accent-text); }
 .act * { transform-box: fill-box; transform-origin: center; }
 .act .faint { opacity: .35; }
 .act.think .ink, .act.write .line { stroke-dasharray: 1; animation: actInk 2.2s ease-in-out infinite; }
@@ -653,7 +658,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
 #text .blk { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; position: relative; margin: 4px 0; cursor: default; -webkit-user-select: none; user-select: none; } /* inline: the cursor can stand right after one */
 #text .q { padding: 3px 30px 4px 10px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--inset); font-size: 13px; }
-#text .q b { display: block; color: var(--accent); font-weight: 600; }
+#text .q b { display: block; color: var(--accent-text); font-weight: 600; }
 #text .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
 #text .pic .frame { display: inline-block; position: relative; vertical-align: top; }
 #text .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
@@ -711,7 +716,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .agent b { font-size: 12.5px; font-weight: 600; line-height: 16px; }
 #tip .agent .st { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 #tip .agent .st svg { width: 12px; height: 12px; flex: none; }
-#tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.merged { color: var(--violet); }
+#tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent-text); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.merged { color: var(--violet); }
 #tip .agent .ctx { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
 #tip .agent .bar { flex: none; width: 48px; height: 4px; border-radius: 2px; background: var(--sel); overflow: hidden; }
 #tip .agent .bar i { display: block; height: 100%; background: var(--green); }
@@ -735,7 +740,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
   background: var(--side); color: var(--muted); opacity: 0; transition: opacity .12s; }
 .person .lead svg { width: 11px; height: 11px; }
 .person:hover .lead, .person .lead:focus-visible { opacity: 1; }
-.person .lead.on { opacity: 1; color: var(--accent); }
+.person .lead.on { opacity: 1; color: var(--accent-text); }
 .person .lead.on svg { fill: currentColor; }
 .person .lead:disabled { cursor: default; }
 @media (hover: none) { .person .lead { opacity: .6; } }
@@ -881,7 +886,7 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Ссылка на 8 часов: по ней комнату читает без входа любой в твоей сети.', shareMake: 'Сделать ссылку', dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -932,7 +937,7 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'An 8-hour link: anyone on your network reads the room with it, no sign-in.', shareMake: 'Make a link', dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -2098,9 +2103,15 @@ const tipBox = el('div', '');
 document.body.append(tipBox);
 let tipAt = null, tipWait = 0;
 const tipHide = () => { clearTimeout(tipWait); tipAt = null; tipBox.classList.remove('on'); };
-document.addEventListener('mouseover', e => {
-  for (let x = e.target; x?.getAttribute; x = x.parentElement) if (x.title) [x.dataset.tip, x.title] = [x.title, '']; // the browser would show an outer one
-  const n = e.target.closest?.('[data-tip]');
+// A tip shows on hover, on focus from the keyboard, and on a long press on a touch screen.
+document.addEventListener('mouseover', e => showTip(e.target));
+document.addEventListener('focusin', e => { if (e.target.matches?.(':focus-visible')) showTip(e.target); });
+document.addEventListener('focusout', tipHide);
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTip(e.target); }, true);
+document.addEventListener('pointerup', e => { if (e.pointerType === 'touch' && !tipBox.classList.contains('on')) tipHide(); }, true); // a tap is no long press
+function showTip(target) {
+  for (let x = target; x?.getAttribute; x = x.parentElement) if (x.title) [x.dataset.tip, x.title] = [x.title, '']; // the browser would show an outer one
+  const n = target.closest?.('[data-tip]');
   if (n === tipAt) return;
   tipHide();
   if (!n) return;
@@ -2116,7 +2127,7 @@ document.addEventListener('mouseover', e => {
     tipBox.style.top = (r.top - b.height - 6 >= 6 ? r.top - b.height - 6 : r.bottom + 6) + 'px';
     tipBox.classList.add('on');
   }, 350);
-});
+}
 document.addEventListener('mousedown', tipHide, true);
 addEventListener('scroll', tipHide, true);
 // sure asks before a step a slip of the hand would take: the question by what
@@ -2357,6 +2368,7 @@ function leadButton(name, lead) {
   return b;
 }
 
+let peopleOrder = []; // the room's people as last drawn
 function renderInfo(st) {
   // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
@@ -2366,7 +2378,10 @@ function renderInfo(st) {
   const orch = n => n === 'orchestrator' || (people[n] || {}).role === 'orchestrator';
   const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (allRooms.find(x => x.responsible === m.name && !x.archived) || {}).wait ? 2 : m.listening && !m.muted ? 3 : 4;
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
-  const folks = st.members.filter(m => m.kind !== 'loop').sort((a, b) => rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
+  const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
+  const at = n => held.indexOf(n);
+  const folks = st.members.filter(m => m.kind !== 'loop').sort((a, b) => at(a.name) >= 0 && at(b.name) >= 0 ? at(a.name) - at(b.name) : rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
+  peopleOrder = folks.map(m => m.name);
   $('#people').replaceChildren(...folks.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
     const state = human ? '' : m.muted ? T.muted : m.remote ? T.remote // working or not, a deaf agent says so
@@ -3000,8 +3015,8 @@ function suggest() {
   const m = /(^|\s)@([\p{L}\d._-]*)$/u.exec(beforeCaret()), q = m ? m[2].toLowerCase() : '';
   const names = m ? members.map(x => x.name).filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
   $('#suggest').hidden = !names.length;
-  $('#suggest').replaceChildren(...names.map(n => {
-    const b = el('button', '', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
+  $('#suggest').replaceChildren(...names.map((n, i) => {
+    const b = el('button', i ? '' : 'on', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
     b.type = 'button';
     b.onclick = () => pick(n);
     return b;
@@ -3078,12 +3093,22 @@ function mention(n) {
   }
 }
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// handles: a mention by the name people see tags its handle, as Veche knows names by handles.
-const handles = v => members.reduce((t, m) => shown(m.name) === m.name ? t
-  : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(m.name))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${m.name}`), v);
+// handles: a mention by the name people see tags its handle, as Veche knows names by handles:
+// anyone this device knows, not only the open room's people (an answer on Home is in another room).
+const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
+  : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = edited;
 text.onkeydown = e => {
-  if (e.key === 'Tab' && !$('#suggest').hidden) { e.preventDefault(); $('#suggest button').click(); }
+  const sug = $('#suggest');
+  if (!sug.hidden && /^(ArrowDown|ArrowUp|Tab|Enter)$/.test(e.key) && !e.shiftKey && !e.isComposing) { // the @ suggestions: arrows move, Tab or Enter picks
+    e.preventDefault();
+    const bs = [...sug.querySelectorAll('button')], at = Math.max(0, bs.findIndex(b => b.classList.contains('on')));
+    if (e.key.startsWith('Arrow')) {
+      bs[at].classList.remove('on');
+      bs[(at + (e.key === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].classList.add('on');
+    } else bs[at].click();
+    return;
+  }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
 };
 // A selection inside one message offers to reply to just that part.
@@ -3191,8 +3216,11 @@ $('#shareBtn').onclick = async () => {
   const panel = $('#sharePanel');
   if (!panel.hidden) { panel.hidden = true; return; }
   try {
-    if (!(await api('/api/shares')).some(s => s.room === room)) await api('/api/share', {room});
-    await showShare(true);
+    if ((await api('/api/shares')).some(s => s.room === room)) return await showShare(true);
+    // A link serves the room on the network for hours: asked first, not made by a stray click.
+    sure($('#shareBtn'), T.shareQ, T.shareQNote, T.shareMake, async () => {
+      try { await api('/api/share', {room}); await showShare(true); } catch (e) { $('#err').textContent = e.message; }
+    });
   } catch (e) { $('#err').textContent = e.message; }
 };
 $('#pinBtn').onclick = () => {
