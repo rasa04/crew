@@ -330,57 +330,34 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, out)
 	})
-	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", func(w http.ResponseWriter, r *http.Request) {
-		var lp Loop
-		if err := readJSON(r, &lp); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		lp, err := d.loops.Start(lp)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, lp)
-	}))
-	mux.HandleFunc("POST /api/loop/stop", local("write stop to the loop instead", func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Name, By string }
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", takes(func(r *http.Request, lp Loop) (any, error) {
+		return d.loops.Start(lp)
+	})))
+	mux.HandleFunc("POST /api/loop/stop", local("write stop to the loop instead", takes(func(r *http.Request, q struct{ Name, By string }) (any, error) {
 		if err := d.loops.Stop(q.Name, cmp.Or(q.By, s.Owner())); err != nil {
-			writeErr(w, http.StatusNotFound, err)
-			return
+			return nil, status{http.StatusNotFound, err}
 		}
-		writeJSON(w, map[string]bool{"stopping": true})
-	}))
+		return map[string]bool{"stopping": true}, nil
+	})))
 	// Read-only links to a room for people outside your devices: the human's
 	// call, from the page or a terminal (the CLI refuses agent shells).
 	mux.HandleFunc("GET /api/shares", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, d.liveShares(fromUI(r)))
 	})
-	mux.HandleFunc("POST /api/share", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Room  string
-			Hours float64
-			Stop  bool
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/share", takes(func(r *http.Request, q struct {
+		Room  string
+		Hours float64
+		Stop  bool
+	}) (any, error) {
 		if q.Stop {
-			writeJSON(w, map[string]int{"stopped": d.stopShares(q.Room)})
-			return
+			return map[string]int{"stopped": d.stopShares(q.Room)}, nil
 		}
 		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)))
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
+			return nil, err
 		}
-		writeJSON(w, map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls})
-	})
+		return map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls}, nil
+	}))
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())
 	})
@@ -413,18 +390,9 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { serveBlob(w, r, s.dir) })
 	// The human takes an agent or a finished loop out of a room.
-	mux.HandleFunc("POST /api/leave", func(w http.ResponseWriter, r *http.Request) {
-		var q struct{ Room, Name string }
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		if err := s.Leave(q.Room, q.Name); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, map[string]bool{"ok": true})
-	})
+	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
+		return map[string]bool{"ok": true}, s.Leave(q.Room, q.Name)
+	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadPeople(s.dir))
@@ -468,22 +436,15 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadRights(s.dir))
 	})
-	mux.HandleFunc("POST /api/rights", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q rights) (any, error) {
 		if !fromUI(r) {
-			writeErr(w, http.StatusForbidden, errors.New("rights are set on the page, by the human"))
-			return
-		}
-		var q rights
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
+			return nil, status{http.StatusForbidden, errors.New("rights are set on the page, by the human")}
 		}
 		if err := saveRights(s.dir, q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
+			return nil, err
 		}
-		writeJSON(w, loadRights(s.dir))
-	})
+		return loadRights(s.dir), nil
+	}))
 	// What the daemon can reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
 		_, jiraErr := jiraAuth()
@@ -498,42 +459,26 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, m)
 	})
-	mux.HandleFunc("POST /api/testers", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Name     string  `json:"name"`
-			Login    *string `json:"login"`
-			Password *string `json:"password"`
-			Account  *string `json:"account"`
-			Note     *string `json:"note"`
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/testers", takes(func(r *http.Request, q struct {
+		Name     string  `json:"name"`
+		Login    *string `json:"login"`
+		Password *string `json:"password"`
+		Account  *string `json:"account"`
+		Note     *string `json:"note"`
+	}) (any, error) {
 		m, err := setTestUser(s.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
+			return nil, err
 		}
-		writeJSON(w, testUsersSeen(m))
-	})
+		return testUsersSeen(m), nil
+	}))
 	// What subagents under Veche names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))
 	})
-	mux.HandleFunc("POST /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		var q agentPrefs
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		p, err := saveAgentPrefs(s.dir, q)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, p)
-	})
+	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agentPrefs) (any, error) {
+		return saveAgentPrefs(s.dir, q)
+	}))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		d.busy.readTranscripts()
@@ -602,26 +547,16 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
 	}))
-	mux.HandleFunc("POST /api/post", func(w http.ResponseWriter, r *http.Request) {
-		var q PostReq
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q PostReq) (any, error) {
 		if fromUI(r) {
 			q.As = ""
 		}
 		v, err := s.Post(q)
-		var busy *BusyError
-		switch {
-		case errors.As(err, &busy):
-			writeErr(w, http.StatusConflict, err)
-		case err != nil:
-			writeErr(w, http.StatusBadRequest, err)
-		default:
-			writeJSON(w, v)
+		if busy := (*BusyError)(nil); errors.As(err, &busy) {
+			return nil, status{http.StatusConflict, err}
 		}
-	})
+		return v, err
+	}))
 	mux.HandleFunc("GET /api/wait", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
 		timeout := 30 * time.Second
@@ -676,6 +611,34 @@ func filterOf(r *http.Request, s *Store) (Filter, uint64) {
 	}
 	session, _ := strconv.Atoi(q.Get("session"))
 	return Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
+}
+
+// status: an error that answers with its own status; any other is a 400.
+type status struct {
+	code int
+	error
+}
+
+// takes reads a JSON body into Q and answers what f returns, as JSON; an
+// error answers 400, or the code a status carries.
+func takes[Q any](f func(r *http.Request, q Q) (any, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var q Q
+		if err := readJSON(r, &q); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		v, err := f(r, q)
+		var st status
+		switch {
+		case errors.As(err, &st):
+			writeErr(w, st.code, st.error)
+		case err != nil:
+			writeErr(w, http.StatusBadRequest, err)
+		default:
+			writeJSON(w, v)
+		}
+	}
 }
 
 func readJSON(r *http.Request, v any) error {
