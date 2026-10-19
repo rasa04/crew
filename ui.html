@@ -506,7 +506,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent-text); font-weight: 500; }
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
-.mention.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
+.mention.tag:hover, .to.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: calc(11px * var(--fs, 1)); font-weight: 700; flex: none; letter-spacing: -.02em; }
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: var(--bg); }
 .av.face { border-radius: 9px; overflow: hidden; }
@@ -2036,9 +2036,12 @@ function renderFeed(st) {
         for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
         if (to.length) {
           const first = text.firstElementChild;
-          const mark = el('span', 'to'); // drawn by CSS, so a copied selection leaves it out
-          mark.dataset.to = to.map(n => '@' + shown(n)).join(' ');
-          (first && first.tagName === 'P' ? first : text).prepend(mark);
+          const marks = to.map(n => { // drawn by CSS, so a copied selection leaves it out; a click tags them, as a mention does
+            const mark = el('span', 'to');
+            mark.dataset.to = '@' + shown(n);
+            return taggable(mark, n);
+          });
+          (first && first.tagName === 'P' ? first : text).prepend(...marks);
         }
         const files = filesOf(rest);
         node = bubble(v, cont, '', text, files);
