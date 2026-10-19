@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -66,4 +68,42 @@ func TestLoopStopKillsGrandchildren(t *testing.T) {
 			t.Fatal("sleep outlived its loop")
 		}
 	}
+}
+
+// A daemon that stops while a run is under way lets it end and says its
+// report: the watcher has kept what it saw, so the next run would have
+// nothing to say and the change would go unsaid for good.
+func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	ctx, stop := context.WithCancel(t.Context())
+	l, err := startLoops(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := filepath.Join(t.TempDir(), "seen")
+	watcher := "[ -e " + seen + " ] && exit 0; touch " + seen + "; sleep 1; echo 'Аудит пройден'" // keeps what it saw, then says it
+	if _, err := l.Start(Loop{Name: "w", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", watcher}}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(seen); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("never ran")
+		}
+	}
+	stop()
+	l.wait(5 * time.Second)
+	st, _ := s.RoomState("r", 100)
+	for _, e := range st.Entries {
+		var b msgBody
+		if json.Unmarshal(e.Body, &b); e.From == "w" && b.Text == "Аудит пройден" {
+			if lp := l.List(); len(lp) != 1 || lp[0].Last != "Аудит пройден" {
+				t.Fatalf("the loop, for the next start: %+v", lp)
+			}
+			return
+		}
+	}
+	t.Fatal("the report of the run under way went unsaid")
 }

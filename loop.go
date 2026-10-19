@@ -97,6 +97,8 @@ type loops struct {
 	errFor    time.Duration // how long a loop fails before the room hears it; under mu
 	waitDelay time.Duration // how long a run's pipes may outlive it
 	running   sync.WaitGroup
+	runs      context.Context // what runs goes on as the daemon stops, until wait gives up on it and cuts it
+	cut       context.CancelFunc
 }
 
 // offline is a watcher's word that its host does not answer: the VPN is off,
@@ -149,6 +151,7 @@ func (g *netGate) up(host string) bool {
 
 func startLoops(ctx context.Context, s *Store) (*loops, error) {
 	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
+	l.runs, l.cut = context.WithCancel(context.Background())
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return l, nil
@@ -265,13 +268,20 @@ func (l *loops) launch(lr *loopRun) {
 }
 
 // wait gives the loops, their context done, up to d to end their runs: a
-// report a run was making is kept, not cut by the daemon's exit.
+// report a run was making is kept, not cut by the daemon's exit. What runs
+// longer is cut, and its report lost.
 func (l *loops) wait(d time.Duration) {
 	done := make(chan struct{})
 	go func() { l.running.Wait(); close(done) }()
 	select {
 	case <-done:
+		return
 	case <-time.After(d):
+	}
+	l.cut()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
 	}
 }
 
@@ -311,9 +321,16 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			continue
 		}
 		lr.offline = ""
+		if ctx.Err() != nil { // the daemon goes down: no run starts now
+			wait = 0
+			continue
+		}
 		out, failed := l.exec(ctx, lr.Loop, asked)
 		asked = false
-		if ctx.Err() != nil {
+		// Stopped, the run was cut and says nothing; the daemon going down let
+		// it end, and its report is said (the watcher has kept what it saw),
+		// unless wait gave up on it.
+		if ctx.Err() != nil && (context.Cause(ctx) != context.Canceled || l.runs.Err() != nil) {
 			wait = 0
 			continue
 		}
@@ -384,9 +401,14 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 }
 
 // exec runs the command once: its stdout, or the reason it failed.
-func (l *loops) exec(ctx context.Context, lp Loop, asked bool) (string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
+	ctx, cancel := context.WithTimeout(l.runs, runTimeout)
 	defer cancel()
+	defer context.AfterFunc(loop, func() {
+		if context.Cause(loop) != context.Canceled { // stopped; the daemon going down leaves the run to wait
+			cancel()
+		}
+	})()
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
 	// Whoever started the daemon, veche in the command writes as the loop, never as the human.
