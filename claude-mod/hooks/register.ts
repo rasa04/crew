@@ -224,7 +224,7 @@ async function compactWindow($: EngineInterface, type: string): Promise<number |
 async function configDir($: EngineInterface): Promise<string> {
   const dir = await $.env.get('CLAUDE_CONFIG_DIR')
   if (dir !== undefined) return dir
-  const home = (await $.env.get('HOME')) ?? (await $.env.get('USERPROFILE')) // Windows sets no HOME
+  const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME')) // Windows: Claude Code's home, whatever HOME Git Bash sets (/c/Users/…)
   if (home === undefined) throw new Error('no home directory')
   return `${home}/.claude`
 }
