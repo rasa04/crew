@@ -138,8 +138,12 @@ func (m *mcpServer) handle(b []byte) {
 		Method string          `json:"method"`
 		Params json.RawMessage `json:"params"`
 	}
-	if err := json.Unmarshal(b, &q); err != nil {
+	if !json.Valid(b) {
 		m.reply(nil, nil, &rpcErr{-32700, "parse error"})
+		return
+	}
+	if err := json.Unmarshal(b, &q); err != nil || string(q.ID) == "null" { // a batch, a bare value, an id MCP forbids
+		m.reply(nil, nil, &rpcErr{-32600, "invalid request"})
 		return
 	}
 	if len(q.ID) == 0 {
@@ -156,7 +160,7 @@ func (m *mcpServer) handle(b []byte) {
 		m.reply(q.ID, map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "veche", "version": version},
+			"serverInfo":      map[string]any{"name": "veche", "version": version()},
 			"instructions":    mcpInstructions,
 		}, nil)
 	case "ping":
@@ -170,6 +174,10 @@ func (m *mcpServer) handle(b []byte) {
 		}
 		if err := json.Unmarshal(q.Params, &p); err != nil {
 			m.reply(q.ID, nil, &rpcErr{-32602, "bad params"})
+			return
+		}
+		if !slices.ContainsFunc(tools, func(t tool) bool { return t.Name == p.Name }) {
+			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
 		text, err := m.call(p.Name, p.Arguments)

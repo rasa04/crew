@@ -15,13 +15,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const version = "0.1.0"
+// version: the module's as go install stamps it, or the commit a local build
+// was made from.
+func version() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.Main.Version
+	}
+	return "devel"
+}
 
 const usage = `veche — a chat where people, agents and loops work together.
 
@@ -154,7 +162,7 @@ func run(args []string) error {
 		fmt.Println(usage)
 		return nil
 	case "version", "--version":
-		fmt.Println("veche", version)
+		fmt.Println("veche", version())
 		return nil
 	case "serve":
 		// A second daemon has nothing to do: exit cleanly, so a service
