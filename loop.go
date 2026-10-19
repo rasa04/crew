@@ -34,9 +34,6 @@ const (
 	maxOutput  = 4000
 )
 
-// errFor: how long a loop fails before the room hears it.
-var errFor = 30 * time.Minute
-
 type Loop struct {
 	Name  string        `json:"name"`
 	Room  string        `json:"room"`
@@ -97,6 +94,8 @@ type loops struct {
 	mu   sync.Mutex
 	m    map[string]*loopRun
 	gate netGate
+
+	errFor time.Duration // how long a loop fails before the room hears it; under mu
 }
 
 // offline is a watcher's word that its host does not answer: the VPN is off,
@@ -148,7 +147,7 @@ func (g *netGate) up(host string) bool {
 }
 
 func startLoops(ctx context.Context, s *Store) (*loops, error) {
-	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}}
+	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute}
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return l, nil
@@ -328,7 +327,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			if lr.ErrAt == 0 {
 				lr.ErrAt = time.Now().UnixMilli()
 			}
-			if lr.Err == "" && time.Since(time.UnixMilli(lr.ErrAt)) >= errFor {
+			if lr.Err == "" && time.Since(time.UnixMilli(lr.ErrAt)) >= l.errFor {
 				lr.Err = "Не работает с " + time.UnixMilli(lr.ErrAt).Format("15:04") + ": " + strings.TrimPrefix(out, "veche: ")
 				said = lr.Err
 			}

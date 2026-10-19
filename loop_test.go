@@ -139,8 +139,9 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 		t.Fatalf("back after a blip with nothing new %+v", b)
 	}
 
-	errFor = 0
-	defer func() { errFor = 30 * time.Minute }()
+	l.mu.Lock()
+	l.errFor = 0
+	l.mu.Unlock()
 	os.Remove(state)
 	check()
 	if b, _ := said(); !strings.HasPrefix(b.Text, "Не работает с ") || len(b.To) > 0 {
@@ -336,14 +337,13 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	errFor = 0
-	defer func() { errFor = 30 * time.Minute }()
 	s := openTest(t, t.TempDir())
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
 	l, err := startLoops(t.Context(), s)
 	if err != nil {
 		t.Fatal(err)
 	}
+	l.errFor = 0 // were it an error, the room would hear it at once
 	runs := filepath.Join(t.TempDir(), "runs")
 	cmd := "echo x >> " + runs + "; echo 'veche: нет связи с 127.0.0.1:1' >&2; exit 1"
 	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
