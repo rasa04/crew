@@ -163,7 +163,7 @@ type Room struct {
 	asks     map[string]*askState
 	tasks    map[string]*taskState
 	muted    map[string]bool
-	archived map[string]bool // human names that put the room away until something new happens there
+	archived map[string]bool // the keys of the humans who put the room away, until something new happens there
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -546,13 +546,17 @@ func (s *Store) apply(r *rec) {
 			}
 		}
 	case "archive":
-		// Per person, not per key: the same human on another device sees it too.
+		// Per person, not per key or login: the same human on another device
+		// sees it, and takes it back, too.
 		var b muteBody
 		if s.kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
+			for k := range room.archived {
+				if s.sameHuman(k, r.Author) {
+					delete(room.archived, k)
+				}
+			}
 			if b.On {
-				room.archived[s.names[r.Author]] = true
-			} else {
-				delete(room.archived, s.names[r.Author])
+				room.archived[r.Author] = true
 			}
 		}
 	case "msg":
@@ -1328,7 +1332,7 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: r.archived[s.owner.Name], Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
+		info := RoomInfo{Name: r.Name, Archived: slices.ContainsFunc(slices.Collect(maps.Keys(r.archived)), func(k string) bool { return s.sameHuman(k, s.owner.pub) }), Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
 		for _, k := range trackSteps {
 			if v := r.card[k].val; v != "" {
 				if info.Track == nil {

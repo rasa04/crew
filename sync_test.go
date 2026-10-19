@@ -578,3 +578,39 @@ func TestCatchUpFromAPeerSkipsItsListener(t *testing.T) {
 	default:
 	}
 }
+
+// A room the person archives on one device is archived on the other, and
+// taken back there, whatever each device's login name.
+func TestArchiveIsThePersonsAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	mustPost(t, b, "", "old", "msg", msgBody{Text: "done"})
+	mustPost(t, b, "", "old", "archive", muteBody{On: true})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := a.Rooms(); len(rooms) != 1 || !rooms[0].Archived {
+		t.Fatalf("archived on the PC, not on the Mac: %+v", rooms)
+	}
+	mustPost(t, a, "", "old", "archive", muteBody{On: false})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := b.Rooms(); len(rooms) != 1 || rooms[0].Archived {
+		t.Fatalf("taken back on the Mac, still away on the PC: %+v", rooms)
+	}
+}
+
+// pcOf opens the person's other device, whose login is another name, each
+// device listing the other.
+func pcOf(t *testing.T, mac *Store) *Store {
+	t.Helper()
+	t.Setenv("VECHE_OWNER", "Abdurasul")
+	pc, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pc.Close() })
+	mac.devices[pc.owner.pub], pc.devices[mac.owner.pub] = true, true
+	return pc
+}
