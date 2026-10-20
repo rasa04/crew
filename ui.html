@@ -811,8 +811,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing .ago { flex: none; font-variant-numeric: tabular-nums; }
 #doing .what { display: contents; }
 #doing span.think { font-style: italic; }
-/* A click shows the whole call, wrapped; another folds it back. */
-#doing .row { cursor: pointer; }
+/* A click shows the whole call, wrapped; another folds it back. A row is a thing to press, not text to select. */
+#doing .row { cursor: pointer; -webkit-user-select: none; user-select: none; }
 #doing .row.open { height: auto; align-items: flex-start; border-radius: 13px; }
 #doing .row.open::after { border-radius: 12px; }
 #doing .row.open code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2715,6 +2715,21 @@ const actIcon = k => {
   g.innerHTML = ACTS[k];
   return g;
 };
+// foldRow: a press gives the row a pulse and unfolds the whole call, springing to its size;
+// another folds it back, the call staying whole while the row shrinks over it.
+const SPRING = 'linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1)';
+function foldRow(r) {
+  const from = [r.offsetWidth, r.offsetHeight], open = r.dataset.open !== '1'; // where it stands now, mid-glide too
+  for (const a of r.getAnimations()) if (a.id === 'fold') a.cancel();
+  r.dataset.open = open ? '1' : '';
+  r.classList.toggle('open', open);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = [r.offsetWidth, r.offsetHeight];
+  r.classList.add('open');
+  r.animate({scale: [1, 1.04, 1]}, {id: 'fold', duration: 260, easing: 'ease-out'});
+  const glide = r.animate({width: [from[0] + 'px', to[0] + 'px'], height: [from[1] + 'px', to[1] + 'px']}, {id: 'fold', duration: open ? 560 : 280, easing: open ? SPRING : 'cubic-bezier(.2, .8, .2, 1)'});
+  if (!open) glide.onfinish = () => r.classList.remove('open');
+}
 // renderDoing: the room's agents at work, each with the call it is in and
 // for how long, above the box; a share link gets none. A row stays the
 // same while its agent works, so its face moves on and the feed stays put.
@@ -2727,7 +2742,7 @@ function renderDoing() {
     if (!r) {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
-      r.onclick = () => { if (!getSelection().toString()) r.classList.toggle('open'); };
+      r.onclick = () => foldRow(r);
     }
     if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
       r.querySelector('.act').replaceWith(actIcon(k));
