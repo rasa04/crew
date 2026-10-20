@@ -462,7 +462,6 @@ main header .icon > svg.back { display: none; }
 main header.mode > .icon.cur > svg:not(.back) { display: none; }
 main header.mode > .icon.cur > svg.back { display: block; animation: swapIn .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes swapIn { from { opacity: 0; rotate: -90deg; scale: .6; } }
-#headMode .primary.busy { opacity: .7; cursor: progress; }
 main header.mode .icon .label { max-width: 0; opacity: 0; } /* the mode says until when itself: the words fold away, the buttons gliding after them */
 main header .icon .label:empty { display: none; }
 .icon .label:empty { display: none; }
@@ -478,22 +477,40 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 @media (max-width: 700px) { /* narrow, the buttons keep the top row and the mode runs the island's width under them */
   main header.mode { flex-wrap: wrap; justify-content: flex-end; }
   main header.mode #headMode { order: 1; flex-basis: 100%; margin: 0 0 0 -28px; padding: 4px 0 12px; }
+  #headMode .ctrls, #headMode .ctrls > .seg { flex: 1 1 100%; } /* the capsule takes the row, its slider what the rest leave */
+  #headMode .seg .ttl { flex: 1; min-width: 0; }
+  #headMode .seg input[type=range] { flex: 1; min-width: 48px; width: auto; }
 }
 #headMode .q { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
 #headMode p { margin: 0; }
 /* A question and its controls on one line: the words, then how long, whether with the history, and the step. */
 #headMode .modeLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 #headMode .modeLine > div:first-child { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-#headMode .modeLine .primary { flex: none; padding: 5px 14px; transition: scale .12s, filter .15s; }
-#headMode .modeLine .primary:active { scale: .95; }
-#headMode .ctrls { display: flex; align-items: center; gap: 12px; flex: none; margin-left: auto; }
+/* The step asked for: an accent pill with its button's icon, lit from above, giving on a press; while the daemon makes it, light runs across it. */
+#headMode .go { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px 6px 13px; border: 0; border-radius: 999px;
+  background: linear-gradient(color-mix(in srgb, var(--accent) 86%, white), var(--accent)); color: var(--on-accent); font-weight: 600;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 4px 14px -5px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: scale .45s var(--spring), box-shadow .2s, filter .2s; }
+#headMode .go:hover { filter: brightness(1.07); box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 6px 20px -5px color-mix(in srgb, var(--accent) 85%, transparent); }
+#headMode .go:active { scale: .93; transition: scale .08s; }
+#headMode .go svg { width: 15px; height: 15px; flex: none; transition: translate .3s var(--spring), rotate .3s var(--spring); }
+#headMode .go:hover svg { translate: 0 -1px; rotate: -8deg; }
+#headMode .go.busy { cursor: progress; pointer-events: none; }
+#headMode .go.busy::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .38) 50%, transparent 70%); animation: sweep .9s ease-in-out infinite; }
+@keyframes sweep { from { translate: -100% 0; } to { translate: 100% 0; } }
+#headMode .ctrls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; flex: none; margin-left: auto; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) { /* the controls come in one after another */
   #headMode .ctrls > * { animation: modeIn .3s cubic-bezier(.2, .8, .2, 1) backwards; }
   #headMode .ctrls > :nth-child(2) { animation-delay: .04s; }
   #headMode .ctrls > :nth-child(3) { animation-delay: .08s; }
 }
-#headMode .ttl { display: flex; align-items: center; gap: 10px; }
-#headMode .ttl output { min-width: 7.6em; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* How long and whether with the history sit in the copies' glass capsule: the clock, the slider and its hours, a rule, the switch. */
+#headMode .seg .ttl { position: relative; display: flex; align-items: center; gap: 9px; padding: 0 14px 0 10px; color: var(--muted); }
+#headMode .seg .ttl:not(:last-child)::after { content: ''; position: absolute; right: 0; top: 5px; bottom: 5px; width: 1px; background: var(--line); }
+#headMode .ttl svg { width: 14px; height: 14px; flex: none; }
+#headMode .ttl output { min-width: 6.4em; font-size: calc(12.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#headMode .ttl output b { color: var(--fg); font-weight: 600; }
 /* The slider: a thin track filled to the thumb, the thumb growing under the pointer. */
 @property --p { syntax: '<percentage>'; inherits: true; initial-value: 30%; } /* inherited: the track, a pseudo-element, reads it */
 #headMode input[type=range] { -webkit-appearance: none; appearance: none; width: 120px; height: 18px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: --p .15s ease-out; }
@@ -506,15 +523,19 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #headMode input[type=range]:hover::-moz-range-thumb { scale: 1.15; }
 #headMode input[type=range]:active::-moz-range-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
 #headMode input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
-/* With the history or not: a chip that lights up, its dot filling with a pop. */
-#headMode label.chip { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); white-space: nowrap; cursor: pointer; transition: color .18s, background .18s, border-color .18s; }
-#headMode label.chip:hover { color: var(--fg); }
+/* With the history or not: a pill with a small switch, its knob springing over and the track lighting up. */
+#headMode label.chip { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 999px; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); white-space: nowrap; cursor: pointer; user-select: none;
+  transition: color .18s, background .18s, scale .45s var(--spring); }
+#headMode label.chip:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+#headMode label.chip:active { scale: .94; transition: scale .08s; }
 #headMode label.chip input { position: absolute; opacity: 0; pointer-events: none; }
-#headMode label.chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; transition: background .18s; }
-#headMode label.chip:has(input:checked) { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-#headMode label.chip:has(input:checked)::before { background: currentColor; animation: pop .25s cubic-bezier(.3, 1.6, .5, 1); }
+#headMode label.chip::before { content: ''; width: 22px; height: 12px; flex: none; border-radius: 999px; background: color-mix(in srgb, var(--fg) 22%, transparent); transition: background .2s; }
+#headMode label.chip::after { content: ''; position: absolute; left: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: translate .45s var(--spring), background .2s; }
+#headMode label.chip:has(input:checked) { color: var(--fg); }
+#headMode label.chip:has(input:checked)::before { background: var(--accent); }
+#headMode label.chip:has(input:checked)::after { translate: 10px 0; background: #fff; }
 #headMode label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-@keyframes pop { from { scale: .4; } }
 /* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
 /* The copies sit in one glass capsule, pills alike; a hover lights one, a press gives, a copy rings green round it. */
 #headMode .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
@@ -1129,7 +1150,7 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -1182,7 +1203,7 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -1505,6 +1526,7 @@ function where(tr) {
 const GLYPHS = {
   sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   join: '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
@@ -3900,12 +3922,12 @@ function showLink(live, invite) {
 // Whether it shows what was said before is asked with it: the history stays out unless ticked.
 // How long it lives is the slider's, 8 hours unless moved.
 function askLink(invite) {
-  const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'primary', invite ? T.inviteMake : T.shareMake);
+  const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'go', iconOf(invite ? '#inviteBtn' : '#shareBtn'), invite ? T.inviteMake : T.shareMake);
   hist.type = 'checkbox';
   Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
   hours.setAttribute('aria-label', T.shareTtl);
   const tell = () => {
-    left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3));
+    left.replaceChildren(el('b', '', hours.value + ' ' + T.h), ` · ${T.until} ${hhmm(Date.now() + hours.value * 3600e3)}`);
     hours.style.setProperty('--p', (hours.value - 1) / 23 * 100 + '%'); // the track fills up to the thumb
   };
   hours.oninput = () => { tell(); left.animate({opacity: [.35, 1], translate: ['0 3px', '0 0']}, {duration: 160, easing: 'ease-out'}); };
@@ -3921,9 +3943,11 @@ function askLink(invite) {
     } catch (e) { ok.classList.remove('busy'); $('#err').textContent = e.message; }
   };
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine', el('div', '', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote)),
-    el('div', 'ctrls', el('div', 'ttl', hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory), ok)));
+    el('div', 'ctrls', el('div', 'seg', el('div', 'ttl', glyph('clock'), hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory)), ok)));
   ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
 }
+// The step a mode asks for wears its header button's icon.
+const iconOf = b => $(b).querySelector(':scope > svg:not(.back)').cloneNode(true);
 // A press opens at once from what is known of the room's link; the daemon, asked
 // meanwhile, puts its until on the button. Known nothing yet, it waits for it.
 const linkBtn = invite => () => {
@@ -3963,7 +3987,7 @@ $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (headMode === 'archive') return unmode();
   if (here && here.archived) { if (await post('archive', {on: false})) refresh(); return; }
-  const ok = el('button', 'primary', T.archive);
+  const ok = el('button', 'go', iconOf('#archiveBtn'), T.archive);
   ok.type = 'button';
   ok.onclick = async () => { unmode(); if (await post('archive', {on: true})) refresh(); };
   setMode('archive', el('div', 'modeLine', el('div', '', el('b', 'q', T.archiveQ), el('p', 'hint', T.archiveNote)), ok)); // one step: its button by the words
