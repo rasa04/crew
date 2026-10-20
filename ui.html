@@ -281,6 +281,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage .ok { color: var(--green); }
 .stage .fail { color: var(--red); }
 .stage .part, .stage .need { color: var(--amber); }
+.stage .due { color: var(--link); }
 .stage .merged { color: var(--violet); }
 /* The pipeline: rooms every task passes through, numbered in order. */
 .rooms li.piped { padding-left: 4px; }
@@ -402,6 +403,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li.stGroup.ok { --st: var(--green); }
 .rooms li.stGroup.fail { --st: var(--red); }
 .rooms li.stGroup.part, .rooms li.stGroup.need { --st: var(--amber); }
+.rooms li.stGroup.due { --st: var(--link); }
 .rooms li.stGroup.merged { --st: var(--violet); }
 /* Its head is a label over its rooms, no room itself: the status in its colour,
    no chip, a rule to the edge, how many, and the fold's arrow at the end, where
@@ -824,7 +826,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
 #tip .agent .st { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 #tip .agent .st svg { width: 12px; height: 12px; flex: none; }
-#tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent-text); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.merged { color: var(--violet); }
+#tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent-text); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.due { color: var(--link); } #tip .agent .st.merged { color: var(--violet); }
 #tip .agent .ctx { display: flex; align-items: center; gap: 8px; font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
 #tip .agent .bar { flex: none; width: 48px; height: 4px; border-radius: 2px; background: var(--sel); overflow: hidden; }
 #tip .agent .bar i { display: block; height: 100%; background: var(--green); }
@@ -1361,7 +1363,7 @@ function where(tr) {
   const [todo, work, ai, build, e2e, audit, qa, ship, prod, accepted] = STEPS.map(k => stepOf(tr[k]));
   const done = x => x.s === 'ok' || x.s === 'skip', is = (k, text, cls, steps = [k]) => ({k, text, cls, steps});
   if (accepted.s || prod.s === 'ok') return is('accepted', T.chip.accepted, 'merged', [accepted.s ? 'accepted' : 'prod']);
-  if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'part');
+  if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'due'); // the human's to accept: no alarm, a turn of theirs
   if (prod.s) return is('ship', T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), 'ok', ['prod']);
   if (ship.s) return is('ship', T.chip.ship[ship.s] || T.chip.ship.run, ship.s === 'wait' ? 'wait' : 'ok');
   if (audit.s || qa.s) { // the human's audit and QA run side by side: the one behind tells
