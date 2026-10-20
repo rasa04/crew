@@ -26,13 +26,19 @@ func TestMain(m *testing.M) {
 
 func startTest(t *testing.T) (*daemon, *client) {
 	t.Helper()
+	return startAs(t, "alice")
+}
+
+// startAs starts a daemon of its own person.
+func startAs(t *testing.T, owner string) (*daemon, *client) {
+	t.Helper()
 	// Short path: unix socket paths are capped at 104 bytes on macOS.
 	dir, err := os.MkdirTemp("", "vc")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_OWNER", owner)
 	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	d, err := startDaemon(dir)
 	if err != nil {

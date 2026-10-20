@@ -802,7 +802,13 @@ func peerCmd(c *client, dir string, pos []string) error {
 			if p.LastSync > 0 {
 				fmt.Printf(", last sync %s", time.UnixMilli(p.LastSync).Format("15:04:05"))
 			}
+			if p.Room != "" {
+				fmt.Printf("; %s's room %s, by invite", p.Name, p.Room)
+			}
 			fmt.Println()
+		}
+		for _, g := range out.Config.Guests {
+			fmt.Printf("guest %s with agent %s in %s, by invite\n", g.Name, g.AgentName, g.Room)
 		}
 		return nil
 	}

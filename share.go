@@ -5,20 +5,30 @@ package main
 // on a listener of their own on this machine's network addresses, each link
 // guarded by a random token; links run out and can be revoked.
 //
+// An invite is a link of the same kind for a developer with a Crew of their
+// own: once, for one agent of theirs. Their daemon posts their keys to it;
+// this one lets them into the room as guests and serves them that room's
+// sync on this listener, while theirs dials it for that room alone.
+//
 // ponytail: plain HTTP, like peer sync — on an open Wi-Fi a neighbour could
 // read the room; serve it over a tailnet, or add TLS, when that matters.
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,11 +37,12 @@ import (
 )
 
 type share struct {
-	Room  string   `json:"room"`
-	Token string   `json:"token,omitempty"`
-	Until int64    `json:"until"`
-	From  int64    `json:"from,omitempty"` // a link without the history: what came before it stays out
-	URLs  []string `json:"urls,omitempty"` // in a listing for the page, never stored
+	Room   string   `json:"room"`
+	Token  string   `json:"token,omitempty"`
+	Until  int64    `json:"until"`
+	From   int64    `json:"from,omitempty"`   // a link without the history: what came before it stays out
+	Invite bool     `json:"invite,omitempty"` // a one-time invite for another person's agent, not a page to read
+	URLs   []string `json:"urls,omitempty"`   // in a listing for the page, never stored
 }
 
 const defaultShare = 8 * time.Hour
@@ -42,7 +53,10 @@ func (d *daemon) loadShares() error {
 	if err := loadJSON(sharesPath(d.store.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if len(d.liveShares(false)) > 0 {
+	d.peerMu.Lock()
+	guests := len(d.guests)
+	d.peerMu.Unlock()
+	if len(d.liveShares(false)) > 0 || guests > 0 {
 		return d.listenShares()
 	}
 	return nil
@@ -75,9 +89,9 @@ func (d *daemon) liveShares(urls bool) []share {
 	now, out := time.Now().UnixMilli(), []share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
-			v := share{Room: sh.Room, Until: sh.Until, From: sh.From}
+			v := share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
 			for _, h := range hosts {
-				v.URLs = append(v.URLs, h+"/s/"+sh.Token)
+				v.URLs = append(v.URLs, h+linkPath(sh))
 			}
 			out = append(out, v)
 		}
@@ -85,15 +99,25 @@ func (d *daemon) liveShares(urls bool) []share {
 	return out
 }
 
-func (d *daemon) share(room string, ttl time.Duration, noHistory bool) (share, []string, error) {
+func linkPath(sh share) string {
+	if sh.Invite {
+		return "/i/" + sh.Token
+	}
+	return "/s/" + sh.Token
+}
+
+func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (share, []string, error) {
 	if _, err := d.store.RoomState(room, 1); err != nil {
 		return share{}, nil, err
+	}
+	if d.store.Hosted(room) {
+		return share{}, nil, errors.New("the room is another person's: links to it are theirs to give")
 	}
 	if ttl <= 0 {
 		ttl = defaultShare
 	}
-	sh := share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli()}
-	if noHistory {
+	sh := share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli(), Invite: invite}
+	if noHistory && !invite { // a guest's Crew takes the room's feeds whole
 		sh.From = time.Now().UnixMilli()
 	}
 	d.shareMu.Lock()
@@ -105,17 +129,17 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory bool) (share, [
 	}
 	var urls []string
 	for _, h := range shareHosts(d.shareAddr) {
-		urls = append(urls, h+"/s/"+sh.Token)
+		urls = append(urls, h+linkPath(sh))
 	}
 	return sh, urls, nil
 }
 
-func (d *daemon) stopShares(room string) int {
+func (d *daemon) stopShares(room string, invite bool) int {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	n := 0
 	for i := range d.shares {
-		if d.shares[i].Room == room && d.shares[i].Until > 0 {
+		if d.shares[i].Room == room && d.shares[i].Invite == invite && d.shares[i].Until > 0 {
 			d.shares[i].Until, n = 0, n+1
 		}
 	}
@@ -123,17 +147,114 @@ func (d *daemon) stopShares(room string) int {
 	return n
 }
 
-// shared finds the live link with this token.
-func (d *daemon) shared(token string) (share, bool) {
+// shared finds the live read-only link with this token.
+func (d *daemon) shared(token string) (share, bool) { return d.link(token, false, false) }
+
+// link finds the live link of a kind with this token; take spends it.
+func (d *daemon) link(token string, invite, take bool) (share, bool) {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	now := time.Now().UnixMilli()
-	for _, sh := range d.shares {
-		if sh.Until > now && subtle.ConstantTimeCompare([]byte(sh.Token), []byte(token)) == 1 {
+	for i, sh := range d.shares {
+		if sh.Invite == invite && sh.Until > now && subtle.ConstantTimeCompare([]byte(sh.Token), []byte(token)) == 1 {
+			if take {
+				d.shares[i].Until = 0
+				d.saveShares()
+			}
 			return sh, true
 		}
 	}
 	return share{}, false
+}
+
+// admitGuest lets another person into a room by an invite, once: they and
+// their agent become the room's guests, and their key reaches it here.
+func (d *daemon) admitGuest(token string, g peerGuest) (share, error) {
+	d.joinMu.Lock() // one join at a time: an invite admits one agent
+	defer d.joinMu.Unlock()
+	sh, ok := d.link(token, true, false)
+	if !ok {
+		return sh, status{http.StatusNotFound, errors.New("the invite was used or ran out: ask for a new one")}
+	}
+	g.Room = sh.Room
+	if err := d.store.Admit(g.Room, g.Name, g.Pub, g.AgentName, g.Agent); err != nil {
+		return sh, status{http.StatusConflict, err}
+	}
+	d.link(token, true, true)
+	return sh, d.editGuests(func(gs []peerGuest) []peerGuest { return append(gs, g) })
+}
+
+// editGuests changes the guests in peers.json and here at once.
+func (d *daemon) editGuests(f func([]peerGuest) []peerGuest) error {
+	d.peerMu.Lock()
+	defer d.peerMu.Unlock()
+	cfg, err := loadPeers(d.store.dir)
+	if err != nil {
+		return err
+	}
+	cfg.Guests = f(cfg.Guests)
+	if err := savePeers(d.store.dir, cfg); err != nil {
+		return err
+	}
+	d.guests = cfg.Guests
+	return nil
+}
+
+// dropGuest lets out of a room the guest whose agent or person this is.
+func (d *daemon) dropGuest(room, pub string) error {
+	return d.editGuests(func(gs []peerGuest) []peerGuest {
+		return slices.DeleteFunc(gs, func(g peerGuest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
+	})
+}
+
+var inviteRe = regexp.MustCompile(`^/i/[A-Z2-7]{16,64}$`)
+
+// joinByInvite takes this device's agent into another person's room by the
+// link they sent: their Crew admits it, this one dials theirs for that room.
+func (d *daemon) joinByInvite(link, agent string) (string, error) {
+	s := d.store
+	u, err := url.Parse(strings.TrimSpace(link))
+	if err != nil || u.Scheme != "http" || u.Host == "" || !inviteRe.MatchString(u.Path) {
+		return "", errors.New("that is not a Crew invite link")
+	}
+	agentPub, err := s.Join(agent)
+	if err != nil {
+		return "", err
+	}
+	body, _ := json.Marshal(peerGuest{Pub: s.owner.pub, Name: s.Owner(), Agent: agentPub, AgentName: agent})
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Post(u.String()+"/join", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("the inviter's Crew does not answer at %s", u.Host)
+	}
+	defer resp.Body.Close()
+	var out struct{ Pub, Name, Room, Error string }
+	json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
+	switch {
+	case resp.StatusCode != http.StatusOK:
+		return "", errors.New(cmp.Or(out.Error, resp.Status))
+	case !isHexID(out.Pub, 64) || checkRoomName(out.Room) != nil:
+		return "", errors.New("the inviter's Crew answered with no room")
+	}
+	pd := peerDial{Addr: u.Host, Pub: out.Pub, Name: out.Name, Room: out.Room}
+	d.peerMu.Lock()
+	cfg, err := loadPeers(s.dir)
+	if err == nil {
+		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x peerDial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
+		err = savePeers(s.dir, cfg)
+	}
+	dialed := slices.ContainsFunc(d.peers, func(p *peerState) bool { return p.peerDial == pd })
+	d.peerMu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	s.Host(out.Room, out.Pub) // before anything of theirs comes: their word on their side counts
+	if err := s.Enter(agent, []string{out.Room}); err != nil {
+		return "", err
+	}
+	if !dialed {
+		d.dialPeer(pd)
+	}
+	return out.Room, nil
 }
 
 func (d *daemon) listenShares() error {
@@ -178,6 +299,36 @@ func (d *daemon) shareRoutes() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(uiPage)
 	}))
+	// An invite opened in a browser says where it goes; another person's Crew
+	// joins by it, and syncs the room it let them into.
+	mux.HandleFunc("GET /i/{token}", func(w http.ResponseWriter, r *http.Request) {
+		sh, ok := d.link(r.PathValue("token"), true, false)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		fmt.Fprintf(w, "%[1]s зовёт твоего агента в комнату %[2]s.\nОткрой свою Crew, нажми «Вступить в чат» и вставь эту ссылку.\n\n%[1]s invites your agent to the room %[2]s.\nOpen your Crew, press «Join a chat» and paste this link.\n", s.Owner(), sh.Room)
+	})
+	mux.HandleFunc("POST /i/{token}/join", func(w http.ResponseWriter, r *http.Request) {
+		var g peerGuest
+		if err := readJSON(r, &g); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		sh, err := d.admitGuest(r.PathValue("token"), g)
+		if err != nil {
+			code := http.StatusInternalServerError
+			if st, ok := err.(status); ok {
+				code = st.code
+			}
+			writeErr(w, code, err)
+			return
+		}
+		writeJSON(w, map[string]string{"pub": s.owner.pub, "name": s.Owner(), "room": sh.Room})
+	})
+	mux.Handle("/peer/", peerAuth(d.peerRoutes(), d.guestScope))
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { serveFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": uiRev})

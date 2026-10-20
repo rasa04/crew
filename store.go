@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -103,7 +104,8 @@ type memberBody struct {
 	Name  string `json:"name"`
 	Kind  string `json:"kind"`
 	Owner string `json:"owner,omitempty"`
-	Left  bool   `json:"left,omitempty"` // the human took them out of the room
+	Left  bool   `json:"left,omitempty"`  // the human took them out of the room
+	Guest bool   `json:"guest,omitempty"` // another person's, let in by invite: they talk here, the room stays the host's
 }
 
 type muteBody struct {
@@ -259,6 +261,7 @@ type MemberView struct {
 	Muted     bool   `json:"muted,omitempty"`
 	Listening bool   `json:"listening,omitempty"`
 	Remote    bool   `json:"remote,omitempty"` // an agent on another device: its listening is not visible here
+	Of        string `json:"of,omitempty"`     // the person whose agent this is, when another person's
 }
 
 type RoomInfo struct {
@@ -275,6 +278,7 @@ type RoomInfo struct {
 	Track  map[string]string `json:"track,omitempty"`
 	Deaf   bool              `json:"deaf,omitempty"`   // the responsible is an agent of this device nobody listens for
 	Muted  bool              `json:"muted,omitempty"`  // this device's human muted it
+	Host   string            `json:"host,omitempty"`   // whose room this is, when joined by their invite
 	ForMe  int               `json:"for_me,omitempty"` // entries that would wake the human: to them, to all, answers to their questions
 	Last   int64             `json:"last"`
 	Leases int               `json:"leases"`
@@ -354,8 +358,10 @@ type Store struct {
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 
-	devices map[string]bool // this person's other devices (peers.json): they vouch for members
-	order   *os.File        // arrival order of entries, so positions survive a restart
+	devices map[string]bool   // this person's other devices (peers.json): they vouch for members
+	hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
+	other   map[string]bool   // keys of other people: guests let into a room, and a host's side
+	order   *os.File          // arrival order of entries, so positions survive a restart
 	fsync   func(*os.File) error
 
 	waitsMu   sync.Mutex // one waits.json write at a time
@@ -371,6 +377,8 @@ func Open(dir string) (*Store, error) {
 	s := &Store{
 		dir:     dir,
 		devices: map[string]bool{},
+		hosts:   map[string]string{},
+		other:   map[string]bool{},
 		now:     time.Now,
 		fsync:   (*os.File).Sync,
 		idents:  map[string]*ident{},
@@ -400,6 +408,10 @@ func Open(dir string) (*Store, error) {
 			s.devices[k] = true
 		}
 		for _, p := range cfg.Dial {
+			if p.Room != "" { // another person's, for one room
+				s.hosts[roomID(p.Room)] = p.Pub
+				continue
+			}
 			s.devices[p.Pub] = true
 		}
 	}
@@ -508,6 +520,11 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 // result for the same log order, so every rule here depends only on entries.
 func (s *Store) apply(r *rec) {
 	room := r.room
+	// Another person's in the room talks there: its card, leases and name stay the host's.
+	// ponytail: judged by what the fold has met: a guest's entry ordered before their admission counts as a stranger's.
+	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {
+		return
+	}
 	if !service(r.Kind) {
 		delete(room.muted, r.Author)            // writing in a room is coming back to it
 		if r.Kind == "msg" || r.Kind == "ask" { // so for a room put away; others' work there is not, nor an answer, given from anywhere
@@ -532,15 +549,24 @@ func (s *Store) apply(r *rec) {
 			}
 		}
 	case "member":
-		// Only this person's devices say who someone is. ponytail: teams need
-		// device keys certified by each person's key.
+		// Only this person's devices say who someone is; in a room joined by
+		// invite its host says who is on the other side, never who is on this.
+		// ponytail: the host's other devices and their agents stay unnamed on
+		// the guest's; teams need device keys certified by each person's key.
 		var b memberBody
-		if (r.Author == s.owner.pub || s.devices[r.Author]) && json.Unmarshal(r.Body, &b) == nil {
+		if json.Unmarshal(r.Body, &b) != nil {
+			break
+		}
+		host := r.Author == s.hosts[room.ID] && !s.mine(b.Pub) && !s.mine(b.Owner)
+		if r.Author == s.owner.pub || s.devices[r.Author] || host {
 			if b.Left {
 				delete(room.members, b.Pub)
 				break
 			}
 			room.members[b.Pub] = true
+			if b.Guest || host {
+				s.other[b.Pub] = true
+			}
 			if _, known := s.names[b.Pub]; !known {
 				s.names[b.Pub] = b.Name
 				s.kinds[b.Pub] = b.Kind
@@ -589,7 +615,8 @@ func (s *Store) apply(r *rec) {
 	case "answer":
 		var b answerBody
 		if json.Unmarshal(r.Body, &b) == nil {
-			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" {
+			// Another person answers only what was asked of them, or of everyone.
+			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" && (!s.other[r.Author] || slices.Contains(a.to, s.names[r.Author]) || slices.Contains(a.to, "all")) {
 				a.answer, a.answeredBy, a.closedBy = b.Text, r.Author, r.ID
 			}
 		}
@@ -676,6 +703,20 @@ func (s *Store) localAgent(name string) bool {
 	defer s.mu.Unlock()
 	id := s.idents[name]
 	return id != nil && id.Kind == "agent"
+}
+
+// LocalAgents: the names of the agents joined on this device.
+func (s *Store) LocalAgents() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for n, id := range s.idents {
+		if id.Kind == "agent" {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func (s *Store) join(name, kind string) (string, error) {
@@ -1367,6 +1408,9 @@ func (s *Store) Rooms() []RoomInfo {
 			}
 		}
 		info.Muted = r.muted[s.owner.pub]
+		if h := s.hosts[r.ID]; h != "" {
+			info.Host = s.names[h]
+		}
 		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
 			info.Deaf = !s.listening(id.Name, r.Name)
 		}
@@ -1423,6 +1467,9 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			}
 		}
 		m.Remote = m.Kind != "human" && s.idents[m.Name] == nil
+		if m.Remote && s.other[pub] {
+			m.Of = s.names[s.ownerOf[pub]]
+		}
 		m.Listening = s.listening(m.Name, name)
 		st.Members = append(st.Members, m)
 	}
@@ -1622,6 +1669,9 @@ func (s *Store) match(f Filter, r *rec) bool {
 	if s.sameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
 	}
+	if s.hosts[r.room.ID] != "" && !r.room.members[me] { // another person's room reaches only who was let in
+		return false
+	}
 	switch r.Kind {
 	case "msg", "ask":
 		if !slices.Contains(r.to, f.For) && !s.meant(r.to, me) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.kinds[me] != "loop") {
@@ -1662,7 +1712,27 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 // certified by the person's key.
 func (s *Store) sameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
-	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b]) || mine(a) && mine(b)
+	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b] && !s.other[a] && !s.other[b]) || mine(a) && mine(b)
+}
+
+// mine: a key of this person, a device's or an agent's of theirs.
+func (s *Store) mine(k string) bool {
+	if k == "" {
+		return false
+	}
+	for _, id := range s.idents {
+		if id.pub == k {
+			return true
+		}
+	}
+	o := cmp.Or(s.ownerOf[k], k)
+	return o == s.owner.pub || s.devices[o]
+}
+
+// hostSide: the key is the invite's host's in a room this device joined by one.
+func (s *Store) hostSide(room *Room, k string) bool {
+	h := s.hosts[room.ID]
+	return h != "" && (k == h || s.ownerOf[k] == h)
 }
 
 // PersonNames: the human's names on all their devices, each device's login.
@@ -1748,6 +1818,60 @@ func (s *Store) Leave(roomName, name string) error {
 	return err
 }
 
+// Admit lets another person's human and one agent of theirs into a room by
+// invite: the host vouches for both as guests, so its devices know them and
+// what they may do there. Their names must be new here: names are how
+// messages find their readers.
+func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.room(roomName)
+	if room == nil {
+		return fmt.Errorf("no room %q", roomName)
+	}
+	if room.ID != roomID(roomName) { // the guest's Crew finds the room by its name
+		return fmt.Errorf("%s is older than invites: start a new room for them", roomName)
+	}
+	them := []memberBody{{Pub: humanPub, Name: human, Kind: "human", Guest: true}, {Pub: agentPub, Name: agent, Kind: "agent", Owner: humanPub, Guest: true}}
+	for _, m := range them {
+		switch p := s.pubOf(m.Name); {
+		case !nameRe.MatchString(m.Name) || !isHexID(m.Pub, 64) || humanPub == agentPub:
+			return errors.New("bad name or key")
+		case s.mine(m.Pub):
+			return errors.New("that is a key of yours: invites are for other people")
+		case p != "" && p != m.Pub:
+			return fmt.Errorf("the name %q is taken in this room's Crew; join with an agent of another name", m.Name)
+		}
+	}
+	if err := s.ensureMember(room, s.owner); err != nil {
+		return err
+	}
+	for _, m := range them {
+		if _, err := s.append(room, s.owner, "member", m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Hosted tells whether a room is another person's, joined by their invite.
+func (s *Store) Hosted(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hosts[roomID(name)] != ""
+}
+
+// Host records that a room is another person's, joined by their invite: what
+// their key says there of who is on their side counts.
+func (s *Store) Host(roomName, pub string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hosts[roomID(roomName)] = pub
+	if room := s.rooms[roomID(roomName)]; room != nil {
+		s.rebuild(room)
+	}
+}
+
 // Enter makes a local agent a member of rooms, creating missing ones, so the
 // room-wide messages there reach it without it writing first.
 func (s *Store) Enter(name string, rooms []string) error {
@@ -1790,6 +1914,12 @@ func (s *Store) Ours(name string) bool {
 	defer s.mu.Unlock()
 	pub := s.pubOf(name)
 	return pub != "" && (s.sameHuman(pub, s.owner.pub) || s.sameHuman(s.ownerOf[pub], s.owner.pub))
+}
+
+func (s *Store) PubOf(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pubOf(name)
 }
 
 func (s *Store) pubOf(name string) string {

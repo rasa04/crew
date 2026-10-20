@@ -193,3 +193,61 @@ func TestShareLinkWithoutHistory(t *testing.T) {
 		t.Fatalf("the stream by the link: %s", s)
 	}
 }
+
+// An invite lets another person's agent into one room, once: that room and
+// only it syncs both ways, the guest is no one of the host's and moves none
+// of the host's leases, and taking their agent out lets them out.
+func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	a, ca := startAs(t, "alice")
+	b, _ := startAs(t, "bob")
+	mustPost(t, a.store, "", "r1", "msg", msgBody{Text: "hello bob"})
+	mustPost(t, a.store, "", "secret", "msg", msgBody{Text: "alice only"})
+	mustPost(t, b.store, "", "own", "msg", msgBody{Text: "bob only"})
+	_, urls, err := a.share("r1", 0, false, true)
+	if err != nil || len(urls) == 0 {
+		t.Fatalf("invite: %v %v", err, urls)
+	}
+	if code, body := httpGet(t, urls[0]); code != http.StatusOK || !strings.Contains(body, "Вступить в чат") {
+		t.Fatalf("the invite in a browser: %d %s", code, body)
+	}
+	if room, err := b.joinByInvite(urls[0], "bobbot"); err != nil || room != "r1" {
+		t.Fatalf("join: %q %v", room, err)
+	}
+	eventually(t, "the room on bob's", func() bool { return strings.Contains(texts(b.store, "r1"), "hello bob") })
+	mustPost(t, b.store, "bobbot", "r1", "msg", msgBody{Text: "hi from bobbot"})
+	mustPost(t, b.store, "bobbot", "r1", "lease", leaseBody{Res: "main4", Op: "take", TTL: 600})
+	eventually(t, "bobbot's words on alice's", func() bool {
+		t := texts(a.store, "r1")
+		return strings.Contains(t, "hi from bobbot") && strings.Contains(t, "lease:")
+	})
+	if texts(a.store, "own") != "" || texts(b.store, "secret") != "" {
+		t.Fatalf("other rooms crossed: alice has %q, bob has %q", texts(a.store, "own"), texts(b.store, "secret"))
+	}
+	if st, _ := a.store.RoomState("r1", 1); len(st.Leases) != 0 {
+		t.Fatalf("a guest holds alice's main4: %+v", st.Leases)
+	}
+	if a.store.Ours("bob") || a.store.Ours("bobbot") || b.store.Ours("alice") {
+		t.Fatal("the other person counts as one's own")
+	}
+	if st, _ := a.store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
+		t.Fatalf("alice's page does not say whose bobbot is: %+v", st.Members)
+	}
+	if !slices.ContainsFunc(b.store.Rooms(), func(r RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
+		t.Fatalf("bob's page does not say whose r1 is: %+v", b.store.Rooms())
+	}
+	if _, _, err := b.share("r1", 0, false, true); err == nil {
+		t.Fatal("a guest passes on the host's room")
+	}
+	if _, err := b.joinByInvite(urls[0], "bobbot2"); err == nil {
+		t.Fatal("an invite let in a second agent")
+	}
+	if err := ca.post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, b.store, "bobbot", "r1", "msg", msgBody{Text: "still here?"})
+	time.Sleep(300 * time.Millisecond)
+	if strings.Contains(texts(a.store, "r1"), "still here?") {
+		t.Fatal("a guest let out still writes in the room")
+	}
+}

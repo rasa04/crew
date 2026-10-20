@@ -74,9 +74,12 @@ type daemon struct {
 	done     chan struct{}
 	stopOnce sync.Once
 
-	peerMu sync.Mutex
-	peers  []*peerState
+	peerMu  sync.Mutex
+	peers   []*peerState
+	peerCtx context.Context
+	guests  []peerGuest // other people let into a room by invite, served on the share listener
 
+	joinMu    sync.Mutex // invites are spent one join at a time
 	shareMu   sync.Mutex
 	shares    []share
 	shareSrv  *http.Server
@@ -332,7 +335,7 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /fonts/{file}", serveFont)
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "ui": uiRev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "agents": s.LocalAgents(), "ui": uiRev})
 	})
 	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"stopping": true})
@@ -384,11 +387,12 @@ func (d *daemon) routes() *http.ServeMux {
 		Hours     float64
 		Stop      bool
 		NoHistory bool // the link shows what comes from now on, not what was said before
+		Invite    bool // a one-time invite for another person's agent instead
 	}) (any, error) {
 		if q.Stop {
-			return map[string]int{"stopped": d.stopShares(q.Room)}, nil
+			return map[string]int{"stopped": d.stopShares(q.Room, q.Invite)}, nil
 		}
-		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory)
+		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory, q.Invite)
 		if err != nil {
 			return nil, err
 		}
@@ -427,7 +431,20 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { serveBlob(w, r, s.dir) })
 	// The human takes an agent or a finished loop out of a room.
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
-		return map[string]bool{"ok": true}, s.Leave(q.Room, q.Name)
+		pub := s.PubOf(q.Name)
+		if err := s.Leave(q.Room, q.Name); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, d.dropGuest(q.Room, pub) // a guest's agent out is the guest let out
+	}))
+	// Another person's invite takes an agent of this device into their room:
+	// the human's call, on the page.
+	mux.HandleFunc("POST /api/invite/join", takes(func(r *http.Request, q struct{ Link, Agent string }) (any, error) {
+		if !fromUI(r) {
+			return nil, status{http.StatusForbidden, errors.New("an invite is taken on the page")}
+		}
+		room, err := d.joinByInvite(q.Link, q.Agent)
+		return map[string]string{"room": room}, err
 	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
