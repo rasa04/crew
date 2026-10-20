@@ -439,7 +439,7 @@ main { grid-area: feed; position: relative; display: flex; flex-direction: colum
 main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: calc(var(--head) - 10px); padding: 0 8px 0 18px; display: flex; align-items: center; gap: 2px;
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 /* The islands are glass: what runs under them shows through, blurred, its colours bent up a little, lit along the top edge. */
-main header, #composer .box { background: color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); }
+main header, #composer .box, #dayPill, #down { background: color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sub { font-size: calc(12px * var(--fs, 1)); display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
@@ -510,7 +510,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #feed { position: relative; flex: 1; min-height: 0; }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
 @media (prefers-reduced-motion: no-preference) { #log.give { transition: padding-bottom .6s ease-in-out; } } /* room the agents' rows left, given back: the newest message glides down to the box */
-#dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18); color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
+#dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
 .msg.cont { margin-top: 2px; }
@@ -532,6 +532,20 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .att .fname, .files .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .att .drop, #text .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
 #composer.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+/* Waiting on the file picker: a light runs round the box's rim, the clip swings on its pin, the words shimmer. */
+@property --rim { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+#composer .box { position: relative; }
+#composer.picking .box { border-color: transparent; }
+#composer.picking .box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--rim), transparent 0 55%, color-mix(in srgb, var(--accent) 35%, transparent) 72%, var(--accent) 88%, transparent 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: rim 1.4s linear infinite; }
+#composer.picking #attachBtn { color: var(--accent-text); }
+#composer.picking #attachBtn svg { transform-origin: 70% 20%; animation: swing 1.1s ease-in-out infinite; }
+#composer.picking #text:empty::before { content: attr(data-pick); color: transparent; background: linear-gradient(90deg, var(--muted) 0 35%, var(--fg) 50%, var(--muted) 65% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; animation: shimmer 1.6s linear infinite; }
+@keyframes rim { to { --rim: 360deg; } }
+@keyframes swing { 0%, 100% { rotate: -14deg; } 50% { rotate: 14deg; } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before { animation: none; } }
 #attachBtn { align-self: flex-end; margin-left: -8px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files a.pic { display: block; line-height: 0; }
@@ -705,9 +719,16 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .ev .head > .ic, .ev .head > b, .ev .head > .st, .ev .head > .time { flex: none; white-space: nowrap; } /* only the title gives way */
 .ev .what .res { display: inline; color: var(--muted); }
 #down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
-  background: var(--panel); border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+  border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25), inset 0 1px 0 rgb(255 255 255 / .06);
+  --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  transition: opacity .2s, scale .5s var(--spring), translate .5s var(--spring), color .15s, visibility 0s; }
+/* Away from the newest it springs up from below; back there it sinks and fades; pressed, it gives. Never display: none, or nothing could play. */
+#down[hidden] { display: grid !important; visibility: hidden; opacity: 0; scale: .6; translate: 0 10px; pointer-events: none; transition: opacity .15s, scale .2s ease-in, translate .2s ease-in, visibility 0s .2s; }
 #down:hover { color: var(--fg); }
-#down svg { width: 18px; height: 18px; }
+#down:active { scale: .9; transition: scale .1s; }
+#down svg { width: 18px; height: 18px; transition: translate .25s var(--spring); }
+#down:hover svg { translate: 0 2px; }
+@media (prefers-reduced-motion: reduce) { #down, #down[hidden], #down svg { transition: opacity .15s, visibility 0s; } }
 /* One place for errors on every page, Home and Settings too; a click puts it away. */
 #err { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
 #err:empty { display: none; }
@@ -1098,7 +1119,7 @@ const T = RU ? {
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
-  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
@@ -1151,7 +1172,7 @@ const T = RU ? {
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
-  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
+  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
@@ -3571,8 +3592,12 @@ async function upload(f) {
 }
 const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
 $('#attachBtn').setAttribute('aria-label', T.attach);
-$('#attachBtn').onclick = () => $('#fileInput').click();
-$('#fileInput').onchange = () => { attach($('#fileInput').files); $('#fileInput').value = ''; };
+// While the file picker is open the box waits for it: a light runs round its rim, the clip swings, and it says what it waits for.
+const picking = on => $('#composer').classList.toggle('picking', on);
+$('#attachBtn').onclick = () => { text.dataset.pick = T.picking; picking(true); $('#fileInput').click(); };
+$('#fileInput').onchange = () => { picking(false); attach($('#fileInput').files); $('#fileInput').value = ''; };
+$('#fileInput').addEventListener('cancel', () => picking(false));
+addEventListener('focus', () => setTimeout(() => picking(false), 400)); // where the picker has no cancel: the window back is the picker gone
 text.addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); } });
 for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
@@ -3671,7 +3696,7 @@ tip($('#infoBtn'), T.details);
 tip($('#backBtn'), T.back);
 $('#backBtn').onclick = () => go(HOME);
 tip($('#sendBtn'), T.send);
-tip($('#down'), T.latest);
+$('#down').setAttribute('aria-label', T.latest); // no tooltip: an arrow down says it
 const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
 let lastTop = 0; // where the feed stood at its last scroll
