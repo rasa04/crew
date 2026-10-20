@@ -468,16 +468,40 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 }
 #headMode .q { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
 #headMode p { margin: 0; }
-#headMode .modeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
-#headMode .modeRow .primary { margin-left: auto; padding: 5px 14px; }
-#headMode .modeLine { display: flex; align-items: center; gap: 16px; }
-#headMode .modeLine > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-#headMode .modeLine .primary { flex: none; padding: 5px 14px; }
-#headMode .ttl { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; max-width: 360px; }
-#headMode .ttl input { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
-#headMode .ttl output { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
-#headMode label.check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
-#headMode label.check input { margin: 0; accent-color: var(--accent); }
+/* A question and its controls on one line: the words, then how long, whether with the history, and the step. */
+#headMode .modeLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+#headMode .modeLine > div:first-child { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+#headMode .modeLine .primary { flex: none; padding: 5px 14px; transition: scale .12s, filter .15s; }
+#headMode .modeLine .primary:active { scale: .95; }
+#headMode .ctrls { display: flex; align-items: center; gap: 12px; flex: none; margin-left: auto; }
+@media (prefers-reduced-motion: no-preference) { /* the controls come in one after another */
+  #headMode .ctrls > * { animation: modeIn .3s cubic-bezier(.2, .8, .2, 1) backwards; }
+  #headMode .ctrls > :nth-child(2) { animation-delay: .04s; }
+  #headMode .ctrls > :nth-child(3) { animation-delay: .08s; }
+}
+#headMode .ttl { display: flex; align-items: center; gap: 10px; }
+#headMode .ttl output { min-width: 9.5em; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The slider: a thin track filled to the thumb, the thumb growing under the pointer. */
+@property --p { syntax: '<percentage>'; inherits: true; initial-value: 30%; } /* inherited: the track, a pseudo-element, reads it */
+#headMode input[type=range] { -webkit-appearance: none; appearance: none; width: 120px; height: 18px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: --p .15s ease-out; }
+#headMode input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--fg) 16%, transparent) var(--p)); }
+#headMode input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), color-mix(in srgb, var(--fg) 16%, transparent) var(--p)); }
+#headMode input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
+#headMode input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
+#headMode input[type=range]:hover::-webkit-slider-thumb { scale: 1.15; }
+#headMode input[type=range]:active::-webkit-slider-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
+#headMode input[type=range]:hover::-moz-range-thumb { scale: 1.15; }
+#headMode input[type=range]:active::-moz-range-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
+#headMode input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+/* With the history or not: a chip that lights up, its dot filling with a pop. */
+#headMode label.chip { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); white-space: nowrap; cursor: pointer; transition: color .18s, background .18s, border-color .18s; }
+#headMode label.chip:hover { color: var(--fg); }
+#headMode label.chip input { position: absolute; opacity: 0; pointer-events: none; }
+#headMode label.chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; transition: background .18s; }
+#headMode label.chip:has(input:checked) { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#headMode label.chip:has(input:checked)::before { background: currentColor; animation: pop .25s cubic-bezier(.3, 1.6, .5, 1); }
+#headMode label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes pop { from { scale: .4; } }
 #headMode .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 4px; }
 #headMode .url { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); user-select: text; }
 #headMode .foot { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
@@ -853,11 +877,6 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #sure input { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
 #sure:has(form) { width: 300px; }
 #sure button { padding: 4px 12px; }
-#sure label.check { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--fg); cursor: pointer; }
-#sure label.check input { width: auto; margin: 0; accent-color: var(--accent); }
-#sure .ttl { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-#sure .ttl input { flex: 1; min-width: 0; width: auto; margin: 0; padding: 0; background: none; accent-color: var(--accent); }
-#sure .ttl output { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 #tip.rich { white-space: normal; }
 #tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
@@ -1054,7 +1073,7 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'Показывать историю', shareFrom: t => `Без истории: видно то, что с ${t}.`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `Без истории: видно то, что с ${t}.`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -1107,7 +1126,7 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'Show the history', shareFrom: t => `No history: what came from ${t} on.`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `No history: what came from ${t} on.`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -3748,15 +3767,18 @@ const linkBtn = invite => async () => {
     hist.type = 'checkbox';
     Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
     hours.setAttribute('aria-label', T.shareTtl);
-    const tell = () => { left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3)); };
-    hours.oninput = tell;
+    const tell = () => {
+      left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3));
+      hours.style.setProperty('--p', (hours.value - 1) / 23 * 100 + '%'); // the track fills up to the thumb
+    };
+    hours.oninput = () => { tell(); left.animate({opacity: [.35, 1], translate: ['0 3px', '0 0']}, {duration: 160, easing: 'ease-out'}); };
     tell();
     ok.type = 'button';
     ok.onclick = async () => {
       try { await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite}); await showShare(true, invite); } catch (e) { $('#err').textContent = e.message; }
     };
-    setMode(invite ? 'invite' : 'share', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote),
-      el('div', 'modeRow', el('div', 'ttl', hours, left), invite ? null : el('label', 'check', hist, T.shareHistory), ok));
+    setMode(invite ? 'invite' : 'share', el('div', 'modeLine', el('div', '', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote)),
+      el('div', 'ctrls', el('div', 'ttl', hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory), ok)));
     ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
   } catch (e) { $('#err').textContent = e.message; }
 };
