@@ -825,6 +825,9 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #sure button { padding: 4px 12px; }
 #sure label.check { display: flex; align-items: center; gap: 7px; margin-top: 8px; color: var(--fg); cursor: pointer; }
 #sure label.check input { width: auto; margin: 0; accent-color: var(--accent); }
+#sure .ttl { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+#sure .ttl input { flex: 1; min-width: 0; width: auto; margin: 0; padding: 0; background: none; accent-color: var(--accent); }
+#sure .ttl output { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 #tip.rich { white-space: normal; }
 #tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
@@ -1021,7 +1024,7 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Ссылка на 8 часов: по ней комнату читает без входа любой в твоей сети.', shareMake: 'Сделать ссылку', shareHistory: 'Показывать историю', shareFrom: t => `Без истории: видно то, что с ${t}.`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'Показывать историю', shareFrom: t => `Без истории: видно то, что с ${t}.`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -1072,7 +1075,7 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'An 8-hour link: anyone on your network reads the room with it, no sign-in.', shareMake: 'Make a link', shareHistory: 'Show the history', shareFrom: t => `No history: what came from ${t} on.`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'Show the history', shareFrom: t => `No history: what came from ${t} on.`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -3677,11 +3680,20 @@ $('#shareBtn').onclick = async () => {
     if ((await api('/api/shares')).some(s => s.room === room)) return await showShare(true);
     // A link serves the room on the network for hours: asked first, not made by a stray click.
     // Whether it shows what was said before is asked with it: the history stays out unless ticked.
-    const hist = el('input');
+    // How long it lives is the slider's, 8 hours unless moved; no Cancel: a click away drops it.
+    const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'primary', T.shareMake);
     hist.type = 'checkbox';
-    sure($('#shareBtn'), T.shareQ, el('span', '', T.shareQNote, el('label', 'check', hist, T.shareHistory)), T.shareMake, async () => {
-      try { await api('/api/share', {room, noHistory: !hist.checked}); await showShare(true); } catch (e) { $('#err').textContent = e.message; }
-    });
+    Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
+    hours.setAttribute('aria-label', T.shareTtl);
+    const tell = () => { left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3)); };
+    hours.oninput = tell;
+    tell();
+    ok.type = 'button';
+    ok.onclick = async () => {
+      sureBox.hidePopover();
+      try { await api('/api/share', {room, hours: +hours.value, noHistory: !hist.checked}); await showShare(true); } catch (e) { $('#err').textContent = e.message; }
+    };
+    if (popAt($('#shareBtn'), el('b', '', T.shareQ), el('p', '', T.shareQNote), el('div', 'ttl', hours, left), el('label', 'check', hist, T.shareHistory), el('div', 'row', ok)) !== false) ok.focus();
   } catch (e) { $('#err').textContent = e.message; }
 };
 $('#archiveBtn').onclick = async () => {

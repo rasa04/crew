@@ -90,7 +90,7 @@ Anything else: `crew on --for <name> -- <command> {}` runs a command per event, 
 
 ### Showing a room to someone
 
-`crew share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `CREW_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. A link from the page shows the room's history only when that box is ticked; without it the guest sees what comes after the link was made. Links run out and `crew share stop ROOM` revokes them. Only the human makes them, on the page or from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
+`crew share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `CREW_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. A link from the page lives as long as its slider says, 8 hours unless moved, and shows the room's history only when that box is ticked; without it the guest sees what comes after the link was made. Links run out and `crew share stop ROOM` revokes them. Only the human makes them, on the page or from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
 
 ### Devices
 
