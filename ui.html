@@ -518,12 +518,11 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 /* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
 #headMode .copyBtn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; transition: scale .12s, background .2s, color .2s, filter .15s; }
 #headMode .copyBtn:active { scale: .95; }
-#headMode .copyBtn .ic, #headMode .copyBtn .lbl { display: inline-grid; }
-#headMode .copyBtn .ic > *, #headMode .copyBtn .lbl > * { grid-area: 1 / 1; transition: opacity .18s, scale .25s cubic-bezier(.3, 1.6, .5, 1), translate .2s; }
+#headMode .copyBtn .ic { display: inline-grid; }
+#headMode .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .25s cubic-bezier(.3, 1.6, .5, 1); }
 #headMode .copyBtn svg { width: 14px; height: 14px; }
-#headMode .copyBtn :is(.ic, .lbl) > :last-child, #headMode .copyBtn.copied :is(.ic, .lbl) > :first-child { opacity: 0; scale: .5; }
-#headMode .copyBtn .lbl > :last-child, #headMode .copyBtn.copied .lbl > :first-child { scale: 1; translate: 0 4px; }
-#headMode .copyBtn.copied :is(.ic, .lbl) > :last-child { opacity: 1; scale: 1; translate: 0 0; }
+#headMode .copyBtn .ic > :last-child, #headMode .copyBtn.copied .ic > :first-child { opacity: 0; scale: .5; }
+#headMode .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; }
 #headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 22%, var(--panel)); color: var(--green); }
 #headMode .revoke { padding: 5px 12px; color: var(--muted); background: none; transition: color .15s, background .15s, scale .12s; }
 #headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
@@ -1123,7 +1122,7 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `Без истории: видно то, что с ${t}.`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'По ней комнату читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareFor: (h, t) => `${h} ч · до ${t}`, shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
@@ -1157,10 +1156,10 @@ const T = RU ? {
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
-  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'В нём адрес этой машины, комната и пароль на вход. На одного агента.',
+  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
-  shareNote: tail => tail ? 'Обычный HTTP: в чужой сети шли ссылку tailnet.' : 'Обычный HTTP: шли только в своей сети.', copy: 'Копировать', copied: 'Скопировано', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
+  shareNote: tail => tail ? 'обычный HTTP: в чужой сети шли Tailnet' : 'обычный HTTP: только своя сеть', copy: 'Копировать', copied: 'Скопировано', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
@@ -1176,7 +1175,7 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `No history: what came from ${t} on.`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads the room with it, no sign-in.', shareTtl: 'How long the link lives', shareFor: (h, t) => `${h} h · until ${t}`, shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
@@ -1210,10 +1209,10 @@ const T = RU ? {
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
-  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: "It holds this machine's address, the room and the password to come in by. For one agent.",
+  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
-  shareNote: tail => tail ? 'Plain HTTP: on a network you do not trust, send the tailnet link.' : 'Plain HTTP: send it on your own network only.', copy: 'Copy', copied: 'Copied', copyLink: 'Copy the link', copyCode: 'Copy the code',
+  shareNote: tail => tail ? 'plain HTTP: on a network you do not trust, send Tailnet' : 'plain HTTP: your own network only', copy: 'Copy', copied: 'Copied', copyLink: 'Copy the link', copyCode: 'Copy the code',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
@@ -3849,9 +3848,10 @@ function showLink(live, invite) {
     markLink(null, invite);
     try { await api('/api/share', {room, stop: true, invite}); } catch (e) { $('#err').textContent = e.message; showShare(false, invite).catch(() => {}); }
   };
-  // What is made is copied, not shown: a button a thing to copy, its icon and words turning to a tick and «copied» for a moment, in the room the wider of the two takes.
+  // What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
   const copy = (label, u, primary) => {
-    const b = el('button', 'copyBtn' + (primary ? ' primary' : ''), el('span', 'ic', glyph('copy'), glyph('check')), el('span', 'lbl', el('span', '', label), el('span', '', T.copied)));
+    const b = el('button', 'copyBtn' + (primary ? ' primary' : ''), el('span', 'ic', glyph('copy'), glyph('check')), label);
+    b.setAttribute('aria-label', T.copy + ': ' + label);
     b.type = 'button';
     b.onclick = async () => {
       if (!await copyText(u)) return;
@@ -3864,7 +3864,7 @@ function showLink(live, invite) {
   const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
   const copies = invite ? [copy(T.copyCode, live.code, true)] : urls.map((u, i) => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u, !i));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
-    el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until) + '.', live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' '))),
+    el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
     el('div', 'ctrls', ...copies, r)));
 }
 // A link serves the room on the network for hours: asked first, not made by a stray click.
