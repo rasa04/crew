@@ -516,17 +516,24 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #headMode label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes pop { from { scale: .4; } }
 /* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
-#headMode .copyBtn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; transition: scale .12s, background .2s, color .2s, filter .15s; }
-#headMode .copyBtn:active { scale: .95; }
-#headMode .copyBtn .ic { display: inline-grid; }
-#headMode .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .25s cubic-bezier(.3, 1.6, .5, 1); }
+/* The copies sit in one glass capsule, pills alike; a hover lights one, a press gives, a copy rings green round it. */
+#headMode .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+#headMode .copyBtn { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-weight: 500;
+  transition: background .2s, color .2s, scale .45s var(--spring); }
+#headMode .copyBtn:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+#headMode .copyBtn:active { scale: .92; transition: scale .08s; }
+#headMode .copyBtn .ic { display: inline-grid; transition: translate .3s var(--spring); }
+#headMode .copyBtn:hover .ic { translate: 0 -1px; }
+#headMode .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s cubic-bezier(.3, 1.6, .5, 1); }
 #headMode .copyBtn svg { width: 14px; height: 14px; }
-#headMode .copyBtn .ic > :last-child, #headMode .copyBtn.copied .ic > :first-child { opacity: 0; scale: .5; }
-#headMode .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; }
-#headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 22%, var(--panel)); color: var(--green); }
-#headMode .revoke { padding: 5px 12px; color: var(--muted); background: none; transition: color .15s, background .15s, scale .12s; }
-#headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
-#headMode .revoke:active { scale: .95; }
+#headMode .copyBtn .ic > :last-child, #headMode .copyBtn.copied .ic > :first-child { opacity: 0; scale: .4; rotate: -45deg; }
+#headMode .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; rotate: 0deg; }
+#headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); animation: ring .6s ease-out; }
+@keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 45%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
+#headMode .revoke { padding: 5px 12px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); background: none; transition: color .15s, background .15s, border-color .15s, scale .45s var(--spring, ease-out); }
+#headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+#headMode .revoke:active { scale: .92; transition: scale .08s; }
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
 /* Above the island the feed runs on in the open: blurred a little there and dimmed, fading out under the island's edge, so text crossing into it does not flicker. */
@@ -3803,8 +3810,8 @@ function setMode(k, ...kids) {
       $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
     };
   }
-  // A press is felt: the island swells once and settles as it grows or shrinks.
-  h.animate({scale: [1, 1.012, 1]}, {id: 'island', duration: 320, easing: 'ease-in-out'});
+  // A press is felt: the island swells once and settles as it grows or shrinks (once: a tap's pulse already running is that one).
+  if (!h.getAnimations().some(a => a.id === 'tap')) h.animate({scale: [1, 1.012, 1]}, {id: 'island', duration: 320, easing: 'ease-in-out'});
   h.style.overflow = 'hidden'; // what it holds shows as it grows to it
   const grow = h.animate({height: [from + 'px', to + 'px']}, {id: 'island', duration: k ? 300 : 230, easing: 'cubic-bezier(.2, .8, .2, 1)'}); // no spring past its size: the swell is the one pulse
   grow.oncancel = () => { h.style.overflow = ''; };
@@ -3823,6 +3830,13 @@ function refold(h, change) {
   els.forEach((e, i) => { if (was[i].maxWidth !== now[i].maxWidth) e.animate(Object.fromEntries(Object.keys(now[i]).map(p => [p, [was[i][p], now[i][p]]])), {id: 'island', duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)'}); });
 }
 const unmode = () => { if (headMode) setMode(''); };
+// Any tap on the island is felt: it swells once, whatever was pressed in it; a slider dragged is not a tap.
+$('main header').addEventListener('pointerdown', e => {
+  const h = e.currentTarget;
+  if (e.target.closest('input') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (const a of h.getAnimations()) if (a.id === 'tap') a.cancel();
+  h.animate({scale: [1, 1.012, 1]}, {id: 'tap', duration: 320, easing: 'ease-in-out'});
+});
 // In a mode its button is the way back: its icon turns into an arrow back.
 for (const id of ['#inviteBtn', '#shareBtn', '#archiveBtn']) {
   const g = glyph('back');
@@ -3864,8 +3878,8 @@ function showLink(live, invite) {
     try { await api('/api/share', {room, stop: true, invite}); } catch (e) { $('#err').textContent = e.message; showShare(false, invite).catch(() => {}); }
   };
   // What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
-  const copy = (label, u, primary) => {
-    const b = el('button', 'copyBtn' + (primary ? ' primary' : ''), el('span', 'ic', glyph('copy'), glyph('check')), label);
+  const copy = (label, u) => {
+    const b = el('button', 'copyBtn', el('span', 'ic', glyph('copy'), glyph('check')), label);
     b.setAttribute('aria-label', T.copy + ': ' + label);
     b.type = 'button';
     b.onclick = async () => {
@@ -3877,10 +3891,10 @@ function showLink(live, invite) {
     return b;
   };
   const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
-  const copies = invite ? [copy(T.copyCode, live.code, true)] : urls.map((u, i) => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u, !i));
+  const copies = invite ? [copy(T.copyCode, live.code)] : urls.map(u => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
     el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
-    el('div', 'ctrls', ...copies, r)));
+    el('div', 'ctrls', el('div', 'seg', ...copies), r))); // the copies one capsule, alike: none is the link more than another
 }
 // A link serves the room on the network for hours: asked first, not made by a stray click.
 // Whether it shows what was said before is asked with it: the history stays out unless ticked.
