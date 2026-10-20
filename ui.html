@@ -3699,23 +3699,19 @@ function setMode(k, ...kids) {
   if (k) {
     fit();
     to = h.offsetHeight;
-  } else {
-    h.classList.remove('mode');
-    to = h.offsetHeight;
-    h.classList.add('mode');
-    box.animate({opacity: [1, 0]}, {id: 'island', duration: 150, fill: 'forwards'});
+  } else { // its size at rest from the stylesheet: taking the mode off to measure would start the content's entry over, a flash
+    to = parseFloat(getComputedStyle(h.parentElement).getPropertyValue('--head')) - 10;
+    box.animate({opacity: [1, 0], translate: ['0 0', '0 -4px']}, {id: 'island', duration: 140, easing: 'ease-in', fill: 'forwards'}).onfinish = () => {
+      fit(); // the name as soon as what was there is gone, while the island settles the last pixels
+      $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
+    };
   }
   // A press is felt: the island swells once and settles as it grows or shrinks.
   h.animate({scale: [1, 1.012, 1]}, {id: 'island', duration: 320, easing: 'ease-in-out'});
   h.style.overflow = 'hidden'; // what it holds shows as it grows to it
   const grow = h.animate({height: [from + 'px', to + 'px']}, {id: 'island', duration: k ? 300 : 230, easing: 'cubic-bezier(.2, .8, .2, 1)'}); // no spring past its size: the swell is the one pulse
   grow.oncancel = () => { h.style.overflow = ''; };
-  grow.onfinish = () => {
-    h.style.overflow = '';
-    if (k) return;
-    fit();
-    $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
-  };
+  grow.onfinish = () => { h.style.overflow = ''; };
 }
 const unmode = () => { if (headMode) setMode(''); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && headMode) unmode(); });
