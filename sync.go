@@ -282,6 +282,16 @@ func feedOfLine(line []byte) [2]string {
 	return [2]string{e.Room, e.Author}
 }
 
+// A peer's signed headers go out as Crew-* and as Veche-*, its name before:
+// a device on an older build reads only those. ponytail: drop Veche-* once
+// every device runs Crew.
+func setHeader(h http.Header, k, v string) {
+	h.Set("Crew-"+k, v)
+	h.Set("Veche-"+k, v)
+}
+
+func header(h http.Header, k string) string { return cmp.Or(h.Get("Crew-"+k), h.Get("Veche-"+k)) }
+
 func headsDigest(reqSig string, body []byte) []byte {
 	sum := sha256.Sum256(body)
 	return []byte("heads\n" + reqSig + "\n" + hex.EncodeToString(sum[:]))
@@ -292,10 +302,9 @@ type peerKey struct{}
 // peerAuth admits requests signed by an allowed key within the clock window.
 func peerAuth(next http.Handler, allow []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// ponytail: the headers keep the old name, Veche: a peer on an older build reads and signs these. Rename once every device runs Crew.
-		pubHex := r.Header.Get("Veche-Key")
-		ts := r.Header.Get("Veche-Time")
-		sig, _ := hex.DecodeString(r.Header.Get("Veche-Sig"))
+		pubHex := header(r.Header, "Key")
+		ts := header(r.Header, "Time")
+		sig, _ := hex.DecodeString(header(r.Header, "Sig"))
 		ms, _ := strconv.ParseInt(ts, 10, 64)
 		pub, _ := hex.DecodeString(pubHex)
 		// Key, clock and signature shape first: a stranger's body is never read.
@@ -334,8 +343,8 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		_, sig := s.sign(headsDigest(r.Header.Get("Veche-Sig"), b))
-		w.Header().Set("Veche-Sig", hex.EncodeToString(sig))
+		_, sig := s.sign(headsDigest(header(r.Header, "Sig"), b))
+		setHeader(w.Header(), "Sig", hex.EncodeToString(sig))
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
 	})
@@ -438,9 +447,9 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	}
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	pub, sig := p.s.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
-	req.Header.Set("Veche-Key", pub)
-	req.Header.Set("Veche-Time", ts)
-	req.Header.Set("Veche-Sig", hex.EncodeToString(sig))
+	setHeader(req.Header, "Key", pub)
+	setHeader(req.Header, "Time", ts)
+	setHeader(req.Header, "Sig", hex.EncodeToString(sig))
 	resp, err := p.hc.Do(req)
 	if err != nil {
 		return nil, err
@@ -496,11 +505,11 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		return err
 	}
 	pub, _ := hex.DecodeString(p.conf.Pub)
-	sig, _ := hex.DecodeString(resp.Header.Get("Veche-Sig"))
+	sig, _ := hex.DecodeString(header(resp.Header, "Sig"))
 	if len(sig) == 0 {
 		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
 	}
-	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Veche-Sig"), body), sig) {
+	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(header(resp.Request.Header, "Sig"), body), sig) {
 		return errors.New("the peer at this address does not hold the key it was dialed with")
 	}
 	var remote struct {
