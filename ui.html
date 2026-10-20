@@ -424,6 +424,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: 8px var(--gut) calc(var(--dock, 0px) + 12px); } /* the last message clears the floating composer */
+@media (prefers-reduced-motion: no-preference) { #log.give { transition: padding-bottom .6s ease-in-out; } } /* room the agents' rows left, given back: the newest message glides down to the box */
 #dayPill { position: absolute; top: 8px; left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; background: color-mix(in srgb, var(--bg) 80%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18); color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
@@ -2374,20 +2375,30 @@ function sure(at, q, note, yes, go) {
   ok.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
-// The rows of agents at work count at the most they stood since the room
-// opened: a row that came, went or changed moved the feed under its reader.
-// The room they leave is given back once it is out of sight, below the view.
+// The rows of agents at work count at the most they stood lately: a row that
+// came, went or changed moved the feed under its reader. The room they leave
+// is given back at once when it is out of sight, below the view, and else
+// after a while of the strip staying smaller, gliding: kept for good, a band
+// of empty room grew under the newest message in a busy room.
 // A reader at the newest stays there: at once as the box grows (text, a
 // picture), gliding as a row rises in. A glide's own steps do not count as the
 // reader scrolling back (glideUntil), or a box growing in it is left behind.
-let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0;
+let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0, dockGive = 0;
 function dock() {
   const d = $('#doing'), kept = dockKeep;
   dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom);
   if (dockRoom !== room) [dockKeep, dockRoom] = [0, room];
   if (dockRows > dockKeep || log.scrollHeight - log.scrollTop - log.clientHeight >= dockKeep - dockRows + 8) dockKeep = dockRows; // and the reader stays off the end, not put back at it
+  clearTimeout(dockGive);
+  if (dockKeep > dockRows) dockGive = setTimeout(() => {
+    log.classList.add('give');
+    dockKeep = 0;
+    dock();
+    setTimeout(() => log.classList.remove('give'), 700);
+  }, 5000);
   const h = $('#composer').offsetHeight - dockRows + dockKeep, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
   if (Math.abs(h - was) < .5) return;
+  if (h > was) log.classList.remove('give'); // grown, the end is there at once
   $('main').style.setProperty('--dock', h + 'px');
   if (!(h > was && stick)) return;
   if (dockKeep > kept && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
