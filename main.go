@@ -56,7 +56,7 @@ Usage:
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
   crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
-  crew archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
+  crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you
   crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
   crew share stop ROOM | crew shares       revoke its links | list live links
   crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]

@@ -505,8 +505,14 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 func (s *Store) apply(r *rec) {
 	room := r.room
 	if !service(r.Kind) {
-		delete(room.muted, r.Author) // writing in a room is coming back to it
-		clear(room.archived)         // anything new brings an archived room back
+		delete(room.muted, r.Author)            // writing in a room is coming back to it
+		if r.Kind == "msg" || r.Kind == "ask" { // so for a room put away; others' work there is not, nor an answer, given from anywhere
+			for k := range room.archived {
+				if s.sameHuman(k, r.Author) {
+					delete(room.archived, k)
+				}
+			}
+		}
 	}
 	switch r.Kind {
 	case "room":
@@ -1344,7 +1350,10 @@ func (s *Store) Rooms() []RoomInfo {
 		if r.Name == "" {
 			continue
 		}
-		info := RoomInfo{Name: r.Name, Archived: slices.ContainsFunc(slices.Collect(maps.Keys(r.archived)), func(k string) bool { return s.sameHuman(k, s.owner.pub) }), Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
+		waits := slices.ContainsFunc(slices.Collect(maps.Values(r.asks)), func(a *askState) bool { // a question to the person brings the room back while it waits
+			return a.answeredBy == "" && (s.meant(a.to, s.owner.pub) || slices.Contains(a.to, "all"))
+		})
+		info := RoomInfo{Name: r.Name, Archived: !waits && slices.ContainsFunc(slices.Collect(maps.Keys(r.archived)), func(k string) bool { return s.sameHuman(k, s.owner.pub) }), Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
 		for _, k := range trackSteps {
 			if v := r.card[k].val; v != "" {
 				if info.Track == nil {

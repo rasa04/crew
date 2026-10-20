@@ -652,7 +652,7 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 	}
 }
 
-func TestArchiveHidesUntilSomethingNew(t *testing.T) {
+func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	mustPost(t, s, "", "old", "msg", msgBody{Text: "done here"})
@@ -672,9 +672,21 @@ func TestArchiveHidesUntilSomethingNew(t *testing.T) {
 	if !archived() {
 		t.Fatal("not archived")
 	}
-	mustPost(t, s, "bot", "old", "msg", msgBody{Text: "something new"})
+	mustPost(t, s, "bot", "old", "msg", msgBody{Text: "closing up", To: []string{"alice"}})
+	if !archived() {
+		t.Fatal("an agent's message brought the room back")
+	}
+	q := mustPost(t, s, "bot", "old", "ask", askBody{Text: "drop the branch?", To: []string{"alice"}})
 	if archived() {
-		t.Fatal("a new message did not bring the room back")
+		t.Fatal("a question to the person left the room away")
+	}
+	mustPost(t, s, "", "old", "answer", answerBody{Ask: q.ID, Text: "keep it"})
+	if !archived() {
+		t.Fatal("answered, the room did not go back away")
+	}
+	mustPost(t, s, "", "old", "msg", msgBody{Text: "one more thing"})
+	if archived() {
+		t.Fatal("the person wrote there and the room stayed away")
 	}
 }
 

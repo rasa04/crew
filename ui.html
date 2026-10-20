@@ -467,6 +467,7 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 /* A quote headed "name:" names its author and leads to the words quoted. */
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
+.md blockquote.ans p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the question an answer was given to, in two lines */
 .msg.flash .bubble { animation: flash 1.2s ease-out; }
 .bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
 .bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta, .bubble:has(.files a.pic) .text > :not(.files, .pics) { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
@@ -2087,6 +2088,7 @@ function renderFeed(st) {
     else li.append(b, acts);
     return li;
   };
+  const at = new Map(st.entries.map((v, i) => [v.id, i]));
   // draw makes an entry's lines, on the state of all before it, and gives back what it added.
   const draw = v => {
     const out = [];
@@ -2166,9 +2168,18 @@ function renderFeed(st) {
         }
         break;
       }
-      case 'answer':
-        if (!askIds.has(b.ask)) node = sys('✓', `${shown(v.from)}: ${b.text}`);
+      case 'answer': {
+        if (!askIds.has(b.ask)) { node = sys('✓', `${shown(v.from)}: ${b.text}`); break; }
+        // Given after the room moved on, the answer stands where it was given too,
+        // the question quoted over it: under the question alone, far up, it went unseen.
+        const q = st.entries[at.get(b.ask)], i = at.get(v.id);
+        if (answers[b.ask] !== v || v.from === q.from || !st.entries.slice(at.get(b.ask) + 1, i).some(x => (x.kind === 'msg' && x.body.thread !== b.ask) || x.kind === 'ask')) break;
+        const cite = el('blockquote', 're ans', el('div', 'qwho', shown(q.from)), el('p', '', plain(q.body.text).split('\n')[0]));
+        cite.onclick = () => showEntry(q.id);
+        const said = el('p', '', b.text, stamp(v.ts));
+        node = bubble(v, false, '', el('div', 'text md', cite, said), filesOf((threads[b.ask] || []).filter(x => x.from === v.from && v.ts - x.ts < 6e4).flatMap(x => x.body.files || [])));
         break;
+      }
       case 'task': {
         const title = titles[b.task || v.id] || '';
         if (!b.task) node = ev('run', '▶', T.st.working, title, b.progress);
@@ -2868,10 +2879,7 @@ async function loadRoom() {
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = false;
   quoteBtn.hidden = true;
   $('#title').textContent = room;
-  const here = allRooms.find(r => r.name === room);
-  tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
-  $('#archiveBtn').hidden = $('#pinBtn').hidden = !!(here && here.step); // a pipeline room stays, and on top
-  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
+  headButtons();
   if (!SHARED) showShare(false).catch(() => {});
   const name = room;
   if (seenStates.has(name) && lastSt?.name !== name) show(seenStates.get(name)); // a room looked at before shows at once, then comes fresh
@@ -2912,6 +2920,14 @@ function show(st) {
 }
 
 let timer, refreshErr = '', roomDue = false;
+// headButtons: the room's archive and pin as they stand, each time the rooms come in:
+// a room put away, or brought back by a question, says so at once.
+function headButtons() {
+  const here = allRooms.find(r => r.name === room);
+  tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
+  $('#archiveBtn').hidden = $('#pinBtn').hidden = !!(here && here.step); // a pipeline room stays, and on top
+  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
+}
 async function loadRooms() {
   if (SHARED) return;
   const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
@@ -2919,6 +2935,7 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
+  if (room !== HOME && room !== SETTINGS) headButtons();
   if (room === HOME) renderHome();
 }
 // refresh draws the rooms anew, and the open room too unless roomToo is false:
