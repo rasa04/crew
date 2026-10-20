@@ -2464,7 +2464,9 @@ function sure(at, q, note, yes, go) {
 let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0, dockGive = 0;
 function dock() {
   const d = $('#doing'), kept = dockKeep;
-  dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom);
+  // An open row's lines past its one (26px, as #doing .row) are its reader's: counted while there, never kept.
+  const lines = [...d.querySelectorAll('.row.open')].reduce((s, r) => s + Math.max(0, r.offsetHeight - 26), 0);
+  dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom) - lines;
   if (dockRoom !== room) [dockKeep, dockRoom] = [0, room];
   if (dockRows > dockKeep || log.scrollHeight - log.scrollTop - log.clientHeight >= dockKeep - dockRows + 8) dockKeep = dockRows; // and the reader stays off the end, not put back at it
   clearTimeout(dockGive);
