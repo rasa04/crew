@@ -1,6 +1,6 @@
 package main
 
-// A watcher (veche gitlab, veche jira) run by a loop says what changed since
+// A watcher (crew gitlab, crew jira) run by a loop says what changed since
 // its last run, a line a change, in words for people. What it saw it keeps in
 // a file per loop, and where things stand now, in the same words, beside it
 // (<loop>.now): the page shows that for the watch. Its first run, and a run
@@ -103,7 +103,7 @@ func lookBack(dir, loop, what string) seen {
 }
 
 // watches tells a loop whose command is a watcher: it says only what changed,
-// so the same line twice is news twice: one keeps what it saw, or (veche
+// so the same line twice is news twice: one keeps what it saw, or (crew
 // task, whose parts keep theirs) where things stand.
 func watches(dir, loop string) bool {
 	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))

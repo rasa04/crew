@@ -1,8 +1,8 @@
 package main
 
 // The model and effort Claude Code subagents run on when they start under a
-// Veche name, and the model of Explore, Claude Code's code search, in a
-// session in Veche: the human picks them on the page, the veche mod applies
+// Crew name, and the model of Explore, Claude Code's code search, in a
+// session in Crew: the human picks them on the page, the crew mod applies
 // them as a subagent starts. Kept per device, beside its other settings.
 
 import (

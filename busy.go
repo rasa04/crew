@@ -2,7 +2,7 @@ package main
 
 // Whether an agent works right now, and how full its context is: its
 // session's mod says so while the agent calls tools and again when its turn
-// ends (veche busy). It lives in the daemon's memory for the page alone,
+// ends (crew busy). It lives in the daemon's memory for the page alone,
 // kept over a restart in busy.json: nothing is signed or synced, so another
 // device's agents show only on their own device.
 // ponytail: saved only when the daemon stops; a kill -9 loses it until the
@@ -37,7 +37,7 @@ type busyMap struct {
 }
 
 // askingNow: a call its session asks the human to let run (its
-// PermissionRequest hook, veche asking); the agent waits on it until the
+// PermissionRequest hook, crew asking); the agent waits on it until the
 // call's result is in path, the transcript the call is in.
 type askingNow struct {
 	Text string `json:"text"`
@@ -70,7 +70,7 @@ func (b *busyMap) nameAt(path string) string {
 // askerOf: the agent a prompt in the session of transcript main holds up —
 // the subagent whose call it is, or the one that started it (a firstaudit
 // run under the auditor), up to the session itself. A subagent is known by
-// its mod's report or by the Veche name it was started with.
+// its mod's report or by the Crew name it was started with.
 func (b *busyMap) askerOf(main, agentID string, known func(string) bool) string {
 	for id := agentID; id != ""; {
 		p := subagentPath(main, id)
@@ -125,7 +125,7 @@ type handout struct {
 }
 
 // handed notes that name's watch got entry id: its agent sees it at the
-// first step it takes after its mod hands it over (veche seen).
+// first step it takes after its mod hands it over (crew seen).
 func (b *busyMap) handed(name, id string, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -276,7 +276,7 @@ type transcriptNow struct {
 	open  []string // the calls with no result yet, as promptText tells them
 }
 
-var handedKey = "Veche: new events for" // how the mod's events open, for the session and its subagents alike
+var handedKey = "Crew: new events for" // how the mod's events open, for the session and its subagents alike
 
 func readTranscript(path string) transcriptNow {
 	var out transcriptNow
@@ -337,7 +337,7 @@ func readTranscript(path string) transcriptNow {
 }
 
 // doingText: a tool call as the page shows it while it runs: the command for
-// Bash, a file, a search or a page for the rest; none for Veche's and the
+// Bash, a file, a search or a page for the rest; none for Crew's and the
 // session's own bookkeeping, which the room shows anyway.
 func doingText(tool string, in map[string]any) string {
 	s := func(k string) string { v, _ := in[k].(string); return v }
@@ -365,7 +365,7 @@ func doingText(tool string, in map[string]any) string {
 		switch {
 		case !strings.HasPrefix(tool, "mcp__") || !ok:
 			t = tool
-		case server == "veche":
+		case server == "crew" || server == "veche": // veche: a session started before the new name
 			return ""
 		default:
 			t = strings.ReplaceAll(strings.TrimPrefix(server, "claude_ai_"), "_", " ") + " · " + name

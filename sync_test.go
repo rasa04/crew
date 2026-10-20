@@ -54,8 +54,8 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 // pair starts two daemons; b listens, a dials it.
 func pair(t *testing.T) (a, b *daemon, ca, cb *client) {
 	t.Helper()
-	t.Setenv("VECHE_OWNER", "alice")
-	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	dirs := make([]string, 2)
 	pubs := make([]string, 2)
 	for i := range dirs {
@@ -478,8 +478,8 @@ func TestPeerListenRetriesUntilTheAddressIsThere(t *testing.T) {
 	}
 	dir, _ := os.MkdirTemp("", "vl")
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("VECHE_OWNER", "alice")
-	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	if err := savePeers(dir, peerConfig{Listen: busy.Addr().String()}); err != nil {
 		t.Fatal(err)
 	}
@@ -606,7 +606,7 @@ func TestArchiveIsThePersonsAcrossLoginNames(t *testing.T) {
 // device listing the other.
 func pcOf(t *testing.T, mac *Store) *Store {
 	t.Helper()
-	t.Setenv("VECHE_OWNER", "Abdurasul")
+	t.Setenv("CREW_OWNER", "Abdurasul")
 	pc, err := Open(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

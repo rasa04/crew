@@ -1,6 +1,6 @@
 package main
 
-// veche task: one loop for a task — its ticket and its merge requests, each at
+// crew task: one loop for a task — its ticket and its merge requests, each at
 // its own pace. The MRs are asked at every run (the loop's --every, 3m); the
 // ticket once ten minutes have passed, or at once when someone asked the loop.
 // A merged or closed MR is no longer asked. Each keeps its own state beside the
@@ -55,7 +55,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 	var marks map[string]string
 	var failed error // the ticket's, or else the first MR's: the loop's own once nothing else is said
 	name := as("jira")
-	if name == "" || os.Getenv("VECHE_ASKED") != "" || stale(dir, name, jiraEvery) {
+	if name == "" || getenv("ASKED") != "" || stale(dir, name, jiraEvery) {
 		out, c, err := jiraLine(dir, name, ticketURL)
 		failed = err
 		add(out, "")
@@ -89,7 +89,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		if out == "" {
 			return "", marks, failed
 		}
-		fmt.Fprintln(os.Stderr, "veche:", failed)
+		fmt.Fprintln(os.Stderr, "crew:", failed)
 	}
 	if out != "" && !wake {
 		out = "~ " + out
@@ -117,7 +117,7 @@ func mrPart(u string, all []string) (part, prefix string) {
 // in the card is watched from the next run.
 func taskMRs(dir string, args []string) (typed, card []string) {
 	typed = mrURLs(args)
-	if room := os.Getenv("VECHE_ROOM"); room != "" {
+	if room := getenv("ROOM"); room != "" {
 		if c, err := dial(dir); err == nil {
 			if st, err := c.room(room, 1); err == nil {
 				for _, u := range mrURLs([]string{st.Card["mr"]}) {
@@ -156,7 +156,7 @@ type loopCheck struct {
 func (lp Loop) checks(dir, cardMR string) []loopCheck {
 	pace := lp.pace().Milliseconds()
 	next := max(lp.Ran+pace, time.Now().UnixMilli()) // overdue: it is running
-	if len(lp.Cmd) < 3 || strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe") != "veche" || lp.Cmd[1] != "task" {
+	if len(lp.Cmd) < 3 || !slices.Contains([]string{"crew", "veche"}, strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe")) || lp.Cmd[1] != "task" {
 		return []loopCheck{{strings.Join(lp.Cmd, " "), next}}
 	}
 	jira := next

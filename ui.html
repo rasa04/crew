@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Veche</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97757'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.268 21a2 2 0 0 0 3.464 0'/%3E%3Cpath d='M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326'/%3E%3C/g%3E%3C/svg%3E"> <!-- the veche bell -->
+<title>Crew</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97757'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/g%3E%3C/svg%3E"> <!-- the crew: people and agents side by side -->
 <script>try { const t = JSON.parse(localStorage.getItem('veche.theme')); if (t) document.documentElement.dataset.theme = t; const fs = JSON.parse(localStorage.getItem('veche.fs')); if (fs) document.documentElement.style.setProperty('--fs', fs); } catch {}</script>
 <script>/* The typefaces this page carries, and the one picked, before anything is drawn. */ const FACES = {onest: ['Onest', 'onest']}, FACE = 'onest'; { const base = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], st = document.createElement('style'); st.textContent = Object.values(FACES).flatMap(([n, f]) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'], ['cyrillic', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116']].map(([k, r]) => `@font-face{font-family:"${n}";src:url(${base}/fonts/${f}-${k}-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${r}}`)).join(''); document.head.append(st); let f = FACE; try { const v = JSON.parse(localStorage.getItem('veche.font')); if (v === '' || FACES[v]) f = v; } catch {} /* a face no longer carried falls back to Onest */ if (FACES[f]) { document.documentElement.style.setProperty('--face', `"${FACES[f][0]}"`); for (const k of ['latin', 'cyrillic']) document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: `${base}/fonts/${FACES[f][1]}-${k}-wght-normal.woff2`})); } /* loaded before the first paint, not swapped in after it */ }</script>
 <style>
@@ -70,7 +70,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #prefsBtn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
 #prefsBtn:hover svg { transform: rotate(90deg); color: var(--fg); }
 #prefsBtn.on svg { color: var(--accent-text); }
-/* Pages in place of a room (Veche's own, the settings): a sticky head, then
+/* Pages in place of a room (Crew's own, the settings): a sticky head, then
    sections, each a title over a sheet of rows — what it is on the left, the
    control on the right. */
 #settingsPage, #homePage { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 56px; container-type: inline-size; scrollbar-width: none; } /* scrolls, with no bar */
@@ -136,7 +136,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fs, 1)); color: var(--amber); white-space: nowrap; }
 .conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .conn.ok { color: var(--green); }
-/* Veche's page: what waits on the human, the tasks by step, the agents and the devices beside. */
+/* Crew's page: what waits on the human, the tasks by step, the agents and the devices beside. */
 .brand { cursor: pointer; border-radius: 8px; }
 .brand:hover b, .brand:focus-visible b { color: var(--accent-text); }
 .brand:focus-visible { outline: none; }
@@ -908,7 +908,7 @@ aside summary:hover { color: var(--fg); }
 <body class="noroom">
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
-  <div class="brand" role="link" tabindex="0"><b>Veche</b><span id="cache" hidden></span></div>
+  <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
@@ -968,7 +968,7 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   job: 'джоба', message: 'Сообщение',
-  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Вече: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
+  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
   profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
@@ -992,7 +992,7 @@ const T = RU ? {
     part: 'не всё'},
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
-  noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в вече».',
+  noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в crew».',
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
@@ -1012,14 +1012,14 @@ const T = RU ? {
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
-  reload: 'Вече обновилось: страница перезагрузится, когда допишешь',
-  offline: 'Вече не отвечает, переподключаюсь…',
+  reload: 'Crew обновился: страница перезагрузится, когда допишешь',
+  offline: 'Crew не отвечает, переподключаюсь…',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract'},
   job: 'job', message: 'Message',
-  agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Veche sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
+  agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
   profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
@@ -1043,7 +1043,7 @@ const T = RU ? {
     part: 'partial'},
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
-  noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Veche.',
+  noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Crew.',
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
@@ -1063,18 +1063,18 @@ const T = RU ? {
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
-  reload: 'Veche was updated: the page reloads once you are done typing',
-  offline: 'Veche is not answering, reconnecting…',
+  reload: 'Crew was updated: the page reloads once you are done typing',
+  offline: 'Crew is not answering, reconnecting…',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
 
 const $ = s => document.querySelector(s);
-// Addresses: / is Veche's own page, /settings the settings, /<name> a room;
+// Addresses: / is Crew's own page, /settings the settings, /<name> a room;
 // a link from before, /#<name>, comes over to its path.
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
-if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(veche)?/, ''));
+if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(crew|veche)?/, ''));
 let me = '', myNames = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
 let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
@@ -1642,14 +1642,14 @@ function answerControls(a) {
 // those rooms, and the tab title counts them.
 function renderInbox() {
   const n = inbox.length + Object.keys(asking).length; // a prompt in a session's window waits on this human too
-  document.title = (n ? `(${n}) ` : '') + 'Veche';
+  document.title = (n ? `(${n}) ` : '') + 'Crew';
 }
 
 // View preferences of this browser: the order rooms were dragged into and
 // how much of each room was read. Storage may be unavailable; then the page
 // simply forgets them.
 const prefs = {
-  get(k) { try { return JSON.parse(localStorage.getItem('veche.' + k)); } catch { return null; } },
+  get(k) { try { return JSON.parse(localStorage.getItem('veche.' + k)); } catch { return null; } }, // ponytail: saved under Crew's old name, kept so a viewer's settings stay; move them over to change it
   set(k, v) { try { localStorage.setItem('veche.' + k, JSON.stringify(v)); } catch {} },
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
@@ -2418,7 +2418,7 @@ const checkOf = c => el('span', 'st', el('b', '', urlKind(c.url) + urlLabel(c.ur
   '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
 const loopTip = lp => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, ...(lp.checks || []).map(checkOf));
 // A loop's title said short: its pace and its command, without the binary's path.
-const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=veche\b)/, '')}` : t; };
+const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=(?:crew|veche)\b)/, '')}` : t; };
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
@@ -3059,7 +3059,7 @@ const sizeRow = () => srow(T.textSize, null, seg(T.textSize, String(prefs.get('f
 }));
 const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }));
 // The model and effort Claude Code agents start on, kept by the daemon for
-// the veche mod; agents already running keep theirs.
+// the crew mod; agents already running keep theirs.
 function agentRows(p) {
   const save = k => async v => !!(await post0('/api/agents', {[k]: v}));
   return [srow(T.model, null, seg(T.model, p.model, [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5']], save('model'))),
@@ -3123,7 +3123,7 @@ const connBox = c => sheet('', ...[['GitLab', c.gitlab, '~/.gitlab-token'], ['Ji
 const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
 const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
 let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
-// renderHome draws Veche's own page, under its name: the questions waiting on
+// renderHome draws Crew's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
@@ -3226,7 +3226,7 @@ function pageHead(title) {
   close.type = 'button';
   close.setAttribute('aria-label', T.close);
   close.onclick = () => go(lastRoom);
-  close.hidden = !lastRoom; // Veche's page opened first has no room to go back to
+  close.hidden = !lastRoom; // Crew's page opened first has no room to go back to
   return el('div', 'setHead', el('h2', '', title), close);
 }
 async function renderSettings() {
@@ -3398,7 +3398,7 @@ function mention(n) {
   }
 }
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// handles: a mention by the name people see tags its handle, as Veche knows names by handles:
+// handles: a mention by the name people see tags its handle, as Crew knows names by handles:
 // anyone this device knows, not only the open room's people (an answer on Home is in another room).
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
@@ -3578,7 +3578,7 @@ api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
     room = w.room;
     document.body.classList.add('shared');
-    document.title = w.room + ' · Veche';
+    document.title = w.room + ' · Crew';
   } else [me, myNames] = [w.name, w.names || []];
   $('#me').textContent = w.name;
   refresh();

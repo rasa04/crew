@@ -198,7 +198,7 @@ func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
 // roomID derives a room's id from its name, so devices that create "main4"
 // apart from each other end up in the same room once they sync.
 func roomID(name string) string {
-	sum := sha256.Sum256([]byte("veche-room\x00" + name))
+	sum := sha256.Sum256([]byte("crew-room\x00" + name))
 	return hex.EncodeToString(sum[:16])
 }
 

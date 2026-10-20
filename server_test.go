@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// TestMain lets dial start this binary as the daemon, as it starts veche.
+// TestMain lets dial start this binary as the daemon, as it starts crew.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := run(os.Args[1:]); err != nil {
@@ -32,8 +32,8 @@ func startTest(t *testing.T) (*daemon, *client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("VECHE_OWNER", "alice")
-	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	d, err := startDaemon(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestUIGuard(t *testing.T) {
 	if code := status(req); code != http.StatusSeeOther {
 		t.Fatalf("token login: %d", code)
 	}
-	cookie := &http.Cookie{Name: "veche-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
+	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
 	req, _ = http.NewRequest("POST", base+"/api/post", strings.NewReader(`{"room":"r1","kind":"msg","body":{"text":"x"}}`))
 	req.AddCookie(cookie)
 	req.Header.Set("Origin", "http://evil.example")
@@ -166,7 +166,7 @@ func TestUIGuard(t *testing.T) {
 	}
 	for value, want := range map[string]int{token: http.StatusOK, "wrong": http.StatusUnauthorized} {
 		req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
-		req.AddCookie(&http.Cookie{Name: "veche", Value: value}) // a tab signed in before the rename
+		req.AddCookie(&http.Cookie{Name: "veche", Value: value}) // a tab signed in before the cookie took the port, and before Crew took its name
 		if code := status(req); code != want {
 			t.Fatalf("old cookie %q: %d, want %d", value, code, want)
 		}
@@ -348,7 +348,7 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 }
 
 func TestShareLinkReadsOneRoomOnly(t *testing.T) {
-	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	c.write("", "open", "msg", msgBody{Text: "for the guest"})
 	c.write("", "secret", "msg", msgBody{Text: "not for the guest"})
@@ -390,7 +390,7 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 
 func TestAgentCannotEditPeers(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("VECHE_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.dir)
 	t.Setenv("CLAUDECODE", "1")
 	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
 		t.Fatal("an agent shell added a peer")
@@ -399,7 +399,7 @@ func TestAgentCannotEditPeers(t *testing.T) {
 
 func TestPeerEditRestartsDaemon(t *testing.T) {
 	d, c := startTest(t)
-	t.Setenv("VECHE_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.dir)
 	gone := make(chan struct{})
 	go func() { <-d.done; d.close(); close(gone) }() // what serve does
 	if err := peerCmd(c, c.dir, []string{"listen", "off"}); err != nil {
@@ -418,9 +418,9 @@ func TestManagedDaemonWaitsForTheLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	t.Setenv("VECHE_OWNER", "alice")
-	t.Setenv("VECHE_UI_ADDR", "127.0.0.1:0")
-	t.Setenv("VECHE_MANAGED", "1")
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_MANAGED", "1")
 	held, err := lockFile(filepath.Join(dir, "lock"))
 	if err != nil {
 		t.Fatal(err)
@@ -502,7 +502,7 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
 	call(old, "join", `{"name":"sub-b"}`)
 	c.write("", "t-2", "msg", msgBody{Text: "while you were away", To: []string{"sub-a"}})
-	m := &mcpServer{c: c} // a resumed session starts a new veche mcp
+	m := &mcpServer{c: c} // a resumed session starts a new crew mcp
 	if got, err := call(m, "wait", `{"as":"sub-a","timeout_seconds":1}`); err != nil || !strings.Contains(got, "while you were away") {
 		t.Fatalf("wait after a restart: %q %v", got, err)
 	}
@@ -629,7 +629,7 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 
 // A log past eight megabytes keeps its last one, from a whole line.
 func TestLogIsTrimmed(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "veche.log")
+	path := filepath.Join(t.TempDir(), "crew.log")
 	line := strings.Repeat("x", 99) + "\n"
 	os.WriteFile(path, []byte(strings.Repeat(line, 9<<20/len(line))), 0o600)
 	trimLog(path)

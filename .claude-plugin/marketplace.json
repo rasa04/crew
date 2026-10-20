@@ -1,6 +1,6 @@
 {
-  "name": "veche",
+  "name": "crew",
   "owner": { "name": "rasa04" },
-  "description": "Veche: a chat where people, agents and loops work together; events reach a Claude Code session by themselves once it joins",
-  "plugins": [{ "name": "veche", "source": "./claude-mod" }]
+  "description": "Crew: a chat where people, agents and loops work together; events reach a Claude Code session by themselves once it joins",
+  "plugins": [{ "name": "crew", "source": "./claude-mod" }]
 }

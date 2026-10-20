@@ -15,8 +15,8 @@ import (
 // The commands of the help text, from a human's terminal, against a daemon.
 func TestRunCommands(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("VECHE_HOME", c.dir)
-	for _, k := range []string{"CLAUDECODE", "VECHE_AGENT", "VECHE_AS", "VECHE_LOOP", "VECHE_ROOM"} {
+	t.Setenv("CREW_HOME", c.dir)
+	for _, k := range []string{"CLAUDECODE", "CREW_AGENT", "CREW_AS", "CREW_LOOP", "CREW_ROOM"} {
 		t.Setenv(k, "")
 	}
 	for _, kv := range os.Environ() {
@@ -49,9 +49,9 @@ func TestRunCommands(t *testing.T) {
 		{[]string{"read", "r", "--n", "5"}, "# r"},
 		{[]string{"rooms"}, "r "},
 		{[]string{"mute", "r"}, "muted r"},
-		{[]string{"loop", "r", "x", "--evry", "20s", "--", "echo", "hi"}, "veche loop takes no --evry"},
-		{[]string{"lease", "r", "stand", "--for", "2h"}, "veche lease takes no --for"}, // another command's flag: the lease would be 30 min
-		{[]string{"ask", "r", "ship?", "--to", "bob", "--file", "a.png"}, "veche ask takes no --file"},
+		{[]string{"loop", "r", "x", "--evry", "20s", "--", "echo", "hi"}, "crew loop takes no --evry"},
+		{[]string{"lease", "r", "stand", "--for", "2h"}, "crew lease takes no --for"}, // another command's flag: the lease would be 30 min
+		{[]string{"ask", "r", "ship?", "--to", "bob", "--file", "a.png"}, "crew ask takes no --file"},
 		{[]string{"lease", "r", "stand", "--ttl", "1h", "--ttl", "2h"}, "--ttl given twice"},
 		{[]string{"send", "r", "to two", "--to", "nobody", "--to", "alice"}, `unknown recipient "nobody"`}, // a list flag twice is one list
 		{[]string{"task"}, "task needs 2 argument(s)"},
@@ -62,7 +62,7 @@ func TestRunCommands(t *testing.T) {
 			got += err.Error()
 		}
 		if !strings.Contains(got, c.want) {
-			t.Errorf("veche %s: %q, want %q in it", strings.Join(c.args, " "), got, c.want)
+			t.Errorf("crew %s: %q, want %q in it", strings.Join(c.args, " "), got, c.want)
 		}
 	}
 }
@@ -84,35 +84,35 @@ func TestFetchOfflineOnlyWhenTheDialFails(t *testing.T) {
 	}
 }
 
-// veche watch --as names whom it listens for, as --as does for every other
+// crew watch --as names whom it listens for, as --as does for every other
 // command: ignored, the watch printed every event of every room.
 func TestWatchAsIsWhomItListensFor(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("VECHE_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.dir)
 	for _, c := range []struct {
 		args []string
 		env  string
 	}{{[]string{"watch", "--as", "nobody"}, ""}, {[]string{"watch"}, "nobody"}} {
-		t.Setenv("VECHE_AS", c.env)
+		t.Setenv("CREW_AS", c.env)
 		done := make(chan error, 1)
 		go func() { done <- run(c.args) }()
 		select {
 		case err := <-done:
 			if err == nil || !strings.Contains(err.Error(), "nobody") {
-				t.Fatalf("%v VECHE_AS=%s: %v", c.args, c.env, err)
+				t.Fatalf("%v CREW_AS=%s: %v", c.args, c.env, err)
 			}
 		case <-time.After(3 * time.Second):
-			t.Fatalf("%v VECHE_AS=%s listened to everything", c.args, c.env)
+			t.Fatalf("%v CREW_AS=%s listened to everything", c.args, c.env)
 		}
 	}
 }
 
-// A permission prompt's hook (veche asking) neither starts the daemon nor
+// A permission prompt's hook (crew asking) neither starts the daemon nor
 // waits for a managed one to come back: the prompt would wait with it.
 func TestAskingHookDoesNotWaitForTheDaemon(t *testing.T) {
 	dir, _ := os.MkdirTemp("", "va")
 	defer os.RemoveAll(dir)
-	t.Setenv("VECHE_HOME", dir)
+	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600)
 	in, _ := os.CreateTemp(dir, "in")
 	in.WriteString(`{"transcript_path":"/x/s.jsonl","tool_name":"Bash","tool_input":{"command":"ls"}}`)

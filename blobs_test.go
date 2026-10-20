@@ -64,7 +64,7 @@ func TestFilesTravelToPeers(t *testing.T) {
 
 func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 	a, b, ca, _ := pair(t)
-	// b cannot store files, as a peer with a full disk or an older veche.
+	// b cannot store files, as a peer with a full disk or an older crew.
 	if err := os.WriteFile(filepath.Join(b.store.dir, "blobs"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}

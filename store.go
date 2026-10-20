@@ -420,7 +420,7 @@ func (s *Store) Close() error {
 }
 
 func ownerName() string {
-	for _, n := range []string{os.Getenv("VECHE_OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
+	for _, n := range []string{getenv("OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
 		if nameRe.MatchString(n) {
 			return n
 		}
@@ -1683,7 +1683,7 @@ func (s *Store) meant(to []string, pub string) bool {
 // mailbox for the next wait or watch.
 func (s *Store) notice(roomName, pub, text string, toWait bool) {
 	b, _ := json.Marshal(msgBody{Text: text})
-	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "veche", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
+	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "crew", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
 	var to, here []*sub
 	for sb := range s.subs {

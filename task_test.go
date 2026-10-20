@@ -14,7 +14,7 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	t.Setenv("JIRA_EMAIL", "me@x")
 	t.Setenv("JIRA_TOKEN", "tok")
 	t.Setenv("GITLAB_TOKEN", "tok")
-	t.Setenv("VECHE_ROOM", "")
+	t.Setenv("CREW_ROOM", "")
 	var mu sync.Mutex
 	hits := map[string]int{}
 	jiraDown, mr7 := false, `{"state":"opened","target_branch":"master","detailed_merge_status":"mergeable"}`
@@ -71,13 +71,13 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 		hit("/api/v4/projects/g%2Fp/merge_requests/7") != 2 || hit("/api/v4/projects/g%2Fp/merge_requests/8") != 1 {
 		t.Fatalf("the next run asks the MR only, the merged one not at all: %q %v", line, hits)
 	}
-	t.Setenv("VECHE_ASKED", "1")
+	t.Setenv("CREW_ASKED", "1")
 	if taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); hit("/c1/3/issue/T-9") != 2 {
 		t.Fatal("asked, the loop does not look at the ticket")
 	}
 
 	ran := time.Now().UnixMilli()
-	lp := Loop{Name: "task-t-9", Cmd: []string{"/bin/veche", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
+	lp := Loop{Name: "task-t-9", Cmd: []string{"/bin/crew", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
 	got := lp.checks(dir, "[!8]("+mrs[1]+") влит")
 	if len(got) != 2 || got[1] != (loopCheck{mrs[0], ran + 180000}) || got[0].URL != srv.URL+"/browse/T-9" || got[0].Next != ran+720000 {
 		t.Fatalf("the ticket at the first run ten minutes on, the open MR at the next run, the merged one not at all: %+v", got)
@@ -104,7 +104,7 @@ func TestMRsOfOneNumberKeepTheirOwnState(t *testing.T) {
 }
 
 func TestTaskMRsFromArgsDeduped(t *testing.T) {
-	t.Setenv("VECHE_ROOM", "")
+	t.Setenv("CREW_ROOM", "")
 	got, _ := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
 	if strings.Join(got, " ") != "https://g/x/-/merge_requests/1 https://g/y/-/merge_requests/2" {
 		t.Fatalf("%q", got)
@@ -117,7 +117,7 @@ func TestTaskLoopSaysAnMRItCannotRead(t *testing.T) {
 	t.Setenv("JIRA_EMAIL", "me@x")
 	t.Setenv("JIRA_TOKEN", "tok")
 	t.Setenv("GITLAB_TOKEN", "tok")
-	t.Setenv("VECHE_ROOM", "")
+	t.Setenv("CREW_ROOM", "")
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.EscapedPath() {
 		case "/_edge/tenant_info":
@@ -144,7 +144,7 @@ func TestTaskLoopSaysAnMRItCannotRead(t *testing.T) {
 	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || err.Error() != "!7 · GitLab rejected the token (401)" || line != "" {
 		t.Fatalf("nothing else to say, the MR's error is the run's: %q %v", line, err)
 	}
-	t.Setenv("VECHE_ASKED", "1") // the ticket looked at again, with nothing to say: its marks for the card still go
+	t.Setenv("CREW_ASKED", "1") // the ticket looked at again, with nothing to say: its marks for the card still go
 	if line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || line != "" || card == nil {
 		t.Fatalf("the ticket's marks went with the MR's error: %q %v %v", line, card, err)
 	}

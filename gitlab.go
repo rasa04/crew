@@ -1,13 +1,13 @@
 package main
 
-// veche gitlab MR_URL watches a merge request for a loop (see watch.go): a
+// crew gitlab MR_URL watches a merge request for a loop (see watch.go): a
 // pipeline that ended, new threads and conflicts wake the MR's agent; the
 // rest is said without waking anyone.
 //
 // An MR whose reviewer wrote "аудит ок", or the deployer "." (it is in a
 // release), is frozen: a push takes it off the release, so it is said, its
-// conflicts wake nobody, and `veche prepush` refuses to push its branch.
-// The track's audit and shipping are the ticket's, from veche jira.
+// conflicts wake nobody, and `crew prepush` refuses to push its branch.
+// The track's audit and shipping are the ticket's, from crew jira.
 
 import (
 	"bufio"
@@ -317,7 +317,7 @@ func annulOne(c *client, b, key string, names map[string]string) {
 	}
 	as := st.Card["responsible"]
 	if _, err := c.write(as, key, "card", cardBody{Fields: fields}); err != nil {
-		fmt.Fprintln(os.Stderr, "veche: could not take the track back:", err)
+		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
 		return
 	}
 	var people []string

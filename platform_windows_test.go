@@ -19,7 +19,7 @@ func TestBatchFileIsTold(t *testing.T) {
 	}
 }
 
-// A process gone before anyone watches it is gone: veche on --pid of a
+// A process gone before anyone watches it is gone: crew on --pid of a
 // session that already ended ends too.
 func TestOnExitOfAProcessAlreadyGone(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=^$")

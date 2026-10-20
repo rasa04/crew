@@ -11,14 +11,14 @@ import (
 )
 
 func TestOnOrphanFiresWhenTheParentDies(t *testing.T) {
-	if done := os.Getenv("VECHE_TEST_ORPHAN"); done != "" {
+	if done := os.Getenv("CREW_TEST_ORPHAN"); done != "" {
 		onOrphan(func() { os.WriteFile(done, nil, 0o600); os.Exit(0) })
 		time.Sleep(time.Minute)
 		os.Exit(1)
 	}
 	done := filepath.Join(t.TempDir(), "done")
 	sh := exec.Command("sh", "-c", `"$0" -test.run='^TestOnOrphanFiresWhenTheParentDies$' & sleep 2`, os.Args[0])
-	sh.Env = append(os.Environ(), "VECHE_TEST_ORPHAN="+done)
+	sh.Env = append(os.Environ(), "CREW_TEST_ORPHAN="+done)
 	if err := sh.Run(); err != nil {
 		t.Fatal(err)
 	}

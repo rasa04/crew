@@ -164,7 +164,7 @@ func TestJiraLine(t *testing.T) {
 	if _, card, _ := jiraLine(dir, "", srv.URL+"/browse/T-4"); card["todo"] != "" {
 		t.Fatalf("a ticket taken up keeps todo %q", card["todo"])
 	}
-	// Its card said «in a release» and veche prepush keeps its branches as they are: the card must hear it is out.
+	// Its card said «in a release» and crew prepush keeps its branches as they are: the card must hear it is out.
 	_, card, err = jiraLine(dir, "", srv.URL+"/browse/T-8")
 	if ship, set := card["ship"]; err != nil || !set || ship != "" {
 		t.Fatalf("a ticket off its release leaves the card's ship as it was: %v %v", card, err)

@@ -1,7 +1,7 @@
 {
-  "name": "veche",
-  "version": "0.3.22",
-  "description": "Veche for Claude Code: events for this session arrive by themselves once it joins; /veche lists rooms",
+  "name": "crew",
+  "version": "0.4.0",
+  "description": "Crew for Claude Code: events for this session arrive by themselves once it joins; /crew lists rooms",
   "author": {
     "name": "rasa04"
   }

@@ -106,7 +106,7 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 	}
 }
 
-// An error is the room's news once it has lasted, and only once: VECHE_LAST
+// An error is the room's news once it has lasted, and only once: CREW_LAST
 // stays the report before it, and that report coming back wakes nobody. A
 // blip says nothing at all.
 func TestLoopErrorKeepsLastReport(t *testing.T) {
@@ -153,7 +153,7 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 		t.Fatalf("the error said twice %+v", b)
 	}
 	if last := l.List()[0].Last; last != "opened · pipeline running" {
-		t.Fatalf("VECHE_LAST after an error %q", last)
+		t.Fatalf("CREW_LAST after an error %q", last)
 	}
 	os.WriteFile(state, []byte("opened · pipeline running\n"), 0o600)
 	check()
@@ -224,7 +224,7 @@ func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", `echo "agent=$VECHE_AGENT as=$VECHE_AS"`}}); err != nil {
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", `echo "agent=$CREW_AGENT as=$CREW_AS"`}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := nextText(t, sb); got != "agent=1 as=ci" {
@@ -328,7 +328,7 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	waitGone(t, l)
 	lp.Max = time.Hour
 	if got, err := l.Start(lp); err != nil || got.Last != "green" {
-		t.Fatalf("VECHE_LAST of the loop started again: %q %v", got.Last, err)
+		t.Fatalf("CREW_LAST of the loop started again: %q %v", got.Last, err)
 	}
 	for deadline := time.Now().Add(5 * time.Second); l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -411,7 +411,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	}
 	l.errFor = 0 // were it an error, the room would hear it at once
 	runs := filepath.Join(t.TempDir(), "runs")
-	cmd := "echo x >> " + runs + "; echo 'veche: нет связи с 127.0.0.1:1' >&2; exit 1"
+	cmd := "echo x >> " + runs + "; echo 'crew: нет связи с 127.0.0.1:1' >&2; exit 1"
 	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
 		t.Fatal(err)
 	}

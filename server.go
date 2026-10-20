@@ -96,11 +96,11 @@ func startDaemon(dir string) (*daemon, error) {
 	}
 	lock, err := lockFile(lockPath)
 	if errors.Is(err, errLocked) && managed() {
-		log.Printf("veche: another daemon holds %s; waiting for it to stop", dir)
+		log.Printf("crew: another daemon holds %s; waiting for it to stop", dir)
 		lock, err = lockWait(lockPath)
 	}
 	if errors.Is(err, errLocked) {
-		return nil, fmt.Errorf("another veche daemon is running on %s (%w)", dir, errLocked)
+		return nil, fmt.Errorf("another crew daemon is running on %s (%w)", dir, errLocked)
 	}
 	if err != nil {
 		return nil, err
@@ -110,7 +110,7 @@ func startDaemon(dir string) (*daemon, error) {
 		lock.Close()
 		return nil, err
 	}
-	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "veche.sock"), done: make(chan struct{})}
+	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{})}
 	d.busy.load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
@@ -119,6 +119,10 @@ func startDaemon(dir string) (*daemon, error) {
 		return nil, err
 	}
 	os.Chmod(d.sock, 0o600)
+	// ponytail: veche.sock, the socket's name before Crew, leads to it for processes started before; drop it once none is left.
+	old := filepath.Join(dir, "veche.sock")
+	os.Remove(old)
+	os.Symlink("crew.sock", old)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	if d.loops, err = startLoops(ctx, st); err != nil {
@@ -148,7 +152,7 @@ func startDaemon(dir string) (*daemon, error) {
 	if err := d.loadShares(); err != nil {
 		log.Printf("shares: %v", err)
 	}
-	log.Printf("veche: serving %s, ui http://%s", dir, d.uiAddr)
+	log.Printf("crew: serving %s, ui http://%s", dir, d.uiAddr)
 	return d, nil
 }
 
@@ -180,7 +184,7 @@ func (d *daemon) close() {
 	d.lock.Close()
 }
 
-// trimLog keeps veche.log, where the daemon's output goes (a service
+// trimLog keeps crew.log, where the daemon's output goes (a service
 // manager's, or the one a command started), to its last megabyte once it
 // passes eight: the log is for the latest trouble.
 func trimLog(path string) {
@@ -201,7 +205,7 @@ func trimLog(path string) {
 }
 
 func serve(dir string) error {
-	trimLog(filepath.Join(dir, "veche.log"))
+	trimLog(filepath.Join(dir, "crew.log"))
 	d, err := startDaemon(dir)
 	if err != nil {
 		return err
@@ -222,21 +226,21 @@ func serve(dir string) error {
 }
 
 // managed: a service manager (launchd, systemd) runs this daemon with
-// VECHE_MANAGED=1. Such a daemon waits out whoever holds the lock instead of
+// CREW_MANAGED=1. Such a daemon waits out whoever holds the lock instead of
 // quitting, and marks the directory, so clients wait for it to come back
 // instead of starting a daemon of their own that would race it for the lock.
-func managed() bool { return os.Getenv("VECHE_MANAGED") != "" }
+func managed() bool { return getenv("MANAGED") != "" }
 
 // restartHint says how to bring the managed daemon back.
 func restartHint() string {
 	if label := os.Getenv("XPC_SERVICE_NAME"); label != "" && label != "0" {
 		return fmt.Sprintf("launchctl kickstart gui/%d/%s", os.Getuid(), label)
 	}
-	return "start it with the service manager that runs veche serve"
+	return "start it with the service manager that runs crew serve"
 }
 
 // uiListenAddr is where the page listens.
-func uiListenAddr() string { return cmp.Or(os.Getenv("VECHE_UI_ADDR"), "127.0.0.1:7878") }
+func uiListenAddr() string { return cmp.Or(getenv("UI_ADDR"), "127.0.0.1:7878") }
 
 func uiToken(dir string) (string, error) {
 	path := filepath.Join(dir, "ui.token")
@@ -253,7 +257,7 @@ func guard(next http.Handler, token, addr string) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
 	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
 	// Cookies ignore the port: two daemons on one host must not log each other out.
-	cookie := &http.Cookie{Name: "veche-" + port, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	cookie := &http.Cookie{Name: "crew-" + port, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
 	valid := func(t string) bool { return subtle.ConstantTimeCompare([]byte(t), []byte(token)) == 1 }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !hosts[r.Host] {
@@ -270,13 +274,16 @@ func guard(next http.Handler, token, addr string) http.Handler {
 			return
 		}
 		c, err := r.Cookie(cookie.Name)
-		if err != nil { // a tab signed in before the cookie took the port's name moves over to it
-			if c, err = r.Cookie("veche"); err == nil && valid(c.Value) {
+		for _, old := range []string{"veche-" + port, "veche"} { // a tab signed in under an older cookie's name moves over to this one
+			if err == nil {
+				break
+			}
+			if c, err = r.Cookie(old); err == nil && valid(c.Value) {
 				http.SetCookie(w, cookie)
 			}
 		}
 		if err != nil || !valid(c.Value) {
-			http.Error(w, "This tab is not signed in. Run `veche ui` in a terminal: it opens Veche signed in.", http.StatusUnauthorized)
+			http.Error(w, "This tab is not signed in. Run `crew ui` in a terminal: it opens Crew signed in.", http.StatusUnauthorized)
 			return
 		}
 		// A page on another port of this host is same-site: it carries the cookie.
@@ -284,7 +291,7 @@ func guard(next http.Handler, token, addr string) http.Handler {
 		site := r.Header.Get("Sec-Fetch-Site")
 		nav := r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") == "navigate" && !strings.HasPrefix(r.URL.Path, "/api/")
 		if site != "" && site != "same-origin" && site != "none" && !nav {
-			http.Error(w, "not from Veche's page", http.StatusForbidden)
+			http.Error(w, "not from Crew's page", http.StatusForbidden)
 			return
 		}
 		if r.Method != http.MethodGet {
@@ -501,7 +508,7 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		return testUsersSeen(m), nil
 	}))
-	// What subagents under Veche names run on; the human sets it on the page.
+	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, loadAgentPrefs(s.dir))
 	})
@@ -514,7 +521,7 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy(), "asking": d.busy.asking()}) // a share link gets no doing: commands stay on this device
 	})
 	// A session is about to show a permission prompt (its PermissionRequest
-	// hook runs veche asking): the agent it holds up waits on the human there.
+	// hook runs crew asking): the agent it holds up waits on the human there.
 	mux.HandleFunc("POST /api/asking", local("a session's hook reports it", func(w http.ResponseWriter, r *http.Request) {
 		var q struct { // the hook's input as Claude Code gives it
 			TranscriptPath string         `json:"transcript_path"` // the session's own
@@ -720,7 +727,7 @@ var managedWait = 15 * time.Second
 
 // socketClient talks to the daemon's socket, starting nothing.
 func socketClient(dir string) *client {
-	sock := filepath.Join(dir, "veche.sock")
+	sock := filepath.Join(dir, "crew.sock")
 	return &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
@@ -740,7 +747,7 @@ func dial(dir string) (*client, error) {
 				return c, nil
 			}
 		}
-		return nil, fmt.Errorf("the daemon is down: %s (or delete %s to let veche start it)",
+		return nil, fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
 			strings.TrimSpace(string(hint)), filepath.Join(dir, "managed"))
 	}
 	if err := spawnDaemon(dir); err != nil {
@@ -752,7 +759,7 @@ func dial(dir string) (*client, error) {
 			return c, nil
 		}
 	}
-	return nil, fmt.Errorf("daemon did not start, see %s", filepath.Join(dir, "veche.log"))
+	return nil, fmt.Errorf("daemon did not start, see %s", filepath.Join(dir, "crew.log"))
 }
 
 func (c *client) alive() bool {
@@ -782,7 +789,7 @@ func spawnDaemon(dir string) error {
 	if err != nil {
 		return err
 	}
-	logf, err := os.OpenFile(filepath.Join(dir, "veche.log"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	logf, err := os.OpenFile(filepath.Join(dir, "crew.log"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return err
 	}
@@ -801,7 +808,7 @@ func (c *client) open(ctx context.Context, method, path string, in any) (*http.R
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://veche"+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, "http://crew"+path, body)
 	if err != nil {
 		return nil, err
 	}

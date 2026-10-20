@@ -34,7 +34,7 @@ func httpGet(t *testing.T, url string) (int, string) {
 }
 
 func TestRevokedLinkEndsItsStream(t *testing.T) {
-	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	c.write("", "open", "msg", msgBody{Text: "before"})
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch")
@@ -56,7 +56,7 @@ func TestRevokedLinkEndsItsStream(t *testing.T) {
 }
 
 func TestShareLinkServesItsRoomsFiles(t *testing.T) {
-	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	open, err := attach(c.dir, []string{writeTemp(t, "shot.png", "open pixels")})
 	if err != nil {
@@ -79,7 +79,7 @@ func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 }
 
 func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
-	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	d.store.Join("inside")
 	d.store.Join("outside")
@@ -130,7 +130,7 @@ func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 // comes as a bare event, which its page redraws on, without the keys of
 // everyone ever in the room and its owner's.
 func TestShareWatchHasNoKeys(t *testing.T) {
-	t.Setenv("VECHE_SHARE_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	kicked, _ := d.store.Join("kicked")
 	c.write("kicked", "open", "msg", msgBody{Text: "x"})

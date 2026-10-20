@@ -5,7 +5,7 @@ package main
 // which may end in * (tester* is tester, tester-2…); what no rule names is
 // anyone's, and the human may do anything. Set on the page only, so an agent
 // cannot widen its own; the daemon holds card fields and leases to them, the
-// veche mod skills. Kept per device beside the other settings.
+// crew mod skills. Kept per device beside the other settings.
 // ponytail: a write synced from another device is not checked here; it was
 // on its own device, against that device's rights.
 

@@ -138,7 +138,7 @@ func (d *daemon) listenShares() error {
 	if d.shareSrv != nil {
 		return nil
 	}
-	addr := os.Getenv("VECHE_SHARE_ADDR")
+	addr := getenv("SHARE_ADDR")
 	if addr == "" {
 		addr = ":7880"
 	}

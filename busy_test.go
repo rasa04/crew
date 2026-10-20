@@ -86,8 +86,8 @@ func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
 func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.jsonl")
 	lines := []string{
-		`{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"The coordinator sent a message while you were working:\nVeche: new events for you, a. …"}}`,
-		`{"type":"assistant","timestamp":"2026-10-19T09:00:02Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__veche__send","input":{"text":"on it"}}]}}`,
+		`{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"The coordinator sent a message while you were working:\nCrew: new events for you, a. …"}}`,
+		`{"type":"assistant","timestamp":"2026-10-19T09:00:02Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__crew__send","input":{"text":"on it"}}]}}`,
 		`{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go  test ."}}]}}`,
 		`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"sent"}]}}`,
 	}
@@ -115,7 +115,7 @@ func TestDoingTextShowsTheCallAndHidesSecrets(t *testing.T) {
 		{"Bash", "mkdir -p dir && git push"}:                                  "$ mkdir -p dir && git push",
 		{"Read", "/a/b/store.go"}:                                             "Read store.go",
 		{"mcp__claude_ai_Atlassian_MCP__getJiraIssue", ""}:                    "Atlassian MCP · getJiraIssue",
-		{"mcp__veche__send", ""}:                                              "",
+		{"mcp__crew__send", ""}:                                               "",
 		{"SubagentHandback", ""}:                                              "",
 	} {
 		if got := doingText(in[0], map[string]any{"command": in[1], "file_path": in[1]}); got != want {
@@ -148,7 +148,7 @@ func TestTranscriptReadOnlyWhenItChanged(t *testing.T) {
 	}
 }
 
-// A prompt holds up the Veche agent whose call it is, or whose subagent's
+// A prompt holds up the Crew agent whose call it is, or whose subagent's
 // call (a firstaudit run under the auditor), until the call has a result.
 func TestAskingLastsUntilTheCallHasAResult(t *testing.T) {
 	main := filepath.Join(t.TempDir(), "s.jsonl")

@@ -114,7 +114,7 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 	d, c := startTest(t)
 	dir := d.store.dir
-	t.Setenv("VECHE_HOME", dir)
+	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
 	d.close()
 	back := make(chan *daemon, 1)
@@ -159,12 +159,12 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	t.Setenv("VECHE_HOME", dir)
+	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // wait, never spawn
 	old := managedWait
 	managedWait = 3 * time.Second
 	defer func() { managedWait = old }()
-	sock := filepath.Join(dir, "veche.sock")
+	sock := filepath.Join(dir, "crew.sock")
 	var posts atomic.Int32
 	serve := func(dieAfterPost bool) *http.Server {
 		os.Remove(sock)

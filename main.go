@@ -31,86 +31,96 @@ func version() string {
 	return "devel"
 }
 
-const usage = `veche — a chat where people, agents and loops work together.
+const usage = `crew — a chat where people, agents and loops work together.
 
 Usage:
-  veche ui                                   open the web page
-  veche rooms                                rooms with open questions, leases, tasks
-  veche read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
-  veche send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf]
-  veche ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
-  veche answer ID TEXT
-  veche card ROOM [key=value ...]            show the card, or set fields (empty value clears)
-  veche task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
-  veche lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
+  crew ui                                   open the web page
+  crew rooms                                rooms with open questions, leases, tasks
+  crew read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
+  crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf]
+  crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
+  crew answer ID TEXT
+  crew card ROOM [key=value ...]            show the card, or set fields (empty value clears)
+  crew task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
+  crew lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
-  veche release ROOM [RES]
-  veche name                                 a new agent's handle and name: a person's name, the handle spelled from it
-  veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
+  crew release ROOM [RES]
+  crew name                                 a new agent's handle and name: a person's name, the handle spelled from it
+  crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
-  veche tester [NAME [login=… password=… account=… note=…]]
+  crew tester [NAME [login=… password=… account=… note=…]]
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
-  veche rights                               who may set a track's step, take a resource, run a skill (set on the page)
-  veche agents [model=ID] [effort=high] [explore=ID|inherit]
-                                             what Claude Code subagents under Veche names run on, and Explore
-  veche busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
+  crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
+  crew agents [model=ID] [effort=high] [explore=ID|inherit]
+                                             what Claude Code subagents under Crew names run on, and Explore
+  crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
-  veche mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
-  veche archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
-  veche share ROOM [--hours 8]               a read-only link to the room for someone on your network
-  veche share stop ROOM | veche shares       revoke its links | list live links
-  veche watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
+  crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
+  crew archive ROOM | unarchive ROOM        put a room away on all your devices; anything new there brings it back
+  crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
+  crew share stop ROOM | crew shares       revoke its links | list live links
+  crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
                                              one line per event, for Monitor or a terminal; several names: each line
                                              after its name and a tab; PID: the agent session
                                              it prints to (from a Monitor: $PPID), so that session's later join is its own
-  veche on --for NAME [--room ROOM] [--pid PID] -- CMD ARGS
+  crew on --for NAME [--room ROOM] [--pid PID] -- CMD ARGS
                                              run CMD per event, {} replaced by the line (wakes Codex: codex queue);
                                              it ends with process PID, the session it wakes
-  veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
+  crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
                                              run CMD on a schedule as NAME; post its output to --to
                                              (default: you) when it changes; stop when it matches RE
-  veche loop stop NAME | veche loops         stop a loop | list this device's loops
-  veche gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
+  crew loop stop NAME | crew loops         stop a loop | list this device's loops
+  crew gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
                                              state, pipeline, failed jobs, threads, 🔒 when frozen
-  veche jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
-                                             in a loop both keep where things stand in watch/LOOP.now (veche loops shows it)
-  veche task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
+  crew jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
+                                             in a loop both keep where things stand in watch/LOOP.now (crew loops shows it)
+  crew task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
                                              the loop is asked; in a loop, also the MRs its room's card names in mr
-  veche prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's ".", or whose ticket is in a release; a task's push clears its AI audit, build and e2e
-  veche asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
-  veche join NAME                            create an agent identity
-  veche mcp                                  MCP server on stdio (Claude Code, Codex)
-  veche peer                                 this device's key, peers and their state
-  veche peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
-  veche peer allow PUB | dial ADDR PUB | drop PUB
-  veche stop                                 stop the daemon (the next command starts it)
-  veche serve                                run the daemon (other commands start it)
+  crew prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's ".", or whose ticket is in a release; a task's push clears its AI audit, build and e2e
+  crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
+  crew join NAME                            create an agent identity
+  crew mcp                                  MCP server on stdio (Claude Code, Codex)
+  crew peer                                 this device's key, peers and their state
+  crew peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
+  crew peer allow PUB | dial ADDR PUB | drop PUB
+  crew stop                                 stop the daemon (the next command starts it)
+  crew serve                                run the daemon (other commands start it)
 
-Writes go out as the local human unless --as NAME or VECHE_AS names a joined agent.
+Writes go out as the local human unless --as NAME or CREW_AS names a joined agent.
 Task states: submitted, working, input-required, completed, failed, canceled.
-Data lives in $VECHE_HOME or ~/.veche.`
+Data lives in $CREW_HOME or ~/.crew.`
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "veche:", err)
+		fmt.Fprintln(os.Stderr, "crew:", err)
 		os.Exit(1)
 	}
 }
 
+// getenv reads CREW_<k>, or VECHE_<k>, as Crew was named before: a service,
+// a hook or a hand that still says the old name keeps working.
+func getenv(k string) string { return cmp.Or(os.Getenv("CREW_"+k), os.Getenv("VECHE_"+k)) }
+
 func home() string {
-	if d := os.Getenv("VECHE_HOME"); d != "" {
+	if d := getenv("HOME"); d != "" {
 		return d
 	}
 	h, err := os.UserHomeDir()
 	if err != nil {
-		return ".veche"
+		return ".crew"
 	}
-	return filepath.Join(h, ".veche")
+	// Data kept from before the new name stays where it was until it is moved.
+	if _, err := os.Stat(filepath.Join(h, ".crew")); err != nil {
+		if _, err := os.Stat(filepath.Join(h, ".veche")); err == nil {
+			return filepath.Join(h, ".veche")
+		}
+	}
+	return filepath.Join(h, ".crew")
 }
 
 // flagsOf: the flags each command takes, --as besides: another command's
-// flag would be taken for nothing (veche lease --for 2h leases for 30m).
+// flag would be taken for nothing (crew lease --for 2h leases for 30m).
 var flagsOf = map[string][]string{
 	"read": {"n"}, "send": {"file", "to", "thread"}, "ask": {"options", "replaces", "to"}, "task": {"id", "progress"},
 	"lease": {"note", "ttl", "wait"}, "tester": {"env"}, "busy": {"for", "off", "tokens", "transcript", "window"},
@@ -198,7 +208,7 @@ func run(args []string) error {
 	}
 	for k := range fl {
 		if k != "as" && !slices.Contains(flagsOf[cmd], k) { // a typo of --until must not start a loop that never stops
-			return fmt.Errorf("veche %s takes no --%s; see veche help", cmd, k)
+			return fmt.Errorf("crew %s takes no --%s; see crew help", cmd, k)
 		}
 	}
 	dir := home()
@@ -207,22 +217,22 @@ func run(args []string) error {
 		fmt.Println(usage)
 		return nil
 	case "version", "--version":
-		fmt.Println("veche", version())
+		fmt.Println("crew", version())
 		return nil
 	case "serve":
 		// A second daemon has nothing to do: exit cleanly, so a service
 		// manager that restarts failures does not retry forever.
 		if err := serve(dir); errors.Is(err, errLocked) {
-			fmt.Fprintln(os.Stderr, "veche:", err)
+			fmt.Fprintln(os.Stderr, "crew:", err)
 		} else if err != nil {
 			return err
 		}
 		return nil
 	case "gitlab":
 		if len(pos) != 1 {
-			return errors.New("usage: veche gitlab MR_URL")
+			return errors.New("usage: crew gitlab MR_URL")
 		}
-		line, err := gitlabLine(dir, os.Getenv("VECHE_LOOP"), pos[0], true)
+		line, err := gitlabLine(dir, getenv("LOOP"), pos[0], true)
 		if err != nil {
 			return err
 		}
@@ -230,27 +240,27 @@ func run(args []string) error {
 		return nil
 	case "task", "jira":
 		if cmd == "task" && (len(pos) == 0 || !strings.Contains(pos[0], "://")) {
-			break // veche task ROOM STATE: a task's progress, below
+			break // crew task ROOM STATE: a task's progress, below
 		}
 		var line string
 		var card map[string]string
 		var err error
 		if cmd == "task" {
 			typed, fromCard := taskMRs(dir, pos[1:])
-			line, card, err = taskLine(dir, os.Getenv("VECHE_LOOP"), pos[0], typed, fromCard)
+			line, card, err = taskLine(dir, getenv("LOOP"), pos[0], typed, fromCard)
 		} else if len(pos) != 1 {
-			return errors.New("usage: veche jira TICKET_URL")
+			return errors.New("usage: crew jira TICKET_URL")
 		} else {
-			line, card, err = jiraLine(dir, os.Getenv("VECHE_LOOP"), pos[0])
+			line, card, err = jiraLine(dir, getenv("LOOP"), pos[0])
 		}
 		// The card is marked whatever failed beside it: its watcher has kept
 		// what it saw and will not mark it again.
-		if room, as := os.Getenv("VECHE_ROOM"), os.Getenv("VECHE_AS"); room != "" && as != "" && len(card) > 0 {
+		if room, as := getenv("ROOM"), getenv("AS"); room != "" && as != "" && len(card) > 0 {
 			if merr := markCard(dir, as, room, card); merr != nil && err == nil { // a failed run says its error alone: the next look marks again
 				// Said in the room, once: a loop keeps stderr for failed runs alone.
 				// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
 				refused := "Карточка не обновилась: " + merr.Error()
-				p := filepath.Join(dir, "watch", os.Getenv("VECHE_LOOP")+".refused")
+				p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
 				if b, _ := os.ReadFile(p); string(b) != refused {
 					os.WriteFile(p, []byte(refused), 0o600)
 					if line == "" {
@@ -267,25 +277,25 @@ func run(args []string) error {
 		fmt.Println(line)
 		return nil
 	case "prepush":
-		// git's pre-push hook: veche prepush "$2" < refs. A frozen branch, or
-		// one of a ticket in a release, is refused; VECHE_FROZEN_OK=1 pushes it
+		// git's pre-push hook: crew prepush "$2" < refs. A frozen branch, or
+		// one of a ticket in a release, is refused; CREW_FROZEN_OK=1 pushes it
 		// anyway. A push of a task's branch takes its AI audit, build and e2e back.
 		if len(pos) != 1 {
-			return errors.New("usage: veche prepush REMOTE_URL < refs (from a pre-push hook)")
+			return errors.New("usage: crew prepush REMOTE_URL < refs (from a pre-push hook)")
 		}
 		branches, _ := pushedBranches(os.Stdin)
 		why, err := prepush(pos[0], branches)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "veche: could not check whether the branch is frozen:", err)
+			fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
 		}
 		c, err := dial(dir)
 		if err == nil {
 			why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
 		} else {
-			fmt.Fprintln(os.Stderr, "veche: could not check whether a ticket is in a release:", err)
+			fmt.Fprintln(os.Stderr, "crew: could not check whether a ticket is in a release:", err)
 		}
-		if why != "" && os.Getenv("VECHE_FROZEN_OK") != "1" {
-			fmt.Fprintln(os.Stderr, "veche: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: VECHE_FROZEN_OK=1 git push")
+		if why != "" && getenv("FROZEN_OK") != "1" {
+			fmt.Fprintln(os.Stderr, "crew: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: CREW_FROZEN_OK=1 git push")
 			os.Exit(1)
 		}
 		if err == nil {
@@ -293,7 +303,7 @@ func run(args []string) error {
 		}
 		return nil
 	case "asking":
-		// A session's PermissionRequest hook: veche asking < the hook's input.
+		// A session's PermissionRequest hook: crew asking < the hook's input.
 		// The page says which agent waits on the prompt; the hook says nothing
 		// and decides nothing, so the prompt shows as ever.
 		var in json.RawMessage
@@ -309,7 +319,7 @@ func run(args []string) error {
 	}
 	need := func(n int) error {
 		if len(pos) < n {
-			return fmt.Errorf("%s needs %d argument(s); see veche help", cmd, n)
+			return fmt.Errorf("%s needs %d argument(s); see crew help", cmd, n)
 		}
 		return nil
 	}
@@ -317,10 +327,10 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	as := cmp.Or(fl["as"], os.Getenv("VECHE_AS"))
+	as := cmp.Or(fl["as"], getenv("AS"))
 	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
 	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
-		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after veche join); the human writes from a terminal or the page")
+		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
 	}
 	wrote := func(v View, err error) error {
 		if err == nil {
@@ -456,7 +466,7 @@ func run(args []string) error {
 		return nil
 	case "person":
 		if len(pos) == 0 {
-			return errors.New("usage: veche person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
+			return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
 		}
 		if len(pos) == 1 {
 			var m map[string]person
@@ -560,7 +570,7 @@ func run(args []string) error {
 	case "watch":
 		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 		session, _ := strconv.Atoi(fl["session"])
-		forWhom := cmp.Or(fl["for"], as) // --as or VECHE_AS names whom, as for every other command
+		forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 		names := list(forWhom)
 		if len(names) < 2 {
 			return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
@@ -579,14 +589,14 @@ func run(args []string) error {
 				})
 				mu.Lock()
 				defer mu.Unlock()
-				fmt.Fprintf(os.Stderr, "veche: %s: %v\n", n, err)
+				fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
 			})
 		}
 		wg.Wait()
 		return errors.New("not listening for any of " + forWhom)
 	case "on":
 		if len(tail) == 0 || fl["for"] == "" {
-			return errors.New("usage: veche on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
+			return errors.New("usage: crew on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
 		}
 		if batchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
 			return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
@@ -604,7 +614,7 @@ func run(args []string) error {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 			if err := cmd.Run(); err != nil {
-				fmt.Fprintln(os.Stderr, "veche on:", err)
+				fmt.Fprintln(os.Stderr, "crew on:", err)
 			}
 		})
 	case "loop":
@@ -636,7 +646,7 @@ func run(args []string) error {
 	case "share", "shares":
 		// Showing a room to someone outside your devices is the human's call.
 		if inAgent() {
-			return errors.New("sharing a room is the human's decision: run veche share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+			return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
 		}
 		if cmd == "shares" {
 			var all []share
@@ -677,16 +687,16 @@ func run(args []string) error {
 	case "peer":
 		// A peer gets every room and says who a participant is: like a share, the human's call.
 		if len(pos) > 0 && inAgent() {
-			return errors.New("choosing peers is the human's decision: run veche peer in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+			return errors.New("choosing peers is the human's decision: run crew peer in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
 		}
 		return peerCmd(c, dir, pos)
 	}
-	return fmt.Errorf("unknown command %q; see veche help", cmd)
+	return fmt.Errorf("unknown command %q; see crew help", cmd)
 }
 
 func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
 	if len(pos) != 2 || len(tail) == 0 {
-		return errors.New("usage: veche loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
+		return errors.New("usage: crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
 	}
 	lp := Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
 	if len(lp.To) == 0 && as != "" {
@@ -720,7 +730,7 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 	return nil
 }
 
-// leaseWait takes a lease, and while it is busy waits for Veche to say it is
+// leaseWait takes a lease, and while it is busy waits for Crew to say it is
 // free and tries again.
 func leaseWait(c *client, as, room string, b leaseBody) error {
 	var who struct {
@@ -744,7 +754,7 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 			}
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "veche: %v; waiting\n", err)
+		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
 		views, err := c.wait(Filter{For: me, Room: room}, after, 50)
@@ -809,7 +819,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 	key := func(i int) (string, error) {
 		pub, err := arg(i)
 		if err == nil && !isHexID(pub, 64) {
-			err = errors.New("a key is 64 hex characters, see `veche peer` on the other device")
+			err = errors.New("a key is 64 hex characters, see `crew peer` on the other device")
 		}
 		return pub, err
 	}
@@ -875,9 +885,9 @@ func peerCmd(c *client, dir string, pos []string) error {
 
 // inAgent spots shells that coding agents spawn, so their writes are never
 // taken for the human's.
-// ponytail: env markers of Claude Code and Codex only; other harnesses can set VECHE_AGENT=1.
+// ponytail: env markers of Claude Code and Codex only; other harnesses can set CREW_AGENT=1.
 func inAgent() bool {
-	if os.Getenv("CLAUDECODE") != "" || os.Getenv("VECHE_AGENT") != "" {
+	if os.Getenv("CLAUDECODE") != "" || getenv("AGENT") != "" {
 		return true
 	}
 	for _, kv := range os.Environ() {
@@ -992,7 +1002,7 @@ func lineOf(v View) string {
 			fmt.Fprintf(&s, "lease: %s released %s", v.From, b.Res)
 		}
 	case "notice":
-		fmt.Fprintf(&s, "veche: %s", b.Text)
+		fmt.Fprintf(&s, "crew: %s", b.Text)
 	case "room":
 		fmt.Fprintf(&s, "room created by %s", v.From)
 	case "member":

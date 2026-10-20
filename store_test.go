@@ -19,7 +19,7 @@ import (
 
 func openTest(t *testing.T, dir string) *Store {
 	t.Helper()
-	t.Setenv("VECHE_OWNER", "alice")
+	t.Setenv("CREW_OWNER", "alice")
 	s, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)

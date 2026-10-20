@@ -1,6 +1,6 @@
 package main
 
-// veche jira TICKET_URL watches a Jira ticket for a loop (see watch.go): its
+// crew jira TICKET_URL watches a Jira ticket for a loop (see watch.go): its
 // status, its latest audit (a linked FIRSTAUDIT) and devtest (a linked
 // DEVTEST), and the newest comment on any of them left by someone other than
 // the ticket's assignee, whose account the agents write under. The audit, the
@@ -250,7 +250,7 @@ func jiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
 		facts = append(facts, fact{k: "ready", v: "yes", say: "Аудит пройден, девтест не нужен: пора прикреплять к отгрузке", wake: true})
 	case st == "Готово к отгрузке":
 		card["ship"] = "wait готово к отгрузке"
-	default: // off its release, not shipped: the card must not keep saying it is, or veche prepush keeps its branches
+	default: // off its release, not shipped: the card must not keep saying it is, or crew prepush keeps its branches
 		card["ship"], card["prod"] = "", ""
 	}
 	if said.who != "" {

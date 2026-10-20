@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 
 import { forSubagent, frame, mayRun, speaks, split } from './register'
 
-// spawnWatch stands for `veche watch --for a,b`: each name's lines as perName
+// spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
 type Chunk = { stream: 'stdout' | 'stderr'; text: string }
 function spawnWatch(perName: (name: string) => AsyncGenerator<Chunk, void>, spawned?: string[][]) {
@@ -39,15 +39,15 @@ test('split keeps the unfinished line for the next chunk', () => {
 
 test('a prompt says who the events are from', () => {
   const text = frame(['08:01 [main4] app-1c → me: built'])
-  expect(text.startsWith('Veche: new events for you.')).toBe(true)
+  expect(text.startsWith('Crew: new events for you.')).toBe(true)
   expect(text.endsWith('- 08:01 [main4] app-1c → me: built')).toBe(true)
 })
 
 test('joining starts the watch and every printed event becomes a prompt', async ($, on) => {
   const submitted: string[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined as w-1.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined as w-1.' }] } }))
   on('process.spawn', async function* (_$, e) {
-    expect(e.argv).toEqual(['veche', 'watch', '--for', 'w-1'])
+    expect(e.argv).toEqual(['crew', 'watch', '--for', 'w-1'])
     yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: hi\n08:01 [r1] bot → w-1: ' }
     yield { stream: 'stdout', text: 'ping\n' }
     return { value: { code: 0, signal: null } }
@@ -56,7 +56,7 @@ test('joining starts the watch and every printed event becomes a prompt', async 
     submitted.push(e.text)
     return { text: e.text }
   })
-  const ran = await $.tool.call({ tool: 'mcp__veche__join', name: 'w-1' })
+  const ran = await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
   expect(ran.context?.at(-1)).toContain('do not start a Monitor')
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'])])
@@ -66,9 +66,9 @@ test('a resumed session listens again as the names it joined, its own first', as
   const submitted: string[] = []
   const spawned: string[][] = []
   // What the session wrote as it joined, before `claude --resume` started the mod afresh.
-  const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/veche.json': JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] }) }
+  const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] }) }
   let id = 's1'
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('command.register', () => ({ value: undefined }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
@@ -92,22 +92,22 @@ test('a resumed session listens again as the names it joined, its own first', as
   })
   await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
   await new Promise(resolve => setTimeout(resolve, 100))
-  expect(spawned).toEqual([['veche', 'watch', '--for', 'sub-1,boss']]) // one process for the names it joined
+  expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]) // one process for the names it joined
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])]) // its own, not a subagent's
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-2' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-2' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(JSON.parse(files['/cfg/projects/-w-proj/s1/veche.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  expect(JSON.parse(files['/cfg/projects/-w-proj/s1/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
   id = 's2' // a /clear: the watches go on under a new id, and joining again saves them there
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(JSON.parse(files['/cfg/projects/-w-proj/s2/veche.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  expect(JSON.parse(files['/cfg/projects/-w-proj/s2/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
 })
 
 test('without HOME the names are saved under USERPROFILE, and without either nowhere', async ($, on) => {
   const written: string[] = []
   let profile: string | undefined
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('env.get', (_$, e) => ({ value: e.name === 'USERPROFILE' ? profile : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
@@ -119,18 +119,18 @@ test('without HOME the names are saved under USERPROFILE, and without either now
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await new Promise(resolve => setTimeout(resolve, 50))
   profile = '/u/r'
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/veche.json'])
+  expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/crew.json'])
 })
 
 test('names joined together share one watch, and its events say whose they are', async ($, on) => {
   const submitted: string[] = []
   const spawned: string[][] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 200))
@@ -139,18 +139,18 @@ test('names joined together share one watch, and its events say whose they are',
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  const ran = await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  const ran = await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   expect(ran.context?.at(-1)).toContain('passes as')
   await new Promise(resolve => setTimeout(resolve, 400))
-  expect(spawned).toEqual([['veche', 'watch', '--for', 'boss,sub-1']]) // joined together: one process
+  expect(spawned).toEqual([['crew', 'watch', '--for', 'boss,sub-1']]) // joined together: one process
   expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: fix it'], ['sub-1'])])
   expect(submitted[0]).toContain('hand them to the subagent working as sub-1')
 })
 
 test('a subagent joining first does not take the session\'s own name', async ($, on) => {
   const submitted: string[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'boss') yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: you there?\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -159,8 +159,8 @@ test('a subagent joining first does not take the session\'s own name', async ($,
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'builder', agentId: 'ag1' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'builder', agentId: 'ag1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])])
 })
@@ -168,7 +168,7 @@ test('a subagent joining first does not take the session\'s own name', async ($,
 test('an event for several names of the session comes once, for its agents, and a late copy goes to the name it was late for', async ($, on) => {
   const submitted: string[] = []
   const all = '16:22 [T-1] rasa → all: check it\n'
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
     await new Promise(resolve => setTimeout(resolve, 100))
     if (name !== 'b-2') yield { stream: 'stdout', text: all }
@@ -180,7 +180,7 @@ test('an event for several names of the session comes once, for its agents, and 
     submitted.push(e.text)
     return { text: e.text }
   })
-  for (const name of ['boss', 'a-1', 'b-2']) await $.tool.call({ tool: 'mcp__veche__join', name })
+  for (const name of ['boss', 'a-1', 'b-2']) await $.tool.call({ tool: 'mcp__crew__join', name })
   await new Promise(resolve => setTimeout(resolve, 1600))
   expect(submitted).toEqual([
     frame(['16:22 [T-1] rasa → all: check it'], ['a-1']),
@@ -192,12 +192,12 @@ test('an event for several names of the session comes once, for its agents, and 
 test('events for a subagent go to it, and its hand-back stays out of the orchestrator', async ($, on) => {
   const submitted: string[] = []
   const sent: { to: unknown; message: unknown }[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push({ to: (e as { to?: unknown }).to, message: (e as { message?: unknown }).message })
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -206,14 +206,14 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 400))
   expect(submitted).toEqual([])
   expect(sent).toEqual([{ to: 'ag1', message: forSubagent(['09:00 [t-1] rasa → sub-1: fix it'], 'sub-1') }])
   const back = '<agent-message from="ag1">\n  [Subagent hand-back] done'
-  expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Veche' })
-  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Veche')
+  expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Crew' })
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Crew')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<status>failed</status>' })).drop).toBeUndefined()
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
@@ -225,12 +225,12 @@ test('an event that names the session itself reaches it, though a subagent took 
   const both = '16:22 [T-1] rasa → boss, a-1: both of you'
   const all = '16:22 [T-1] rasa → all: check it'
   const late = '16:23 [T-1] rasa → all: and this'
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to, (e as { message?: unknown }).message)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'veche-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'crew-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
     else {
@@ -244,8 +244,8 @@ test('an event that names the session itself reaches it, though a subagent took 
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'a-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'a-1' })
   await new Promise(resolve => setTimeout(resolve, 1000))
   expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
   expect(submitted).toEqual([frame([both])])
@@ -253,9 +253,9 @@ test('an event that names the session itself reaches it, though a subagent took 
 
 test('a subagent handed its events shows as working, and so does the session at its steps', async ($, on) => {
   const busy: string[][] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
   on('turn.step', async function* (_$, e) {
     yield { kind: 'tool', index: 0, id: `toolu_${e.index}`, name: 'Read' }
     yield { kind: 'input', index: 0, json: '{"file_path": ' }
@@ -275,20 +275,20 @@ test('a subagent handed its events shows as working, and so does the session at 
     for await (const c of $.turn.step({ turnId: 'u1', index, model: 'm', effort: 'high', messageCount: index, ...(agentId === undefined ? {} : { agentId }) })) void c
     await new Promise(resolve => setTimeout(resolve, 50))
   }
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 400))
   const at = (n: string) => busy.filter(argv => argv[1] === 'busy' && argv[2] === n && !argv.includes('--off')).map(argv => argv.slice(0, 5))
-  expect(at('sub-1')).toEqual([['veche', 'busy', 'sub-1', '--for', '10m']]) // handed its events; joins report idle
+  expect(at('sub-1')).toEqual([['crew', 'busy', 'sub-1', '--for', '10m']]) // handed its events; joins report idle
   await step(1, 'ag1')
   expect(at('sub-1').length).toBe(1) // a beat at most every 30 s
   await step(2)
-  expect(at('boss')).toEqual([['veche', 'busy', 'boss', '--for', '10m']])
+  expect(at('boss')).toEqual([['crew', 'busy', 'boss', '--for', '10m']])
 })
 
-test('a subagent started under a Veche name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
+test('a subagent started under a Crew name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
   const called: unknown[] = [], spawned: unknown[] = [], ran: string[][] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     const { effort, description, prompt } = e as { effort?: string; description?: string; prompt?: string }
     called.push({ description, effort, prompt })
@@ -306,11 +306,11 @@ test('a subagent started under a Veche name gets the page\'s model and effort, i
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
-  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-task' })
   await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
-  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'veche-task' })
-  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'veche-task', model: 'haiku' })
+  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-task' })
+  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-task', model: 'haiku' })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(called).toEqual([
     { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }) },
@@ -321,13 +321,13 @@ test('a subagent started under a Veche name gets the page\'s model and effort, i
     { description: 'sub-1', model: 'haiku' },
     { description: 'look around', model: 'haiku' },
   ])
-  expect(ran).toContainEqual(['veche', 'person', 'sub-1', 'role=task'])
+  expect(ran).toContainEqual(['crew', 'person', 'sub-1', 'role=task'])
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('your name is Ева')
 })
 
 test('a subagent gone from the list is still reached by the id it started with', async ($, on) => {
   const sent: unknown[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, () => ({ result: { agentId: 'ag7', content: [{ type: 'text', text: 'started' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to)
@@ -342,16 +342,16 @@ test('a subagent gone from the list is still reached by the id it started with',
     }
     await new Promise(resolve => setTimeout(resolve, 700))
   }))
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
-  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'veche-task' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-task' })
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(sent).toEqual(['ag7'])
 })
 
 test('a subagent started before the mod loaded is found by its file', async ($, on) => {
   const sent: unknown[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
@@ -377,8 +377,8 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
     }
     await new Promise(resolve => setTimeout(resolve, 700))
   }))
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(sent).toEqual(['new2'])
 })
@@ -386,13 +386,13 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
 test('a subagent known before its files are read stays the newest under its name', async ($, on) => {
   const sent: unknown[] = []
   let gone = false
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   // The successor is listed at first, then idles out of the list.
-  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
@@ -409,26 +409,26 @@ test('a subagent known before its files are read stays the newest under its name
     }
     await new Promise(resolve => setTimeout(resolve, 700))
   }))
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 50))
   gone = true
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'x-2' }) // unknown: its lookup reads the files
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'x-2' }) // unknown: its lookup reads the files
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(sent).toEqual(['new2'])
 })
 
 test('a working subagent reports where its context is read from and against what window', async ($, on) => {
   const busy: string[][] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'veche-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', (_$, e) => {
-    if (e.path === '/w/proj/.claude/agents/veche-task.md') return { value: '---\nname: veche-task\nautoCompactWindow: 250000\n---\n' }
+    if (e.path === '/w/proj/.claude/agents/crew-task.md') return { value: '---\nname: crew-task\nautoCompactWindow: 250000\n---\n' }
     throw new Error('no such file')
   })
   on('process.run', (_$, e) => {
@@ -439,14 +439,14 @@ test('a working subagent reports where its context is read from and against what
     if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: go\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
   }))
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await new Promise(resolve => setTimeout(resolve, 100))
   // Joining reports what is known before anyone works.
-  expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
-  expect(busy).toContainEqual(['veche', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
+  expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+  expect(busy).toContainEqual(['crew', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
   await new Promise(resolve => setTimeout(resolve, 350))
-    expect(busy).toContainEqual(['veche', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+    expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
 })
 
 test('a skill the page gave to the builder runs only under its name', async ($, on) => {
@@ -460,7 +460,7 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   expect(mayRun({ x: ['tester-?'] }, 'x', 'tester-2')).toBeUndefined() // the daemon's patterns: path.Match
   expect(mayRun({ x: ['*-builder'] }, 'x', 'eva')).toEqual(['*-builder'])
   const ran: string[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Skill' }, (_$, e) => { ran.push(String((e as { skill?: unknown }).skill)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
   on('tool.call', { tool: 'Bash' }, (_$, e) => { ran.push(String((e as { command?: unknown }).command)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
   on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rights' ? '{"skill":{"stand-reload":["builder"]}}' : '', stderr: '' } }))
@@ -469,8 +469,8 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
     return { value: { code: 0, signal: null } }
   })
   const before = await $.tool.call({ tool: 'Skill', skill: 'team-skills:stand-reload' })
-  expect('deny' in before).toBe(false) // no Veche here yet: the human's own session
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  expect('deny' in before).toBe(false) // no Crew here yet: the human's own session
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   const skill = await $.tool.call({ tool: 'Skill', skill: 'team-skills:stand-reload' })
   const bash = await $.tool.call({ tool: 'Bash', command: 'bash ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/scripts/reload.sh main4' })
   await $.tool.call({ tool: 'Bash', command: 'git status' })
@@ -484,10 +484,10 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
   const clock = mock.clock(on)
   const submitted: string[] = []
   let runs = 0
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', async function* () {
     if (++runs === 1) { // the daemon restarting longer than the watch waits
-      yield { stream: 'stderr', text: 'veche: daemon did not come back\n' }
+      yield { stream: 'stderr', text: 'crew: daemon did not come back\n' }
       return { value: { code: 1, signal: null } }
     }
     yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: back\n' }
@@ -498,7 +498,7 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'w-1' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
   await new Promise(resolve => setTimeout(resolve, 150)) // the names joined in a moment are gathered first
   await clock.settle()
   await clock.advance(5_000)
@@ -508,7 +508,7 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
 
-test('a session not in Veche keeps its own model for Explore', async ($, on) => {
+test('a session not in Crew keeps its own model for Explore', async ($, on) => {
   const spawned: (string | undefined)[] = []
   on('agent.spawn', (_$, e) => {
     spawned.push(e.model)
@@ -520,10 +520,10 @@ test('a session not in Veche keeps its own model for Explore', async ($, on) => 
 
 test('a name another session holds leaves the shared watch; the others stay in it', async ($, on) => {
   const submitted: string[] = []
-  on('tool.call', { tool: 'mcp__veche__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'held') {
-      yield { stream: 'stderr', text: 'veche: held: held is taken by another session on this device\n' }
+      yield { stream: 'stderr', text: 'crew: held: held is taken by another session on this device\n' }
       return
     }
     await new Promise(resolve => setTimeout(resolve, 100))
@@ -534,10 +534,10 @@ test('a name another session holds leaves the shared watch; the others stay in i
     submitted.push(e.text)
     return { text: e.text }
   })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__veche__join', name: 'held' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'held' })
   await new Promise(resolve => setTimeout(resolve, 600))
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])])
-  const again = await $.tool.call({ tool: 'mcp__veche__join', name: 'boss' })
+  const again = await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })

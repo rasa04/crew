@@ -225,7 +225,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case e.Seq <= head.seq:
 		for _, r := range room.log {
 			if r.Author == e.Author && r.Seq == e.Seq && r.ID != id {
-				return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.veche used on two devices?", e.Room, short(e.Author), e.Seq)
+				return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, short(e.Author), e.Seq)
 			}
 		}
 		return nil, nil
@@ -292,6 +292,7 @@ type peerKey struct{}
 // peerAuth admits requests signed by an allowed key within the clock window.
 func peerAuth(next http.Handler, allow []string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// ponytail: the headers keep the old name, Veche: a peer on an older build reads and signs these. Rename once every device runs Crew.
 		pubHex := r.Header.Get("Veche-Key")
 		ts := r.Header.Get("Veche-Time")
 		sig, _ := hex.DecodeString(r.Header.Get("Veche-Sig"))
@@ -497,7 +498,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	pub, _ := hex.DecodeString(p.conf.Pub)
 	sig, _ := hex.DecodeString(resp.Header.Get("Veche-Sig"))
 	if len(sig) == 0 {
-		return errors.New("the peer runs an older veche that does not sign its heads; upgrade it")
+		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
 	}
 	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Veche-Sig"), body), sig) {
 		return errors.New("the peer at this address does not hold the key it was dialed with")
@@ -682,7 +683,7 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		}}}
 		go func() {
 			wait := time.Second
-			logged := "" // a peer that stays down the same way is logged once; veche peer shows it still
+			logged := "" // a peer that stays down the same way is logged once; crew peer shows it still
 			for ctx.Err() == nil {
 				err := p.syncOnce(ctx, set)
 				if ctx.Err() != nil {

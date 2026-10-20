@@ -216,7 +216,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := l.m[lp.Name]; ok {
-		return lp, fmt.Errorf("loop %s is running; veche loop stop %s first", lp.Name, lp.Name)
+		return lp, fmt.Errorf("loop %s is running; crew loop stop %s first", lp.Name, lp.Name)
 	}
 	if _, err := l.s.join(lp.Name, "loop"); err != nil {
 		return lp, err
@@ -351,14 +351,14 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		l.mu.Lock()
 		back := !failed && lr.Err != ""
 		switch {
-		case failed: // Last (VECHE_LAST) stays the last report
+		case failed: // Last (CREW_LAST) stays the last report
 			// A blip — a restart, a slow answer — is nobody's news: an error is
 			// said once it has lasted, and once.
 			if lr.ErrAt == 0 {
 				lr.ErrAt = time.Now().UnixMilli()
 			}
 			if lr.Err == "" && time.Since(time.UnixMilli(lr.ErrAt)) >= l.errFor {
-				lr.Err = "Не работает с " + time.UnixMilli(lr.ErrAt).Format("15:04") + ": " + strings.TrimPrefix(out, "veche: ")
+				lr.Err = "Не работает с " + time.UnixMilli(lr.ErrAt).Format("15:04") + ": " + strings.TrimPrefix(out, "crew: ")
 				said = lr.Err
 			}
 		case out == "": // empty output says nothing and keeps the state
@@ -411,10 +411,10 @@ func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	})()
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
-	// Whoever started the daemon, veche in the command writes as the loop, never as the human.
-	cmd.Env = append(os.Environ(), "VECHE_LOOP="+lp.Name, "VECHE_ROOM="+lp.Room, "VECHE_LAST="+lp.Last, "VECHE_AGENT=1", "VECHE_AS="+lp.Name)
+	// Whoever started the daemon, crew in the command writes as the loop, never as the human.
+	cmd.Env = append(os.Environ(), "CREW_LOOP="+lp.Name, "CREW_ROOM="+lp.Room, "CREW_LAST="+lp.Last, "CREW_AGENT=1", "CREW_AS="+lp.Name)
 	if asked {
-		cmd.Env = append(cmd.Env, "VECHE_ASKED=1")
+		cmd.Env = append(cmd.Env, "CREW_ASKED=1")
 	}
 	cmd.WaitDelay = l.waitDelay // a grandchild holding the pipes must not hang the loop
 	child(cmd)

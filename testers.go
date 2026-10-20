@@ -68,7 +68,7 @@ func testUsersSeen(m map[string]testUser) map[string]map[string]any {
 // so the password reaches the tool and not the conversation.
 func testUserEnv(name string, u testUser) (string, error) {
 	if u.Login == "" {
-		return "", errors.New(name + " has no test user yet: veche tester " + name + " login=… password=… account=…")
+		return "", errors.New(name + " has no test user yet: crew tester " + name + " login=… password=… account=…")
 	}
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 	return fmt.Sprintf("export E2E_LOGIN=%s E2E_PASSWORD=%s E2E_ACCOUNT=%s", q(u.Login), q(u.Password), q(u.Account)), nil // exported: the tool run next reads them
