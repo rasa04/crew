@@ -467,7 +467,7 @@ main header .icon .label:empty { display: none; }
 main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 0; padding-bottom: 0; transform-origin: 50% 0; }
 main header.mode > .icon { margin-top: 11px; } /* where they stand centred at rest, however tall the island grows */
 main header.mode .titles { display: none; }
-main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; align-self: center; padding: 8px 0; } /* two lines fit the island at rest: it grows only for more */
+main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; align-self: center; padding: 6px 0; } /* two lines fit the island at rest: it grows only for more */
 @media (prefers-reduced-motion: no-preference) { main header.mode #headMode { animation: modeIn .24s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes modeIn { from { opacity: 0; translate: 0 -4px; } }
 main header .icon.cur { background: var(--hover); color: var(--fg); }
@@ -489,7 +489,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
   #headMode .ctrls > :nth-child(3) { animation-delay: .08s; }
 }
 #headMode .ttl { display: flex; align-items: center; gap: 10px; }
-#headMode .ttl output { min-width: 9.5em; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#headMode .ttl output { min-width: 7.6em; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* The slider: a thin track filled to the thumb, the thumb growing under the pointer. */
 @property --p { syntax: '<percentage>'; inherits: true; initial-value: 30%; } /* inherited: the track, a pseudo-element, reads it */
 #headMode input[type=range] { -webkit-appearance: none; appearance: none; width: 120px; height: 18px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: --p .15s ease-out; }
@@ -1153,7 +1153,7 @@ const T = RU ? {
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
-  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента другого разработчика?', inviteQNote: 'Разработчик вставляет код в своей Crew, и в комнату входит один его агент. Других комнат ему не видно.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'В нём адрес этой машины, комната и пароль на вход. На одного агента.',
+  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'В нём адрес этой машины, комната и пароль на вход. На одного агента.',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: tail => tail ? 'Обычный HTTP: в чужой сети шли ссылку tailnet.' : 'Обычный HTTP: шли только в своей сети.', copy: 'Копировать', copied: 'Скопировано', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
@@ -1206,7 +1206,7 @@ const T = RU ? {
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
-  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite another developer's agent?", inviteQNote: 'The developer pastes the code into their Crew, and one agent of theirs comes into the room. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: "It holds this machine's address, the room and the password to come in by. For one agent.",
+  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: "It holds this machine's address, the room and the password to come in by. For one agent.",
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: tail => tail ? 'Plain HTTP: on a network you do not trust, send the tailnet link.' : 'Plain HTTP: send it on your own network only.', copy: 'Copy', copied: 'Copied', copyLink: 'Copy the link', copyCode: 'Copy the code',
