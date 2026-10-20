@@ -956,8 +956,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
   opacity: 0; transform-origin: var(--ox, 50%) var(--at, 100%); }
 /* It gathers out of a mist at the point it is about and melts back into it: growing out of that point, and
    torn into wisps by #fog's noise (fog() draws the noise in as it condenses and lets it out as it goes). */
-#tip.on { opacity: 1; animation: mistIn .25s cubic-bezier(.2, .8, .2, 1); }
-#tip.out { animation: mistOut .25s ease-in forwards; }
+#tip.on { opacity: 1; animation: mistIn .2s cubic-bezier(.2, .8, .2, 1); }
+#tip.out { animation: mistOut .2s ease-in forwards; }
 @keyframes mistIn { from { opacity: 0; scale: .35; } 35% { opacity: 1; } }
 @keyframes mistOut { from { opacity: 1; } to { opacity: 0; scale: 1.05; translate: 0 -6px; } }
 @media (prefers-reduced-motion: reduce) { #tip.on, #tip.out { animation: none; } }
@@ -2592,7 +2592,7 @@ document.body.append(tipBox);
 let tipAt = null, tipWait = 0;
 const tipHide = () => {
   clearTimeout(tipWait); tipAt?.removeAttribute('aria-describedby'); tipAt = null;
-  if (tipBox.classList.contains('on')) { tipBox.classList.replace('on', 'out'); fog(1, 250); } // shown, it melts away; the next one starts clean
+  if (tipBox.classList.contains('on')) { tipBox.classList.replace('on', 'out'); fog(1, 200); } // shown, it melts away; the next one starts clean
 };
 // fog: the mist a tip is made of, 1 all mist, 0 none: a noise pushing its pixels apart into wisps, softened
 // by a blur, eased to where it is asked; once clear the tip is drawn without it, its words sharp.
@@ -2638,7 +2638,7 @@ function showTip(target) {
     n.setAttribute('aria-describedby', 'tip'); // a screen reader reads it with what it is about
     tipBox.classList.add('on');
     fogNow = 1;
-    fog(0, 250);
+    fog(0, 200);
   }, 350);
 }
 document.addEventListener('mousedown', tipHide, true);
