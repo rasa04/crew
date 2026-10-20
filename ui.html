@@ -454,13 +454,12 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .icon .label:empty { display: none; }
 /* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
 #headMode { display: none; }
-main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 12px; padding-bottom: 14px; }
+main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 11px; padding-bottom: 14px; transform-origin: 50% 0; } /* 11px: the buttons where they stand centred */
 main header.mode .titles { display: none; }
 main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; padding-top: 4px; }
 @media (prefers-reduced-motion: no-preference) { main header.mode #headMode { animation: modeIn .24s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes modeIn { from { opacity: 0; translate: 0 -4px; } }
 main header .icon.cur { background: var(--hover); color: var(--fg); }
-main header.mode .icon .label { display: none; } /* the mode says until when itself */
 @media (max-width: 700px) { /* narrow, the buttons keep the top row and the mode runs the island's width under them */
   main header.mode { flex-wrap: wrap; justify-content: flex-end; }
   main header.mode #headMode { order: 1; flex-basis: 100%; margin: 4px 0 0 -28px; }
@@ -999,7 +998,7 @@ aside summary:hover { color: var(--fg); }
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div><div id="headMode"></div>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
-    <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
+    <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
@@ -3637,9 +3636,10 @@ $('#cardAdd').onsubmit = async e => {
   if (k && v && await post('card', {fields: {[k]: v}})) { $('#cardKey').value = $('#cardVal').value = ''; $('#cardMore').open = false; }
 };
 $('#infoBtn').onclick = () => document.body.classList.toggle('info');
-// tip names an icon button for the pointer and for screen readers.
+// tip names an icon button for the pointer and for screen readers; the
+// island's buttons say what they do by opening it, so only for readers there.
 function tip(btn, label, on) {
-  btn.title = label;
+  btn.title = btn.closest('main header') ? '' : label;
   btn.setAttribute('aria-label', label);
   btn.classList.toggle('on', !!on);
 }
@@ -3682,16 +3682,36 @@ $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smoot
 // to hold them. The same button, Esc or a press elsewhere brings the name back.
 let headMode = '';
 function setMode(k, ...kids) {
-  const h = $('main header'), from = h.offsetHeight;
+  const h = $('main header'), box = $('#headMode'), from = h.offsetHeight, glide = from && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const a of h.getAnimations({subtree: true})) if (a.id === 'island') a.cancel(); // a glide cut short gives way to this one
   headMode = k;
-  h.classList.toggle('mode', !!k);
-  $('#headMode').replaceChildren(...kids.filter(Boolean));
   for (const [b, m] of [['#inviteBtn', 'invite'], ['#shareBtn', 'share'], ['#archiveBtn', 'archive']]) $(b).classList.toggle('cur', k === m);
-  const to = h.offsetHeight;
-  if (from && from !== to && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    h.style.overflow = 'hidden'; // what the island holds shows as it grows to it
-    h.animate({height: [from + 'px', to + 'px']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'}).onfinish = () => { h.style.overflow = ''; };
+  const fit = () => { h.classList.toggle('mode', !!k); box.replaceChildren(...k ? kids.filter(Boolean) : []); };
+  if (!glide) return fit();
+  // Closing, the island shrinks over what it held and shows the name once it is
+  // its size again: the name centred in the tall island would slide with it.
+  let to;
+  if (k) {
+    fit();
+    to = h.offsetHeight;
+  } else {
+    h.classList.remove('mode');
+    to = h.offsetHeight;
+    h.classList.add('mode');
+    box.animate({opacity: [1, 0]}, {id: 'island', duration: 150, fill: 'forwards'});
   }
+  // A press is felt: the island gives a little and springs back as it grows or shrinks, past its size and back.
+  h.animate({scale: [1, .985, 1.008, 1]}, {id: 'island', duration: 380, easing: 'ease-out'});
+  h.style.overflow = 'hidden'; // what it holds shows as it grows to it
+  // Shrinking stops at its size, not past it: below it the name would wait for the spring to come back.
+  const grow = h.animate({height: [from + 'px', to + 'px']}, {id: 'island', duration: k ? 340 : 230, easing: k ? 'cubic-bezier(.3, 1.35, .5, 1)' : 'cubic-bezier(.2, .8, .2, 1)'});
+  grow.oncancel = () => { h.style.overflow = ''; };
+  grow.onfinish = () => {
+    h.style.overflow = '';
+    if (k) return;
+    fit();
+    $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
+  };
 }
 const unmode = () => { if (headMode) setMode(''); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && headMode) unmode(); });
@@ -3737,7 +3757,7 @@ const linkBtn = invite => async () => {
     };
     setMode(invite ? 'invite' : 'share', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote),
       el('div', 'modeRow', el('div', 'ttl', hours, left), invite ? null : el('label', 'check', hist, T.shareHistory), ok));
-    ok.focus();
+    ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
   } catch (e) { $('#err').textContent = e.message; }
 };
 $('#shareBtn').onclick = linkBtn(false);
@@ -3774,7 +3794,7 @@ $('#archiveBtn').onclick = async () => {
   ok.type = 'button';
   ok.onclick = async () => { unmode(); if (await post('archive', {on: true})) refresh(); };
   setMode('archive', el('b', 'q', T.archiveQ), el('p', 'hint', T.archiveNote), el('div', 'modeRow', ok));
-  ok.focus();
+  ok.focus({preventScroll: true});
 };
 function route() {
   if (SHARED) return;
