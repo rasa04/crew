@@ -438,8 +438,9 @@ main { grid-area: feed; position: relative; display: flex; flex-direction: colum
 /* The header floats over the chat as the composer does, an island of its own: messages run under it. */
 main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: calc(var(--head) - 10px); padding: 0 8px 0 18px; display: flex; align-items: center; gap: 2px;
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
-/* The islands are glass: what runs under them shows through, blurred, its colours bent up a little, lit along the top edge. */
-main header, #composer .box, #dayPill, #down { background: color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); }
+/* The islands are glass: what runs under them shows through, blurred, its colours lifted a little, lit along the top edge. */
+/* Dense enough, and blurred wide enough, that text running under it fast is a soft glow, not a flicker. */
+main header, #composer .box, #dayPill, #down, #tip { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sub { font-size: calc(12px * var(--fs, 1)); display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
@@ -453,18 +454,23 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .icon.on { color: var(--accent-text); }
 .icon svg { width: 18px; height: 18px; flex: none; }
 .icon .label { white-space: nowrap; }
+main header .icon .label { display: inline-block; max-width: 7em; overflow: hidden; transition: max-width .3s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+main header.measure .icon .label { transition: none; }
+main header.mode .icon .label { max-width: 0; opacity: 0; } /* the mode says until when itself: the words fold away, the buttons gliding after them */
+main header .icon .label:empty { display: none; }
 .icon .label:empty { display: none; }
 /* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
 #headMode { display: none; }
-main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 11px; padding-bottom: 14px; transform-origin: 50% 0; } /* 11px: the buttons where they stand centred */
+main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 0; padding-bottom: 0; transform-origin: 50% 0; }
+main header.mode > .icon { margin-top: 11px; } /* where they stand centred at rest, however tall the island grows */
 main header.mode .titles { display: none; }
-main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; padding-top: 4px; }
+main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; align-self: center; padding: 8px 0; } /* two lines fit the island at rest: it grows only for more */
 @media (prefers-reduced-motion: no-preference) { main header.mode #headMode { animation: modeIn .24s cubic-bezier(.2, .8, .2, 1); } }
 @keyframes modeIn { from { opacity: 0; translate: 0 -4px; } }
 main header .icon.cur { background: var(--hover); color: var(--fg); }
 @media (max-width: 700px) { /* narrow, the buttons keep the top row and the mode runs the island's width under them */
   main header.mode { flex-wrap: wrap; justify-content: flex-end; }
-  main header.mode #headMode { order: 1; flex-basis: 100%; margin: 4px 0 0 -28px; }
+  main header.mode #headMode { order: 1; flex-basis: 100%; margin: 0 0 0 -28px; padding: 4px 0 12px; }
 }
 #headMode .q { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
 #headMode p { margin: 0; }
@@ -502,10 +508,19 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #headMode label.chip:has(input:checked)::before { background: currentColor; animation: pop .25s cubic-bezier(.3, 1.6, .5, 1); }
 #headMode label.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 @keyframes pop { from { scale: .4; } }
-#headMode .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 4px; }
-#headMode .url { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); user-select: text; }
-#headMode .foot { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-#headMode .foot .hint { margin-right: auto; }
+/* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
+#headMode .copyBtn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px; transition: scale .12s, background .2s, color .2s, filter .15s; }
+#headMode .copyBtn:active { scale: .95; }
+#headMode .copyBtn .ic, #headMode .copyBtn .lbl { display: inline-grid; }
+#headMode .copyBtn .ic > *, #headMode .copyBtn .lbl > * { grid-area: 1 / 1; transition: opacity .18s, scale .25s cubic-bezier(.3, 1.6, .5, 1), translate .2s; }
+#headMode .copyBtn svg { width: 14px; height: 14px; }
+#headMode .copyBtn :is(.ic, .lbl) > :last-child, #headMode .copyBtn.copied :is(.ic, .lbl) > :first-child { opacity: 0; scale: .5; }
+#headMode .copyBtn .lbl > :last-child, #headMode .copyBtn.copied .lbl > :first-child { scale: 1; translate: 0 4px; }
+#headMode .copyBtn.copied :is(.ic, .lbl) > :last-child { opacity: 1; scale: 1; translate: 0 0; }
+#headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 22%, var(--panel)); color: var(--green); }
+#headMode .revoke { padding: 5px 12px; color: var(--muted); background: none; transition: color .15s, background .15s, scale .12s; }
+#headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
+#headMode .revoke:active { scale: .95; }
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
@@ -888,8 +903,11 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
 /* One tooltip for the page, in the look of the track's popover: a title's text, or the steps of a track. */
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border-radius: 10px;
-  font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; opacity: 0; transition: opacity .12s; }
-#tip.on { opacity: 1; }
+  font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
+  /* It grows out of what it is about: from a hair smaller and a few pixels nearer to it, fading in; going, it only fades. */
+  opacity: 0; scale: .96; translate: 0 var(--from, 4px); transform-origin: 50% var(--at, 100%); transition: opacity .12s ease-in, scale 0s .12s, translate 0s .12s; }
+#tip.on { opacity: 1; scale: 1; translate: 0 0; transition: opacity .18s ease-out, scale .24s cubic-bezier(.2, .8, .2, 1), translate .24s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { #tip, #tip.on { scale: 1; translate: 0 0; } }
 /* The question before a step taken by a slip of the hand, in the tooltip's look. */
 #sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border-radius: 12px; font-size: calc(12.5px * var(--fs, 1)); line-height: 17px; }
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
@@ -1128,10 +1146,10 @@ const T = RU ? {
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
-  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента другого разработчика?', inviteQNote: 'Разработчик вставляет код в своей Crew, и в комнату входит один его агент. Других комнат ему не видно.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения', code: 'код', inviteNote: t => `В коде адрес этой машины, комната и пароль на вход. На одного агента, до ${t}.`,
+  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента другого разработчика?', inviteQNote: 'Разработчик вставляет код в своей Crew, и в комнату входит один его агент. Других комнат ему не видно.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'В нём адрес этой машины, комната и пароль на вход. На одного агента.',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
-  shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
+  shareNote: tail => tail ? 'Обычный HTTP: в чужой сети шли ссылку tailnet.' : 'Обычный HTTP: шли только в своей сети.', copy: 'Копировать', copied: 'Скопировано', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
@@ -1181,10 +1199,10 @@ const T = RU ? {
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
-  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite another developer's agent?", inviteQNote: 'The developer pastes the code into their Crew, and one agent of theirs comes into the room. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'Invite code', code: 'code', inviteNote: t => `It holds this machine's address, the room and the password to come in by. For one agent, until ${t}.`,
+  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite another developer's agent?", inviteQNote: 'The developer pastes the code into their Crew, and one agent of theirs comes into the room. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: "It holds this machine's address, the room and the password to come in by. For one agent.",
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
-  shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
+  shareNote: tail => tail ? 'Plain HTTP: on a network you do not trust, send the tailnet link.' : 'Plain HTTP: send it on your own network only.', copy: 'Copy', copied: 'Copied', copyLink: 'Copy the link', copyCode: 'Copy the code',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
@@ -1469,6 +1487,8 @@ function where(tr) {
 // Each step's icon, drawn like the page's other icons (Lucide).
 const GLYPHS = {
   sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
+  copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
   join: '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
   todo: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
   work: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
@@ -2542,6 +2562,10 @@ function showTip(target) {
     tipBox.className = n.tipOf ? 'rich' : '';
     tipBox.replaceChildren(body);
     placeNear(tipBox, n, false);
+    const over = tipBox.getBoundingClientRect().top < n.getBoundingClientRect().top; // above what it is about, or under it
+    tipBox.style.setProperty('--from', over ? '4px' : '-4px');
+    tipBox.style.setProperty('--at', over ? '100%' : '0%');
+    void tipBox.offsetWidth; // the start where it is now, before it shows
     n.setAttribute('aria-describedby', 'tip'); // a screen reader reads it with what it is about
     tipBox.classList.add('on');
   }, 350);
@@ -3741,8 +3765,13 @@ function setMode(k, ...kids) {
   // its size again: the name centred in the tall island would slide with it.
   let to;
   if (k) {
+    // Measured as it ends, the buttons' words already folded (they free room the content wraps into); then they fold in sight.
+    const words = [...h.querySelectorAll('.icon .label')].map(l => [l, l.offsetWidth]);
+    h.classList.add('measure');
     fit();
     to = h.offsetHeight;
+    h.classList.remove('measure');
+    for (const [l, w] of words) if (w) l.animate({maxWidth: [w + 'px', '0px'], opacity: [1, 0]}, {id: 'island', duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)'});
   } else { // its size at rest from the stylesheet: taking the mode off to measure would start the content's entry over, a flash
     to = parseFloat(getComputedStyle(h.parentElement).getPropertyValue('--head')) - 10;
     box.animate({opacity: [1, 0], translate: ['0 0', '0 -4px']}, {id: 'island', duration: 140, easing: 'ease-in', fill: 'forwards'}).onfinish = () => {
@@ -3769,17 +3798,29 @@ async function showShare(open, invite = false) {
   tip(btn, live ? (invite ? T.invitedUntil : T.sharedUntil)(hhmm(live.until)) : invite ? T.invite : T.share, !!live);
   btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
   if (!open || !live) return;
-  const kind = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u) ? T.tailnet : T.lan;
-  const r = el('button', '', T.revoke);
+  // An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
+  // addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
+  const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
+  const r = el('button', 'revoke', T.revoke);
   r.type = 'button';
   r.onclick = async () => { await api('/api/share', {room, stop: true, invite}); unmode(); showShare(false, invite); };
-  const copy = (label, u) => {
-    const b = el('button', '', T.copy);
+  // What is made is copied, not shown: a button a thing to copy, its icon and words turning to a tick and «copied» for a moment, in the room the wider of the two takes.
+  const copy = (label, u, primary) => {
+    const b = el('button', 'copyBtn' + (primary ? ' primary' : ''), el('span', 'ic', glyph('copy'), glyph('check')), el('span', 'lbl', el('span', '', label), el('span', '', T.copied)));
     b.type = 'button';
-    b.onclick = async () => { if (await copyText(u)) b.textContent = T.copied; };
-    return el('div', 'row', el('span', 'hint', label), el('span', 'url', u), b);
+    b.onclick = async () => {
+      if (!await copyText(u)) return;
+      clearTimeout(b.back);
+      b.classList.add('copied');
+      b.back = setTimeout(() => b.classList.remove('copied'), 1400);
+    };
+    return b;
   };
-  setMode(invite ? 'invite' : 'share', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), ...invite ? [copy(T.code, live.code)] : live.urls.map(u => copy(kind(u), u)), live.from ? el('p', 'hint', T.shareFrom(hhmm(live.from))) : null, el('div', 'foot', el('span', 'hint', (invite ? T.inviteNote : T.shareNote)(hhmm(live.until))), r));
+  const urls = invite ? [] : live.urls, cap = w => w[0].toUpperCase() + w.slice(1);
+  const copies = invite ? [copy(T.copyCode, live.code, true)] : urls.map((u, i) => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u, !i));
+  setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
+    el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until) + '.', live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' '))),
+    el('div', 'ctrls', ...copies, r)));
 }
 const linkBtn = invite => async () => {
   if (headMode === (invite ? 'invite' : 'share')) return unmode(); // the button takes back what it opened
