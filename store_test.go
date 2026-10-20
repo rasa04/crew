@@ -451,6 +451,10 @@ func TestMute(t *testing.T) {
 			t.Fatalf("bot = %+v, want muted and listening", m)
 		}
 	}
+	mustPost(t, s, "", "r1", "mute", muteBody{On: true}) // the list says it for the room's own human
+	if rs := s.Rooms(); !slices.ContainsFunc(rs, func(r RoomInfo) bool { return r.Name == "r1" && r.Muted }) {
+		t.Fatalf("rooms = %+v, want r1 muted", rs)
+	}
 
 	// Muted state survives a restart; writing in the room ends it.
 	s2 := openTest(t, dir)

@@ -214,8 +214,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .devRow i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); opacity: .6; }
 .devRow.on i { background: var(--green); opacity: 1; }
 .devRow.lag i { background: var(--amber); opacity: 1; }
-.devRow b { flex: 1; min-width: 0; font-weight: 500; }
-.devRow .sync { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.devRow b { flex: 1 0 auto; font-weight: 500; } /* the name whole; a long state gives way */
+.devRow .sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Today's prompt-cache share on this machine. */
 #cache { margin-left: auto; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
 #cache.low { color: var(--amber); background: var(--amber-bg); }
@@ -235,18 +235,39 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: the open room's tint without its frame — about to open, not open. */
 .rooms li { transition: background-color .12s; }
-.rooms li:hover, .rooms li:has(> .name:focus-visible) { outline: none; background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.rooms li:hover, .rooms li.hov, .rooms li:has(> .name:focus-visible) { outline: none; background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .rooms li > .name:focus-visible { outline: none; }
 .rooms li.on, .rooms li.on:hover { background: var(--sel); } /* the open room: a plain grey fill, as the Claude app; a hover only hints at it */
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: calc(11px * var(--fs, 1)); margin-left: 5px; }
 .rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
 .rooms .name.topic + .time { align-self: start; padding-top: 2px; }
-.rooms .time.deaf { opacity: .5; } /* its responsible does not listen: the time stays, dimmed; the tip says why */
+.rooms .time.deaf .at { opacity: .5; } /* its responsible does not listen: the time stays, dimmed; the tip says why */
 .rooms .time { color: var(--muted); font-size: calc(10.5px * var(--fs, 1)); white-space: nowrap; justify-self: end; display: inline-flex; align-items: center; gap: 5px; }
-/* A pinned room: a small pin by its time, as the header's pin button draws it. */
+/* A pinned room: a small pin before its name, as its pin button draws it; a muted one, a crossed bell. */
 .rooms .pinned { display: inline-flex; margin-right: 5px; vertical-align: -1px; color: var(--muted); }
 .rooms .pinned svg { width: 11px; height: 11px; transform: rotate(40deg); }
+.rooms .pinned.muted svg { transform: none; }
+/* A room's pin and mute show over its time on hover, on the row's own tint; on a touch screen the open room keeps them. */
+.rooms li { --row: var(--side); }
+.rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) { --row: color-mix(in srgb, var(--fg) 5%, var(--side)); }
+.rooms li.on { --row: var(--sel); }
+.rooms .time { position: relative; }
+.roomActs { position: absolute; right: -4px; top: 50%; translate: 0 -50%; display: flex; visibility: hidden; opacity: 0; justify-content: flex-end; gap: 2px; min-width: calc(100% + 16px); padding-left: 12px; box-sizing: border-box; background: linear-gradient(to right, transparent, var(--row) 10px); } /* centred on the time's line, wherever it stands */
+.rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) > .time > .roomActs:not(:empty) { visibility: visible; opacity: 1; } /* the row's own: a status block is an li over its rooms */
+.rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)):has(> .time > .roomActs:not(:empty)) > .time > .at { opacity: 0; }
+.rooms .time .at { transition: opacity .15s; }
+.rooms li.hov, .rooms li.hov > .time > :is(.at, .roomActs) { transition: none; } /* drawn anew under the pointer: already there */
+@media (prefers-reduced-motion: no-preference) {
+  .roomActs { translate: 6px -50%; transition: opacity .15s, translate .2s cubic-bezier(.2, .8, .2, 1), visibility .15s; }
+  .rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) > .time > .roomActs { translate: 0 -50%; }
+}
+@media (hover: none) { .rooms li.on > .time > .roomActs:not(:empty) { visibility: visible; opacity: 1; translate: 0 -50%; } }
+.roomActs button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.roomActs button:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.roomActs button.on { color: var(--accent-text); }
+.roomActs svg { width: 14px; height: 14px; }
+.roomActs .sortBtn { margin: 0; }
 .rooms li.on .pinned, .rooms li:hover .pinned { color: var(--fg); opacity: .7; }
 .rooms .preview { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .rooms .preview .q { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -349,7 +370,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder[open] summary::before { transform: rotate(90deg); }
 .folder summary .count { font-weight: 500; opacity: .7; }
 .sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
-#roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:hover .sortBtn, .sortBtn:focus-visible { opacity: 1; }
+#roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:is(:hover, .hov) .sortBtn, .sortBtn:focus-visible { opacity: 1; }
 #roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 0 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
 #roomsSec h3 .sortBtn { margin-left: auto; opacity: .75; } /* the order of all rooms is always in sight; a folder's shows on hover */
 #roomsSec h3 .sortBtn:hover { opacity: 1; }
@@ -398,7 +419,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #pinBtn, body.shared #muteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #sharePanel, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 nav, aside h3, #hTrack { user-select: none; -webkit-user-select: none; } /* a click or a drag in the list selects nothing */
 nav input, nav textarea { user-select: text; -webkit-user-select: text; }
@@ -943,8 +964,6 @@ aside summary:hover { color: var(--fg); }
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
-    <button id="pinBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
-    <button id="muteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/></svg></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
     <div id="sharePanel" popover="auto"></div>
@@ -1035,7 +1054,7 @@ const T = RU ? {
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
-  offline: 'Crew не отвечает, переподключаюсь…',
+  offline: 'Crew не отвечает, переподключаюсь…', devOff: 'не на связи',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
@@ -1086,7 +1105,7 @@ const T = RU ? {
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
-  offline: 'Crew is not answering, reconnecting…',
+  offline: 'Crew is not answering, reconnecting…', devOff: 'offline',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
@@ -1379,6 +1398,7 @@ const GLYPHS = {
   accepted: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  mute: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 const glyph = k => {
@@ -1753,6 +1773,7 @@ $('nav').onmouseleave = () => { if (!dragged) renderRooms(allRooms); };
 function renderRooms(rooms, picked = false) {
   allRooms = rooms;
   const focused = document.activeElement?.dataset?.fk; // the list is redrawn on every event: focus comes back after, to a room, a block's head, a folder or its order
+  const hovered = $('nav').matches(':hover') && ($('nav li[data-room]:hover') || $('nav li[data-room].hov'))?.dataset.room; // and the row under the pointer stays as hovered: a new one takes :hover a frame late, and its buttons came in again
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // what waits on this human by room — its questions, a pipeline room's about it, its agent's prompt — and the newest question
   for (const a of inbox) for (const n of asksIn(a)) { mine[n] = (mine[n] || 0) + 1; asked[n] = a; }
@@ -1792,11 +1813,26 @@ function renderRooms(rooms, picked = false) {
     if (b) b.setAttribute('aria-label', forMe ? T.forMeN(forMe) : T.unreadN(unread));
     return b;
   };
+  // A room's own buttons, shown over its time on hover: kept on top, and not waking this human.
+  const roomBtn = (k, on, label, go) => {
+    const b = el('button', '', glyph(k));
+    b.type = 'button';
+    tip(b, label, on);
+    b.onclick = e => { e.stopPropagation(); go(); };
+    b.onkeydown = e => e.stopPropagation(); // Enter presses it, not opens the room
+    return b;
+  };
   // bare: a room under its status said once, as rooms sorted by it go.
   const item = (r, group, bare) => {
+    const pin = pinned.includes(r.name);
     const li = el('li', r.name === room ? 'on' : '',
-      el('span', 'name' + (r.topic ? ' topic' : ''), pinned.includes(r.name) && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
-      el('span', 'time' + (r.deaf ? ' deaf' : ''), r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
+      el('span', 'name' + (r.topic ? ' topic' : ''), pin && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.muted ? el('span', 'pinned muted', glyph('mute')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
+      el('span', 'time' + (r.deaf ? ' deaf' : ''), el('span', 'at', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
+        el('span', 'roomActs', r.step ? null : roomBtn('pin', pin, pin ? T.unpin : T.pin, () => { // a pipeline room is on top already
+          pinned = pin ? pinned.filter(n => n !== r.name) : [...pinned, r.name];
+          prefs.set('pinned', pinned);
+          renderRooms(allRooms, true);
+        }), roomBtn('mute', r.muted, r.muted ? T.unmute : T.mute, async () => { if (await post('mute', {on: !r.muted}, r.name)) refresh(r.name === room); }))), // their next word there unmutes it (the store decides)
       el('span', 'preview', bare ? null : asked[r.name] ? need(r) : chip(r)), // one status: «Нужен ты» says it all; the key is in the room's header
       el('span', 'pill', mark(r)));
     if (bare || !asked[r.name] && !where(r.track) && !r.wait) li.classList.add('one');
@@ -1856,7 +1892,7 @@ function renderRooms(rooms, picked = false) {
     fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
     head.prepend(fold);
-    head.querySelector('.time').prepend(sortBtn(f)); // by the time: in the name, a long one wrapped it to a line of its own
+    head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
@@ -1910,6 +1946,8 @@ function renderRooms(rooms, picked = false) {
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
+  const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
+  if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
 }
 
 // draggable: a pinned room is held and carried among the pinned; the others make way
@@ -2926,7 +2964,6 @@ async function older() {
 function show(st) {
   members = st.members;
   lastSt = st;
-  tip($('#muteBtn'), mutedHere() ? T.unmute : T.mute, mutedHere());
   renderFeed(st);
   renderInfo(st);
   renderDoing();
@@ -2934,13 +2971,12 @@ function show(st) {
 }
 
 let timer, refreshErr = '', roomDue = false;
-// headButtons: the room's archive and pin as they stand, each time the rooms come in:
+// headButtons: the room's archive as it stands, each time the rooms come in:
 // a room put away, or brought back by a question, says so at once.
 function headButtons() {
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
-  $('#archiveBtn').hidden = $('#pinBtn').hidden = !!(here && here.step); // a pipeline room stays, and on top
-  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
+  $('#archiveBtn').hidden = !!(here && here.step); // a pipeline room stays
 }
 async function loadRooms() {
   if (SHARED) return;
@@ -3301,7 +3337,7 @@ async function renderHome() {
       asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
         ...peers.map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
-          x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.offline,
+          x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.devOff, // T.offline is this page's own daemon gone
           [host(x.addr), x.error].filter(Boolean).join(': '))))),
       agents.length ? sec(T.roster, null, el('ul', 'sheet', ...agents.map(agRow))) : null,
       loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null)));
@@ -3635,15 +3671,6 @@ $('#shareBtn').onclick = async () => {
     });
   } catch (e) { $('#err').textContent = e.message; }
 };
-$('#pinBtn').onclick = () => {
-  pinned = pinned.includes(room) ? pinned.filter(n => n !== room) : [...pinned, room];
-  prefs.set('pinned', pinned);
-  renderRooms(allRooms);
-  tip($('#pinBtn'), pinned.includes(room) ? T.unpin : T.pin, pinned.includes(room));
-};
-// A muted room does not wake this human; their next word there unmutes it (the store decides).
-const mutedHere = () => !!lastSt && lastSt.members.some(m => m.name === me && m.muted);
-$('#muteBtn').onclick = async () => { if (await post('mute', {on: !mutedHere()})) refresh(); };
 $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
   if (await post('archive', {on: !(here && here.archived)})) refresh();

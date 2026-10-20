@@ -274,6 +274,7 @@ type RoomInfo struct {
 	// state one of wait, run, ok, fail, part, skip.
 	Track  map[string]string `json:"track,omitempty"`
 	Deaf   bool              `json:"deaf,omitempty"`   // the responsible is an agent of this device nobody listens for
+	Muted  bool              `json:"muted,omitempty"`  // this device's human muted it
 	ForMe  int               `json:"for_me,omitempty"` // entries that would wake the human: to them, to all, answers to their questions
 	Last   int64             `json:"last"`
 	Leases int               `json:"leases"`
@@ -1362,6 +1363,7 @@ func (s *Store) Rooms() []RoomInfo {
 				info.Track[k] = v
 			}
 		}
+		info.Muted = r.muted[s.owner.pub]
 		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
 			info.Deaf = !s.listening(id.Name, r.Name)
 		}
