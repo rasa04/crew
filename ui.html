@@ -350,7 +350,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 @media (hover: none) { .watch .kick { opacity: .6; } }
 /* What a room's agent waits on: in the list under the name, and under the track. */
 .rooms .preview .wait { display: inline-flex; align-items: center; gap: 3px; }
-.wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; }
+.q.wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; } /* those two alone: a bare .wait is also a status block and a person's state, with icons of their own size */
 .waitNow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .badge { font-size: calc(11px * var(--fs, 1)); line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
 .badge.amber { background: var(--amber-bg); color: var(--amber); font-weight: 600; }
