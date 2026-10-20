@@ -583,8 +583,23 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .ask .answer.gone b { color: var(--muted); }
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
-.ask .opts button, .askItem .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
-.ask .opts .stale, .askItem .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
+.ask .opts button, .askItem .opts button, .pin .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
+.ask .opts .stale, .askItem .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
+/* The open questions to the human stand over the box: who asks, two lines of
+   it (a click shows it whole), its answers, and the box itself to answer in. */
+#pins { display: flex; flex-direction: column; gap: 6px; max-height: 45vh; overflow-y: auto; margin: 0 0 8px; }
+.pin { background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; padding: 8px 12px 10px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s, box-shadow .15s; }
+.pin.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg), 0 6px 18px rgba(0, 0, 0, .22); }
+.pinHead { display: flex; align-items: center; gap: 6px; font-size: calc(12px * var(--fs, 1)); color: var(--amber); }
+.pinHead b { color: var(--fg); font-weight: 600; }
+.pinHead svg { flex: none; width: 13px; height: 13px; stroke: currentColor; stroke-width: 2.2; }
+.pinHead .clk { margin-left: auto; color: var(--muted); }
+.pin > .text { margin-top: 4px; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.pin.open > .text { display: block; cursor: auto; }
+.pin .opts { margin-top: 8px; }
+.pin .opts button { font-size: calc(12px * var(--fs, 1)); }
+.pin .inBox { background: none; border: 1px solid var(--line); color: var(--muted); }
+.pin .inBox.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
 .ask .reply input, .askItem .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 8px 0; }
@@ -933,6 +948,7 @@ aside summary:hover { color: var(--fg); }
   <div id="feed" hidden><ol id="log"></ol><div id="dayPill" aria-hidden="true"></div><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
+    <div id="pins" hidden></div>
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
     <div id="doing" hidden></div>
@@ -996,7 +1012,7 @@ const T = RU ? {
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
   roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', you: 'ты', listening: 'слушает', deaf: 'не слушает', muted: 'в мьюте', remote: 'другое устройство',
-  asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
+  asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', asksYou: 'спрашивает тебя', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
@@ -1047,7 +1063,7 @@ const T = RU ? {
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
   roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', you: 'you', listening: 'listening', deaf: 'not listening', muted: 'muted', remote: 'another device',
-  asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
+  asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', asksYou: 'asks you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
@@ -1609,7 +1625,7 @@ async function post(kind, body, roomName = room) {
 // answerControls: option buttons plus a free answer. The feed is rebuilt on
 // every event, so what is typed lives in drafts, not in the input.
 const drafts = {}; // ask id → the answer being typed
-function answerControls(a) {
+function answerControls(a, field = true) {
   const box = el('div');
   // A question a minute old can be waved off: «неактуально» answers it. Not
   // at once, so a question just read is not dismissed by a slip.
@@ -1634,7 +1650,7 @@ function answerControls(a) {
     const text = handles(inp.value.trim()); // whatever is written here answers the question, a question back too
     if (text && await post('answer', {ask: a.id, text}, a.room)) delete drafts[a.id];
   };
-  box.append(f);
+  if (field) box.append(f);
   return box;
 }
 
@@ -1958,6 +1974,43 @@ function draggable(li, name, group) {
 // row share one name on the first and one avatar by the last, this human's own sit on the right; a
 // question carries its answer; a loop's reports in a row fold into the newest;
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
+// The open questions to this human stand over the box with their answers: a
+// field inside a message was cramped and took no picture. One of them can take
+// the box's words as its answer (answering); its pictures go in its thread.
+let answering = null; // {id, from}: the question the box answers
+const pinOpen = new Set(); // the questions read in full
+const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
+const placeholder = () => { text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0]; };
+function answerIn(a) {
+  answering = a && answering?.id !== a.id ? a : null; // the same one again lets the box go
+  placeholder();
+  if (lastSt) renderPins(lastSt);
+  if (answering) text.focus();
+}
+function renderPins(st) {
+  const box = $('#pins'), closed = new Set();
+  for (const v of st.entries) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
+  const open = st.name === room ? st.entries.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || [])) : [];
+  if (answering && !open.some(v => v.id === answering.id)) { answering = null; placeholder(); } // answered elsewhere, or another room
+  const key = open.map(v => v.id + (pinOpen.has(v.id) ? '+' : '')).join() + '|' + (answering?.id || '');
+  if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
+  box.dataset.key = key;
+  box.replaceChildren(...open.map(v => {
+    const on = answering?.id === v.id, ctl = answerControls({id: v.id, from: v.from, options: v.body.options, room, ts: v.ts}, false);
+    const inBox = el('button', 'inBox' + (on ? ' on' : ''), on ? T.answeringIn : T.answerInBox);
+    [inBox.type, inBox.onclick] = ['button', () => answerIn({id: v.id, from: v.from})];
+    inBox.setAttribute('aria-pressed', String(on));
+    ctl.querySelector('.opts').append(inBox);
+    const said = el('div', 'text md', md(v.body.text));
+    said.onclick = e => {
+      if (e.target.closest('a') || getSelection().toString()) return;
+      pinOpen.has(v.id) ? pinOpen.delete(v.id) : pinOpen.add(v.id);
+      renderPins(st);
+    };
+    return el('div', 'pin' + (on ? ' on' : '') + (pinOpen.has(v.id) ? ' open' : ''), el('div', 'pinHead', glyph('ask'), el('b', '', shown(v.from)), el('span', '', T.asksYou), clock(v.ts)), said, ctl);
+  }));
+  box.hidden = !open.length;
+}
 // feed: what the feed was last drawn from, and its drawing, to draw only
 // what came after when nothing new touches what is drawn.
 let feed = null;
@@ -1970,6 +2023,7 @@ function renderFeed(st) {
   if (log.dataset.key === key) return;
   const dayKey = log.dataset.key?.split(' ').slice(3).join(' ');
   log.dataset.key = key;
+  renderPins(st);
   // New messages and questions at the end, touching nothing drawn (no answer, no
   // thread of a question, no question replaced, the same people): drawn and
   // added, not the whole feed again.
@@ -2087,7 +2141,7 @@ function renderFeed(st) {
         break;
       }
       case 'ask': {
-        const ans = answers[v.id], to = b.to || [], mineAsk = !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
+        const ans = answers[v.id], to = b.to || [], mineAsk = forMe(to);
         const swapped = replaced.has(v.id) && !ans; // its asker put a new question in its place
         if (swapped && !threads[v.id]) break; // asked back, it stays to show what was asked
         node = bubble(v, prev && prev.from === v.from, 'ask' + (swapped || ans && ans.from === v.from ? ' gone' : ans ? ' done' : mineAsk ? ' need' : ''), el('div', 'text md', md(b.text)));
@@ -2107,7 +2161,7 @@ function renderFeed(st) {
         if (!ans && swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
         } else if (!ans) {
-          bub.append(mineAsk ? answerControls({id: v.id, from: v.from, options: b.options, room, ts: v.ts}) : el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' ')), stamp(v.ts));
+          bub.append(...mineAsk ? [] : [el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' '))], stamp(v.ts)); // the human's answers stand over the box
         }
         break;
       }
@@ -2678,7 +2732,8 @@ function renderInfo(st) {
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
   const pick = list => list[[...room].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % list.length]; // the same words in a room every time
-  text.dataset.ph = lead && lead !== me ? (deaf ? T.placeholderDeaf(shown(lead)) : pick(T.placeholderTo(shown(lead)))) : pick(T.placeholder);
+  text.dataset.base = lead && lead !== me ? (deaf ? T.placeholderDeaf(shown(lead)) : pick(T.placeholderTo(shown(lead)))) : pick(T.placeholder);
+  placeholder();
 
   showTrack(st.card);
   const leases = st.leases.filter(l => l.until > Date.now()); // one run out goes without asking the daemon
@@ -3404,6 +3459,7 @@ const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(pe
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = edited;
 text.onkeydown = e => {
+  if (e.key === 'Escape' && answering) { e.preventDefault(); answerIn(null); return; }
   const sug = $('#suggest');
   if (!sug.hidden && /^(ArrowDown|ArrowUp|Tab|Enter)$/.test(e.key) && !e.shiftKey && !e.isComposing) { // the @ suggestions: arrows move, Tab or Enter picks
     e.preventDefault();
@@ -3447,6 +3503,15 @@ $('#composer').onsubmit = async e => {
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
   } catch (err) { $('#err').textContent = err.message; ready(); return; }
+  if (answering) { // the words answer it; pictures and files go in its thread, just before
+    const a = answering, names = new Set(files.map(blobName));
+    const said = v.replace(/!?\[[^\]\n]*\]\(([^)\s]+)\)/g, (m, to) => names.has(to) ? '' : m).trim();
+    if ((!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]})) && await post('answer', {ask: a.id, text: said || T.pictureAnswer})) {
+      text.value = ''; attached = []; showAttached(); suggest(); answering = null; placeholder(); $('#log').scrollTop = $('#log').scrollHeight;
+    }
+    ready();
+    return;
+  }
   const body = /^\s*>/m.test(v) ? quoting(v, text.querySelector('.q')?.dataset.id) : {text: v};
   if (await post('msg', files.length ? {...body, files} : body)) {
     text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
@@ -3472,10 +3537,14 @@ tip($('#sendBtn'), T.send);
 tip($('#down'), T.latest);
 const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
+let lastTop = 0; // where the feed stood at its last scroll
 let dayOff;
 log.onscroll = () => {
   if (dockKeep > dockRows) dock(); // the room rows left may be out of sight now
-  if (performance.now() > glideUntil) stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8; // scrolled back at all, nothing pulls the reader down
+  // Scrolled back at all, nothing pulls the reader down. Only back: a picture
+  // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
+  if (performance.now() > glideUntil) stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
+  lastTop = log.scrollTop;
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
   // Scrolled back, the day of what is at the top shows a moment above the feed.
