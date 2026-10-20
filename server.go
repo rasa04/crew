@@ -728,6 +728,11 @@ var managedWait = 15 * time.Second
 // socketClient talks to the daemon's socket, starting nothing.
 func socketClient(dir string) *client {
 	sock := filepath.Join(dir, "crew.sock")
+	if _, err := os.Lstat(sock); err != nil { // a daemon built before Crew took its name listens on veche.sock
+		if _, err := os.Lstat(filepath.Join(dir, "veche.sock")); err == nil {
+			sock = filepath.Join(dir, "veche.sock")
+		}
+	}
 	return &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
