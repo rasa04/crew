@@ -204,14 +204,17 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	mustPost(t, a.store, "", "r1", "msg", msgBody{Text: "hello bob"})
 	mustPost(t, a.store, "", "secret", "msg", msgBody{Text: "alice only"})
 	mustPost(t, b.store, "", "own", "msg", msgBody{Text: "bob only"})
-	_, urls, err := a.share("r1", 0, false, true)
-	if err != nil || len(urls) == 0 {
-		t.Fatalf("invite: %v %v", err, urls)
+	_, codes, err := a.share("r1", 0, false, true)
+	if err != nil || len(codes) != 1 {
+		t.Fatalf("invite: %v %v", err, codes)
 	}
-	if code, body := httpGet(t, urls[0]); code != http.StatusOK || !strings.Contains(body, "Вступить в чат") {
-		t.Fatalf("the invite in a browser: %d %s", code, body)
+	inv, err := parseInvite(codes[0])
+	if err != nil || inv.Room != "r1" {
+		t.Fatalf("the code: %+v %v", inv, err)
 	}
-	if room, err := b.joinByInvite(urls[0], "bobbot"); err != nil || room != "r1" {
+	inv.Addrs = append([]string{"127.0.0.1:1"}, inv.Addrs...) // an address that does not answer, then one that does
+	code := inviteOf(inv.Addrs, share{Room: inv.Room, Token: inv.Token})
+	if room, err := b.joinByInvite(code, "bobbot"); err != nil || room != "r1" {
 		t.Fatalf("join: %q %v", room, err)
 	}
 	eventually(t, "the room on bob's", func() bool { return strings.Contains(texts(b.store, "r1"), "hello bob") })
@@ -239,7 +242,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if _, _, err := b.share("r1", 0, false, true); err == nil {
 		t.Fatal("a guest passes on the host's room")
 	}
-	if _, err := b.joinByInvite(urls[0], "bobbot2"); err == nil {
+	if _, err := b.joinByInvite(code, "bobbot2"); err == nil {
 		t.Fatal("an invite let in a second agent")
 	}
 	if err := ca.post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {

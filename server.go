@@ -439,11 +439,11 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// Another person's invite takes an agent of this device into their room:
 	// the human's call, on the page.
-	mux.HandleFunc("POST /api/invite/join", takes(func(r *http.Request, q struct{ Link, Agent string }) (any, error) {
+	mux.HandleFunc("POST /api/invite/join", takes(func(r *http.Request, q struct{ Code, Agent string }) (any, error) {
 		if !fromUI(r) {
 			return nil, status{http.StatusForbidden, errors.New("an invite is taken on the page")}
 		}
-		room, err := d.joinByInvite(q.Link, q.Agent)
+		room, err := d.joinByInvite(q.Code, q.Agent)
 		return map[string]string{"room": room}, err
 	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.

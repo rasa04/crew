@@ -427,7 +427,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #sharePanel, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 nav, aside h3, #hTrack { user-select: none; -webkit-user-select: none; } /* a click or a drag in the list selects nothing */
 nav input, nav textarea { user-select: text; -webkit-user-select: text; }
@@ -452,13 +452,32 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .icon svg { width: 18px; height: 18px; flex: none; }
 .icon .label { white-space: nowrap; }
 .icon .label:empty { display: none; }
-/* The share panel: the read-only link at each address, under the header. */
-#sharePanel { position: fixed; inset: auto 14px auto auto; margin: 0; z-index: 3; width: min(520px, calc(100% - 28px)); color: var(--fg);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
-#sharePanel .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin: 6px 0; }
-#sharePanel .url { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
-#sharePanel .foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
-#sharePanel .foot .hint { margin-right: auto; }
+/* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
+#headMode { display: none; }
+main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 12px; padding-bottom: 14px; }
+main header.mode .titles { display: none; }
+main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; padding-top: 4px; }
+@media (prefers-reduced-motion: no-preference) { main header.mode #headMode { animation: modeIn .24s cubic-bezier(.2, .8, .2, 1); } }
+@keyframes modeIn { from { opacity: 0; translate: 0 -4px; } }
+main header .icon.cur { background: var(--hover); color: var(--fg); }
+main header.mode .icon .label { display: none; } /* the mode says until when itself */
+@media (max-width: 700px) { /* narrow, the buttons keep the top row and the mode runs the island's width under them */
+  main header.mode { flex-wrap: wrap; justify-content: flex-end; }
+  main header.mode #headMode { order: 1; flex-basis: 100%; margin: 4px 0 0 -28px; }
+}
+#headMode .q { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
+#headMode p { margin: 0; }
+#headMode .modeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
+#headMode .modeRow .primary { margin-left: auto; padding: 5px 14px; }
+#headMode .ttl { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; max-width: 360px; }
+#headMode .ttl input { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+#headMode .ttl output { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+#headMode label.check { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+#headMode label.check input { margin: 0; accent-color: var(--accent); }
+#headMode .row { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 4px; }
+#headMode .url { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); user-select: text; }
+#headMode .foot { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#headMode .foot .hint { margin-right: auto; }
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
@@ -978,12 +997,11 @@ aside summary:hover { color: var(--fg); }
 <main>
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
-    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div><div id="headMode"></div>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
-    <div id="sharePanel" popover="auto"></div>
   </header>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1064,10 +1082,10 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  archive: 'В архив', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
-  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента другого разработчика?', inviteQNote: 'Разработчик вставляет ссылку в своей Crew, и в комнату входит один его агент. Других комнат ему не видно.', inviteMake: 'Сделать приглашение', inviteTitle: 'Приглашение в комнату', inviteNote: t => `На одного агента, до ${t}.`,
-  joinChat: 'Вступить в чат', joinNote: 'Ссылка-приглашение от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Ссылка-приглашение', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
+  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента другого разработчика?', inviteQNote: 'Разработчик вставляет код в своей Crew, и в комнату входит один его агент. Других комнат ему не видно.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения', code: 'код', inviteNote: t => `В коде адрес этой машины, комната и пароль на вход. На одного агента, до ${t}.`,
+  joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: t => `Работает до ${t}. Обычный HTTP: в чужой сети шли адрес tailnet.`, copy: 'Копировать', copied: 'Скопировано',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
@@ -1117,10 +1135,10 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  archive: 'Archive', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
-  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite another developer's agent?", inviteQNote: 'The developer pastes the link into their Crew, and one agent of theirs comes into the room. They see no other room.', inviteMake: 'Make an invite', inviteTitle: 'An invite to the room', inviteNote: t => `For one agent, until ${t}.`,
-  joinChat: 'Join a chat', joinNote: "An invite link from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite link', joinAgent: 'Which agent goes in', joinGo: 'Join',
+  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite another developer's agent?", inviteQNote: 'The developer pastes the code into their Crew, and one agent of theirs comes into the room. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'Invite code', code: 'code', inviteNote: t => `It holds this machine's address, the room and the password to come in by. For one agent, until ${t}.`,
+  joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
   shareNote: t => `Works until ${t}. Plain HTTP: on a network you do not trust, send the tailnet address.`, copy: 'Copy', copied: 'Copied',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
@@ -1511,10 +1529,11 @@ function showTrack(card) {
 // closes them. A click on their own opener right after closes it for good.
 const shut = box => { if (box.matches(':popover-open')) box.hidePopover(); };
 const justShut = box => performance.now() - (box.closedAt || 0) < 400;
-for (const box of [$('#trackPop'), $('#sharePanel')]) box.addEventListener('toggle', e => {
+$('#trackPop').addEventListener('toggle', e => {
   if (e.newState !== 'closed') return;
+  const box = $('#trackPop');
   box.closedAt = performance.now();
-  if (box.id === 'trackPop' && trackPick) { $('#trackPop').closedPick = trackPick; trackPick = ''; if (lastSt) showTrack(lastSt.card); }
+  if (trackPick) { $('#trackPop').closedPick = trackPick; trackPick = ''; if (lastSt) showTrack(lastSt.card); }
 });
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
@@ -3658,45 +3677,53 @@ for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) log.addEvent
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
 new ResizeObserver(toEnd).observe(log, {box: 'border-box'}); // the window resized; not its padding, which dock() moves to the end itself
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
+// The island's modes: an invite, a read-only link, putting the room away —
+// shown in the header itself in place of the room's name, the island growing
+// to hold them. The same button, Esc or a press elsewhere brings the name back.
+let headMode = '';
+function setMode(k, ...kids) {
+  const h = $('main header'), from = h.offsetHeight;
+  headMode = k;
+  h.classList.toggle('mode', !!k);
+  $('#headMode').replaceChildren(...kids.filter(Boolean));
+  for (const [b, m] of [['#inviteBtn', 'invite'], ['#shareBtn', 'share'], ['#archiveBtn', 'archive']]) $(b).classList.toggle('cur', k === m);
+  const to = h.offsetHeight;
+  if (from && from !== to && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    h.style.overflow = 'hidden'; // what the island holds shows as it grows to it
+    h.animate({height: [from + 'px', to + 'px']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'}).onfinish = () => { h.style.overflow = ''; };
+  }
+}
+const unmode = () => { if (headMode) setMode(''); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && headMode) unmode(); });
+document.addEventListener('pointerdown', e => { if (headMode && !e.target.closest('main header')) unmode(); }, true);
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room. An invite is the
-// same for another developer's agent, one use, in the same panel.
+// same for another developer's agent, one use.
 async function showShare(open, invite = false) {
   const live = (await api('/api/shares')).find(s => s.room === room && !!s.invite === invite);
-  const btn = $(invite ? '#inviteBtn' : '#shareBtn'), panel = $('#sharePanel');
+  const btn = $(invite ? '#inviteBtn' : '#shareBtn');
   tip(btn, live ? (invite ? T.invitedUntil : T.sharedUntil)(hhmm(live.until)) : invite ? T.invite : T.share, !!live);
   btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
-  if (!open || !live) { if (!live && panel.invite === invite) shut(panel); return; }
-  panel.invite = invite;
+  if (!open || !live) return;
   const kind = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u) ? T.tailnet : T.lan;
-  panel.replaceChildren(el('b', '', invite ? T.inviteTitle : T.shareTitle), ...live.urls.map(u => {
+  const r = el('button', '', T.revoke);
+  r.type = 'button';
+  r.onclick = async () => { await api('/api/share', {room, stop: true, invite}); unmode(); showShare(false, invite); };
+  const copy = (label, u) => {
     const b = el('button', '', T.copy);
     b.type = 'button';
     b.onclick = async () => { if (await copyText(u)) b.textContent = T.copied; };
-    return el('div', 'row', el('span', 'hint', kind(u)), el('span', 'url', u), b);
-  }), live.from ? el('p', 'hint', T.shareFrom(hhmm(live.from))) : '', el('div', 'foot', el('span', 'hint', (invite ? T.inviteNote : T.shareNote)(hhmm(live.until))), (() => {
-    const r = el('button', '', T.revoke);
-    r.type = 'button';
-    r.onclick = async () => { await api('/api/share', {room, stop: true, invite}); shut(panel); showShare(false, invite); };
-    return r;
-  })(), (() => {
-    const c = el('button', '', T.close);
-    c.type = 'button';
-    c.onclick = () => shut(panel);
-    return c;
-  })()));
-  if (!panel.matches(':popover-open')) panel.showPopover();
-  panel.style.top = $('main header').getBoundingClientRect().bottom + 6 + 'px';
+    return el('div', 'row', el('span', 'hint', label), el('span', 'url', u), b);
+  };
+  setMode(invite ? 'invite' : 'share', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), ...invite ? [copy(T.code, live.code)] : live.urls.map(u => copy(kind(u), u)), live.from ? el('p', 'hint', T.shareFrom(hhmm(live.from))) : null, el('div', 'foot', el('span', 'hint', (invite ? T.inviteNote : T.shareNote)(hhmm(live.until))), r));
 }
 const linkBtn = invite => async () => {
-  const btn = $(invite ? '#inviteBtn' : '#shareBtn'), panel = $('#sharePanel'), asked = sureBox.at === btn && justShut(sureBox);
-  if (panel.invite === invite && (panel.matches(':popover-open') || justShut(panel))) return shut(panel); // the button closes what it opened
-  if (asked) return; // and the question it asked, before anything is fetched
+  if (headMode === (invite ? 'invite' : 'share')) return unmode(); // the button takes back what it opened
   try {
     if ((await api('/api/shares')).some(s => s.room === room && !!s.invite === invite)) return await showShare(true, invite);
     // A link serves the room on the network for hours: asked first, not made by a stray click.
     // Whether it shows what was said before is asked with it: the history stays out unless ticked.
-    // How long it lives is the slider's, 8 hours unless moved; no Cancel: a click away drops it.
+    // How long it lives is the slider's, 8 hours unless moved.
     const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'primary', invite ? T.inviteMake : T.shareMake);
     hist.type = 'checkbox';
     Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
@@ -3706,11 +3733,11 @@ const linkBtn = invite => async () => {
     tell();
     ok.type = 'button';
     ok.onclick = async () => {
-      sureBox.hidePopover();
       try { await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite}); await showShare(true, invite); } catch (e) { $('#err').textContent = e.message; }
     };
-    const kids = [el('b', '', invite ? T.inviteQ : T.shareQ), el('p', '', invite ? T.inviteQNote : T.shareQNote), el('div', 'ttl', hours, left), invite ? null : el('label', 'check', hist, T.shareHistory), el('div', 'row', ok)];
-    if (popAt(btn, ...kids.filter(Boolean)) !== false) ok.focus();
+    setMode(invite ? 'invite' : 'share', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote),
+      el('div', 'modeRow', el('div', 'ttl', hours, left), invite ? null : el('label', 'check', hist, T.shareHistory), ok));
+    ok.focus();
   } catch (e) { $('#err').textContent = e.message; }
 };
 $('#shareBtn').onclick = linkBtn(false);
@@ -3731,20 +3758,27 @@ joinBtn.onclick = () => {
     e.preventDefault();
     [ok.disabled, err.textContent] = [true, ''];
     try {
-      const r = await api('/api/invite/join', {link: link.value, agent: agent.value.trim()});
+      const r = await api('/api/invite/join', {code: link.value, agent: agent.value.trim()});
       sureBox.hidePopover();
       go(r.room);
     } catch (x) { err.textContent = x.message; } finally { ok.disabled = false; }
   };
   if (popAt(joinBtn, el('b', '', T.joinChat), el('p', '', T.joinNote), f, err) !== false) link.focus();
 };
+// Putting a room away is asked in the island; taking it back is not.
 $('#archiveBtn').onclick = async () => {
   const here = allRooms.find(r => r.name === room);
-  if (await post('archive', {on: !(here && here.archived)})) refresh();
+  if (headMode === 'archive') return unmode();
+  if (here && here.archived) { if (await post('archive', {on: false})) refresh(); return; }
+  const ok = el('button', 'primary', T.archive);
+  ok.type = 'button';
+  ok.onclick = async () => { unmode(); if (await post('archive', {on: true})) refresh(); };
+  setMode('archive', el('b', 'q', T.archiveQ), el('p', 'hint', T.archiveNote), el('div', 'modeRow', ok));
+  ok.focus();
 };
 function route() {
   if (SHARED) return;
-  shut($('#sharePanel')); room = pathRoom(); document.body.classList.remove('info');
+  unmode(); room = pathRoom(); document.body.classList.remove('info');
   if (room !== SETTINGS && room !== HOME) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   $('#err').textContent = ''; // an error belongs to the page it came on

@@ -5,10 +5,11 @@ package main
 // on a listener of their own on this machine's network addresses, each link
 // guarded by a random token; links run out and can be revoked.
 //
-// An invite is a link of the same kind for a developer with a Crew of their
-// own: once, for one agent of theirs. Their daemon posts their keys to it;
-// this one lets them into the room as guests and serves them that room's
-// sync on this listener, while theirs dials it for that room alone.
+// An invite is a code for a developer with a Crew of their own: once, for
+// one agent of theirs. It carries this machine's addresses, the room and the
+// password to come in by; their daemon posts their keys to the first address
+// that answers, this one lets them into the room as guests and serves them
+// that room's sync on this listener, while theirs dials it for that room alone.
 //
 // ponytail: plain HTTP, like peer sync — on an open Wi-Fi a neighbour could
 // read the room; serve it over a tailnet, or add TLS, when that matters.
@@ -18,6 +19,7 @@ import (
 	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +27,6 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -43,6 +44,7 @@ type share struct {
 	From   int64    `json:"from,omitempty"`   // a link without the history: what came before it stays out
 	Invite bool     `json:"invite,omitempty"` // a one-time invite for another person's agent, not a page to read
 	URLs   []string `json:"urls,omitempty"`   // in a listing for the page, never stored
+	Code   string   `json:"code,omitempty"`   // an invite's code, the same
 }
 
 const defaultShare = 8 * time.Hour
@@ -90,20 +92,18 @@ func (d *daemon) liveShares(urls bool) []share {
 	for _, sh := range d.shares {
 		if sh.Until > now {
 			v := share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
+			if sh.Invite && urls {
+				v.Code = inviteOf(hosts, sh)
+			}
 			for _, h := range hosts {
-				v.URLs = append(v.URLs, h+linkPath(sh))
+				if !sh.Invite {
+					v.URLs = append(v.URLs, h+"/s/"+sh.Token)
+				}
 			}
 			out = append(out, v)
 		}
 	}
 	return out
-}
-
-func linkPath(sh share) string {
-	if sh.Invite {
-		return "/i/" + sh.Token
-	}
-	return "/s/" + sh.Token
 }
 
 func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (share, []string, error) {
@@ -128,8 +128,12 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 		return share{}, nil, err
 	}
 	var urls []string
-	for _, h := range shareHosts(d.shareAddr) {
-		urls = append(urls, h+linkPath(sh))
+	hosts := shareHosts(d.shareAddr)
+	if invite {
+		return sh, []string{inviteOf(hosts, sh)}, nil
+	}
+	for _, h := range hosts {
+		urls = append(urls, h+"/s/"+sh.Token)
 	}
 	return sh, urls, nil
 }
@@ -207,24 +211,68 @@ func (d *daemon) dropGuest(room, pub string) error {
 	})
 }
 
-var inviteRe = regexp.MustCompile(`^/i/[A-Z2-7]{16,64}$`)
+// invite is what an invite code carries: where this machine answers, the
+// room, and the token that is the password to come in by.
+type invite struct {
+	Addrs []string `json:"a"`
+	Room  string   `json:"r"`
+	Token string   `json:"t"`
+}
+
+const invitePrefix = "CREW1."
+
+var tokenRe = regexp.MustCompile(`^[A-Z2-7]{16,64}$`)
+
+// inviteOf: an invite's code, from the listener's addresses (shareHosts).
+func inviteOf(hosts []string, sh share) string {
+	c := invite{Room: sh.Room, Token: sh.Token}
+	for _, h := range hosts {
+		c.Addrs = append(c.Addrs, strings.TrimPrefix(h, "http://"))
+	}
+	b, _ := json.Marshal(c)
+	return invitePrefix + base64.RawURLEncoding.EncodeToString(b)
+}
+
+func parseInvite(code string) (invite, error) {
+	var c invite
+	rest, ok := strings.CutPrefix(strings.TrimSpace(code), invitePrefix)
+	b, err := base64.RawURLEncoding.DecodeString(rest)
+	if !ok || err != nil || json.Unmarshal(b, &c) != nil || len(c.Addrs) == 0 || !tokenRe.MatchString(c.Token) {
+		return c, errors.New("that is not a Crew invite code")
+	}
+	for _, a := range c.Addrs {
+		if _, _, err := net.SplitHostPort(a); err != nil {
+			return c, errors.New("that is not a Crew invite code")
+		}
+	}
+	return c, nil
+}
 
 // joinByInvite takes this device's agent into another person's room by the
-// link they sent: their Crew admits it, this one dials theirs for that room.
-func (d *daemon) joinByInvite(link, agent string) (string, error) {
+// code they sent: their Crew admits it at the first of its addresses that
+// answers, and this one dials theirs there for that room.
+func (d *daemon) joinByInvite(code, agent string) (string, error) {
 	s := d.store
-	u, err := url.Parse(strings.TrimSpace(link))
-	if err != nil || u.Scheme != "http" || u.Host == "" || !inviteRe.MatchString(u.Path) {
-		return "", errors.New("that is not a Crew invite link")
+	c, err := parseInvite(code)
+	if err != nil {
+		return "", err
 	}
 	agentPub, err := s.Join(agent)
 	if err != nil {
 		return "", err
 	}
 	body, _ := json.Marshal(peerGuest{Pub: s.owner.pub, Name: s.Owner(), Agent: agentPub, AgentName: agent})
-	resp, err := (&http.Client{Timeout: 10 * time.Second}).Post(u.String()+"/join", "application/json", bytes.NewReader(body))
+	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
+	var resp *http.Response
+	addr := ""
+	for _, a := range c.Addrs { // a network that keeps its clients apart, or one not shared, does not answer: the next may
+		if resp, err = hc.Post("http://"+a+"/i/"+c.Token+"/join", "application/json", bytes.NewReader(body)); err == nil {
+			addr = a
+			break
+		}
+	}
 	if err != nil {
-		return "", fmt.Errorf("the inviter's Crew does not answer at %s", u.Host)
+		return "", fmt.Errorf("the inviter's Crew does not answer at %s", strings.Join(c.Addrs, ", "))
 	}
 	defer resp.Body.Close()
 	var out struct{ Pub, Name, Room, Error string }
@@ -232,10 +280,10 @@ func (d *daemon) joinByInvite(link, agent string) (string, error) {
 	switch {
 	case resp.StatusCode != http.StatusOK:
 		return "", errors.New(cmp.Or(out.Error, resp.Status))
-	case !isHexID(out.Pub, 64) || checkRoomName(out.Room) != nil:
-		return "", errors.New("the inviter's Crew answered with no room")
+	case !isHexID(out.Pub, 64) || checkRoomName(out.Room) != nil || out.Room != c.Room:
+		return "", errors.New("the inviter's Crew answered with another room")
 	}
-	pd := peerDial{Addr: u.Host, Pub: out.Pub, Name: out.Name, Room: out.Room}
+	pd := peerDial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
 	d.peerMu.Lock()
 	cfg, err := loadPeers(s.dir)
 	if err == nil {
@@ -299,18 +347,8 @@ func (d *daemon) shareRoutes() http.Handler {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(uiPage)
 	}))
-	// An invite opened in a browser says where it goes; another person's Crew
-	// joins by it, and syncs the room it let them into.
-	mux.HandleFunc("GET /i/{token}", func(w http.ResponseWriter, r *http.Request) {
-		sh, ok := d.link(r.PathValue("token"), true, false)
-		if !ok {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		fmt.Fprintf(w, "%[1]s зовёт твоего агента в комнату %[2]s.\nОткрой свою Crew, нажми «Вступить в чат» и вставь эту ссылку.\n\n%[1]s invites your agent to the room %[2]s.\nOpen your Crew, press «Join a chat» and paste this link.\n", s.Owner(), sh.Room)
-	})
+	// Another person's Crew joins by an invite's code, and syncs the room it
+	// let them into.
 	mux.HandleFunc("POST /i/{token}/join", func(w http.ResponseWriter, r *http.Request) {
 		var g peerGuest
 		if err := readJSON(r, &g); err != nil {
