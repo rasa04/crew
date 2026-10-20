@@ -250,7 +250,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms .pinned.muted svg { transform: none; }
 /* A room's pin and mute show over its time on hover, on the row's own tint; on a touch screen the open room keeps them. */
 .rooms li { --row: var(--side); }
-.rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) { --row: color-mix(in srgb, var(--fg) 5%, var(--side)); }
+.rooms li:where(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) { --row: color-mix(in srgb, var(--fg) 5%, var(--side)); }
 .rooms li.on { --row: var(--sel); }
 .rooms .time { position: relative; }
 .roomActs { position: absolute; right: -4px; top: 50%; translate: 0 -50%; display: flex; visibility: hidden; opacity: 0; justify-content: flex-end; gap: 2px; min-width: calc(100% + 16px); padding-left: 12px; box-sizing: border-box; background: linear-gradient(to right, transparent, var(--row) 10px); } /* centred on the time's line, wherever it stands */
@@ -1869,7 +1869,7 @@ function renderRooms(rooms, picked = false) {
       if (!k) { out.push(item(r)); continue; }
       let g = blocks.get(k);
       if (!g) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
-        const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
+        const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + (w.steps.includes(w.k) ? '' : '/' + w.steps.join()) + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
         [head.tabIndex, head.role, head.dataset.fk] = [0, 'button', 'st ' + id];
         head.setAttribute('aria-expanded', String(!shut));
         head.onclick = e => { e.stopPropagation(); if (shut) delete closed[id]; else closed[id] = true; prefs.set('closed', closed); renderRooms(allRooms); };
@@ -3697,8 +3697,9 @@ async function showCache() {
   try {
     const u = await api('/api/usage');
     c.hidden = !(u.read + u.write + u.fresh);
-    c.textContent = T.cache(Math.floor(u.hit * 100));
-    c.title = T.cacheTitle(Math.floor(u.hit * 100), kTok(u.read), kTok(u.write), kTok(u.fresh)); // tokens today, every Claude Code session here
+    const n = (Math.floor(u.hit * 1000) / 10).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1}); // to a tenth, down: 99.96 is no 100
+    c.textContent = T.cache(n);
+    c.title = T.cacheTitle(n, kTok(u.read), kTok(u.write), kTok(u.fresh)); // tokens today, every Claude Code session here
     c.classList.toggle('low', u.hit < .9);
   } catch { c.hidden = true; }
 }
