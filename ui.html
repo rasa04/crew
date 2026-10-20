@@ -292,40 +292,52 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #hTrack { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
 main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1)); font-weight: 400; color: var(--muted); }
 .rail { --nd: 17px; position: relative; display: flex; justify-content: space-between; align-items: center; flex: none; width: calc(var(--n, 8) * var(--nd) + (var(--n, 8) - 1) * 9px); } /* --n: STEPS.length */
-.rail::before, .rail > i { content: ''; position: absolute; left: calc(var(--nd) / 2); top: 50%; height: 2px; margin-top: -1px; background: var(--line); }
+.rail::before, .rail > i { content: ''; position: absolute; left: calc(var(--nd) / 2); top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: color-mix(in srgb, var(--fg) 13%, transparent); }
 .rail::before { right: calc(var(--nd) / 2); }
-.rail > i { width: var(--done); background: var(--green); }
-.node { position: relative; width: var(--nd); height: var(--nd); padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: var(--bg); color: var(--muted);
-  display: grid; place-items: center; cursor: pointer; }
-.node svg { width: 9px; height: 9px; }
+.rail > i { width: var(--done); background: color-mix(in srgb, var(--green) 70%, transparent); }
+/* A step is a bead on the rail, filled with its state's colour (--c): the one under way solid and glowing, the done tinted, the rest faint; it swells under the pointer and gives on a press. */
+.node { --c: var(--muted); --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+  position: relative; width: var(--nd); height: var(--nd); padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--fg) 10%, var(--panel)); color: var(--muted);
+  display: grid; place-items: center; cursor: pointer; transition: scale .45s var(--spring), background .2s, color .2s, box-shadow .2s; }
+.node:hover { scale: 1.2; background: color-mix(in srgb, var(--c) 30%, var(--panel)); }
+.node:active { scale: .9; transition: scale .08s; }
+.node svg { width: 10px; height: 10px; }
 .nowTxt { display: flex; gap: 6px; align-items: baseline; min-width: 0; line-height: 1.3; font-size: calc(12px * var(--fs, 1)); }
 .nowTxt b, .nowTxt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowTxt b { flex: none; font-weight: 600; } /* the step's short name whole; what it waits on gives way */
 .nowTxt span { color: var(--muted); }
+.nowTxt .state { flex: none; align-self: center; line-height: 16px; } /* a step picked: its state by its name */
 .nowTxt span svg { width: 10px; height: 10px; vertical-align: -1px; margin-right: 3px; }
 .nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent-text); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
 /* Every floating box looks one way: the track's steps, the sort menu, tips and confirmations. */
-#trackPop, #sortMenu, #tip, #sure { border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
-#trackPop { position: fixed; inset: auto; margin: 0; z-index: 6; width: 300px; padding: 6px; border-radius: 12px; }
+#sortMenu, #tip, #sure { border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
+/* The floating boxes come the tooltip's way: out of what they are about, a hair smaller and a few pixels nearer to it, fading in; going, they fade. */
+#sortMenu, #sure { opacity: 0; scale: .96; translate: 0 var(--from, -4px); transform-origin: 30% var(--at, 0%);
+  transition: opacity .12s ease-in, scale .12s ease-in, translate .12s ease-in, display .12s allow-discrete, overlay .12s allow-discrete; }
+:is(#sortMenu, #sure):popover-open { opacity: 1; scale: 1; translate: 0 0;
+  transition: opacity .18s ease-out, scale .26s cubic-bezier(.2, .8, .2, 1), translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
+@starting-style { :is(#sortMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
+@media (prefers-reduced-motion: reduce) { #sortMenu, #sure { scale: 1; translate: 0 0; } }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
-.node.todo svg { opacity: .45; }
-.node.ok { border-color: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 16%, var(--side)); }
-.node.run { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--side)); }
-.node.fail { border-color: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--side)); }
-.node.part { border-color: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 14%, var(--side)); }
-.node.wait { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, var(--side)); } /* waiting on someone is under way too */
-/* A step under way breathes: a ring that grows and fades, transform and opacity only. */
-.node.run::after, .node.wait::after { content: ''; position: absolute; inset: -2px; border-radius: 50%; border: 1.5px solid currentColor; animation: breathe 1.8s ease-out infinite; pointer-events: none; }
-@keyframes breathe { from { transform: scale(1); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
-.node.skip { border-style: dashed; }
-.node.past { border-color: color-mix(in srgb, var(--green) 40%, var(--line)); color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
-.now.past { color: color-mix(in srgb, var(--green) 55%, var(--muted)); }
-.node.cur { box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 30%, transparent); }
-.now { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border-radius: 10px;
-  color: var(--muted); background: color-mix(in srgb, currentColor 9%, transparent); }
+.node.todo svg { opacity: .5; }
+.node.ok { --c: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 24%, var(--panel)); }
+.node.fail { --c: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 28%, var(--panel)); }
+.node.part { --c: var(--amber); color: var(--amber); background: color-mix(in srgb, var(--amber) 26%, var(--panel)); }
+.node:is(.run, .wait) { --c: var(--accent); color: var(--on-accent); background: linear-gradient(color-mix(in srgb, var(--accent) 80%, white), var(--accent)); box-shadow: 0 0 10px -2px color-mix(in srgb, var(--accent) 80%, transparent); } /* waiting on someone is under way too */
+/* A step under way breathes: a glow that swells out of it and fades, under the rail, transform and opacity only. */
+.node:is(.run, .wait)::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--accent); animation: breathe 2s ease-out infinite; pointer-events: none; }
+@keyframes breathe { from { scale: 1; opacity: .5; } to { scale: 2; opacity: 0; } }
+.node.skip { background: var(--panel); outline: 1.5px dashed color-mix(in srgb, var(--fg) 28%, transparent); outline-offset: -1.5px; }
+.node.past { --c: var(--green); color: color-mix(in srgb, var(--green) 60%, var(--muted)); background: color-mix(in srgb, var(--green) 12%, var(--panel)); }
+.node.cur { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px color-mix(in srgb, var(--c) 75%, transparent); } /* the step told: a ring a hair off it */
+.node.cur:is(.run, .wait) { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px color-mix(in srgb, var(--c) 75%, transparent), 0 0 12px -2px var(--accent); }
+/* A step told: its state's colour (--sc) on its icon and on its state's pill, the words in the text's. */
+.now { --sc: var(--muted); display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border-radius: 10px;
+  color: var(--sc); background: color-mix(in srgb, currentColor 9%, transparent); }
+.now.past { --sc: color-mix(in srgb, var(--green) 55%, var(--muted)); }
 .now svg { width: 14px; height: 14px; }
 .now b { display: flex; align-items: baseline; gap: 10px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); }
-.now b .state { margin-left: auto; font-size: calc(12px * var(--fs, 1)); font-weight: 500; color: currentColor; }
+.now b .state { margin-left: auto; padding: 0 8px; border-radius: 999px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 500; color: var(--sc); background: color-mix(in srgb, var(--sc) 16%, transparent); }
 .now .note { grid-column: 2; }
 .now .note.kv { display: grid; grid-template-columns: 3.4em auto minmax(0, 1fr); gap: 8px; align-items: baseline; margin-top: 3px; font-size: calc(12px * var(--fs, 1)); }
 .now .note.kv.one { grid-template-columns: auto minmax(0, 1fr); } /* an issue of no side: the step's own */
@@ -335,8 +347,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .now .note.kv a.key:hover { text-decoration: underline; text-underline-offset: 2px; }
 .now .note.kv .st { justify-self: end; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .now .note.kv .st.ok { color: var(--green); } .now .note.kv .st.fail { color: var(--red); } .now .note.kv .st.run { color: var(--accent-text); }
-#trackPop .waitNow { margin: 6px 4px 2px; }
-.now.ok { color: var(--green); } .now.run { color: var(--accent-text); } .now.fail { color: var(--red); } .now.part { color: var(--amber); }
+.now.ok { --sc: var(--green); } .now:is(.run, .wait) { --sc: var(--accent-text); } .now.fail { --sc: var(--red); } .now.part { --sc: var(--amber); }
 /* Watches: what a loop looks at, what it said last and when. */
 .watch { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 1px 8px; align-items: center; padding: 5px 6px; margin: 0 -6px; border-radius: 8px; }
 .watch:hover { background: var(--hover); }
@@ -440,15 +451,15 @@ main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut)
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 /* The islands are glass: what runs under them shows through, blurred, its colours lifted a little, lit along the top edge. */
 /* Dense enough, and blurred wide enough, that text running under it fast is a soft glow, not a flicker. */
-main header, #composer .box, #dayPill, #down, #tip { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+main header, #composer .box, #dayPill, #down, #tip, #sortMenu, #sure { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sub { font-size: calc(12px * var(--fs, 1)); display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
 /* A task's room names its ticket: the name opens it. */
-#title a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-#title a svg { width: 14px; height: 14px; color: var(--muted); }
-#title a:hover { text-decoration: underline; text-underline-offset: 3px; }
-#title a:hover svg { color: var(--accent-text); }
+#title a { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; transition: color .15s; }
+#title a svg { width: 14px; height: 14px; color: var(--muted); transition: color .15s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+#title a:hover { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; } /* the name lights with its arrow */
+#title a:hover svg { color: inherit; translate: 1px -1px; }
 .icon { background: none; border: 0; color: var(--muted); padding: 7px; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; line-height: 1; font-size: calc(13px * var(--fs, 1)); }
 .icon:hover { background: var(--hover); color: var(--fg); }
 .icon.on { color: var(--accent-text); }
@@ -486,18 +497,18 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 /* A question and its controls on one line: the words, then how long, whether with the history, and the step. */
 #headMode .modeLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 #headMode .modeLine > div:first-child { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-/* The step asked for: an accent pill with its button's icon, lit from above, giving on a press; while the daemon makes it, light runs across it. */
-#headMode .go { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+/* The step asked for, in the island or a floating box: an accent pill, its icon, lit from above, giving on a press; while the daemon makes it, light runs across it. */
+.go { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px 6px 13px; border: 0; border-radius: 999px;
   background: linear-gradient(color-mix(in srgb, var(--accent) 86%, white), var(--accent)); color: var(--on-accent); font-weight: 600;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 4px 14px -5px color-mix(in srgb, var(--accent) 70%, transparent);
   transition: scale .45s var(--spring), box-shadow .2s, filter .2s; }
-#headMode .go:hover { filter: brightness(1.07); box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 6px 20px -5px color-mix(in srgb, var(--accent) 85%, transparent); }
-#headMode .go:active { scale: .93; transition: scale .08s; }
-#headMode .go svg { width: 15px; height: 15px; flex: none; transition: translate .3s var(--spring), rotate .3s var(--spring); }
-#headMode .go:hover svg { translate: 0 -1px; rotate: -8deg; }
-#headMode .go.busy { cursor: progress; pointer-events: none; }
-#headMode .go.busy::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .38) 50%, transparent 70%); animation: sweep .9s ease-in-out infinite; }
+.go:hover { filter: brightness(1.07); box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 6px 20px -5px color-mix(in srgb, var(--accent) 85%, transparent); }
+.go:active { scale: .93; transition: scale .08s; }
+.go svg { width: 15px; height: 15px; flex: none; transition: translate .3s var(--spring), rotate .3s var(--spring); }
+.go:hover svg { translate: 0 -1px; rotate: -8deg; }
+.go.busy { cursor: progress; pointer-events: none; }
+.go.busy::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / .38) 50%, transparent 70%); animation: sweep .9s ease-in-out infinite; }
 @keyframes sweep { from { translate: -100% 0; } to { translate: 100% 0; } }
 #headMode .ctrls { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 12px; flex: none; margin-left: auto; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) { /* the controls come in one after another */
@@ -953,7 +964,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #sure .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 #sure input { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
 #sure:has(form) { width: 300px; }
-#sure button { padding: 4px 12px; }
+#sure button { padding: 4px 13px; border-radius: 999px; }
 #tip.rich { white-space: normal; }
 #tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
@@ -1097,7 +1108,7 @@ aside summary:hover { color: var(--fg); }
 <main>
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
-    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="trackPop" popover="auto"></div><div id="headMode"></div>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="headMode"></div>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
@@ -1590,55 +1601,49 @@ const noteRow = (n, jira) => {
 const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
-// a click on a step tells that step in a popover under the header.
+// a click on a step tells that step there instead, the island keeping its size.
 let trackPick = '';
 function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
   const waiting = card.wait && !(card.responsible && isBusy(card.responsible)) ? card.wait : '';
-  const box = $('#hTrack'), pop = $('#trackPop');
+  const box = $('#hTrack');
   box.hidden = !Object.keys(tr).length && !waiting;
   $('#sub').hidden = !box.hidden; // the header's second line: the track, or who is in the room
-  if (box.hidden) { shut(pop); return; }
+  if (box.hidden) return;
   // A step with no record before one the task has reached was passed before
   // the track was kept: shown passed, dimmed, not as a gap.
   const reached = STEPS.reduce((n, k, i) => tr[k] ? i : n, -1);
   const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
   const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
   const furthest = STEPS[reached];
-  const jira = (() => { try { return /\/browse\//.test(card.ticket) ? new URL(card.ticket).origin : ''; } catch { return ''; } })();
-  const tell = k => stepRow(k, at(k), jira);
   const kids = [];
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
       const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackPick || furthest) ? ' cur' : ''), glyph(k));
       b.type = 'button';
       b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`); // a click tells it, no hover
-      b.onclick = e => { e.stopPropagation(); trackPick = k === trackPick || k === pop.closedPick && justShut(pop) ? '' : k; showTrack(card); }; // its own node closes it
+      b.onclick = e => { e.stopPropagation(); pickStep(k === trackPick ? '' : k); }; // its own node gives the furthest back
       return b;
     }));
     rail.style.setProperty('--n', STEPS.length);
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
-    const x = at(furthest);
-    const said = el('span', '', ...(waiting ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '']));
-    said.title = waiting ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
-    kids.push(rail, el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[furthest]), said));
+    const told = trackPick || furthest, x = at(told), waits = waiting && !trackPick;
+    const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
+    said.title = waits ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
+    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told]), trackPick && x.note ? el('span', 'state', T.states[x.s]) : null, said);
+    kids.push(rail, now);
+    // Another step told comes in where the last one stood: rising a little out of a blur.
+    if (box.told !== told && box.told && !matchMedia('(prefers-reduced-motion: reduce)').matches) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+    box.told = told;
   } else kids.push(el('div', 'nowTxt', el('span', '', glyph('wait'), T.waits + ': ' + waiting)));
   box.replaceChildren(...kids);
-  if (!trackPick || !tr[trackPick] && at(trackPick).s !== 'past') return shut(pop);
-  pop.replaceChildren(tell(trackPick)); // what the task waits on is in the header, whole in its tip
-  if (!pop.matches(':popover-open')) pop.showPopover();
-  placeNear(pop, box, true);
 }
-// The track's step and the share panel are popovers: a click elsewhere or Esc
-// closes them. A click on their own opener right after closes it for good.
-const shut = box => { if (box.matches(':popover-open')) box.hidePopover(); };
+// A step picked is told until its node is pressed again, Esc, or a press elsewhere.
+const pickStep = k => { trackPick = k; if (lastSt) showTrack(lastSt.card); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && trackPick) pickStep(''); });
+document.addEventListener('pointerdown', e => { if (trackPick && !e.target.closest('#hTrack .node')) pickStep(''); }, true);
+// A press on what opened a floating box closes it: the press shut it already, on the way in.
 const justShut = box => performance.now() - (box.closedAt || 0) < 400;
-$('#trackPop').addEventListener('toggle', e => {
-  if (e.newState !== 'closed') return;
-  const box = $('#trackPop');
-  box.closedAt = performance.now();
-  if (trackPick) { $('#trackPop').closedPick = trackPick; trackPick = ''; if (lastSt) showTrack(lastSt.card); }
-});
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
 // drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
@@ -2602,9 +2607,6 @@ function showTip(target) {
     tipBox.className = n.tipOf ? 'rich' : '';
     tipBox.replaceChildren(body);
     placeNear(tipBox, n, false);
-    const over = tipBox.getBoundingClientRect().top < n.getBoundingClientRect().top; // above what it is about, or under it
-    tipBox.style.setProperty('--from', over ? '4px' : '-4px');
-    tipBox.style.setProperty('--at', over ? '100%' : '0%');
     void tipBox.offsetWidth; // the start where it is now, before it shows
     n.setAttribute('aria-describedby', 'tip'); // a screen reader reads it with what it is about
     tipBox.classList.add('on');
@@ -2632,11 +2634,14 @@ function popAt(at, ...kids) {
 function placeNear(box, at, below) {
   const r = at.getBoundingClientRect(), b = box.getBoundingClientRect();
   const under = r.bottom + 6, over = r.top - b.height - 6;
+  const top = Math.max(6, below ? (under + b.height <= innerHeight - 6 ? under : over) : (over >= 6 ? over : under));
   box.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
-  box.style.top = Math.max(6, below ? (under + b.height <= innerHeight - 6 ? under : over) : (over >= 6 ? over : under)) + 'px';
+  box.style.top = top + 'px';
+  box.style.setProperty('--from', top < r.top ? '4px' : '-4px'); // it grows out of what it is about, above it or under it
+  box.style.setProperty('--at', top < r.top ? '100%' : '0%');
 }
 function sure(at, q, note, yes, go) {
-  const ok = el('button', 'primary', yes), no = el('button', '', T.cancel);
+  const ok = el('button', 'go', yes), no = el('button', '', T.cancel);
   ok.type = no.type = 'button';
   ok.onclick = () => { sureBox.hidePopover(); go(); };
   no.onclick = () => sureBox.hidePopover();
@@ -3965,7 +3970,7 @@ const joinBtn = el('button', 'joinBtn', glyph('join'));
 joinBtn.type = 'button';
 tip(joinBtn, T.joinChat);
 joinBtn.onclick = () => {
-  const link = el('input'), agent = el('input'), list = el('datalist'), ok = el('button', 'primary', T.joinGo), err = el('p', 'bad');
+  const link = el('input'), agent = el('input'), list = el('datalist'), ok = el('button', 'go', glyph('join'), T.joinGo), err = el('p', 'bad');
   [link.placeholder, agent.placeholder, list.id, link.required, agent.required] = [T.joinLink, T.joinAgent, 'joinAgents', true, true];
   agent.setAttribute('list', 'joinAgents');
   list.append(...myAgents.map(n => Object.assign(el('option'), {value: n})));
