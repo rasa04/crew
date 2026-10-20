@@ -523,6 +523,10 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #headMode .revoke:active { scale: .95; }
 #infoBtn { display: none; }
 #feed { position: relative; flex: 1; min-height: 0; }
+/* Above the island the feed runs on in the open: blurred a little there and dimmed, fading out under the island's edge, so text crossing into it does not flicker. */
+#feed::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 2; pointer-events: none;
+  background: linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
 @media (prefers-reduced-motion: no-preference) { #log.give { transition: padding-bottom .6s ease-in-out; } } /* room the agents' rows left, given back: the newest message glides down to the box */
 #dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
