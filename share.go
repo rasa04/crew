@@ -84,7 +84,7 @@ func (d *daemon) saveShares() {
 func (d *daemon) liveShares(urls bool) []share {
 	var hosts []string
 	if urls {
-		hosts = shareHosts(d.shareAddr) // probes the network: before the lock
+		hosts = d.hosts() // probes the network: before the lock
 	}
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
@@ -128,7 +128,7 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 		return share{}, nil, err
 	}
 	var urls []string
-	hosts := shareHosts(d.shareAddr)
+	hosts := d.hosts()
 	if invite {
 		return sh, []string{inviteOf(hosts, sh)}, nil
 	}
@@ -484,6 +484,20 @@ func (w revocable) Write(b []byte) (int, error) {
 }
 
 func (w revocable) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// hosts: shareHosts, kept half a minute: finding them dials each address, and
+// the page asks on every room it opens.
+func (d *daemon) hosts() []string {
+	d.hostsMu.Lock()
+	defer d.hostsMu.Unlock()
+	if d.shareAddr == "" {
+		return nil
+	}
+	if d.hostsFor != d.shareAddr || time.Since(d.hostsAt) > 30*time.Second {
+		d.hostsList, d.hostsFor, d.hostsAt = shareHosts(d.shareAddr), d.shareAddr, time.Now()
+	}
+	return d.hostsList
+}
 
 // shareHosts lists this machine's addresses others may reach the links at.
 // An address that does not answer even from here is dropped: a VPN that

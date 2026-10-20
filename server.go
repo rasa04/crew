@@ -85,6 +85,11 @@ type daemon struct {
 	shareSrv  *http.Server
 	shareAddr string
 
+	hostsMu   sync.Mutex // d.hosts' cache of where links are served
+	hostsList []string
+	hostsFor  string
+	hostsAt   time.Time
+
 	loops *loops
 	busy  busyMap
 }
@@ -396,7 +401,14 @@ func (d *daemon) routes() *http.ServeMux {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls}, nil
+		out := map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls}
+		if sh.From > 0 {
+			out["from"] = sh.From
+		}
+		if sh.Invite {
+			out["code"] = urls[0] // an invite's urls hold its code: the page shows the link made from this answer
+		}
+		return out, nil
 	}))
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.Rooms())

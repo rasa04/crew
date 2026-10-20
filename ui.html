@@ -455,7 +455,10 @@ main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 6
 .icon svg { width: 18px; height: 18px; flex: none; }
 .icon .label { white-space: nowrap; }
 main header .icon .label { display: inline-block; max-width: 7em; overflow: hidden; transition: max-width .3s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
-main header.measure .icon .label { transition: none; }
+main header > .icon { max-width: 14em; transition: max-width .3s cubic-bezier(.2, .8, .2, 1), padding .3s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+main header.mode > .icon:not(.cur) { max-width: 0; padding-inline: 0; opacity: 0; overflow: hidden; pointer-events: none; } /* a mode is the one button's: the others fold away */
+main header.measure > .icon, main header.measure .icon .label { transition: none; }
+#headMode .primary.busy { opacity: .7; cursor: progress; }
 main header.mode .icon .label { max-width: 0; opacity: 0; } /* the mode says until when itself: the words fold away, the buttons gliding after them */
 main header .icon .label:empty { display: none; }
 .icon .label:empty { display: none; }
@@ -3768,18 +3771,11 @@ function setMode(k, ...kids) {
   // Closing, the island shrinks over what it held and shows the name once it is
   // its size again: the name centred in the tall island would slide with it.
   let to;
-  if (k) {
-    // Measured as it ends, the buttons' words already folded (they free room the content wraps into); then they fold in sight.
-    const words = [...h.querySelectorAll('.icon .label')].map(l => [l, l.offsetWidth]);
-    h.classList.add('measure');
-    fit();
-    to = h.offsetHeight;
-    h.classList.remove('measure');
-    for (const [l, w] of words) if (w) l.animate({maxWidth: [w + 'px', '0px'], opacity: [1, 0]}, {id: 'island', duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)'});
-  } else { // its size at rest from the stylesheet: taking the mode off to measure would start the content's entry over, a flash
+  if (k) refold(h, () => { fit(); to = h.offsetHeight; }); // measured as it ends: the other buttons and the words folded free room the content wraps into
+  else { // its size at rest from the stylesheet: taking the mode off to measure would start the content's entry over, a flash
     to = parseFloat(getComputedStyle(h.parentElement).getPropertyValue('--head')) - 10;
     box.animate({opacity: [1, 0], translate: ['0 0', '0 -4px']}, {id: 'island', duration: 140, easing: 'ease-in', fill: 'forwards'}).onfinish = () => {
-      fit(); // the name as soon as what was there is gone, while the island settles the last pixels
+      refold(h, fit); // the name as soon as what was there is gone, while the island settles the last pixels; the buttons unfold
       $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
     };
   }
@@ -3790,24 +3786,52 @@ function setMode(k, ...kids) {
   grow.oncancel = () => { h.style.overflow = ''; };
   grow.onfinish = () => { h.style.overflow = ''; };
 }
+// refold: the header's buttons and the words on them fold away for a mode and back after it: the change is
+// made where it ends (no transitions, so it can be measured there), then each that moved glides from where it stood.
+function refold(h, change) {
+  const els = [...h.querySelectorAll(':scope > .icon, .icon .label')];
+  const at = () => els.map(e => { const c = getComputedStyle(e); return {maxWidth: e.offsetWidth + 'px', paddingLeft: c.paddingLeft, paddingRight: c.paddingRight, opacity: c.opacity}; });
+  const was = at();
+  h.classList.add('measure');
+  change();
+  const now = at();
+  h.classList.remove('measure');
+  els.forEach((e, i) => { if (was[i].maxWidth !== now[i].maxWidth) e.animate(Object.fromEntries(Object.keys(now[i]).map(p => [p, [was[i][p], now[i][p]]])), {id: 'island', duration: 300, easing: 'cubic-bezier(.2, .8, .2, 1)'}); });
+}
 const unmode = () => { if (headMode) setMode(''); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && headMode) unmode(); });
 document.addEventListener('pointerdown', e => { if (headMode && !e.target.closest('main header')) unmode(); }, true);
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room. An invite is the
 // same for another developer's agent, one use.
+// What the daemon last said of the room's links, by room and kind: a press opens from it at
+// once and the daemon is asked meanwhile; undefined until it has been asked.
+const linksKnown = {};
+const linkKey = invite => room + (invite ? '\ninvite' : '\nshare');
 async function showShare(open, invite = false) {
-  const live = (await api('/api/shares')).find(s => s.room === room && !!s.invite === invite);
+  const live = (await api('/api/shares')).find(s => s.room === room && !!s.invite === invite) || null;
+  linksKnown[linkKey(invite)] = live;
+  markLink(live, invite);
+  if (open && live) showLink(live, invite);
+  return live;
+}
+function markLink(live, invite) {
   const btn = $(invite ? '#inviteBtn' : '#shareBtn');
   tip(btn, live ? (invite ? T.invitedUntil : T.sharedUntil)(hhmm(live.until)) : invite ? T.invite : T.share, !!live);
   btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
-  if (!open || !live) return;
+}
+function showLink(live, invite) {
   // An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
   // addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
   const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
   const r = el('button', 'revoke', T.revoke);
   r.type = 'button';
-  r.onclick = async () => { await api('/api/share', {room, stop: true, invite}); unmode(); showShare(false, invite); };
+  r.onclick = async () => {
+    unmode();
+    linksKnown[linkKey(invite)] = null;
+    markLink(null, invite);
+    try { await api('/api/share', {room, stop: true, invite}); } catch (e) { $('#err').textContent = e.message; showShare(false, invite).catch(() => {}); }
+  };
   // What is made is copied, not shown: a button a thing to copy, its icon and words turning to a tick and «copied» for a moment, in the room the wider of the two takes.
   const copy = (label, u, primary) => {
     const b = el('button', 'copyBtn' + (primary ? ' primary' : ''), el('span', 'ic', glyph('copy'), glyph('check')), el('span', 'lbl', el('span', '', label), el('span', '', T.copied)));
@@ -3820,37 +3844,48 @@ async function showShare(open, invite = false) {
     };
     return b;
   };
-  const urls = invite ? [] : live.urls, cap = w => w[0].toUpperCase() + w.slice(1);
+  const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
   const copies = invite ? [copy(T.copyCode, live.code, true)] : urls.map((u, i) => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u, !i));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
     el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until) + '.', live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' '))),
     el('div', 'ctrls', ...copies, r)));
 }
-const linkBtn = invite => async () => {
+// A link serves the room on the network for hours: asked first, not made by a stray click.
+// Whether it shows what was said before is asked with it: the history stays out unless ticked.
+// How long it lives is the slider's, 8 hours unless moved.
+function askLink(invite) {
+  const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'primary', invite ? T.inviteMake : T.shareMake);
+  hist.type = 'checkbox';
+  Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
+  hours.setAttribute('aria-label', T.shareTtl);
+  const tell = () => {
+    left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3));
+    hours.style.setProperty('--p', (hours.value - 1) / 23 * 100 + '%'); // the track fills up to the thumb
+  };
+  hours.oninput = () => { tell(); left.animate({opacity: [.35, 1], translate: ['0 3px', '0 0']}, {duration: 160, easing: 'ease-out'}); };
+  tell();
+  ok.type = 'button';
+  ok.onclick = async () => {
+    ok.classList.add('busy'); // the daemon makes it: the button says it heard
+    try {
+      const live = {...await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite}), invite};
+      linksKnown[linkKey(invite)] = live;
+      markLink(live, invite);
+      showLink(live, invite);
+    } catch (e) { ok.classList.remove('busy'); $('#err').textContent = e.message; }
+  };
+  setMode(invite ? 'invite' : 'share', el('div', 'modeLine', el('div', '', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote)),
+    el('div', 'ctrls', el('div', 'ttl', hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory), ok)));
+  ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
+}
+// A press opens at once from what is known of the room's link; the daemon, asked
+// meanwhile, puts its until on the button. Known nothing yet, it waits for it.
+const linkBtn = invite => () => {
   if (headMode === (invite ? 'invite' : 'share')) return unmode(); // the button takes back what it opened
-  try {
-    if ((await api('/api/shares')).some(s => s.room === room && !!s.invite === invite)) return await showShare(true, invite);
-    // A link serves the room on the network for hours: asked first, not made by a stray click.
-    // Whether it shows what was said before is asked with it: the history stays out unless ticked.
-    // How long it lives is the slider's, 8 hours unless moved.
-    const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'primary', invite ? T.inviteMake : T.shareMake);
-    hist.type = 'checkbox';
-    Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
-    hours.setAttribute('aria-label', T.shareTtl);
-    const tell = () => {
-      left.textContent = T.shareFor(+hours.value, hhmm(Date.now() + hours.value * 3600e3));
-      hours.style.setProperty('--p', (hours.value - 1) / 23 * 100 + '%'); // the track fills up to the thumb
-    };
-    hours.oninput = () => { tell(); left.animate({opacity: [.35, 1], translate: ['0 3px', '0 0']}, {duration: 160, easing: 'ease-out'}); };
-    tell();
-    ok.type = 'button';
-    ok.onclick = async () => {
-      try { await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite}); await showShare(true, invite); } catch (e) { $('#err').textContent = e.message; }
-    };
-    setMode(invite ? 'invite' : 'share', el('div', 'modeLine', el('div', '', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote)),
-      el('div', 'ctrls', el('div', 'ttl', hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory), ok)));
-    ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
-  } catch (e) { $('#err').textContent = e.message; }
+  const known = linksKnown[linkKey(invite)];
+  if (known === undefined) return showShare(false, invite).then(live => live ? showLink(live, invite) : askLink(invite), e => { $('#err').textContent = e.message; });
+  known ? showLink(known, invite) : askLink(invite);
+  showShare(false, invite).catch(() => {});
 };
 $('#shareBtn').onclick = linkBtn(false);
 $('#inviteBtn').onclick = linkBtn(true);
