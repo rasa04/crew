@@ -437,7 +437,9 @@ nav input, nav textarea { user-select: text; -webkit-user-select: text; }
 main { grid-area: feed; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gut: max(20px, calc((100% - 960px) / 2)); --head: 66px; /* where the header's island ends */ }
 /* The header floats over the chat as the composer does, an island of its own: messages run under it. */
 main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: calc(var(--head) - 10px); padding: 0 8px 0 18px; display: flex; align-items: center; gap: 2px;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); }
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+/* The islands are glass: what runs under them shows through, blurred, its colours bent up a little, lit along the top edge. */
+main header, #composer .box { background: color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sub { font-size: calc(12px * var(--fs, 1)); display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
@@ -692,8 +694,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
-#composer .box { display: flex; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); transition: border-color .15s, margin .3s ease-out, padding .3s ease-out; }
+#composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); transition: border-color .15s, margin .3s ease-out, padding .3s ease-out; }
 /* Idle and empty, the box waits a size smaller; a focus springs it out to full size and it settles back softly.
    Its top margin takes what its padding gives, at the same pace, so the composer stays one height and the feed stays put. */
 #composer:not(:focus-within) .box:has(#text:empty) { margin: 8px min(12%, 80px) 0; padding-block: 2px; }
@@ -3700,11 +3702,10 @@ function setMode(k, ...kids) {
     h.classList.add('mode');
     box.animate({opacity: [1, 0]}, {id: 'island', duration: 150, fill: 'forwards'});
   }
-  // A press is felt: the island gives a little and springs back as it grows or shrinks, past its size and back.
-  h.animate({scale: [1, .985, 1.008, 1]}, {id: 'island', duration: 380, easing: 'ease-out'});
+  // A press is felt: the island swells once and settles as it grows or shrinks.
+  h.animate({scale: [1, 1.012, 1]}, {id: 'island', duration: 320, easing: 'ease-in-out'});
   h.style.overflow = 'hidden'; // what it holds shows as it grows to it
-  // Shrinking stops at its size, not past it: below it the name would wait for the spring to come back.
-  const grow = h.animate({height: [from + 'px', to + 'px']}, {id: 'island', duration: k ? 340 : 230, easing: k ? 'cubic-bezier(.3, 1.35, .5, 1)' : 'cubic-bezier(.2, .8, .2, 1)'});
+  const grow = h.animate({height: [from + 'px', to + 'px']}, {id: 'island', duration: k ? 300 : 230, easing: 'cubic-bezier(.2, .8, .2, 1)'}); // no spring past its size: the swell is the one pulse
   grow.oncancel = () => { h.style.overflow = ''; };
   grow.onfinish = () => {
     h.style.overflow = '';
