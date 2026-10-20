@@ -160,3 +160,36 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 		t.Fatalf("the guest got %v: the message, and members coming and going for its page to redraw", kinds)
 	}
 }
+
+func TestShareLinkWithoutHistory(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.write("", "open", "msg", msgBody{Text: "before"})
+	time.Sleep(5 * time.Millisecond) // the link starts a millisecond after what came before it
+	var out struct{ Urls []string }
+	if err := c.post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	link := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	time.Sleep(5 * time.Millisecond)
+	c.write("", "open", "msg", msgBody{Text: "after"})
+	if _, body := httpGet(t, link+"/api/room"); strings.Contains(body, "before") || !strings.Contains(body, "after") {
+		t.Fatalf("the room by the link: %s", body)
+	}
+	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(link + "/api/watch?after=0") // asked from the start, it still starts at the link
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	br := bufio.NewReader(resp.Body)
+	var got []string
+	for line := ""; line != ": ok\n"; {
+		if line, err = br.ReadString('\n'); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, line)
+	}
+	if s := strings.Join(got, ""); strings.Contains(s, "before") || !strings.Contains(s, "after") {
+		t.Fatalf("the stream by the link: %s", s)
+	}
+}

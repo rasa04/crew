@@ -319,6 +319,9 @@ type Filter struct {
 	// Guest: a share link's reader gets bookkeeping (member, mute, archive)
 	// as a bare event its page redraws on, not the keys those entries name.
 	Guest bool
+	// Since: entries older than this (ms) are left out — a share link
+	// without the room's history; 0 lets everything through.
+	Since int64
 }
 
 type sub struct {
@@ -1603,7 +1606,7 @@ func (s *Store) publish(r *rec) {
 // the participant muted only lets through its own human and answers to its
 // questions.
 func (s *Store) match(f Filter, r *rec) bool {
-	if f.Skip != "" && r.via == f.Skip {
+	if f.Skip != "" && r.via == f.Skip || r.TS < f.Since {
 		return false
 	}
 	if f.Room != "" && r.room.Name != f.Room {

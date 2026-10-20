@@ -30,6 +30,7 @@ type share struct {
 	Room  string   `json:"room"`
 	Token string   `json:"token,omitempty"`
 	Until int64    `json:"until"`
+	From  int64    `json:"from,omitempty"` // a link without the history: what came before it stays out
 	URLs  []string `json:"urls,omitempty"` // in a listing for the page, never stored
 }
 
@@ -74,7 +75,7 @@ func (d *daemon) liveShares(urls bool) []share {
 	now, out := time.Now().UnixMilli(), []share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
-			v := share{Room: sh.Room, Until: sh.Until}
+			v := share{Room: sh.Room, Until: sh.Until, From: sh.From}
 			for _, h := range hosts {
 				v.URLs = append(v.URLs, h+"/s/"+sh.Token)
 			}
@@ -84,7 +85,7 @@ func (d *daemon) liveShares(urls bool) []share {
 	return out
 }
 
-func (d *daemon) share(room string, ttl time.Duration) (share, []string, error) {
+func (d *daemon) share(room string, ttl time.Duration, noHistory bool) (share, []string, error) {
 	if _, err := d.store.RoomState(room, 1); err != nil {
 		return share{}, nil, err
 	}
@@ -92,6 +93,9 @@ func (d *daemon) share(room string, ttl time.Duration) (share, []string, error) 
 		ttl = defaultShare
 	}
 	sh := share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli()}
+	if noHistory {
+		sh.From = time.Now().UnixMilli()
+	}
 	d.shareMu.Lock()
 	d.shares = append(d.shares, sh)
 	d.saveShares()
@@ -188,11 +192,13 @@ func (d *daemon) shareRoutes() http.Handler {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
+		st.Entries = slices.DeleteFunc(st.Entries, func(v View) bool { return v.TS < sh.From })
+		st.Asks = slices.DeleteFunc(st.Asks, func(a AskView) bool { return a.TS < sh.From })
 		writeJSON(w, st)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		_, after := filterOf(r, s)
-		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room, Guest: true}, after, nil)
+		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room, Guest: true, Since: sh.From}, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {
@@ -214,7 +220,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		writeJSON(w, d.peopleOf(sh.Room))
 	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		if !s.roomHasBlob(sh.Room, r.PathValue("file")) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
+		if !s.roomHasBlob(sh.Room, r.PathValue("file"), sh.From) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
 			http.NotFound(w, r)
 			return
 		}
@@ -254,9 +260,9 @@ func (d *daemon) isAvatarIn(room, file string) bool {
 	return false
 }
 
-// roomHasBlob tells whether an entry of the room names the file.
+// roomHasBlob tells whether an entry of the room, from since on, names the file.
 // ponytail: walks the room's log per file; index files by room if rooms grow long.
-func (s *Store) roomHasBlob(name, file string) bool {
+func (s *Store) roomHasBlob(name, file string, since int64) bool {
 	if !blobRe.MatchString(file) {
 		return false // no entry names it, and a short name would not narrow the walk
 	}
@@ -265,7 +271,7 @@ func (s *Store) roomHasBlob(name, file string) bool {
 	defer s.mu.Unlock()
 	if room := s.room(name); room != nil {
 		for _, r := range room.log {
-			if bytes.Contains(r.raw, []byte(sha)) && slices.Contains(blobsOf(r.raw), file) {
+			if r.TS >= since && bytes.Contains(r.raw, []byte(sha)) && slices.Contains(blobsOf(r.raw), file) {
 				return true
 			}
 		}

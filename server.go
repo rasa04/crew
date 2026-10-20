@@ -380,14 +380,15 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, d.liveShares(fromUI(r)))
 	})
 	mux.HandleFunc("POST /api/share", takes(func(r *http.Request, q struct {
-		Room  string
-		Hours float64
-		Stop  bool
+		Room      string
+		Hours     float64
+		Stop      bool
+		NoHistory bool // the link shows what comes from now on, not what was said before
 	}) (any, error) {
 		if q.Stop {
 			return map[string]int{"stopped": d.stopShares(q.Room)}, nil
 		}
-		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)))
+		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory)
 		if err != nil {
 			return nil, err
 		}
