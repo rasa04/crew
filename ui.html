@@ -1974,6 +1974,10 @@ function draggable(li, name, group) {
 // row share one name on the first and one avatar by the last, this human's own sit on the right; a
 // question carries its answer; a loop's reports in a row fold into the newest;
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
+// sentWith: the pictures an answer was given with, from the box: they go in the
+// question's thread just before it (an answer carries words alone).
+const sentWith = (ans, thread) => (thread || []).filter(r => r.from === ans.from && (r.body.files || []).length && ans.ts - r.ts >= 0 && ans.ts - r.ts < 6e4);
+const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T.pictureAnswer in either language: said for a picture alone
 // The open questions to this human stand over the box with their answers: a
 // field inside a message was cramped and took no picture. One of them can take
 // the box's words as its answer (answering); its pictures go in its thread.
@@ -2154,11 +2158,12 @@ function renderFeed(st) {
         const head = bub.querySelector('.head');
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
         // Its thread and its answer under it, in the order they were said: a reply to an answer comes after it.
-        const replies = (threads[v.id] || []).map(r => [r.ts, el('div', 'answer thread', el('b', '', shown(r.from)), el('p', '', rich(r.body.text || ''), stamp(r.ts)))]);
+        const pics = ans ? sentWith(ans, threads[v.id]) : []; // the pictures given with the answer show in it
+        const replies = (threads[v.id] || []).filter(r => !pics.includes(r)).map(r => [r.ts, el('div', 'answer thread', el('b', '', shown(r.from)), r.body.text ? el('p', '', rich(r.body.text)) : null, filesOf(r.body.files), stamp(r.ts))]);
         if (ans) { // the answer as a reply: who and what, the time at its end
           const gone = ans.from === v.from; // its asker closed it
-          const p = el('p', '', ans.body.text, stamp(ans.ts)); // when it was answered, not asked
-          replies.push([ans.ts, el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), p)]);
+          const p = el('p', '', pics.length && PICTURE_ANSWER.includes(ans.body.text) ? '' : ans.body.text, stamp(ans.ts)); // when it was answered, not asked
+          replies.push([ans.ts, el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), filesOf(pics.flatMap(r => r.body.files)), p)]);
         }
         bub.append(...replies.sort((x, y) => x[0] - y[0]).map(r => r[1]));
         if (!ans && swapped) {
@@ -2176,8 +2181,9 @@ function renderFeed(st) {
         if (answers[b.ask] !== v || v.from === q.from || !st.entries.slice(at.get(b.ask) + 1, i).some(x => (x.kind === 'msg' && x.body.thread !== b.ask) || x.kind === 'ask')) break;
         const cite = el('blockquote', 're ans', el('div', 'qwho', shown(q.from)), el('p', '', plain(q.body.text).split('\n')[0]));
         cite.onclick = () => showEntry(q.id);
-        const said = el('p', '', b.text, stamp(v.ts));
-        node = bubble(v, false, '', el('div', 'text md', cite, said), filesOf((threads[b.ask] || []).filter(x => x.from === v.from && v.ts - x.ts < 6e4).flatMap(x => x.body.files || [])));
+        const pics = sentWith(v, threads[b.ask]);
+        const said = el('p', '', pics.length && PICTURE_ANSWER.includes(b.text) ? '' : b.text, stamp(v.ts));
+        node = bubble(v, false, '', el('div', 'text md', cite, said), filesOf(pics.flatMap(x => x.body.files)));
         break;
       }
       case 'task': {
