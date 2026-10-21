@@ -182,6 +182,12 @@ func kv(args []string, allowed ...string) (map[string]string, error) {
 	return m, nil
 }
 
+// said joins a command's words into what it says. ⏎ is how read and watch
+// print a line break, so it is one again: text copied from them keeps its lines.
+func said(words []string) string {
+	return strings.NewReplacer(" ⏎ ", "\n", "⏎", "\n").Replace(strings.Join(words, " "))
+}
+
 func list(s string) []string {
 	var out []string
 	for p := range strings.SplitSeq(s, ",") {
@@ -394,7 +400,7 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		text := strings.Join(pos[1:], " ")
+		text := said(pos[1:])
 		paths := pictured(text, list(fl["file"]))
 		files, err := attach(c.dir, paths)
 		if err != nil {
@@ -406,12 +412,12 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "ask", askBody{Text: strings.Join(pos[1:], " "), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
+		return wrote(c.write(as, pos[0], "ask", askBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
 	case "answer":
 		if err := need(2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, "", "answer", answerBody{Ask: pos[0], Text: strings.Join(pos[1:], " ")}))
+		return wrote(c.write(as, "", "answer", answerBody{Ask: pos[0], Text: said(pos[1:])}))
 	case "card":
 		if err := need(1); err != nil {
 			return err
@@ -433,7 +439,7 @@ func run(args []string) error {
 		if err := need(2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "task", taskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: strings.Join(pos[2:], " ")}))
+		return wrote(c.write(as, pos[0], "task", taskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
 	case "lease", "release":
 		if err := need(1); err != nil {
 			return err

@@ -128,3 +128,9 @@ func TestAskingHookDoesNotWaitForTheDaemon(t *testing.T) {
 		t.Fatalf("the hook waited %s for a daemon that is down", d)
 	}
 }
+
+func TestSaidKeepsLines(t *testing.T) {
+	if got := said([]string{"план ⏎ 1. ядро ⏎ 2. v3", "и⏎всё"}); got != "план\n1. ядро\n2. v3 и\nвсё" {
+		t.Fatalf("%q", got)
+	}
+}
