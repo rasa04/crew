@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -288,23 +289,34 @@ func inRelease(c *client, branches []string) string {
 
 // annulTrack: a push of a task's own branch takes back its AI audit, build
 // and e2e, as they were for the code before it; its responsible tells the
-// room's people. A step is its owner's to set and anyone's to clear.
+// room's people. A step is its owner's to set and anyone's to clear. A room
+// owns the branches its card's branch names, whatever key they carry
+// (SETTINGS-311's core branch may be feature/SETTINGS-310).
 // ponytail: cleared as the push starts, so a push git then refuses clears them too.
 func annulTrack(c *client, branches []string) {
+	var rooms []RoomInfo
+	if c.get("/api/rooms", &rooms) != nil {
+		return
+	}
 	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
-	for _, b := range branches {
-		for _, key := range ticketKeyRe.FindAllString(b, -1) { // fix/PHP-8-ABC-1 is ABC-1's, whichever key comes first
-			annulOne(c, b, key, names)
+	for _, r := range rooms {
+		if r.Responsible != "" && r.Track["ai"]+r.Track["build"]+r.Track["e2e"] != "" { // the rest have nothing to take back
+			annulOne(c, r.Name, branches, names)
 		}
 	}
 }
 
-// annulOne takes back the track of the ticket key, when b is its own branch.
-func annulOne(c *client, b, key string, names map[string]string) {
-	st, err := c.room(key, 1)
-	if err != nil || st.Card["responsible"] == "" || !ownBranch(st.Card["branch"], b) {
+// annulOne takes back the track of room, when one of branches is its own.
+func annulOne(c *client, room string, branches []string, names map[string]string) {
+	st, err := c.room(room, 1)
+	if err != nil || st.Card["responsible"] == "" {
 		return
 	}
+	i := slices.IndexFunc(branches, func(b string) bool { return ownBranch(st.Card["branch"], b) })
+	if i < 0 {
+		return
+	}
+	b, key := branches[i], room
 	fields, gone := map[string]string{}, []string{}
 	for _, k := range []string{"ai", "build", "e2e"} {
 		if st.Card[k] != "" {

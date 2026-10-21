@@ -623,6 +623,10 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.room("TT-3", 5); return st.Card["build"] }() != "" {
 		t.Fatal("the task's own branch, its key named second, kept its build")
 	}
+	c.write("", "TT-4", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
+	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.room("TT-4", 5); return st.Card["build"] }() != "" {
+		t.Fatal("a branch named after another ticket, the room's own by its card, kept its build")
+	}
 	annulTrack(c, []string{"feature/TT-1"})
 	st, _ := c.room("TT-1", 5)
 	if st.Card["ai"] != "" || st.Card["build"] != "" || st.Card["branch"] == "" {
