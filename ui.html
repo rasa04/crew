@@ -633,7 +633,8 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .md blockquote.ans p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the question an answer was given to, in two lines */
 .msg.flash .bubble { animation: flash 1.2s ease-out; }
 .bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
-.bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta, .bubble:has(.files a.pic) .text > :not(.files, .pics) { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
+.bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
+.bubble:has(.files a.pic) .text > :not(.files, .pics) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
 .bubble:has(.files a.pic) .text > :first-child:not(.files, .pics), .bubble:has(.files a.pic) > .head { padding-top: 2px; }
 .bubble:has(.files a.pic) .files a.pic img { border-radius: 12px; }
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
