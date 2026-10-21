@@ -1036,7 +1036,21 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .row .right { margin-left: auto; flex: none; }
 .row .ic { flex: none; display: flex; color: var(--muted); }
 .row .ic svg { width: 15px; height: 15px; }
-.task .row .av { width: 20px; height: 20px; font-size: calc(10px * var(--fs, 1)); }
+.task .row .av, .task .by .av { width: 20px; height: 20px; font-size: calc(10px * var(--fs, 1)); }
+/* A task at work: who and how far on top, small, its state at the end; the task in its words under it, three lines at most; a thin bar, light running along it while at work. */
+.task:not(:has(.row)) { gap: 6px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--fg) 3%, var(--bg)); }
+.task .by { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
+.task .by .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--fg); }
+.task .by .count { flex: none; font-variant-numeric: tabular-nums; }
+.task .by .state { flex: none; margin-left: auto; }
+.task > .title { font-weight: 600; font-size: calc(13px * var(--fs, 1)); line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.task .bar { height: 3px; margin: 1px 0; }
+.task .bar i { border-radius: 2px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: no-preference) {
+  .task.working .bar i { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent) no-repeat var(--green); background-size: 40% 100%; animation: barShine 1.8s linear infinite; }
+}
+.task:not(:has(.row)) .note.clip { -webkit-line-clamp: 2; }
+@keyframes barShine { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 .task .av.face, .field dd .av.face { border-radius: 6px; }
 .note { color: var(--muted); font-size: calc(12px * var(--fs, 1)); overflow-wrap: anywhere; }
 .note.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -3060,9 +3074,10 @@ function renderInfo(st) {
 
   const task = t => {
     const loop = LOOP.exec(t.title); // ended: a loop at work is a watch
-    const li = el('li', 'task', el('div', 'row', avatar(t.from, loop ? 'loop' : kindOf(t.from)),
-      el('span', 'title', loop ? shown(t.from) : t.title), el('span', 'right state ' + t.state, T.st[t.state] || t.state)));
+    const state = el('span', 'state ' + t.state, T.st[t.state] || t.state);
     if (loop) {
+      const li = el('li', 'task', el('div', 'row', avatar(t.from, 'loop'), el('span', 'title', shown(t.from)), state));
+      state.classList.add('right');
       const [, every, until, cmd] = loop, url = /https?:\/\/\S+/.exec(cmd);
       const what = url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd);
       // under an hour a quiet loop slows down to hourly (backoff in loop.go)
@@ -3072,13 +3087,15 @@ function renderInfo(st) {
       if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
       return li;
     }
+    // Who and how far on top, small; the task in its words under it; the bar; what it said last.
+    const li = el('li', 'task ' + t.state, el('div', 'by', avatar(t.from, kindOf(t.from)), el('span', 'who', shown(t.from)), t.progress ? el('span', 'count', t.progress) : null, state),
+      el('div', 'title', t.title));
     const m = /(\d+)\s*\/\s*(\d+)/.exec(t.progress || '');
     if (m && +m[2] > 0) {
       const fill = el('i');
       fill.style.width = Math.min(100, 100 * m[1] / m[2]) + '%';
       li.append(el('div', 'bar', fill));
     }
-    li.append(el('div', 'note', shown(t.from) + (t.progress ? ' · ' + t.progress : '')));
     if (t.text && t.text !== t.title) li.append(el('div', 'note clip', rich(t.text)));
     return li;
   };
