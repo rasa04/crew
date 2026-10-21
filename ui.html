@@ -283,10 +283,11 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage .part, .stage .need { color: var(--amber); }
 .stage .due { color: var(--link); }
 .stage .merged { color: var(--violet); }
-/* The pipeline: rooms every task passes through, numbered in order. */
+/* The pipeline: rooms every task passes through, in order, each marked by its step's icon (a number, a step with none). */
 .rooms li.piped { padding-left: 4px; }
 .rooms li.piped .num { align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: calc(10px * var(--fs, 1)); font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
+.rooms li.piped .num svg { width: 10px; height: 10px; }
 #pipeline:not(:empty) { margin-bottom: 8px; }
 /* A task's way in its header: a rail of its steps, each its icon tinted by its state, the furthest told beside it; a click on a step tells it below. */
 #hTrack { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: 3px; }
@@ -1553,6 +1554,7 @@ const GLYPHS = {
   e2e: '<path d="M10 2v7.53a2 2 0 0 1-.21.9L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.07-10.12A2 2 0 0 1 14 9.53V2"/><path d="M8.5 2h7"/><path d="M7 16h10"/>',
   audit: '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
   qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
+  jira: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>', // published: sent out
   ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   accepted: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
@@ -2058,7 +2060,7 @@ function renderRooms(rooms, picked = false) {
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
-    li.prepend(el('span', 'num', String(i + 1)));
+    li.prepend(el('span', 'num', GLYPHS[r.step] ? glyph(r.step) : String(i + 1)));
     li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
