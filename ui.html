@@ -641,6 +641,14 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 @keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
+/* A link in a message gives its address to copy: a glass chip at its end while the pointer is on it. */
+.linkCopy { position: fixed; z-index: 50; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); color: var(--muted);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .25); translate: 0 -50%; opacity: 0; scale: .8; pointer-events: none; transition: opacity .15s, scale .2s cubic-bezier(.3, 1.6, .5, 1), color .15s; }
+.linkCopy.on { opacity: 1; scale: 1; pointer-events: auto; }
+.linkCopy:hover { color: var(--fg); background: color-mix(in srgb, var(--panel) 74%, transparent); }
+.linkCopy.done { color: var(--green); }
+.linkCopy svg { width: 13px; height: 13px; }
 @media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* A run of one author's messages reads as one block: the corners between them stay small. */
@@ -2501,6 +2509,34 @@ async function copyText(t) {
 // mention says the name people see, not the handle.
 const forPeople = t => t.replace(/^(\s*@[\w.-]+[,:]?)+\s+/, '')
   .replace(/(^|[^\w@])@([A-Za-z0-9][\w.-]*?)(?=[._-]*(?![\w.-]))/g, (m, pre, n) => members.some(x => x.name === n) ? pre + '@' + shown(n) : m);
+// linkCopy: one chip for every link in the feed, put at the end of the one under the pointer; it stays
+// a moment after the pointer leaves the link, so the pointer can reach it.
+const linkCopy = el('button', 'linkCopy', icon('copy'));
+linkCopy.type = 'button';
+linkCopy.setAttribute('aria-label', T.copyLink);
+document.body.append(linkCopy);
+let linkAt = null, linkOff = 0;
+const linkGone = () => { clearTimeout(linkOff); linkCopy.classList.remove('on'); linkAt = null; };
+document.addEventListener('mouseover', e => {
+  if (e.target.closest?.('.linkCopy')) return clearTimeout(linkOff);
+  const a = e.target.closest?.('#log .md a[href]');
+  if (!a) { if (linkAt) { clearTimeout(linkOff); linkOff = setTimeout(linkGone, 300); } return; }
+  clearTimeout(linkOff);
+  if (a === linkAt) return;
+  linkAt = a;
+  const r = [...a.getClientRects()].at(-1); // a link wrapped over lines ends on its last
+  [linkCopy.style.left, linkCopy.style.top] = [r.right + 4 + 'px', r.top + r.height / 2 + 'px'];
+  linkCopy.classList.remove('done');
+  linkCopy.replaceChildren(icon('copy'));
+  linkCopy.classList.add('on');
+});
+addEventListener('scroll', linkGone, true);
+linkCopy.onclick = async () => {
+  if (!linkAt || !await copyText(linkAt.href)) return;
+  linkCopy.replaceChildren(icon('check'));
+  linkCopy.classList.add('done');
+  linkOff = setTimeout(linkGone, 1200);
+};
 function copyButton(t) {
   const b = el('button', 'copy', icon('copy'));
   b.type = 'button';
