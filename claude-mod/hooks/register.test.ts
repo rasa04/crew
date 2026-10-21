@@ -325,6 +325,27 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('your name is Ева')
 })
 
+test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
+  const called: unknown[] = [], ran: string[][] = []
+  on('tool.call', { tool: 'Agent' }, (_$, e) => {
+    const { effort, description, prompt } = e as { effort?: string; description?: string; prompt?: string }
+    called.push({ description, effort, prompt })
+    return { result: { content: [{ type: 'text', text: 'started' }] } }
+  })
+  on('process.run', (_$, e) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  await $.tool.call({ tool: 'Agent', description: 'khariton', prompt: 'go', subagent_type: 'crew-task' })
+  await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
+  expect(ran).toContainEqual(['crew', 'person', 'khariton', 'role=task'])
+  expect(ran.filter(a => a[1] === 'person' && a[2] === 'look around')).toEqual([])
+  expect(called).toEqual([
+    { description: 'khariton', effort: undefined, prompt: 'go' },
+    { description: 'look around', effort: undefined, prompt: 'go' },
+  ])
+})
+
 test('a subagent gone from the list is still reached by the id it started with', async ($, on) => {
   const sent: unknown[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))

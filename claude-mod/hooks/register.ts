@@ -489,7 +489,8 @@ export const register: Register = on => {
   // (crew-tester) is its role on the page (tester).
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
-    if (typeof call.description !== 'string' || !m.watching.includes(call.description)) return next(e)
+    if (typeof call.description !== 'string') return next(e)
+    // Its role goes whoever listens for it: a session that joined it with `crew join` and reads `crew watch` starts it too.
     const role = typeof call.subagent_type === 'string' ? /^crew-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
     if (role !== undefined) {
       // Taken at once, as the spawn goes on; given back if the daemon refuses
@@ -501,6 +502,7 @@ export const register: Register = on => {
         if (r.exitCode !== 0 && m.people.get(name)?.role === role) m.people.set(name, { ...m.people.get(name), role: was })
       }).catch(() => {})
     }
+    if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
     const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.people.get(call.description)) : call.prompt
     const ran = await next({ ...e, effort: call.effort ?? p.effort, prompt })
