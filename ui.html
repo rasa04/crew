@@ -2253,9 +2253,13 @@ function renderFeed(st) {
     if (v.kind === 'task' && !v.body.task) { titles[v.id] = v.body.text; if (LOOP.test(v.body.text)) kindOf[v.from] ??= 'loop'; }
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
-  // Messages in a question's thread (a counter-question to it) stand under the question, not in the feed.
-  const threads = {};
-  for (const v of st.entries) if (v.kind === 'msg' && askIds.has(v.body.thread)) (threads[v.body.thread] ??= []).push(v);
+  // Messages in a question's thread said while it was open (a counter-question, the pictures of its answer) stand
+  // under the question; one said after it was answered is the room's, in the feed with its quote.
+  const threads = {}, closed = new Set();
+  for (const v of st.entries) {
+    if (v.kind === 'answer') closed.add(v.body.ask);
+    else if (v.kind === 'msg' && askIds.has(v.body.thread) && !closed.has(v.body.thread)) (threads[v.body.thread] ??= []).push(v);
+  }
   const authors = new Set([...Object.keys(kindOf), ...st.entries.map(v => v.from)]);
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   const items = [];
@@ -2317,7 +2321,7 @@ function renderFeed(st) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        if (askIds.has(b.thread)) break; // under its question
+        if (threads[b.thread]?.includes(v)) break; // under its question
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
         if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
@@ -2355,7 +2359,7 @@ function renderFeed(st) {
         const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
         const head = bub.querySelector('.head');
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
-        // Its thread and its answer under it, in the order they were said: a reply to an answer comes after it.
+        // Its thread and its answer under it, in the order they were said.
         const pics = ans ? sentWith(ans, threads[v.id]) : []; // the pictures given with the answer show in it
         const replies = (threads[v.id] || []).filter(r => !pics.includes(r)).map(r => [r.ts, el('div', 'answer thread', el('b', '', shown(r.from)), r.body.text ? el('p', '', rich(r.body.text)) : null, filesOf(r.body.files), stamp(r.ts))]);
         if (ans) { // the answer as a reply: who and what, the time at its end
@@ -2546,7 +2550,7 @@ function quoteHead(q, authors, entries) {
   const m = t && t.nodeType === 3 && /^(\S+):$/.exec(t.data.trim());
   if (!m || !authors.has(m[1])) return;
   const want = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')).slice(0, 80);
-  if (!entries.some(v => v.from === m[1] && v.kind === 'msg' && words(v.body.text || '').includes(want))) return;
+  if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(v.body.text || '').includes(want))) return; // a question is quoted as a message is
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
