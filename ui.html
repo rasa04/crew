@@ -3011,7 +3011,10 @@ function renderInfo(st) {
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
   const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
   const at = n => held.indexOf(n);
-  const folks = st.members.filter(m => m.kind !== 'loop').sort((a, b) => at(a.name) >= 0 && at(b.name) >= 0 ? at(a.name) - at(b.name) : rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
+  // Every agent of the project is in a pipeline room and is woken there as anywhere; it shows its people, its own
+  // agents (the responsible and those of its role, as tester-2 by tester) and the orchestrator.
+  const staff = m => !st.card.step || m.kind === 'human' || m.name === lead || orch(m.name) || !!people[lead]?.role && people[m.name]?.role === people[lead].role;
+  const folks = st.members.filter(m => m.kind !== 'loop' && staff(m)).sort((a, b) => at(a.name) >= 0 && at(b.name) >= 0 ? at(a.name) - at(b.name) : rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
   peopleOrder = folks.map(m => m.name);
   $('#people').replaceChildren(...folks.map(m => {
     const human = m.kind === 'human', on = m.listening && !m.muted, work = !human && isBusy(m.name);
@@ -3037,7 +3040,8 @@ function renderInfo(st) {
   const t = topic ? el('span', 'htopic', topic) : null;
   $('#title').replaceChildren(a || room, t || '');
   // The human's own bridge listens everywhere: only agents and loops count.
-  $('#sub').replaceChildren(el('span', '', T.people_n(st.members.length, st.members.filter(m => m.listening && m.kind !== 'human').length)));
+  const counted = st.card.step ? folks : st.members; // a pipeline room counts the people it shows
+  $('#sub').replaceChildren(el('span', '', T.people_n(counted.length, counted.filter(m => m.listening && m.kind !== 'human').length)));
   // Untagged, a message goes to the room's responsible (the store decides); a remote one's ears are not seen from here.
   const r = st.members.find(m => m.name === lead), deaf = r && r.kind !== 'human' && !r.remote && !r.listening;
   const pick = list => list[[...room].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0) % list.length]; // the same words in a room every time
