@@ -1,6 +1,6 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-import { forSubagent, frame, mayRun, speaks, split } from './register'
+import { agentSpec, forSubagent, frame, mayRun, speaks, split } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -561,4 +561,76 @@ test('a name another session holds leaves the shared watch; the others stay in i
   expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])])
   const again = await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
+})
+
+const EDITOR = `---
+name: crew-editor
+description: Пишет в Jira: комментарии, статусы — по заявкам
+effort: high
+autoCompactWindow: 300000
+experimental:
+  cacheTtl: 1h
+skills:
+  - crew-agent
+  - jira-rules:jira-rules
+disallowedTools: mcp__a__b, mcp__a__c
+---
+Ты редактор.
+`
+
+test('an agent file reads as a spec: its body the prompt, lists of either kind, nested keys left out', () => {
+  expect(agentSpec(EDITOR)).toEqual({
+    prompt: 'Ты редактор.', description: 'Пишет в Jira: комментарии, статусы — по заявкам', effort: 'high', autoCompactWindow: 300000,
+    skills: ['crew-agent', 'jira-rules:jira-rules'], disallowedTools: ['mcp__a__b', 'mcp__a__c'],
+  })
+  expect(agentSpec('no frontmatter')).toBeUndefined()
+  expect(agentSpec('---\nname: x\ndescription: d\nhooks:\n  Stop: []\n---\nhi')).toBeUndefined()
+})
+
+test('a role the page gave its own window starts as a copy of its file with it, from the turn after the copy is made', async ($, on) => {
+  const registered: unknown[] = [], spawned: string[] = [], ran: string[][] = []
+  const context = '{"editor":200000,"task":300000,"auditor":250000}'
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => {
+    const files: Record<string, string> = {
+      '/w/proj/.claude/agents/crew-editor.md': EDITOR,
+      '/w/proj/.claude/agents/crew-task.md': '---\nname: crew-task\ndescription: dev\nautoCompactWindow: 300000\n---\ngo',
+      '/cfg/agents/crew-auditor.md': '---\nname: crew-auditor\ndescription: audits\n---\naudit',
+    }
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
+  })
+  on('process.run', (_$, e) => {
+    ran.push(e.argv)
+    return { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? `{"model":"claude-opus-5-5","context":${context}}` : '', stderr: '' } }
+  })
+  on('tool.call', { tool: 'Agent' }, () => ({ result: { content: [{ type: 'text', text: 'started' }] } }))
+  on('agent.register', (_$, e) => {
+    registered.push(e)
+    return { value: { agent: `crew:${e.name}` } }
+  })
+  on('agent.spawn', (_$, e) => {
+    spawned.push(e.subagentType)
+    return { model: 'inherit', agentId: 'ag1' }
+  })
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
+  // The task's window is its file's: no copy. The auditor's file is the user's.
+  expect(registered).toEqual([
+    { ...agentSpec(EDITOR), name: 'crew-editor', description: 'crew-editor with the context window set in Crew: start crew-editor, it runs this.', autoCompactWindow: 200000 },
+    { prompt: 'audit', description: 'crew-auditor with the context window set in Crew: start crew-auditor, it runs this.', name: 'crew-auditor', autoCompactWindow: 250000 },
+  ])
+  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-editor' }) // before the first turn: the copy is not dispatched yet
+  await $.prompt.submit({ text: 'start' })
+  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-editor' })
+  await $.agent.spawn({ description: 'Тим', prompt: 'go', subagentType: 'crew-task' })
+  expect(spawned).toEqual(['crew-editor', 'crew:crew-editor', 'crew-task'])
+  // The model may name the copy itself: its role is the role's.
+  await $.tool.call({ tool: 'Agent', description: 'Ада', prompt: 'go', subagent_type: 'crew:crew-editor' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  expect(ran).toContainEqual(['crew', 'person', 'Ада', 'role=editor'])
 })

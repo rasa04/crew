@@ -1,17 +1,20 @@
 package main
 
 // The model and effort Claude Code subagents run on when they start under a
-// Crew name, and the model of Explore, Claude Code's code search, in a
-// session in Crew: the human picks them on the page, the crew mod applies
-// them as a subagent starts. Kept per device, beside its other settings.
+// Crew name, the compaction window of each role's agents, and the model of
+// Explore, Claude Code's code search, in a session in Crew: the human picks
+// them on the page, the crew mod applies them as a subagent starts. Kept per
+// device, beside its other settings.
 
 import (
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sync"
 )
@@ -20,13 +23,20 @@ type agentPrefs struct {
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
 	Explore string `json:"explore"` // a model, or "inherit": the model of the session that starts it
+	// Context: by role (crew-<role> agents), the tokens at which its agents
+	// compact their conversation; a role left out keeps its agent file's.
+	Context map[string]int `json:"context,omitempty"`
 }
 
 // Models by full id: an alias moves to the next release on its own.
 var (
 	agentModels  = []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
 	agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+	agentRole    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 )
+
+// The compaction windows Claude Code takes for an agent.
+const minWindow, maxWindow = 100_000, 1_000_000
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 
@@ -114,8 +124,20 @@ func saveAgentPrefs(dir string, q agentPrefs) (agentPrefs, error) {
 		}
 		p.Explore = q.Explore
 	}
-	if q.Model == "" && q.Effort == "" && q.Explore == "" {
-		return p, errors.New("nothing to set: model, effort or explore")
+	for role, n := range q.Context {
+		if !agentRole.MatchString(role) || n < minWindow || n > maxWindow {
+			return p, fmt.Errorf("context %s=%d: a role and %d to %d tokens", role, n, minWindow, maxWindow)
+		}
+	}
+	if len(q.Context) > 0 {
+		p.Context = maps.Clone(p.Context)
+		if p.Context == nil {
+			p.Context = map[string]int{}
+		}
+		maps.Copy(p.Context, q.Context)
+	}
+	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 {
+		return p, errors.New("nothing to set: model, effort, explore or context")
 	}
 	return p, saveJSON(agentPrefsPath(dir), p)
 }

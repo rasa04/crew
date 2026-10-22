@@ -82,7 +82,11 @@ type Mod = {
   sending: boolean
   names: Map<string, string> // agent id → its description, the Crew name it works as
   scanned?: number // when the session's subagent files were last read
-  windows: Map<string, number | undefined> // agent type → its compaction window, from its file
+  windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
+  // A role's type (crew-editor) → the copy of its agent file registered with
+  // the page's window for it, which a spawn of the role starts in its place
+  // once ready: a type registered is dispatched from the next turn on.
+  copies: Map<string, { agent: string; window: number; ready: boolean }>
   beats: Map<string, number> // name → when the daemon last heard it works
   reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
@@ -201,23 +205,78 @@ async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefin
   const { context } = await $.session.usage()
   if (agentId === undefined) return ['--transcript', `${await sessionDir($)}.jsonl`, ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
-  if (type !== undefined && !m.windows.has(type)) m.windows.set(type, await compactWindow($, type))
+  if (type !== undefined && !m.windows.has(type)) m.windows.set(type, agentSpec(await agentFile($, type) ?? '')?.autoCompactWindow as number | undefined)
   const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
   return ['--transcript', `${await sessionDir($)}/subagents/agent-${agentId}.jsonl`, '--window', String(window)]
 }
 
-// compactWindow: autoCompactWindow from the agent's file, the project's or
-// the user's.
-async function compactWindow($: EngineInterface, type: string): Promise<number | undefined> {
+// agentFile: an agent type's file, the project's or the user's.
+async function agentFile($: EngineInterface, type: string): Promise<string | undefined> {
   for (const dir of [`${await $.session.root()}/.claude/agents`, `${await configDir($)}/agents`]) {
     try {
-      const n = /^autoCompactWindow:\s*(\d+)/m.exec(String(await $.fs.read(`${dir}/${type}.md`)))?.[1]
-      if (n !== undefined) return Number(n)
+      return String(await $.fs.read(`${dir}/${type}.md`))
     } catch {
       // no such file there
     }
   }
   return undefined
+}
+
+// SPEC_KEYS: the frontmatter an agent file's copy carries (the rest, color or
+// experimental, does nothing for it); LIST_KEYS take a list or commas.
+type AgentSpec = Parameters<EngineInterface['agent']['register']>[0]
+const SPEC_KEYS = ['description', 'tools', 'disallowedTools', 'model', 'effort', 'permissionMode', 'maxTurns', 'autoCompactWindow', 'skills', 'initialPrompt', 'memory', 'background', 'omitClaudeMd', 'isolation']
+const LIST_KEYS = ['tools', 'disallowedTools', 'skills']
+
+// agentSpec reads an agent file as $.agent.register takes it, its body the
+// prompt. ponytail: the YAML agent files use (a value a line, lists of plain
+// items); a file with MCP servers or hooks of its own gets no copy.
+export function agentSpec(text: string): Record<string, unknown> | undefined {
+  const f = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
+  if (f === null) return undefined
+  const spec: Record<string, unknown> = { prompt: f[2].trim() }
+  const plain = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, '$2')
+  let list: string[] | undefined
+  for (const l of f[1].split(/\r?\n/)) {
+    const item = /^\s+-\s+(.+)$/.exec(l)
+    if (item !== null) {
+      list?.push(plain(item[1]))
+      continue
+    }
+    const kv = /^(\w+):\s*(.*)$/.exec(l)
+    if (kv === null) continue // a nested key's line
+    const [, k, v] = kv
+    list = undefined
+    if (k === 'mcpServers' || k === 'hooks') return undefined
+    if (!SPEC_KEYS.includes(k)) continue
+    if (LIST_KEYS.includes(k)) spec[k] = list = v === '' ? [] : v.split(',').map(plain).filter(Boolean)
+    else if (v !== '') spec[k] = /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : plain(v)
+  }
+  return spec
+}
+
+// copyRoles registers, for a role the page gave its own window, a copy of the
+// role's agent file with that window: Claude Code reads agent files once, as
+// the session starts, and an agent's window only from its definition. A spawn
+// of the role starts the copy (agent.spawn); the model sees it too, as the
+// role's stand-in: a type hidden from it is one no spawn of its can take. A
+// copy refused leaves the role on its file.
+async function copyRoles($: EngineInterface, m: Mod) {
+  const { context = {} } = await agentPrefs($, m)
+  for (const [role, window] of Object.entries(context)) {
+    const type = `crew-${role}`, had = m.copies.get(type)
+    if (had?.window === window) continue
+    const spec = agentSpec(await agentFile($, type) ?? '')
+    if (typeof spec?.description !== 'string' || (had === undefined && spec.autoCompactWindow === window)) continue
+    try {
+      const description = `${type} with the context window set in Crew: start ${type}, it runs this.`
+      const { agent } = await $.agent.register({ ...spec, name: type, description, autoCompactWindow: window } as AgentSpec)
+      m.copies.set(type, { agent, window, ready: had?.ready ?? false })
+      m.windows.set(agent, window)
+    } catch {
+      // the schema or the session refused it
+    }
+  }
 }
 
 // configDir: never a relative path, which a write would turn into folders in the project.
@@ -267,7 +326,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
 
 // agentPrefs: the model and effort the page set for subagents under Crew
 // names (crew agents); a failure is nothing set, until the next look.
-type Prefs = { model?: string; effort?: string; explore?: string }
+type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number> }
 
 async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
   if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
@@ -433,12 +492,16 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), reports: new Map(), windows: new Map(), people: new Map(), batch: [] }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [] }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
   // failed or was stopped answered nothing: that notice reaches it.
   on('prompt.submit', async ($, e, next) => {
+    // A turn begins: copies registered before it are dispatched now, and the
+    // page's windows are looked at again for the next.
+    for (const c of m.copies.values()) c.ready = true
+    void copyRoles($, m).catch(() => {})
     const id = handBack(e.text)
     const a = id === undefined || /<status>(failed|killed)</.test(e.text) ? undefined : m.handed.get(id)
     return a === undefined ? next(e) : { drop: `${a.name} answered in Crew` }
@@ -491,7 +554,7 @@ export const register: Register = on => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
     if (typeof call.description !== 'string') return next(e)
     // Its role goes whoever listens for it: a session that joined it with `crew join` and reads `crew watch` starts it too.
-    const role = typeof call.subagent_type === 'string' ? /^crew-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
+    const role = typeof call.subagent_type === 'string' ? /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
     if (role !== undefined) {
       // Taken at once, as the spawn goes on; given back if the daemon refuses
       // it (an agent at work, a role set on the page). A daemon restarting is
@@ -511,6 +574,9 @@ export const register: Register = on => {
     return ran
   })
   on('agent.spawn', async ($, e, next) => {
+    // A role with a window of its own on the page starts as its copy.
+    const copy = m.copies.get(e.subagentType)
+    if (copy?.ready && e.resume === undefined) e = { ...e, subagentType: copy.agent }
     // Explore, Claude Code's read-only code search, runs on the model the page
     // set (Haiku unless changed; inherit: the session's). Only in a session in
     // Crew: the mod leaves others alone.
@@ -528,6 +594,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     await $.command.register({ name: 'crew', description: 'Crew rooms with open questions, leases and tasks' })
+    await copyRoles($, m).catch(() => {}) // before the first turn, which starts the roles' agents
+
     try {
       const dir = await sessionDir($)
       const saved = await $.fs.read(`${dir}/crew.json`).catch(() => $.fs.read(`${dir}/veche.json`)) // veche.json: saved before the new name

@@ -51,8 +51,8 @@ Usage:
   crew tester [NAME [login=… password=… account=… note=…]]
                                              testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
-  crew agents [model=ID] [effort=high] [explore=ID|inherit]
-                                             what Claude Code subagents under Crew names run on, and Explore
+  crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
+                                             what Claude Code subagents under Crew names run on, a role's context window, and Explore
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
   crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
@@ -535,11 +535,19 @@ func run(args []string) error {
 	case "agents":
 		var p agentPrefs
 		if len(pos) > 0 {
-			f, err := kv(pos, "model", "effort", "explore")
+			f, err := kv(pos, "model", "effort", "explore", "context")
 			if err != nil {
 				return err
 			}
 			p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
+			if c := f["context"]; c != "" { // context=editor:200000
+				role, n, _ := strings.Cut(c, ":")
+				w, err := strconv.Atoi(n)
+				if err != nil {
+					return fmt.Errorf("context=%s: a role and its tokens, editor:200000", c)
+				}
+				p.Context = map[string]int{role: w}
+			}
 			if err := c.post("/api/agents", p, &p); err != nil {
 				return err
 			}
