@@ -579,7 +579,6 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
   background: linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
-@media (prefers-reduced-motion: no-preference) { #log.give { transition: padding-bottom .6s ease-in-out; } } /* room the agents' rows left, given back: the newest message glides down to the box */
 #dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
@@ -870,7 +869,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
-#doing { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; }
+#doing { position: absolute; left: var(--gut); right: var(--gut); bottom: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; pointer-events: none; } /* over the feed, taking no room: a row coming or going moves nothing */
+#doing .row { pointer-events: auto; }
 /* A row floats like a drop of glass: it rises in from a blur and springs, bobs
    and gives a little as it hangs there, and colour runs round its rim; each in
    a phase of its own (--i), and it sinks away when done. The rim is a conic
@@ -2798,37 +2798,19 @@ function sure(at, q, note, yes, go) {
   if (popAt(at, el('b', '', q), note ? el('p', '', note) : null, el('div', 'row', no, ok)) !== false) ok.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
-// The rows of agents at work count at the most they stood lately: a row that
-// came, went or changed moved the feed under its reader. The room they leave
-// is given back at once when it is out of sight, below the view, and else
-// after a while of the strip staying smaller, gliding: kept for good, a band
-// of empty room grew under the newest message in a busy room.
-// A reader at the newest stays there: at once as the box grows (text, a
-// picture), gliding as a row rises in. A glide's own steps do not count as the
-// reader scrolling back (glideUntil), or a box growing in it is left behind.
-let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0, dockGive = 0, dockGone = null;
+// The rows of agents at work hang over the feed above it and take no room: a
+// row that comes, goes or changes moves nothing under its reader. A reader at
+// the newest stays there as the box grows (text, a picture).
+let dockGone = null;
 function dock() {
-  const d = $('#doing'), kept = dockKeep, box = $('#composer .box');
+  const d = $('#doing'), box = $('#composer .box');
   const gone = box.matches('#composer:not(:focus-within):not(.dropping):not(.picking) .box:has(#text:empty)') && !$('#composer').classList.contains('sent');
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
   const toggled = dockGone !== null && gone !== dockGone;
   dockGone = gone;
-  // An open row's lines past its one (26px, as #doing .row) are its reader's: counted while there, never kept.
-  const lines = [...d.querySelectorAll('.row.open')].reduce((s, r) => s + Math.max(0, r.offsetHeight - 26), 0);
-  dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom) - lines;
-  if (dockRoom !== room) [dockKeep, dockRoom] = [0, room];
-  if (dockRows > dockKeep || log.scrollHeight - log.scrollTop - log.clientHeight >= dockKeep - dockRows + 8) dockKeep = dockRows; // and the reader stays off the end, not put back at it
-  clearTimeout(dockGive);
-  if (dockKeep > dockRows) dockGive = setTimeout(() => {
-    log.classList.add('give');
-    dockKeep = 0;
-    dock();
-    setTimeout(() => log.classList.remove('give'), 700);
-  }, 5000);
-  const h = $('#composer').offsetHeight - dockRows + dockKeep, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
+  const h = $('#composer').offsetHeight, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
   if (Math.abs(h - was) < .5) return;
-  if (h > was) log.classList.remove('give'); // grown, the end is there at once
   $('main').style.setProperty('--dock', h + 'px');
   // The box came or went: the end moves at once, and what moved glides from where it stood, drawn by the GPU, not laid out each frame.
   if (toggled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -2839,11 +2821,7 @@ function dock() {
     if (!d.hidden) glide(d);
     return;
   }
-  if (!(h > was && stick)) return;
-  if (dockKeep > kept && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    glideUntil = performance.now() + 800;
-    log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
-  } else log.scrollTop = log.scrollHeight;
+  if (h > was && stick) log.scrollTop = log.scrollHeight;
 }
 new ResizeObserver(dock).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
@@ -4071,10 +4049,9 @@ let stick = true; // the reader is at the newest: the feed keeps them there as i
 let lastTop = 0; // where the feed stood at its last scroll
 let dayOff;
 log.onscroll = () => {
-  if (dockKeep > dockRows) dock(); // the room rows left may be out of sight now
   // Scrolled back at all, nothing pulls the reader down. Only back: a picture
   // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
-  if (performance.now() > glideUntil) stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
+  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
   lastTop = log.scrollTop;
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
@@ -4091,7 +4068,6 @@ log.onscroll = () => {
   dayOff = setTimeout(() => pill.classList.remove('on'), 1200);
 };
 const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
-for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) log.addEventListener(ev, () => { glideUntil = 0; }, {passive: true}); // the reader's own scroll ends a glide's grace
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
 new ResizeObserver(toEnd).observe(log, {box: 'border-box'}); // the window resized; not its padding, which dock() moves to the end itself
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
