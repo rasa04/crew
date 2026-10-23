@@ -5,14 +5,16 @@ package main
 // ends (crew busy). It lives in the daemon's memory for the page alone,
 // kept over a restart in busy.json: nothing is signed or synced, so another
 // device's agents show only on their own device.
-// ponytail: saved only when the daemon stops; a kill -9 loses it until the
-// agents report again.
+// ponytail: written busySaveEvery after a change, so a kill -9 loses that
+// last stretch: a turn that ended in it shows at work until its report runs
+// out (3 min by default).
 
 import (
 	"bytes"
 	"cmp"
 	"encoding/json"
 	"io"
+	"log"
 	"maps"
 	"os"
 	"path/filepath"
@@ -34,6 +36,28 @@ type busyMap struct {
 	paths map[string]string     // name → its transcript, where what it does and has seen are read
 	reads map[string]transcriptRead
 	asks  map[string]askingNow // name → the call it waits to be let run, in its session's window
+	file  string               // busy.json, once load named it
+	soon  *time.Timer          // the write the changes since the last one wait for
+}
+
+// busySaveEvery: how long a change waits to be written. Agents report at
+// every tool call, several a second between them; one write per 5 s at most
+// keeps the disk quiet and loses little to a crash next to the 3 minutes a
+// report holds an agent busy.
+var busySaveEvery = 5 * time.Second
+
+// changed has what save keeps written soon, once for all the changes
+// meanwhile; b.mu is held.
+func (b *busyMap) changed() {
+	if b.file == "" || b.soon != nil {
+		return
+	}
+	path := b.file
+	b.soon = time.AfterFunc(busySaveEvery, func() {
+		if err := b.save(path); err != nil {
+			log.Printf("busy: %v", err)
+		}
+	})
 }
 
 // askingNow: a call its session asks the human to let run (its
@@ -433,6 +457,7 @@ func (b *busyMap) setContext(name string, c contextUse) {
 		b.ctx = map[string]contextUse{}
 	}
 	b.ctx[name] = c
+	b.changed()
 }
 
 func (b *busyMap) contexts() map[string]contextUse {
@@ -470,21 +495,28 @@ type busySaved struct {
 	Ctx   map[string]contextUse `json:"ctx"`
 }
 
+// save writes under b.mu, so of two writes the later holds the later state.
 func (b *busyMap) save(path string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.soon != nil { // this write covers it
+		b.soon.Stop()
+		b.soon = nil
+	}
 	return saveJSON(path, busySaved{b.until, b.ctx})
 }
 
-// load takes back what save kept; what ran out meanwhile list drops.
+// load takes back what save kept, and has each change written there soon
+// after; what ran out meanwhile list drops.
 func (b *busyMap) load(path string) {
 	var v busySaved
-	if loadJSON(path, &v) != nil {
-		return
-	}
+	err := loadJSON(path, &v)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.until, b.ctx = v.Until, v.Ctx
+	b.file = path
+	if err == nil {
+		b.until, b.ctx = v.Until, v.Ctx
+	}
 }
 
 // set marks name busy for d, or no longer busy when d is zero.
@@ -494,6 +526,7 @@ func (b *busyMap) set(name string, d time.Duration) {
 	if b.until == nil {
 		b.until = map[string]int64{}
 	}
+	defer b.changed()
 	if d <= 0 { // its turn is over: no call of it waits
 		delete(b.until, name)
 		delete(b.doing, name)

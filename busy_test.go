@@ -35,6 +35,39 @@ func TestBusyComesAndGoes(t *testing.T) {
 	}
 }
 
+// A kill -9 keeps what was reported a moment before it, and reports at every
+// tool call do not write busy.json at every one.
+func TestBusySavedAsItChanges(t *testing.T) {
+	old := busySaveEvery
+	busySaveEvery = 50 * time.Millisecond
+	defer func() { busySaveEvery = old }()
+	p := filepath.Join(t.TempDir(), "busy.json")
+	var b busyMap
+	b.load(p)
+	b.set("gone", time.Minute)
+	b.set("gone", 0)
+	writes, last := 0, os.FileInfo(nil)
+	for start := time.Now(); time.Since(start) < 300*time.Millisecond; time.Sleep(time.Millisecond) {
+		b.set("a", time.Minute)
+		b.setContext("a", contextUse{10, 100})
+		if fi, err := os.Stat(p); err == nil && (last == nil || !os.SameFile(fi, last)) {
+			writes, last = writes+1, fi
+		}
+	}
+	if writes > 8 { // ~300 reports, a write per 50 ms at most
+		t.Fatalf("%d writes for reports in 300 ms", writes)
+	}
+	b.set("b", time.Minute)
+	b.set("brief", 100*time.Millisecond) // runs out while the daemon is down
+	time.Sleep(150 * time.Millisecond)
+	var back busyMap // the daemon killed: no save on stop
+	back.load(p)
+	got := back.list()
+	if _, ok := got["b"]; !ok || len(got) != 2 || back.contexts()["a"] != (contextUse{10, 100}) {
+		t.Fatalf("after a kill: busy %v, ctx %v; want a and b alone", got, back.contexts())
+	}
+}
+
 func TestDoingLastsTheTurn(t *testing.T) {
 	var b busyMap
 	b.set("a", time.Minute)
