@@ -2918,7 +2918,7 @@ function renderDoing() {
     if (!r) {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
-      r.onclick = () => performance.now() - (r.droppedAt || 0) > 300 && foldRow(r);
+      r.onclick = e => e.detail < 2 && performance.now() - (r.droppedAt || 0) > 300 && foldRow(r); // a double click's second press puts it back, not folds it
       draggable(r);
     }
     if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
@@ -2983,7 +2983,21 @@ function draggable(r) {
     r.addEventListener('pointerup', up);
     r.addEventListener('pointercancel', up);
   });
-  r.addEventListener('dblclick', () => { delete freeAt[r.dataset.who]; keepFree(); placeFree(r); });
+  r.addEventListener('dblclick', () => { // it melts where it hangs and comes in again in its place
+    if (!freeAt[r.dataset.who] || r.goingBack) return;
+    if (r.dataset.open === '1') foldRow(r); // the first press of the two folded it open
+    const back = () => {
+      r.goingBack = false;
+      delete freeAt[r.dataset.who]; // kept till now: a tick while it melts leaves it where it hangs
+      keepFree();
+      placeFree(r);
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) r.animate({opacity: [0, 1], scale: [.86, 1], filter: ['blur(6px)', 'blur(0)']}, {duration: 420, easing: 'cubic-bezier(.2, .9, .3, 1.35)'});
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return back();
+    r.goingBack = true;
+    const out = r.animate({opacity: [1, 0], scale: [1, .86], filter: ['blur(0)', 'blur(6px)']}, {duration: 200, easing: 'ease-in', fill: 'forwards'});
+    out.onfinish = () => { out.cancel(); back(); };
+  });
 }
 // spring: a row's width goes from what it was to what it is now, past it
 // once and back, as something with give would.
