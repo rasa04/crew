@@ -1,0 +1,8 @@
+{
+  "model": "claude-sonnet-5-5",
+  "effort": "xhigh",
+  "explore": "inherit",
+  "context": {
+    "task": 200000
+  }
+}

@@ -1,0 +1,24 @@
+$ crew rights
+{"card":{"ai":["auditor"],"e2e":["tester*"]},"lease":{"main4":["builder","eva"]},"skill":{"stand-reload":["builder"]}}
+$ crew agents
+{"model":"claude-sonnet-5-5","effort":"xhigh","explore":"inherit","context":{"task":200000}}
+$ crew person eva
+{"display":"Арсения","gender":"she"}
+$ crew person alice
+{"avatar":"48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png","display":"Alice"}
+$ crew rooms
+TASK-1                      17 entries  last 01-01 00:43  questions 1  leases 0  tasks 2
+                         responsible eva is not listening
+dans                         2 entries  last 01-01 00:42  questions 0  leases 0  tasks 0
+joint                        4 entries  last 01-01 00:38  questions 0  leases 0  tasks 0
+noisy                        1 entries  last 01-01 00:30  questions 0  leases 0  tasks 0
+e2e                          1 entries  last 01-01 00:11  questions 0  leases 0  tasks 0
+main4                        8 entries  last 01-01 00:10  questions 0  leases 0  tasks 0
+                         responsible builder is not listening
+archived: old
+$ crew peer
+this device: alice 5989dd97c81a5c5b10d6a0534123d05d0ae1d5693cb9bd571282a3eaaf06dc77
+listening on 127.0.0.1:0 for 1 key(s)
+peer 127.0.0.1:1 c7959cd8… down: …
+peer 127.0.0.1:1 98b350a0… down: …; dan's room dans, by invite
+guest carol with agent kim in joint, by invite

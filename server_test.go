@@ -14,7 +14,9 @@ import (
 )
 
 // TestMain lets dial start this binary as the daemon, as it starts crew.
+// Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
+	time.Local = time.UTC
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := run(os.Args[1:]); err != nil {
 			os.Exit(1)

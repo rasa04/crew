@@ -1,0 +1,14 @@
+{
+  "until": {
+    "eva": 946710000000
+  },
+  "ctx": {
+    "eva": {
+      "tokens": 120000,
+      "window": 200000
+    }
+  },
+  "paths": {
+    "eva": "/nowhere/eva.jsonl"
+  }
+}

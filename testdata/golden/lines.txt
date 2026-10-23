@@ -1,0 +1,163 @@
+00:01 [main4] room created by alice
+00:01 [main4] + alice (human)
+00:01 [main4] alice → eva: hello @eva, the stand is yours today
+00:02 [main4] + eva (agent)
+00:02 [main4] ? eva → alice: deploy TASK-1 now? [yes / no] #8c58c819
+00:03 [main4] ✓ alice on #8c58c819 «deploy TASK-1 now?»: yes, go
+00:04 [main4] card by eva: responsible=builder; step=build; topic=Stand builds
+00:05 [main4] lease: eva took main4 until 00:15 (deploy TASK-1)
+00:06 [main4] + builder (agent)
+00:06 [main4] builder wait
+00:07 [main4] lease: eva released main4
+00:08 [main4] lease: builder took main4 until 01:08 (nightly)
+00:14 [TASK-1] room created by eva
+00:14 [TASK-1] + alice (human)
+00:14 [TASK-1] + eva (agent)
+00:14 [TASK-1] eva: starting on the widget
+00:15 [TASK-1] card by eva: branch=TASK-1-widget; folder=EPIC-7; responsible=eva; ticket=https://jira.example/browse/TASK-1; todo=ok; topic=Fix the widget; work=run
+00:16 [TASK-1] task #1f7791e0 eva: working 1/3 — checklist run
+00:17 [TASK-1] task #1f7791e0 eva: working 2/3
+00:18 [TASK-1] task #1f7791e0 eva: completed — all three pass
+00:19 [TASK-1] task #df3d40d4 eva: working — e2e cases
+00:20 [TASK-1] alice → eva: how is it going? ⏎ second line
+00:21 [TASK-1] eva → alice: fine, see the MR (re #17150ca4)
+00:22 [TASK-1] alice → eva: look: ![the screen]($CREW_HOME/blobs/48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png) and the log [file build.log, text/plain, 2 KB: $CREW_HOME/blobs/6fec3ca064238893df86943cb646c2f6d0a1b9195a24fdadca2e7a8d38704dcf.log]
+00:23 [TASK-1] + watch-x (loop)
+00:23 [TASK-1] task #dce3569d watch-x: working — ↻ every 2m: crew task https://jira.example/browse/TASK-1
+00:24 [TASK-1] watch-x → eva: MR !12: pipeline green
+00:25 [TASK-1] ? eva → alice: ready for audit? #ddab8422
+00:26 [TASK-1] ? eva → alice: ready for the AI audit? [yes / later] #56a2c28d (replaces #ddab8422)
+00:27 [TASK-1] lease: eva took stand until 00:27 (check the widget)
+00:28 [old] room created by alice
+00:28 [old] + alice (human)
+00:28 [old] alice → all: an old talk
+00:29 [old] alice archive
+00:30 [noisy] room created by builder
+00:30 [noisy] + alice (human)
+00:30 [noisy] + builder (agent)
+00:30 [noisy] builder → all: build log follows
+00:31 [noisy] alice mute
+00:32 [joint] room created by alice
+00:32 [joint] + alice (human)
+00:32 [joint] alice → all: welcome, @all
+00:33 [joint] + carol (human)
+00:33 [joint] + kim (agent)
+00:35 [joint] kim → alice: hi, kim here
+00:36 [joint] ? kim → alice: may I push to the shared branch? #36de29ed
+00:35 [joint] + carol (human)
+00:35 [joint] + kim (agent)
+00:38 [joint] ✓ alice on #36de29ed «may I push to the shared branch?»: yes
+00:39 [dans] room created by dan
+00:39 [dans] + dan (human)
+00:39 [dans] dan → all: our room, welcome
+00:40 [dans] + alice (human)
+00:40 [dans] + eva (agent)
+00:42 [dans] + alice (human)
+00:42 [dans] + eva (agent)
+00:42 [dans] eva → dan: eva here
+00:11 [e2e] room created by tester
+00:11 [e2e] lease: tester took stand until 00:11 (e2e run)
+00:11 [e2e] + ali (human)
+00:11 [e2e] + tester (agent)
+00:12 [TASK-1] room created by ali
+00:12 [TASK-1] + ali (human)
+00:12 [TASK-1] card by ali: ai=ok; build=run
+00:13 [TASK-1] ali → eva: the report, @eva [file report.pdf, application/pdf, 1 KB: not on this device yet]
+00:10 [main4] tester → builder: e2e green on main4
+00:10 [main4] + ali (human)
+00:10 [main4] + tester (agent)
+00:43 [TASK-1] lease: eva released stand
+00:07 [main4] crew: main4 is free (released by eva); your turn: lease it by 05:09:00 if you still need it, or the next in line gets it
+00:43 [TASK-1] crew: you lost stand to tester: their lease came first from another device; stop using it
+00:01 [main4] room created by alice (new room: check the name)
+# TASK-1
+here: ali, alice, eva, watch-x (loop)
+card:
+  ai=ok
+  branch=TASK-1-widget
+  build=run
+  folder=EPIC-7
+  responsible=eva
+  ticket=https://jira.example/browse/TASK-1
+  todo=ok
+  topic=Fix the widget
+  work=run
+open question #56a2c28d eva → alice: ready for the AI audit? [yes / later]
+task #dce3569d watch-x: working  — ↻ every 2m: crew task https://jira.example/browse/TASK-1
+task #df3d40d4 eva: working  — e2e cases
+---
+00:14 [TASK-1] eva: starting on the widget
+00:15 [TASK-1] card by eva: branch=TASK-1-widget; folder=EPIC-7; responsible=eva; ticket=https://jira.example/browse/TASK-1; todo=ok; topic=Fix the widget; work=run
+00:16 [TASK-1] task #1f7791e0 eva: working 1/3 — checklist run
+00:18 [TASK-1] task #1f7791e0 eva: completed — all three pass
+00:19 [TASK-1] task #df3d40d4 eva: working — e2e cases
+00:20 [TASK-1] alice → eva: how is it going? ⏎ second line
+00:12 [TASK-1] card by ali: ai=ok; build=run
+00:21 [TASK-1] eva → alice: fine, see the MR (re #17150ca4)
+00:13 [TASK-1] ali → eva: the report, @eva [file report.pdf, application/pdf, 1 KB: not on this device yet]
+00:22 [TASK-1] alice → eva: look: ![the screen]($CREW_HOME/blobs/48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png) and the log [file build.log, text/plain, 2 KB: $CREW_HOME/blobs/6fec3ca064238893df86943cb646c2f6d0a1b9195a24fdadca2e7a8d38704dcf.log]
+00:23 [TASK-1] task #dce3569d watch-x: working — ↻ every 2m: crew task https://jira.example/browse/TASK-1
+00:24 [TASK-1] watch-x → eva: MR !12: pipeline green
+00:25 [TASK-1] ? eva → alice: ready for audit? #ddab8422
+00:26 [TASK-1] ? eva → alice: ready for the AI audit? [yes / later] #56a2c28d (replaces #ddab8422)
+00:27 [TASK-1] lease: eva took stand until 00:27 (check the widget)
+00:43 [TASK-1] lease: eva released stand
+card TASK-1:
+ai=ok
+branch=TASK-1-widget
+build=run
+folder=EPIC-7
+responsible=eva
+ticket=https://jira.example/browse/TASK-1
+todo=ok
+topic=Fix the widget
+work=run
+# dans
+here: alice, dan, eva
+---
+00:39 [dans] dan → all: our room, welcome
+00:42 [dans] eva → dan: eva here
+card dans:
+# e2e
+here: ali, tester (another device)
+lease: stand held by tester until 00:11 (e2e run)
+---
+00:11 [e2e] lease: tester took stand until 00:11 (e2e run)
+card e2e:
+# joint
+here: alice, carol, kim (another device)
+---
+00:32 [joint] alice → all: welcome, @all
+00:35 [joint] kim → alice: hi, kim here
+00:36 [joint] ? kim → alice: may I push to the shared branch? #36de29ed
+00:38 [joint] ✓ alice on #36de29ed «may I push to the shared branch?»: yes
+card joint:
+# main4
+here: ali, alice, builder, eva, tester (another device)
+card:
+  responsible=builder
+  step=build
+  topic=Stand builds
+---
+00:01 [main4] alice → eva: hello @eva, the stand is yours today
+00:02 [main4] ? eva → alice: deploy TASK-1 now? [yes / no] #8c58c819
+00:03 [main4] ✓ alice on #8c58c819 «deploy TASK-1 now?»: yes, go
+00:04 [main4] card by eva: responsible=builder; step=build; topic=Stand builds
+00:05 [main4] lease: eva took main4 until 00:15 (deploy TASK-1)
+00:07 [main4] lease: eva released main4
+00:08 [main4] lease: builder took main4 until 01:08 (nightly)
+00:10 [main4] tester → builder: e2e green on main4
+card main4:
+responsible=builder
+step=build
+topic=Stand builds
+# noisy
+here: alice (muted), builder
+---
+00:30 [noisy] builder → all: build log follows
+card noisy:
+# old
+here: alice
+---
+00:28 [old] alice → all: an old talk
+card old:

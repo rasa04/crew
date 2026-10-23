@@ -1,0 +1,14 @@
+[
+  {
+    "room": "TASK-1",
+    "token": "ABCDEFGHIJKLMNOP2345",
+    "until": 946713600000,
+    "from": 946688400000
+  },
+  {
+    "room": "joint",
+    "token": "QRSTUVWXYZ234567ABCD",
+    "until": 946713600000,
+    "invite": true
+  }
+]

@@ -1,0 +1,24 @@
+[
+  {
+    "name": "watch-x",
+    "room": "TASK-1",
+    "to": [
+      "eva"
+    ],
+    "cmd": [
+      "/usr/local/bin/crew",
+      "task",
+      "https://jira.example/browse/TASK-1"
+    ],
+    "dir": "/tmp",
+    "every": 120000000000,
+    "until": "^Тикет закрыт",
+    "slowest": 900000000000,
+    "timeout": 600000000000,
+    "ends": 946771200000,
+    "task": "0123456789abcdef",
+    "last": "MR !12: pipeline green",
+    "ran": 946688400000,
+    "idle": 2
+  }
+]

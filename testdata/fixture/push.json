@@ -1,0 +1,14 @@
+{
+  "key": "_GLN8XkjlkciFd47Hs6fdgGjUmmnbDOq1h8H02bo23I",
+  "subs": [
+    {
+      "endpoint": "https://push.example/sub/1",
+      "keys": {
+        "p256dh": "BPtQ6oFr7lfG2i9K4uAeeqmEW17ozsvvLHFmqEQ-SaXFbS_-Cree_Qmin43Zn2sLziLhxFJLTmBUcdWVlxlSUiY",
+        "auth": "BwcHBwcHBwcHBwcHBwcHBw"
+      },
+      "lang": "ru",
+      "origin": "http://127.0.0.1:7878"
+    }
+  ]
+}

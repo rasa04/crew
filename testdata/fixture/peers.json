@@ -1,0 +1,28 @@
+{
+  "listen": "127.0.0.1:0",
+  "allow": [
+    "c7959cd862554670eb6170c9d680124697c226a2a814a986340ac795033972d2"
+  ],
+  "dial": [
+    {
+      "addr": "127.0.0.1:1",
+      "pub": "c7959cd862554670eb6170c9d680124697c226a2a814a986340ac795033972d2",
+      "name": "pc"
+    },
+    {
+      "addr": "127.0.0.1:1",
+      "pub": "98b350a0c7b7e6e061a5c63739fb4802400e8730276a854cbc4143abfbab0ac4",
+      "name": "dan",
+      "room": "dans"
+    }
+  ],
+  "guests": [
+    {
+      "pub": "138caa380d93b58278cabc0243df304978cb2fdc733d6b5fd95c2ea60eac42d1",
+      "name": "carol",
+      "agent": "cf0e774cf1b462abc4bea10ef02a10ffc54058c7e7f3d2443e3241cd5d8ca0e3",
+      "agent_name": "kim",
+      "room": "joint"
+    }
+  ]
+}

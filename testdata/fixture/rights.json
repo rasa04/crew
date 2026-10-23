@@ -1,0 +1,21 @@
+{
+  "card": {
+    "ai": [
+      "auditor"
+    ],
+    "e2e": [
+      "tester*"
+    ]
+  },
+  "lease": {
+    "main4": [
+      "builder",
+      "eva"
+    ]
+  },
+  "skill": {
+    "stand-reload": [
+      "builder"
+    ]
+  }
+}

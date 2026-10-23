@@ -1,0 +1,18 @@
+{
+  "alice": {
+    "avatar": "48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png",
+    "display": "Alice"
+  },
+  "builder": {
+    "display": "Еремей",
+    "gender": "he"
+  },
+  "eva": {
+    "display": "Арсения",
+    "gender": "she"
+  },
+  "tester": {
+    "gender": "she",
+    "role": "tester"
+  }
+}
