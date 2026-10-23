@@ -412,6 +412,9 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, todayUsage())
 	})
+	mux.HandleFunc("GET /api/spent", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, d.spent())
+	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.OpenAsks(s.Owner()))
 	})

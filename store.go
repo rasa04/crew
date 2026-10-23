@@ -289,6 +289,7 @@ type RoomInfo struct {
 	// A task's way to shipping, from its card: each step "<state> [note]",
 	// state one of wait, run, ok, fail, part, skip.
 	Track  map[string]string `json:"track,omitempty"`
+	Moved  int64             `json:"moved,omitempty"`  // when an entry last set a step of the track, ms
 	Deaf   bool              `json:"deaf,omitempty"`   // the responsible is an agent of this device nobody listens for
 	Muted  bool              `json:"muted,omitempty"`  // this device's human muted it
 	Host   string            `json:"host,omitempty"`   // whose room this is, when joined by their invite
@@ -1461,6 +1462,12 @@ func terminal(state string) bool {
 // and accepted.
 var trackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
 
+// setsTrack: whether a card entry's body sets a step of the track.
+func setsTrack(body []byte) bool {
+	var b cardBody
+	return json.Unmarshal(body, &b) == nil && slices.ContainsFunc(trackSteps, func(k string) bool { _, ok := b.Fields[k]; return ok })
+}
+
 // LastSaid: the text of what name said last in room that ok takes, or "".
 func (s *Store) LastSaid(room, name string, ok func(string) bool) string {
 	s.mu.Lock()
@@ -1507,6 +1514,9 @@ func (s *Store) Rooms() []RoomInfo {
 		}
 		me := Filter{For: s.owner.Name}
 		for _, e := range r.log {
+			if e.Kind == "card" && info.Track != nil && e.TS > info.Moved && setsTrack(e.Body) {
+				info.Moved = e.TS
+			}
 			if !service(e.Kind) {
 				info.Entries++
 				info.Last = e.TS

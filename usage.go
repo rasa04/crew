@@ -89,11 +89,12 @@ func countUsage(dirs []string, now time.Time) usageDay {
 // most of a transcript's bytes and is never parsed.
 var usageKey = []byte(`"usage"`)
 
-// tokenUsage: a model reply's input as a transcript logs it.
+// tokenUsage: a model reply's tokens as a transcript logs them.
 type tokenUsage struct {
 	Input int64 `json:"input_tokens"`
 	Write int64 `json:"cache_creation_input_tokens"`
 	Read  int64 `json:"cache_read_input_tokens"`
+	Out   int64 `json:"output_tokens"`
 }
 
 func countFile(path string, start time.Time, seen map[string]bool, d *usageDay) {
