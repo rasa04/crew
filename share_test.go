@@ -254,3 +254,32 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 		t.Fatal("a guest let out still writes in the room")
 	}
 }
+
+// A guest's card, lease and room entries never count, however they are
+// ordered: one the guest dated before their admission counts neither after a
+// restart nor on the host's other device.
+func TestGuestEntryBeforeAdmissionDoesNotCount(t *testing.T) {
+	dir := t.TempDir()
+	h, g, h2 := openTest(t, dir), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	h2.devices[h.owner.pub] = true
+	ga, _ := g.Join("ga")
+	mustPost(t, g, "ga", "r", "card", cardBody{Fields: map[string]string{"branch": "theirs"}}) // an early clock
+	mustPost(t, g, "ga", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 {
+		mustPost(t, h, "", "r", "msg", msgBody{Text: "busy"})
+	}
+	if err := h.Admit("r", "bob", g.owner.pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Ingest(feedOf(g, "r", "ga"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h2.Ingest(allLines(h), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []*Store{h, openTest(t, dir), h2} {
+		if st, _ := s.RoomState("r", 1); st.Card["branch"] != "" || len(st.Leases) != 0 {
+			t.Fatalf("%d: the guest's early entries count: card %v, leases %+v", i, st.Card, st.Leases)
+		}
+	}
+}

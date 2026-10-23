@@ -386,6 +386,7 @@ type Store struct {
 	devices map[string]bool   // this person's other devices (peers.json): they vouch for members
 	hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
 	other   map[string]bool   // keys of other people: guests let into a room, and a host's side
+	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
 	order   *os.File          // arrival order of entries, so positions survive a restart
 	missing map[string]bool   // blob files entries name that are not on this device: a round asks for them
 	fsync   func(*os.File) error
@@ -405,6 +406,7 @@ func Open(dir string) (*Store, error) {
 		devices: map[string]bool{},
 		hosts:   map[string]string{},
 		other:   map[string]bool{},
+		refold:  map[*Room]bool{},
 		now:     time.Now,
 		fsync:   (*os.File).Sync,
 		idents:  map[string]*ident{},
@@ -554,8 +556,8 @@ func (s *Store) apply(r *rec) {
 		}
 		room.files[f] = max(room.files[f], r.TS)
 	}
-	// Another person's in the room talks there: its card, leases and name stay the host's.
-	// ponytail: judged by what the fold has met: a guest's entry ordered before their admission counts as a stranger's.
+	// Another person's in the room talks there: its card, leases and name stay
+	// the host's, however its entries are ordered (refoldGuests).
 	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {
 		return
 	}
@@ -599,6 +601,9 @@ func (s *Store) apply(r *rec) {
 			}
 			room.members[b.Pub] = true
 			if b.Guest || host {
+				if !s.other[b.Pub] && room.feeds[b.Pub].seq > 0 { // what it wrote here may have been judged a stranger's
+					s.refold[room] = true
+				}
 				s.other[b.Pub] = true
 			}
 			if _, known := s.names[b.Pub]; !known {
@@ -1396,6 +1401,7 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	}
 	room.log = append(room.log, r) // the newest of all: it goes last and applies at once
 	s.apply(r)
+	s.refoldGuests()
 	s.publish(r)
 	return r, nil
 }
@@ -1809,6 +1815,16 @@ func (s *Store) mine(k string) bool {
 	}
 	o := cmp.Or(s.ownerOf[k], k)
 	return o == s.owner.pub || s.devices[o]
+}
+
+// refoldGuests folds again the rooms where a key became another person's after
+// its entries there were folded: one it dated before its admission counts as
+// another person's, the same after a restart and on every device.
+func (s *Store) refoldGuests() {
+	for room := range s.refold {
+		s.rebuild(room)
+	}
+	clear(s.refold)
 }
 
 // hostSide: the key is the invite's host's in a room this device joined by one.

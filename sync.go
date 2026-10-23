@@ -200,6 +200,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	for room := range dirty {
 		s.rebuild(room)
 	}
+	s.refoldGuests()
 	// Entries first: a notice carries the position of the last of them, and a
 	// cursor moved past it must not skip the rest of the batch.
 	for _, r := range fresh {

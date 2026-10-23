@@ -83,6 +83,7 @@ func (s *Store) loadRooms() error {
 		r.room.log = append(r.room.log, r)
 		s.apply(r)
 	}
+	s.refoldGuests()
 	// Positions follow arrival, as they did before the restart: cursors held
 	// by watchers stay valid.
 	s.all = s.arrival(recs)
