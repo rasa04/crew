@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/web"
 )
@@ -283,7 +284,7 @@ func (d *daemon) joinByInvite(code, agent string) (string, error) {
 	switch {
 	case resp.StatusCode != http.StatusOK:
 		return "", errors.New(cmp.Or(out.Error, resp.Status))
-	case !isHexID(out.Pub, 64) || checkRoomName(out.Room) != nil || out.Room != c.Room:
+	case !journal.IsHexID(out.Pub, 64) || checkRoomName(out.Room) != nil || out.Room != c.Room:
 		return "", errors.New("the inviter's Crew answered with another room")
 	}
 	pd := peerDial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}

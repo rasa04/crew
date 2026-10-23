@@ -15,6 +15,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rasa04/crew/internal/journal"
 )
 
 func openTest(t testing.TB, dir string) *Store {
@@ -57,21 +59,21 @@ func verifyFeeds(t *testing.T, dir string) int {
 		var head feedHead
 		sc := bufio.NewScanner(fh)
 		for sc.Scan() {
-			var st stored
+			var st journal.Stored
 			if err := json.Unmarshal(sc.Bytes(), &st); err != nil {
 				t.Fatalf("%s: %v", f, err)
 			}
 			sig, _ := hex.DecodeString(st.Sig)
 			if !ed25519.Verify(pub, st.E, sig) {
-				t.Fatalf("%s: bad signature at seq %d", f, head.seq+1)
+				t.Fatalf("%s: bad signature at seq %d", f, head.Seq+1)
 			}
-			var e Entry
+			var e journal.Entry
 			json.Unmarshal(st.E, &e)
-			if e.Seq != head.seq+1 || e.Prev != head.id {
+			if e.Seq != head.Seq+1 || e.Prev != head.ID {
 				t.Fatalf("%s: chain breaks at seq %d", f, e.Seq)
 			}
 			sum := sha256.Sum256(st.E)
-			head = feedHead{seq: e.Seq, id: hex.EncodeToString(sum[:])}
+			head = feedHead{Head: journal.Head{Seq: e.Seq, ID: hex.EncodeToString(sum[:])}}
 			n++
 		}
 		fh.Close()
@@ -228,7 +230,7 @@ func TestAnswers(t *testing.T) {
 	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
 		t.Fatal("carl answered a question addressed to alice")
 	}
-	if v := mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+short(ask.ID)+" «rebuild?»: yes") {
+	if v := mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+journal.Short(ask.ID)+" «rebuild?»: yes") {
 		t.Fatalf("the answer does not say what it answers: %s", lineOf(v))
 	}
 	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {

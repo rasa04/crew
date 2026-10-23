@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -87,7 +88,7 @@ func (s *Store) grants(res string) (live, last grant) {
 	for _, g := range all {
 		// Taken after one held in another room, before its release and before it ran out.
 		if slices.ContainsFunc(held, func(h grant) bool {
-			return h.room != g.room && (h.l.gone == 0 || newer(h.l.gone, h.l.holder, g.l.since, g.l.holder)) && g.l.from < h.l.until
+			return h.room != g.room && (h.l.gone == 0 || journal.Newer(h.l.gone, h.l.holder, g.l.since, g.l.holder)) && g.l.from < h.l.until
 		}) {
 			continue
 		}

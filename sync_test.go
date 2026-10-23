@@ -21,6 +21,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rasa04/crew/internal/journal"
 )
 
 func TestIngestChecksEveryEntry(t *testing.T) {
@@ -53,7 +55,7 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 	if err != nil || len(st.Entries) != 2 {
 		t.Fatalf("b sees %v, %v", st, err)
 	}
-	if a.room("r1").ID != b.room("r1").ID || a.room("r1").ID != roomID("r1") {
+	if a.room("r1").ID != b.room("r1").ID || a.room("r1").ID != journal.RoomID("r1") {
 		t.Fatal("room ids differ between devices")
 	}
 }
@@ -181,7 +183,7 @@ func TestTwoDevicesSync(t *testing.T) {
 	eventually(t, "same lease holder on both", func() bool { h := holder(a.store); return h != "" && h == holder(b.store) })
 
 	// b keeps the room on disk, not only in memory.
-	if _, err := os.Stat(filepath.Join(b.store.dir, "rooms", roomID("r1"))); err != nil {
+	if _, err := os.Stat(filepath.Join(b.store.dir, "rooms", journal.RoomID("r1"))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -275,8 +277,8 @@ func TestFeedServedToPeersAtOnce(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "r1", "msg", msgBody{Text: "x"})
 	mux := (&daemon{store: s}).peerRoutes()
-	url := "/peer/feed?room=" + roomID("r1") + "&author=" + s.owner.pub + "&after=0"
-	want := len(s.FeedAfter(roomID("r1"), s.owner.pub, 0, peerBatch))
+	url := "/peer/feed?room=" + journal.RoomID("r1") + "&author=" + s.owner.pub + "&after=0"
+	want := len(s.FeedAfter(journal.RoomID("r1"), s.owner.pub, 0, peerBatch))
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
@@ -378,7 +380,7 @@ func TestLeaseLostOnASilentDeviceDoesNotHold(t *testing.T) {
 	if v := <-sa.ch; !strings.Contains(string(v.Body), "your lease on m4 is void") {
 		t.Fatalf("pa heard %s", v.Body)
 	}
-	if l := a.rooms[roomID("PROJ-1")].leases["m4"]; l != nil {
+	if l := a.rooms[journal.RoomID("PROJ-1")].leases["m4"]; l != nil {
 		t.Fatalf("pa's lost lease was left: %+v", l)
 	}
 	for _, lines := range [][][]byte{allLines(a), allLines(b)} { // a's first: pc's take lands after pa's
@@ -396,7 +398,7 @@ func TestLeaseLostOnASilentDeviceDoesNotHold(t *testing.T) {
 
 // feedOf is every line of one author's feed in a room of s.
 func feedOf(s *Store, room, name string) [][]byte {
-	return s.FeedAfter(roomID(room), s.pubOf(name), 0, 1000)
+	return s.FeedAfter(journal.RoomID(room), s.pubOf(name), 0, 1000)
 }
 
 // allLines is every line of s, feed by feed.
@@ -526,7 +528,7 @@ func TestPositionsSurviveRestart(t *testing.T) {
 	}
 	for id, p := range before {
 		if after[id] != p {
-			t.Fatalf("entry %s moved from %d to %d", short(id), p, after[id])
+			t.Fatalf("entry %s moved from %d to %d", journal.Short(id), p, after[id])
 		}
 	}
 }
@@ -590,10 +592,10 @@ func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
 
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := newRoom("r")
-	raw := make([]byte, 4*maxBody)
+	raw := make([]byte, 4*journal.MaxBody)
 	var feed feedHead
 	for seq := range uint64(peerBatch) { // a feed of long entries, the longest a peer takes
-		feed.recs = append(feed.recs, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: raw})
+		feed.recs = append(feed.recs, &rec{Line: journal.Line{Entry: journal.Entry{Author: "a", Seq: seq + 1}, Raw: raw}})
 	}
 	room.feeds["a"] = feed
 	s := &Store{rooms: map[string]*Room{"r": room}}
@@ -611,7 +613,7 @@ func BenchmarkFeedAfterLongRoom(b *testing.B) {
 	for range 10_000 {
 		mustPost(b, s, "", "r", "msg", msgBody{Text: "x", To: []string{"all"}})
 	}
-	id, me := roomID("r"), s.owner.pub
+	id, me := journal.RoomID("r"), s.owner.pub
 	head := s.Heads()[id][me]
 	for b.Loop() {
 		if n := len(s.FeedAfter(id, me, head-3, peerBatch)); n != 3 {
@@ -622,13 +624,13 @@ func BenchmarkFeedAfterLongRoom(b *testing.B) {
 
 // A dialer back with a backlog longer than one batch pushes all of it.
 func TestCatchUpPushesEveryBatch(t *testing.T) {
-	feedBytes = 4 * maxBody // a few posts span several batches
+	feedBytes = 4 * journal.MaxBody // a few posts span several batches
 	t.Cleanup(func() { feedBytes = maxPeerBody / 2 })
 	a, b, _, _ := pair(t)
 	a.close()
 	s := openTest(t, a.store.dir)
-	long := msgBody{Text: strings.Repeat("x", maxBody-100), To: []string{"all"}}
-	for range feedBytes/maxBody + 10 {
+	long := msgBody{Text: strings.Repeat("x", journal.MaxBody-100), To: []string{"all"}}
+	for range feedBytes/journal.MaxBody + 10 {
 		mustPost(t, s, "", "r", "msg", long)
 	}
 	a, err := startDaemon(a.store.dir)

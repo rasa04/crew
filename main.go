@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -902,7 +903,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 			if !p.Connected {
 				state = "down: " + p.Error
 			}
-			fmt.Printf("peer %s %s… %s", p.Addr, short(p.Pub), state)
+			fmt.Printf("peer %s %s… %s", p.Addr, journal.Short(p.Pub), state)
 			if p.LastSync > 0 {
 				fmt.Printf(", last sync %s", time.UnixMilli(p.LastSync).Format("15:04:05"))
 			}
@@ -931,7 +932,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 	}
 	key := func(i int) (string, error) {
 		pub, err := arg(i)
-		if err == nil && !isHexID(pub, 64) {
+		if err == nil && !journal.IsHexID(pub, 64) {
 			err = errors.New("a key is 64 hex characters, see `crew peer` on the other device")
 		}
 		return pub, err
@@ -1061,7 +1062,7 @@ func lineOf(v View) string {
 		text, rest := placedPictures(platform.Home(), b.Text, b.Files)
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
-			fmt.Fprintf(&s, " (re #%s)", short(b.Thread))
+			fmt.Fprintf(&s, " (re #%s)", journal.Short(b.Thread))
 		}
 		// Files by their path on this device, which an agent can read.
 		for _, f := range rest {
@@ -1076,16 +1077,16 @@ func lineOf(v View) string {
 		if len(b.Options) > 0 {
 			fmt.Fprintf(&s, " [%s]", strings.Join(b.Options, " / "))
 		}
-		fmt.Fprintf(&s, " #%s", short(v.ID))
+		fmt.Fprintf(&s, " #%s", journal.Short(v.ID))
 		if b.Replaces != "" {
-			fmt.Fprintf(&s, " (replaces #%s)", short(b.Replaces))
+			fmt.Fprintf(&s, " (replaces #%s)", journal.Short(b.Replaces))
 		}
 	case "answer":
 		verb := "✓ " + v.From + " on"
 		if v.Asked != nil && v.Asked.From == v.From { // its asker closing it: a withdrawal, not a yes
 			verb = "✕ " + v.From + " withdrew"
 		}
-		fmt.Fprintf(&s, "%s #%s", verb, short(b.Ask))
+		fmt.Fprintf(&s, "%s #%s", verb, journal.Short(b.Ask))
 		if v.Asked != nil {
 			q, _, _ := strings.Cut(v.Asked.Text, "\n")
 			fmt.Fprintf(&s, " «%s»", q)
@@ -1098,7 +1099,7 @@ func lineOf(v View) string {
 		if id == "" {
 			id = v.ID
 		}
-		fmt.Fprintf(&s, "task #%s %s: %s", short(id), v.From, b.State)
+		fmt.Fprintf(&s, "task #%s %s: %s", journal.Short(id), v.From, b.State)
 		if b.Progress != "" {
 			fmt.Fprintf(&s, " %s", b.Progress)
 		}
@@ -1171,7 +1172,7 @@ func roomText(st *RoomState) string {
 		s.WriteString("\n")
 	}
 	for _, a := range st.Asks {
-		fmt.Fprintf(&s, "open question #%s %s → %s: %s", short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
+		fmt.Fprintf(&s, "open question #%s %s → %s: %s", journal.Short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
 		if len(a.Options) > 0 {
 			fmt.Fprintf(&s, " [%s]", strings.Join(a.Options, " / "))
 		}
@@ -1181,7 +1182,7 @@ func roomText(st *RoomState) string {
 		if terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
 			continue // done and over: an agent reads the room before every step
 		}
-		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", short(t.ID), t.From, t.State, t.Progress, t.Title)
+		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", journal.Short(t.ID), t.From, t.State, t.Progress, t.Title)
 		if t.Text != "" && t.Text != t.Title {
 			fmt.Fprintf(&s, " (%s)", t.Text)
 		}

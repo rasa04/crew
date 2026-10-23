@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -386,7 +387,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if st, err := m.c.room(a.Room, 1); err == nil {
 			for _, q := range st.Asks { // a decision taken in a message leaves the buttons live
 				if q.From == me {
-					text += fmt.Sprintf("\nyour question #%s is still open: if this work settles it, close it with answer", short(q.ID))
+					text += fmt.Sprintf("\nyour question #%s is still open: if this work settles it, close it with answer", journal.Short(q.ID))
 				}
 			}
 		}

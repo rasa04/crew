@@ -28,6 +28,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -99,14 +100,6 @@ func loadPeers(dir string) (peerConfig, error) {
 
 func savePeers(dir string, c peerConfig) error { return platform.SaveJSON(peersPath(dir), c) }
 
-func isHexID(s string, n int) bool {
-	if len(s) != n {
-		return false
-	}
-	_, err := hex.DecodeString(s)
-	return err == nil
-}
-
 // Heads is room id -> author -> last seq.
 func (s *Store) Heads() map[string]map[string]uint64 {
 	s.mu.Lock()
@@ -115,8 +108,8 @@ func (s *Store) Heads() map[string]map[string]uint64 {
 	for id, r := range s.rooms {
 		m := map[string]uint64{}
 		for a, h := range r.feeds {
-			if h.seq > 0 {
-				m[a] = h.seq
+			if h.Seq > 0 {
+				m[a] = h.Seq
 			}
 		}
 		if len(m) > 0 {
@@ -140,11 +133,11 @@ func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]by
 	size := 0
 	recs := room.feeds[author].recs
 	for _, r := range recs[min(after, uint64(len(recs))):] {
-		if len(out) == limit || size+len(r.raw) > feedBytes {
+		if len(out) == limit || size+len(r.Raw) > feedBytes {
 			break
 		}
-		out = append(out, r.raw)
-		size += len(r.raw) + 1
+		out = append(out, r.Raw)
+		size += len(r.Raw) + 1
 	}
 	return out
 }
@@ -195,7 +188,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		platform.Flush(s.order)
 	}
 	for p := range written {
-		if err := syncPath(p, s.fsync); err != nil {
+		if err := journal.SyncPath(p, s.fsync); err != nil {
 			log.Printf("feed %s: %v", p, err)
 			firstErr = cmp.Or(firstErr, err)
 		}
@@ -218,28 +211,28 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 
 func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	line = bytes.TrimSpace(line)
-	if len(line) == 0 || len(line) > 4*maxBody {
+	if len(line) == 0 || len(line) > 4*journal.MaxBody {
 		return nil, errors.New("bad line size")
 	}
-	st, e, err := decodeLine(line)
+	st, e, err := journal.Decode(line)
 	if err != nil {
 		return nil, err
 	}
 	// Room and author become path components: only hex gets that far.
-	if e.V != 1 || !isHexID(e.Room, 32) || !isHexID(e.Author, 64) || len(e.Body) > maxBody {
+	if e.V != 1 || !journal.IsHexID(e.Room, 32) || !journal.IsHexID(e.Author, 64) || len(e.Body) > journal.MaxBody {
 		return nil, errors.New("malformed entry")
 	}
-	if !st.signed(e.Author) {
-		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, short(e.Author), e.Seq)
+	if !st.Signed(e.Author) {
+		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, journal.Short(e.Author), e.Seq)
 	}
 	sum := sha256.Sum256(st.E)
 	id := hex.EncodeToString(sum[:])
 	// A clock far ahead would wrap ours or pin a lease for good.
 	if e.Lamport > s.lamport+1<<32 {
-		return nil, fmt.Errorf("%s/%s seq %d: lamport %d jumps too far", e.Room, short(e.Author), e.Seq, e.Lamport)
+		return nil, fmt.Errorf("%s/%s seq %d: lamport %d jumps too far", e.Room, journal.Short(e.Author), e.Seq, e.Lamport)
 	}
 	if e.TS > s.now().Add(entrySkew).UnixMilli() {
-		return nil, fmt.Errorf("%s/%s seq %d is dated %s, ahead of this clock", e.Room, short(e.Author), e.Seq, time.UnixMilli(e.TS).Format(time.DateTime))
+		return nil, fmt.Errorf("%s/%s seq %d is dated %s, ahead of this clock", e.Room, journal.Short(e.Author), e.Seq, time.UnixMilli(e.TS).Format(time.DateTime))
 	}
 	room := s.rooms[e.Room]
 	if room == nil {
@@ -251,15 +244,15 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	}
 	head := room.feeds[e.Author]
 	switch {
-	case head.broken:
-		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, short(e.Author))
-	case e.Seq <= head.seq:
+	case head.Broken:
+		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, journal.Short(e.Author))
+	case e.Seq <= head.Seq:
 		if e.Seq > 0 && e.Seq <= uint64(len(head.recs)) && head.recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
-			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, short(e.Author), e.Seq)
+			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, journal.Short(e.Author), e.Seq)
 		}
 		return nil, nil
-	case e.Seq != head.seq+1 || e.Prev != head.id:
-		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, short(e.Author), e.Seq, head.seq)
+	case e.Seq != head.Seq+1 || e.Prev != head.ID:
+		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, journal.Short(e.Author), e.Seq, head.Seq)
 	}
 	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via, false) // Ingest syncs the feed once a batch
 }
@@ -268,7 +261,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 // it when it lands at the end; otherwise the room needs a rebuild.
 func (s *Store) place(r *rec) bool {
 	room := r.room
-	i := sort.Search(len(room.log), func(i int) bool { return before(r, room.log[i]) })
+	i := sort.Search(len(room.log), func(i int) bool { return journal.Before(&r.Entry, &room.log[i].Entry) })
 	room.log = slices.Insert(room.log, i, r)
 	if i == len(room.log)-1 {
 		s.apply(r)
@@ -299,16 +292,6 @@ func (s *Store) sign(msg []byte) (pub string, sig []byte) {
 func requestDigest(method, uri, ts string, body []byte) []byte {
 	sum := sha256.Sum256(body)
 	return []byte(method + "\n" + uri + "\n" + ts + "\n" + hex.EncodeToString(sum[:]))
-}
-
-// feedOfLine names the (room, author) feed a stored line belongs to.
-func feedOfLine(line []byte) [2]string {
-	var st stored
-	var e struct{ Room, Author string }
-	if json.Unmarshal(line, &st) == nil {
-		json.Unmarshal(st.E, &e)
-	}
-	return [2]string{e.Room, e.Author}
 }
 
 // A peer's signed headers go out as Crew-*, and as Veche-* too, their name
@@ -458,7 +441,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		if sc := scopeOf(r); sc != nil { // a guest brings their own and their agent's entries to their room, nothing else
 			n := len(lines)
 			lines = slices.DeleteFunc(lines, func(l []byte) bool {
-				f := feedOfLine(l)
+				f := journal.FeedOfLine(l)
 				return len(bytes.TrimSpace(l)) > 0 && (sc.rooms[f[0]] == "" || !sc.authors[f[1]])
 			})
 			if len(lines) < n {
@@ -471,7 +454,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		out := map[string]string{}
 		if err != nil {
 			out["error"] = err.Error()
-			log.Printf("peer %s push: %v", short(peer), err)
+			log.Printf("peer %s push: %v", journal.Short(peer), err)
 		}
 		writeJSON(w, out)
 	})
@@ -485,7 +468,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		sc := scopeOf(r)
 		send := func(v View) error {
 			if sc != nil { // a guest hears their room while they are still let in
-				if sc.rooms[feedOfLine(v.raw)[0]] == "" {
+				if sc.rooms[journal.FeedOfLine(v.raw)[0]] == "" {
 					return nil
 				}
 				if _, ok := d.guestScope(peer); !ok {
@@ -712,7 +695,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if !bad[feedOfLine(v.raw)] && p.carries(v.raw) {
+			if !bad[journal.FeedOfLine(v.raw)] && p.carries(v.raw) {
 				if err := p.sendBlobs(ctx, [][]byte{v.raw}); err != nil {
 					return err
 				}
@@ -739,12 +722,12 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 	}
 	defer resp.Body.Close()
 	sc := bufio.NewScanner(resp.Body)
-	sc.Buffer(make([]byte, 64<<10), 4*maxBody)
+	sc.Buffer(make([]byte, 64<<10), 4*journal.MaxBody)
 	for sc.Scan() {
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok && p.carries(line) {
 			line = bytes.Clone(line)
 			p.fetchBlobs(ctx, [][]byte{line})
-			if _, err := p.s.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[feedOfLine(line)] {
+			if _, err := p.s.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[journal.FeedOfLine(line)] {
 				return err
 			}
 		}
@@ -758,10 +741,10 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 // carriesRoom: a room goes over this connection: any to a device, only the
 // invite's to another person.
 func (p *peerClient) carriesRoom(id string) bool {
-	return p.conf.Room == "" || id == roomID(p.conf.Room)
+	return p.conf.Room == "" || id == journal.RoomID(p.conf.Room)
 }
 
-func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(feedOfLine(line)[0]) }
+func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(journal.FeedOfLine(line)[0]) }
 
 // Rooms go between devices over Tailscale only, whose WireGuard encrypts
 // them, or within this machine: on a plain network they would go in the
@@ -895,7 +878,7 @@ func (d *daemon) guestScope(pub string) (*scope, bool) {
 	sc := &scope{rooms: map[string]string{}, authors: map[string]bool{}}
 	for _, g := range d.guests {
 		if g.Pub == pub {
-			sc.rooms[roomID(g.Room)] = g.Room
+			sc.rooms[journal.RoomID(g.Room)] = g.Room
 			sc.authors[g.Pub], sc.authors[g.Agent] = true, true
 		}
 	}

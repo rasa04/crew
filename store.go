@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"crypto/ed25519"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,11 +22,11 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
 
 const (
-	maxBody    = 64 << 10
 	defaultTTL = 30 * 60
 	maxTTL     = 24 * 3600
 )
@@ -38,26 +37,6 @@ var (
 )
 
 var taskStates = []string{"submitted", "working", "input-required", "completed", "failed", "canceled"}
-
-// Entry is one record in an author's per-room feed. Its JSON encoding is what
-// gets signed and hashed, so the field set and order are the wire format.
-type Entry struct {
-	V       int             `json:"v"`
-	Room    string          `json:"room"`
-	Author  string          `json:"author"`
-	Seq     uint64          `json:"seq"`
-	Prev    string          `json:"prev,omitempty"`
-	Lamport uint64          `json:"lamport"`
-	TS      int64           `json:"ts"`
-	Kind    string          `json:"kind"`
-	Body    json.RawMessage `json:"body"`
-}
-
-// stored is one line of a feed file: the entry bytes exactly as signed, plus the signature.
-type stored struct {
-	E   json.RawMessage `json:"e"`
-	Sig string          `json:"sig"`
-}
 
 type msgBody struct {
 	Text   string    `json:"text"`
@@ -115,20 +94,16 @@ type muteBody struct {
 }
 
 type rec struct {
-	Entry
-	ID   string
+	journal.Line
 	Pos  uint64
 	room *Room
 	to   []string
-	raw  []byte // the stored line, as signed, without the newline
 	via  string // peer that delivered it; empty when written here
 }
 
 type feedHead struct {
-	seq    uint64
-	id     string
-	broken bool
-	recs   []*rec // the feed's entries, seq i+1 at i: a peer's tail is a slice, not a walk of the room
+	journal.Head
+	recs []*rec // the feed's entries, seq i+1 at i: a peer's tail is a slice, not a walk of the room
 }
 
 type cardVal struct {
@@ -455,7 +430,7 @@ func Open(dir string) (*Store, error) {
 		}
 		for _, p := range cfg.Dial {
 			if p.Room != "" { // another person's, for one room
-				s.hosts[roomID(p.Room)] = p.Pub
+				s.hosts[journal.RoomID(p.Room)] = p.Pub
 				continue
 			}
 			s.devices[p.Pub] = true
@@ -566,7 +541,7 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 // result for the same log order, so every rule here depends only on entries.
 func (s *Store) apply(r *rec) {
 	room := r.room
-	for _, f := range blobsOf(r.raw) { // whoever wrote it: a guest's check and a round go by the room's files
+	for _, f := range blobsOf(r.Raw) { // whoever wrote it: a guest's check and a round go by the room's files
 		if _, ok := room.files[f]; !ok && !hasBlob(s.dir, f) {
 			s.missing[f] = true
 		}
@@ -617,7 +592,7 @@ func (s *Store) apply(r *rec) {
 			}
 			room.members[b.Pub] = true
 			if b.Guest || host {
-				if !s.other[b.Pub] && room.feeds[b.Pub].seq > 0 { // what it wrote here may have been judged a stranger's
+				if !s.other[b.Pub] && room.feeds[b.Pub].Seq > 0 { // what it wrote here may have been judged a stranger's
 					s.refold[room] = true
 				}
 				s.other[b.Pub] = true
@@ -667,7 +642,7 @@ func (s *Store) apply(r *rec) {
 			r.to = b.To
 			room.asks[r.ID] = &askState{id: r.ID, author: r.Author, text: b.Text, to: b.To, options: b.Options, ts: r.TS}
 			if old := room.asks[b.Replaces]; old != nil && old.author == r.Author && old.answeredBy == "" {
-				old.answer, old.answeredBy, old.closedBy = "replaced by #"+short(r.ID), r.Author, r.ID
+				old.answer, old.answeredBy, old.closedBy = "replaced by #"+journal.Short(r.ID), r.Author, r.ID
 			}
 		}
 	case "answer":
@@ -682,7 +657,7 @@ func (s *Store) apply(r *rec) {
 		var b cardBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			for k, v := range b.Fields {
-				if cur, ok := room.card[k]; !ok || newer(r.Lamport, r.Author, cur.lamport, cur.author) {
+				if cur, ok := room.card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.lamport, cur.author) {
 					room.card[k] = cardVal{val: v, lamport: r.Lamport, author: r.Author}
 				}
 			}
@@ -701,7 +676,7 @@ func (s *Store) apply(r *rec) {
 			t = &taskState{id: id, author: r.Author, title: b.Text}
 			room.tasks[id] = t
 		}
-		if newer(r.Lamport, r.Author, t.lamport, t.lwwAuthor) {
+		if journal.Newer(r.Lamport, r.Author, t.lamport, t.lwwAuthor) {
 			t.state, t.progress, t.updated, t.lamport, t.lwwAuthor = b.State, b.Progress, r.TS, r.Lamport, r.Author
 			if b.Text != "" {
 				t.text = b.Text
@@ -847,7 +822,7 @@ func (s *Store) Post(q PostReq) (View, error) {
 	}
 	// Measured as stored, which is what peers check: the encoding turns each
 	// <, > and & into six bytes.
-	if b, _ := json.Marshal(body); len(b) > maxBody {
+	if b, _ := json.Marshal(body); len(b) > journal.MaxBody {
 		return View{}, fmt.Errorf("body is %d KiB as stored (<, > and & take 6 bytes each), over 64 KiB", len(b)>>10)
 	}
 	created := room == nil
@@ -914,11 +889,11 @@ func (s *Store) prepareAnswer(id *ident, q PostReq) (*Room, any, error) {
 		return nil, nil, err
 	}
 	if a.answeredBy != "" {
-		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
+		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(a.id), s.name(a.answeredBy), a.answer)
 	}
 	// Its asker answers to close a question that no longer matters.
 	if !s.meant(a.to, id.pub) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
-		return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
+		return nil, nil, fmt.Errorf("#%s is addressed to %s", journal.Short(a.id), strings.Join(a.to, ", "))
 	}
 	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
 		return nil, nil, errors.New("empty answer")
@@ -937,7 +912,7 @@ func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, err
 	}
 	for i, f := range b.Files {
 		f.Name = filepath.Base(strings.TrimSpace(f.Name))
-		if !isHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
+		if !journal.IsHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
 			return nil, fmt.Errorf("file %q is not uploaded here", f.Name)
 		}
 		b.Files[i] = f
@@ -1007,18 +982,18 @@ func (s *Store) prepareAsk(id *ident, room *Room, raw json.RawMessage) (any, err
 		}
 		switch old := room.asks[b.Replaces]; {
 		case old == nil:
-			return nil, fmt.Errorf("#%s is not a question", short(b.Replaces))
+			return nil, fmt.Errorf("#%s is not a question", journal.Short(b.Replaces))
 		case old.author != id.pub:
-			return nil, fmt.Errorf("#%s is not your question", short(b.Replaces))
+			return nil, fmt.Errorf("#%s is not your question", journal.Short(b.Replaces))
 		case old.answeredBy != "":
-			return nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
+			return nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(old.id), s.name(old.answeredBy), old.answer)
 		}
 	}
 	if room != nil { // the same question twice would be two cards to answer
 		to := slices.Sorted(slices.Values(b.To))
 		for _, a := range room.asks {
 			if a.author == id.pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
-				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", short(a.id))
+				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", journal.Short(a.id))
 			}
 		}
 	}
@@ -1315,7 +1290,7 @@ func (s *Store) resolveTask(room *Room, prefix string) (string, error) {
 		return "", err
 	}
 	if room.tasks[id] == nil {
-		return "", fmt.Errorf("#%s is not a task", short(id))
+		return "", fmt.Errorf("#%s is not a task", journal.Short(id))
 	}
 	return id, nil
 }
@@ -1352,7 +1327,7 @@ func (s *Store) findAsk(roomName, prefix string) (*Room, *askState, error) {
 // room finds a room by name, preferring the one whose id the name derives;
 // rooms made before ids were derived are still found by name.
 func (s *Store) room(name string) *Room {
-	if r := s.rooms[roomID(name)]; r != nil && r.Name == name {
+	if r := s.rooms[journal.RoomID(name)]; r != nil && r.Name == name {
 		return r
 	}
 	return s.byName[name]
@@ -1371,9 +1346,9 @@ func (s *Store) cardOf(room, k string) string {
 func (s *Store) createRoom(name string, by *ident) (*Room, error) {
 	// Entries from a peer can arrive before their room's own entry: the room
 	// is already here, nameless, and keeps them.
-	room, fresh := s.rooms[roomID(name)], false
+	room, fresh := s.rooms[journal.RoomID(name)], false
 	if room == nil {
-		room, fresh = newRoom(roomID(name)), true
+		room, fresh = newRoom(journal.RoomID(name)), true
 		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", room.ID), 0o700); err != nil {
 			return nil, err
 		}
@@ -1406,28 +1381,20 @@ func (s *Store) ensureMember(room *Room, id *ident) error {
 // append signs an entry, makes it durable and only then updates memory.
 func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, error) {
 	head := room.feeds[id.pub]
-	if head.broken {
+	if head.Broken {
 		return nil, fmt.Errorf("feed %s/%s is damaged, see the daemon log", room.ID, id.pub)
 	}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	e := Entry{V: 1, Room: room.ID, Author: id.pub, Seq: head.seq + 1, Prev: head.id,
+	e := journal.Entry{V: 1, Room: room.ID, Author: id.pub, Seq: head.Seq + 1, Prev: head.ID,
 		Lamport: s.lamport + 1, TS: s.now().UnixMilli(), Kind: kind, Body: b}
-	raw, err := json.Marshal(e)
+	line, rid, err := journal.Sign(e, id.key)
 	if err != nil {
 		return nil, err
 	}
-	sig := ed25519.Sign(id.key, raw)
-	line := make([]byte, 0, len(raw)+160)
-	line = append(line, `{"e":`...)
-	line = append(line, raw...)
-	line = append(line, `,"sig":"`...)
-	line = hex.AppendEncode(line, sig)
-	line = append(line, "\"}\n"...)
-	sum := sha256.Sum256(raw)
-	r, err := s.commit(room, e, hex.EncodeToString(sum[:]), line, "", true)
+	r, err := s.commit(room, e, rid, line, "", true)
 	if err != nil {
 		return nil, err
 	}
@@ -1442,13 +1409,11 @@ func (s *Store) name(pub string) string {
 	if n, ok := s.names[pub]; ok {
 		return n
 	}
-	return short(pub)
+	return journal.Short(pub)
 }
 
-func short(id string) string { return id[:min(8, len(id))] }
-
 func (s *Store) view(r *rec) View {
-	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.raw, via: r.via}
+	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.Raw, via: r.via}
 	var b answerBody
 	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
 		if a := r.room.asks[b.Ask]; a != nil {
@@ -1988,13 +1953,13 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 	if room == nil {
 		return fmt.Errorf("no room %q", roomName)
 	}
-	if room.ID != roomID(roomName) { // the guest's Crew finds the room by its name
+	if room.ID != journal.RoomID(roomName) { // the guest's Crew finds the room by its name
 		return fmt.Errorf("%s is older than invites: start a new room for them", roomName)
 	}
 	them := []memberBody{{Pub: humanPub, Name: human, Kind: "human", Guest: true}, {Pub: agentPub, Name: agent, Kind: "agent", Owner: humanPub, Guest: true}}
 	for _, m := range them {
 		switch p := s.pubOf(m.Name); {
-		case !nameRe.MatchString(m.Name) || !isHexID(m.Pub, 64) || humanPub == agentPub:
+		case !nameRe.MatchString(m.Name) || !journal.IsHexID(m.Pub, 64) || humanPub == agentPub:
 			return errors.New("bad name or key")
 		case s.mine(m.Pub):
 			return errors.New("that is a key of yours: invites are for other people")
@@ -2017,7 +1982,7 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 func (s *Store) Hosted(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.hosts[roomID(name)] != ""
+	return s.hosts[journal.RoomID(name)] != ""
 }
 
 // Host records that a room is another person's, joined by their invite: what
@@ -2025,8 +1990,8 @@ func (s *Store) Hosted(name string) bool {
 func (s *Store) Host(roomName, pub string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.hosts[roomID(roomName)] = pub
-	if room := s.rooms[roomID(roomName)]; room != nil {
+	s.hosts[journal.RoomID(roomName)] = pub
+	if room := s.rooms[journal.RoomID(roomName)]; room != nil {
 		s.rebuild(room)
 	}
 }
