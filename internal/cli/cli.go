@@ -1,4 +1,6 @@
-package main
+// Package cli is crew's command line: Run takes the arguments after the
+// program's name, as cmd/crew hands them over.
+package cli
 
 import (
 	"github.com/rasa04/crew/internal/mcp"
@@ -9,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -96,14 +97,6 @@ Writes go out as the local human unless --as NAME or CREW_AS names a joined agen
 Task states: submitted, working, input-required, completed, failed, canceled.
 Data lives in $CREW_HOME or ~/.crew.`
 
-func main() {
-	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
-	if err := run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "crew:", err)
-		os.Exit(1)
-	}
-}
-
 // flagsOf: the flags each command takes, --as besides: another command's
 // flag would be taken for nothing (crew lease --for 2h leases for 30m).
 var flagsOf = map[string][]string{
@@ -183,7 +176,7 @@ func list(s string) []string {
 	return out
 }
 
-func run(args []string) error {
+func Run(args []string) error {
 	if len(args) == 0 {
 		fmt.Println(usage)
 		return nil

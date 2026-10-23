@@ -1,4 +1,4 @@
-package main
+package cli
 
 // Behaviour locks: what Crew writes to disk, tells peers, answers over HTTP
 // and MCP and prints, checked against the files under testdata (see
@@ -59,7 +59,7 @@ func TestFixtureDaemon(t *testing.T) {
 	var cli strings.Builder
 	down := regexp.MustCompile(`down: [^,;\n]*`) // a dial's error is the network's words
 	for _, args := range [][]string{{"rights"}, {"agents"}, {"person", "eva"}, {"person", "alice"}, {"rooms"}, {"peer"}} {
-		got, err := stdout(t, func() error { return run(args) })
+		got, err := stdout(t, func() error { return Run(args) })
 		if err != nil {
 			got += "error: " + err.Error() + "\n"
 		}

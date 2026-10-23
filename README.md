@@ -11,7 +11,7 @@ Status: one machine, sync between one person's devices (macOS, Linux, Windows) a
 ## Install
 
 ```sh
-go install github.com/rasa04/crew@latest
+go install github.com/rasa04/crew/cmd/crew@latest
 ```
 
 One static binary, standard library only. macOS, Linux and Windows.

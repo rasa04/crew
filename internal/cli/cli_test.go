@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"io"
@@ -23,7 +23,7 @@ import (
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
-		if err := run(os.Args[1:]); err != nil {
+		if err := Run(os.Args[1:]); err != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -77,7 +77,7 @@ func TestRunCommands(t *testing.T) {
 		r, w, _ := os.Pipe()
 		stdout := os.Stdout
 		os.Stdout = w
-		err := run(args)
+		err := Run(args)
 		os.Stdout = stdout
 		w.Close()
 		b, _ := io.ReadAll(r)
@@ -125,7 +125,7 @@ func TestWatchAsIsWhomItListensFor(t *testing.T) {
 	}{{[]string{"watch", "--as", "nobody"}, ""}, {[]string{"watch"}, "nobody"}} {
 		t.Setenv("CREW_AS", c.env)
 		done := make(chan error, 1)
-		go func() { done <- run(c.args) }()
+		go func() { done <- Run(c.args) }()
 		select {
 		case err := <-done:
 			if err == nil || !strings.Contains(err.Error(), "nobody") {
@@ -151,7 +151,7 @@ func TestAskingHookDoesNotWaitForTheDaemon(t *testing.T) {
 	os.Stdin = in
 	defer func() { os.Stdin = stdin }()
 	t0 := time.Now()
-	if err := run([]string{"asking"}); err != nil {
+	if err := Run([]string{"asking"}); err != nil {
 		t.Fatal(err)
 	}
 	if d := time.Since(t0); d > time.Second {
@@ -324,7 +324,7 @@ func TestAgentCannotEditPeers(t *testing.T) {
 	_, c := startTest(t)
 	t.Setenv("CREW_HOME", c.Dir)
 	t.Setenv("CLAUDECODE", "1")
-	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
+	if err := Run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
 		t.Fatal("an agent shell added a peer")
 	}
 }
