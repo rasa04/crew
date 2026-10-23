@@ -1,4 +1,4 @@
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, Timer } from 'claude-code'
 
 // Crew for Claude Code. Once the model joins Crew (the crew MCP server's
 // join tool), what is addressed to it arrives here by itself as a turn of its
@@ -61,8 +61,8 @@ const toAll = (line: string) => line.includes(' → all: ')
 // One event can wake several names of a session: a message to all reaches
 // every member of the room, and each name's copy comes on its own line (from
 // one watch, or from the watches of names joined apart); heard collects them
-// for a moment and prompts once. A tenth of a second covers both, and leaves
-// tests that wait on it a wide margin.
+// for a moment and prompts once. A tenth of a second covers both. It and
+// BATCH_MS run on $.clock, which a test moves (mock.clock) instead of waiting.
 const GATHER_MS = 100
 const LATE_MS = 60_000 // a copy this late from another watch (a reconnect) is still the same event
 
@@ -73,7 +73,7 @@ type Mod = {
   self?: string // the session's own name: the first the main loop joined as
   pending: Map<string, Set<string>> // line → names it woke
   delivered: Map<string, { at: number; names: Set<string> }>
-  gathering?: ReturnType<typeof setTimeout>
+  gathering?: Timer
   // Subagents this mod handed events to, by agent id: their hand-backs and
   // notifications are dropped until the orchestrator itself writes to them.
   handed: Map<string, { name: string; to: string }>
@@ -95,7 +95,7 @@ type Mod = {
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
   prefs?: { at: number; got: Prefs } // what subagents under Crew names run on
   batch: string[] // names joined a moment ago, to watch in one process
-  batching?: ReturnType<typeof setTimeout>
+  batching?: Timer
 }
 
 // ASK_MS: how long a hook waits on the crew CLI; a daemon that is down then
@@ -418,7 +418,7 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
     if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) continue
     m.pending.set(line, (m.pending.get(line) ?? new Set()).add(name))
   }
-  m.gathering ??= setTimeout(() => void flush($, m), GATHER_MS)
+  m.gathering ??= $.clock.after(GATHER_MS, () => void flush($, m))
 }
 
 // flush hands gathered events to their subagents; the orchestrator gets its
@@ -468,10 +468,10 @@ function listen($: EngineInterface, m: Mod, name: string) {
     m.people.set(name, { gender, display, role: m.people.get(name)?.role ?? role })
   }).catch(() => {})
   m.batch.push(name)
-  m.batching ??= setTimeout(() => {
+  m.batching ??= $.clock.after(BATCH_MS, () => {
     m.batching = undefined
     void watchNames($, m, m.batch.splice(0))
-  }, BATCH_MS)
+  })
 }
 
 // REFUSED: what `crew watch` says of a name that is not this session's to watch.

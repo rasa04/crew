@@ -1,3 +1,4 @@
+import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { agentSpec, forSubagent, frame, mayRun, speaks, split } from './register'
@@ -48,6 +49,17 @@ async function until(check: () => unknown, ms = 2000) {
   }
 }
 
+// quick answers the mod's $.clock.after, its gathering of events and batching
+// of names, in a tenth of the time asked: the windows keep their order, and a
+// test waits a tenth as long. Not mock.clock: its advance waits out every
+// open stream, and a watch stays open.
+function quick(on: On) {
+  on('clock.after', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, e.ms / 10))
+    return { value: undefined }
+  })
+}
+
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
   expect(split('o\n\n')).toEqual([['o'], ''])
@@ -60,6 +72,7 @@ test('a prompt says who the events are from', () => {
 })
 
 test('joining starts the watch and every printed event becomes a prompt', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined as w-1.' }] } }))
   on('process.spawn', async function* (_$, e) {
@@ -78,6 +91,7 @@ test('joining starts the watch and every printed event becomes a prompt', async 
 })
 
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
+  quick(on)
   const spawned: string[][] = []
   const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] }) }
   on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
@@ -97,6 +111,7 @@ test('a module reloaded with no session start listens again at its first tool ca
 })
 
 test('a resumed session listens again as the names it joined, its own first', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   const spawned: string[][] = []
   // What the session wrote as it joined, before `claude --resume` started the mod afresh.
@@ -135,6 +150,7 @@ test('a resumed session listens again as the names it joined, its own first', as
 })
 
 test('without HOME the names are saved under USERPROFILE, and without either nowhere', async ($, on) => {
+  quick(on)
   const written: string[] = []
   let profile: string | undefined
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -157,6 +173,7 @@ test('without HOME the names are saved under USERPROFILE, and without either now
 })
 
 test('names joined together share one watch, and its events say whose they are', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   const spawned: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -177,6 +194,7 @@ test('names joined together share one watch, and its events say whose they are',
 })
 
 test('a subagent joining first does not take the session\'s own name', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
@@ -193,14 +211,15 @@ test('a subagent joining first does not take the session\'s own name', async ($,
 })
 
 test('an event for several names of the session comes once, for its agents, and a late copy goes to the name it was late for', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   const all = '16:22 [T-1] rasa → all: check it\n'
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
-    await new Promise(resolve => setTimeout(resolve, 100))
+    await new Promise(resolve => setTimeout(resolve, 10))
     if (name !== 'b-2') yield { stream: 'stdout', text: all }
     if (name === 'boss') yield { stream: 'stdout', text: '16:23 [ops] rasa → boss: and you\n' }
-    await new Promise(resolve => setTimeout(resolve, 300)) // past the first copies' gathering, twice over
+    await new Promise(resolve => setTimeout(resolve, 30)) // past the first copies' gathering, twice over
     if (name === 'b-2') yield { stream: 'stdout', text: all } // a late copy, as after a reconnect
   }))
   on('prompt.submit', ($, e) => {
@@ -216,6 +235,7 @@ test('an event for several names of the session comes once, for its agents, and 
 })
 
 test('events for a subagent go to it, and its hand-back stays out of the orchestrator', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   const sent: { to: unknown; message: unknown }[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -246,6 +266,7 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
 })
 
 test('an event that names the session itself reaches it, though a subagent took it too; one to all stays the subagent\'s', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   const sent: unknown[] = []
   const both = '16:22 [T-1] rasa → boss, a-1: both of you'
@@ -261,7 +282,7 @@ test('an event that names the session itself reaches it, though a subagent took 
     if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
     else {
       yield { stream: 'stdout', text: `${both}\n${all}\n` }
-      await new Promise(resolve => setTimeout(resolve, 300)) // past the gathering, twice over
+      await new Promise(resolve => setTimeout(resolve, 30)) // past the gathering, twice over
       yield { stream: 'stdout', text: late + '\n' } // the session's own copy, after a-1 took the event
     }
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -276,11 +297,12 @@ test('an event that names the session itself reaches it, though a subagent took 
     expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
     expect(submitted).toEqual([frame([both])])
   })
-  await new Promise(resolve => setTimeout(resolve, 400)) // the late copy comes 300 ms after the first, and would prompt 100 ms on: none may
+  await new Promise(resolve => setTimeout(resolve, 40)) // the late copy comes 30 ms after the first, and would prompt 10 ms on: none may
   expect(submitted).toEqual([frame([both])])
 })
 
 test('a subagent handed its events shows as working, and so does the session at its steps', async ($, on) => {
+  quick(on)
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
@@ -315,6 +337,7 @@ test('a subagent handed its events shows as working, and so does the session at 
 })
 
 test('a subagent started under a Crew name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
+  quick(on)
   const called: unknown[] = [], spawned: unknown[] = [], ran: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
@@ -375,6 +398,7 @@ test('a crew subagent the session did not join over MCP still gets its kind as i
 })
 
 test('a subagent gone from the list is still reached by the id it started with', async ($, on) => {
+  quick(on)
   const sent: unknown[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Agent' }, () => ({ result: { agentId: 'ag7', content: [{ type: 'text', text: 'started' }] } }))
@@ -398,6 +422,7 @@ test('a subagent gone from the list is still reached by the id it started with',
 })
 
 test('a subagent started before the mod loaded is found by its file', async ($, on) => {
+  quick(on)
   const sent: unknown[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
@@ -431,6 +456,7 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
 })
 
 test('a subagent known before its files are read stays the newest under its name', async ($, on) => {
+  quick(on)
   const sent: unknown[] = []
   let gone = false
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -465,6 +491,7 @@ test('a subagent known before its files are read stays the newest under its name
 })
 
 test('a working subagent reports where its context is read from and against what window', async ($, on) => {
+  quick(on)
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
@@ -496,6 +523,7 @@ test('a working subagent reports where its context is read from and against what
 })
 
 test('a skill the page gave to the builder runs only under its name', async ($, on) => {
+  quick(on)
   expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'builder')).toBeUndefined()
   expect(mayRun({ 'stand-reload': ['builder'] }, 'stand-reload', 'settings-1')).toEqual(['builder'])
   expect(mayRun({ x: ['tester*'] }, 'x', 'tester-2')).toBeUndefined()
@@ -537,18 +565,18 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
       return { value: { code: 1, signal: null } }
     }
     yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: back\n' }
-    await new Promise(resolve => setTimeout(resolve, 200)) // alive past the gathering; advance waits for it
-    return { value: { code: 0, signal: null } }
+    return { value: { code: 0, signal: null } } // ended at once: advance waits out a stream still open
   })
   on('prompt.submit', ($, e) => {
     submitted.push(e.text)
     return { text: e.text }
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
-  await until(() => runs === 1) // the names joined in a moment are gathered first
-  await clock.settle()
+  await clock.advance(50) // the names joined in a moment are batched first
+  expect(runs).toBe(1)
   await clock.advance(5_000)
-  await until(() => expect(submitted.join('\n')).toContain('rasa → w-1: back'))
+  await clock.advance(100) // the gathering
+  expect(submitted.join('\n')).toContain('rasa → w-1: back')
   expect(runs).toBe(2)
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
@@ -564,6 +592,7 @@ test('a session not in Crew keeps its own model for Explore', async ($, on) => {
 })
 
 test('a name another session holds leaves the shared watch; the others stay in it', async ($, on) => {
+  quick(on)
   const submitted: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
@@ -658,6 +687,7 @@ test('a role the page gave its own window starts as a copy of its file with it, 
 })
 
 test('an agent a subagent started and waits on shows the subagent at work, with the subagent\'s own context', async ($, on) => {
+  quick(on)
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('agent.list', () => ({ value: [
@@ -692,6 +722,7 @@ test('an agent a subagent started and waits on shows the subagent at work, with 
 })
 
 test('a subagent that ends its turn on helpers still at work stays at work', async ($, on) => {
+  quick(on)
   const busy: string[][] = []
   let kid = 'running'
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -730,6 +761,7 @@ test('a subagent that ends its turn on helpers still at work stays at work', asy
 })
 
 test('the script of a skill is kept to its runner after a cd into the skill too', async ($, on) => {
+  quick(on)
   const ran: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Bash' }, (_$, e) => { ran.push(String((e as { command?: unknown }).command)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
