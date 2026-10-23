@@ -127,10 +127,6 @@ func startDaemon(dir string) (*daemon, error) {
 		return nil, err
 	}
 	os.Chmod(d.sock, 0o600)
-	// ponytail: veche.sock, the socket's name before Crew, leads to it for processes started before; drop it once none is left.
-	old := filepath.Join(dir, "veche.sock")
-	os.Remove(old)
-	os.Symlink("crew.sock", old)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	if d.loops, err = startLoops(ctx, st); err != nil {
@@ -758,11 +754,6 @@ var managedWait = 15 * time.Second
 // socketClient talks to the daemon's socket, starting nothing.
 func socketClient(dir string) *client {
 	sock := filepath.Join(dir, "crew.sock")
-	if _, err := os.Lstat(sock); err != nil { // a daemon built before Crew took its name listens on veche.sock
-		if _, err := os.Lstat(filepath.Join(dir, "veche.sock")); err == nil {
-			sock = filepath.Join(dir, "veche.sock")
-		}
-	}
 	return &client{dir: dir, hc: &http.Client{Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
