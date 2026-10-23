@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
@@ -868,9 +869,9 @@ func TestPeerBodyGetsTimeBySize(t *testing.T) {
 			req.ContentLength = int64(len(body))
 		}
 		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
-		setHeader(req.Header, "Key", pubHex)
-		setHeader(req.Header, "Time", ts)
-		setHeader(req.Header, "Sig", hex.EncodeToString(ed25519.Sign(priv, requestDigest("PUT", req.URL.RequestURI(), ts, body))))
+		setHeader(req.Header, "Key", pubHex, false)
+		setHeader(req.Header, "Time", ts, false)
+		setHeader(req.Header, "Sig", hex.EncodeToString(ed25519.Sign(priv, requestDigest("PUT", req.URL.RequestURI(), ts, body))), false)
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return err
@@ -886,5 +887,80 @@ func TestPeerBodyGetsTimeBySize(t *testing.T) {
 	}
 	if err := send(false); err == nil {
 		t.Fatal("a body of unknown size got past the server's read limit")
+	}
+}
+
+// oldListener answers as a build from before the rename: Veche-* alone, no build told.
+type oldListener struct{ http.ResponseWriter }
+
+func (w oldListener) strip()                      { w.Header().Del("Crew-Sig"); w.Header().Del("Crew-Build") }
+func (w oldListener) WriteHeader(code int)        { w.strip(); w.ResponseWriter.WriteHeader(code) }
+func (w oldListener) Write(b []byte) (int, error) { w.strip(); return w.ResponseWriter.Write(b) }
+func (w oldListener) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// Veche-* headers go only to a peer that has not told its build: a new pair
+// drops them once the heads answer told it, a pair with an old build keeps them
+// both ways.
+func TestVecheHeadersOnlyForPeersThatDoNotTellTheirBuild(t *testing.T) {
+	a := openTest(t, t.TempDir()) // dials
+	b := openTest(t, t.TempDir()) // listens
+	routes := peerAuth((&daemon{store: b}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.owner.pub })
+
+	// The listener's heads answer to an old dialer, which sends Veche-* alone and no build.
+	for _, told := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodGet, "/peer/heads", nil)
+		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
+		pub, sig := a.sign(requestDigest(http.MethodGet, "/peer/heads", ts, nil))
+		req.Header.Set("Veche-Key", pub)
+		req.Header.Set("Veche-Time", ts)
+		req.Header.Set("Veche-Sig", hex.EncodeToString(sig))
+		if told {
+			req.Header.Set("Crew-Build", "v1")
+		}
+		w := httptest.NewRecorder()
+		routes.ServeHTTP(w, req)
+		if h := w.Header(); w.Code != http.StatusOK || (h.Get("Veche-Sig") != "") == told || h.Get("Crew-Sig") == "" || h.Get("Crew-Build") != build {
+			t.Fatalf("dialer told its build %v: %d %v", told, w.Code, h)
+		}
+	}
+
+	// The dialer, to a new listener and to an old one, which reads Veche-* alone.
+	for _, old := range []bool{false, true} {
+		var mu sync.Mutex
+		var veche []bool // whether each request carried Veche-*
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			veche = append(veche, r.Header.Get("Veche-Key") != "")
+			mu.Unlock()
+			if old {
+				for k := range r.Header {
+					if strings.HasPrefix(k, "Crew-") {
+						r.Header.Del(k)
+					}
+				}
+				w = oldListener{w}
+			}
+			routes.ServeHTTP(w, r)
+		}))
+		text := fmt.Sprint("old listener ", old)
+		mustPost(t, a, "", "r1", "msg", msgBody{Text: text})
+		var st peerState
+		p := &peerClient{s: a, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.owner.pub}, hc: &http.Client{}}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { p.syncOnce(ctx, func(f func(*peerState)) { mu.Lock(); f(&st); mu.Unlock() }); close(done) }()
+		eventually(t, "a's entry on b", func() bool { return strings.Contains(texts(b, "r1"), text) })
+		cancel()
+		<-done
+		srv.Close()
+		mu.Lock()
+		// The heads request goes before the build is known; the push after it.
+		if len(veche) < 2 || !veche[0] || slices.Contains(veche[1:], !old) {
+			t.Fatalf("old listener %v: Veche-* on requests %v", old, veche)
+		}
+		if want := map[bool]string{false: build, true: ""}[old]; st.Build != want {
+			t.Fatalf("old listener %v: build %q, want %q", old, st.Build, want)
+		}
+		mu.Unlock()
 	}
 }

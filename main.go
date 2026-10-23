@@ -935,6 +935,9 @@ func peerCmd(c *client, dir string, pos []string) error {
 			if p.LastSync > 0 {
 				fmt.Printf(", last sync %s", time.UnixMilli(p.LastSync).Format("15:04:05"))
 			}
+			if p.Build != "" {
+				fmt.Printf(", build %s", p.Build)
+			}
 			if p.Room != "" {
 				fmt.Printf("; %s's room %s, by invite", p.Name, p.Room)
 			}

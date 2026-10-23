@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -308,13 +309,19 @@ func feedOfLine(line []byte) [2]string {
 	return [2]string{e.Room, e.Author}
 }
 
-// A peer's signed headers go out as Crew-* and as Veche-*, its name before:
-// a device on an older build reads only those. ponytail: drop Veche-* once
-// every device runs Crew.
-func setHeader(h http.Header, k, v string) {
+// A peer's signed headers go out as Crew-*, and as Veche-* too, their name
+// before, while the peer has not told its build (Crew-Build): one older than
+// the rename reads only those. A peer telling its build reads Crew-*, the
+// telling shipped after them. ponytail: drop Veche-* once every device tells.
+func setHeader(h http.Header, k, v string, veche bool) {
 	h.Set("Crew-"+k, v)
-	h.Set("Veche-"+k, v)
+	if veche {
+		h.Set("Veche-"+k, v)
+	}
 }
+
+// build: this binary's, told on every request to a peer and in the heads answer.
+var build = cmp.Or(version(), "devel")
 
 func header(h http.Header, k string) string { return cmp.Or(h.Get("Crew-"+k), h.Get("Veche-"+k)) }
 
@@ -394,7 +401,8 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			return
 		}
 		_, sig := s.sign(headsDigest(header(r.Header, "Sig"), b))
-		setHeader(w.Header(), "Sig", hex.EncodeToString(sig))
+		setHeader(w.Header(), "Sig", hex.EncodeToString(sig), r.Header.Get("Crew-Build") == "")
+		w.Header().Set("Crew-Build", build)
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
 	})
@@ -512,12 +520,14 @@ type peerState struct {
 	Connected bool   `json:"connected"`
 	LastSync  int64  `json:"last_sync,omitempty"`
 	Error     string `json:"error,omitempty"`
+	Build     string `json:"build,omitempty"` // the peer's, as its heads answer told it
 }
 
 type peerClient struct {
 	s    *Store
 	conf peerDial
 	hc   *http.Client
+	told atomic.Bool // the peer told its build: it reads Crew-* alone
 }
 
 func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
@@ -527,9 +537,11 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	}
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	pub, sig := p.s.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
-	setHeader(req.Header, "Key", pub)
-	setHeader(req.Header, "Time", ts)
-	setHeader(req.Header, "Sig", hex.EncodeToString(sig))
+	veche := !p.told.Load()
+	setHeader(req.Header, "Key", pub, veche)
+	setHeader(req.Header, "Time", ts, veche)
+	setHeader(req.Header, "Sig", hex.EncodeToString(sig), veche)
+	req.Header.Set("Crew-Build", build)
 	resp, err := p.hc.Do(req)
 	if err != nil {
 		return nil, err
@@ -577,6 +589,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 
 	resp, err := p.do(ctx, http.MethodGet, "/peer/heads", nil)
 	if err != nil {
+		p.told.Store(false) // a peer set back to an old build reads Veche-* again
 		return err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerBody))
@@ -592,6 +605,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(header(resp.Request.Header, "Sig"), body), sig) {
 		return errors.New("the peer at this address does not hold the key it was dialed with")
 	}
+	theirs := resp.Header.Get("Crew-Build")
+	p.told.Store(theirs != "")
+	setState(func(st *peerState) { st.Build = theirs })
 	var remote struct {
 		Pos   uint64
 		Heads map[string]map[string]uint64
