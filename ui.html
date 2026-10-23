@@ -620,6 +620,21 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files a.pic { display: block; line-height: 0; }
 .files a.pic img { max-width: min(360px, 60vw); max-height: 280px; border-radius: 10px; } /* not a % of the bubble: a bubble sized by its content would take the picture's full width */
+.files a.pic { cursor: zoom-in; }
+/* The picture viewer: the picture fitted to the window over a dimmed page, its name and the original in a corner;
+   .full shows it at its own size, scrolling. A click beside the picture lands on the dialog itself and closes it. */
+#viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; outline: none; }
+#viewer[open] { display: flex; align-items: center; justify-content: center; }
+#viewer::backdrop { background: rgb(0 0 0 / .88); }
+#viewer img { max-width: 94vw; max-height: calc(100dvh - 96px); object-fit: contain; border-radius: 8px; cursor: zoom-in; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
+#viewer.full { overflow: auto; align-items: flex-start; justify-content: flex-start; }
+#viewer.full img { max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
+#viewer .vbar { position: fixed; top: 12px; right: 16px; left: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: #fff; font-size: calc(13px * var(--fs, 1)); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
+#viewer .vbar > * { pointer-events: auto; }
+#viewer .vbar .name { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+#viewer .vbar a { color: #fff; }
+#viewer .vbar .x { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: rgb(255 255 255 / .16); color: #fff; font-size: calc(20px * var(--fs, 1)); line-height: 32px; }
+@media (prefers-reduced-motion: no-preference) { #viewer[open] img { animation: viewIn .18s ease-out; } @keyframes viewIn { from { opacity: 0; scale: .97; } } }
 .md .pics { margin: 6px 0; }
 .md .pics .files { margin: 0; }
 .files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
@@ -1204,7 +1219,7 @@ const T = RU ? {
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', context: 'Контекст', contextNote: 'до автосжатия, по ролям; без выбора — как в файле роли', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
-  profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
@@ -1257,7 +1272,7 @@ const T = RU ? {
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract'},
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', context: 'Context', contextNote: 'before auto-compaction, by role; none picked: as the role\'s file says', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
-  profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
+  profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
@@ -2513,6 +2528,7 @@ function fileNode(f) {
     img.onerror = () => img.replaceWith(el('span', 'hint', f.name + ': ' + T.notHere));
     const a = link(url, img);
     a.className = 'pic';
+    a.onclick = e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); viewPic(a); }; // with a modifier: a tab, as a link
     return a;
   }
   const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
@@ -2521,6 +2537,31 @@ function fileNode(f) {
   a.append(el('span', 'hint', size(f.size)));
   return a;
 }
+// The viewer opens a chat picture over the page: fitted to the window, a click on
+// it shows it at its own size, ← → step through the pictures on the page, Esc or a
+// click beside it closes.
+const viewer = el('dialog', '');
+viewer.id = 'viewer';
+document.body.append(viewer);
+function viewPic(a) {
+  const img = el('img');
+  [img.src, img.alt] = [a.href, a.querySelector('img')?.alt || ''];
+  img.onclick = () => viewer.classList.toggle('full');
+  const x = el('button', 'x', '×');
+  [x.type, x.title] = ['button', T.close];
+  x.onclick = () => viewer.close();
+  viewer.classList.remove('full');
+  viewer.replaceChildren(img, el('div', 'vbar', el('span', 'name', img.alt), link(a.href, T.original), x));
+  viewer.at = a;
+  if (!viewer.open) viewer.showModal();
+}
+viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+viewer.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const pics = [...document.querySelectorAll('.files a.pic')], next = pics[pics.indexOf(viewer.at) + (e.key === 'ArrowRight' ? 1 : -1)];
+  e.preventDefault();
+  if (next) viewPic(next);
+});
 // copyText puts text on the clipboard; a plain-HTTP page (a share link on the
 // network) has no clipboard API, so the old way stands in.
 async function copyText(t) {
