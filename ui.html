@@ -415,7 +415,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
-.fold:hover { color: var(--fg); } /* the row's own tint is its hover: a fill of its own would be a tall bar behind the icon */
+.fold:hover { color: var(--fg); background: none; } /* the row's own tint is its hover: a button's fill would be a tall bar behind the icon */
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
 :is(.sortBtn, .watch .kick)::before { content: ''; position: absolute; inset: -3px; }
 :is(.sortBtn, .watch .kick) { position: relative; }
@@ -1943,6 +1943,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
+let unfolding = ''; // the folder just opened: drawn open, its rooms slide out
 let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as all rooms, and they by time
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
@@ -2138,7 +2139,13 @@ function renderRooms(rooms, picked = false) {
     fold.type = 'button';
     fold.setAttribute('aria-label', T.subtasks(rs.length));
     fold.setAttribute('aria-expanded', String(open));
-    fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
+    fold.onclick = e => {
+      e.stopPropagation();
+      closed[f] = open;
+      prefs.set('closed', closed);
+      if (open) slide(box, false, () => renderRooms(allRooms));
+      else { unfolding = f; renderRooms(allRooms); }
+    };
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
     fold.classList.add('lead');
     fold.append(glyph(open ? 'folderOpen' : 'folder'));
@@ -2149,7 +2156,9 @@ function renderRooms(rooms, picked = false) {
       head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
       head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
     }
-    return el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...listOf(f, rs)) : null);
+    const box = el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...listOf(f, rs)) : null);
+    box.dataset.f = f;
+    return box;
   };
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
@@ -2168,7 +2177,15 @@ function renderRooms(rooms, picked = false) {
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
       el('ul', 'rooms', ...listOf(f, rs)));
     d.open = !closed[f];
+    d.dataset.f = f;
     d.firstChild.dataset.fk = 'folder ' + f;
+    d.firstChild.onclick = e => { // it slides, not jumps: shut once its rooms have folded away
+      e.preventDefault();
+      closed[f] = d.open;
+      prefs.set('closed', closed);
+      if (d.open) slide(d, false, () => { d.open = false; });
+      else { d.open = true; slide(d, true); }
+    };
     d.ontoggle = () => { closed[f] = !d.open; prefs.set('closed', closed); };
     return d;
   };
@@ -2193,12 +2210,27 @@ function renderRooms(rooms, picked = false) {
     parts.push(el('ul', 'rooms', ...listOf('', run)));
   }
   $('#folders').replaceChildren(...parts);
+  if (unfolding) { const b = [...$('#folders').children].find(x => x.dataset.f === unfolding); unfolding = ''; if (b) slide(b, true); }
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
   const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
   if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
+}
+
+// slide: a folder's rooms unfold under its head, each a beat after the one
+// above, its card fading in with them, or fold away into it; then follows
+// once they are gone. With reduced motion, at once.
+function slide(box, open, then) {
+  const ul = box.children.length > 1 && box.lastElementChild;
+  if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return then?.();
+  const o = {duration: open ? 260 : 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}, h = ul.offsetHeight + 'px', bg = getComputedStyle(box).backgroundColor, m = getComputedStyle(ul).marginTop;
+  const way = (a, b) => open ? [a, b] : [b, a];
+  ul.style.overflow = 'hidden';
+  box.animate({backgroundColor: way('transparent', bg), paddingBottom: way('0px', getComputedStyle(box).paddingBottom)}, o);
+  ul.animate({height: way('0px', h), marginTop: way('0px', m), opacity: way(0, 1)}, o).onfinish = () => { ul.style.overflow = ''; then?.(); };
+  if (open) [...ul.children].forEach((li, i) => li.animate({opacity: [0, 1], transform: ['translateY(-6px)', 'none']}, {...o, delay: 40 + i * 30, fill: 'backwards'}));
 }
 
 // draggable: a pinned room is held and carried among the pinned; the others make way
