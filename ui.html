@@ -896,7 +896,10 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing .what { display: contents; }
 #doing span.think { font-style: italic; }
 /* A click shows the whole call, wrapped; another folds it back. A row is a thing to press, not text to select. */
-#doing .row { cursor: pointer; -webkit-user-select: none; user-select: none; }
+#doing .row { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: none; }
+/* A row taken off and put anywhere: it hangs there for its agent, over the page; held, it stops bobbing. */
+#doing .row.free { position: fixed; z-index: 20; max-width: min(560px, calc(100vw - 16px)); }
+#doing .row.held { cursor: grabbing; animation-play-state: paused; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
 #doing .row.open { height: auto; align-items: flex-start; border-radius: 13px; }
 #doing .row.open::after { border-radius: 12px; }
 #doing .row.open code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -2933,13 +2936,15 @@ function renderDoing() {
     if (!r) {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
-      r.onclick = () => foldRow(r);
+      r.onclick = () => performance.now() - (r.droppedAt || 0) > 300 && foldRow(r);
+      draggable(r);
     }
     if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
       r.querySelector('.act').replaceWith(actIcon(k));
       r.dataset.kind = k;
     }
-    r.className = 'row ' + k + (r.classList.contains('open') ? ' open' : '');
+    r.className = 'row ' + k + (r.classList.contains('open') ? ' open' : '') + (r.classList.contains('held') ? ' held' : '');
+    placeFree(r);
     const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
@@ -2959,6 +2964,44 @@ function renderDoing() {
   }
   [...rows, ...gone].forEach((r, i) => { if (box.children[i] !== r) box.insertBefore(r, box.children[i] || null); });
   box.hidden = !box.children.length;
+}
+// A row can be taken and put anywhere on the page: it stays there for its agent,
+// in this browser; a double click puts it back above the box. Moved less than a
+// few pixels, the press is a click and folds the row as before.
+let freeAt = {};
+try { freeAt = JSON.parse(localStorage.getItem('crew.free') || '{}'); } catch {}
+const keepFree = () => { try { localStorage.setItem('crew.free', JSON.stringify(freeAt)); } catch {} };
+function placeFree(r) {
+  const at = freeAt[r.dataset.who];
+  r.classList.toggle('free', !!at);
+  [r.style.left, r.style.top] = at ? [Math.min(Math.max(at[0], 0), innerWidth - 60) + 'px', Math.min(Math.max(at[1], 0), innerHeight - 30) + 'px'] : ['', ''];
+}
+function draggable(r) {
+  r.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    const b = r.getBoundingClientRect(), [dx, dy, x0, y0] = [e.clientX - b.left, e.clientY - b.top, e.clientX, e.clientY];
+    let moved = false;
+    try { r.setPointerCapture(e.pointerId); } catch {} // the row keeps the pointer when it runs ahead of it
+    const move = m => {
+      if (!moved && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+      if (!moved) { moved = true; r.classList.add('held'); }
+      freeAt[r.dataset.who] = [m.clientX - dx, m.clientY - dy];
+      placeFree(r);
+    };
+    const up = () => {
+      r.removeEventListener('pointermove', move);
+      r.removeEventListener('pointerup', up);
+      r.removeEventListener('pointercancel', up);
+      if (!moved) return;
+      r.classList.remove('held');
+      keepFree();
+      r.droppedAt = performance.now(); // the click this release makes is no click: the row does not fold
+    };
+    r.addEventListener('pointermove', move);
+    r.addEventListener('pointerup', up);
+    r.addEventListener('pointercancel', up);
+  });
+  r.addEventListener('dblclick', () => { delete freeAt[r.dataset.who]; keepFree(); placeFree(r); });
 }
 // spring: a row's width goes from what it was to what it is now, past it
 // once and back, as something with give would.
