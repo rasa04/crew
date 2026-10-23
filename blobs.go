@@ -24,6 +24,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 const maxBlob = 25 << 20
@@ -133,7 +135,7 @@ func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return ref, err
 	}
-	return ref, writeFile(p, data)
+	return ref, platform.WriteFile(p, data)
 }
 
 // attach stores local files for a message written on this device.

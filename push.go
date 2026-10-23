@@ -33,6 +33,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 //go:embed sw.js
@@ -79,7 +81,7 @@ const presence = time.Minute
 func newPusher(dir string, s *Store) *pusher {
 	p := &pusher{path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
 	var f pushFile
-	loadJSON(p.path, &f)
+	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
 	if raw, err := b64.DecodeString(f.Key); err == nil && len(raw) > 0 {
 		if p.key, err = ecdsa.ParseRawPrivateKey(elliptic.P256(), raw); err != nil {
@@ -97,7 +99,7 @@ func (p *pusher) save() error {
 		f.Key = b64.EncodeToString(raw)
 	}
 	f.Subs = p.subs
-	return saveJSON(p.path, f)
+	return platform.SaveJSON(p.path, f)
 }
 
 // publicKey: the VAPID public key the page subscribes with, the key made once.

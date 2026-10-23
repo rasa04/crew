@@ -14,6 +14,8 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type rights struct {
@@ -26,7 +28,7 @@ func rightsPath(dir string) string { return filepath.Join(dir, "rights.json") }
 
 func loadRights(dir string) rights {
 	var r rights
-	loadJSON(rightsPath(dir), &r)
+	platform.LoadJSON(rightsPath(dir), &r)
 	return r
 }
 
@@ -51,7 +53,7 @@ func saveRights(dir string, r rights) error {
 	}
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	return saveJSON(rightsPath(dir), r)
+	return platform.SaveJSON(rightsPath(dir), r)
 }
 
 // allowed: whether name, an agent doing role, may do what a rule lists who

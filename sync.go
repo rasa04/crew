@@ -27,6 +27,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // Sync between devices. A node may listen for peers; any node may dial peers.
@@ -89,13 +91,13 @@ func peersPath(dir string) string { return filepath.Join(dir, "peers.json") }
 
 func loadPeers(dir string) (peerConfig, error) {
 	var c peerConfig
-	if err := loadJSON(peersPath(dir), &c); !errors.Is(err, os.ErrNotExist) {
+	if err := platform.LoadJSON(peersPath(dir), &c); !errors.Is(err, os.ErrNotExist) {
 		return c, err
 	}
 	return c, nil
 }
 
-func savePeers(dir string, c peerConfig) error { return saveJSON(peersPath(dir), c) }
+func savePeers(dir string, c peerConfig) error { return platform.SaveJSON(peersPath(dir), c) }
 
 func isHexID(s string, n int) bool {
 	if len(s) != n {
@@ -190,7 +192,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	// nothing of the batch is seen before they are done. The order file goes
 	// to the disk first, so the feeds' syncs make it durable too.
 	if len(written) > 0 {
-		flush(s.order)
+		platform.Flush(s.order)
 	}
 	for p := range written {
 		if err := syncPath(p, s.fsync); err != nil {
@@ -321,7 +323,7 @@ func setHeader(h http.Header, k, v string, veche bool) {
 }
 
 // build: this binary's, told on every request to a peer and in the heads answer.
-var build = cmp.Or(version(), "devel")
+var build = cmp.Or(platform.Version(), "devel")
 
 func header(h http.Header, k string) string { return cmp.Or(h.Get("Crew-"+k), h.Get("Veche-"+k)) }
 

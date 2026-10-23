@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // MCP over stdio is newline-delimited JSON-RPC 2.0; tools are all crew needs,
@@ -156,7 +158,7 @@ func (m *mcpServer) handle(b []byte) {
 		m.reply(q.ID, map[string]any{
 			"protocolVersion": v,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "crew", "version": version()},
+			"serverInfo":      map[string]any{"name": "crew", "version": platform.Version()},
 			"instructions":    mcpInstructions,
 		}, nil)
 	case "ping":

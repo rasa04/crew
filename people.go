@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type person struct {
@@ -32,7 +34,7 @@ func peoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 
 func loadPeople(dir string) map[string]person {
 	m := map[string]person{}
-	loadJSON(peoplePath(dir), &m)
+	platform.LoadJSON(peoplePath(dir), &m)
 	return m
 }
 
@@ -79,7 +81,7 @@ func setPerson(dir, name string, avatar, display, gender, role *string) (map[str
 	} else {
 		m[name] = p
 	}
-	return m, saveJSON(peoplePath(dir), m)
+	return m, platform.SaveJSON(peoplePath(dir), m)
 }
 
 // christen gives an agent, the first time it joins, the gender fewer agents
@@ -100,7 +102,7 @@ func christen(dir, name string) (person, error) {
 		p.Display = freeName(m, p.Gender)
 	}
 	m[name] = p
-	return p, saveJSON(peoplePath(dir), m)
+	return p, platform.SaveJSON(peoplePath(dir), m)
 }
 
 // newAgent names an agent about to join: a person's name no one here has,
@@ -123,7 +125,7 @@ func newAgent(dir string, taken func(string) bool) (string, person, error) {
 		h = fmt.Sprintf("%s-%d", latin(p.Display), i)
 	}
 	m[h] = p
-	return h, p, saveJSON(peoplePath(dir), m)
+	return h, p, platform.SaveJSON(peoplePath(dir), m)
 }
 
 // fewer: the gender fewer agents here have, she on a tie.

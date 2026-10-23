@@ -18,6 +18,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // jiraEvery: how often the ticket is asked; people move it, not pipelines.
@@ -55,7 +57,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 	var marks map[string]string
 	var failed error // the ticket's, or else the first MR's: the loop's own once nothing else is said
 	name := as("jira")
-	if name == "" || getenv("ASKED") != "" || stale(dir, name, jiraEvery) {
+	if name == "" || platform.Getenv("ASKED") != "" || stale(dir, name, jiraEvery) {
 		out, c, err := jiraLine(dir, name, ticketURL)
 		failed = err
 		add(out, "")
@@ -117,7 +119,7 @@ func mrPart(u string, all []string) (part, prefix string) {
 // in the card is watched from the next run.
 func taskMRs(dir string, args []string) (typed, card []string) {
 	typed = mrURLs(args)
-	if room := getenv("ROOM"); room != "" {
+	if room := platform.Getenv("ROOM"); room != "" {
 		if c, err := dial(dir); err == nil {
 			if st, err := c.room(room, 1); err == nil {
 				for _, u := range mrURLs([]string{st.Card["mr"]}) {

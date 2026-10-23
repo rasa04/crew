@@ -35,6 +35,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type share struct {
@@ -52,7 +54,7 @@ const defaultShare = 8 * time.Hour
 func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
 
 func (d *daemon) loadShares() error {
-	if err := loadJSON(sharesPath(d.store.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := platform.LoadJSON(sharesPath(d.store.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	d.peerMu.Lock()
@@ -74,7 +76,7 @@ func (d *daemon) saveShares() {
 		}
 	}
 	d.shares = live
-	if err := saveJSON(sharesPath(d.store.dir), d.shares); err != nil {
+	if err := platform.SaveJSON(sharesPath(d.store.dir), d.shares); err != nil {
 		log.Printf("shares: %v", err)
 	}
 }
@@ -311,7 +313,7 @@ func (d *daemon) listenShares() error {
 	if d.shareSrv != nil {
 		return nil
 	}
-	addr := getenv("SHARE_ADDR")
+	addr := platform.Getenv("SHARE_ADDR")
 	if addr == "" {
 		addr = ":7880"
 	}

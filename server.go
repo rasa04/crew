@@ -26,6 +26,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 //go:embed ui.html
@@ -55,8 +57,6 @@ func serveFont(w http.ResponseWriter, r *http.Request) {
 var uiRev = fmt.Sprintf("%x", sha256.Sum256(uiPage))[:12]
 
 type ctxKey struct{}
-
-var errLocked = errors.New("locked")
 
 // daemon serves one store on two listeners: a unix socket for local tools
 // (guarded by file permissions) and a TCP port for the browser (guarded by a
@@ -103,13 +103,13 @@ func startDaemon(dir string) (*daemon, error) {
 	if managed() {
 		os.WriteFile(filepath.Join(dir, "managed"), []byte(restartHint()), 0o600)
 	}
-	lock, err := lockFile(lockPath)
-	if errors.Is(err, errLocked) && managed() {
+	lock, err := platform.LockFile(lockPath)
+	if errors.Is(err, platform.ErrLocked) && managed() {
 		log.Printf("crew: another daemon holds %s; waiting for it to stop", dir)
-		lock, err = lockWait(lockPath)
+		lock, err = platform.LockWait(lockPath)
 	}
-	if errors.Is(err, errLocked) {
-		return nil, fmt.Errorf("another crew daemon is running on %s (%w)", dir, errLocked)
+	if errors.Is(err, platform.ErrLocked) {
+		return nil, fmt.Errorf("another crew daemon is running on %s (%w)", dir, platform.ErrLocked)
 	}
 	if err != nil {
 		return nil, err
@@ -236,7 +236,7 @@ func serve(dir string) error {
 // CREW_MANAGED=1. Such a daemon waits out whoever holds the lock instead of
 // quitting, and marks the directory, so clients wait for it to come back
 // instead of starting a daemon of their own that would race it for the lock.
-func managed() bool { return getenv("MANAGED") != "" }
+func managed() bool { return platform.Getenv("MANAGED") != "" }
 
 // restartHint says how to bring the managed daemon back.
 func restartHint() string {
@@ -247,7 +247,7 @@ func restartHint() string {
 }
 
 // uiListenAddr is where the page listens.
-func uiListenAddr() string { return cmp.Or(getenv("UI_ADDR"), "127.0.0.1:7878") }
+func uiListenAddr() string { return cmp.Or(platform.Getenv("UI_ADDR"), "127.0.0.1:7878") }
 
 func uiToken(dir string) (string, error) {
 	path := filepath.Join(dir, "ui.token")
@@ -265,7 +265,7 @@ func uiToken(dir string) (string, error) {
 func guard(next http.Handler, token, addr string) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
 	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
-	for h := range strings.SplitSeq(getenv("UI_HOSTS"), ",") {
+	for h := range strings.SplitSeq(platform.Getenv("UI_HOSTS"), ",") {
 		if h = strings.TrimSpace(h); h != "" {
 			hosts[h] = true
 		}
@@ -894,7 +894,7 @@ func spawnDaemon(dir string) error {
 		return err
 	}
 	defer logf.Close()
-	return startDetached(exe, []string{"serve"}, dir, logf)
+	return platform.StartDetached(exe, []string{"serve"}, dir, logf)
 }
 
 // open sends a request; a refusal comes back as an *apiError, anything else
@@ -996,7 +996,7 @@ var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true
 
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
 func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
-	session := cmp.Or(f.Session, sessionPID(os.Getppid(), parentOf)) // the session it prints to, unless told
+	session := cmp.Or(f.Session, sessionPID(os.Getppid(), platform.ParentOf)) // the session it prints to, unless told
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {

@@ -22,6 +22,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 const (
@@ -480,7 +482,7 @@ func (s *Store) Close() error {
 }
 
 func ownerName() string {
-	for _, n := range []string{getenv("OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
+	for _, n := range []string{platform.Getenv("OWNER"), os.Getenv("USER"), os.Getenv("USERNAME")} {
 		if nameRe.MatchString(n) {
 			return n
 		}

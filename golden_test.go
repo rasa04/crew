@@ -21,6 +21,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/golden")
@@ -103,7 +105,9 @@ func TestFixtureStore(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s, dir := openFixture(t)
 		var out strings.Builder
-		say := func(format string, a ...any) { out.WriteString(strings.TrimRight(fmt.Sprintf(format, a...), "\n") + "\n") }
+		say := func(format string, a ...any) {
+			out.WriteString(strings.TrimRight(fmt.Sprintf(format, a...), "\n") + "\n")
+		}
 		say("pos %d", s.Pos())
 		heads := s.Heads()
 		for _, room := range sortedKeys(heads) {
@@ -277,7 +281,7 @@ func TestMCPGolden(t *testing.T) {
 	m := &mcpServer{out: &out}
 	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`))
 	m.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	v, _ := json.Marshal(version())
+	v, _ := json.Marshal(platform.Version())
 	golden(t, "mcp.txt", strings.Replace(out.String(), `"version":`+string(v), `"version":"VERSION"`, 1))
 }
 

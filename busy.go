@@ -23,6 +23,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type busyMap struct {
@@ -507,7 +509,7 @@ func (b *busyMap) save(path string) error {
 		b.soon.Stop()
 		b.soon = nil
 	}
-	return saveJSON(path, busySaved{b.until, b.ctx, b.paths})
+	return platform.SaveJSON(path, busySaved{b.until, b.ctx, b.paths})
 }
 
 // load takes back what save kept, and has each change written there soon
@@ -515,7 +517,7 @@ func (b *busyMap) save(path string) error {
 // load does.
 func (b *busyMap) load(path string) {
 	var v busySaved
-	err := loadJSON(path, &v)
+	err := platform.LoadJSON(path, &v)
 	maps.DeleteFunc(v.Paths, func(_, p string) bool { _, err := os.Stat(p); return err != nil })
 	b.mu.Lock()
 	defer b.mu.Unlock()

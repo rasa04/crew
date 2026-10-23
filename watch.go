@@ -18,6 +18,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // No redirects: Go would carry GitLab's PRIVATE-TOKEN to whatever host they
@@ -135,7 +137,7 @@ func (s seen) tell(facts []fact) (string, error) {
 	if s.path != "" {
 		b, _ := json.Marshal(now)
 		os.MkdirAll(filepath.Dir(s.path), 0o700)
-		if err := writeFile(s.path, b); err != nil {
+		if err := platform.WriteFile(s.path, b); err != nil {
 			return "", err
 		}
 		os.WriteFile(strings.TrimSuffix(s.path, ".json")+".now", []byte(strings.Join(stands, "\n")), 0o600)

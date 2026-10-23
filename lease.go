@@ -16,6 +16,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // lostLeases: a take from another device that sorts first wins, in this room
@@ -384,7 +386,7 @@ func (s *Store) SaveWaits() error {
 	if bytes.Equal(b, s.waitsLast) {
 		return nil
 	}
-	if err := writeFile(filepath.Join(s.dir, "waits.json"), b); err != nil {
+	if err := platform.WriteFile(filepath.Join(s.dir, "waits.json"), b); err != nil {
 		return err
 	}
 	s.waitsLast = b

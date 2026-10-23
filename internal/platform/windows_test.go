@@ -1,4 +1,6 @@
-package main
+//go:build windows
+
+package platform
 
 import (
 	"os"
@@ -14,8 +16,8 @@ func TestBatchFileIsTold(t *testing.T) {
 	if err := os.WriteFile(q, []byte("@echo %*\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !batchFile(q) || batchFile(os.Args[0]) {
-		t.Fatalf("q.cmd: %v, the test's .exe: %v", batchFile(q), batchFile(os.Args[0]))
+	if !BatchFile(q) || BatchFile(os.Args[0]) {
+		t.Fatalf("q.cmd: %v, the test's .exe: %v", BatchFile(q), BatchFile(os.Args[0]))
 	}
 }
 
@@ -27,7 +29,7 @@ func TestOnExitOfAProcessAlreadyGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone := make(chan struct{})
-	onExit(cmd.Process.Pid, func() { close(gone) })
+	OnExit(cmd.Process.Pid, func() { close(gone) })
 	select {
 	case <-gone:
 	case <-time.After(5 * time.Second):
@@ -46,7 +48,7 @@ func TestWriteFileWaitsOutAReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() { time.Sleep(50 * time.Millisecond); f.Close() }()
-	if err := writeFile(p, []byte(`{"a":1}`)); err != nil {
+	if err := WriteFile(p, []byte(`{"a":1}`)); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(p); string(b) != `{"a":1}` {

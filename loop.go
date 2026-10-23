@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 const (
@@ -426,7 +428,7 @@ func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 		cmd.Env = append(cmd.Env, "CREW_ASKED=1")
 	}
 	cmd.WaitDelay = l.waitDelay // a grandchild holding the pipes must not hang the loop
-	child(cmd)
+	platform.Child(cmd)
 	out, errb := &capped{}, &capped{tail: true}
 	cmd.Stdout, cmd.Stderr = out, errb
 	err := cmd.Run()
@@ -482,7 +484,7 @@ func (l *loops) save() {
 	}
 	b, err := json.MarshalIndent(all, "", "  ")
 	if err == nil {
-		err = writeFile(l.path, b) // synced before its rename: a power cut must not leave it empty, every loop gone
+		err = platform.WriteFile(l.path, b) // synced before its rename: a power cut must not leave it empty, every loop gone
 	}
 	if err != nil {
 		log.Printf("loops: %v", err)

@@ -23,6 +23,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 func (s *Store) loadRooms() error {
@@ -136,7 +138,7 @@ func (s *Store) arrival(recs []*rec) []*rec {
 	for _, r := range out {
 		fmt.Fprintf(&w, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
 	}
-	if err := writeFile(path, w.Bytes()); err != nil { // synced before its rename: a power cut must not leave it empty
+	if err := platform.WriteFile(path, w.Bytes()); err != nil { // synced before its rename: a power cut must not leave it empty
 		log.Printf("order: %v", err)
 	}
 	return out
@@ -253,7 +255,7 @@ func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string, 
 	var sync func(*os.File) error
 	if synced {
 		sync = func(f *os.File) error {
-			flush(s.order) // a lost order line costs its entry its place, not the entry
+			platform.Flush(s.order) // a lost order line costs its entry its place, not the entry
 			return s.fsync(f)
 		}
 	}

@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type testUser struct {
@@ -25,7 +27,7 @@ func testUsersPath(dir string) string { return filepath.Join(dir, "testers.json"
 
 func loadTestUsers(dir string) map[string]testUser {
 	m := map[string]testUser{}
-	loadJSON(testUsersPath(dir), &m)
+	platform.LoadJSON(testUsersPath(dir), &m)
 	return m
 }
 
@@ -52,7 +54,7 @@ func setTestUser(dir, name string, f map[string]*string) (map[string]testUser, e
 	} else {
 		m[name] = u
 	}
-	return m, saveJSON(testUsersPath(dir), m)
+	return m, platform.SaveJSON(testUsersPath(dir), m)
 }
 
 // testUsersSeen: what the page gets — whether a password is set, not the password.

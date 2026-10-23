@@ -14,22 +14,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-)
 
-// version: the module's as go install stamps it, or the commit a local build
-// was made from.
-func version() string {
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		return bi.Main.Version
-	}
-	return "devel"
-}
+	"github.com/rasa04/crew/internal/platform"
+)
 
 const usage = `crew — a chat where people, agents and loops work together.
 
@@ -98,27 +90,6 @@ func main() {
 		fmt.Fprintln(os.Stderr, "crew:", err)
 		os.Exit(1)
 	}
-}
-
-// getenv reads CREW_<k>, or VECHE_<k>, as Crew was named before: a service,
-// a hook or a hand that still says the old name keeps working.
-func getenv(k string) string { return cmp.Or(os.Getenv("CREW_"+k), os.Getenv("VECHE_"+k)) }
-
-func home() string {
-	if d := getenv("HOME"); d != "" {
-		return d
-	}
-	h, err := os.UserHomeDir()
-	if err != nil {
-		return ".crew"
-	}
-	// Data kept from before the new name stays where it was until it is moved.
-	if _, err := os.Stat(filepath.Join(h, ".crew")); err != nil {
-		if _, err := os.Stat(filepath.Join(h, ".veche")); err == nil {
-			return filepath.Join(h, ".veche")
-		}
-	}
-	return filepath.Join(h, ".crew")
 }
 
 // flagsOf: the flags each command takes, --as besides: another command's
@@ -219,18 +190,18 @@ func run(args []string) error {
 			return fmt.Errorf("crew %s takes no --%s; see crew help", cmd, k)
 		}
 	}
-	dir := home()
+	dir := platform.Home()
 	switch cmd {
 	case "help", "-h", "--help":
 		fmt.Println(usage)
 		return nil
 	case "version", "--version":
-		fmt.Println("crew", version())
+		fmt.Println("crew", platform.Version())
 		return nil
 	case "serve":
 		// A second daemon has nothing to do: exit cleanly, so a service
 		// manager that restarts failures does not retry forever.
-		if err := serve(dir); errors.Is(err, errLocked) {
+		if err := serve(dir); errors.Is(err, platform.ErrLocked) {
 			fmt.Fprintln(os.Stderr, "crew:", err)
 		} else if err != nil {
 			return err
@@ -256,7 +227,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	as := cmp.Or(fl["as"], getenv("AS"))
+	as := cmp.Or(fl["as"], platform.Getenv("AS"))
 	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
 	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
@@ -267,7 +238,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return openURL("http://" + uiListenAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+		return platform.OpenURL("http://" + uiListenAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	case "join":
 		return joinCmd(c, pos)
 	case "rooms":
@@ -375,7 +346,7 @@ func gitlabCmd(dir string, pos []string) error {
 	if len(pos) != 1 {
 		return errors.New("usage: crew gitlab MR_URL")
 	}
-	line, err := gitlabLine(dir, getenv("LOOP"), pos[0], true)
+	line, err := gitlabLine(dir, platform.Getenv("LOOP"), pos[0], true)
 	if err != nil {
 		return err
 	}
@@ -391,16 +362,16 @@ func jiraCmd(dir, cmd string, pos []string) error {
 	var err error
 	if cmd == "task" {
 		typed, fromCard := taskMRs(dir, pos[1:])
-		line, card, err = taskLine(dir, getenv("LOOP"), pos[0], typed, fromCard)
+		line, card, err = taskLine(dir, platform.Getenv("LOOP"), pos[0], typed, fromCard)
 	} else if len(pos) != 1 {
 		return errors.New("usage: crew jira TICKET_URL")
 	} else {
-		line, card, err = jiraLine(dir, getenv("LOOP"), pos[0])
+		line, card, err = jiraLine(dir, platform.Getenv("LOOP"), pos[0])
 	}
 	// The card is marked whatever failed beside it: its watcher has kept
 	// what it saw and will not mark it again.
-	if room, as := getenv("ROOM"), getenv("AS"); room != "" && as != "" && len(card) > 0 {
-		p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
+	if room, as := platform.Getenv("ROOM"), platform.Getenv("AS"); room != "" && as != "" && len(card) > 0 {
+		p := filepath.Join(dir, "watch", platform.Getenv("LOOP")+".refused")
 		if merr := markCard(dir, as, room, card); merr == nil {
 			os.Remove(p) // fixed: the same refusal later is news again
 		} else if err == nil { // a failed run says its error alone: the next look marks again
@@ -441,7 +412,7 @@ func prepushCmd(dir string, pos []string) error {
 	} else {
 		fmt.Fprintln(os.Stderr, "crew: could not check whether a ticket is in a release:", err)
 	}
-	if why != "" && getenv("FROZEN_OK") != "1" {
+	if why != "" && platform.Getenv("FROZEN_OK") != "1" {
 		fmt.Fprintln(os.Stderr, "crew: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: CREW_FROZEN_OK=1 git push")
 		os.Exit(1)
 	}
@@ -601,7 +572,7 @@ func personCmd(c *client, pos []string) error {
 		return err
 	}
 	if v := q["avatar"]; v != "" {
-		refs, err := attach(home(), []string{v})
+		refs, err := attach(platform.Home(), []string{v})
 		if err != nil {
 			return err
 		}
@@ -704,7 +675,7 @@ func muteCmd(c *client, cmd, as string, pos []string) error {
 
 // watchFor is crew watch: one name's events, or several names' in one process.
 func watchFor(c *client, as string, fl map[string]string) error {
-	onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
+	platform.OnOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 	session, _ := strconv.Atoi(fl["session"])
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
@@ -737,11 +708,11 @@ func onCmd(c *client, fl map[string]string, tail []string) error {
 	if len(tail) == 0 || fl["for"] == "" {
 		return errors.New("usage: crew on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
 	}
-	if batchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
+	if platform.BatchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
 		return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
 	}
 	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
-		onExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
+		platform.OnExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 	}
 	return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
 		argv := make([]string, len(tail))
@@ -1015,7 +986,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 	// finds it taken and quits. A managed daemon is brought back by its
 	// service manager, and dial waits for that.
 	for range 100 {
-		if f, err := lockFile(filepath.Join(dir, "lock")); err == nil {
+		if f, err := platform.LockFile(filepath.Join(dir, "lock")); err == nil {
 			f.Close()
 			break
 		}
@@ -1029,7 +1000,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 // taken for the human's.
 // ponytail: env markers of Claude Code and Codex only; other harnesses can set CREW_AGENT=1.
 func inAgent() bool {
-	if os.Getenv("CLAUDECODE") != "" || getenv("AGENT") != "" {
+	if os.Getenv("CLAUDECODE") != "" || platform.Getenv("AGENT") != "" {
 		return true
 	}
 	for _, kv := range os.Environ() {
@@ -1087,15 +1058,15 @@ func lineOf(v View) string {
 	}
 	switch v.Kind {
 	case "msg":
-		text, rest := placedPictures(home(), b.Text, b.Files)
+		text, rest := placedPictures(platform.Home(), b.Text, b.Files)
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
 			fmt.Fprintf(&s, " (re #%s)", short(b.Thread))
 		}
 		// Files by their path on this device, which an agent can read.
 		for _, f := range rest {
-			p := blobPath(home(), blobFile(f.Sha, f.Name))
-			if !hasBlob(home(), blobFile(f.Sha, f.Name)) {
+			p := blobPath(platform.Home(), blobFile(f.Sha, f.Name))
+			if !hasBlob(platform.Home(), blobFile(f.Sha, f.Name)) {
 				p = "not on this device yet"
 			}
 			fmt.Fprintf(&s, " [file %s, %s, %d KB: %s]", f.Name, f.Type, (f.Size+1023)/1024, p)

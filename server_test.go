@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // TestMain lets dial start this binary as the daemon, as it starts crew.
@@ -429,7 +431,7 @@ func TestManagedDaemonWaitsForTheLock(t *testing.T) {
 	t.Setenv("CREW_OWNER", "alice")
 	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	t.Setenv("CREW_MANAGED", "1")
-	held, err := lockFile(filepath.Join(dir, "lock"))
+	held, err := platform.LockFile(filepath.Join(dir, "lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
