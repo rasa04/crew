@@ -2936,7 +2936,7 @@ function renderDoing() {
     }
     r.className = 'row ' + k + (r.classList.contains('open') ? ' open' : '') + (r.classList.contains('held') ? ' held' : '');
     placeFree(r);
-    const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 60 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
+    const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 300 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
       r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.permIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
