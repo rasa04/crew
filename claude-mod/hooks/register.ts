@@ -91,6 +91,7 @@ type Mod = {
   reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
   introduced?: boolean // the session's own name and gender went in a prompt already
+  restored?: boolean // the names saved for this session were listened to again, once per load of the module
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
   prefs?: { at: number; got: Prefs } // what subagents under Crew names run on
   batch: string[] // names joined a moment ago, to watch in one process
@@ -529,6 +530,24 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
   for (const n of names) stopListening($, m, n, said)
 }
 
+// restore listens again as the names this session joined, once per load of
+// the module.
+async function restore($: EngineInterface, m: Mod) {
+  if (m.restored) return
+  m.restored = true
+  try {
+    const dir = await sessionDir($)
+    const saved = await $.fs.read(`${dir}/crew.json`).catch(() => $.fs.read(`${dir}/veche.json`)) // veche.json: saved before the new name
+    const { self, names } = JSON.parse(String(saved)) as { self?: string; names: string[] }
+    m.self ??= self
+    const again = names.filter(n => !m.watching.includes(n))
+    for (const name of again) listen($, m, name)
+    if (again.length > 0) $.ui.toast(`listening again as ${again.join(', ')}`)
+  } catch {
+    // the session never joined
+  }
+}
+
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
   $.ui.status(`not listening for ${name}: ${said.trim().replace(/^crew: /, '').slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "crew:"
   if (m.watching.includes(name)) m.watching.splice(m.watching.indexOf(name), 1)
@@ -541,6 +560,7 @@ export const register: Register = on => {
   // the orchestrator to read what the room already holds. A subagent that
   // failed or was stopped answered nothing: that notice reaches it.
   on('prompt.submit', async ($, e, next) => {
+    await restore($, m) // after /reload-plugins, which may start no session
     // A turn begins: copies registered before it are dispatched now, and the
     // page's windows are looked at again for the next.
     for (const c of m.copies.values()) c.ready = true
@@ -638,18 +658,14 @@ export const register: Register = on => {
     const started = await next(e)
     await $.command.register({ name: 'crew', description: 'Crew rooms with open questions, leases and tasks' })
     await copyRoles($, m).catch(() => {}) // before the first turn, which starts the roles' agents
-
-    try {
-      const dir = await sessionDir($)
-      const saved = await $.fs.read(`${dir}/crew.json`).catch(() => $.fs.read(`${dir}/veche.json`)) // veche.json: saved before the new name
-      const { self, names } = JSON.parse(String(saved)) as { self?: string; names: string[] }
-      m.self ??= self
-      for (const name of names) listen($, m, name)
-      $.ui.toast(`listening again as ${names.join(', ')}`)
-    } catch {
-      // the session never joined
-    }
+    await restore($, m)
     return started
+  })
+  // /reload-plugins loads the module afresh and may start no session: the
+  // first prompt (above) or tool call after it listens again.
+  on('tool.call', async ($, e, next) => {
+    await restore($, m)
+    return next(e)
   })
 
   on('command.run', { command: 'crew' }, async $ => {
