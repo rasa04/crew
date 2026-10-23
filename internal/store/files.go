@@ -1,4 +1,4 @@
-package main
+package store
 
 // The files entries name: those not on this device yet, for a round to
 // bring, and those nothing names any more (crew gc).

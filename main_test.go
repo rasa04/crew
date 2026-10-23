@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // The commands of the help text, from a human's terminal, against a daemon.
@@ -141,7 +142,7 @@ func TestSaidKeepsLines(t *testing.T) {
 // refusal later is news again.
 func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	d, c := startTest(t)
-	mustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	storetest.MustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: "hi"})
 	if _, err := d.store.JoinLoop("w"); err != nil {
 		t.Fatal(err)
 	}

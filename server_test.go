@@ -13,6 +13,8 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // TestMain lets dial start this binary as the daemon, as it starts crew.
@@ -70,7 +72,7 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	go c.watch(ctx, Filter{For: "orchestrator"}, d.store.Pos(), func(View) {})
+	go c.watch(ctx, store.Filter{For: "orchestrator"}, d.store.Pos(), func(store.View) {})
 	for i := 0; !d.store.HeldElsewhere("orchestrator", me+2); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
@@ -88,7 +90,7 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 		t.Fatalf("a join that does not tell its session: %v", err)
 	}
 	// A second session's watch is refused as its join is: two must not act on one name's events.
-	if _, err := c.watch(ctx, Filter{For: "orchestrator", Session: me + 1}, d.store.Pos(), func(View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
+	if _, err := c.watch(ctx, store.Filter{For: "orchestrator", Session: me + 1}, d.store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
 		t.Fatalf("another session's watch: %v", err)
 	}
 }
@@ -99,9 +101,9 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 	if err := c.post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
 		t.Fatal(err)
 	}
-	got := make(chan []View, 1)
+	got := make(chan []store.View, 1)
 	go func() {
-		vs, err := c.wait(Filter{For: "bot"}, j.Pos, 5)
+		vs, err := c.wait(store.Filter{For: "bot"}, j.Pos, 5)
 		if err != nil {
 			t.Error(err)
 		}
@@ -269,7 +271,7 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("lease --wait did not take the freed lease")
 	}
-	var st RoomState
+	var st store.RoomState
 	if err := c.get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
 		t.Fatalf("leases %v %+v", err, st.Leases)
 	}
@@ -482,7 +484,7 @@ func TestClientWaitsForAManagedDaemon(t *testing.T) {
 func TestWatchUnknownNameFails(t *testing.T) {
 	_, c := startTest(t)
 	done := make(chan error, 1)
-	go func() { done <- watchCmd(c, Filter{For: "no-such"}, func(string) {}) }()
+	go func() { done <- watchCmd(c, store.Filter{For: "no-such"}, func(string) {}) }()
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(err.Error(), "no-such") {
@@ -530,9 +532,9 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour).UnixMilli()
 	body := func(b fold.TaskBody) json.RawMessage { j, _ := json.Marshal(b); return j }
-	st := &RoomState{Name: "r",
-		Tasks: []TaskView{{ID: "aaaa1111", State: "completed", Title: "old build", Updated: old}, {ID: "bbbb2222", State: "working", Title: "deploy", Updated: old}},
-		Entries: []View{
+	st := &store.RoomState{Name: "r",
+		Tasks: []store.TaskView{{ID: "aaaa1111", State: "completed", Title: "old build", Updated: old}, {ID: "bbbb2222", State: "working", Title: "deploy", Updated: old}},
+		Entries: []store.View{
 			{Kind: "task", ID: "bbbb2222", Body: body(fold.TaskBody{State: "working", Text: "deploy"})},
 			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
 			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
@@ -574,7 +576,7 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 	if _, err := m.call("send", args); err != nil {
 		t.Fatal(err)
 	}
-	var st RoomState
+	var st store.RoomState
 	c.get("/api/room?name=r", &st)
 	var b fold.MsgBody
 	json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b)
@@ -645,7 +647,7 @@ func TestLogIsTrimmed(t *testing.T) {
 func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	d, c := startTest(t)
 	for i := range 60 {
-		mustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: strconv.Itoa(i)})
+		storetest.MustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: strconv.Itoa(i)})
 	}
 	if st, err := c.room("r", 6000); err != nil || len(st.Entries) != 60 {
 		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)
@@ -673,9 +675,9 @@ func TestSessionPIDSkipsShells(t *testing.T) {
 // A watcher's task carries where what it watches stands.
 func TestRoomTasksShowAWatchersNow(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	s.JoinLoop("w")
-	mustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
+	storetest.MustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
 	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
 	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
 	st, err := s.RoomState("r", 1)

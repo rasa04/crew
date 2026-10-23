@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // decryptPush is the device's side of RFC 8291, for the tests.
@@ -230,7 +231,7 @@ func (f *fakePush) none() bool {
 
 func testPusher(t *testing.T) (*pusher, *fakePush) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	p, f := newPusher(dir, s), newFakePush(t)
 	p.hc = f.srv.Client()
 	if _, err := p.publicKey(); err != nil {
@@ -282,15 +283,15 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	defer cancel()
 	go p.watch(ctx)
 	time.Sleep(50 * time.Millisecond) // subscribed
-	mustPost(t, s, "", "r1", "ask", fold.AskBody{Text: "anyone?", To: []string{"all"}})
+	storetest.MustPost(t, s, "", "r1", "ask", fold.AskBody{Text: "anyone?", To: []string{"all"}})
 	f.none() // the human's own
-	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "ok", To: []string{"all"}})
+	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "ok", To: []string{"all"}})
 	f.none() // a message to all names nobody
-	ask := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
+	ask := storetest.MustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
 	if n, ok := f.next(); !ok || n.Title != "bot ждёт твоего ответа" || n.URL != "/r1" || n.Tag != "ask:"+ask.ID || strings.Contains(n.Title+n.Body, "rebuild") {
 		t.Fatalf("ask push %+v, %v", n, ok)
 	}
-	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice done"})
+	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice done"})
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" || strings.Contains(n.Body, "done") {
 		t.Fatalf("mention push %+v, %v", n, ok)
 	}

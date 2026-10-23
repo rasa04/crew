@@ -24,6 +24,7 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 const usage = `crew — a chat where people, agents and loops work together.
@@ -316,7 +317,7 @@ func gcCmd(dir string, yes bool) error {
 	if yes && inAgent() {
 		return errors.New("deleting files is the human's decision: run crew gc --yes in a terminal of your own")
 	}
-	n, size, err := GC(dir, yes, time.Now())
+	n, size, err := store.GC(dir, yes, time.Now())
 	if err != nil {
 		return err
 	}
@@ -338,7 +339,7 @@ func need(cmd string, pos []string, n int) error {
 }
 
 // wrote prints a write as watch would show it.
-func wrote(v View, err error) error {
+func wrote(v store.View, err error) error {
 	if err == nil {
 		fmt.Println(lineOf(v))
 	}
@@ -455,7 +456,7 @@ func joinCmd(c *client, pos []string) error {
 }
 
 func roomsCmd(c *client) error {
-	var rooms []RoomInfo
+	var rooms []store.RoomInfo
 	if err := c.get("/api/rooms", &rooms); err != nil {
 		return err
 	}
@@ -683,7 +684,7 @@ func watchFor(c *client, as string, fl map[string]string) error {
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
 	if len(names) < 2 {
-		return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
+		return watchCmd(c, store.Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
 	}
 	// Several names in one process (a session's agents): each line goes
 	// out after its name and a tab; a name refused says so on stderr, after
@@ -692,7 +693,7 @@ func watchFor(c *client, as string, fl map[string]string) error {
 	var wg sync.WaitGroup
 	for _, n := range names {
 		wg.Go(func() {
-			err := watchCmd(c, Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
+			err := watchCmd(c, store.Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
 				mu.Lock()
 				defer mu.Unlock()
 				fmt.Printf("%s\t%s\n", n, line)
@@ -717,7 +718,7 @@ func onCmd(c *client, fl map[string]string, tail []string) error {
 	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
 		platform.OnExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 	}
-	return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
+	return watchCmd(c, store.Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
 		argv := make([]string, len(tail))
 		for i, a := range tail {
 			argv[i] = strings.ReplaceAll(a, "{}", line)
@@ -864,7 +865,7 @@ func leaseWait(c *client, as, room string, b fold.LeaseBody) error {
 		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
-		views, err := c.wait(Filter{For: me, Room: room}, after, 50)
+		views, err := c.wait(store.Filter{For: me, Room: room}, after, 50)
 		var refused *apiError
 		if errors.As(err, &refused) {
 			return err
@@ -1016,7 +1017,7 @@ func inAgent() bool {
 
 // watchCmd hands one line per event to fn and reconnects from the last pos,
 // so a daemon restart loses nothing.
-func watchCmd(c *client, f Filter, fn func(string)) error {
+func watchCmd(c *client, f store.Filter, fn func(string)) error {
 	var me struct{ Pos uint64 }
 	q := "/api/whoami"
 	if f.Room == "" { // only a room-less listener moves where the name resumes, so only it resumes there
@@ -1028,7 +1029,7 @@ func watchCmd(c *client, f Filter, fn func(string)) error {
 	after := me.Pos
 	for {
 		var err error
-		after, err = c.watch(context.Background(), f, after, func(v View) {
+		after, err = c.watch(context.Background(), f, after, func(v store.View) {
 			if !fold.Service(v.Kind) {
 				fn(lineOf(v))
 			}
@@ -1050,7 +1051,7 @@ type anyBody struct {
 }
 
 // lineOf renders an event as a single line: a watcher sees one event per line.
-func lineOf(v View) string {
+func lineOf(v store.View) string {
 	var b anyBody
 	json.Unmarshal(v.Body, &b)
 	var s strings.Builder
@@ -1140,7 +1141,7 @@ func cardText(card map[string]string) string {
 	return s.String()
 }
 
-func roomText(st *RoomState) string {
+func roomText(st *store.RoomState) string {
 	var s strings.Builder
 	fmt.Fprintf(&s, "# %s\n", st.Name)
 	if len(st.Members) > 0 {

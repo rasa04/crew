@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rasa04/crew/internal/store"
 )
 
 // spentGap: entries of a transcript further apart than this are a pause, not
@@ -81,7 +83,7 @@ func (d *daemon) spent() spentAll {
 // countSpent: each known agent's day so far, and each led room's agent since
 // the room began, from the transcripts under dirs; old is what was read of
 // them before, and the files it gives back are what is read now.
-func countSpent(dirs []string, rooms map[string]Led, known func(string) bool, b *busyMap, old map[string]spentFile, now time.Time) (spentAll, map[string]spentFile) {
+func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bool, b *busyMap, old map[string]spentFile, now time.Time) (spentAll, map[string]spentFile) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	after := today.UnixMilli()
 	for _, l := range rooms {

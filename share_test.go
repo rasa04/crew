@@ -13,6 +13,8 @@ import (
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // shareLink shares the room and gives its link, on the address the test listens at.
@@ -154,7 +156,7 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 			if slices.ContainsFunc(keys, func(k string) bool { return strings.Contains(data, k) }) {
 				t.Fatalf("a key went to the guest: %s", data)
 			}
-			var v View
+			var v store.View
 			json.Unmarshal([]byte(data), &v)
 			kinds = append(kinds, v.Kind)
 		}
@@ -204,9 +206,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	a, ca := startAs(t, "alice")
 	b, _ := startAs(t, "bob")
-	mustPost(t, a.store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
-	mustPost(t, a.store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
-	mustPost(t, b.store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
+	storetest.MustPost(t, a.store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
+	storetest.MustPost(t, a.store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
+	storetest.MustPost(t, b.store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
 	_, codes, err := a.share("r1", 0, false, true)
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
@@ -220,15 +222,15 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if room, err := b.joinByInvite(code, "bobbot"); err != nil || room != "r1" {
 		t.Fatalf("join: %q %v", room, err)
 	}
-	eventually(t, "the room on bob's", func() bool { return strings.Contains(texts(b.store, "r1"), "hello bob") })
-	mustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
-	mustPost(t, b.store, "bobbot", "r1", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
-	eventually(t, "bobbot's words on alice's", func() bool {
-		t := texts(a.store, "r1")
+	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.store, "r1"), "hello bob") })
+	storetest.MustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
+	storetest.MustPost(t, b.store, "bobbot", "r1", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
+	storetest.Eventually(t, "bobbot's words on alice's", func() bool {
+		t := storetest.Texts(a.store, "r1")
 		return strings.Contains(t, "hi from bobbot") && strings.Contains(t, "lease:")
 	})
-	if texts(a.store, "own") != "" || texts(b.store, "secret") != "" {
-		t.Fatalf("other rooms crossed: alice has %q, bob has %q", texts(a.store, "own"), texts(b.store, "secret"))
+	if storetest.Texts(a.store, "own") != "" || storetest.Texts(b.store, "secret") != "" {
+		t.Fatalf("other rooms crossed: alice has %q, bob has %q", storetest.Texts(a.store, "own"), storetest.Texts(b.store, "secret"))
 	}
 	if st, _ := a.store.RoomState("r1", 1); len(st.Leases) != 0 {
 		t.Fatalf("a guest holds alice's main4: %+v", st.Leases)
@@ -236,10 +238,10 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if a.store.Ours("bob") || a.store.Ours("bobbot") || b.store.Ours("alice") {
 		t.Fatal("the other person counts as one's own")
 	}
-	if st, _ := a.store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
+	if st, _ := a.store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
 		t.Fatalf("alice's page does not say whose bobbot is: %+v", st.Members)
 	}
-	if !slices.ContainsFunc(b.store.Rooms(), func(r RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
+	if !slices.ContainsFunc(b.store.Rooms(), func(r store.RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
 		t.Fatalf("bob's page does not say whose r1 is: %+v", b.store.Rooms())
 	}
 	if _, _, err := b.share("r1", 0, false, true); err == nil {
@@ -251,38 +253,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if err := ca.post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	mustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})
+	storetest.MustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})
 	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(texts(a.store, "r1"), "still here?") {
+	if strings.Contains(storetest.Texts(a.store, "r1"), "still here?") {
 		t.Fatal("a guest let out still writes in the room")
-	}
-}
-
-// A guest's card, lease and room entries never count, however they are
-// ordered: one the guest dated before their admission counts neither after a
-// restart nor on the host's other device.
-func TestGuestEntryBeforeAdmissionDoesNotCount(t *testing.T) {
-	dir := t.TempDir()
-	h, g, h2 := openTest(t, dir), openTest(t, t.TempDir()), openTest(t, t.TempDir())
-	h2.devices[h.owner.pub] = true
-	ga, _ := g.Join("ga")
-	mustPost(t, g, "ga", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "theirs"}}) // an early clock
-	mustPost(t, g, "ga", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
-	for range 5 {
-		mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "busy"})
-	}
-	if err := h.Admit("r", "bob", g.owner.pub, "ga", ga); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.Ingest(feedOf(g, "r", "ga"), "peer"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h2.Ingest(allLines(h), "peer"); err != nil {
-		t.Fatal(err)
-	}
-	for i, s := range []*Store{h, openTest(t, dir), h2} {
-		if st, _ := s.RoomState("r", 1); st.Card["branch"] != "" || len(st.Leases) != 0 {
-			t.Fatalf("%d: the guest's early entries count: card %v, leases %+v", i, st.Card, st.Leases)
-		}
 	}
 }

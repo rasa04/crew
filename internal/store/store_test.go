@@ -1,11 +1,7 @@
-package main
+package store
 
 import (
-	"bufio"
 	"bytes"
-	"crypto/ed25519"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -17,70 +13,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
-	"github.com/rasa04/crew/internal/journal"
 )
-
-func openTest(t testing.TB, dir string) *Store {
-	t.Helper()
-	t.Setenv("CREW_OWNER", "alice")
-	s, err := Open(dir, Trust{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s
-}
-
-func mustPost(t testing.TB, s *Store, as, room, kind string, body any) View {
-	t.Helper()
-	v, err := tryPost(s, as, room, kind, body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return v
-}
-
-func tryPost(s *Store, as, room, kind string, body any) (View, error) {
-	b, _ := json.Marshal(body)
-	return s.Post(PostReq{As: as, Room: room, Kind: kind, Body: b})
-}
-
-// verifyFeeds checks every line under dir: signature by the author named in
-// the file name, and an unbroken seq/prev chain.
-func verifyFeeds(t *testing.T, dir string) int {
-	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
-	n := 0
-	for _, f := range files {
-		pub, _ := hex.DecodeString(strings.TrimSuffix(filepath.Base(f), ".jsonl"))
-		fh, err := os.Open(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var head feedHead
-		sc := bufio.NewScanner(fh)
-		for sc.Scan() {
-			var st journal.Stored
-			if err := json.Unmarshal(sc.Bytes(), &st); err != nil {
-				t.Fatalf("%s: %v", f, err)
-			}
-			sig, _ := hex.DecodeString(st.Sig)
-			if !ed25519.Verify(pub, st.E, sig) {
-				t.Fatalf("%s: bad signature at seq %d", f, head.Seq+1)
-			}
-			var e journal.Entry
-			json.Unmarshal(st.E, &e)
-			if e.Seq != head.Seq+1 || e.Prev != head.ID {
-				t.Fatalf("%s: chain breaks at seq %d", f, e.Seq)
-			}
-			sum := sha256.Sum256(st.E)
-			head = feedHead{Head: journal.Head{Seq: e.Seq, ID: hex.EncodeToString(sum[:])}}
-			n++
-		}
-		fh.Close()
-	}
-	return n
-}
 
 func TestFeedsSurviveReopen(t *testing.T) {
 	dir := t.TempDir()
@@ -231,8 +164,8 @@ func TestAnswers(t *testing.T) {
 	if _, err := tryPost(s, "carl", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
 		t.Fatal("carl answered a question addressed to alice")
 	}
-	if v := mustPost(t, s, "", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+journal.Short(ask.ID)+" «rebuild?»: yes") {
-		t.Fatalf("the answer does not say what it answers: %s", lineOf(v))
+	if v := mustPost(t, s, "", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "yes"}); v.Asked == nil || v.Asked.ID != ask.ID || v.Asked.Text != "rebuild?" {
+		t.Fatalf("the answer does not say what it answers: %+v", v.Asked)
 	}
 	if _, err := tryPost(s, "", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {
 		t.Fatal("answered twice")
@@ -306,8 +239,8 @@ func TestRecipientsAreChecked(t *testing.T) {
 	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
 		t.Fatalf("err = %v, want unknown recipient listing bot", err)
 	}
-	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !strings.Contains(lineOf(v), "new room") {
-		t.Fatalf("the write that made a room: %q %v", lineOf(v), err)
+	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !v.New {
+		t.Fatalf("the write that made a room: %+v %v", v, err)
 	}
 	if v, _ := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "again"}); v.New {
 		t.Fatal("a second write called its room new")
@@ -412,8 +345,8 @@ func TestMentionsRoute(t *testing.T) {
 	_, sc := s.Subscribe(Filter{For: "carl"}, s.Pos())
 	defer s.Unsubscribe(sc)
 
-	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot, rebuild please"}); !strings.Contains(lineOf(v), "→ bot:") {
-		t.Fatalf("mention not routed: %s", lineOf(v))
+	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot, rebuild please"}); !slices.Equal(to(v), []string{"bot"}) {
+		t.Fatalf("mention not routed: %v", to(v))
 	}
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "everyone stop; mail me at a@carl.io"})
 	mustPost(t, s, "carl", "r1", "msg", fold.MsgBody{Text: "just a note"})
@@ -864,8 +797,8 @@ func TestAskerClosesOwnQuestion(t *testing.T) {
 	if _, err := tryPost(s, "carl", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "no"}); err == nil {
 		t.Fatal("someone else answered a question not addressed to them")
 	}
-	if v := mustPost(t, s, "bot", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"}); !strings.Contains(lineOf(v), "✕ bot withdrew #") {
-		t.Fatalf("closing one's own question reads as an answer: %s", lineOf(v))
+	if v := mustPost(t, s, "bot", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"}); v.Asked == nil || v.Asked.From != "bot" {
+		t.Fatalf("closing one's own question reads as an answer: %+v", v.Asked)
 	}
 	if _, err := tryPost(s, "", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "yes"}); err == nil {
 		t.Fatal("a closed question took an answer")
@@ -1130,8 +1063,8 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 		"run `@bot rebuild` later",
 		"```\n@bot\n```\nok",
 	} {
-		if v := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: text}); strings.Contains(lineOf(v), "→") {
-			t.Errorf("%q tagged someone: %s", text, lineOf(v))
+		if v := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: text}); len(to(v)) > 0 {
+			t.Errorf("%q tagged someone: %v", text, to(v))
 		}
 	}
 	if len(sb.ch) != 0 {
@@ -1144,8 +1077,8 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 		t.Errorf("a name in other case: %v", err)
 	}
 	s.Join("carl")
-	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !strings.Contains(lineOf(v), "→ carl, bot:") {
-		t.Errorf("a reply goes to whom it quotes and whom it tags: %s", lineOf(v))
+	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !slices.Equal(to(v), []string{"carl", "bot"}) {
+		t.Errorf("a reply goes to whom it quotes and whom it tags: %v", to(v))
 	}
 	for a, b := range map[string]bool{"bott": true, "bo": true, "bto": false, "return": false, "rasa": false} {
 		if near(a, "bot") != b {

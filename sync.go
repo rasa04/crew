@@ -30,6 +30,7 @@ import (
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 // Sync between devices. A node may listen for peers; any node may dial peers.
@@ -100,8 +101,8 @@ func savePeers(dir string, c peerConfig) error { return platform.SaveJSON(peersP
 
 // trust: what the config says of other keys, for the store: the person's
 // other devices, and whose rooms this device joined by invite.
-func (c peerConfig) trust() Trust {
-	t := Trust{Devices: slices.Clone(c.Allow), Hosts: map[string]string{}}
+func (c peerConfig) trust() store.Trust {
+	t := store.Trust{Devices: slices.Clone(c.Allow), Hosts: map[string]string{}}
 	for _, p := range c.Dial {
 		if p.Room != "" { // another person's, for one room
 			t.Hosts[p.Room] = p.Pub
@@ -174,9 +175,9 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 			return
 		}
 		if r.ContentLength > 0 { // only now: a stranger keeps the server's limit
-			http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor(min(r.ContentLength, MaxPeerBody))))
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor(min(r.ContentLength, store.MaxPeerBody))))
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPeerBody))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, store.MaxPeerBody))
 		switch {
 		case err != nil:
 			http.Error(w, "body", http.StatusRequestEntityTooLarge)
@@ -286,10 +287,10 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		peer := r.Context().Value(peerKey{}).(string)
 		w.Header().Set("Content-Type", "text/event-stream")
 		rc := http.NewResponseController(w)
-		backlog, sb := s.Subscribe(Filter{Skip: peer}, after)
+		backlog, sb := s.Subscribe(store.Filter{Skip: peer}, after)
 		defer s.Unsubscribe(sb)
 		sc := scopeOf(r)
-		send := func(v View) error {
+		send := func(v store.View) error {
 			if sc != nil { // a guest hears their room while they are still let in
 				if sc.rooms[journal.FeedOfLine(v.Raw)[0]] == "" {
 					return nil
@@ -338,7 +339,7 @@ type peerState struct {
 }
 
 type peerClient struct {
-	s    *Store
+	s    *store.Store
 	dir  string
 	conf peerDial
 	hc   *http.Client
@@ -399,7 +400,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	defer cancel()
 	s := p.s
 	// Subscribe first: whatever lands while catching up is relayed after it.
-	_, sb := s.Subscribe(Filter{Skip: p.conf.Pub}, s.Pos())
+	_, sb := s.Subscribe(store.Filter{Skip: p.conf.Pub}, s.Pos())
 	defer s.Unsubscribe(sb)
 
 	resp, err := p.do(ctx, http.MethodGet, "/peer/heads", nil)
@@ -407,7 +408,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		p.told.Store(false) // a peer set back to an old build reads Veche-* again
 		return err
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPeerBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, store.MaxPeerBody))
 	resp.Body.Close()
 	if err != nil {
 		return err
@@ -447,7 +448,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if err != nil {
 					return err
 				}
-				body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPeerBody))
+				body, err := io.ReadAll(io.LimitReader(resp.Body, store.MaxPeerBody))
 				resp.Body.Close()
 				if err != nil {
 					return err

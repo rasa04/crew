@@ -1,0 +1,799 @@
+package store
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/journal"
+)
+
+func TestIngestChecksEveryEntry(t *testing.T) {
+	a := openTest(t, t.TempDir())
+	b := openTest(t, t.TempDir())
+	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "one"})
+	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "two"})
+	roomA := a.room("r1")
+	lines := a.FeedAfter(roomA.ID, a.owner.pub, 0, 100)
+
+	forged := bytes.Replace(lines[len(lines)-1], []byte("two"), []byte("TWO"), 1)
+	if _, err := b.Ingest([][]byte{lines[0], forged}, "peer"); err == nil || !strings.Contains(err.Error(), "signature") {
+		t.Fatalf("forged entry: err = %v", err)
+	}
+	escaped := bytes.Replace(lines[0], []byte(roomA.ID), []byte("../../../../../tmp/xx"), 1)
+	if _, err := b.Ingest([][]byte{escaped}, "peer"); err == nil {
+		t.Fatal("a room id that is a path got in")
+	}
+	if _, err := b.Ingest([][]byte{lines[len(lines)-1]}, "peer"); err == nil {
+		t.Fatal("a gap in the feed got in")
+	}
+	n, err := b.Ingest(lines, "peer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := b.Ingest(lines, "peer"); again != 0 || n == 0 {
+		t.Fatalf("ingested %d, then %d duplicates", n, again)
+	}
+	st, err := b.RoomState("r1", 10)
+	if err != nil || len(st.Entries) != 2 {
+		t.Fatalf("b sees %v, %v", st, err)
+	}
+	if a.room("r1").ID != b.room("r1").ID || a.room("r1").ID != journal.RoomID("r1") {
+		t.Fatal("room ids differ between devices")
+	}
+}
+
+func TestLeaseLostInSyncIsTold(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true // as peers.json would say
+	a.Join("pa")
+	b.Join("pb")
+	mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's sorts first
+		mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-sb.ch:
+		var m fold.MsgBody
+		json.Unmarshal(v.Body, &m)
+		if v.Kind != "notice" || !strings.HasPrefix(m.Text, "you lost m4 to pb") {
+			t.Fatalf("got %s %q", v.Kind, m.Text)
+		}
+	default:
+		t.Fatal("pa was not told it lost m4")
+	}
+	if st, _ := a.RoomState("r", 1); len(st.Leases) != 1 || st.Leases[0].Holder != "pb" {
+		t.Fatalf("leases %+v", st.Leases)
+	}
+}
+
+// A take that sorts after another device's, which was released or ran out
+// before the devices met, never held: its holder hears so, and so do those
+// waiting for it, when nobody else told them it is free.
+func TestLeaseVoidedInSyncIsTold(t *testing.T) {
+	for _, released := range []bool{true, false} {
+		t0 := time.Now().Add(-10 * time.Minute)
+		at := func(d time.Duration) func() time.Time { return func() time.Time { return t0.Add(d) } }
+		a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		a.devices[b.owner.pub] = true
+		a.Join("pa")
+		a.Join("pc")
+		b.Join("pb")
+		b.now = at(0)
+		mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 60})
+		a.now = at(30 * time.Second) // pb's lease still runs: pa's take loses to it in the fold
+		for range 5 {
+			mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "busy"})
+		}
+		mustPost(t, a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		if _, err := tryPost(a, "pc", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); err == nil {
+			t.Fatal("pc took m4 from pa")
+		}
+		if released {
+			b.now = at(40 * time.Second)
+			for range 20 { // pb's release sorts after pa's take
+				mustPost(t, b, "pb", "r", "msg", fold.MsgBody{Text: "work"})
+			}
+			mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		}
+		a.now = at(90 * time.Second)
+		_, sa := a.Subscribe(Filter{For: "pa"}, a.Pos())
+		_, sc := a.Subscribe(Filter{For: "pc"}, a.Pos())
+		if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		heard := func(sb *Sub) string {
+			select {
+			case v := <-sb.ch:
+				var m fold.MsgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		if pa, pc := heard(sa), heard(sc); !strings.HasPrefix(pa, "your lease on m4 is void") || !strings.HasPrefix(pc, "m4 is free") {
+			t.Fatalf("released %v: pa heard %q, pc heard %q", released, pa, pc)
+		}
+		if st, _ := a.RoomState("r", 1); len(st.Leases) != 0 {
+			t.Fatalf("leases %+v", st.Leases)
+		}
+	}
+}
+
+// A catch-up makes each feed durable once, not each entry: the store's lock,
+// held meanwhile, stopped the page and every agent for a second a few hundred.
+func TestIngestSyncsAFeedOnceABatch(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	for i := range 50 {
+		mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: fmt.Sprint(i)})
+	}
+	syncs := 0
+	b.fsync = func(f *os.File) error { syncs++; return f.Sync() }
+	if n, err := b.Ingest(allLines(a), "peer"); err != nil || n < 50 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if syncs != 1 {
+		t.Fatalf("%d syncs for one feed", syncs)
+	}
+	if st, _ := openTest(t, b.dir).RoomState("r1", 100); len(st.Entries) != 50 {
+		t.Fatalf("%d entries after a restart", len(st.Entries))
+	}
+}
+
+func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	mustPost(t, b, "pb", "builds", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's comes first
+		mustPost(t, a, "pa", "PROJ-1", "msg", fold.MsgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "PROJ-1", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	push := func(from, to *Store) {
+		if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	push(b, a)
+	push(a, b)
+	select {
+	case v := <-sb.ch:
+		if !strings.Contains(string(v.Body), "you lost m4 to pb") {
+			t.Fatalf("pa heard %s", v.Body)
+		}
+	default:
+		t.Fatal("pa was not told it lost m4")
+	}
+	for _, s := range []*Store{a, b} {
+		builds, _ := s.RoomState("builds", 1)
+		proj, _ := s.RoomState("PROJ-1", 1)
+		if len(builds.Leases) != 1 || builds.Leases[0].Holder != "pb" || len(proj.Leases) != 0 {
+			t.Fatalf("m4 held in builds by %+v and in PROJ-1 by %+v", builds.Leases, proj.Leases)
+		}
+	}
+}
+
+// A take another device granted in another room after this one's lease, on a
+// device that never syncs again to release it, never held: once the winner
+// lets go the resource is free, and every device that knows both agrees.
+func TestLeaseLostOnASilentDeviceDoesNotHold(t *testing.T) {
+	a, b, c := openTest(t, t.TempDir()), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	b.devices[a.owner.pub] = true
+	c.devices[a.owner.pub], c.devices[b.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	b.Join("pc")
+	mustPost(t, b, "pb", "builds", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's comes first
+		mustPost(t, a, "pa", "PROJ-1", "msg", fold.MsgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "PROJ-1", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil { // and a falls silent
+		t.Fatal(err)
+	}
+	if proj, _ := b.RoomState("PROJ-1", 1); len(proj.Leases) != 0 {
+		t.Fatalf("the lost lease shows: %+v", proj.Leases)
+	}
+	mustPost(t, b, "pb", "builds", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+	released := allLines(b)
+	mustPost(t, b, "pc", "builds", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	// a back at last, from before pc's take: pa hears its lease never held,
+	// and it is released, or a renewal would keep its lost place.
+	_, sa := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	if _, err := a.Ingest(released, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if v := <-sa.ch; !strings.Contains(string(v.Body), "your lease on m4 is void") {
+		t.Fatalf("pa heard %s", v.Body)
+	}
+	if l := a.rooms[journal.RoomID("PROJ-1")].leases["m4"]; l != nil {
+		t.Fatalf("pa's lost lease was left: %+v", l)
+	}
+	for _, lines := range [][][]byte{allLines(a), allLines(b)} { // a's first: pc's take lands after pa's
+		if _, err := c.Ingest(lines, "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.Ingest(allLines(b), "peer")
+	for _, s := range []*Store{a, b, c} {
+		if l, _ := s.activeLease("m4"); l == nil || l.holder != b.idents["pc"].pub {
+			t.Fatalf("m4 held by %+v", l)
+		}
+	}
+}
+
+func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
+	dirB := t.TempDir()
+	a, b := openTest(t, t.TempDir()), openTest(t, dirB)
+	a.Join("pa")
+	mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "from a"})
+	// The owner's member entries arrive before pa's feed, which holds the room entry.
+	if _, err := b.Ingest(feedOf(a, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "from b"})
+	if _, err := b.Ingest(feedOf(a, "r", "pa"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := b.RoomState("r", 50); len(st.Entries) != 2 {
+		t.Fatalf("entries %+v", st.Entries)
+	}
+	verifyFeeds(t, dirB)
+	if st, _ := openTest(t, dirB).RoomState("r", 50); len(st.Entries) != 2 {
+		t.Fatalf("after reopen %+v", st.Entries)
+	}
+}
+
+func TestJoinRefusesAnotherDevicesName(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
+	b.Join("builder")
+	mustPost(t, b, "builder", "r", "msg", fold.MsgBody{Text: "hi"})
+	for _, n := range []string{"alice", "builder"} {
+		if _, err := a.Ingest(feedOf(b, "r", n), "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.Join("builder"); err == nil {
+		t.Fatal("joined under a name another device uses")
+	}
+}
+
+func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	// b is not one of a's devices: its member entries name nobody, so its
+	// key cannot pass for the human.
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if a.kinds[b.owner.pub] == "human" || a.sameHuman(b.owner.pub, a.owner.pub) {
+		t.Fatal("a stranger passes for the human")
+	}
+	// An entry dated a day ahead is refused (and accepted once the clock catches up).
+	c := openTest(t, t.TempDir())
+	c.now = func() time.Time { return time.Now().Add(24 * time.Hour) }
+	mustPost(t, c, "", "r2", "msg", fold.MsgBody{Text: "from tomorrow"})
+	if _, err := a.Ingest(feedOf(c, "r2", "alice"), "peer"); err == nil || !strings.Contains(err.Error(), "ahead of this clock") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestForkIsReported(t *testing.T) {
+	dirB := t.TempDir()
+	a, b := openTest(t, t.TempDir()), openTest(t, dirB)
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "before the copy"})
+	dirC := t.TempDir()
+	if err := os.CopyFS(dirC, os.DirFS(dirB)); err != nil {
+		t.Fatal(err)
+	}
+	c := openTest(t, dirC) // the same keys used on a second machine
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "on b"})
+	mustPost(t, c, "", "r", "msg", fold.MsgBody{Text: "on c"})
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Ingest(feedOf(c, "r", "alice"), "peer"); err == nil || !strings.Contains(err.Error(), "forked") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestPositionsSurviveRestart(t *testing.T) {
+	dirA := t.TempDir()
+	a, b := openTest(t, dirA), openTest(t, t.TempDir())
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "early clock"})
+	for range 5 {
+		mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "local"})
+	}
+	// b's entries arrive last but sort first in the fold.
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "after"})
+	pos := func(s *Store) map[string]uint64 {
+		backlog, _ := s.Subscribe(Filter{}, 0)
+		out := map[string]uint64{}
+		for _, v := range backlog {
+			out[v.ID] = v.Pos
+		}
+		return out
+	}
+	// A write that failed leaves its order line behind; the retry's later one counts.
+	order := filepath.Join(dirA, "order")
+	b2, _ := os.ReadFile(order)
+	lines := strings.Split(strings.TrimSpace(string(b2)), "\n")
+	os.WriteFile(order, []byte(lines[len(lines)-1]+"\n"+string(b2)), 0o600)
+	before, after := pos(a), pos(openTest(t, dirA))
+	if len(before) == 0 || len(before) != len(after) {
+		t.Fatalf("%d entries before, %d after", len(before), len(after))
+	}
+	for id, p := range before {
+		if after[id] != p {
+			t.Fatalf("entry %s moved from %d to %d", journal.Short(id), p, after[id])
+		}
+	}
+}
+
+func TestOwnWordsFromAnotherDeviceDoNotWake(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
+	mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "here"}) // a's human is in the room
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "to everyone, from my laptop"})
+	_, sb := a.Subscribe(Filter{For: "alice"}, a.Pos())
+	if _, err := a.Ingest(feedOf(b, "r", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case v := <-sb.ch:
+		t.Fatalf("woken by own words: %s", v.Body)
+	default:
+	}
+}
+
+func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub] = true
+	mustPost(t, b, "", "old", "msg", fold.MsgBody{Text: "done"})
+	mustPost(t, b, "", "old", "archive", fold.MuteBody{On: true})
+	if _, err := a.Ingest(feedOf(b, "old", "alice"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := a.Rooms(); len(rooms) != 1 || !rooms[0].Archived {
+		t.Fatalf("rooms on the other device: %+v", rooms)
+	}
+}
+
+// A room the person archives on one device is archived on the other, and
+// taken back there, whatever each device's login name.
+func TestArchiveIsThePersonsAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	mustPost(t, b, "", "old", "msg", fold.MsgBody{Text: "done"})
+	mustPost(t, b, "", "old", "archive", fold.MuteBody{On: true})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := a.Rooms(); len(rooms) != 1 || !rooms[0].Archived {
+		t.Fatalf("archived on the PC, not on the Mac: %+v", rooms)
+	}
+	mustPost(t, a, "", "old", "archive", fold.MuteBody{On: false})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := b.Rooms(); len(rooms) != 1 || rooms[0].Archived {
+		t.Fatalf("taken back on the Mac, still away on the PC: %+v", rooms)
+	}
+}
+
+// A question to the person reaches them on their other device too, under its
+// login, and is theirs to answer there.
+func TestAskIsThePersonsAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", fold.AskBody{Text: "deploy?", To: []string{"alice"}})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(b.OpenAsks(b.Owner())); n != 1 {
+		t.Fatalf("the PC lists %d of the person's questions", n)
+	}
+	if rooms := b.Rooms(); len(rooms) != 1 || rooms[0].ForMe != 1 {
+		t.Fatalf("the question is not counted for the person on the PC: %+v", rooms)
+	}
+	if names := b.PersonNames(); !slices.Equal(names, []string{"Abdurasul", "alice"}) { // the page answers questions to either
+		t.Fatalf("the person's names on the PC: %v", names)
+	}
+	if _, err := tryPost(b, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"}); err != nil {
+		t.Fatalf("the person answers on the PC: %v", err)
+	}
+}
+
+// The person answers on both devices before they meet; the fold keeps the
+// first. The answer that lost does not reach the asker as if it counted.
+func TestLosingAnswerWakesNoOne(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", fold.AskBody{Text: "deploy?", To: []string{"alice"}})
+	b.Ingest(allLines(a), "peer")
+	mustPost(t, a, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "no"})
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "looking"}) // b's answer gets the later clock
+	mustPost(t, b, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos()) // pa has "no" already
+	defer a.Unsubscribe(sb)
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	for len(sb.ch) > 0 {
+		if v := <-sb.ch; v.Kind == "answer" {
+			t.Fatalf("pa woken by the answer the fold dropped: %s", v.Body)
+		}
+	}
+}
+
+// Two devices made "x" apart before room ids came from names: "x" stays the
+// same room of the two, live and after a restart, whichever entry came first.
+func TestLegacyTwinRoomsKeepOneName(t *testing.T) {
+	legacy := func(s *Store, id string) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		room := newRoom(id)
+		os.MkdirAll(filepath.Join(s.dir, "rooms", id), 0o700)
+		s.rooms[id] = room
+		if _, err := s.append(room, s.owner, "room", fold.RoomBody{Name: "x"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	a, b := openTest(t, dir), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	mustPost(t, a, "", "other", "msg", fold.MsgBody{Text: "a's clock runs ahead"})
+	legacy(a, strings.Repeat("b", 32))
+	legacy(b, strings.Repeat("a", 32)) // sorts first after a restart
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	roomOf := func(s *Store, v View) string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, r := range s.all {
+			if r.ID == v.ID {
+				return r.room.ID
+			}
+		}
+		return ""
+	}
+	before := roomOf(a, mustPost(t, a, "", "x", "msg", fold.MsgBody{Text: "one"}))
+	a.Close()
+	a2 := openTest(t, dir)
+	if after := roomOf(a2, mustPost(t, a2, "", "x", "msg", fold.MsgBody{Text: "two"})); after != before {
+		t.Fatalf("x was room %s.. live, %s.. after a restart", before[:4], after[:4])
+	}
+}
+
+// An observer mirroring the person's questions (closes=1) hears one close on
+// either device, as it heard it asked there.
+func TestCloseReachesTheObserverAcrossLoginNames(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", fold.AskBody{Text: "deploy?", To: []string{"alice"}})
+	_, sb := b.Subscribe(Filter{For: "Abdurasul", Closes: true}, b.Pos())
+	defer b.Unsubscribe(sb)
+	b.Ingest(allLines(a), "peer")
+	mustPost(t, b, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+	var kinds []string
+	for len(sb.ch) > 0 {
+		kinds = append(kinds, (<-sb.ch).Kind)
+	}
+	if !slices.Contains(kinds, "ask") || !slices.Contains(kinds, "answer") {
+		t.Fatalf("the observer on the PC heard %v, want the question and its close", kinds)
+	}
+}
+
+// The person's names the page answers as are those the daemon takes an answer
+// under: a name an agent here holds too resolves to the agent, and is not one.
+func TestPersonNamesAreTheDaemonsToo(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	b.Join("alice")               // an agent on the PC, before the Mac's entries came
+	a.Join("pa")
+	ask := mustPost(t, a, "pa", "r", "ask", fold.AskBody{Text: "deploy?", To: []string{"alice"}})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	names := b.PersonNames()
+	if _, err := tryPost(b, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"}); slices.Contains(names, "alice") && err != nil {
+		t.Fatalf("the page answers as %v, the daemon refuses: %v", names, err)
+	}
+}
+
+// One line for a resource across the person's devices: waiters on two
+// devices are told in the order they asked, a jumper on either is refused
+// while the head's turn lasts, and a turn let pass on one device moves to the
+// next on the other by the entries' timestamps, without a word from the first.
+func TestLeaseLineIsOneAcrossDevices(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+		for _, n := range []string{"pa1", "pa2", "pa3"} {
+			a.Join(n)
+		}
+		b.Join("pb")
+		push := func(from, to *Store) {
+			t.Helper()
+			if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		take := func(s *Store, n string) error {
+			_, err := tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+			return err
+		}
+		heard := func(sb *Sub) string {
+			select {
+			case v := <-sb.ch:
+				var m fold.MsgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		mustPost(t, a, "pa1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		take(b, "pb")
+		push(b, a)
+		var busy *BusyError
+		if err := take(a, "pa2"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"pb"}) {
+			t.Fatalf("pa2 refused: %v", err)
+		}
+		push(a, b)
+		_, pb := b.Subscribe(Filter{For: "pb"}, b.Pos())
+		_, pa2 := a.Subscribe(Filter{For: "pa2"}, a.Pos())
+		mustPost(t, a, "pa1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		push(a, b)
+		if got, other := heard(pb), heard(pa2); !strings.HasPrefix(got, "m4 is free (released by pa1); your turn") || other != "" {
+			t.Fatalf("pb heard %q, pa2 %q", got, other)
+		}
+		if err := take(a, "pa3"); !errors.As(err, &busy) || !strings.HasPrefix(err.Error(), "m4 is free, but it is pb's turn until") || !slices.Equal(busy.Ahead, []string{"pb", "pa2"}) {
+			t.Fatalf("pa3 took pb's turn: %v", err)
+		}
+		push(a, b)
+		time.Sleep(turnTime + time.Second) // pb lets its turn pass; b's word of it reaches a only after
+		if got := heard(pa2); !strings.HasPrefix(got, "m4 is free (pb let its turn pass); your turn") {
+			t.Fatalf("after pb's turn pa2 heard %q", got)
+		}
+		push(b, a)
+		if got := heard(pa2); got != "" {
+			t.Fatalf("pa2 told again: %q", got)
+		}
+		if err := take(b, "pb"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"pa2", "pa3"}) {
+			t.Fatalf("pb is not at the back of the line: %v", err)
+		}
+		push(b, a)
+		mustPost(t, a, "pa2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		for _, s := range []*Store{a, b} {
+			if q, _, _ := s.line("m4", s.now().UnixMilli()); len(q) != 2 || s.name(q[0].pub) != "pa3" || s.name(q[1].pub) != "pb" {
+				t.Fatalf("line %+v", q)
+			}
+		}
+	})
+}
+
+// A device on a build from before synced lines writes no waits and folds
+// none, as an entry of a kind a build does not know is stored and skipped:
+// its take, granted in someone's turn as it does not know the line, holds,
+// and the one whose turn it was keeps its place and is told when it frees.
+func TestLeaseLineWithAnOlderDevice(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	b.Join("pc")
+	push := func(from, to *Store) {
+		t.Helper()
+		if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	push(b, a)
+	tryPost(a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}) // b never folds it: an older build would not
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+	mustPost(t, b, "pc", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	push(b, a)
+	if len(sb.ch) != 0 {
+		t.Fatal("pa was told it is free while pc holds it")
+	}
+	mustPost(t, b, "pc", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+	push(b, a)
+	if v := <-sb.ch; !strings.Contains(string(v.Body), "m4 is free (released by pc); your turn") {
+		t.Fatalf("pa heard %s", v.Body)
+	}
+	b.mu.Lock()
+	b.append(b.room("r"), b.idents["pb"], "later", fold.WaitBody{Res: "m4"})
+	b.mu.Unlock()
+	mustPost(t, b, "pb", "r", "msg", fold.MsgBody{Text: "after it"})
+	push(b, a)
+	if got := texts(a, "r"); !strings.HasSuffix(got, "msg:after it") {
+		t.Fatalf("a kind this build does not know broke pb's feed: %s", got)
+	}
+}
+
+// A waiter whose device is off for good is let pass by another device of its
+// person once its turn ends: the next is told, and at the next free nobody
+// waits on it. Two devices writing that pass fold it once, and another
+// person's pass for one of the person's waiters counts for nothing.
+func TestLeaseTurnLetPassByAnotherDevice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b, c := openTest(t, t.TempDir()), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		for _, x := range []*Store{a, b, c} {
+			for _, y := range []*Store{a, b, c} {
+				if x != y {
+					x.devices[y.owner.pub] = true
+				}
+			}
+		}
+		a.Join("pa")
+		a.Join("pa2")
+		b.Join("pb")
+		push := func(from, to *Store) {
+			t.Helper()
+			if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		take := func(s *Store, n string) error {
+			_, err := tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+			return err
+		}
+		heard := func(sb *Sub) string {
+			select {
+			case v := <-sb.ch:
+				var m fold.MsgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		lineOf := func(s *Store) (names []string) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			q, _, _ := s.line("m4", s.now().UnixMilli())
+			for _, w := range q {
+				names = append(names, s.name(w.pub))
+			}
+			return names
+		}
+		mustPost(t, a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		take(b, "pb")
+		push(b, a)
+		push(b, c) // b's last word: off from here on
+		take(a, "pa2")
+		_, sa := a.Subscribe(Filter{For: "pa2"}, a.Pos())
+		_, sp := a.Subscribe(Filter{For: "pa"}, a.Pos())
+		mustPost(t, a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		push(a, c)
+		time.Sleep(turnTime + time.Second) // pb's turn passes; a and c each saw it begin and let it pass
+		if got := heard(sa); !strings.HasPrefix(got, "m4 is free (pb let its turn pass); your turn") {
+			t.Fatalf("after pb's turn pa2 heard %q", got)
+		}
+		push(c, a)
+		push(a, c)
+		if got := heard(sa); got != "" {
+			t.Fatalf("the second pass told pa2 again: %q", got)
+		}
+		for _, s := range []*Store{a, c} {
+			if got := lineOf(s); !slices.Equal(got, []string{"pa2"}) {
+				t.Fatalf("line %v", got)
+			}
+		}
+		if err := take(a, "pa2"); err != nil {
+			t.Fatal(err)
+		}
+		take(a, "pa")
+		mustPost(t, a, "pa2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		if got := heard(sp); !strings.HasPrefix(got, "m4 is free (released by pa2); your turn") {
+			t.Fatalf("pa waits on pb: heard %q", got)
+		}
+		// A pass for pa from another person, or for a turn that ended before
+		// pa asked (it took the resource, then asked again), keeps its place.
+		for _, p := range []struct {
+			s    *Store
+			pass time.Duration
+		}{{openTest(t, t.TempDir()), time.Hour}, {c, time.Minute}} {
+			push(a, p.s)
+			p.s.mu.Lock()
+			p.s.append(p.s.room("r"), p.s.owner, "wait", fold.WaitBody{Of: "m4", For: a.idents["pa"].pub, Pass: p.s.now().Add(p.pass).UnixMilli()})
+			p.s.mu.Unlock()
+			push(p.s, a)
+			if got := lineOf(a); !slices.Equal(got, []string{"pa"}) {
+				t.Fatalf("a pass ending in %v moved the line: %v", p.pass, got)
+			}
+		}
+	})
+}
+
+// A peer three entries behind in a room of 10k: what it is served costs
+// three entries, not the room.
+func BenchmarkFeedAfterLongRoom(b *testing.B) {
+	s := openTest(b, b.TempDir())
+	s.fsync = func(*os.File) error { return nil }
+	for range 10_000 {
+		mustPost(b, s, "", "r", "msg", fold.MsgBody{Text: "x", To: []string{"all"}})
+	}
+	id, me := journal.RoomID("r"), s.owner.pub
+	head := s.Heads()[id][me]
+	for b.Loop() {
+		if n := len(s.FeedAfter(id, me, head-3, 1000)); n != 3 { // a peer's batch
+			b.Fatalf("%d lines", n)
+		}
+	}
+}
+
+// A guest's card, lease and room entries never count, however they are
+// ordered: one the guest dated before their admission counts neither after a
+// restart nor on the host's other device.
+func TestGuestEntryBeforeAdmissionDoesNotCount(t *testing.T) {
+	dir := t.TempDir()
+	h, g, h2 := openTest(t, dir), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	h2.devices[h.owner.pub] = true
+	ga, _ := g.Join("ga")
+	mustPost(t, g, "ga", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "theirs"}}) // an early clock
+	mustPost(t, g, "ga", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 {
+		mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "busy"})
+	}
+	if err := h.Admit("r", "bob", g.owner.pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Ingest(feedOf(g, "r", "ga"), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h2.Ingest(allLines(h), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []*Store{h, openTest(t, dir), h2} {
+		if st, _ := s.RoomState("r", 1); st.Card["branch"] != "" || len(st.Leases) != 0 {
+			t.Fatalf("%d: the guest's early entries count: card %v, leases %+v", i, st.Card, st.Leases)
+		}
+	}
+}
+
+func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
+	room := newRoom("r")
+	raw := make([]byte, 4*journal.MaxBody)
+	var feed feedHead
+	for seq := range uint64(1000) { // a feed of long entries, a peer's batch of the longest it takes
+		feed.recs = append(feed.recs, &rec{Line: journal.Line{Entry: journal.Entry{Author: "a", Seq: seq + 1}, Raw: raw}})
+	}
+	room.feeds["a"] = feed
+	s := &Store{rooms: map[string]*Room{"r": room}}
+	lines := s.FeedAfter("r", "a", 0, 1000)
+	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > FeedBytes {
+		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
+	}
+}

@@ -28,6 +28,7 @@ import (
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/web"
 )
 
@@ -37,7 +38,7 @@ type ctxKey struct{}
 // (guarded by file permissions) and a TCP port for the browser (guarded by a
 // token); peers and share links get listeners of their own.
 type daemon struct {
-	store    *Store
+	store    *store.Store
 	dir      string
 	lock     *os.File
 	sock     string
@@ -90,13 +91,13 @@ func startDaemon(dir string) (*daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	var trust Trust
+	var trust store.Trust
 	if cfg, err := loadPeers(dir); err != nil {
 		log.Printf("peers.json: %v", err)
 	} else {
 		trust = cfg.trust()
 	}
-	st, err := Open(dir, trust)
+	st, err := store.Open(dir, trust)
 	if err != nil {
 		lock.Close()
 		return nil, err
@@ -687,12 +688,12 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
 	}))
-	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q PostReq) (any, error) {
+	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q store.PostReq) (any, error) {
 		if fromUI(r) {
 			q.As = ""
 		}
 		v, err := s.Post(q)
-		if busy := (*BusyError)(nil); errors.As(err, &busy) {
+		if busy := (*store.BusyError)(nil); errors.As(err, &busy) {
 			return nil, status{http.StatusConflict, err}
 		}
 		return v, err
@@ -729,7 +730,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
 			return
 		}
-		serveWatch(w, r, s, f, after, func(v View) {
+		serveWatch(w, r, s, f, after, func(v store.View) {
 			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
 				d.busy.handed(f.For, v.ID, time.Now().UnixMilli())
 			}
@@ -741,7 +742,7 @@ func (d *daemon) routes() *http.ServeMux {
 // withNow adds to a room's tasks where what their loops watch stands, as
 // each loop's watcher keeps it (watch.go): every run of a loop is a task,
 // and only those shown read a file.
-func withNow(dir string, st *RoomState) *RoomState {
+func withNow(dir string, st *store.RoomState) *store.RoomState {
 	for i, t := range st.Tasks {
 		if fold.NameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
 			b, _ := os.ReadFile(nowPath(dir, t.From))
@@ -752,7 +753,7 @@ func withNow(dir string, st *RoomState) *RoomState {
 }
 
 // filterOf reads for/room/after; no after (or Last-Event-ID) means "from now".
-func filterOf(r *http.Request, s *Store) (Filter, uint64) {
+func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 	q := r.URL.Query()
 	after := s.Pos()
 	a := q.Get("after")
@@ -763,7 +764,7 @@ func filterOf(r *http.Request, s *Store) (Filter, uint64) {
 		after = n
 	}
 	session, _ := strconv.Atoi(q.Get("session"))
-	return Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
+	return store.Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
 }
 
 // status: an error that answers with its own status; any other is a 400.
@@ -950,25 +951,25 @@ func (c *client) post(path string, in, out any) error {
 }
 
 // room reads a room's state with its last limit entries.
-func (c *client) room(name string, limit int) (*RoomState, error) {
-	var st RoomState
+func (c *client) room(name string, limit int) (*store.RoomState, error) {
+	var st store.RoomState
 	err := c.get(fmt.Sprintf("/api/room?name=%s&limit=%d", url.QueryEscape(name), limit), &st)
 	return &st, err
 }
 
-func (c *client) write(as, room, kind string, body any) (View, error) {
+func (c *client) write(as, room, kind string, body any) (store.View, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
-		return View{}, err
+		return store.View{}, err
 	}
-	var v View
-	err = c.post("/api/post", PostReq{As: as, Room: room, Kind: kind, Body: b}, &v)
+	var v store.View
+	err = c.post("/api/post", store.PostReq{As: as, Room: room, Kind: kind, Body: b}, &v)
 	return v, err
 }
 
-func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
+func (c *client) wait(f store.Filter, after uint64, timeout int) ([]store.View, error) {
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "timeout": {strconv.Itoa(timeout)}}
-	var out []View
+	var out []store.View
 	err := c.get("/api/wait?"+q.Encode(), &out)
 	return out, err
 }
@@ -990,7 +991,7 @@ func sessionPID(pid int, parent func(int) (int, string, bool)) int {
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true, "ksh": true}
 
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
-func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
+func (c *client) watch(ctx context.Context, f store.Filter, after uint64, fn func(store.View)) (uint64, error) {
 	session := cmp.Or(f.Session, sessionPID(os.Getppid(), platform.ParentOf)) // the session it prints to, unless told
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
@@ -1005,7 +1006,7 @@ func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View
 		if !ok {
 			continue
 		}
-		var v View
+		var v store.View
 		if json.Unmarshal([]byte(data), &v) == nil {
 			after = v.Pos
 			fn(v)
@@ -1019,14 +1020,14 @@ func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View
 
 // serveWatch streams what matches f as server-sent events until the client
 // goes, telling sent (if any) of each event it got out.
-func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, after uint64, sent func(View)) {
+func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.Filter, after uint64, sent func(store.View)) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	rc := http.NewResponseController(w)
 	backlog, sb := s.Subscribe(f, after)
 	defer s.Unsubscribe(sb)
 	s.Heard(f, after)
-	send := func(v View) error {
+	send := func(v store.View) error {
 		if f.Guest && fold.Service(v.Kind) {
 			v.Body = json.RawMessage(`{}`)
 		}

@@ -1,4 +1,8 @@
-package main
+// Package store is this device's Crew: the feeds on disk, each author's
+// signed entries per room, and what they fold into (rooms, cards, leases and
+// their lines, questions, tasks); writes checked and signed, entries from
+// peers taken in, and who hears what as it comes.
+package store
 
 import (
 	"bytes"

@@ -19,6 +19,7 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 // MCP over stdio is newline-delimited JSON-RPC 2.0; tools are all crew needs,
@@ -302,7 +303,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			return "", err
 		}
 	}
-	wrote := func(v View, err error) (string, error) {
+	wrote := func(v store.View, err error) (string, error) {
 		if err != nil {
 			return "", err
 		}
@@ -332,7 +333,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return text, nil
 	case "rooms":
-		var rooms []RoomInfo
+		var rooms []store.RoomInfo
 		if err := m.c.get("/api/rooms", &rooms); err != nil {
 			return "", err
 		}
@@ -407,7 +408,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		m.mu.Lock()
 		after := max(w.cursor, w.cursors[a.Room])
 		m.mu.Unlock()
-		vs, err := m.c.wait(Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
+		vs, err := m.c.wait(store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
 			return "", err
 		}
@@ -427,7 +428,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if a.Room == "" {
 			w.cursor = max(w.cursor, read)
 			// What a wait on its room handed over already is not handed again.
-			vs = slices.DeleteFunc(vs, func(v View) bool { return v.Kind != "notice" && v.Pos <= w.cursors[v.Room] })
+			vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.Kind != "notice" && v.Pos <= w.cursors[v.Room] })
 		} else {
 			w.cursors[a.Room] = max(w.cursors[a.Room], read)
 		}

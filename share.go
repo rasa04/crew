@@ -40,6 +40,7 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/web"
 )
 
@@ -387,13 +388,13 @@ func (d *daemon) shareRoutes() http.Handler {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		st.Entries = slices.DeleteFunc(st.Entries, func(v View) bool { return v.TS < sh.From })
-		st.Asks = slices.DeleteFunc(st.Asks, func(a AskView) bool { return a.TS < sh.From })
+		st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
+		st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
 		writeJSON(w, withNow(d.dir, st))
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		_, after := filterOf(r, s)
-		serveWatch(revocable{w, d, sh.Token}, r, s, Filter{Room: sh.Room, Guest: true, Since: sh.From}, after, nil) // an after of its own replays nothing before the link
+		serveWatch(revocable{w, d, sh.Token}, r, s, store.Filter{Room: sh.Room, Guest: true, Since: sh.From}, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {

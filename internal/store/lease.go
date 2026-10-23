@@ -1,4 +1,4 @@
-package main
+package store
 
 // Leases: a resource held across rooms, the line of those waiting for it,
 // one across the person's devices, and what they hear when it frees.

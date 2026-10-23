@@ -14,11 +14,12 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +48,7 @@ func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 
 func TestLoopStopKillsGrandchildren(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestLoopStopKillsGrandchildren(t *testing.T) {
 // nothing to say and the change would go unsaid for good.
 func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	ctx, stop := context.WithCancel(t.Context())
 	l, err := startLoops(ctx, s, dir)
 	if err != nil {

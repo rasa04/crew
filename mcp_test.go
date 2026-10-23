@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
 )
 
 // The JSON-RPC layer agents talk to: each line in, its reply out.
@@ -77,7 +78,7 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 	if err := c.post("/api/join", map[string]any{"name": "tess", "session": other}, nil); err != nil {
 		t.Fatal(err)
 	}
-	go c.watch(t.Context(), Filter{For: "tess", Session: other}, d.store.Pos(), func(View) {})
+	go c.watch(t.Context(), store.Filter{For: "tess", Session: other}, d.store.Pos(), func(store.View) {})
 	for i := 0; !d.store.HeldElsewhere("tess", os.Getppid()); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")

@@ -36,6 +36,7 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 var b64 = base64.RawURLEncoding
@@ -61,7 +62,7 @@ type pushFile struct {
 type pusher struct {
 	dir    string
 	path   string
-	store  *Store
+	store  *store.Store
 	looked atomic.Int64 // ms: a page of the human last asked who works, which it does only in sight
 
 	mu   sync.Mutex
@@ -74,7 +75,7 @@ type pusher struct {
 // presence: a page polls every 2–5 s while in sight; a minute without one is nobody looking.
 const presence = time.Minute
 
-func newPusher(dir string, s *Store) *pusher {
+func newPusher(dir string, s *store.Store) *pusher {
 	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
@@ -362,7 +363,7 @@ func (p *pusher) watch(ctx context.Context) {
 	s := p.store
 	pos := s.Pos()
 	for ctx.Err() == nil {
-		backlog, sb := s.Subscribe(Filter{}, pos) // no name: nobody's mailbox or presence is touched
+		backlog, sb := s.Subscribe(store.Filter{}, pos) // no name: nobody's mailbox or presence is touched
 		for _, v := range backlog {
 			pos = v.Pos
 			p.entry(v)
@@ -384,7 +385,7 @@ func (p *pusher) watch(ctx context.Context) {
 	}
 }
 
-func (p *pusher) entry(v View) {
+func (p *pusher) entry(v store.View) {
 	if v.Kind != "ask" && v.Kind != "msg" || time.Now().UnixMilli()-v.TS > (10*time.Minute).Milliseconds() {
 		return
 	}
@@ -395,7 +396,7 @@ func (p *pusher) entry(v View) {
 	}
 	switch v.Kind {
 	case "ask":
-		if slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a AskView) bool { return a.ID == v.ID }) {
+		if slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a store.AskView) bool { return a.ID == v.ID }) {
 			p.notify("ask:"+v.ID, "ask", v.From, v.Room)
 		}
 	case "msg":

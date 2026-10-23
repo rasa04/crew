@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
 )
 
 type gitlabMR struct {
@@ -296,7 +297,7 @@ func inRelease(c *client, branches []string) string {
 // (SETTINGS-311's core branch may be feature/SETTINGS-310).
 // ponytail: cleared as the push starts, so a push git then refuses clears them too.
 func annulTrack(c *client, branches []string) {
-	var rooms []RoomInfo
+	var rooms []store.RoomInfo
 	if c.get("/api/rooms", &rooms) != nil {
 		return
 	}

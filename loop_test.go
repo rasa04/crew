@@ -14,9 +14,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
-func startTestLoop(t *testing.T, s *Store, dir string, ctx context.Context) (*loops, string) {
+func startTestLoop(t *testing.T, s *store.Store, dir string, ctx context.Context) (*loops, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
@@ -33,7 +35,7 @@ func startTestLoop(t *testing.T, s *Store, dir string, ctx context.Context) (*lo
 	return l, state
 }
 
-func nextText(t *testing.T, sb *Sub) string {
+func nextText(t *testing.T, sb *store.Sub) string {
 	t.Helper()
 	select {
 	case v := <-sb.C:
@@ -55,7 +57,7 @@ func waitGone(t *testing.T, l *loops) {
 	}
 }
 
-func loopTask(t *testing.T, s *Store) TaskView {
+func loopTask(t *testing.T, s *store.Store) store.TaskView {
 	t.Helper()
 	st, err := s.RoomState("r", 50)
 	if err != nil || len(st.Tasks) != 1 {
@@ -66,23 +68,23 @@ func loopTask(t *testing.T, s *Store) TaskView {
 
 func TestLoopReportsChangesUntilDone(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
 	l, state := startTestLoop(t, s, dir, t.Context())
 	if got := nextText(t, sb); got != "opened · pipeline running" {
 		t.Fatalf("first report %q", got)
 	}
 	// A message to the loop runs it now; an unchanged output says nothing,
 	// so the next report is the new state whichever run sees it first.
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	os.WriteFile(state, []byte("opened · pipeline failed: unit\n"), 0o600)
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	if got := nextText(t, sb); got != "opened · pipeline failed: unit" {
 		t.Fatalf("second report %q", got)
 	}
 	// "~ " news goes to the room without waking anyone.
 	os.WriteFile(state, []byte("~ opened · pipeline running again\n"), 0o600)
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		st, _ := s.RoomState("r", 50)
 		if last := st.Entries[len(st.Entries)-1]; last.From == "ci" && strings.Contains(string(last.Body), `"opened · pipeline running again"`) {
@@ -96,7 +98,7 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 		}
 	}
 	os.WriteFile(state, []byte("merged · https://x\n"), 0o600)
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	if got := nextText(t, sb); got != "merged · https://x" {
 		t.Fatalf("last report %q", got)
 	}
@@ -114,8 +116,8 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 // blip says nothing at all.
 func TestLoopErrorKeepsLastReport(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	s := storetest.Open(t, dir)
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	l, state := startTestLoop(t, s, dir, t.Context())
 	said := func() (fold.MsgBody, bool) {
 		t.Helper()
@@ -131,7 +133,7 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 			}
 		}
 	}
-	check := func() { mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"}) }
+	check := func() { storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"}) }
 	said()
 	os.Remove(state)
 	check()
@@ -176,8 +178,8 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 
 func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
 	ctx, down := context.WithCancel(t.Context())
 	startTestLoop(t, s, dir, ctx)
 	nextText(t, sb)
@@ -189,7 +191,7 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	if task := loopTask(t, s); task.State != "working" {
 		t.Fatalf("task %+v", task)
 	}
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci stop"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci stop"})
 	waitGone(t, l)
 	if task := loopTask(t, s); task.State != "canceled" || task.Text != "stopped by alice" {
 		t.Fatalf("task %+v", task)
@@ -206,7 +208,7 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -227,8 +229,8 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	s := storetest.Open(t, dir)
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	ctx, down := context.WithCancel(t.Context())
 	l, err := startLoops(ctx, s, dir)
 	if err != nil {
@@ -280,8 +282,8 @@ func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -337,7 +339,7 @@ func TestSlowestHoldsTheBackoff(t *testing.T) {
 // A loop stopped and started again under its name does not repeat its report.
 func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, _ := startTestLoop(t, s, dir, t.Context())
 	said := func() int {
 		n := 0
@@ -380,7 +382,7 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +420,7 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
+	s := storetest.Open(t, dir)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -439,15 +441,15 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 // A watcher says only what changed: the same line twice is news twice.
 func TestLoopWatcherRepeatIsNews(t *testing.T) {
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	s := storetest.Open(t, dir)
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
 	os.WriteFile(filepath.Join(dir, "watch", "ci.json"), []byte("{}"), 0o600)
 	startTestLoop(t, s, dir, t.Context())
 	reports := 0
 	for i := range 2 {
 		if i > 0 {
-			mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+			storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 		}
 		for done := false; !done; {
 			select {
@@ -470,8 +472,8 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 		t.Skip("the test command is sh")
 	}
 	dir := t.TempDir()
-	s := openTest(t, dir)
-	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	s := storetest.Open(t, dir)
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -483,7 +485,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 { // asked again within the minute: the gate answers, the command does not run
-		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+		storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	}
 	for deadline := time.After(time.Second); ; {
 		select {

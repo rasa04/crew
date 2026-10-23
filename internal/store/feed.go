@@ -1,4 +1,4 @@
-package main
+package store
 
 // A room is a set of append-only feeds, one per author, each a file of
 // signed lines: reading them at start, ordering what arrives, and writing a

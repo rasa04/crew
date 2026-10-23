@@ -25,6 +25,7 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 const (
@@ -90,7 +91,7 @@ type loopRun struct {
 }
 
 type loops struct {
-	s    *Store
+	s    *store.Store
 	dir  string
 	path string
 	ctx  context.Context // the daemon's: its end pauses loops until the next start
@@ -153,7 +154,7 @@ func (g *netGate) up(host string) bool {
 	return true
 }
 
-func startLoops(ctx context.Context, s *Store, dir string) (*loops, error) {
+func startLoops(ctx context.Context, s *store.Store, dir string) (*loops, error) {
 	l := &loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
 	l.runs, l.cut = context.WithCancel(context.Background())
 	b, err := os.ReadFile(l.path)
@@ -276,7 +277,7 @@ func (l *loops) launch(lr *loopRun) {
 	l.m[lr.Name] = lr
 	l.save()
 	// Subscribed before it runs, so a message right after the start is heard.
-	_, sb := l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+	_, sb := l.s.Subscribe(store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
 	l.running.Go(func() { l.run(ctx, lr, sb) })
 }
 
@@ -298,7 +299,7 @@ func (l *loops) wait(d time.Duration) {
 	}
 }
 
-func (l *loops) run(ctx context.Context, lr *loopRun, sb *Sub) {
+func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
 	wait, asked := time.Duration(0), false
 	for {
@@ -314,7 +315,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *Sub) {
 			t.Stop()
 			asked = true // someone wants a look now: a watcher asks what it otherwise asks less often
 			if !ok {     // fell behind; whatever it missed only asked for a run
-				_, sb = l.s.Subscribe(Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+				_, sb = l.s.Subscribe(store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
 			} else if v.Kind == "msg" && isStop(v) && l.s.Ours(v.From) {
 				l.finish(lr, "canceled", "stopped by "+v.From, false)
 				return
@@ -470,12 +471,12 @@ func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
 	l.save()
 }
 
-func (l *loops) post(lp Loop, kind string, body any) (View, error) {
+func (l *loops) post(lp Loop, kind string, body any) (store.View, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
-		return View{}, err
+		return store.View{}, err
 	}
-	return l.s.Post(PostReq{As: lp.Name, Room: lp.Room, Kind: kind, Body: b})
+	return l.s.Post(store.PostReq{As: lp.Name, Room: lp.Room, Kind: kind, Body: b})
 }
 
 // save writes every loop down so they survive a daemon restart; l.mu is held.
@@ -514,7 +515,7 @@ func describe(lp Loop) string {
 	return s + ": " + strings.Join(argv, " ")
 }
 
-func isStop(v View) bool {
+func isStop(v store.View) bool {
 	var b fold.MsgBody
 	if json.Unmarshal(v.Body, &b) != nil {
 		return false

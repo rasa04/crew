@@ -1,4 +1,4 @@
-package main
+package store
 
 // What comes from peers: the heads and tails of feeds a round compares,
 // entries checked and taken in, and the human key that signs for this device.
