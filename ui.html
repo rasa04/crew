@@ -656,6 +656,10 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .linkCopy svg { width: 13px; height: 13px; }
 @media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
+/* Agents talking among themselves are told quieter, so what is said to this human stands out; a hover brings one up. */
+.bubble.aside { background: color-mix(in srgb, var(--bubble) 45%, transparent); color: var(--muted); font-size: .92em; }
+#log li.msg:has(> .bubble.aside) { opacity: .62; transition: opacity .2s; }
+#log li.msg:has(> .bubble.aside):hover { opacity: 1; }
 /* A run of one author's messages reads as one block: the corners between them stay small. */
 .msg.tail .bubble, .msg:has(+ .msg.cont) .bubble { border-bottom-left-radius: 6px; }
 .msg.cont .bubble { border-top-left-radius: 6px; }
@@ -2379,7 +2383,8 @@ function renderFeed(st) {
           (first && first.tagName === 'P' ? first : text).prepend(...marks);
         }
         const files = filesOf(rest);
-        node = bubble(v, cont, '', text, files);
+        const aside = kindOf[v.from] !== 'human' && (b.to || []).length > 0 && !forMe(b.to); // one agent to another: this human only overhears
+        node = bubble(v, cont, aside ? 'aside' : '', text, files);
         const last = text.lastElementChild;
         (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
         if (loop) {
