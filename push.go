@@ -119,7 +119,9 @@ func (p *pusher) publicKey() (string, error) {
 	return b64.EncodeToString(raw), err
 }
 
-func (p *pusher) add(s pushSub) error {
+// add keeps s in place of the subscription to its endpoint and, on a
+// renewal, of the one at old: the browser's new one replaces it.
+func (p *pusher) add(s pushSub, old string) error {
 	u, err := url.Parse(s.Endpoint)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return errors.New("a push endpoint is an https URL")
@@ -132,7 +134,15 @@ func (p *pusher) add(s pushSub) error {
 	if p.key == nil {
 		return errors.New("no VAPID key yet: GET /api/push first")
 	}
-	p.subs = append(slices.DeleteFunc(p.subs, func(x pushSub) bool { return x.Endpoint == s.Endpoint }), s)
+	gone := func(x pushSub) bool { return x.Endpoint == s.Endpoint || old != "" && x.Endpoint == old }
+	if i := slices.IndexFunc(p.subs, gone); i >= 0 { // the worker does not know the page's language
+		s.Lang, s.Origin = cmp.Or(s.Lang, p.subs[i].Lang), cmp.Or(s.Origin, p.subs[i].Origin)
+	}
+	kept := slices.DeleteFunc(slices.Clone(p.subs), gone)
+	if len(kept) == len(p.subs)-1 && slices.Contains(p.subs, s) {
+		return nil // the page's check as it opens: the daemon has it already
+	}
+	p.subs = append(kept, s)
 	return p.save()
 }
 

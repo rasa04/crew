@@ -16,3 +16,14 @@ self.addEventListener('notificationclick', e => {
     if (w.url !== url) await w.navigate(url).catch(() => clients.openWindow(url));
   })());
 });
+// The browser renewed the subscription: the daemon gets the new one in place
+// of the old, or the pushes go to an endpoint nobody reads. The fetches carry
+// the page's cookie, same origin.
+self.addEventListener('pushsubscriptionchange', e => e.waitUntil((async () => {
+  let s = e.newSubscription;
+  if (!s) {
+    const {key} = await (await fetch('/api/push')).json();
+    s = await self.registration.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: key});
+  }
+  await fetch('/api/push', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({...s.toJSON(), old: e.oldSubscription?.endpoint || s.endpoint})});
+})()));

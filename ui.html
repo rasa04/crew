@@ -3745,9 +3745,16 @@ function rightsBox(got) {
 // Notifications on this device: a Web Push subscription the daemon sends to
 // when something waits on the human and no page of theirs is in sight. A
 // phone needs Crew over https, and an iPhone needs it on the home screen.
+const subOf = async () => { const r = await navigator.serviceWorker.getRegistration('/'); return r && r.pushManager.getSubscription(); };
+// As the page opens, this device's subscription goes to the daemon again, in
+// place of what it has: a renewal the worker was not told of. One the daemon
+// has already changes nothing.
+async function pushCheck() {
+  const s = 'serviceWorker' in navigator && await subOf();
+  if (s) await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en', old: s.endpoint});
+}
 async function pushRow() {
   if (SHARED || !isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return srow(T.pushHere, T.pushNo);
-  const subOf = async () => { const r = await navigator.serviceWorker.getRegistration('/'); return r && r.pushManager.getSubscription(); };
   const now = await subOf().catch(() => null);
   return srow(T.pushHere, T.pushNote, seg(T.pushHere, now ? 'on' : '', [['', T.pushOff], ['on', T.pushOn]], async v => {
     try {
@@ -4488,7 +4495,7 @@ api('/api/whoami').then(w => {
   const poll = () => setTimeout(() => showBusy().finally(poll), Object.keys(busy).length ? 2000 : 5000); // every 2 s while someone works, 5 s while nobody
   showBusy().finally(poll); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
-  if (!w.shared) { showCache(); loadSpent(); setInterval(() => { showCache(); loadSpent(); }, 5 * 60000); }
+  if (!w.shared) { showCache(); loadSpent(); pushCheck().catch(() => {}); setInterval(() => { showCache(); loadSpent(); }, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; lift(); }); // a page the guard turned away says how to get in
 </script>
 </body>

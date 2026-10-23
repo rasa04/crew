@@ -377,17 +377,21 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	mux.HandleFunc("POST /api/push", takes(func(r *http.Request, q struct {
 		pushSub
-		Off bool `json:"off"`
+		Off bool   `json:"off"`
+		Old string `json:"old"` // a renewal, the worker's or the page's as it opens: the endpoint this one replaces, its own if none
 	}) (any, error) {
-		if !fromUI(r) {
+		if !fromUI(r) { // the page or its worker: same origin, with the cookie
 			return nil, status{http.StatusForbidden, errors.New("notifications are turned on on the page")}
 		}
 		if q.Off {
 			return map[string]bool{"ok": true}, d.push.drop(q.Endpoint)
 		}
 		q.Origin = r.Header.Get("Origin")
-		if err := d.push.add(q.pushSub); err != nil {
+		if err := d.push.add(q.pushSub, q.Old); err != nil {
 			return nil, err
+		}
+		if q.Old != "" { // nothing was turned on: no notice
+			return map[string]bool{"ok": true}, nil
 		}
 		// The first one now, so the human sees it arrive on the device turning it on.
 		if err := d.push.send(q.pushSub, d.push.noticeFor(q.Lang, "on", "", "")); err != nil {

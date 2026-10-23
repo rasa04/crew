@@ -18,6 +18,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -232,7 +233,7 @@ func testPusher(t *testing.T) (*pusher, *fakePush) {
 	if _, err := p.publicKey(); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.add(f.sub()); err != nil {
+	if err := p.add(f.sub(), ""); err != nil {
 		t.Fatal(err)
 	}
 	return p, f
@@ -379,5 +380,25 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	}
 	if n, ok := f.next(); !ok || n.Title != "Уведомления Crew включены" {
 		t.Fatalf("the first push: %+v %v", n, ok)
+	}
+	// The browser renews it: the worker posts the new one with the old
+	// endpoint, then the page as it opens posts what it has. No notice.
+	old := f.sub()
+	renewed := old
+	renewed.Endpoint, renewed.Lang = f.srv.URL+"/push/2", ""
+	for _, q := range []map[string]any{{"endpoint": renewed.Endpoint, "keys": renewed.Keys, "old": old.Endpoint}, {"endpoint": renewed.Endpoint, "keys": renewed.Keys, "lang": "ru", "old": renewed.Endpoint}} {
+		b, _ := json.Marshal(q)
+		req, _ = http.NewRequest("POST", "http://"+d.uiAddr+"/api/push", bytes.NewReader(b))
+		req.AddCookie(cookie)
+		if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != http.StatusOK {
+			t.Fatalf("renew %v: %d", q, resp.StatusCode)
+		}
+		f.none()
+		d.push.mu.Lock()
+		subs := slices.Clone(d.push.subs)
+		d.push.mu.Unlock()
+		if len(subs) != 1 || subs[0].Endpoint != renewed.Endpoint || subs[0].Lang != "ru" {
+			t.Fatalf("after renew %v: %+v", q, subs)
+		}
 	}
 }
