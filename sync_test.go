@@ -2,14 +2,18 @@ package main
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -786,5 +790,47 @@ func TestOnTailnet(t *testing.T) {
 	onlyTailnet(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a LAN peer got through") })).ServeHTTP(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("a LAN peer: %d, want 403", rec.Code)
+	}
+}
+
+// A known key's large body gets time by its size; a body of unknown size keeps
+// the server's read limit.
+func TestPeerBodyGetsTimeBySize(t *testing.T) {
+	defer func(r time.Duration, s int64) { peerRead, slowLink = r, s }(peerRead, slowLink)
+	peerRead, slowLink = 150*time.Millisecond, 1000 // 600 bytes: 600 ms
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	pubHex := hex.EncodeToString(pub)
+	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	srv := httptest.NewUnstartedServer(peerAuth(ok, func(k string) (*scope, bool) { return nil, k == pubHex }))
+	srv.Config.ReadTimeout = peerRead
+	srv.Start()
+	defer srv.Close()
+	body := bytes.Repeat([]byte("x"), 600)
+	send := func(sized bool) error {
+		pr, pw := io.Pipe()
+		go func() { pw.Write(body[:300]); time.Sleep(400 * time.Millisecond); pw.Write(body[300:]); pw.Close() }()
+		req, _ := http.NewRequest("PUT", srv.URL+"/peer/blob/f", pr)
+		if sized {
+			req.ContentLength = int64(len(body))
+		}
+		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
+		setHeader(req.Header, "Key", pubHex)
+		setHeader(req.Header, "Time", ts)
+		setHeader(req.Header, "Sig", hex.EncodeToString(ed25519.Sign(priv, requestDigest("PUT", req.URL.RequestURI(), ts, body))))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("status %d", resp.StatusCode)
+		}
+		return nil
+	}
+	if err := send(true); err != nil {
+		t.Fatalf("a sized body slower than the server's limit: %v", err)
+	}
+	if err := send(false); err == nil {
+		t.Fatal("a body of unknown size got past the server's read limit")
 	}
 }

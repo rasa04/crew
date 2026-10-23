@@ -48,6 +48,19 @@ const (
 
 var listenRetry = 10 * time.Second
 
+// A peer's request is read within peerRead; a known key's large body gets
+// time by its size, down to a poor link's pace, so the largest file arrives
+// over a slow mobile link too.
+var (
+	peerRead       = 5 * time.Minute
+	slowLink int64 = 16 << 10 // bytes a second
+)
+
+// readFor: how long a body of n bytes may take to arrive.
+func readFor(n int64) time.Duration {
+	return max(peerRead, time.Duration(n)*time.Second/time.Duration(slowLink))
+}
+
 type peerDial struct {
 	Addr string `json:"addr"`
 	Pub  string `json:"pub"`
@@ -341,6 +354,9 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 		case len(sig) != ed25519.SignatureSize:
 			http.Error(w, "bad signature", http.StatusForbidden)
 			return
+		}
+		if r.ContentLength > 0 { // only now: a stranger keeps the server's limit
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor(min(r.ContentLength, maxPeerBody))))
 		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPeerBody))
 		switch {
@@ -756,10 +772,8 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		return fmt.Errorf("peers.json: %w", err)
 	}
 	if cfg.Listen != "" {
-		// ponytail: a file of the largest size arrives within ReadTimeout over
-		// ~0.7 Mbit/s; raise it for slower links.
 		admit := func(k string) (*scope, bool) { return nil, slices.Contains(cfg.Allow, k) }
-		d.peerSrv = &http.Server{Handler: onlyTailnet(peerAuth(d.peerRoutes(), admit)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Minute}
+		d.peerSrv = &http.Server{Handler: onlyTailnet(peerAuth(d.peerRoutes(), admit)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: peerRead} // a large file gets more (readFor)
 		listen := func() error {
 			ln, err := net.Listen("tcp", cfg.Listen)
 			if err != nil {
