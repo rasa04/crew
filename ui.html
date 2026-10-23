@@ -410,11 +410,12 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #sortMenu button.on { color: var(--accent-text); font-weight: 600; }
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
+.folder.epic > ul:first-child { margin-top: 0; } /* the head is the folder's top: its margin would collapse through a shut folder and not an open one */
 #archived > ul { opacity: .7; }
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
-.fold:hover { color: var(--fg); background: var(--hover); }
+.fold:hover { color: var(--fg); } /* the row's own tint is its hover: a fill of its own would be a tall bar behind the icon */
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
 :is(.sortBtn, .watch .kick)::before { content: ''; position: absolute; inset: -3px; }
 :is(.sortBtn, .watch .kick) { position: relative; }
@@ -445,14 +446,14 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .stGroup > .rooms { margin-left: 6px; padding-left: 3px; border-left: 2px solid color-mix(in srgb, var(--st) 50%, transparent); }
 .rooms.sub { margin-top: 2px; }
 /* A folder heads its rooms as a room would: its icon in the marks' column, its name on the titles' edge. */
-#folders details.folder > summary { padding: 4px 8px 4px 6px; gap: 8px; color: var(--fg); font-size: calc(13px * var(--fs, 1)); font-weight: 600; text-transform: none; letter-spacing: 0; border-radius: 7px; }
+#folders details.folder > summary { margin: 0; padding: 4px 8px 4px 6px; gap: 8px; color: var(--fg); font-size: calc(13px * var(--fs, 1)); font-weight: 600; text-transform: none; letter-spacing: 0; border-radius: 7px; }
 #folders details.folder > summary::before { content: none; }
 #folders details.folder > summary:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
 .fico { display: grid; place-items: center; width: 18px; color: var(--muted); }
 .fico svg + svg, .folder[open] .fico svg:first-child { display: none; }
 .folder[open] .fico svg + svg { display: block; }
 /* An open folder lies on a card of its own, its rooms with it: where it ends is seen. */
-#folders .folder:is(.open, [open]) { --side: var(--card); --sel: var(--card-sel); background: var(--card); border-radius: 10px; margin-inline: -4px; padding: 4px; }
+#folders .folder:is(.open, [open]) { --side: var(--card); --sel: var(--card-sel); background: var(--card); border-radius: 10px; margin: 10px -4px 0; padding: 4px; } /* its padding out of its margin: opened, the head stays where it was */
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
