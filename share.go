@@ -450,22 +450,15 @@ func (d *daemon) isAvatarIn(room, file string) bool {
 }
 
 // roomHasBlob tells whether an entry of the room, from since on, names the file.
-// ponytail: walks the room's log per file; index files by room if rooms grow long.
 func (s *Store) roomHasBlob(name, file string, since int64) bool {
-	if !blobRe.MatchString(file) {
-		return false // no entry names it, and a short name would not narrow the walk
-	}
-	sha, _, _ := strings.Cut(file, ".")
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if room := s.room(name); room != nil {
-		for _, r := range room.log {
-			if r.TS >= since && bytes.Contains(r.raw, []byte(sha)) && slices.Contains(blobsOf(r.raw), file) {
-				return true
-			}
-		}
+	room := s.room(name)
+	if room == nil {
+		return false
 	}
-	return false
+	at, ok := room.files[file]
+	return ok && at >= since
 }
 
 // revocable ends a guest's open stream at its first write after the link

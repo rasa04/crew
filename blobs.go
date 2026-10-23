@@ -224,17 +224,24 @@ func blobsOf(line []byte) []string {
 	return out
 }
 
-// fileLines lists the stored lines that name files, so a round asks again
-// for those an earlier one could not get.
+// missingFiles: the files entries of the rooms carried name that are not on
+// this device, for a round to ask again; those that came meanwhile drop out.
 // ponytail: only a dialer asks again; a listener has a file only if a dialer
 // sent it beside its entry.
-func (s *Store) fileLines() [][]byte {
+func (s *Store) missingFiles(carried func(room string) bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out [][]byte
-	for _, r := range s.all {
-		if bytes.Contains(r.raw, []byte(`"files"`)) {
-			out = append(out, r.raw)
+	var out []string
+	for f := range s.missing {
+		if hasBlob(s.dir, f) {
+			delete(s.missing, f)
+			continue
+		}
+		for id, room := range s.rooms {
+			if _, ok := room.files[f]; ok && carried(id) {
+				out = append(out, f)
+				break
+			}
 		}
 	}
 	return out
@@ -258,6 +265,9 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 			}
 			if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
 				os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
+				p.s.mu.Lock()
+				p.s.missing[b] = true
+				p.s.mu.Unlock()
 				continue
 			}
 			resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
@@ -272,22 +282,27 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 
 // fetchBlobs gets from the peer the blobs these lines name that this device lacks.
 func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
-	dir := p.s.dir
 	for _, l := range lines {
-		for _, b := range blobsOf(l) {
-			if hasBlob(dir, b) {
-				continue
-			}
-			resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
-			if err != nil {
-				continue // the peer lacks it too; another may have it
-			}
-			sha, ext, _ := strings.Cut(b, ".")
-			_, err = putBlob(dir, "x."+ext, resp.Body, sha)
-			resp.Body.Close()
-			if err != nil {
-				log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)
-			}
+		p.fetchFiles(ctx, blobsOf(l))
+	}
+}
+
+// fetchFiles gets from the peer those of files this device lacks.
+func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
+	dir := p.s.dir
+	for _, b := range files {
+		if hasBlob(dir, b) {
+			continue
+		}
+		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
+		if err != nil {
+			continue // the peer lacks it too; another may have it
+		}
+		sha, ext, _ := strings.Cut(b, ".")
+		_, err = putBlob(dir, "x."+ext, resp.Body, sha)
+		resp.Body.Close()
+		if err != nil {
+			log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)
 		}
 	}
 }

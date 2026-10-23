@@ -278,7 +278,7 @@ func (s *Store) place(r *rec) bool {
 func (s *Store) rebuild(room *Room) {
 	fresh := newRoom(room.ID)
 	fresh.log, fresh.feeds = room.log, room.feeds
-	*room = *fresh
+	*room = *fresh // files too: the replay below names them again
 	for _, r := range room.log {
 		r.to = nil
 		s.apply(r)
@@ -599,7 +599,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		return err
 	}
 	// Files a broken-off round left behind get another try.
-	p.fetchBlobs(ctx, slices.DeleteFunc(s.fileLines(), func(l []byte) bool { return !p.carries(l) }))
+	p.fetchFiles(ctx, s.missingFiles(p.carriesRoom))
 	var feedErr error           // the first feed that would not sync; the rest go on
 	bad := map[[2]string]bool{} // feeds that would not sync this round: their live entries are skipped, not retried
 	local := s.Heads()

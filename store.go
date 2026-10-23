@@ -167,7 +167,8 @@ type Room struct {
 	asks     map[string]*askState
 	tasks    map[string]*taskState
 	muted    map[string]bool
-	archived map[string]bool // the keys of the humans who put the room away, until something new happens there
+	archived map[string]bool  // the keys of the humans who put the room away, until something new happens there
+	files    map[string]int64 // blob file → the time of the newest entry naming it
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -190,6 +191,7 @@ func newRoom(id string) *Room {
 		tasks:    map[string]*taskState{},
 		muted:    map[string]bool{},
 		archived: map[string]bool{},
+		files:    map[string]int64{},
 	}
 }
 
@@ -363,6 +365,7 @@ type Store struct {
 	hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
 	other   map[string]bool   // keys of other people: guests let into a room, and a host's side
 	order   *os.File          // arrival order of entries, so positions survive a restart
+	missing map[string]bool   // blob files entries name that are not on this device: a round asks for them
 	fsync   func(*os.File) error
 
 	waitsMu   sync.Mutex // one waits.json write at a time
@@ -393,6 +396,7 @@ func Open(dir string) (*Store, error) {
 		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
+		missing: map[string]bool{},
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -521,6 +525,12 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 // result for the same log order, so every rule here depends only on entries.
 func (s *Store) apply(r *rec) {
 	room := r.room
+	for _, f := range blobsOf(r.raw) { // whoever wrote it: a guest's check and a round go by the room's files
+		if _, ok := room.files[f]; !ok && !hasBlob(s.dir, f) {
+			s.missing[f] = true
+		}
+		room.files[f] = max(room.files[f], r.TS)
+	}
 	// Another person's in the room talks there: its card, leases and name stay the host's.
 	// ponytail: judged by what the fold has met: a guest's entry ordered before their admission counts as a stranger's.
 	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {

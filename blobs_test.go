@@ -86,6 +86,11 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 
 func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	a, b, _, cb := pair(t)
+	// a cannot store files when the message comes, as with a full disk.
+	blobs := filepath.Join(a.store.dir, "blobs")
+	if err := os.WriteFile(blobs, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	files, err := attach(cb.dir, []string{writeTemp(t, "shot.png", "pixels")})
 	if err != nil {
 		t.Fatal(err)
@@ -94,14 +99,59 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := files[0].Sha + ".png"
-	eventually(t, "b's file on a", func() bool { return hasBlob(a.store.dir, file) })
-	os.Remove(blobPath(a.store.dir, file)) // as if the round broke off while fetching it
+	eventually(t, "b's message on a", func() bool { return fmt.Sprint(a.store.Heads()) == fmt.Sprint(b.store.Heads()) })
+	os.Remove(blobs)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
 	p := &peerClient{s: a.store, conf: peerDial{Addr: b.peerAddr, Pub: b.store.owner.pub}, hc: &http.Client{}}
 	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
 	eventually(t, "the file fetched in the next round", func() bool { return hasBlob(a.store.dir, file) })
+}
+
+// A room's files follow its entries: written here, from a peer out of order,
+// and over a restart; one not on this device waits in missing until it comes.
+func TestFileIndexFollowsEntries(t *testing.T) {
+	dir := t.TempDir()
+	a, b := openTest(t, dir), openTest(t, t.TempDir())
+	ref, err := putBlob(a.dir, "a.txt", strings.NewReader("here"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, a, "", "r1", "msg", msgBody{Files: []fileRef{ref}})
+	mustPost(t, a, "", "r1", "msg", msgBody{Text: "after"})
+	here := blobFile(ref.Sha, ref.Name)
+	if !a.roomHasBlob("r1", here, 0) || a.roomHasBlob("r2", here, 0) || len(a.missingFiles(func(string) bool { return true })) != 0 {
+		t.Fatal("a file written here is not indexed to its room alone")
+	}
+	// b's entry sorts before a's (its clock is behind): a rebuild of the room.
+	other, err := putBlob(b.dir, "b.png", strings.NewReader("there"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := mustPost(t, b, "", "r1", "msg", msgBody{Files: []fileRef{other}})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	there := blobFile(other.Sha, other.Name)
+	if !a.roomHasBlob("r1", here, 0) || !a.roomHasBlob("r1", there, v.TS) || a.roomHasBlob("r1", there, v.TS+1) {
+		t.Fatal("the index lost a file in the rebuild, or ignores since")
+	}
+	all := func(string) bool { return true }
+	if got := a.missingFiles(all); len(got) != 1 || got[0] != there || len(a.missingFiles(func(string) bool { return false })) != 0 {
+		t.Fatalf("missing = %v, want %s for the rooms carried", got, there)
+	}
+	if _, err := putBlob(a.dir, "b.png", strings.NewReader("there"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.missingFiles(all); len(got) != 0 {
+		t.Fatalf("missing = %v after the file came", got)
+	}
+	os.Remove(blobPath(a.dir, there))
+	back := openTest(t, dir)
+	if !back.roomHasBlob("r1", here, 0) || !back.roomHasBlob("r1", there, 0) || len(back.missingFiles(all)) != 1 {
+		t.Fatal("the index is not the same after a restart")
+	}
 }
 
 func writeTemp(t *testing.T, name, data string) string {
