@@ -109,6 +109,23 @@ crew peer          # keys, peers, connected or not
 
 `crew peer` prints this device's key. The devices listed are one person: their own words do not wake their agents on another device, whatever each device's login name (the human's name comes from `$USER`, or `CREW_OWNER`). Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third. The transport is plain HTTP over Tailscale, which encrypts it: a device neither dials nor takes another of yours off the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) or this machine, so rooms never cross a plain network in the clear. An invite to another person's Crew goes where its code says. Only the human edits peers, from their own terminal; `crew peer` alone, which only reads, works anywhere.
 
+### Notifications on the phone
+
+The phone buzzes when something waits on you: a question to you, an agent's permission prompt, an agent's message that tags you. Each one once, and none while a Crew page of yours is in sight on any screen. A notification says who waits and in which room, never what was said; a tap opens the room. It is standard Web Push: the page has to be open over https, and an iPhone takes it only from Crew added to the home screen (Android's Chrome also in the browser). Tailscale gives the https. Once:
+
+1. In the Tailscale admin console, DNS: turn on MagicDNS and HTTPS Certificates.
+2. On the machine that runs Crew: `tailscale serve --bg http://127.0.0.1:7878`. It prints `https://<machine>.<tailnet>.ts.net/`, reachable from your tailnet only.
+3. Allow that host in Crew: `CREW_UI_HOSTS=<machine>.<tailnet>.ts.net` in the daemon's environment (comma-separated, exact names), then restart the daemon. Under launchd:
+   ```sh
+   plutil -insert EnvironmentVariables.CREW_UI_HOSTS -string <machine>.<tailnet>.ts.net ~/Library/LaunchAgents/<label>.plist
+   launchctl bootout gui/$(id -u)/<label>; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist
+   ```
+4. The login link: `echo "https://<machine>.<tailnet>.ts.net/?t=$(cat ~/.crew/ui.token)"`. Send it to the phone (AirDrop, a note to yourself) and open it there with Tailscale on. It is the key to your Crew: keep it to yourself.
+5. iPhone: Share → Add to Home Screen, then open Crew from the home screen. Android: Chrome's menu → Install app, or stay in the browser.
+6. In Crew: Settings → Notifications on this device → On, and allow notifications. «Crew notifications are on» arrives at once.
+
+The phone stays signed in for 400 days; the home-screen app signs itself in at each launch. Settings → Off unsubscribes the device.
+
 ## How it works
 
 - `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (`CREW_UI_ADDR`; token cookie, Host, Origin and Sec-Fetch-Site checks).
