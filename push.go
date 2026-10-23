@@ -59,6 +59,7 @@ type pushFile struct {
 }
 
 type pusher struct {
+	dir    string
 	path   string
 	store  *Store
 	looked atomic.Int64 // ms: a page of the human last asked who works, which it does only in sight
@@ -74,7 +75,7 @@ type pusher struct {
 const presence = time.Minute
 
 func newPusher(dir string, s *Store) *pusher {
-	p := &pusher{path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
@@ -176,7 +177,7 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 	}
 	n := notice{Title: words[what], URL: "/", Tag: what}
 	if who != "" {
-		n.Title = fmt.Sprintf(words[what], cmp.Or(fold.LoadPeople(p.store.dir)[who].Display, who))
+		n.Title = fmt.Sprintf(words[what], cmp.Or(fold.LoadPeople(p.dir)[who].Display, who))
 	}
 	if room != "" {
 		n.URL, n.Body = "/"+url.PathEscape(room), room
@@ -369,7 +370,7 @@ func (p *pusher) watch(ctx context.Context) {
 	loop:
 		for {
 			select {
-			case v, ok := <-sb.ch:
+			case v, ok := <-sb.C:
 				if !ok { // fell behind: again from the last one
 					break loop
 				}
@@ -399,7 +400,7 @@ func (p *pusher) entry(v View) {
 		}
 	case "msg":
 		var b fold.MsgBody
-		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.kindOf(v.From) == "agent" {
+		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.KindOf(v.From) == "agent" {
 			p.notify("msg:"+v.ID, "msg", v.From, v.Room)
 		}
 	}
@@ -415,12 +416,6 @@ func (p *pusher) asking(name string, at int64) {
 		}
 	}
 	p.notify(fmt.Sprintf("perm:%s:%d", name, at), "perm", name, room)
-}
-
-func (s *Store) kindOf(name string) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.kinds[s.pubOf(name)]
 }
 
 // The page as an app a phone keeps on its home screen: Web Push reaches an

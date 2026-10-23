@@ -16,12 +16,12 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 )
 
-func startTestLoop(t *testing.T, s *Store, ctx context.Context) (*loops, string) {
+func startTestLoop(t *testing.T, s *Store, dir string, ctx context.Context) (*loops, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	l, err := startLoops(ctx, s)
+	l, err := startLoops(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,10 +33,10 @@ func startTestLoop(t *testing.T, s *Store, ctx context.Context) (*loops, string)
 	return l, state
 }
 
-func nextText(t *testing.T, sb *sub) string {
+func nextText(t *testing.T, sb *Sub) string {
 	t.Helper()
 	select {
-	case v := <-sb.ch:
+	case v := <-sb.C:
 		var b fold.MsgBody
 		json.Unmarshal(v.Body, &b)
 		return b.Text
@@ -65,9 +65,10 @@ func loopTask(t *testing.T, s *Store) TaskView {
 }
 
 func TestLoopReportsChangesUntilDone(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
-	l, state := startTestLoop(t, s, t.Context())
+	l, state := startTestLoop(t, s, dir, t.Context())
 	if got := nextText(t, sb); got != "opened · pipeline running" {
 		t.Fatalf("first report %q", got)
 	}
@@ -112,14 +113,15 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 // stays the report before it, and that report coming back wakes nobody. A
 // blip says nothing at all.
 func TestLoopErrorKeepsLastReport(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
-	l, state := startTestLoop(t, s, t.Context())
+	l, state := startTestLoop(t, s, dir, t.Context())
 	said := func() (fold.MsgBody, bool) {
 		t.Helper()
 		for {
 			select {
-			case v := <-room.ch:
+			case v := <-room.C:
 				var b fold.MsgBody
 				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
 					return b, true
@@ -173,13 +175,14 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 }
 
 func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
 	ctx, down := context.WithCancel(t.Context())
-	startTestLoop(t, s, ctx)
+	startTestLoop(t, s, dir, ctx)
 	nextText(t, sb)
 	down() // the daemon goes down: the loop pauses, it does not end
-	l, err := startLoops(t.Context(), s)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil || len(l.List()) != 1 {
 		t.Fatalf("after restart: %v %v", err, l.List())
 	}
@@ -192,7 +195,7 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 		t.Fatalf("task %+v", task)
 	}
 	select {
-	case v := <-sb.ch:
+	case v := <-sb.C:
 		t.Fatalf("the restart repeated a report: %s", v.Body)
 	default:
 	}
@@ -202,8 +205,9 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
-	l, err := startLoops(t.Context(), s)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,10 +226,11 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
 	ctx, down := context.WithCancel(t.Context())
-	l, err := startLoops(ctx, s)
+	l, err := startLoops(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +246,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	}
 	for deadline := time.After(3 * time.Second); ; {
 		select {
-		case v := <-room.ch:
+		case v := <-room.C:
 			var b fold.MsgBody
 			if json.Unmarshal(v.Body, &b); v.From != "slow" || v.Kind != "msg" {
 				continue
@@ -256,7 +261,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	}
 	down()
 	l.wait(5 * time.Second)
-	l, err = startLoops(t.Context(), s)
+	l, err = startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,9 +279,10 @@ func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, sb := s.Subscribe(Filter{For: "alice"}, 0)
-	l, err := startLoops(t.Context(), s)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,8 +336,9 @@ func TestSlowestHoldsTheBackoff(t *testing.T) {
 
 // A loop stopped and started again under its name does not repeat its report.
 func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	l, _ := startTestLoop(t, s, t.Context())
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, _ := startTestLoop(t, s, dir, t.Context())
 	said := func() int {
 		n := 0
 		st, _ := s.RoomState("r", 100)
@@ -372,8 +379,9 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
-	l, err := startLoops(t.Context(), s)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,8 +417,9 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
-	l, err := startLoops(t.Context(), s)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,11 +438,12 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 
 // A watcher says only what changed: the same line twice is news twice.
 func TestLoopWatcherRepeatIsNews(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
-	os.MkdirAll(filepath.Join(s.dir, "watch"), 0o700)
-	os.WriteFile(filepath.Join(s.dir, "watch", "ci.json"), []byte("{}"), 0o600)
-	startTestLoop(t, s, t.Context())
+	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+	os.WriteFile(filepath.Join(dir, "watch", "ci.json"), []byte("{}"), 0o600)
+	startTestLoop(t, s, dir, t.Context())
 	reports := 0
 	for i := range 2 {
 		if i > 0 {
@@ -441,7 +451,7 @@ func TestLoopWatcherRepeatIsNews(t *testing.T) {
 		}
 		for done := false; !done; {
 			select {
-			case v := <-room.ch:
+			case v := <-room.C:
 				if v.From == "ci" && v.Kind == "msg" {
 					reports, done = reports+1, true
 				}
@@ -459,9 +469,10 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	_, room := s.Subscribe(Filter{Room: "r"}, 0)
-	l, err := startLoops(t.Context(), s)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +487,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	}
 	for deadline := time.After(time.Second); ; {
 		select {
-		case v := <-room.ch:
+		case v := <-room.C:
 			if v.From == "ci" && v.Kind == "msg" {
 				t.Fatalf("said %s", v.Body)
 			}

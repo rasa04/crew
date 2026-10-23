@@ -73,43 +73,19 @@ func (d *daemon) spent() spentAll {
 		return spentCache.all
 	}
 	var files map[string]spentFile
-	spentCache.all, files = countSpent(claudeDirs(), d.store.ledRooms(), d.store.localAgent, &d.busy, spentCache.files, now)
+	spentCache.all, files = countSpent(claudeDirs(), d.store.LedRooms(), d.store.LocalAgent, &d.busy, spentCache.files, now)
 	spentCache.files = files
 	return spentCache.all
-}
-
-type led struct {
-	agent string
-	from  int64 // ms: the room's first entry
-}
-
-// ledRooms: the rooms an agent of this device leads, each with when it began.
-func (s *Store) ledRooms() map[string]led {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := map[string]led{}
-	for _, r := range s.rooms {
-		n := r.card["responsible"].val
-		if id := s.idents[n]; r.Name == "" || id == nil || id.Kind != "agent" || len(r.log) == 0 {
-			continue
-		}
-		l := led{n, r.log[0].TS}
-		for _, e := range r.log {
-			l.from = min(l.from, e.TS)
-		}
-		out[r.Name] = l
-	}
-	return out
 }
 
 // countSpent: each known agent's day so far, and each led room's agent since
 // the room began, from the transcripts under dirs; old is what was read of
 // them before, and the files it gives back are what is read now.
-func countSpent(dirs []string, rooms map[string]led, known func(string) bool, b *busyMap, old map[string]spentFile, now time.Time) (spentAll, map[string]spentFile) {
+func countSpent(dirs []string, rooms map[string]Led, known func(string) bool, b *busyMap, old map[string]spentFile, now time.Time) (spentAll, map[string]spentFile) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	after := today.UnixMilli()
 	for _, l := range rooms {
-		after = min(after, l.from)
+		after = min(after, l.From)
 	}
 	files := map[string]spentFile{} // of the files looked at now, so the ones gone are forgotten
 	of := map[string][]spentFile{}
@@ -127,7 +103,7 @@ func countSpent(dirs []string, rooms map[string]led, known func(string) bool, b 
 		}
 	}
 	for room, l := range rooms {
-		all.Rooms[room] = spentIn(of[l.agent], l.from, all.At)
+		all.Rooms[room] = spentIn(of[l.Agent], l.From, all.At)
 	}
 	return all, files
 }

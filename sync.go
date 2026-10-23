@@ -21,7 +21,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -45,10 +44,8 @@ import (
 // listener scopes to it, a dial that carries only it.
 
 const (
-	peerBatch   = 1000
-	peerSkew    = 2 * time.Minute
-	entrySkew   = 10 * time.Minute     // how far ahead an entry from another device may be dated
-	maxPeerBody = blob.MaxSize + 1<<20 // a file of the largest size fits one request
+	peerBatch = 1000
+	peerSkew  = 2 * time.Minute
 )
 
 var listenRetry = 10 * time.Second
@@ -101,193 +98,18 @@ func loadPeers(dir string) (peerConfig, error) {
 
 func savePeers(dir string, c peerConfig) error { return platform.SaveJSON(peersPath(dir), c) }
 
-// Heads is room id -> author -> last seq.
-func (s *Store) Heads() map[string]map[string]uint64 {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := map[string]map[string]uint64{}
-	for id, r := range s.rooms {
-		m := map[string]uint64{}
-		for a, h := range r.feeds {
-			if h.Seq > 0 {
-				m[a] = h.Seq
-			}
-		}
-		if len(m) > 0 {
-			out[id] = m
-		}
-	}
-	return out
-}
-
-// FeedAfter returns up to limit stored lines of one author's feed after seq,
-// and no more than half a peer request of them: room to spare, an older
-// peer's smaller limit included.
-func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]byte {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	room := s.rooms[roomID]
-	if room == nil {
-		return nil
-	}
-	var out [][]byte
-	size := 0
-	recs := room.feeds[author].recs
-	for _, r := range recs[min(after, uint64(len(recs))):] {
-		if len(out) == limit || size+len(r.Raw) > feedBytes {
-			break
-		}
-		out = append(out, r.Raw)
-		size += len(r.Raw) + 1
-	}
-	return out
-}
-
-// feedBytes: the most a batch of entries carries, half a peer request.
-var feedBytes = maxPeerBody / 2
-
-// Ingest stores entries that came from a peer. Each must be signed by its
-// author and continue that author's feed; duplicates are skipped and anything
-// else is refused. via names the peer so its entries are not echoed back.
-func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var (
-		fresh    []*rec
-		firstErr error
-		dirty    = map[*Room]bool{}
-		written  = map[string]bool{}              // feeds written unsynced: each is synced once, below
-		held     map[*Room]map[string]*leaseState // own leases before this batch, in every room: one may lose to another room's
-	)
-	for _, line := range lines {
-		r, err := s.ingestLine(line, via)
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
+// trust: what the config says of other keys, for the store: the person's
+// other devices, and whose rooms this device joined by invite.
+func (c peerConfig) trust() Trust {
+	t := Trust{Devices: slices.Clone(c.Allow), Hosts: map[string]string{}}
+	for _, p := range c.Dial {
+		if p.Room != "" { // another person's, for one room
+			t.Hosts[p.Room] = p.Pub
 			continue
 		}
-		if r == nil {
-			continue
-		}
-		fresh = append(fresh, r)
-		written[s.feedPath(r.room.ID, r.Author)] = true
-		if held == nil {
-			held = map[*Room]map[string]*leaseState{}
-			for _, room := range s.rooms {
-				held[room] = s.ownLeases(room)
-			}
-		}
-		if !s.place(r) {
-			dirty[r.room] = true
-		}
+		t.Devices = append(t.Devices, p.Pub)
 	}
-	// A sync a feed, not one an entry: the lock is held through them, and
-	// nothing of the batch is seen before they are done. The order file goes
-	// to the disk first, so the feeds' syncs make it durable too.
-	if len(written) > 0 {
-		platform.Flush(s.order)
-	}
-	for p := range written {
-		if err := journal.SyncPath(p, s.fsync); err != nil {
-			log.Printf("feed %s: %v", p, err)
-			firstErr = cmp.Or(firstErr, err)
-		}
-	}
-	for room := range dirty {
-		s.rebuild(room)
-	}
-	s.refoldGuests()
-	// Entries first: a notice carries the position of the last of them, and a
-	// cursor moved past it must not skip the rest of the batch.
-	for _, r := range fresh {
-		s.publish(r)
-	}
-	for _, r := range fresh {
-		s.released(r)
-	}
-	s.lostLeases(held)
-	return len(fresh), firstErr
-}
-
-func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
-	line = bytes.TrimSpace(line)
-	if len(line) == 0 || len(line) > 4*journal.MaxBody {
-		return nil, errors.New("bad line size")
-	}
-	st, e, err := journal.Decode(line)
-	if err != nil {
-		return nil, err
-	}
-	// Room and author become path components: only hex gets that far.
-	if e.V != 1 || !journal.IsHexID(e.Room, 32) || !journal.IsHexID(e.Author, 64) || len(e.Body) > journal.MaxBody {
-		return nil, errors.New("malformed entry")
-	}
-	if !st.Signed(e.Author) {
-		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, journal.Short(e.Author), e.Seq)
-	}
-	sum := sha256.Sum256(st.E)
-	id := hex.EncodeToString(sum[:])
-	// A clock far ahead would wrap ours or pin a lease for good.
-	if e.Lamport > s.lamport+1<<32 {
-		return nil, fmt.Errorf("%s/%s seq %d: lamport %d jumps too far", e.Room, journal.Short(e.Author), e.Seq, e.Lamport)
-	}
-	if e.TS > s.now().Add(entrySkew).UnixMilli() {
-		return nil, fmt.Errorf("%s/%s seq %d is dated %s, ahead of this clock", e.Room, journal.Short(e.Author), e.Seq, time.UnixMilli(e.TS).Format(time.DateTime))
-	}
-	room := s.rooms[e.Room]
-	if room == nil {
-		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", e.Room), 0o700); err != nil {
-			return nil, err
-		}
-		room = newRoom(e.Room)
-		s.rooms[e.Room] = room
-	}
-	head := room.feeds[e.Author]
-	switch {
-	case head.Broken:
-		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, journal.Short(e.Author))
-	case e.Seq <= head.Seq:
-		if e.Seq > 0 && e.Seq <= uint64(len(head.recs)) && head.recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
-			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, journal.Short(e.Author), e.Seq)
-		}
-		return nil, nil
-	case e.Seq != head.Seq+1 || e.Prev != head.ID:
-		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, journal.Short(e.Author), e.Seq, head.Seq)
-	}
-	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via, false) // Ingest syncs the feed once a batch
-}
-
-// place inserts r into its room's log in (lamport, author) order and applies
-// it when it lands at the end; otherwise the room needs a rebuild.
-func (s *Store) place(r *rec) bool {
-	room := r.room
-	i := sort.Search(len(room.log), func(i int) bool { return journal.Before(&r.Entry, &room.log[i].Entry) })
-	room.log = slices.Insert(room.log, i, r)
-	if i == len(room.log)-1 {
-		s.apply(r)
-		return true
-	}
-	return false
-}
-
-// rebuild replays a room's log from scratch, so every node with the same
-// entries derives the same leases, cards, questions and tasks.
-func (s *Store) rebuild(room *Room) {
-	fresh := newRoom(room.ID)
-	fresh.log, fresh.feeds = room.log, room.feeds
-	*room = *fresh // files too: the replay below names them again
-	for _, r := range room.log {
-		r.to = nil
-		s.apply(r)
-	}
-}
-
-// sign returns the human key's signature, which is this node's identity.
-func (s *Store) sign(msg []byte) (pub string, sig []byte) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.owner.pub, ed25519.Sign(s.owner.key, msg)
+	return t
 }
 
 func requestDigest(method, uri, ts string, body []byte) []byte {
@@ -352,9 +174,9 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 			return
 		}
 		if r.ContentLength > 0 { // only now: a stranger keeps the server's limit
-			http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor(min(r.ContentLength, maxPeerBody))))
+			http.NewResponseController(w).SetReadDeadline(time.Now().Add(readFor(min(r.ContentLength, MaxPeerBody))))
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPeerBody))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPeerBody))
 		switch {
 		case err != nil:
 			http.Error(w, "body", http.StatusRequestEntityTooLarge)
@@ -384,7 +206,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			carried = func(id string) bool { return sc.rooms[id] != "" }
 		}
 		out := map[string]any{"pos": s.Pos(), "heads": heads}
-		if missing := s.missingFiles(carried); len(missing) > 0 { // files a round failed to bring: the dialer puts those it has
+		if missing := s.MissingFiles(carried); len(missing) > 0 { // files a round failed to bring: the dialer puts those it has
 			out["missing"] = missing[:min(len(missing), peerBatch)]
 		}
 		b, err := json.Marshal(out)
@@ -392,7 +214,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		_, sig := s.sign(headsDigest(header(r.Header, "Sig"), b))
+		_, sig := s.Sign(headsDigest(header(r.Header, "Sig"), b))
 		setHeader(w.Header(), "Sig", hex.EncodeToString(sig), r.Header.Get("Crew-Build") == "")
 		w.Header().Set("Crew-Build", build)
 		w.Header().Set("Content-Type", "application/json")
@@ -412,11 +234,11 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 	})
 	mux.HandleFunc("GET /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {
 		if f := r.PathValue("file"); blob.Re.MatchString(f) {
-			if sc := scopeOf(r); sc != nil && !slices.ContainsFunc(slices.Collect(maps.Values(sc.rooms)), func(room string) bool { return s.roomHasBlob(room, f, 0) }) {
+			if sc := scopeOf(r); sc != nil && !slices.ContainsFunc(slices.Collect(maps.Values(sc.rooms)), func(room string) bool { return s.RoomHasBlob(room, f, 0) }) {
 				http.NotFound(w, r)
 				return
 			}
-			http.ServeFile(w, r, blob.Path(s.dir, f))
+			http.ServeFile(w, r, blob.Path(d.dir, f))
 			return
 		}
 		http.Error(w, "bad blob name", http.StatusBadRequest)
@@ -428,7 +250,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 			return
 		}
 		sha, ext, _ := strings.Cut(f, ".")
-		if _, err := blob.Put(s.dir, "x."+ext, r.Body, sha); err != nil {
+		if _, err := blob.Put(d.dir, "x."+ext, r.Body, sha); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -469,14 +291,14 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		sc := scopeOf(r)
 		send := func(v View) error {
 			if sc != nil { // a guest hears their room while they are still let in
-				if sc.rooms[journal.FeedOfLine(v.raw)[0]] == "" {
+				if sc.rooms[journal.FeedOfLine(v.Raw)[0]] == "" {
 					return nil
 				}
 				if _, ok := d.guestScope(peer); !ok {
 					return errors.New("the guest was let out")
 				}
 			}
-			_, err := fmt.Fprintf(w, "data: %s\n\n", v.raw)
+			_, err := fmt.Fprintf(w, "data: %s\n\n", v.Raw)
 			return err
 		}
 		for _, v := range backlog {
@@ -491,7 +313,7 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 				return
 			}
 			select {
-			case v, ok := <-sb.ch:
+			case v, ok := <-sb.C:
 				if !ok || send(v) != nil {
 					return
 				}
@@ -517,6 +339,7 @@ type peerState struct {
 
 type peerClient struct {
 	s    *Store
+	dir  string
 	conf peerDial
 	hc   *http.Client
 	told atomic.Bool // the peer told its build: it reads Crew-* alone
@@ -528,7 +351,7 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 		return nil, err
 	}
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
-	pub, sig := p.s.sign(requestDigest(method, req.URL.RequestURI(), ts, body))
+	pub, sig := p.s.Sign(requestDigest(method, req.URL.RequestURI(), ts, body))
 	veche := !p.told.Load()
 	setHeader(req.Header, "Key", pub, veche)
 	setHeader(req.Header, "Time", ts, veche)
@@ -584,7 +407,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		p.told.Store(false) // a peer set back to an old build reads Veche-* again
 		return err
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerBody))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPeerBody))
 	resp.Body.Close()
 	if err != nil {
 		return err
@@ -609,7 +432,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		return err
 	}
 	// Files a broken-off round left behind get another try.
-	p.fetchFiles(ctx, s.missingFiles(p.carriesRoom))
+	p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom))
 	var feedErr error           // the first feed that would not sync; the rest go on
 	bad := map[[2]string]bool{} // feeds that would not sync this round: their live entries are skipped, not retried
 	local := s.Heads()
@@ -624,7 +447,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if err != nil {
 					return err
 				}
-				body, err := io.ReadAll(io.LimitReader(resp.Body, maxPeerBody))
+				body, err := io.ReadAll(io.LimitReader(resp.Body, MaxPeerBody))
 				resp.Body.Close()
 				if err != nil {
 					return err
@@ -646,7 +469,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		}
 	}
 	// The files the peer lacks, of the rooms this dial carries: after the pull, whose entries name them here too.
-	if err := p.sendFiles(ctx, s.namedIn(remote.Missing, p.carriesRoom)); err != nil {
+	if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); err != nil {
 		log.Printf("peer %s: %v", p.conf.Addr, err)
 	}
 	for room, authors := range s.Heads() {
@@ -692,15 +515,15 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 		select {
 		case <-retry:
 			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
-		case v, ok := <-sb.ch:
+		case v, ok := <-sb.C:
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if !bad[journal.FeedOfLine(v.raw)] && p.carries(v.raw) {
-				if err := p.sendBlobs(ctx, [][]byte{v.raw}); err != nil {
+			if !bad[journal.FeedOfLine(v.Raw)] && p.carries(v.Raw) {
+				if err := p.sendBlobs(ctx, [][]byte{v.Raw}); err != nil {
 					return err
 				}
-				if err := p.push(ctx, [][]byte{v.raw}); err != nil {
+				if err := p.push(ctx, [][]byte{v.Raw}); err != nil {
 					return err // refused too: a feed is out of step, the next round catches it up
 				}
 				setState(func(st *peerState) { st.LastSync = time.Now().UnixMilli() })
@@ -783,7 +606,7 @@ func onlyTailnet(h http.Handler) http.Handler {
 
 // startPeers opens the peer listener and keeps a connection to every dial peer.
 func (d *daemon) startPeers(ctx context.Context) error {
-	cfg, err := loadPeers(d.store.dir)
+	cfg, err := loadPeers(d.dir)
 	if err != nil {
 		return fmt.Errorf("peers.json: %w", err)
 	}
@@ -841,7 +664,7 @@ func (d *daemon) dialPeer(pd peerDial) {
 	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
 		dialer.Control = dialTailnet
 	}
-	p := &peerClient{s: d.store, conf: pd, hc: &http.Client{Transport: &http.Transport{
+	p := &peerClient{s: d.store, dir: d.dir, conf: pd, hc: &http.Client{Transport: &http.Transport{
 		DialContext:           dialer.DialContext,
 		ResponseHeaderTimeout: 20 * time.Second,
 	}}}
@@ -908,7 +731,7 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 
 // sendFiles puts on the peer those of files it lacks.
 func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
-	dir := p.s.dir
+	dir := p.dir
 	for _, b := range files {
 		if !blob.Has(dir, b) {
 			continue // never reached this device: the peer fetches it elsewhere
@@ -923,9 +746,7 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 		}
 		if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
 			os.Remove(blob.Path(dir, b)) // cut short by a crash: fetched again from a device that has it whole
-			p.s.mu.Lock()
-			p.s.missing[b] = true
-			p.s.mu.Unlock()
+			p.s.MarkMissing(b)
 			continue
 		}
 		resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
@@ -946,7 +767,7 @@ func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
 
 // fetchFiles gets from the peer those of files this device lacks.
 func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
-	dir := p.s.dir
+	dir := p.dir
 	for _, b := range files {
 		if blob.Has(dir, b) {
 			continue

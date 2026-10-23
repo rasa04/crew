@@ -58,7 +58,7 @@ func startAs(t *testing.T, owner string) (*daemon, *client) {
 
 func TestSecondDaemonRefused(t *testing.T) {
 	d, _ := startTest(t)
-	if _, err := startDaemon(d.store.dir); err == nil {
+	if _, err := startDaemon(d.dir); err == nil {
 		t.Fatal("two daemons on one directory")
 	}
 }
@@ -71,7 +71,7 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	}
 	ctx := t.Context()
 	go c.watch(ctx, Filter{For: "orchestrator"}, d.store.Pos(), func(View) {})
-	for i := 0; !d.store.heldElsewhere("orchestrator", me+2); i++ {
+	for i := 0; !d.store.HeldElsewhere("orchestrator", me+2); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
 		}
@@ -130,7 +130,7 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 
 func TestUIGuard(t *testing.T) {
 	d, _ := startTest(t)
-	token, _ := uiToken(d.store.dir)
+	token, _ := uiToken(d.dir)
 	base := "http://" + d.uiAddr
 	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
@@ -289,7 +289,7 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
 	time.Sleep(200 * time.Millisecond)
 	d.close()
-	d2, err := startDaemon(d.store.dir)
+	d2, err := startDaemon(d.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -550,7 +550,7 @@ func TestBusyOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.close()
-	d2, err := startDaemon(d.store.dir)
+	d2, err := startDaemon(d.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fold.SaveRights(d.store.dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
+	fold.SaveRights(d.dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
 	c.write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
 	c.write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
 	c.write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
@@ -667,5 +667,22 @@ func TestSessionPIDSkipsShells(t *testing.T) {
 	}
 	if got := sessionPID(99, parent); got != 99 {
 		t.Fatalf("session %d, want 99: an unknown parent stays as given", got)
+	}
+}
+
+// A watcher's task carries where what it watches stands.
+func TestRoomTasksShowAWatchersNow(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.JoinLoop("w")
+	mustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
+	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
+	st, err := s.RoomState("r", 1)
+	if err == nil {
+		st = withNow(dir, st)
+	}
+	if err != nil || len(st.Tasks) != 1 || st.Tasks[0].Now != "Тикет: «Готово»" {
+		t.Fatalf("tasks %+v, %v", st, err)
 	}
 }

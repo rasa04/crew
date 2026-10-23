@@ -142,7 +142,7 @@ func TestSaidKeepsLines(t *testing.T) {
 func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	d, c := startTest(t)
 	mustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: "hi"})
-	if _, err := d.store.join("w", "loop"); err != nil {
+	if _, err := d.store.JoinLoop("w"); err != nil {
 		t.Fatal(err)
 	}
 	for k, v := range map[string]string{"JIRA_EMAIL": "me@x", "JIRA_TOKEN": "tok", "CREW_ROOM": "r", "CREW_AS": "w", "CREW_LOOP": "w", "CREW_ASKED": ""} {

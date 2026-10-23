@@ -229,8 +229,9 @@ func (f *fakePush) none() bool {
 }
 
 func testPusher(t *testing.T) (*pusher, *fakePush) {
-	s := openTest(t, t.TempDir())
-	p, f := newPusher(s.dir, s), newFakePush(t)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	p, f := newPusher(dir, s), newFakePush(t)
 	p.hc = f.srv.Client()
 	if _, err := p.publicKey(); err != nil {
 		t.Fatal(err)
@@ -257,7 +258,7 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	p.notify("perm:naina:1", "perm", "naina", "")
 	f.none() // seen while the human looked: it is not news later
 	// The key and the subscription outlive the daemon.
-	q := newPusher(p.store.dir, p.store)
+	q := newPusher(p.dir, p.store)
 	if a, _ := p.publicKey(); len(q.subs) != 1 || q.key == nil || func() string { b, _ := q.publicKey(); return b }() != a {
 		t.Fatal("push.json lost the key or the subscription")
 	}
@@ -354,7 +355,7 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	if err := c.post("/api/push", f.sub(), nil); err == nil || !strings.Contains(err.Error(), "on the page") {
 		t.Fatalf("a local tool subscribed: %v", err)
 	}
-	token, _ := uiToken(d.store.dir)
+	token, _ := uiToken(d.dir)
 	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
 	req, _ := http.NewRequest("GET", "http://"+d.uiAddr+"/api/push", nil)
 	req.AddCookie(cookie)

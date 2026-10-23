@@ -16,12 +16,12 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 )
 
-// missingFiles: the files entries of the rooms carried name that are not on
+// MissingFiles: the files entries of the rooms carried name that are not on
 // this device, for a round to ask again; those that came meanwhile drop out.
 // A dialer asks its peer for them; a listener lists them in its heads answer,
 // for the dialer to put. ponytail: asked once a round, and a round lasts while
 // the connection holds: a file no peer had then waits for the next one.
-func (s *Store) missingFiles(carried func(room string) bool) []string {
+func (s *Store) MissingFiles(carried func(room string) bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
@@ -35,9 +35,9 @@ func (s *Store) missingFiles(carried func(room string) bool) []string {
 	return out
 }
 
-// namedIn keeps of files those an entry of a carried room names: a name that
+// NamedIn keeps of files those an entry of a carried room names: a name that
 // came from a peer is a file name here only then.
-func (s *Store) namedIn(files []string, carried func(room string) bool) []string {
+func (s *Store) NamedIn(files []string, carried func(room string) bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return slices.DeleteFunc(files, func(f string) bool { return !s.named(f, carried) })
@@ -52,11 +52,11 @@ func (s *Store) named(f string, carried func(room string) bool) bool {
 	return false
 }
 
-// gc finds the blobs nothing names, no line of any room's feed and no
+// GC finds the blobs nothing names, no line of any room's feed and no
 // person's avatar, that are older than a day: a file comes before the entry
 // naming it (the page uploads, then sends; a peer sends files first). yes
 // deletes them. It reads the files, not the daemon, so it runs either way.
-func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
+func GC(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 	used := map[string]bool{}
 	feeds, err := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
 	if err != nil {
@@ -95,4 +95,23 @@ func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 		n, size = n+1, size+info.Size()
 	}
 	return n, size, err
+}
+
+// RoomHasBlob tells whether an entry of the room, from since on, names the file.
+func (s *Store) RoomHasBlob(name, file string, since int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.room(name)
+	if room == nil {
+		return false
+	}
+	at, ok := room.files[file]
+	return ok && at >= since
+}
+
+// MarkMissing: a file cut short by a crash, set aside, is to be fetched again.
+func (s *Store) MarkMissing(file string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.missing[file] = true
 }

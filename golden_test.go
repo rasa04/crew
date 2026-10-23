@@ -91,7 +91,11 @@ func openFixture(t *testing.T) (*Store, string) {
 	dir := t.TempDir()
 	copyFixture(t, dir)
 	os.RemoveAll(filepath.Join(dir, "watch"))
-	s, err := Open(dir)
+	cfg, err := loadPeers(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir, cfg.trust())
 	if err != nil {
 		t.Fatal(err)
 	}

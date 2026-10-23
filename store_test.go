@@ -23,7 +23,7 @@ import (
 func openTest(t testing.TB, dir string) *Store {
 	t.Helper()
 	t.Setenv("CREW_OWNER", "alice")
-	s, err := Open(dir)
+	s, err := Open(dir, Trust{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +274,7 @@ func TestObserverHearsAsksClose(t *testing.T) {
 	s.Join("carl")
 	_, own := s.Subscribe(Filter{For: "alice"}, s.Pos())
 	_, obs := s.Subscribe(Filter{For: "alice", Closes: true}, s.Pos())
-	heard := func(sb *sub) (kinds []string) {
+	heard := func(sb *Sub) (kinds []string) {
 		for {
 			select {
 			case v := <-sb.ch:
@@ -636,7 +636,7 @@ func TestLeaseWaiterThatTookItIsNotToldOfItsOwn(t *testing.T) {
 func TestLeaseLineWakesInTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := openTest(t, t.TempDir())
-		subs := map[string]*sub{}
+		subs := map[string]*Sub{}
 		for _, n := range []string{"a1", "a2", "a3", "a4", "a5"} {
 			s.Join(n)
 			_, subs[n] = s.Subscribe(Filter{For: n}, s.Pos())
@@ -711,7 +711,7 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(dir, "keys", "alice.json"), []byte("{"), 0o600)
-	if _, err := Open(dir); err == nil {
+	if _, err := Open(dir, Trust{}); err == nil {
 		t.Fatal("opened without the human's key")
 	}
 }
@@ -1016,7 +1016,7 @@ func TestWaitersOutliveAKill(t *testing.T) {
 	s := openTest(t, dir)
 	s.Join("a1")
 	s.Join("a2")
-	go s.keepWaits(t.Context(), 10*time.Millisecond)
+	go s.KeepWaits(t.Context(), 10*time.Millisecond)
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	s.Heard(Filter{For: "a2"}, 1)
@@ -1093,20 +1093,6 @@ func TestRoomsShowADeafResponsible(t *testing.T) {
 	defer s.Unsubscribe(sb)
 	if r := s.Rooms()[0]; r.Deaf {
 		t.Fatalf("bot listens: %+v", r)
-	}
-}
-
-// A watcher's task carries where what it watches stands.
-func TestRoomTasksShowAWatchersNow(t *testing.T) {
-	dir := t.TempDir()
-	s := openTest(t, dir)
-	s.join("w", "loop")
-	mustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
-	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
-	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
-	st, err := s.RoomState("r", 1)
-	if err != nil || len(st.Tasks) != 1 || st.Tasks[0].Now != "Тикет: «Готово»" {
-		t.Fatalf("tasks %+v, %v", st, err)
 	}
 }
 
@@ -1219,13 +1205,13 @@ func TestSessionOneIsNoSession(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")
 	_, sb := s.Subscribe(Filter{For: "eva", Session: 1}, s.Pos())
-	if s.heldElsewhere("eva", 4242) {
+	if s.HeldElsewhere("eva", 4242) {
 		t.Fatal("a watch of session 1 held eva against its own session")
 	}
 	s.Unsubscribe(sb)
 	_, sb = s.Subscribe(Filter{For: "eva", Session: 4242}, s.Pos())
 	defer s.Unsubscribe(sb)
-	if s.heldElsewhere("eva", 1) || !s.heldElsewhere("eva", 5555) {
+	if s.HeldElsewhere("eva", 1) || !s.HeldElsewhere("eva", 5555) {
 		t.Fatal("a session of 1 is unknown, another known session is another")
 	}
 }

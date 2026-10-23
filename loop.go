@@ -91,6 +91,7 @@ type loopRun struct {
 
 type loops struct {
 	s    *Store
+	dir  string
 	path string
 	ctx  context.Context // the daemon's: its end pauses loops until the next start
 	mu   sync.Mutex
@@ -152,8 +153,8 @@ func (g *netGate) up(host string) bool {
 	return true
 }
 
-func startLoops(ctx context.Context, s *Store) (*loops, error) {
-	l := &loops{s: s, path: filepath.Join(s.dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
+func startLoops(ctx context.Context, s *Store, dir string) (*loops, error) {
+	l := &loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
 	l.runs, l.cut = context.WithCancel(context.Background())
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -230,7 +231,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if _, ok := l.m[lp.Name]; ok {
 		return lp, fmt.Errorf("loop %s is running; crew loop stop %s first", lp.Name, lp.Name)
 	}
-	if _, err := l.s.join(lp.Name, "loop"); err != nil {
+	if _, err := l.s.JoinLoop(lp.Name); err != nil {
 		return lp, err
 	}
 	v, err := l.post(lp, "task", fold.TaskBody{State: "working", Text: describe(lp)})
@@ -297,7 +298,7 @@ func (l *loops) wait(d time.Duration) {
 	}
 }
 
-func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
+func (l *loops) run(ctx context.Context, lr *loopRun, sb *Sub) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
 	wait, asked := time.Duration(0), false
 	for {
@@ -309,7 +310,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 				l.finish(lr, "canceled", cause.Error(), false)
 			}
 			return
-		case v, ok := <-sb.ch:
+		case v, ok := <-sb.C:
 			t.Stop()
 			asked = true // someone wants a look now: a watcher asks what it otherwise asks less often
 			if !ok {     // fell behind; whatever it missed only asked for a run
@@ -377,7 +378,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 			if back {
 				said = "Снова работает"
 			}
-		case out == lr.Last && !watches(l.s.dir, lr.Name): // the same report: news only after an error, waking nobody
+		case out == lr.Last && !watches(l.dir, lr.Name): // the same report: news only after an error, waking nobody
 			if back {
 				said = out
 			}

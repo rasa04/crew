@@ -58,7 +58,7 @@ const defaultShare = 8 * time.Hour
 func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
 
 func (d *daemon) loadShares() error {
-	if err := platform.LoadJSON(sharesPath(d.store.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := platform.LoadJSON(sharesPath(d.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	d.peerMu.Lock()
@@ -80,7 +80,7 @@ func (d *daemon) saveShares() {
 		}
 	}
 	d.shares = live
-	if err := platform.SaveJSON(sharesPath(d.store.dir), d.shares); err != nil {
+	if err := platform.SaveJSON(sharesPath(d.dir), d.shares); err != nil {
 		log.Printf("shares: %v", err)
 	}
 }
@@ -198,12 +198,12 @@ func (d *daemon) admitGuest(token string, g peerGuest) (share, error) {
 func (d *daemon) editGuests(f func([]peerGuest) []peerGuest) error {
 	d.peerMu.Lock()
 	defer d.peerMu.Unlock()
-	cfg, err := loadPeers(d.store.dir)
+	cfg, err := loadPeers(d.dir)
 	if err != nil {
 		return err
 	}
 	cfg.Guests = f(cfg.Guests)
-	if err := savePeers(d.store.dir, cfg); err != nil {
+	if err := savePeers(d.dir, cfg); err != nil {
 		return err
 	}
 	d.guests = cfg.Guests
@@ -267,7 +267,7 @@ func (d *daemon) joinByInvite(code, agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	body, _ := json.Marshal(peerGuest{Pub: s.owner.pub, Name: s.Owner(), Agent: agentPub, AgentName: agent})
+	body, _ := json.Marshal(peerGuest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
 	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
 	var resp *http.Response
 	addr := ""
@@ -291,10 +291,10 @@ func (d *daemon) joinByInvite(code, agent string) (string, error) {
 	}
 	pd := peerDial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
 	d.peerMu.Lock()
-	cfg, err := loadPeers(s.dir)
+	cfg, err := loadPeers(d.dir)
 	if err == nil {
 		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x peerDial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
-		err = savePeers(s.dir, cfg)
+		err = savePeers(d.dir, cfg)
 	}
 	dialed := slices.ContainsFunc(d.peers, func(p *peerState) bool { return p.peerDial == pd })
 	d.peerMu.Unlock()
@@ -370,7 +370,7 @@ func (d *daemon) shareRoutes() http.Handler {
 			writeErr(w, code, err)
 			return
 		}
-		writeJSON(w, map[string]string{"pub": s.owner.pub, "name": s.Owner(), "room": sh.Room})
+		writeJSON(w, map[string]string{"pub": s.OwnerKey(), "name": s.Owner(), "room": sh.Room})
 	})
 	mux.Handle("/peer/", peerAuth(d.peerRoutes(), d.guestScope))
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { web.ServeFont(w, r) }))
@@ -389,7 +389,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		}
 		st.Entries = slices.DeleteFunc(st.Entries, func(v View) bool { return v.TS < sh.From })
 		st.Asks = slices.DeleteFunc(st.Asks, func(a AskView) bool { return a.TS < sh.From })
-		writeJSON(w, st)
+		writeJSON(w, withNow(d.dir, st))
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		_, after := filterOf(r, s)
@@ -415,11 +415,11 @@ func (d *daemon) shareRoutes() http.Handler {
 		writeJSON(w, d.peopleOf(sh.Room))
 	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		if !s.roomHasBlob(sh.Room, r.PathValue("file"), sh.From) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
+		if !s.RoomHasBlob(sh.Room, r.PathValue("file"), sh.From) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
 			http.NotFound(w, r)
 			return
 		}
-		blob.Serve(w, r, s.dir)
+		blob.Serve(w, r, d.dir)
 	}))
 	return mux
 }
@@ -438,7 +438,7 @@ func (d *daemon) membersOf(room string) map[string]bool {
 // peopleOf: how this device shows the room's members.
 func (d *daemon) peopleOf(room string) map[string]fold.Person {
 	here, out := d.membersOf(room), map[string]fold.Person{}
-	for n, p := range fold.LoadPeople(d.store.dir) {
+	for n, p := range fold.LoadPeople(d.dir) {
 		if here[n] {
 			out[n] = p
 		}
@@ -453,18 +453,6 @@ func (d *daemon) isAvatarIn(room, file string) bool {
 		}
 	}
 	return false
-}
-
-// roomHasBlob tells whether an entry of the room, from since on, names the file.
-func (s *Store) roomHasBlob(name, file string, since int64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	room := s.room(name)
-	if room == nil {
-		return false
-	}
-	at, ok := room.files[file]
-	return ok && at >= since
 }
 
 // revocable ends a guest's open stream at its first write after the link

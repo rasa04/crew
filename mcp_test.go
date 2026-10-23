@@ -78,7 +78,7 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	go c.watch(t.Context(), Filter{For: "tess", Session: other}, d.store.Pos(), func(View) {})
-	for i := 0; !d.store.heldElsewhere("tess", os.Getppid()); i++ {
+	for i := 0; !d.store.HeldElsewhere("tess", os.Getppid()); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
 		}
@@ -115,7 +115,7 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 // tool call failed until something else brought the daemon back.
 func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 	d, c := startTest(t)
-	dir := d.store.dir
+	dir := d.dir
 	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
 	d.close()

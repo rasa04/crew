@@ -45,7 +45,7 @@ func TestSpent(t *testing.T) {
 
 	var b busyMap
 	known := func(n string) bool { return n == "eva" }
-	rooms := map[string]led{"ABC-1": {"eva", noon.Add(-time.Hour - time.Second).UnixMilli()}}
+	rooms := map[string]Led{"ABC-1": {"eva", noon.Add(-time.Hour - time.Second).UnixMilli()}}
 	all, files := countSpent([]string{dir, dir}, rooms, known, &b, nil, noon)
 	room := spentView{Work: 5 * 60000, In: 16, Write: 140, Read: 3000, Out: 34}
 	room.Cost = 16 + 140*5/4 + 3000/10 + 34*5
@@ -100,7 +100,7 @@ func TestLedRoomsAndMoved(t *testing.T) {
 	s.Join("eva")
 	mustPost(t, s, "", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "eva", "topic": "x"}})
 	mustPost(t, s, "", "people", "card", fold.CardBody{Fields: map[string]string{"responsible": "alice"}}) // a human leads: no agent's costs
-	if l := s.ledRooms(); len(l) != 1 || l["ABC-1"].agent != "eva" || l["ABC-1"].from == 0 {
+	if l := s.LedRooms(); len(l) != 1 || l["ABC-1"].Agent != "eva" || l["ABC-1"].From == 0 {
 		t.Fatalf("led: %+v", l)
 	}
 	moved := func() int64 {

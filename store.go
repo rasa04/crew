@@ -146,7 +146,7 @@ type View struct {
 	Body  json.RawMessage `json:"body"`
 	Asked *AskView        `json:"asked,omitempty"` // the question an answer closes, so the answer reads on its own
 	New   bool            `json:"new,omitempty"`   // this write created its room: a typo in its name shows
-	raw   []byte
+	Raw   []byte          `json:"-"`               // the stored line, for a peer: never in what clients and waits.json get
 	via   string
 	solo  bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it
 }
@@ -177,7 +177,7 @@ type TaskView struct {
 	Progress string `json:"progress,omitempty"`
 	Text     string `json:"text,omitempty"`
 	Updated  int64  `json:"updated"`
-	Now      string `json:"now,omitempty"` // a watching loop's: where what it watches stands (watch.go)
+	Now      string `json:"now,omitempty"` // a watching loop's: where what it watches stands, as the daemon adds it (withNow)
 }
 
 type RoomState struct {
@@ -279,7 +279,10 @@ type Filter struct {
 	Since int64
 }
 
-type sub struct {
+// Sub is a subscription: what matches its filter comes on C, which closes
+// when the subscriber falls too far behind.
+type Sub struct {
+	C  <-chan View
 	f  Filter
 	ch chan View
 }
@@ -300,7 +303,7 @@ type Store struct {
 	byName  map[string]*Room
 	all     []*rec
 	lamport uint64
-	subs    map[*sub]struct{}
+	subs    map[*Sub]struct{}
 
 	told    map[string]told // res → whose turn this device last saw begin
 	waitT   map[string]*time.Timer
@@ -320,7 +323,17 @@ type Store struct {
 	waitsLast []byte     // what it last wrote
 }
 
-func Open(dir string) (*Store, error) {
+// Trust is what this device knows of other keys (peers.json): this person's
+// other devices, which vouch for members, and by room name the person whose
+// room this device joined by invite.
+type Trust struct {
+	Devices []string
+	Hosts   map[string]string
+}
+
+// Open takes up the store in dir: its keys, feeds, their arrival order and
+// what waits.json kept.
+func Open(dir string, t Trust) (*Store, error) {
 	for _, d := range []string{dir, filepath.Join(dir, "keys"), filepath.Join(dir, "rooms")} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return nil, err
@@ -340,7 +353,7 @@ func Open(dir string) (*Store, error) {
 		ownerOf: map[string]string{},
 		rooms:   map[string]*Room{},
 		byName:  map[string]*Room{},
-		subs:    map[*sub]struct{}{},
+		subs:    map[*Sub]struct{}{},
 		told:    map[string]told{},
 		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
@@ -356,19 +369,11 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
-	if cfg, err := loadPeers(dir); err != nil {
-		log.Printf("peers.json: %v", err)
-	} else {
-		for _, k := range cfg.Allow {
-			s.devices[k] = true
-		}
-		for _, p := range cfg.Dial {
-			if p.Room != "" { // another person's, for one room
-				s.hosts[journal.RoomID(p.Room)] = p.Pub
-				continue
-			}
-			s.devices[p.Pub] = true
-		}
+	for _, k := range t.Devices {
+		s.devices[k] = true
+	}
+	for room, pub := range t.Hosts {
+		s.hosts[journal.RoomID(room)] = pub
 	}
 	if err := s.loadRooms(); err != nil {
 		return nil, err
@@ -665,6 +670,13 @@ func (s *Store) Owner() string {
 	return s.owner.Name
 }
 
+// OwnerKey: the human's key, which is this device's identity to peers.
+func (s *Store) OwnerKey() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.owner.pub
+}
+
 func (s *Store) Pos() uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -681,8 +693,11 @@ func (s *Store) Join(name string) (string, error) {
 	return pub, err
 }
 
-// localAgent: name is an agent joined on this device.
-func (s *Store) localAgent(name string) bool {
+// JoinLoop creates (or returns) a loop's identity, as Join an agent's.
+func (s *Store) JoinLoop(name string) (string, error) { return s.join(name, "loop") }
+
+// LocalAgent: name is an agent joined on this device.
+func (s *Store) LocalAgent(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id := s.idents[name]
@@ -1159,9 +1174,9 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 
 func (s *Store) known(n string) bool { return s.pubOf(n) != "" }
 
-// wrote: whether name has said or done anything in a room: a room its join
+// Wrote: whether name has said or done anything in a room: a room its join
 // created is bookkeeping, not work.
-func (s *Store) wrote(name string) bool {
+func (s *Store) Wrote(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pub := s.pubOf(name)
@@ -1258,8 +1273,8 @@ func (s *Store) room(name string) *Room {
 	return s.byName[name]
 }
 
-// cardOf: one field of a room's card; "" when there is no such room.
-func (s *Store) cardOf(room, k string) string {
+// Card: one field of a room's card; "" when there is no such room.
+func (s *Store) Card(room, k string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if r := s.room(room); r != nil {
@@ -1338,7 +1353,7 @@ func (s *Store) name(pub string) string {
 }
 
 func (s *Store) view(r *rec) View {
-	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, raw: r.Raw, via: r.via}
+	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, Raw: r.Raw, via: r.via}
 	var b fold.AnswerBody
 	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
 		if a := r.room.asks[b.Ask]; a != nil {
@@ -1445,6 +1460,31 @@ func (s *Store) Rooms() []RoomInfo {
 	return out
 }
 
+// Led is a room an agent of this device leads: the agent, and when the room began.
+type Led struct {
+	Agent string
+	From  int64 // ms: the room's first entry
+}
+
+// LedRooms: the rooms an agent of this device leads, each with when it began.
+func (s *Store) LedRooms() map[string]Led {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]Led{}
+	for _, r := range s.rooms {
+		n := r.card["responsible"].val
+		if id := s.idents[n]; r.Name == "" || id == nil || id.Kind != "agent" || len(r.log) == 0 {
+			continue
+		}
+		l := Led{n, r.log[0].TS}
+		for _, e := range r.log {
+			l.From = min(l.From, e.TS)
+		}
+		out[r.Name] = l
+	}
+	return out
+}
+
 func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1507,12 +1547,6 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		return a.Updated > b.Updated
 	})
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
-	for i, t := range st.Tasks { // every run of a loop is a task: only those shown read a file
-		if fold.NameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
-			b, _ := os.ReadFile(nowPath(s.dir, t.From))
-			st.Tasks[i].Now = string(b)
-		}
-	}
 	// Service entries are bookkeeping; Members already shows who is here.
 	st.Entries = []View{}
 	for i := len(room.log) - 1; i >= 0 && len(st.Entries) < limit; i-- {
@@ -1526,7 +1560,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 
 // Subscribe returns what matched after pos and registers for what comes next,
 // atomically, so nothing slips between the two.
-func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
+func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var backlog []View
@@ -1553,7 +1587,8 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *sub) {
 		}
 		s.mailbox[f.For] = kept
 	}
-	sb := &sub{f: f, ch: make(chan View, 256)}
+	ch := make(chan View, 256)
+	sb := &Sub{C: ch, f: f, ch: ch}
 	s.subs[sb] = struct{}{}
 	return backlog, sb
 }
@@ -1568,11 +1603,11 @@ func (s *Store) listening(name, room string) bool {
 	return false
 }
 
-// heldElsewhere: another session here listens for name, so a second session
+// HeldElsewhere: another session here listens for name, so a second session
 // must not take it (an orchestrator's name above all). A listener of unknown
 // session does not count, nor one of session 1: Git Bash on Windows gives a
 // native parent's $PPID as 1, whichever session it is.
-func (s *Store) heldElsewhere(name string, session int) bool {
+func (s *Store) HeldElsewhere(name string, session int) bool {
 	if session <= 1 {
 		return false
 	}
@@ -1622,7 +1657,7 @@ func (s *Store) Resume(name string) uint64 {
 	return uint64(len(s.all))
 }
 
-func (s *Store) Unsubscribe(sb *sub) {
+func (s *Store) Unsubscribe(sb *Sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.subs, sb)
@@ -1798,7 +1833,7 @@ func (s *Store) notice(roomName, pub, text string, toWait bool) {
 	b, _ := json.Marshal(fold.MsgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "crew", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
 	name := s.names[pub]
-	var to, here []*sub
+	var to, here []*Sub
 	for sb := range s.subs {
 		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == roomName) {
 			to = append(to, sb)
@@ -1961,4 +1996,11 @@ func (s *Store) pubOf(name string) string {
 		}
 	}
 	return ""
+}
+
+// KindOf: a participant's kind, human, agent or loop; "" for a name nobody has.
+func (s *Store) KindOf(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.kinds[s.pubOf(name)]
 }

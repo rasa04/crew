@@ -316,7 +316,7 @@ func gcCmd(dir string, yes bool) error {
 	if yes && inAgent() {
 		return errors.New("deleting files is the human's decision: run crew gc --yes in a terminal of your own")
 	}
-	n, size, err := gc(dir, yes, time.Now())
+	n, size, err := GC(dir, yes, time.Now())
 	if err != nil {
 		return err
 	}

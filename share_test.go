@@ -138,7 +138,7 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 	kicked, _ := d.store.Join("kicked")
 	c.write("kicked", "open", "msg", fold.MsgBody{Text: "x"})
 	d.store.Leave("open", "kicked")
-	keys := []string{kicked, d.store.owner.pub}
+	keys := []string{kicked, d.store.OwnerKey()}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch?after=0")
 	if err != nil {
 		t.Fatal(err)

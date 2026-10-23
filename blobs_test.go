@@ -26,7 +26,7 @@ func TestMessageWithFiles(t *testing.T) {
 		t.Fatal("a message named a file that is not here")
 	}
 	v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{ref}}) // no text: the file is the message
-	if got := blob.Of(v.raw); len(got) != 1 || got[0] != ref.Sha+".txt" {
+	if got := blob.Of(v.Raw); len(got) != 1 || got[0] != ref.Sha+".txt" {
 		t.Fatalf("blobsOf = %v", got)
 	}
 }
@@ -40,7 +40,7 @@ func TestFilesTravelToPeers(t *testing.T) {
 	if _, err := ca.write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "a's file on b", func() bool { return blob.Has(b.store.dir, files[0].Sha+".png") })
+	eventually(t, "a's file on b", func() bool { return blob.Has(b.dir, files[0].Sha+".png") })
 	back, err := blob.Attach(cb.dir, []string{writeTemp(t, "report.pdf", "%PDF")})
 	if err != nil {
 		t.Fatal(err)
@@ -48,13 +48,13 @@ func TestFilesTravelToPeers(t *testing.T) {
 	if _, err := cb.write("", "r1", "msg", fold.MsgBody{Files: back}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "b's file on a", func() bool { return blob.Has(a.store.dir, back[0].Sha+".pdf") })
+	eventually(t, "b's file on a", func() bool { return blob.Has(a.dir, back[0].Sha+".pdf") })
 }
 
 func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 	a, b, ca, _ := pair(t)
 	// b cannot store files, as a peer with a full disk or an older crew.
-	if err := os.WriteFile(filepath.Join(b.store.dir, "blobs"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.dir, "blobs"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	files, err := blob.Attach(ca.dir, []string{writeTemp(t, "shot.png", "pixels")})
@@ -76,7 +76,7 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	a, b, _, cb := pair(t)
 	// a cannot store files when the message comes, as with a full disk.
-	blobs := filepath.Join(a.store.dir, "blobs")
+	blobs := filepath.Join(a.dir, "blobs")
 	if err := os.WriteFile(blobs, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +93,9 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
-	p := &peerClient{s: a.store, conf: peerDial{Addr: b.peerAddr, Pub: b.store.owner.pub}, hc: &http.Client{}}
+	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peerAddr, Pub: b.store.OwnerKey()}, hc: &http.Client{}}
 	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
-	eventually(t, "the file fetched in the next round", func() bool { return blob.Has(a.store.dir, file) })
+	eventually(t, "the file fetched in the next round", func() bool { return blob.Has(a.dir, file) })
 }
 
 // A room's files follow its entries: written here, from a peer out of order,
@@ -110,7 +110,7 @@ func TestFileIndexFollowsEntries(t *testing.T) {
 	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{ref}})
 	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "after"})
 	here := blob.File(ref.Sha, ref.Name)
-	if !a.roomHasBlob("r1", here, 0) || a.roomHasBlob("r2", here, 0) || len(a.missingFiles(func(string) bool { return true })) != 0 {
+	if !a.RoomHasBlob("r1", here, 0) || a.RoomHasBlob("r2", here, 0) || len(a.MissingFiles(func(string) bool { return true })) != 0 {
 		t.Fatal("a file written here is not indexed to its room alone")
 	}
 	// b's entry sorts before a's (its clock is behind): a rebuild of the room.
@@ -123,22 +123,22 @@ func TestFileIndexFollowsEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	there := blob.File(other.Sha, other.Name)
-	if !a.roomHasBlob("r1", here, 0) || !a.roomHasBlob("r1", there, v.TS) || a.roomHasBlob("r1", there, v.TS+1) {
+	if !a.RoomHasBlob("r1", here, 0) || !a.RoomHasBlob("r1", there, v.TS) || a.RoomHasBlob("r1", there, v.TS+1) {
 		t.Fatal("the index lost a file in the rebuild, or ignores since")
 	}
 	all := func(string) bool { return true }
-	if got := a.missingFiles(all); len(got) != 1 || got[0] != there || len(a.missingFiles(func(string) bool { return false })) != 0 {
+	if got := a.MissingFiles(all); len(got) != 1 || got[0] != there || len(a.MissingFiles(func(string) bool { return false })) != 0 {
 		t.Fatalf("missing = %v, want %s for the rooms carried", got, there)
 	}
 	if _, err := blob.Put(a.dir, "b.png", strings.NewReader("there"), ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := a.missingFiles(all); len(got) != 0 {
+	if got := a.MissingFiles(all); len(got) != 0 {
 		t.Fatalf("missing = %v after the file came", got)
 	}
 	os.Remove(blob.Path(a.dir, there))
 	back := openTest(t, dir)
-	if !back.roomHasBlob("r1", here, 0) || !back.roomHasBlob("r1", there, 0) || len(back.missingFiles(all)) != 1 {
+	if !back.RoomHasBlob("r1", here, 0) || !back.RoomHasBlob("r1", there, 0) || len(back.MissingFiles(all)) != 1 {
 		t.Fatal("the index is not the same after a restart")
 	}
 }
@@ -166,10 +166,10 @@ func TestGCKeepsWhatIsNamedOrYoung(t *testing.T) {
 	}
 	put("again.txt", "again")
 	young := put("young.txt", "young")
-	if n, size, err := gc(s.dir, false, time.Now()); err != nil || n != 1 || size != 3 || !blob.Has(s.dir, old) {
+	if n, size, err := GC(s.dir, false, time.Now()); err != nil || n != 1 || size != 3 || !blob.Has(s.dir, old) {
 		t.Fatalf("dry run: %d files, %d bytes, %v; want old.txt alone, kept", n, size, err)
 	}
-	if n, _, err := gc(s.dir, true, time.Now()); err != nil || n != 1 || blob.Has(s.dir, old) {
+	if n, _, err := GC(s.dir, true, time.Now()); err != nil || n != 1 || blob.Has(s.dir, old) {
 		t.Fatalf("gc --yes: %d files, %v; want old.txt gone", n, err)
 	}
 	for _, f := range []string{named, avatar, again, young} {
@@ -211,11 +211,12 @@ func TestCutFileDoesNotHoldBackItsFeed(t *testing.T) {
 // heads answer names it and the dialer puts it, of the rooms its dial carries
 // only.
 func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
-	a := openTest(t, t.TempDir()) // dials, carrying r1 alone
-	b := openTest(t, t.TempDir()) // listens
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a := openTest(t, aDir) // dials, carrying r1 alone
+	b := openTest(t, bDir) // listens
 	var files []string
 	for _, room := range []string{"r1", "r2"} {
-		refs, err := blob.Attach(a.dir, []string{writeTemp(t, room+".png", room)})
+		refs, err := blob.Attach(aDir, []string{writeTemp(t, room+".png", room)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -226,9 +227,9 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(peerAuth((&daemon{store: b}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.owner.pub }))
+	srv := httptest.NewServer(peerAuth((&daemon{store: b, dir: bDir}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() }))
 	defer srv.Close()
-	p := &peerClient{s: a, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.owner.pub, Room: "r1"}, hc: &http.Client{}}
+	p := &peerClient{s: a, dir: aDir, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey(), Room: "r1"}, hc: &http.Client{}}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
@@ -242,8 +243,8 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 		})
 		close(done)
 	}()
-	eventually(t, "r1's file on b", func() bool { return caughtUp.Load() && blob.Has(b.dir, files[0]) })
-	if blob.Has(b.dir, files[1]) {
+	eventually(t, "r1's file on b", func() bool { return caughtUp.Load() && blob.Has(bDir, files[0]) })
+	if blob.Has(bDir, files[1]) {
 		t.Fatal("a file of a room the dial does not carry went to the listener")
 	}
 }

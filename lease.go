@@ -381,8 +381,8 @@ func (s *Store) SaveWaits() error {
 	return nil
 }
 
-// keepWaits saves the waits every so often, until ctx ends.
-func (s *Store) keepWaits(ctx context.Context, every time.Duration) {
+// KeepWaits saves the waits every so often, until ctx ends.
+func (s *Store) KeepWaits(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {

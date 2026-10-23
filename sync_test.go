@@ -74,11 +74,11 @@ func pair(t *testing.T) (a, b *daemon, ca, cb *client) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { os.RemoveAll(d) })
-		s, err := Open(d)
+		s, err := Open(d, Trust{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		dirs[i], pubs[i] = d, s.owner.pub
+		dirs[i], pubs[i] = d, s.OwnerKey()
 	}
 	if err := savePeers(dirs[1], peerConfig{Listen: "127.0.0.1:0", Allow: []string{pubs[0]}}); err != nil {
 		t.Fatal(err)
@@ -184,7 +184,7 @@ func TestTwoDevicesSync(t *testing.T) {
 	eventually(t, "same lease holder on both", func() bool { h := holder(a.store); return h != "" && h == holder(b.store) })
 
 	// b keeps the room on disk, not only in memory.
-	if _, err := os.Stat(filepath.Join(b.store.dir, "rooms", journal.RoomID("r1"))); err != nil {
+	if _, err := os.Stat(filepath.Join(b.dir, "rooms", journal.RoomID("r1"))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -253,7 +253,7 @@ func TestLeaseVoidedInSyncIsTold(t *testing.T) {
 		if _, err := a.Ingest(allLines(b), "peer"); err != nil {
 			t.Fatal(err)
 		}
-		heard := func(sb *sub) string {
+		heard := func(sb *Sub) string {
 			select {
 			case v := <-sb.ch:
 				var m fold.MsgBody
@@ -275,11 +275,12 @@ func TestLeaseVoidedInSyncIsTold(t *testing.T) {
 // Two peers reading one feed at once only read it: the stored lines stay
 // as they are (go test -race).
 func TestFeedServedToPeersAtOnce(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "x"})
-	mux := (&daemon{store: s}).peerRoutes()
-	url := "/peer/feed?room=" + journal.RoomID("r1") + "&author=" + s.owner.pub + "&after=0"
-	want := len(s.FeedAfter(journal.RoomID("r1"), s.owner.pub, 0, peerBatch))
+	mux := (&daemon{store: s, dir: dir}).peerRoutes()
+	url := "/peer/feed?room=" + journal.RoomID("r1") + "&author=" + s.OwnerKey() + "&after=0"
+	want := len(s.FeedAfter(journal.RoomID("r1"), s.OwnerKey(), 0, peerBatch))
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
@@ -472,7 +473,7 @@ func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
 
 func TestDialerChecksThePeersKey(t *testing.T) {
 	a, b, _, _ := pair(t)
-	p := &peerClient{s: a.store, conf: peerDial{Addr: b.peerAddr, Pub: a.store.owner.pub}, hc: &http.Client{Timeout: 5 * time.Second}}
+	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peerAddr, Pub: a.store.OwnerKey()}, hc: &http.Client{Timeout: 5 * time.Second}}
 	err := p.syncOnce(t.Context(), func(func(*peerState)) {})
 	if err == nil || !strings.Contains(err.Error(), "does not hold the key") {
 		t.Fatalf("err = %v", err)
@@ -601,7 +602,7 @@ func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room.feeds["a"] = feed
 	s := &Store{rooms: map[string]*Room{"r": room}}
 	lines := s.FeedAfter("r", "a", 0, peerBatch)
-	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > feedBytes {
+	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > FeedBytes {
 		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
 	}
 }
@@ -625,16 +626,16 @@ func BenchmarkFeedAfterLongRoom(b *testing.B) {
 
 // A dialer back with a backlog longer than one batch pushes all of it.
 func TestCatchUpPushesEveryBatch(t *testing.T) {
-	feedBytes = 4 * journal.MaxBody // a few posts span several batches
-	t.Cleanup(func() { feedBytes = maxPeerBody / 2 })
+	FeedBytes = 4 * journal.MaxBody // a few posts span several batches
+	t.Cleanup(func() { FeedBytes = MaxPeerBody / 2 })
 	a, b, _, _ := pair(t)
 	a.close()
-	s := openTest(t, a.store.dir)
+	s := openTest(t, a.dir)
 	long := fold.MsgBody{Text: strings.Repeat("x", journal.MaxBody-100), To: []string{"all"}}
-	for range feedBytes/journal.MaxBody + 10 {
+	for range FeedBytes/journal.MaxBody + 10 {
 		mustPost(t, s, "", "r", "msg", long)
 	}
-	a, err := startDaemon(a.store.dir)
+	a, err := startDaemon(a.dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,11 +654,11 @@ func TestCatchUpFromAPeerSkipsItsListener(t *testing.T) {
 	}
 	_, sb := b.Subscribe(Filter{Skip: "peer"}, b.Pos())
 	defer b.Unsubscribe(sb)
-	if _, err := b.Ingest(a.FeedAfter(a.room("r1").ID, a.owner.pub, 0, 1000), "peer"); err != nil {
+	if _, err := b.Ingest(a.FeedAfter(journal.RoomID("r1"), a.OwnerKey(), 0, 1000), "peer"); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case v, ok := <-sb.ch:
+	case v, ok := <-sb.C:
 		t.Fatalf("the peer's own entries reached its listener: %v %v", ok, v.Kind)
 	default:
 	}
@@ -690,7 +691,7 @@ func TestArchiveIsThePersonsAcrossLoginNames(t *testing.T) {
 func pcOf(t *testing.T, mac *Store) *Store {
 	t.Helper()
 	t.Setenv("CREW_OWNER", "Abdurasul")
-	pc, err := Open(t.TempDir())
+	pc, err := Open(t.TempDir(), Trust{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -907,15 +908,16 @@ func (w oldListener) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // drops them once the heads answer told it, a pair with an old build keeps them
 // both ways.
 func TestVecheHeadersOnlyForPeersThatDoNotTellTheirBuild(t *testing.T) {
-	a := openTest(t, t.TempDir()) // dials
-	b := openTest(t, t.TempDir()) // listens
-	routes := peerAuth((&daemon{store: b}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.owner.pub })
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a := openTest(t, aDir) // dials
+	b := openTest(t, bDir) // listens
+	routes := peerAuth((&daemon{store: b, dir: bDir}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
 
 	// The listener's heads answer to an old dialer, which sends Veche-* alone and no build.
 	for _, told := range []bool{false, true} {
 		req := httptest.NewRequest(http.MethodGet, "/peer/heads", nil)
 		ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
-		pub, sig := a.sign(requestDigest(http.MethodGet, "/peer/heads", ts, nil))
+		pub, sig := a.Sign(requestDigest(http.MethodGet, "/peer/heads", ts, nil))
 		req.Header.Set("Veche-Key", pub)
 		req.Header.Set("Veche-Time", ts)
 		req.Header.Set("Veche-Sig", hex.EncodeToString(sig))
@@ -950,7 +952,7 @@ func TestVecheHeadersOnlyForPeersThatDoNotTellTheirBuild(t *testing.T) {
 		text := fmt.Sprint("old listener ", old)
 		mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: text})
 		var st peerState
-		p := &peerClient{s: a, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.owner.pub}, hc: &http.Client{}}
+		p := &peerClient{s: a, dir: aDir, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()}, hc: &http.Client{}}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { p.syncOnce(ctx, func(f func(*peerState)) { mu.Lock(); f(&st); mu.Unlock() }); close(done) }()
@@ -992,7 +994,7 @@ func TestLeaseLineIsOneAcrossDevices(t *testing.T) {
 			_, err := tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 			return err
 		}
-		heard := func(sb *sub) string {
+		heard := func(sb *Sub) string {
 			select {
 			case v := <-sb.ch:
 				var m fold.MsgBody
@@ -1112,7 +1114,7 @@ func TestLeaseTurnLetPassByAnotherDevice(t *testing.T) {
 			_, err := tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 			return err
 		}
-		heard := func(sb *sub) string {
+		heard := func(sb *Sub) string {
 			select {
 			case v := <-sb.ch:
 				var m fold.MsgBody

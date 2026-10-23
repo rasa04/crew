@@ -38,6 +38,7 @@ type ctxKey struct{}
 // token); peers and share links get listeners of their own.
 type daemon struct {
 	store    *Store
+	dir      string
 	lock     *os.File
 	sock     string
 	api      *http.Server
@@ -89,12 +90,18 @@ func startDaemon(dir string) (*daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := Open(dir)
+	var trust Trust
+	if cfg, err := loadPeers(dir); err != nil {
+		log.Printf("peers.json: %v", err)
+	} else {
+		trust = cfg.trust()
+	}
+	st, err := Open(dir, trust)
 	if err != nil {
 		lock.Close()
 		return nil, err
 	}
-	d := &daemon{store: st, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{})}
+	d := &daemon{store: st, dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{})}
 	d.busy.load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
@@ -105,10 +112,10 @@ func startDaemon(dir string) (*daemon, error) {
 	os.Chmod(d.sock, 0o600)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
-	if d.loops, err = startLoops(ctx, st); err != nil {
+	if d.loops, err = startLoops(ctx, st, dir); err != nil {
 		log.Printf("loops: %v", err)
 	}
-	go st.keepWaits(ctx, 10*time.Second)
+	go st.KeepWaits(ctx, 10*time.Second)
 	d.push = newPusher(dir, st)
 	go d.push.watch(ctx)
 	mux := d.routes()
@@ -158,7 +165,7 @@ func (d *daemon) close() {
 	if err := d.store.SaveWaits(); err != nil {
 		log.Printf("waits: %v", err)
 	}
-	if err := d.busy.save(filepath.Join(d.store.dir, "busy.json")); err != nil {
+	if err := d.busy.save(filepath.Join(d.dir, "busy.json")); err != nil {
 		log.Printf("busy: %v", err)
 	}
 	os.Remove(d.sock)
@@ -377,14 +384,14 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "agents": s.LocalAgents(), "ui": web.Rev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.LocalAgent(name), "agents": s.LocalAgents(), "ui": web.Rev})
 	})
 	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"stopping": true})
 		d.stopOnce.Do(func() { close(d.done) })
 	}))
 	mux.HandleFunc("GET /api/peers", func(w http.ResponseWriter, r *http.Request) {
-		cfg, err := loadPeers(s.dir)
+		cfg, err := loadPeers(d.dir)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
@@ -393,7 +400,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeJSON(w, map[string]any{"peers": d.peerStates()})
 			return
 		}
-		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.owner.pub, "config": cfg, "peers": d.peerStates()})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peerStates()})
 	})
 	// Loops run commands, so only local tools start and stop them; the page
 	// stops a loop by writing "stop" to it.
@@ -405,8 +412,8 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
-			b, _ := os.ReadFile(nowPath(s.dir, lp.Name))
-			out = append(out, view{lp, string(b), lp.checks(s.dir, s.cardOf(lp.Room, "mr"))})
+			b, _ := os.ReadFile(nowPath(d.dir, lp.Name))
+			out = append(out, view{lp, string(b), lp.checks(d.dir, s.Card(lp.Room, "mr"))})
 		}
 		writeJSON(w, out)
 	})
@@ -469,18 +476,18 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		writeJSON(w, st)
+		writeJSON(w, withNow(d.dir, st))
 	})
 	// Files for messages: the page uploads one, then names it in a message.
 	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
-		ref, err := blob.Put(s.dir, r.URL.Query().Get("name"), r.Body, "")
+		ref, err := blob.Put(d.dir, r.URL.Query().Get("name"), r.Body, "")
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
 		writeJSON(w, ref)
 	})
-	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, s.dir) })
+	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, d.dir) })
 	// The human takes an agent or a finished loop out of a room.
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
 		pub := s.PubOf(q.Name)
@@ -500,7 +507,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, fold.LoadPeople(s.dir))
+		writeJSON(w, fold.LoadPeople(d.dir))
 	})
 	mux.HandleFunc("POST /api/people", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -522,7 +529,7 @@ func (d *daemon) routes() *http.ServeMux {
 				return
 			}
 			// A first role goes as the agent starts (the mod sets it), not once it is at work.
-			if cur := fold.LoadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.wrote(q.Name)) {
+			if cur := fold.LoadPeople(d.dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.Wrote(q.Name)) {
 				writeErr(w, http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name))
 				return
 			}
@@ -531,7 +538,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is the human's name", *q.Display))
 			return
 		}
-		m, err := fold.SetPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
+		m, err := fold.SetPerson(d.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -540,16 +547,16 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, fold.LoadRights(s.dir))
+		writeJSON(w, fold.LoadRights(d.dir))
 	})
 	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q fold.Rights) (any, error) {
 		if !fromUI(r) {
 			return nil, status{http.StatusForbidden, errors.New("rights are set on the page, by the human")}
 		}
-		if err := fold.SaveRights(s.dir, q); err != nil {
+		if err := fold.SaveRights(d.dir, q); err != nil {
 			return nil, err
 		}
-		return fold.LoadRights(s.dir), nil
+		return fold.LoadRights(d.dir), nil
 	}))
 	// What the daemon can reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
@@ -558,7 +565,7 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
 	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
-		m := loadTestUsers(s.dir)
+		m := loadTestUsers(d.dir)
 		if fromUI(r) {
 			writeJSON(w, testUsersSeen(m))
 			return
@@ -572,7 +579,7 @@ func (d *daemon) routes() *http.ServeMux {
 		Account  *string `json:"account"`
 		Note     *string `json:"note"`
 	}) (any, error) {
-		m, err := setTestUser(s.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
+		m, err := setTestUser(d.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
 		if err != nil {
 			return nil, err
 		}
@@ -580,10 +587,10 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, loadAgentPrefs(s.dir))
+		writeJSON(w, loadAgentPrefs(d.dir))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agentPrefs) (any, error) {
-		return saveAgentPrefs(s.dir, q)
+		return saveAgentPrefs(d.dir, q)
 	}))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
@@ -610,7 +617,7 @@ func (d *daemon) routes() *http.ServeMux {
 		if q.AgentID != "" {
 			path = subagentPath(path, q.AgentID)
 		}
-		if n := d.busy.askerOf(q.TranscriptPath, q.AgentID, s.localAgent); n != "" {
+		if n := d.busy.askerOf(q.TranscriptPath, q.AgentID, s.LocalAgent); n != "" {
 			at := time.Now().UnixMilli()
 			d.busy.setAsking(n, askingNow{promptText(q.ToolName, q.ToolInput), d.busy.nameAt(q.TranscriptPath), at, path})
 			d.push.asking(n, at)
@@ -629,7 +636,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		if !s.localAgent(q.Name) {
+		if !s.LocalAgent(q.Name) {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
 			return
 		}
@@ -653,7 +660,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		if q.Session != 0 && s.heldElsewhere(q.Name, q.Session) {
+		if q.Session != 0 && s.HeldElsewhere(q.Name, q.Session) {
 			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name))
 			return
 		}
@@ -665,7 +672,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		p, err := christen(s.dir, q.Name)
+		p, err := christen(d.dir, q.Name)
 		if err != nil {
 			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
 		}
@@ -673,7 +680,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
-		h, p, err := newAgent(s.dir, s.Known)
+		h, p, err := newAgent(d.dir, s.Known)
 		if err != nil {
 			writeErr(w, http.StatusConflict, err)
 			return
@@ -701,7 +708,7 @@ func (d *daemon) routes() *http.ServeMux {
 		defer s.Unsubscribe(sb)
 		if len(backlog) == 0 {
 			select {
-			case v, ok := <-sb.ch:
+			case v, ok := <-sb.C:
 				if ok {
 					backlog = append(backlog, v)
 				}
@@ -718,7 +725,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		if f.Session != 0 && s.heldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
+		if f.Session != 0 && s.HeldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
 			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
 			return
 		}
@@ -729,6 +736,19 @@ func (d *daemon) routes() *http.ServeMux {
 		})
 	})
 	return mux
+}
+
+// withNow adds to a room's tasks where what their loops watch stands, as
+// each loop's watcher keeps it (watch.go): every run of a loop is a task,
+// and only those shown read a file.
+func withNow(dir string, st *RoomState) *RoomState {
+	for i, t := range st.Tasks {
+		if fold.NameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
+			b, _ := os.ReadFile(nowPath(dir, t.From))
+			st.Tasks[i].Now = string(b)
+		}
+	}
+	return st
 }
 
 // filterOf reads for/room/after; no after (or Last-Event-ID) means "from now".
@@ -1032,7 +1052,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, afte
 	defer ping.Stop()
 	for {
 		select {
-		case v, ok := <-sb.ch:
+		case v, ok := <-sb.C:
 			if !ok || send(v) != nil {
 				return
 			}

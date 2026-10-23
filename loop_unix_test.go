@@ -17,8 +17,9 @@ import (
 )
 
 func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	l, err := startLoops(t.Context(), s)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,8 +46,9 @@ func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 }
 
 func TestLoopStopKillsGrandchildren(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	l, err := startLoops(t.Context(), s)
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	l, err := startLoops(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,9 +78,10 @@ func TestLoopStopKillsGrandchildren(t *testing.T) {
 // report: the watcher has kept what it saw, so the next run would have
 // nothing to say and the change would go unsaid for good.
 func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
-	s := openTest(t, t.TempDir())
+	dir := t.TempDir()
+	s := openTest(t, dir)
 	ctx, stop := context.WithCancel(t.Context())
-	l, err := startLoops(ctx, s)
+	l, err := startLoops(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
