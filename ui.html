@@ -1366,6 +1366,7 @@ const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
 const loopName = n => { const m = /^(mr|jira|task)-(.+)$/.exec(n); return m ? ({mr: 'MR !', jira: 'Jira ', task: ''})[m[1]] + m[2].toUpperCase() : ''; };
 // roleOf: an agent's specialization, the kind of agent it runs as, in words.
+const orch = n => n === 'orchestrator' || (people[n] || {}).role === 'orchestrator';
 const roleOf = n => { const r = people[n] && people[n].role; return r ? T.roles[r] || r : ''; };
 
 function el(tag, cls, ...kids) {
@@ -3193,7 +3194,6 @@ function renderInfo(st) {
   // Me, the responsible, the orchestrator, other people, then agents by what
   // they are up to: at work, asking this human, waiting on something, idle,
   // not listening; by the name people see within each.
-  const orch = n => n === 'orchestrator' || (people[n] || {}).role === 'orchestrator';
   const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (roomOf(m.name) || {}).wait ? 2 : m.listening ? 3 : 4;
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
   const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
@@ -3494,7 +3494,7 @@ function takeNewPage() {
   else location.reload();
 }
 
-// Composer: Enter sends, Shift+Enter breaks the line, @ suggests people in the room.
+// Composer: Enter sends, Shift+Enter breaks the line, @ suggests people: the room's, the orchestrator, then anyone known.
 const text = $('#text');
 text.dataset.ph = T.placeholder[0];
 // The composer's text is its Markdown: typed lines as they are, each block as
@@ -3904,7 +3904,9 @@ document.addEventListener('keydown', e => {
 $('#cardVal').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#cardAdd').requestSubmit(); } };
 function suggest() {
   const m = /(^|\s)@([\p{L}\d._-]*)$/u.exec(beforeCaret()), q = m ? m[2].toLowerCase() : '';
-  const names = m ? members.map(x => x.name).filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
+  // The room's people and the orchestrator; a letter typed, anyone this device knows: a tag reaches them in any room.
+  const pool = [...new Set([...members.map(x => x.name), ...Object.keys(people).filter(n => q || orch(n))])];
+  const names = m ? pool.filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
   $('#suggest').hidden = !names.length;
   $('#suggest').replaceChildren(...names.map((n, i) => {
     const b = el('button', i ? '' : 'on', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
@@ -3994,10 +3996,10 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = () => { edited(); if (!text.firstChild) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back
-// A letter or a digit typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
+// A letter, a digit, an @ or any sign typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
 document.addEventListener('keydown', e => {
   const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
-  if (!paste && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^[\p{L}\p{N}]$/u.test(e.key))) return;
+  if (!paste && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^\S$/u.test(e.key))) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]') || !text.offsetParent) return;
   text.focus();
   getSelection().selectAllChildren(text);
