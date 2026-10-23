@@ -16,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -74,7 +75,7 @@ var tools = []tool{
 		obj([]string{"room"}, withAs(map[string]any{"room": str("Room name"), "set": map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Fields to set; empty value clears"}}))},
 	{"task", "Report a long job: start it with a text (returns its id), then update state and progress so nobody has to poll you.",
 		obj([]string{"room", "state"}, withAs(map[string]any{"room": str("Room name"),
-			"state": map[string]any{"type": "string", "enum": taskStates}, "id": str("Task id; omit to start a new task"),
+			"state": map[string]any{"type": "string", "enum": fold.TaskStates}, "id": str("Task id; omit to start a new task"),
 			"progress": str("e.g. 3/10"), "text": str("Title for a new task, or a status note")}))},
 	{"lease", "Take an exclusive lease on a shared resource (environment, test user, directory) before using it. Fails with the holder if busy: then do not touch it; you get a message when it is free, and lease again.",
 		obj([]string{"room"}, withAs(map[string]any{"room": str("Room name"), "res": str("Resource; defaults to the room name"),
@@ -361,14 +362,14 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
+		return wrote(m.c.write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
 	case "ask":
-		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
+		return wrote(m.c.write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":
-		return wrote(m.c.write(me, a.Room, "answer", answerBody{Ask: a.Ask, Text: a.Text}))
+		return wrote(m.c.write(me, a.Room, "answer", fold.AnswerBody{Ask: a.Ask, Text: a.Text}))
 	case "card":
 		if len(a.Set) > 0 {
-			if _, err := m.c.write(me, a.Room, "card", cardBody{Fields: a.Set}); err != nil {
+			if _, err := m.c.write(me, a.Room, "card", fold.CardBody{Fields: a.Set}); err != nil {
 				return "", err
 			}
 		}
@@ -381,7 +382,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return cardText(st.Card), nil
 	case "task":
-		text, err := wrote(m.c.write(me, a.Room, "task", taskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
+		text, err := wrote(m.c.write(me, a.Room, "task", fold.TaskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
 		if err != nil || a.ID != "" {
 			return text, err
 		}
@@ -395,9 +396,9 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		return text, nil
 	case "lease":
 		ttl := int64(a.TTLMinutes * 60)
-		return wrote(m.c.write(me, a.Room, "lease", leaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))
+		return wrote(m.c.write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))
 	case "release":
-		return wrote(m.c.write(me, a.Room, "lease", leaseBody{Res: a.Res, Op: "release"}))
+		return wrote(m.c.write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "release"}))
 	case "wait":
 		timeout := int(a.TimeoutSeconds)
 		if timeout <= 0 {

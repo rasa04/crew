@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 func TestSpent(t *testing.T) {
@@ -96,8 +98,8 @@ func TestSpentResumedCountsOnce(t *testing.T) {
 func TestLedRoomsAndMoved(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")
-	mustPost(t, s, "", "ABC-1", "card", cardBody{Fields: map[string]string{"responsible": "eva", "topic": "x"}})
-	mustPost(t, s, "", "people", "card", cardBody{Fields: map[string]string{"responsible": "alice"}}) // a human leads: no agent's costs
+	mustPost(t, s, "", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "eva", "topic": "x"}})
+	mustPost(t, s, "", "people", "card", fold.CardBody{Fields: map[string]string{"responsible": "alice"}}) // a human leads: no agent's costs
 	if l := s.ledRooms(); len(l) != 1 || l["ABC-1"].agent != "eva" || l["ABC-1"].from == 0 {
 		t.Fatalf("led: %+v", l)
 	}
@@ -112,8 +114,8 @@ func TestLedRoomsAndMoved(t *testing.T) {
 	if m := moved(); m != 0 {
 		t.Fatalf("no track, moved %d", m)
 	}
-	v := mustPost(t, s, "eva", "ABC-1", "card", cardBody{Fields: map[string]string{"work": "run"}})
-	mustPost(t, s, "eva", "ABC-1", "card", cardBody{Fields: map[string]string{"wait": "the build"}}) // not a step
+	v := mustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"work": "run"}})
+	mustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"wait": "the build"}}) // not a step
 	if m := moved(); m != v.TS {
 		t.Fatalf("moved %d, want %d", m, v.TS)
 	}

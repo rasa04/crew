@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -199,7 +200,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if len(lp.Cmd) == 0 {
 		return lp, errors.New("a loop needs a command")
 	}
-	if err := checkRoomName(lp.Room); err != nil {
+	if err := fold.CheckName(lp.Room); err != nil {
 		return lp, err
 	}
 	if lp.Every < minEvery {
@@ -232,7 +233,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if _, err := l.s.join(lp.Name, "loop"); err != nil {
 		return lp, err
 	}
-	v, err := l.post(lp, "task", taskBody{State: "working", Text: describe(lp)})
+	v, err := l.post(lp, "task", fold.TaskBody{State: "working", Text: describe(lp)})
 	if err != nil {
 		return lp, err
 	}
@@ -399,7 +400,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 		l.save()
 		l.mu.Unlock()
 		if said != "" {
-			if _, err := l.post(lr.Loop, "msg", msgBody{Text: said, To: to}); err != nil {
+			if _, err := l.post(lr.Loop, "msg", fold.MsgBody{Text: said, To: to}); err != nil {
 				log.Printf("loop %s: %v", lr.Name, err)
 			}
 		}
@@ -452,11 +453,11 @@ func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 
 func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
 	if notify {
-		if _, err := l.post(lr.Loop, "msg", msgBody{Text: "loop stopped: " + text, To: lr.To}); err != nil {
+		if _, err := l.post(lr.Loop, "msg", fold.MsgBody{Text: "loop stopped: " + text, To: lr.To}); err != nil {
 			log.Printf("loop %s: %v", lr.Name, err)
 		}
 	}
-	if _, err := l.post(lr.Loop, "task", taskBody{Task: lr.Task, State: state, Text: text}); err != nil {
+	if _, err := l.post(lr.Loop, "task", fold.TaskBody{Task: lr.Task, State: state, Text: text}); err != nil {
 		log.Printf("loop %s: %v", lr.Name, err)
 	}
 	if err := l.s.Leave(lr.Room, lr.Name); err != nil { // done: off the room's list
@@ -513,11 +514,11 @@ func describe(lp Loop) string {
 }
 
 func isStop(v View) bool {
-	var b msgBody
+	var b fold.MsgBody
 	if json.Unmarshal(v.Body, &b) != nil {
 		return false
 	}
-	t := strings.ToLower(strings.TrimSpace(mentionRe.ReplaceAllString(" "+b.Text, "")))
+	t := strings.ToLower(strings.TrimSpace(fold.MentionRe.ReplaceAllString(" "+b.Text, "")))
 	return t == "stop" || t == "стоп"
 }
 

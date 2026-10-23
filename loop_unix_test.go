@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
@@ -97,7 +99,7 @@ func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 	l.wait(5 * time.Second)
 	st, _ := s.RoomState("r", 100)
 	for _, e := range st.Entries {
-		var b msgBody
+		var b fold.MsgBody
 		if json.Unmarshal(e.Body, &b); e.From == "w" && b.Text == "Аудит пройден" {
 			if lp := l.List(); len(lp) != 1 || lp[0].Last != "Аудит пройден" {
 				t.Fatalf("the loop, for the next start: %+v", lp)

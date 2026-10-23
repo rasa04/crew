@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -91,7 +92,7 @@ func nowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+
 // lookBack: what the loop's watcher saw of what last time; outside a loop
 // (no loop) nothing.
 func lookBack(dir, loop, what string) seen {
-	if !nameRe.MatchString(loop) {
+	if !fold.NameRe.MatchString(loop) {
 		return seen{}
 	}
 	s := seen{path: filepath.Join(dir, "watch", loop+".json"), what: what}

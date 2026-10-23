@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -44,7 +45,7 @@ func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
 			}
 			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
-				if _, err := s.append(room, s.local(pub), "lease", leaseBody{Res: res, Op: "release"}); err != nil {
+				if _, err := s.append(room, s.local(pub), "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
 					log.Printf("releasing the lost lease on %s: %v", res, err)
 				}
 			}
@@ -117,7 +118,7 @@ const turnTime = 2 * time.Minute
 
 // waitTTL is how long a wait lasts, in ms: the longest lease. One asking again
 // past it goes to the back.
-const waitTTL = maxTTL * 1000
+const waitTTL = fold.MaxTTL * 1000
 
 // lineEv is a room's entry that moves someone in a resource's line: a wait,
 // a turn let pass or a take.
@@ -259,9 +260,9 @@ func (s *Store) settle(res string) {
 	// log it had. ponytail: each device that saw the turn writes the pass, an
 	// entry apiece folded as one; leave it to one device if the log minds.
 	for _, w := range t.line[:max(t.head, 0)] {
-		id, b := s.local(w.pub), waitBody{Res: res, Pass: w.end}
+		id, b := s.local(w.pub), fold.WaitBody{Res: res, Pass: w.end}
 		if id == nil && w.pub == was.pub && w.end == was.end && s.samePerson(s.owner.pub, w.pub) {
-			id, b = s.owner, waitBody{Of: res, Pass: w.end, For: w.pub}
+			id, b = s.owner, fold.WaitBody{Of: res, Pass: w.end, For: w.pub}
 		}
 		if id == nil {
 			continue
@@ -324,7 +325,7 @@ func (s *Store) queue(id *ident, roomName, res string) []string {
 			err = s.ensureMember(room, id)
 		}
 		if err == nil {
-			_, err = s.append(room, id, "wait", waitBody{Res: res})
+			_, err = s.append(room, id, "wait", fold.WaitBody{Res: res})
 		}
 		if err != nil {
 			log.Printf("%s waiting for %s: %v", id.Name, res, err)
@@ -344,7 +345,7 @@ func (s *Store) queue(id *ident, roomName, res string) []string {
 // released settles the line for the resource a new entry takes, releases or
 // waits for; not part of apply, which also replays old entries on a rebuild.
 func (s *Store) released(r *rec) {
-	var b waitBody
+	var b fold.WaitBody
 	if (r.Kind == "lease" || r.Kind == "wait") && json.Unmarshal(r.Body, &b) == nil {
 		s.settle(cmp.Or(b.Of, b.Res))
 	}
@@ -415,7 +416,7 @@ func (s *Store) loadWaits() {
 	// A line kept here before lines were synced: its waiters join the
 	// synced one in the order they had.
 	requeue := func(res, pub, room string) {
-		if id := s.local(pub); id != nil && checkRoomName(room) == nil {
+		if id := s.local(pub); id != nil && fold.CheckName(room) == nil {
 			s.queue(id, room, res)
 		}
 	}

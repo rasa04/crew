@@ -1,4 +1,4 @@
-package main
+package fold
 
 // Rights: who of the agents may set a step of a task's track, take a
 // resource, or run a skill: a role (tester, the agents doing it), or a name,
@@ -14,25 +14,28 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/rasa04/crew/internal/platform"
 )
 
-type rights struct {
+type Rights struct {
 	Card  map[string][]string `json:"card,omitempty"`  // card field → who sets it
 	Lease map[string][]string `json:"lease,omitempty"` // resource → who takes it
 	Skill map[string][]string `json:"skill,omitempty"` // skill → who runs it
 }
 
+var rightsMu sync.Mutex // the page can save twice at once
+
 func rightsPath(dir string) string { return filepath.Join(dir, "rights.json") }
 
-func loadRights(dir string) rights {
-	var r rights
+func LoadRights(dir string) Rights {
+	var r Rights
 	platform.LoadJSON(rightsPath(dir), &r)
 	return r
 }
 
-func saveRights(dir string, r rights) error {
+func SaveRights(dir string, r Rights) error {
 	for _, m := range []map[string][]string{r.Card, r.Lease, r.Skill} {
 		for k, who := range m {
 			var keep []string
@@ -51,14 +54,14 @@ func saveRights(dir string, r rights) error {
 			}
 		}
 	}
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
+	rightsMu.Lock()
+	defer rightsMu.Unlock()
 	return platform.SaveJSON(rightsPath(dir), r)
 }
 
-// allowed: whether name, an agent doing role, may do what a rule lists who
+// Allowed: whether name, an agent doing role, may do what a rule lists who
 // may; a rule naming no one (none, or [] written by hand), anyone.
-func allowed(who []string, name, role string) bool {
+func Allowed(who []string, name, role string) bool {
 	if len(who) == 0 {
 		return true
 	}
@@ -70,6 +73,6 @@ func allowed(who []string, name, role string) bool {
 	return false
 }
 
-func refusal(what string, who []string) error {
+func Refusal(what string, who []string) error {
 	return fmt.Errorf("%s is %s's to do, not yours: ask @%s", what, strings.Join(who, ", "), strings.TrimSuffix(who[0], "*"))
 }

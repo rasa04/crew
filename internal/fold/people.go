@@ -1,4 +1,4 @@
-package main
+package fold
 
 // How the page shows a name: a picture in place of its drawn face, a display
 // name in place of the handle people tag, and an agent's gender and role.
@@ -12,12 +12,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/platform"
 )
 
-type person struct {
+type Person struct {
 	Avatar  string `json:"avatar,omitempty"`  // a blob file
 	Display string `json:"display,omitempty"` // shown instead of the handle; @handle still tags
 	Gender  string `json:"gender,omitempty"`  // an agent's: "she" or "he", how its face is drawn and how it speaks of itself in Russian
@@ -29,19 +30,33 @@ var (
 	roleRe    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 )
 
-func peoplePath(dir string) string { return filepath.Join(dir, "people.json") }
+func PeoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 
-func loadPeople(dir string) map[string]person {
-	m := map[string]person{}
-	platform.LoadJSON(peoplePath(dir), &m)
+func LoadPeople(dir string) map[string]Person {
+	m := map[string]Person{}
+	platform.LoadJSON(PeoplePath(dir), &m)
 	return m
 }
 
-// setPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
-func setPerson(dir, name string, avatar, display, gender, role *string) (map[string]person, error) {
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
-	m := loadPeople(dir)
+var peopleMu sync.Mutex // the page, the terminal and an agent's join can save at once
+
+// EditPeople changes people.json by f, one change at a time: the file as
+// it is goes in, and goes back unless f fails.
+func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person, error) {
+	peopleMu.Lock()
+	defer peopleMu.Unlock()
+	m := LoadPeople(dir)
+	if err := f(m); err != nil {
+		return m, err
+	}
+	return m, platform.SaveJSON(PeoplePath(dir), m)
+}
+
+// SetPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
+func SetPerson(dir, name string, avatar, display, gender, role *string) (map[string]Person, error) {
+	peopleMu.Lock()
+	defer peopleMu.Unlock()
+	m := LoadPeople(dir)
 	if name == "" {
 		return m, errors.New("whose: a name")
 	}
@@ -75,10 +90,10 @@ func setPerson(dir, name string, avatar, display, gender, role *string) (map[str
 		}
 		p.Role = *role
 	}
-	if p == (person{}) {
+	if p == (Person{}) {
 		delete(m, name)
 	} else {
 		m[name] = p
 	}
-	return m, platform.SaveJSON(peoplePath(dir), m)
+	return m, platform.SaveJSON(PeoplePath(dir), m)
 }

@@ -10,55 +10,58 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/fold"
 )
 
 // christen gives an agent, the first time it joins, the gender fewer agents
 // here have, so they come out even, and a name of that gender no one here
 // has; it keeps both after.
-func christen(dir, name string) (person, error) {
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
-	m := loadPeople(dir)
-	p := m[name]
+func christen(dir, name string) (fold.Person, error) {
+	p := fold.LoadPeople(dir)[name]
 	if p.Gender != "" && p.Display != "" {
 		return p, nil
 	}
-	if p.Gender == "" {
-		p.Gender = fewer(m)
-	}
-	if p.Display == "" {
-		p.Display = freeName(m, p.Gender)
-	}
-	m[name] = p
-	return p, platform.SaveJSON(peoplePath(dir), m)
+	_, err := fold.EditPeople(dir, func(m map[string]fold.Person) error {
+		p = m[name]
+		if p.Gender == "" {
+			p.Gender = fewer(m)
+		}
+		if p.Display == "" {
+			p.Display = freeName(m, p.Gender)
+		}
+		m[name] = p
+		return nil
+	})
+	return p, err
 }
 
 // newAgent names an agent about to join: a person's name no one here has,
 // of the gender fewer agents have, and a handle spelled from it in Latin
 // letters (Ева, eva), so the handle says who it is, not what it works on.
 // taken says a handle is someone's already, here or on another device.
-func newAgent(dir string, taken func(string) bool) (string, person, error) {
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
-	m := loadPeople(dir)
-	p := person{Gender: fewer(m)}
-	if p.Display = freeName(m, p.Gender); p.Display == "" {
-		return "", p, errors.New("every name is taken")
-	}
-	h := latin(p.Display)
-	for i := 2; ; i++ {
-		if _, held := m[h]; !held && !taken(h) {
-			break
+func newAgent(dir string, taken func(string) bool) (string, fold.Person, error) {
+	var h string
+	var p fold.Person
+	_, err := fold.EditPeople(dir, func(m map[string]fold.Person) error {
+		p = fold.Person{Gender: fewer(m)}
+		if p.Display = freeName(m, p.Gender); p.Display == "" {
+			return errors.New("every name is taken")
 		}
-		h = fmt.Sprintf("%s-%d", latin(p.Display), i)
-	}
-	m[h] = p
-	return h, p, platform.SaveJSON(peoplePath(dir), m)
+		h = latin(p.Display)
+		for i := 2; ; i++ {
+			if _, held := m[h]; !held && !taken(h) {
+				break
+			}
+			h = fmt.Sprintf("%s-%d", latin(p.Display), i)
+		}
+		m[h] = p
+		return nil
+	})
+	return h, p, err
 }
 
 // fewer: the gender fewer agents here have, she on a tie.
-func fewer(m map[string]person) string {
+func fewer(m map[string]fold.Person) string {
 	n := 0 // she minus he
 	for _, q := range m {
 		n += map[string]int{"she": 1, "he": -1}[q.Gender]
@@ -70,7 +73,7 @@ func fewer(m map[string]person) string {
 }
 
 // freeName: a name of the gender no one here has, at random; empty when none is left.
-func freeName(m map[string]person, gender string) string {
+func freeName(m map[string]fold.Person, gender string) string {
 	taken := map[string]bool{}
 	for _, q := range m {
 		taken[q.Display] = true

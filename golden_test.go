@@ -22,6 +22,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -290,8 +291,8 @@ func TestMCPGolden(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	dir := filepath.Join("testdata", "fixture")
 	for name, v := range map[string]any{
-		"people.json":  &map[string]person{},
-		"rights.json":  &rights{},
+		"people.json":  &map[string]fold.Person{},
+		"rights.json":  &fold.Rights{},
 		"agents.json":  &agentPrefs{},
 		"testers.json": &map[string]testUser{},
 		"peers.json":   &peerConfig{},

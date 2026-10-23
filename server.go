@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/web"
 )
@@ -499,7 +500,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, loadPeople(s.dir))
+		writeJSON(w, fold.LoadPeople(s.dir))
 	})
 	mux.HandleFunc("POST /api/people", func(w http.ResponseWriter, r *http.Request) {
 		var q struct {
@@ -521,7 +522,7 @@ func (d *daemon) routes() *http.ServeMux {
 				return
 			}
 			// A first role goes as the agent starts (the mod sets it), not once it is at work.
-			if cur := loadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.wrote(q.Name)) {
+			if cur := fold.LoadPeople(s.dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.wrote(q.Name)) {
 				writeErr(w, http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name))
 				return
 			}
@@ -530,7 +531,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is the human's name", *q.Display))
 			return
 		}
-		m, err := setPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
+		m, err := fold.SetPerson(s.dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -539,16 +540,16 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, loadRights(s.dir))
+		writeJSON(w, fold.LoadRights(s.dir))
 	})
-	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q rights) (any, error) {
+	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q fold.Rights) (any, error) {
 		if !fromUI(r) {
 			return nil, status{http.StatusForbidden, errors.New("rights are set on the page, by the human")}
 		}
-		if err := saveRights(s.dir, q); err != nil {
+		if err := fold.SaveRights(s.dir, q); err != nil {
 			return nil, err
 		}
-		return loadRights(s.dir), nil
+		return fold.LoadRights(s.dir), nil
 	}))
 	// What the daemon can reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
@@ -1006,7 +1007,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *Store, f Filter, afte
 	defer s.Unsubscribe(sb)
 	s.Heard(f, after)
 	send := func(v View) error {
-		if f.Guest && service(v.Kind) {
+		if f.Guest && fold.Service(v.Kind) {
 			v.Body = json.RawMessage(`{}`)
 		}
 		b, _ := json.Marshal(v)

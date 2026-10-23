@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 )
 
@@ -88,8 +89,8 @@ func TestFeedsSurviveReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 3 {
-		mustPost(t, s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"bot"}})
-		mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "yo"})
+		mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"bot"}})
+		mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "yo"})
 	}
 	// room + 2 members + 6 messages
 	if n := verifyFeeds(t, dir); n != 9 {
@@ -97,7 +98,7 @@ func TestFeedsSurviveReopen(t *testing.T) {
 	}
 
 	s2 := openTest(t, dir)
-	mustPost(t, s2, "bot", "r1", "msg", msgBody{Text: "after reopen"})
+	mustPost(t, s2, "bot", "r1", "msg", fold.MsgBody{Text: "after reopen"})
 	st, err := s2.RoomState("r1", 100)
 	if err != nil {
 		t.Fatal(err)
@@ -119,14 +120,14 @@ func TestFeedsSurviveReopen(t *testing.T) {
 func TestPartialTailIsCut(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
 	f, _ := os.OpenFile(files[0], os.O_WRONLY|os.O_APPEND, 0)
 	f.WriteString(`{"e":{"v":1,"room"`)
 	f.Close()
 
 	s2 := openTest(t, dir)
-	mustPost(t, s2, "", "r1", "msg", msgBody{Text: "two"})
+	mustPost(t, s2, "", "r1", "msg", fold.MsgBody{Text: "two"})
 	if n := verifyFeeds(t, dir); n != 4 {
 		t.Fatalf("lines = %d, want 4", n)
 	}
@@ -135,14 +136,14 @@ func TestPartialTailIsCut(t *testing.T) {
 func TestDamagedFeedRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "two"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
 	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], []byte(strings.Replace(string(b), `"seq":2`, `"seq":7`, 1)), 0o600)
 
 	s2 := openTest(t, dir)
-	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+	if _, err := tryPost(s2, "", "r1", "msg", fold.MsgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Fatalf("err = %v, want damaged feed", err)
 	}
 }
@@ -152,8 +153,8 @@ func TestDamagedFeedRefusesWrites(t *testing.T) {
 func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "two"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
 	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], bytes.Replace(b, []byte(`"two"`), []byte(`"too"`), 1), 0o600)
@@ -162,7 +163,7 @@ func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
 	if st, _ := s2.RoomState("r1", 100); len(st.Entries) != 1 || !strings.Contains(string(st.Entries[0].Body), "one") {
 		t.Fatalf("%d entries after a tampered line, want the one before it", len(st.Entries))
 	}
-	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+	if _, err := tryPost(s2, "", "r1", "msg", fold.MsgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Fatalf("err = %v, want damaged feed", err)
 	}
 }
@@ -170,7 +171,7 @@ func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
 func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
 	// A directory in its place reads as damaged everywhere; chmod 0 does not stop root or Windows.
 	os.Rename(files[0], files[0]+".x")
@@ -178,7 +179,7 @@ func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	s2 := openTest(t, dir)
 	os.Remove(files[0]) // fixed while the daemon runs
 	os.Rename(files[0]+".x", files[0])
-	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "two"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+	if _, err := tryPost(s2, "", "r1", "msg", fold.MsgBody{Text: "two"}); err == nil || !strings.Contains(err.Error(), "damaged") {
 		t.Fatalf("err = %v, want the feed blocked until a restart reads it", err)
 	}
 }
@@ -199,20 +200,20 @@ func TestLease(t *testing.T) {
 	base := time.Now()
 	s.now = func() time.Time { return base }
 
-	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "take", TTL: 60, Note: "build"})
-	_, err := tryPost(s, "bot", "stand", "lease", leaseBody{Op: "take"})
+	mustPost(t, s, "", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 60, Note: "build"})
+	_, err := tryPost(s, "bot", "stand", "lease", fold.LeaseBody{Op: "take"})
 	var busy *BusyError
 	if !errors.As(err, &busy) || busy.Holder != "alice" || busy.Res != "stand" {
 		t.Fatalf("err = %v, want busy by alice", err)
 	}
-	if _, err := tryPost(s, "bot", "stand", "lease", leaseBody{Op: "release"}); err == nil {
+	if _, err := tryPost(s, "bot", "stand", "lease", fold.LeaseBody{Op: "release"}); err == nil {
 		t.Fatal("bot released alice's lease")
 	}
-	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "release"})
-	mustPost(t, s, "bot", "stand", "lease", leaseBody{Op: "take", TTL: 60})
+	mustPost(t, s, "", "stand", "lease", fold.LeaseBody{Op: "release"})
+	mustPost(t, s, "bot", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 60})
 
 	s.now = func() time.Time { return base.Add(2 * time.Minute) }
-	mustPost(t, s, "", "stand", "lease", leaseBody{Op: "take", TTL: 3600})
+	mustPost(t, s, "", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 3600})
 
 	// Replay must land on the same holder.
 	s2 := openTest(t, dir)
@@ -226,14 +227,14 @@ func TestAnswers(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	s.Join("carl")
-	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}, Options: []string{"yes", "no"}})
-	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
+	ask := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}, Options: []string{"yes", "no"}})
+	if _, err := tryPost(s, "carl", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "yes"}); err == nil {
 		t.Fatal("carl answered a question addressed to alice")
 	}
-	if v := mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+journal.Short(ask.ID)+" «rebuild?»: yes") {
+	if v := mustPost(t, s, "", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "yes"}); !strings.Contains(lineOf(v), "✓ alice on #"+journal.Short(ask.ID)+" «rebuild?»: yes") {
 		t.Fatalf("the answer does not say what it answers: %s", lineOf(v))
 	}
-	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {
+	if _, err := tryPost(s, "", "", "answer", fold.AnswerBody{Ask: ask.ID[:6], Text: "no"}); err == nil {
 		t.Fatal("answered twice")
 	}
 	st, _ := s.RoomState("r1", 10)
@@ -246,21 +247,21 @@ func TestAskReplaces(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	s.Join("carl")
-	old := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "a and b?", To: []string{"alice"}})
-	if _, err := tryPost(s, "bot", "r1", "ask", askBody{Text: "a and b?", To: []string{"alice"}}); err == nil || !strings.Contains(err.Error(), "already asked") {
+	old := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "a and b?", To: []string{"alice"}})
+	if _, err := tryPost(s, "bot", "r1", "ask", fold.AskBody{Text: "a and b?", To: []string{"alice"}}); err == nil || !strings.Contains(err.Error(), "already asked") {
 		t.Fatalf("the same question twice: err = %v", err)
 	}
-	if _, err := tryPost(s, "carl", "r1", "ask", askBody{Text: "mine", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
+	if _, err := tryPost(s, "carl", "r1", "ask", fold.AskBody{Text: "mine", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
 		t.Fatal("carl replaced bot's question")
 	}
-	mustPost(t, s, "bot", "r1", "ask", askBody{Text: "a?", To: []string{"alice"}, Replaces: old.ID[:6]})
+	mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "a?", To: []string{"alice"}, Replaces: old.ID[:6]})
 	if asks := s.OpenAsks("alice"); len(asks) != 1 || asks[0].Text != "a?" {
 		t.Fatalf("open asks = %+v", asks)
 	}
-	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: old.ID[:6], Text: "yes"}); err == nil || !strings.Contains(err.Error(), "replaced") {
+	if _, err := tryPost(s, "", "", "answer", fold.AnswerBody{Ask: old.ID[:6], Text: "yes"}); err == nil || !strings.Contains(err.Error(), "replaced") {
 		t.Fatalf("answering the replaced question: err = %v", err)
 	}
-	if _, err := tryPost(s, "bot", "r1", "ask", askBody{Text: "again", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
+	if _, err := tryPost(s, "bot", "r1", "ask", fold.AskBody{Text: "again", To: []string{"alice"}, Replaces: old.ID[:6]}); err == nil {
 		t.Fatal("replaced a question that is already closed")
 	}
 }
@@ -283,14 +284,14 @@ func TestObserverHearsAsksClose(t *testing.T) {
 			}
 		}
 	}
-	q1 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "one?", To: []string{"alice"}})
-	mustPost(t, s, "", "r1", "answer", answerBody{Ask: q1.ID, Text: "yes"}) // alice, on the page
-	q2 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "two?", To: []string{"alice"}})
-	mustPost(t, s, "bot", "r1", "answer", answerBody{Ask: q2.ID, Text: "неактуально"}) // its asker drops it
-	q3 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "three?", To: []string{"alice"}})
-	mustPost(t, s, "bot", "r1", "ask", askBody{Text: "three, better?", To: []string{"alice"}, Replaces: q3.ID})
-	q5 := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "carl?", To: []string{"carl"}})
-	mustPost(t, s, "carl", "r1", "answer", answerBody{Ask: q5.ID, Text: "no"})
+	q1 := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "one?", To: []string{"alice"}})
+	mustPost(t, s, "", "r1", "answer", fold.AnswerBody{Ask: q1.ID, Text: "yes"}) // alice, on the page
+	q2 := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "two?", To: []string{"alice"}})
+	mustPost(t, s, "bot", "r1", "answer", fold.AnswerBody{Ask: q2.ID, Text: "неактуально"}) // its asker drops it
+	q3 := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "three?", To: []string{"alice"}})
+	mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "three, better?", To: []string{"alice"}, Replaces: q3.ID})
+	q5 := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "carl?", To: []string{"carl"}})
+	mustPost(t, s, "carl", "r1", "answer", fold.AnswerBody{Ask: q5.ID, Text: "no"})
 	if got := strings.Join(heard(obs), " "); got != "ask answer ask answer ask ask" {
 		t.Errorf("the observer heard %s", got)
 	}
@@ -302,16 +303,16 @@ func TestObserverHearsAsksClose(t *testing.T) {
 func TestRecipientsAreChecked(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
 		t.Fatalf("err = %v, want unknown recipient listing bot", err)
 	}
-	if v, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !strings.Contains(lineOf(v), "new room") {
+	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !strings.Contains(lineOf(v), "new room") {
 		t.Fatalf("the write that made a room: %q %v", lineOf(v), err)
 	}
-	if v, _ := tryPost(s, "", "r1", "msg", msgBody{Text: "again"}); v.New {
+	if v, _ := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "again"}); v.New {
 		t.Fatal("a second write called its room new")
 	}
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "hi", To: []string{"BOT"}}); err == nil || !strings.Contains(err.Error(), "did you mean bot?") {
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"BOT"}}); err == nil || !strings.Contains(err.Error(), "did you mean bot?") {
 		t.Fatalf("err = %v, want the name in its case", err)
 	}
 	if _, err := s.Join("Bot"); err == nil || !strings.Contains(err.Error(), "join as bot") {
@@ -320,7 +321,7 @@ func TestRecipientsAreChecked(t *testing.T) {
 	if _, err := s.Join("alice"); err == nil {
 		t.Fatal("an agent took the human's name")
 	}
-	if _, err := tryPost(s, "alice", "r1", "msg", msgBody{Text: "as the human"}); err == nil {
+	if _, err := tryPost(s, "alice", "r1", "msg", fold.MsgBody{Text: "as the human"}); err == nil {
 		t.Fatal("wrote as the human by naming them")
 	}
 }
@@ -328,8 +329,8 @@ func TestRecipientsAreChecked(t *testing.T) {
 func TestCardLastWriterWins(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	mustPost(t, s, "", "r1", "card", cardBody{Fields: map[string]string{"branch": "a", "stand": "1"}})
-	mustPost(t, s, "bot", "r1", "card", cardBody{Fields: map[string]string{"branch": "b", "stand": ""}})
+	mustPost(t, s, "", "r1", "card", fold.CardBody{Fields: map[string]string{"branch": "a", "stand": "1"}})
+	mustPost(t, s, "bot", "r1", "card", fold.CardBody{Fields: map[string]string{"branch": "b", "stand": ""}})
 	st, _ := s.RoomState("r1", 1)
 	if st.Card["branch"] != "b" || len(st.Card) != 1 {
 		t.Fatalf("card = %v", st.Card)
@@ -339,9 +340,9 @@ func TestCardLastWriterWins(t *testing.T) {
 func TestTasks(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	v := mustPost(t, s, "bot", "r1", "task", taskBody{State: "working", Text: "e2e", Progress: "0/5"})
-	mustPost(t, s, "bot", "r1", "task", taskBody{Task: v.ID[:6], State: "working", Progress: "3/5"})
-	if _, err := tryPost(s, "bot", "r1", "task", taskBody{State: "done"}); err == nil {
+	v := mustPost(t, s, "bot", "r1", "task", fold.TaskBody{State: "working", Text: "e2e", Progress: "0/5"})
+	mustPost(t, s, "bot", "r1", "task", fold.TaskBody{Task: v.ID[:6], State: "working", Progress: "3/5"})
+	if _, err := tryPost(s, "bot", "r1", "task", fold.TaskBody{State: "done"}); err == nil {
 		t.Fatal("accepted an unknown state")
 	}
 	st, _ := s.RoomState("r1", 1)
@@ -354,14 +355,14 @@ func TestSubscribeWakesAddressee(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	s.Join("carl")
-	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "go?", To: []string{"alice"}})
+	ask := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "go?", To: []string{"alice"}})
 	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
 	defer s.Unsubscribe(sb)
 
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "not for you", To: []string{"carl"}})
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "own", To: []string{"bot"}})
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "for you", To: []string{"bot"}})
-	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID, Text: "go"})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "not for you", To: []string{"carl"}})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "own", To: []string{"bot"}})
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "for you", To: []string{"bot"}})
+	mustPost(t, s, "", "", "answer", fold.AnswerBody{Ask: ask.ID, Text: "go"})
 
 	var got []string
 	for len(sb.ch) > 0 {
@@ -383,20 +384,20 @@ func TestAnswerWakesAskerOnAnotherDevice(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
 	a.Join("pa")
-	mustPost(t, a, "pa", "r", "msg", msgBody{Text: "here"})
+	mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "here"})
 	b.Ingest(append(feedOf(a, "r", "alice"), feedOf(a, "r", "pa")...), "peer")
-	ask := mustPost(t, b, "", "r", "ask", askBody{Text: "go?", To: []string{"pa"}}) // asked from the other device
+	ask := mustPost(t, b, "", "r", "ask", fold.AskBody{Text: "go?", To: []string{"pa"}}) // asked from the other device
 	a.Ingest(feedOf(b, "r", "alice"), "peer")
 	_, sb := a.Subscribe(Filter{For: "alice"}, a.Pos())
 	defer a.Unsubscribe(sb)
-	mustPost(t, a, "pa", "", "answer", answerBody{Ask: ask.ID, Text: "going"})
+	mustPost(t, a, "pa", "", "answer", fold.AnswerBody{Ask: ask.ID, Text: "going"})
 	if len(sb.ch) != 1 || a.Rooms()[0].ForMe != 1 {
 		t.Fatalf("woken %d times, for the human %d: want the answer", len(sb.ch), a.Rooms()[0].ForMe)
 	}
 	// The human closes a question they asked on the other device.
-	ask = mustPost(t, b, "", "r", "ask", askBody{Text: "still?", To: []string{"pa"}})
+	ask = mustPost(t, b, "", "r", "ask", fold.AskBody{Text: "still?", To: []string{"pa"}})
 	a.Ingest(feedOf(b, "r", "alice"), "peer")
-	if _, err := tryPost(a, "", "r", "answer", answerBody{Ask: ask.ID, Text: "never mind"}); err != nil {
+	if _, err := tryPost(a, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "never mind"}); err != nil {
 		t.Fatalf("asker's other device cannot close the question: %v", err)
 	}
 }
@@ -405,18 +406,18 @@ func TestMentionsRoute(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	s.Join("carl")
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "in"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "in"})
 	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
 	defer s.Unsubscribe(sb)
 	_, sc := s.Subscribe(Filter{For: "carl"}, s.Pos())
 	defer s.Unsubscribe(sc)
 
-	if v := mustPost(t, s, "", "r1", "msg", msgBody{Text: "@bot, rebuild please"}); !strings.Contains(lineOf(v), "→ bot:") {
+	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot, rebuild please"}); !strings.Contains(lineOf(v), "→ bot:") {
 		t.Fatalf("mention not routed: %s", lineOf(v))
 	}
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "everyone stop; mail me at a@carl.io"})
-	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "just a note"})
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "@bott hi"}); err == nil {
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "everyone stop; mail me at a@carl.io"})
+	mustPost(t, s, "carl", "r1", "msg", fold.MsgBody{Text: "just a note"})
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@bott hi"}); err == nil {
 		t.Fatal("unknown mention accepted")
 	}
 	if len(sb.ch) != 2 {
@@ -435,7 +436,7 @@ func TestMentionsRoute(t *testing.T) {
 	}
 	// A loop's output is not its words: an @ in a log line wakes nobody.
 	s.join("lp", "loop")
-	if _, err := tryPost(s, "lp", "r1", "msg", msgBody{Text: "Cannot find module '@types/node' for @bot"}); err != nil || len(sb.ch) != 2 {
+	if _, err := tryPost(s, "lp", "r1", "msg", fold.MsgBody{Text: "Cannot find module '@types/node' for @bot"}); err != nil || len(sb.ch) != 2 {
 		t.Fatalf("a loop's output was read for mentions: %v, bot woken %d times", err, len(sb.ch))
 	}
 }
@@ -445,15 +446,15 @@ func TestMuteIsTheHumans(t *testing.T) {
 	s := openTest(t, dir)
 	s.Join("bot")
 	s.Join("carl")
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "here"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "here"})
 	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
 	defer s.Unsubscribe(sb)
 
 	// An agent is woken by what is addressed to it: it has nothing to mute.
-	if _, err := tryPost(s, "bot", "r1", "mute", muteBody{On: true}); err == nil {
+	if _, err := tryPost(s, "bot", "r1", "mute", fold.MuteBody{On: true}); err == nil {
 		t.Fatal("an agent muted a room")
 	}
-	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "@bot ping"})
+	mustPost(t, s, "carl", "r1", "msg", fold.MsgBody{Text: "@bot ping"})
 	if n := len(sb.ch); n != 1 {
 		t.Fatalf("bot woken %d times by a message to it, want 1", n)
 	}
@@ -465,7 +466,7 @@ func TestMuteIsTheHumans(t *testing.T) {
 	}
 
 	// The human mutes a room for themself; it survives a restart.
-	mustPost(t, s, "", "r1", "mute", muteBody{On: true})
+	mustPost(t, s, "", "r1", "mute", fold.MuteBody{On: true})
 	if rs := s.Rooms(); !slices.ContainsFunc(rs, func(r RoomInfo) bool { return r.Name == "r1" && r.Muted }) {
 		t.Fatalf("rooms = %+v, want r1 muted", rs)
 	}
@@ -483,7 +484,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		notice := func() string {
 			t.Helper()
@@ -492,7 +493,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 				if v.Kind != "notice" {
 					t.Fatalf("got %s", v.Kind)
 				}
-				var b msgBody
+				var b fold.MsgBody
 				json.Unmarshal(v.Body, &b)
 				return b.Text
 			case <-time.After(3 * time.Second):
@@ -501,10 +502,10 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 			return ""
 		}
 		var busy *BusyError
-		if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+		if _, err := tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
 			t.Fatalf("want busy, got %v", err)
 		}
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
 			t.Fatalf("release notice %q", got)
 		}
@@ -512,8 +513,8 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		// A lease nobody releases still frees its waiters when it runs out, and
 		// its holder hears that it no longer holds it.
 		_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
-		if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 1})
+		if _, err := tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
 			t.Fatalf("want busy, got %v", err)
 		}
 		if got := notice(); !strings.HasPrefix(got, "m4 is free (a1's lease ran out)") {
@@ -532,11 +533,11 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		// Between two waits nobody listens: the notice waits for the next one,
 		// whatever its cursor, and goes out once.
 		s.Unsubscribe(sb)
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		cursor := s.Pos()
-		mustPost(t, s, "a1", "other", "msg", msgBody{Text: "unread, in another room", To: []string{"a2"}})
+		mustPost(t, s, "a1", "other", "msg", fold.MsgBody{Text: "unread, in another room", To: []string{"a2"}})
 		poll := func(f Filter, after uint64) []View { // what one wait gets
 			backlog, sb := s.Subscribe(f, after)
 			s.Unsubscribe(sb)
@@ -553,10 +554,10 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		// is not lost.
 		time.Sleep(turnTime + time.Second)
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-		mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done with m4", To: []string{"a2"}})
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "msg", fold.MsgBody{Text: "done with m4", To: []string{"a2"}})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		if v := <-sb.ch; v.Kind != "msg" {
 			t.Fatalf("first event %s", v.Kind)
 		}
@@ -569,10 +570,10 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		time.Sleep(turnTime + time.Second)
 		_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-		mustPost(t, s, "a1", "r", "msg", msgBody{Text: "done again", To: []string{"a2"}})
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "msg", fold.MsgBody{Text: "done again", To: []string{"a2"}})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		<-sb.ch
 		s.Unsubscribe(sb)
 		if next := poll(Filter{For: "a2"}, s.Pos()); len(next) != 0 {
@@ -589,11 +590,11 @@ func TestLeaseRenewedShorterFreesWaitersOnTime(t *testing.T) {
 		s := openTest(t, t.TempDir())
 		s.Join("a1")
 		s.Join("a2")
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 7200})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 7200})
 		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		defer s.Unsubscribe(sb)
-		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 1})
 		select {
 		case v := <-sb.ch:
 			if v.Kind != "notice" {
@@ -612,15 +613,15 @@ func TestLeaseWaiterThatTookItIsNotToldOfItsOwn(t *testing.T) {
 		s := openTest(t, t.TempDir())
 		s.Join("a1")
 		s.Join("a2")
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 1})
-		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}) // refused: a2 waits
-		time.Sleep(time.Second)                                          // a1's lease is out, before the waiters' timer
-		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 1})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}) // refused: a2 waits
+		time.Sleep(time.Second)                                               // a1's lease is out, before the waiters' timer
+		mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 		_, sb := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		defer s.Unsubscribe(sb)
 		time.Sleep(time.Second)
 		synctest.Wait()
-		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		select {
 		case v := <-sb.ch:
 			t.Fatalf("a2 told of its own lease: %s", v.Body)
@@ -643,7 +644,7 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 		heard := func(n string) string {
 			select {
 			case v := <-subs[n].ch:
-				var b msgBody
+				var b fold.MsgBody
 				json.Unmarshal(v.Body, &b)
 				return b.Text
 			default:
@@ -651,10 +652,10 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 			}
 		}
 		take := func(n string) error {
-			_, err := tryPost(s, n, "r", "lease", leaseBody{Res: "m4", Op: "take"})
+			_, err := tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 			return err
 		}
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 		take("a2")
 		take("a3")
 		if err := take("a2"); err == nil || strings.Contains(err.Error(), "before you") {
@@ -663,7 +664,7 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 		if err := take("a4"); err == nil || !strings.HasSuffix(err.Error(), "in line before you: a2, a3; you hear when it is your turn") {
 			t.Fatalf("a4 refused: %v", err)
 		}
-		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		if a2, a3, a4 := heard("a2"), heard("a3"), heard("a4"); !strings.HasPrefix(a2, "m4 is free (released by a1); your turn") || a3 != "" || a4 != "" {
 			t.Fatalf("a2 heard %q, a3 %q, a4 %q", a2, a3, a4)
 		}
@@ -674,14 +675,14 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 		if err := take("a5"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a2", "a3", "a4"}) {
 			t.Fatalf("a newcomer took a2's turn: %v", err)
 		}
-		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		if a3, a4 := heard("a3"), heard("a4"); !strings.HasPrefix(a3, "m4 is free (released by a2)") || a4 != "" {
 			t.Fatalf("after a2: a3 heard %q, a4 %q", a3, a4)
 		}
 		// The human may take it in a3's turn; a3 keeps its place.
-		mustPost(t, s, "", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-		mustPost(t, s, "", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		mustPost(t, s, "", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 		if a3 := heard("a3"); !strings.HasPrefix(a3, "m4 is free (released by alice)") {
 			t.Fatalf("after the human: a3 heard %q", a3)
 		}
@@ -699,7 +700,7 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.Join("bot")
-	mustPost(t, s, "bot", "r", "msg", msgBody{Text: "the old key wrote here"})
+	mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "the old key wrote here"})
 	key := filepath.Join(dir, "keys", "bot.json")
 	os.WriteFile(key, nil, 0o600) // a crash right after creating it
 	s = openTest(t, dir)
@@ -722,12 +723,12 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 	room := newRoom("0123456789abcdef0123456789abcdef") // ids were random before they came from names
 	os.MkdirAll(filepath.Join(dir, "rooms", room.ID), 0o700)
 	s.rooms[room.ID] = room
-	_, err := s.append(room, s.owner, "room", roomBody{Name: "legacy"})
+	_, err := s.append(room, s.owner, "room", fold.RoomBody{Name: "legacy"})
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustPost(t, s, "", "legacy", "msg", msgBody{Text: "still here"})
+	mustPost(t, s, "", "legacy", "msg", fold.MsgBody{Text: "still here"})
 	if st, err := openTest(t, dir).RoomState("legacy", 10); err != nil || len(st.Entries) != 1 {
 		t.Fatalf("after reopen: %v %+v", err, st)
 	}
@@ -736,11 +737,11 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	mustPost(t, s, "", "old", "msg", msgBody{Text: "done here"})
-	if _, err := tryPost(s, "bot", "old", "archive", muteBody{On: true}); err == nil {
+	mustPost(t, s, "", "old", "msg", fold.MsgBody{Text: "done here"})
+	if _, err := tryPost(s, "bot", "old", "archive", fold.MuteBody{On: true}); err == nil {
 		t.Fatal("an agent archived the human's room")
 	}
-	mustPost(t, s, "", "old", "archive", muteBody{On: true})
+	mustPost(t, s, "", "old", "archive", fold.MuteBody{On: true})
 	archived := func() bool {
 		for _, r := range s.Rooms() {
 			if r.Name == "old" {
@@ -753,19 +754,19 @@ func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 	if !archived() {
 		t.Fatal("not archived")
 	}
-	mustPost(t, s, "bot", "old", "msg", msgBody{Text: "closing up", To: []string{"alice"}})
+	mustPost(t, s, "bot", "old", "msg", fold.MsgBody{Text: "closing up", To: []string{"alice"}})
 	if !archived() {
 		t.Fatal("an agent's message brought the room back")
 	}
-	q := mustPost(t, s, "bot", "old", "ask", askBody{Text: "drop the branch?", To: []string{"alice"}})
+	q := mustPost(t, s, "bot", "old", "ask", fold.AskBody{Text: "drop the branch?", To: []string{"alice"}})
 	if archived() {
 		t.Fatal("a question to the person left the room away")
 	}
-	mustPost(t, s, "", "old", "answer", answerBody{Ask: q.ID, Text: "keep it"})
+	mustPost(t, s, "", "old", "answer", fold.AnswerBody{Ask: q.ID, Text: "keep it"})
 	if !archived() {
 		t.Fatal("answered, the room did not go back away")
 	}
-	mustPost(t, s, "", "old", "msg", msgBody{Text: "one more thing"})
+	mustPost(t, s, "", "old", "msg", fold.MsgBody{Text: "one more thing"})
 	if archived() {
 		t.Fatal("the person wrote there and the room stayed away")
 	}
@@ -774,9 +775,9 @@ func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 // A task room is a room like any other: a folder only when its card says so.
 func TestRoomsFolderFromCard(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	mustPost(t, s, "", "PROJ-42", "msg", msgBody{Text: "a task"})
-	mustPost(t, s, "", "builds", "msg", msgBody{Text: "a team chat"})
-	mustPost(t, s, "", "notes", "card", cardBody{Fields: map[string]string{"folder": "misc"}})
+	mustPost(t, s, "", "PROJ-42", "msg", fold.MsgBody{Text: "a task"})
+	mustPost(t, s, "", "builds", "msg", fold.MsgBody{Text: "a team chat"})
+	mustPost(t, s, "", "notes", "card", fold.CardBody{Fields: map[string]string{"folder": "misc"}})
 	got := map[string]string{}
 	for _, r := range s.Rooms() {
 		got[r.Name] = r.Folder
@@ -790,10 +791,10 @@ func TestRoomsCountWhatIsForTheHuman(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("a1")
 	s.Join("a2")
-	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "@a2 build it"})
-	mustPost(t, s, "a2", "r", "msg", msgBody{Text: "@a1 built"})
-	mustPost(t, s, "a1", "r", "msg", msgBody{Text: "@alice done, have a look"})
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "thanks"}) // the human's own words
+	mustPost(t, s, "a1", "r", "msg", fold.MsgBody{Text: "@a2 build it"})
+	mustPost(t, s, "a2", "r", "msg", fold.MsgBody{Text: "@a1 built"})
+	mustPost(t, s, "a1", "r", "msg", fold.MsgBody{Text: "@alice done, have a look"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "thanks"}) // the human's own words
 	r := s.Rooms()[0]
 	if r.Entries != 4 || r.ForMe != 1 {
 		t.Fatalf("entries %d, for the human %d", r.Entries, r.ForMe)
@@ -804,23 +805,23 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("builder")
 	s.Join("old")
-	mustPost(t, s, "builder", "builds", "lease", leaseBody{Res: "main4", Op: "take", TTL: 600})
+	mustPost(t, s, "builder", "builds", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
 	_, sb := s.Subscribe(Filter{For: "old", Room: "main4"}, s.Pos())
-	_, err := tryPost(s, "old", "main4", "lease", leaseBody{Res: "main4", Op: "take"})
+	_, err := tryPost(s, "old", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "take"})
 	var busy *BusyError
 	if !errors.As(err, &busy) || busy.Room != "builds" || !strings.Contains(err.Error(), "in builds") {
 		t.Fatalf("taken from another room: %v", err)
 	}
-	if _, err := tryPost(s, "builder", "main4", "lease", leaseBody{Res: "main4", Op: "release"}); err == nil || !strings.Contains(err.Error(), "release it there") {
+	if _, err := tryPost(s, "builder", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "release"}); err == nil || !strings.Contains(err.Error(), "release it there") {
 		t.Fatalf("released from the wrong room: %v", err)
 	}
-	if _, err := tryPost(s, "builder", "main4", "lease", leaseBody{Res: "main4", Op: "take"}); err == nil || !strings.Contains(err.Error(), "renew it there") {
+	if _, err := tryPost(s, "builder", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "take"}); err == nil || !strings.Contains(err.Error(), "renew it there") {
 		t.Fatalf("renewed from the wrong room: %v", err)
 	}
-	mustPost(t, s, "builder", "builds", "lease", leaseBody{Res: "main4", Op: "release"})
+	mustPost(t, s, "builder", "builds", "lease", fold.LeaseBody{Res: "main4", Op: "release"})
 	select {
 	case v := <-sb.ch:
-		var b msgBody
+		var b fold.MsgBody
 		json.Unmarshal(v.Body, &b)
 		if v.Room != "main4" || !strings.HasPrefix(b.Text, "main4 is free (released by builder)") {
 			t.Fatalf("notice %s: %q", v.Room, b.Text)
@@ -828,7 +829,7 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the waiter in the other room was not told")
 	}
-	mustPost(t, s, "old", "main4", "lease", leaseBody{Res: "main4", Op: "take"})
+	mustPost(t, s, "old", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "take"})
 }
 
 func TestUntaggedGoesToResponsible(t *testing.T) {
@@ -836,21 +837,21 @@ func TestUntaggedGoesToResponsible(t *testing.T) {
 	s.Join("bot")
 	s.Join("boss")
 	to := func(v View) []string {
-		var b msgBody
+		var b fold.MsgBody
 		json.Unmarshal(v.Body, &b)
 		return b.To
 	}
-	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "hi"})); !slices.Equal(got, []string{"all"}) {
+	if got := to(mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "hi"})); !slices.Equal(got, []string{"all"}) {
 		t.Fatalf("no responsible: to = %v, want all", got)
 	}
-	mustPost(t, s, "boss", "r1", "card", cardBody{Fields: map[string]string{"responsible": "bot"}})
-	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "how is it going"})); !slices.Equal(got, []string{"bot"}) {
+	mustPost(t, s, "boss", "r1", "card", fold.CardBody{Fields: map[string]string{"responsible": "bot"}})
+	if got := to(mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "how is it going"})); !slices.Equal(got, []string{"bot"}) {
 		t.Fatalf("untagged: to = %v, want the responsible", got)
 	}
-	if got := to(mustPost(t, s, "", "r1", "msg", msgBody{Text: "@boss look"})); !slices.Equal(got, []string{"boss"}) {
+	if got := to(mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@boss look"})); !slices.Equal(got, []string{"boss"}) {
 		t.Fatalf("tagged: to = %v, want boss", got)
 	}
-	if got := to(mustPost(t, s, "boss", "r1", "msg", msgBody{Text: "note"})); len(got) != 0 {
+	if got := to(mustPost(t, s, "boss", "r1", "msg", fold.MsgBody{Text: "note"})); len(got) != 0 {
 		t.Fatalf("an agent's untagged message: to = %v, want nobody", got)
 	}
 }
@@ -859,14 +860,14 @@ func TestAskerClosesOwnQuestion(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
 	s.Join("carl")
-	q := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}})
-	if _, err := tryPost(s, "carl", "", "answer", answerBody{Ask: q.ID, Text: "no"}); err == nil {
+	q := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
+	if _, err := tryPost(s, "carl", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "no"}); err == nil {
 		t.Fatal("someone else answered a question not addressed to them")
 	}
-	if v := mustPost(t, s, "bot", "", "answer", answerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"}); !strings.Contains(lineOf(v), "✕ bot withdrew #") {
+	if v := mustPost(t, s, "bot", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "no longer needed: told to check all edits"}); !strings.Contains(lineOf(v), "✕ bot withdrew #") {
 		t.Fatalf("closing one's own question reads as an answer: %s", lineOf(v))
 	}
-	if _, err := tryPost(s, "", "", "answer", answerBody{Ask: q.ID, Text: "yes"}); err == nil {
+	if _, err := tryPost(s, "", "", "answer", fold.AnswerBody{Ask: q.ID, Text: "yes"}); err == nil {
 		t.Fatal("a closed question took an answer")
 	}
 }
@@ -874,7 +875,7 @@ func TestAskerClosesOwnQuestion(t *testing.T) {
 func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "hi"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "hi"})
 	inRoom := func() bool {
 		st, _ := s.RoomState("r1", 1)
 		for _, m := range st.Members {
@@ -893,7 +894,7 @@ func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 	if err := s.Leave("r1", "alice"); err == nil {
 		t.Fatal("the human was taken out of a room")
 	}
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "back"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "back"})
 	if !inRoom() {
 		t.Fatal("writing again did not bring bot back")
 	}
@@ -901,21 +902,21 @@ func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 
 func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "before it joined"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before it joined"})
 	if s.Resume("a") != s.Pos() {
 		t.Fatal("a name nobody listened to starts now")
 	}
 	if _, err := s.Join("a"); err != nil {
 		t.Fatal(err)
 	}
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "before it ever listened", To: []string{"a"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before it ever listened", To: []string{"a"}})
 	backlog, sb := s.Subscribe(Filter{For: "a"}, s.Resume("a"))
 	s.Unsubscribe(sb)
 	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "before it ever listened") {
 		t.Fatalf("after join: backlog %v", backlog)
 	}
 	s.Heard(Filter{For: "a"}, s.Pos())
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "while deaf", To: []string{"a"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "while deaf", To: []string{"a"}})
 	backlog, sb = s.Subscribe(Filter{For: "a"}, s.Resume("a"))
 	s.Unsubscribe(sb)
 	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "while deaf") {
@@ -931,8 +932,8 @@ func TestWaitersOutliveARestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	if _, err := tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); err == nil {
+	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	if _, err := tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); err == nil {
 		t.Fatal("want busy")
 	}
 	s.Heard(Filter{For: "a2"}, 1)
@@ -945,7 +946,7 @@ func TestWaitersOutliveARestart(t *testing.T) {
 	}
 	_, sb := s2.Subscribe(Filter{For: "a2"}, s2.Pos())
 	defer s2.Unsubscribe(sb)
-	mustPost(t, s2, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	mustPost(t, s2, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 	select {
 	case v := <-sb.ch:
 		if !strings.Contains(string(v.Body), "m4 is free (released by a1)") {
@@ -964,14 +965,14 @@ func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {
 	for _, n := range []string{"a1", "a2", "a3"} {
 		s.Join(n)
 	}
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.pubOf("a3"), "r"}, {s.pubOf("a2"), "r"}}}})
 	if err := os.WriteFile(filepath.Join(dir, "waits.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s2 := openTest(t, dir)
 	var busy *BusyError
-	if _, err := tryPost(s2, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a3"}) {
+	if _, err := tryPost(s2, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a3"}) {
 		t.Fatalf("a2 refused: %v", err)
 	}
 }
@@ -988,7 +989,7 @@ func TestCursorOfALongDeafNameIsDropped(t *testing.T) {
 	from := s.Pos()
 	_, sb := s.Subscribe(Filter{For: "live"}, from)
 	s.Heard(Filter{For: "live"}, from) // as a watch starts
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "for both", To: []string{"old", "live"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "for both", To: []string{"old", "live"}})
 	<-sb.ch
 	s.now = func() time.Time { return base.Add(cursorAge - time.Hour) }
 	s.Unsubscribe(sb) // gone before it noted the message
@@ -1016,8 +1017,8 @@ func TestWaitersOutliveAKill(t *testing.T) {
 	s.Join("a1")
 	s.Join("a2")
 	go s.keepWaits(t.Context(), 10*time.Millisecond)
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	s.Heard(Filter{For: "a2"}, 1)
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if b, _ := os.ReadFile(filepath.Join(dir, "waits.json")); bytes.Contains(b, []byte(`"a2":1`)) {
@@ -1030,7 +1031,7 @@ func TestWaitersOutliveAKill(t *testing.T) {
 	s2 := openTest(t, dir) // the first never closed: killed
 	_, sb := s2.Subscribe(Filter{For: "a2"}, s2.Resume("a2"))
 	defer s2.Unsubscribe(sb)
-	mustPost(t, s2, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	mustPost(t, s2, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 	for {
 		select {
 		case v := <-sb.ch:
@@ -1047,11 +1048,11 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("a1")
 	s.Join("a2")
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
 	_, wait := s.Subscribe(Filter{For: "a2", Room: "r"}, s.Pos())
-	tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
-	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 	if v := <-wait.ch; v.Kind != "notice" {
 		t.Fatalf("wait got %s", v.Kind)
 	}
@@ -1059,7 +1060,7 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 		t.Fatal("the session watch was woken too")
 	}
 	// A lease of its own running out is news for the session, not for the wait.
-	mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m5", Op: "take", TTL: 600})
+	mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m5", Op: "take", TTL: 600})
 	s.mu.Lock()
 	s.notice("r", s.idents["a2"].pub, "your lease on m5 ran out", false)
 	s.mu.Unlock()
@@ -1071,11 +1072,11 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 func TestRoomWideDoesNotRunLoops(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.join("lp", "loop")
-	mustPost(t, s, "lp", "r", "msg", msgBody{Text: "report"})
+	mustPost(t, s, "lp", "r", "msg", fold.MsgBody{Text: "report"})
 	_, sb := s.Subscribe(Filter{For: "lp"}, s.Pos())
 	defer s.Unsubscribe(sb)
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "everyone"})
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "@lp now"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "everyone"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@lp now"})
 	if len(sb.ch) != 1 {
 		t.Fatalf("the loop was woken %d times, want once: by its name", len(sb.ch))
 	}
@@ -1084,7 +1085,7 @@ func TestRoomWideDoesNotRunLoops(t *testing.T) {
 func TestRoomsShowADeafResponsible(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	tryPost(s, "", "r", "card", cardBody{Fields: map[string]string{"responsible": "bot"}})
+	tryPost(s, "", "r", "card", fold.CardBody{Fields: map[string]string{"responsible": "bot"}})
 	if r := s.Rooms()[0]; !r.Deaf {
 		t.Fatalf("nobody listens for bot: %+v", r)
 	}
@@ -1100,7 +1101,7 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.join("w", "loop")
-	mustPost(t, s, "w", "r", "task", taskBody{State: "working", Text: "watch"})
+	mustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
 	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
 	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
 	st, err := s.RoomState("r", 1)
@@ -1111,7 +1112,7 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 
 func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "hi"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "hi"})
 	s.mu.Lock()
 	room := s.room("r")
 	other := "other-device-key"
@@ -1135,7 +1136,7 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "in"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "in"})
 	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
 	defer s.Unsubscribe(sb)
 	for _, text := range []string{
@@ -1143,21 +1144,21 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 		"run `@bot rebuild` later",
 		"```\n@bot\n```\nok",
 	} {
-		if v := mustPost(t, s, "bot", "r1", "msg", msgBody{Text: text}); strings.Contains(lineOf(v), "→") {
+		if v := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: text}); strings.Contains(lineOf(v), "→") {
 			t.Errorf("%q tagged someone: %s", text, lineOf(v))
 		}
 	}
 	if len(sb.ch) != 0 {
 		t.Errorf("bot woken %d times by quotes and code", len(sb.ch))
 	}
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: " * @return list<int>\n * @param int $id"}); err != nil {
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: " * @return list<int>\n * @param int $id"}); err != nil {
 		t.Errorf("a pasted docblock was refused: %v", err)
 	}
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Text: "@Bot hi"}); err == nil || !strings.Contains(err.Error(), "did you mean bot") {
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@Bot hi"}); err == nil || !strings.Contains(err.Error(), "did you mean bot") {
 		t.Errorf("a name in other case: %v", err)
 	}
 	s.Join("carl")
-	if v := mustPost(t, s, "", "r1", "msg", msgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !strings.Contains(lineOf(v), "→ carl, bot:") {
+	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !strings.Contains(lineOf(v), "→ carl, bot:") {
 		t.Errorf("a reply goes to whom it quotes and whom it tags: %s", lineOf(v))
 	}
 	for a, b := range map[string]bool{"bott": true, "bo": true, "bto": false, "return": false, "rasa": false} {
@@ -1169,11 +1170,11 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 
 func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	mustPost(t, s, "", "builds", "card", cardBody{Fields: map[string]string{"step": "build"}})
-	if _, err := tryPost(s, "", "builds", "archive", muteBody{On: true}); err == nil {
+	mustPost(t, s, "", "builds", "card", fold.CardBody{Fields: map[string]string{"step": "build"}})
+	if _, err := tryPost(s, "", "builds", "archive", fold.MuteBody{On: true}); err == nil {
 		t.Fatal("a pipeline room was archived")
 	}
-	mustPost(t, s, "", "PROJ-1", "card", cardBody{Fields: map[string]string{"e2e": "part 5/7 нет кейсов 3 и 6", "audit": "ok kabramov", "branch": "feature/PROJ-1"}})
+	mustPost(t, s, "", "PROJ-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "part 5/7 нет кейсов 3 и 6", "audit": "ok kabramov", "branch": "feature/PROJ-1"}})
 	for _, r := range s.Rooms() {
 		switch r.Name {
 		case "builds":
@@ -1205,11 +1206,11 @@ func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
 // MRs are a Jira task's: a room whose card names no ticket takes none.
 func TestMRIsAJiraTasks(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	if _, err := tryPost(s, "", "research", "card", cardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/1"}}); err == nil {
+	if _, err := tryPost(s, "", "research", "card", fold.CardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/1"}}); err == nil {
 		t.Fatal("a room with no ticket took an MR")
 	}
-	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"ticket": "https://x.atlassian.net/browse/T-1", "mr": "https://git.example/g/p/-/merge_requests/1"}})
-	mustPost(t, s, "", "T-1", "card", cardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/2"}})
+	mustPost(t, s, "", "T-1", "card", fold.CardBody{Fields: map[string]string{"ticket": "https://x.atlassian.net/browse/T-1", "mr": "https://git.example/g/p/-/merge_requests/1"}})
+	mustPost(t, s, "", "T-1", "card", fold.CardBody{Fields: map[string]string{"mr": "https://git.example/g/p/-/merge_requests/2"}})
 }
 
 // A session of 1 is none known: Git Bash on Windows gives $PPID as 1 under a
@@ -1235,7 +1236,7 @@ func TestHeardStopsAtTheEnd(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")
 	s.Heard(Filter{For: "eva"}, 1<<63)
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "@eva wake", To: []string{"eva"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
 	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
 	s.Unsubscribe(sb)
 	if len(backlog) != 1 {
@@ -1263,7 +1264,7 @@ func TestStaleCursorComesBackToTheEnd(t *testing.T) {
 	s := openTest(t, dir)
 	s.Join("eva")
 	s.Heard(Filter{For: "eva"}, s.Pos()) // a listener read it all, then went
-	mustPost(t, s, "", "r", "msg", msgBody{Text: "@eva wake", To: []string{"eva"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
 	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
 	s.Unsubscribe(sb)
 	if len(backlog) != 1 {

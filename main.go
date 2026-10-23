@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -253,19 +254,19 @@ func run(args []string) error {
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "ask", askBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
+		return wrote(c.write(as, pos[0], "ask", fold.AskBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
 	case "answer":
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, "", "answer", answerBody{Ask: pos[0], Text: said(pos[1:])}))
+		return wrote(c.write(as, "", "answer", fold.AnswerBody{Ask: pos[0], Text: said(pos[1:])}))
 	case "card":
 		return cardCmd(c, as, pos)
 	case "task":
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "task", taskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
+		return wrote(c.write(as, pos[0], "task", fold.TaskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
 	case "lease", "release":
 		return leaseCmd(c, cmd, as, pos, fl)
 	case "name":
@@ -275,7 +276,7 @@ func run(args []string) error {
 	case "tester":
 		return testerCmd(c, pos, fl)
 	case "rights":
-		var r rights
+		var r fold.Rights
 		if err := c.get("/api/rights", &r); err != nil {
 			return err
 		}
@@ -500,7 +501,7 @@ func sendCmd(c *client, as string, pos []string, fl map[string]string) error {
 		return err
 	}
 	text = blob.PlaceAttached(text, paths, files)
-	return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+	return wrote(c.write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 }
 
 // cardCmd shows a room's card, or sets fields given as key=value.
@@ -520,7 +521,7 @@ func cardCmd(c *client, as string, pos []string) error {
 	if err != nil {
 		return err
 	}
-	return wrote(c.write(as, pos[0], "card", cardBody{Fields: fields}))
+	return wrote(c.write(as, pos[0], "card", fold.CardBody{Fields: fields}))
 }
 
 // leaseCmd: crew lease or crew release, as cmd says.
@@ -528,7 +529,7 @@ func leaseCmd(c *client, cmd, as string, pos []string, fl map[string]string) err
 	if err := need(cmd, pos, 1); err != nil {
 		return err
 	}
-	b := leaseBody{Op: "take", Note: fl["note"]}
+	b := fold.LeaseBody{Op: "take", Note: fl["note"]}
 	if cmd == "release" {
 		b.Op = "release"
 	}
@@ -563,7 +564,7 @@ func personCmd(c *client, pos []string) error {
 		return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
 	}
 	if len(pos) == 1 {
-		var m map[string]person
+		var m map[string]fold.Person
 		if err := c.get("/api/people", &m); err != nil {
 			return err
 		}
@@ -581,7 +582,7 @@ func personCmd(c *client, pos []string) error {
 		q["avatar"] = blob.File(refs[0].Sha, refs[0].Name)
 	}
 	q["name"] = pos[0]
-	var m map[string]person
+	var m map[string]fold.Person
 	return c.post("/api/people", q, &m)
 }
 
@@ -668,7 +669,7 @@ func muteCmd(c *client, cmd, as string, pos []string) error {
 		return err
 	}
 	kind := strings.TrimPrefix(cmd, "un")
-	if _, err := c.write(as, pos[0], kind, muteBody{On: kind == cmd}); err != nil {
+	if _, err := c.write(as, pos[0], kind, fold.MuteBody{On: kind == cmd}); err != nil {
 		return err
 	}
 	fmt.Printf("%sd %s\n", cmd, pos[0])
@@ -838,7 +839,7 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 
 // leaseWait takes a lease, and while it is busy waits for Crew to say it is
 // free and tries again.
-func leaseWait(c *client, as, room string, b leaseBody) error {
+func leaseWait(c *client, as, room string, b fold.LeaseBody) error {
 	var who struct {
 		Name string
 		Pos  uint64
@@ -874,7 +875,7 @@ func leaseWait(c *client, as, room string, b leaseBody) error {
 		}
 		for _, v := range views {
 			after = max(after, v.Pos)
-			var m msgBody
+			var m fold.MsgBody
 			json.Unmarshal(v.Body, &m)
 			if v.Kind == "notice" && !strings.HasPrefix(m.Text, res+" is free") {
 				fmt.Fprintln(os.Stderr, lineOf(v)) // delivered once: do not swallow it
@@ -1028,7 +1029,7 @@ func watchCmd(c *client, f Filter, fn func(string)) error {
 	for {
 		var err error
 		after, err = c.watch(context.Background(), f, after, func(v View) {
-			if !service(v.Kind) {
+			if !fold.Service(v.Kind) {
 				fn(lineOf(v))
 			}
 		})
@@ -1180,7 +1181,7 @@ func roomText(st *RoomState) string {
 		s.WriteString("\n")
 	}
 	for _, t := range st.Tasks {
-		if terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
+		if fold.Terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
 			continue // done and over: an agent reads the room before every step
 		}
 		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", journal.Short(t.ID), t.From, t.State, t.Progress, t.Title)
@@ -1191,8 +1192,8 @@ func roomText(st *RoomState) string {
 	}
 	s.WriteString("---\n")
 	for _, v := range st.Entries {
-		var b taskBody
-		if v.Kind == "task" && json.Unmarshal(v.Body, &b) == nil && b.Task != "" && !terminal(b.State) {
+		var b fold.TaskBody
+		if v.Kind == "task" && json.Unmarshal(v.Body, &b) == nil && b.Task != "" && !fold.Terminal(b.State) {
 			continue // as on the page: a task's start and end, not its every step
 		}
 		s.WriteString(lineOf(v))
@@ -1219,6 +1220,6 @@ func markCard(dir, as, room string, fields map[string]string) error {
 	if len(fields) == 0 {
 		return nil
 	}
-	_, err = c.write(as, room, "card", cardBody{Fields: fields})
+	_, err = c.write(as, room, "card", fold.CardBody{Fields: fields})
 	return err
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
 )
 
 // missingFiles: the files entries of the rooms carried name that are not on
@@ -74,8 +75,8 @@ func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 	}
 	// By name in the file, not by its fields: one that does not parse, or set
 	// aside as .bad, still keeps its pictures.
-	people, _ := os.ReadFile(peoplePath(dir))
-	bad, _ := os.ReadFile(peoplePath(dir) + ".bad")
+	people, _ := os.ReadFile(fold.PeoplePath(dir))
+	bad, _ := os.ReadFile(fold.PeoplePath(dir) + ".bad")
 	people = append(people, bad...)
 	files, err := os.ReadDir(filepath.Join(dir, "blobs"))
 	if errors.Is(err, fs.ErrNotExist) {

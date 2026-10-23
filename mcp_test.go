@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 // The JSON-RPC layer agents talk to: each line in, its reply out.
@@ -96,11 +98,11 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
 		t.Fatal(err)
 	}
-	c.write("", "r", "msg", msgBody{Text: "deploy main4 now", To: []string{"a2"}})
+	c.write("", "r", "msg", fold.MsgBody{Text: "deploy main4 now", To: []string{"a2"}})
 	if got, _ := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); !strings.Contains(got, "deploy main4 now") {
 		t.Fatalf("the room's wait: %q", got)
 	}
-	c.write("", "q", "msg", msgBody{Text: "and this", To: []string{"a2"}})
+	c.write("", "q", "msg", fold.MsgBody{Text: "and this", To: []string{"a2"}})
 	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); strings.Contains(got, "deploy main4 now") || !strings.Contains(got, "and this") {
 		t.Fatalf("the wait over all rooms: %q", got)
 	}
@@ -140,7 +142,7 @@ func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 // Numbers are JSON numbers, as the tools' schema says: 10.0 is ten.
 func TestMCPNumbersAreNumbers(t *testing.T) {
 	_, c := startTest(t)
-	c.write("", "r", "msg", msgBody{Text: "hi"})
+	c.write("", "r", "msg", fold.MsgBody{Text: "hi"})
 	m := &mcpServer{c: c}
 	if _, err := m.call("read", json.RawMessage(`{"room":"r","limit":10.0}`)); err != nil {
 		t.Fatalf("read with limit 10.0: %v", err)

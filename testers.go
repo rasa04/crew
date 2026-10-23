@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -37,7 +38,7 @@ func setTestUser(dir, name string, f map[string]*string) (map[string]testUser, e
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	m := loadTestUsers(dir)
-	if !nameRe.MatchString(name) {
+	if !fold.NameRe.MatchString(name) {
 		return m, fmt.Errorf("bad tester name %q", name)
 	}
 	u := m[name]

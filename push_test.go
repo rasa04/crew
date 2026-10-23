@@ -23,6 +23,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 // decryptPush is the device's side of RFC 8291, for the tests.
@@ -279,15 +281,15 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	defer cancel()
 	go p.watch(ctx)
 	time.Sleep(50 * time.Millisecond) // subscribed
-	mustPost(t, s, "", "r1", "ask", askBody{Text: "anyone?", To: []string{"all"}})
+	mustPost(t, s, "", "r1", "ask", fold.AskBody{Text: "anyone?", To: []string{"all"}})
 	f.none() // the human's own
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "ok", To: []string{"all"}})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "ok", To: []string{"all"}})
 	f.none() // a message to all names nobody
-	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}})
+	ask := mustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
 	if n, ok := f.next(); !ok || n.Title != "bot ждёт твоего ответа" || n.URL != "/r1" || n.Tag != "ask:"+ask.ID || strings.Contains(n.Title+n.Body, "rebuild") {
 		t.Fatalf("ask push %+v, %v", n, ok)
 	}
-	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "@alice done"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice done"})
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" || strings.Contains(n.Body, "done") {
 		t.Fatalf("mention push %+v, %v", n, ok)
 	}

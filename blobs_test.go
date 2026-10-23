@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
 )
 
 func TestMessageWithFiles(t *testing.T) {
@@ -21,10 +22,10 @@ func TestMessageWithFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tryPost(s, "", "r1", "msg", msgBody{Files: []blob.FileRef{{Name: "x.png", Sha: strings.Repeat("ab", 32)}}}); err == nil {
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{{Name: "x.png", Sha: strings.Repeat("ab", 32)}}}); err == nil {
 		t.Fatal("a message named a file that is not here")
 	}
-	v := mustPost(t, s, "", "r1", "msg", msgBody{Files: []blob.FileRef{ref}}) // no text: the file is the message
+	v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{ref}}) // no text: the file is the message
 	if got := blob.Of(v.raw); len(got) != 1 || got[0] != ref.Sha+".txt" {
 		t.Fatalf("blobsOf = %v", got)
 	}
@@ -36,7 +37,7 @@ func TestFilesTravelToPeers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+	if _, err := ca.write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "a's file on b", func() bool { return blob.Has(b.store.dir, files[0].Sha+".png") })
@@ -44,7 +45,7 @@ func TestFilesTravelToPeers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cb.write("", "r1", "msg", msgBody{Files: back}); err != nil {
+	if _, err := cb.write("", "r1", "msg", fold.MsgBody{Files: back}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "b's file on a", func() bool { return blob.Has(a.store.dir, back[0].Sha+".pdf") })
@@ -60,10 +61,10 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+	if _, err := ca.write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ca.write("", "r2", "msg", msgBody{Text: "elsewhere"}); err != nil {
+	if _, err := ca.write("", "r2", "msg", fold.MsgBody{Text: "elsewhere"}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the link up with r1 lagging and r2 on b", func() bool {
@@ -83,7 +84,7 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cb.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+	if _, err := cb.write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
 		t.Fatal(err)
 	}
 	file := files[0].Sha + ".png"
@@ -106,8 +107,8 @@ func TestFileIndexFollowsEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustPost(t, a, "", "r1", "msg", msgBody{Files: []blob.FileRef{ref}})
-	mustPost(t, a, "", "r1", "msg", msgBody{Text: "after"})
+	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{ref}})
+	mustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "after"})
 	here := blob.File(ref.Sha, ref.Name)
 	if !a.roomHasBlob("r1", here, 0) || a.roomHasBlob("r2", here, 0) || len(a.missingFiles(func(string) bool { return true })) != 0 {
 		t.Fatal("a file written here is not indexed to its room alone")
@@ -117,7 +118,7 @@ func TestFileIndexFollowsEntries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := mustPost(t, b, "", "r1", "msg", msgBody{Files: []blob.FileRef{other}})
+	v := mustPost(t, b, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{other}})
 	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
 		t.Fatal(err)
 	}
@@ -155,8 +156,8 @@ func TestGCKeepsWhatIsNamedOrYoung(t *testing.T) {
 		return blob.File(ref.Sha, ref.Name)
 	}
 	named, avatar, old, again := put("a.txt", "named"), put("me.png", "face"), put("old.txt", "old"), put("again.txt", "again")
-	mustPost(t, s, "", "r1", "msg", msgBody{Files: []blob.FileRef{{Name: "a.txt", Sha: strings.TrimSuffix(named, ".txt")}}})
-	if _, err := setPerson(s.dir, "alice", &avatar, nil, nil, nil); err != nil {
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Files: []blob.FileRef{{Name: "a.txt", Sha: strings.TrimSuffix(named, ".txt")}}})
+	if _, err := fold.SetPerson(s.dir, "alice", &avatar, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	dayAgo := time.Now().Add(-25 * time.Hour)
@@ -197,7 +198,7 @@ func TestCutFileDoesNotHoldBackItsFeed(t *testing.T) {
 	if err := os.WriteFile(blob.Path(ca.dir, files[0].Sha+".png"), []byte("pix"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ca.write("", "r1", "msg", msgBody{Text: "look", Files: files}); err != nil {
+	if _, err := ca.write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the message on b", func() bool { return fmt.Sprint(b.store.Heads()) == fmt.Sprint(a.store.Heads()) })
@@ -218,7 +219,7 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		mustPost(t, a, "", room, "msg", msgBody{Files: refs})
+		mustPost(t, a, "", room, "msg", fold.MsgBody{Files: refs})
 		files = append(files, blob.File(refs[0].Sha, refs[0].Name))
 	}
 	// The entries reached b from a device that lacked their files.

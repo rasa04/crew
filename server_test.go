@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -107,7 +108,7 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 		got <- vs
 	}()
 	time.Sleep(100 * time.Millisecond)
-	if _, err := c.write("", "r1", "msg", msgBody{Text: "build done", To: []string{"bot"}}); err != nil {
+	if _, err := c.write("", "r1", "msg", fold.MsgBody{Text: "build done", To: []string{"bot"}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -119,10 +120,10 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 		t.Fatal("wait did not wake up")
 	}
 
-	if _, err := c.write("bot", "r1", "lease", leaseBody{Op: "take"}); err != nil {
+	if _, err := c.write("bot", "r1", "lease", fold.LeaseBody{Op: "take"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.write("", "r1", "lease", leaseBody{Op: "take"}); err == nil || !strings.Contains(err.Error(), "leased by bot") {
+	if _, err := c.write("", "r1", "lease", fold.LeaseBody{Op: "take"}); err == nil || !strings.Contains(err.Error(), "leased by bot") {
 		t.Fatalf("err = %v, want busy", err)
 	}
 }
@@ -220,7 +221,7 @@ func TestUIGuard(t *testing.T) {
 // An agent cannot dress up as the human or change the role its rights go by; the page can.
 func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	d, c := startTest(t)
-	set := func(q map[string]string) error { var m map[string]person; return c.post("/api/people", q, &m) }
+	set := func(q map[string]string) error { var m map[string]fold.Person; return c.post("/api/people", q, &m) }
 	if err := set(map[string]string{"name": "bot", "role": "tester"}); err != nil {
 		t.Fatal("the first role, as the mod sets it:", err)
 	}
@@ -232,7 +233,7 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 		t.Fatal("the first role of an agent joined into a new room:", err)
 	}
 	c.post("/api/join", map[string]string{"name": "eva"}, nil)
-	c.write("eva", "r", "msg", msgBody{Text: "at work"})
+	c.write("eva", "r", "msg", fold.MsgBody{Text: "at work"})
 	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {
 		t.Fatal("an agent at work gave itself a role, and the rights that go with it")
 	}
@@ -251,13 +252,13 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- leaseWait(c, "a2", "r", leaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
 	time.Sleep(200 * time.Millisecond)
-	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "release"}); err != nil {
+	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -281,11 +282,11 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- leaseWait(c, "a2", "r", leaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
 	time.Sleep(200 * time.Millisecond)
 	d.close()
 	d2, err := startDaemon(d.store.dir)
@@ -293,7 +294,7 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d2.close)
-	if _, err := c.write("a1", "r", "lease", leaseBody{Res: "m4", Op: "release"}); err != nil {
+	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -313,7 +314,7 @@ func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, room := range []string{"s", "r"} {
-		if _, err := c.write("", room, "msg", msgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
+		if _, err := c.write("", room, "msg", fold.MsgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -348,7 +349,7 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 		t.Fatalf("send as the subagent: %q", got)
 	}
 	// Joined with rooms, the orchestrator hears room-wide messages there.
-	if _, err := c.write("", "t-1", "msg", msgBody{Text: "status?"}); err != nil {
+	if _, err := c.write("", "t-1", "msg", fold.MsgBody{Text: "status?"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := call("wait", `{"as":"orchestrator","timeout_seconds":1}`); err != nil || !strings.Contains(got, "status?") {
@@ -359,8 +360,8 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	c.write("", "open", "msg", msgBody{Text: "for the guest"})
-	c.write("", "secret", "msg", msgBody{Text: "not for the guest"})
+	c.write("", "open", "msg", fold.MsgBody{Text: "for the guest"})
+	c.write("", "secret", "msg", fold.MsgBody{Text: "not for the guest"})
 	var out struct{ Urls []string }
 	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
 		t.Fatalf("share: %v %v", err, out.Urls)
@@ -510,7 +511,7 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 	old := &mcpServer{c: c}
 	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
 	call(old, "join", `{"name":"sub-b"}`)
-	c.write("", "t-2", "msg", msgBody{Text: "while you were away", To: []string{"sub-a"}})
+	c.write("", "t-2", "msg", fold.MsgBody{Text: "while you were away", To: []string{"sub-a"}})
 	m := &mcpServer{c: c} // a resumed session starts a new crew mcp
 	if got, err := call(m, "wait", `{"as":"sub-a","timeout_seconds":1}`); err != nil || !strings.Contains(got, "while you were away") {
 		t.Fatalf("wait after a restart: %q %v", got, err)
@@ -528,13 +529,13 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 
 func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour).UnixMilli()
-	body := func(b taskBody) json.RawMessage { j, _ := json.Marshal(b); return j }
+	body := func(b fold.TaskBody) json.RawMessage { j, _ := json.Marshal(b); return j }
 	st := &RoomState{Name: "r",
 		Tasks: []TaskView{{ID: "aaaa1111", State: "completed", Title: "old build", Updated: old}, {ID: "bbbb2222", State: "working", Title: "deploy", Updated: old}},
 		Entries: []View{
-			{Kind: "task", ID: "bbbb2222", Body: body(taskBody{State: "working", Text: "deploy"})},
-			{Kind: "task", Body: body(taskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
-			{Kind: "task", Body: body(taskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
+			{Kind: "task", ID: "bbbb2222", Body: body(fold.TaskBody{State: "working", Text: "deploy"})},
+			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
+			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
 		}}
 	got := roomText(st)
 	if strings.Contains(got, "old build") || strings.Contains(got, "3/10") || !strings.Contains(got, "working  — deploy") || !strings.Contains(got, "no disk") {
@@ -575,7 +576,7 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 	}
 	var st RoomState
 	c.get("/api/room?name=r", &st)
-	var b msgBody
+	var b fold.MsgBody
 	json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b)
 	if len(b.Files) != 1 || strings.Contains(b.Text, shot) || !strings.Contains(b.Text, "](/no/such.png)") {
 		t.Fatalf("stored %+v", b)
@@ -592,10 +593,10 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	saveRights(d.store.dir, rights{Card: map[string][]string{"ai": {"auditor"}}})
-	c.write("", "TT-1", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
-	c.write("auditor", "TT-1", "card", cardBody{Fields: map[string]string{"ai": "ok"}})
-	c.write("", "TT-2", "card", cardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
+	fold.SaveRights(d.store.dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
+	c.write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
+	c.write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
+	c.write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
 	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
 		t.Fatalf("in release: %q", why)
 	}
@@ -610,11 +611,11 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
 		t.Fatalf("another branch took the track back: %v", st.Card)
 	}
-	c.write("", "TT-3", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
+	c.write("", "TT-3", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
 	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.room("TT-3", 5); return st.Card["build"] }() != "" {
 		t.Fatal("the task's own branch, its key named second, kept its build")
 	}
-	c.write("", "TT-4", "card", cardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
+	c.write("", "TT-4", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
 	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.room("TT-4", 5); return st.Card["build"] }() != "" {
 		t.Fatal("a branch named after another ticket, the room's own by its card, kept its build")
 	}
@@ -644,7 +645,7 @@ func TestLogIsTrimmed(t *testing.T) {
 func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	d, c := startTest(t)
 	for i := range 60 {
-		mustPost(t, d.store, "", "r", "msg", msgBody{Text: strconv.Itoa(i)})
+		mustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: strconv.Itoa(i)})
 	}
 	if st, err := c.room("r", 6000); err != nil || len(st.Entries) != 60 {
 		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)

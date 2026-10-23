@@ -22,6 +22,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 type gitlabMR struct {
@@ -328,7 +330,7 @@ func annulOne(c *client, room string, branches []string, names map[string]string
 		return
 	}
 	as := st.Card["responsible"]
-	if _, err := c.write(as, key, "card", cardBody{Fields: fields}); err != nil {
+	if _, err := c.write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
 		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
 		return
 	}
@@ -338,7 +340,7 @@ func annulOne(c *client, room string, branches []string, names map[string]string
 			people = append(people, m.Name)
 		}
 	}
-	c.write(as, key, "msg", msgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
+	c.write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
 }
 
 // ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.

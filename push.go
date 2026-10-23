@@ -34,6 +34,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -175,7 +176,7 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 	}
 	n := notice{Title: words[what], URL: "/", Tag: what}
 	if who != "" {
-		n.Title = fmt.Sprintf(words[what], cmp.Or(loadPeople(p.store.dir)[who].Display, who))
+		n.Title = fmt.Sprintf(words[what], cmp.Or(fold.LoadPeople(p.store.dir)[who].Display, who))
 	}
 	if room != "" {
 		n.URL, n.Body = "/"+url.PathEscape(room), room
@@ -397,7 +398,7 @@ func (p *pusher) entry(v View) {
 			p.notify("ask:"+v.ID, "ask", v.From, v.Room)
 		}
 	case "msg":
-		var b msgBody
+		var b fold.MsgBody
 		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.kindOf(v.From) == "agent" {
 			p.notify("msg:"+v.ID, "msg", v.From, v.Room)
 		}

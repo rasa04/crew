@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 // The commands of the help text, from a human's terminal, against a daemon.
@@ -139,7 +141,7 @@ func TestSaidKeepsLines(t *testing.T) {
 // refusal later is news again.
 func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	d, c := startTest(t)
-	mustPost(t, d.store, "", "r", "msg", msgBody{Text: "hi"})
+	mustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: "hi"})
 	if _, err := d.store.join("w", "loop"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,11 +183,11 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	}
 	refuse := func(on bool) {
 		t.Helper()
-		r := rights{}
+		r := fold.Rights{}
 		if on {
 			r.Card = map[string][]string{"todo": {"nobody"}}
 		}
-		if err := saveRights(c.dir, r); err != nil {
+		if err := fold.SaveRights(c.dir, r); err != nil {
 			t.Fatal(err)
 		}
 	}

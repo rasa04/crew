@@ -4,12 +4,14 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rasa04/crew/internal/fold"
 )
 
 func TestAgentsComeOutEven(t *testing.T) {
 	dir := t.TempDir()
 	he := "he"
-	setPerson(dir, "builder", nil, nil, &he, nil)
+	fold.SetPerson(dir, "builder", nil, nil, &he, nil)
 	got, names := map[string]int{"he": 1}, map[string]bool{}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
 		p, err := christen(dir, n)
@@ -25,22 +27,22 @@ func TestAgentsComeOutEven(t *testing.T) {
 	if got["she"] != 3 || got["he"] != 3 {
 		t.Errorf("not even: %v", got)
 	}
-	a := loadPeople(dir)["a"]
+	a := fold.LoadPeople(dir)["a"]
 	if p, _ := christen(dir, "a"); p != a || p.Gender != "she" {
 		t.Errorf("a joined again as %+v, was %+v", p, a)
 	}
 	bad, tester := "it", "tester"
-	if _, err := setPerson(dir, "a", nil, nil, &bad, nil); err == nil {
+	if _, err := fold.SetPerson(dir, "a", nil, nil, &bad, nil); err == nil {
 		t.Error("a gender other than she or he was taken")
 	}
-	if m, err := setPerson(dir, "a", nil, nil, nil, &tester); err != nil || m["a"].Role != "tester" {
+	if m, err := fold.SetPerson(dir, "a", nil, nil, nil, &tester); err != nil || m["a"].Role != "tester" {
 		t.Errorf("role: %v %v", m["a"], err)
 	}
-	if word := "Тестер!"; func() error { _, err := setPerson(dir, "a", nil, nil, nil, &word); return err }() == nil {
+	if word := "Тестер!"; func() error { _, err := fold.SetPerson(dir, "a", nil, nil, nil, &word); return err }() == nil {
 		t.Error("a role that is no word was taken")
 	}
 	h, p, err := newAgent(dir, func(string) bool { return false })
-	if err != nil || h != latin(p.Display) || loadPeople(dir)[h] != p || !nameRe.MatchString(h) {
+	if err != nil || h != latin(p.Display) || fold.LoadPeople(dir)[h] != p || !fold.NameRe.MatchString(h) {
 		t.Errorf("a new agent: %q %+v %v", h, p, err)
 	}
 	if h, p, _ := newAgent(dir, func(h string) bool { return !strings.Contains(h, "-") }); h != latin(p.Display)+"-2" { // a participant holds the plain one
