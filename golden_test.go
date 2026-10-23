@@ -5,7 +5,6 @@ package main
 // internal/golden).
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -17,7 +16,6 @@ import (
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/golden"
-	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
@@ -85,14 +83,4 @@ func stdout(t *testing.T, f func() error) (string, error) {
 	os.Stdout = keep
 	w.Close()
 	return string(<-got), err
-}
-
-// The MCP handshake and the tools as agents see them, whole.
-func TestMCPGolden(t *testing.T) {
-	var out bytes.Buffer
-	m := &mcpServer{out: &out}
-	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`))
-	m.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
-	v, _ := json.Marshal(platform.Version())
-	golden.Check(t, "mcp.txt", strings.Replace(out.String(), `"version":`+string(v), `"version":"VERSION"`, 1))
 }

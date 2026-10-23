@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/mcp"
+
 	"cmp"
 	"context"
 	"encoding/json"
@@ -229,7 +231,7 @@ func run(args []string) error {
 	case "asking":
 		return askingCmd(dir)
 	case "mcp":
-		return runMCP(dir)
+		return mcp.Run(dir)
 	case "gc":
 		return gcCmd(dir, fl["yes"] != "")
 	}
@@ -557,7 +559,7 @@ func joinCmd(c *client.Client, pos []string) error {
 		return err
 	}
 	fmt.Println(pos[0], out.Pub)
-	if t := speaks(pos[0], out.Gender, out.Display); t != "" {
+	if t := mcp.Speaks(pos[0], out.Gender, out.Display); t != "" {
 		fmt.Println(t[1:])
 	}
 	return nil

@@ -1,4 +1,4 @@
-package main
+package mcp
 
 import (
 	"bytes"
@@ -15,8 +15,45 @@ import (
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 )
+
+// TestMain lets client.Dial start this binary as the daemon, as it starts
+// crew.
+func TestMain(m *testing.M) {
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		if err := api.Serve(platform.Home()); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// startTest starts a daemon of alice's.
+func startTest(t *testing.T) (*api.Daemon, *client.Client) {
+	t.Helper()
+	// Short path: unix socket paths are capped at 104 bytes on macOS.
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	d, err := api.Start(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	c, err := client.Dial(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, c
+}
 
 // The JSON-RPC layer agents talk to: each line in, its reply out.
 func TestMCPProtocol(t *testing.T) {
@@ -318,4 +355,14 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 	if _, err := m.call("send", json.RawMessage(`{"room":"r","text":"log","files":["no-such.log"]}`)); err == nil || !strings.Contains(err.Error(), "pass an absolute path") {
 		t.Fatalf("a relative path: %v", err)
 	}
+}
+
+// The MCP handshake and the tools as agents see them, whole.
+func TestMCPGolden(t *testing.T) {
+	var out bytes.Buffer
+	m := &mcpServer{out: &out}
+	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`))
+	m.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
+	v, _ := json.Marshal(platform.Version())
+	golden.Check(t, "mcp.txt", strings.Replace(out.String(), `"version":`+string(v), `"version":"VERSION"`, 1))
 }
