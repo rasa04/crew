@@ -894,3 +894,71 @@ func (d *daemon) peerStates() []peerState {
 	}
 	return out
 }
+
+// sendBlobs puts on the peer the blobs these lines name that it lacks.
+func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
+	for _, l := range lines {
+		if err := p.sendFiles(ctx, blobsOf(l)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sendFiles puts on the peer those of files it lacks.
+func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
+	dir := p.s.dir
+	for _, b := range files {
+		if !hasBlob(dir, b) {
+			continue // never reached this device: the peer fetches it elsewhere
+		}
+		if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
+			resp.Body.Close()
+			continue
+		}
+		data, err := os.ReadFile(blobPath(dir, b))
+		if err != nil {
+			return err
+		}
+		if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
+			os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
+			p.s.mu.Lock()
+			p.s.missing[b] = true
+			p.s.mu.Unlock()
+			continue
+		}
+		resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
+	}
+	return nil
+}
+
+// fetchBlobs gets from the peer the blobs these lines name that this device lacks.
+func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
+	for _, l := range lines {
+		p.fetchFiles(ctx, blobsOf(l))
+	}
+}
+
+// fetchFiles gets from the peer those of files this device lacks.
+func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
+	dir := p.s.dir
+	for _, b := range files {
+		if hasBlob(dir, b) {
+			continue
+		}
+		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
+		if err != nil {
+			continue // the peer lacks it too; another may have it
+		}
+		sha, ext, _ := strings.Cut(b, ".")
+		_, err = putBlob(dir, "x."+ext, resp.Body, sha)
+		resp.Body.Close()
+		if err != nil {
+			log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)
+		}
+	}
+}

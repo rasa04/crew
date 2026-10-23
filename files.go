@@ -1,0 +1,95 @@
+package main
+
+// The files entries name: those not on this device yet, for a round to
+// bring, and those nothing names any more (crew gc).
+
+import (
+	"bytes"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+)
+
+// missingFiles: the files entries of the rooms carried name that are not on
+// this device, for a round to ask again; those that came meanwhile drop out.
+// A dialer asks its peer for them; a listener lists them in its heads answer,
+// for the dialer to put. ponytail: asked once a round, and a round lasts while
+// the connection holds: a file no peer had then waits for the next one.
+func (s *Store) missingFiles(carried func(room string) bool) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for f := range s.missing {
+		if hasBlob(s.dir, f) {
+			delete(s.missing, f)
+		} else if s.named(f, carried) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// namedIn keeps of files those an entry of a carried room names: a name that
+// came from a peer is a file name here only then.
+func (s *Store) namedIn(files []string, carried func(room string) bool) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.DeleteFunc(files, func(f string) bool { return !s.named(f, carried) })
+}
+
+func (s *Store) named(f string, carried func(room string) bool) bool {
+	for id, room := range s.rooms {
+		if _, ok := room.files[f]; ok && carried(id) {
+			return true
+		}
+	}
+	return false
+}
+
+// gc finds the blobs nothing names, no line of any room's feed and no
+// person's avatar, that are older than a day: a file comes before the entry
+// naming it (the page uploads, then sends; a peer sends files first). yes
+// deletes them. It reads the files, not the daemon, so it runs either way.
+func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
+	used := map[string]bool{}
+	feeds, err := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, p := range feeds {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return 0, 0, err // what it names is unknown: nothing goes
+		}
+		for line := range bytes.SplitSeq(b, []byte{'\n'}) {
+			for _, f := range blobsOf(line) {
+				used[f] = true
+			}
+		}
+	}
+	// By name in the file, not by its fields: one that does not parse, or set
+	// aside as .bad, still keeps its pictures.
+	people, _ := os.ReadFile(peoplePath(dir))
+	bad, _ := os.ReadFile(peoplePath(dir) + ".bad")
+	people = append(people, bad...)
+	files, err := os.ReadDir(filepath.Join(dir, "blobs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, 0, nil
+	}
+	for _, f := range files {
+		info, ierr := f.Info()
+		if ierr != nil || !info.Mode().IsRegular() || used[f.Name()] || bytes.Contains(people, []byte(f.Name())) || now.Sub(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		if yes {
+			if err := os.Remove(blobPath(dir, f.Name())); err != nil {
+				return n, size, err
+			}
+		}
+		n, size = n+1, size+info.Size()
+	}
+	return n, size, err
+}
