@@ -342,6 +342,55 @@ func TestLeaseIsOneAcrossRoomsOnTwoDevices(t *testing.T) {
 	}
 }
 
+// A take another device granted in another room after this one's lease, on a
+// device that never syncs again to release it, never held: once the winner
+// lets go the resource is free, and every device that knows both agrees.
+func TestLeaseLostOnASilentDeviceDoesNotHold(t *testing.T) {
+	a, b, c := openTest(t, t.TempDir()), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	b.devices[a.owner.pub] = true
+	c.devices[a.owner.pub], c.devices[b.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	b.Join("pc")
+	mustPost(t, b, "pb", "builds", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	for range 5 { // a's take gets the later clock, so b's comes first
+		mustPost(t, a, "pa", "PROJ-1", "msg", msgBody{Text: "busy"})
+	}
+	mustPost(t, a, "pa", "PROJ-1", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil { // and a falls silent
+		t.Fatal(err)
+	}
+	if proj, _ := b.RoomState("PROJ-1", 1); len(proj.Leases) != 0 {
+		t.Fatalf("the lost lease shows: %+v", proj.Leases)
+	}
+	mustPost(t, b, "pb", "builds", "lease", leaseBody{Res: "m4", Op: "release"})
+	released := allLines(b)
+	mustPost(t, b, "pc", "builds", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	// a back at last, from before pc's take: pa hears its lease never held,
+	// and it is released, or a renewal would keep its lost place.
+	_, sa := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	if _, err := a.Ingest(released, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if v := <-sa.ch; !strings.Contains(string(v.Body), "your lease on m4 is void") {
+		t.Fatalf("pa heard %s", v.Body)
+	}
+	if l := a.rooms[roomID("PROJ-1")].leases["m4"]; l != nil {
+		t.Fatalf("pa's lost lease was left: %+v", l)
+	}
+	for _, lines := range [][][]byte{allLines(a), allLines(b)} { // a's first: pc's take lands after pa's
+		if _, err := c.Ingest(lines, "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.Ingest(allLines(b), "peer")
+	for _, s := range []*Store{a, b, c} {
+		if l, _ := s.activeLease("m4"); l == nil || l.holder != b.idents["pc"].pub {
+			t.Fatalf("m4 held by %+v", l)
+		}
+	}
+}
+
 // feedOf is every line of one author's feed in a room of s.
 func feedOf(s *Store, room, name string) [][]byte {
 	return s.FeedAfter(roomID(room), s.pubOf(name), 0, 1000)

@@ -140,6 +140,8 @@ type leaseState struct {
 	until  int64
 	note   string
 	since  uint64 // lamport of the take that began it: of two devices' leases in different rooms the earlier holds
+	from   int64  // when that take was made
+	gone   uint64 // lamport of the release that ended it, 0 while not released
 }
 
 type askState struct {
@@ -164,11 +166,18 @@ type Room struct {
 	members  map[string]bool
 	card     map[string]cardVal
 	leases   map[string]*leaseState
+	past     map[string][]*leaseState // leases that ended, two days back: another room's take may have landed on one (activeLease)
 	asks     map[string]*askState
 	tasks    map[string]*taskState
 	muted    map[string]bool
 	archived map[string]bool  // the keys of the humans who put the room away, until something new happens there
 	files    map[string]int64 // blob file → the time of the newest entry naming it
+}
+
+// ended keeps a lease that ended, dropping those that ended two days before
+// ts: a take still live began within the last one.
+func (r *Room) ended(res string, l *leaseState, ts int64) {
+	r.past[res] = append(slices.DeleteFunc(r.past[res], func(p *leaseState) bool { return p.until < ts-2*maxTTL*1000 }), l)
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -187,6 +196,7 @@ func newRoom(id string) *Room {
 		members:  map[string]bool{},
 		card:     map[string]cardVal{},
 		leases:   map[string]*leaseState{},
+		past:     map[string][]*leaseState{},
 		asks:     map[string]*askState{},
 		tasks:    map[string]*taskState{},
 		muted:    map[string]bool{},
@@ -688,14 +698,18 @@ func (s *Store) apply(r *rec) {
 		switch b.Op {
 		case "take":
 			if !active || l.holder == r.Author {
-				since := r.Lamport
+				since, from := r.Lamport, r.TS
 				if active { // a renewal keeps its place
-					since = l.since
+					since, from = l.since, l.from
+				} else if l != nil {
+					room.ended(b.Res, l, r.TS)
 				}
-				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + min(b.TTL, maxTTL)*1000, note: b.Note, since: since}
+				room.leases[b.Res] = &leaseState{holder: r.Author, until: r.TS + min(b.TTL, maxTTL)*1000, note: b.Note, since: since, from: from}
 			}
 		case "release":
 			if active && l.holder == r.Author {
+				l.gone = r.Lamport
+				room.ended(b.Res, l, r.TS)
 				delete(room.leases, b.Res)
 			}
 		}
@@ -1459,7 +1473,6 @@ func (s *Store) LastSaid(room, name string, ok func(string) bool) string {
 func (s *Store) Rooms() []RoomInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := s.now().UnixMilli()
 	out := []RoomInfo{}
 	for _, r := range s.rooms {
 		if r.Name == "" {
@@ -1494,8 +1507,8 @@ func (s *Store) Rooms() []RoomInfo {
 				}
 			}
 		}
-		for _, l := range r.leases {
-			if l.until > now {
+		for res, l := range r.leases {
+			if held, _ := s.activeLease(res); held == l {
 				info.Leases++
 			}
 		}
@@ -1522,7 +1535,6 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	if room == nil {
 		return nil, fmt.Errorf("no room %q", name)
 	}
-	now := s.now().UnixMilli()
 	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}}
 	people := map[string]bool{}
 	for pub := range room.members {
@@ -1556,7 +1568,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		}
 	}
 	for res, l := range room.leases {
-		if l.until > now {
+		if held, _ := s.activeLease(res); held == l { // a lost one is no lease
 			st.Leases = append(st.Leases, s.leaseView(res, l))
 		}
 	}

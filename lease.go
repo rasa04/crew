@@ -5,6 +5,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,16 +14,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
 // lostLeases: a take from another device that sorts first wins, in this room
 // or another, and the local holder that already went ahead (held: the own
-// leases before a sync) has to hear it. Its lease in another room is
-// released, or it would hold the resource again once the winner lets go. A
-// take the winner's lease outlived in the fold never held at all, though the
-// winner has let go since: its holder hears that, and those waiting for it
-// that it is free; s.mu is held.
+// leases before a sync) has to hear it. A take the winner's lease outlived in
+// the fold never held at all, though the winner has let go since: its holder
+// hears that, and those waiting for it that it is free. Either way a lease
+// left in its room is released: renewed, it would keep its lost place; s.mu
+// is held.
 func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 	now := s.now().UnixMilli()
 	for room, own := range held {
@@ -35,9 +37,9 @@ func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 			case l == nil:
 				s.notice(room.Name, pub, "your lease on "+res+" is void: a take from another device came first; it is free now, lease it again if you still use it", false)
 				s.freed(res, "")
-				continue
+			default:
+				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
 			}
-			s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
 			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
 				if _, err := s.append(room, s.idents[s.names[pub]], "lease", leaseBody{Res: res, Op: "release"}); err != nil {
 					log.Printf("releasing the lost lease on %s: %v", res, err)
@@ -47,22 +49,44 @@ func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 	}
 }
 
-// activeLease finds the live lease on a resource in any room; s.mu is held.
-// Two devices apart can each grant it in a different room: the one taken
-// first in (lamport, holder) order holds it, the same on every device, and
-// the loser's device releases the other (Ingest). ponytail: a loser's device
-// that never syncs again leaves its lease to hold once the winner lets go,
-// until its ttl.
+// activeLease finds who holds a resource now, in any room; s.mu is held.
+// Two devices apart can each grant it in a different room. As within a room,
+// a take that lands on another's live lease loses, here in (lamport, holder)
+// order over every room's leases, ended ones too: the same on every device.
+// The loser never held, so it does not hold once the winner lets go either,
+// whether or not its device syncs again to release it (lostLeases).
 func (s *Store) activeLease(res string) (*leaseState, *Room) {
-	now := s.now().UnixMilli()
-	var best *leaseState
-	var where *Room
+	type grant struct {
+		l    *leaseState
+		room *Room
+	}
+	var all []grant
 	for _, room := range s.rooms {
-		if l := leaseIn(room, res, now); l != nil && (best == nil || newer(best.since, best.holder, l.since, l.holder)) {
-			best, where = l, room
+		for _, l := range room.past[res] {
+			all = append(all, grant{l, room})
+		}
+		if l := room.leases[res]; l != nil {
+			all = append(all, grant{l, room})
 		}
 	}
-	return best, where
+	slices.SortFunc(all, func(a, b grant) int {
+		return cmp.Or(cmp.Compare(a.l.since, b.l.since), strings.Compare(a.l.holder, b.l.holder))
+	})
+	now := s.now().UnixMilli()
+	var held []grant
+	for _, g := range all {
+		// Taken after one held in another room, before its release and before it ran out.
+		if slices.ContainsFunc(held, func(h grant) bool {
+			return h.room != g.room && (h.l.gone == 0 || newer(h.l.gone, h.l.holder, g.l.since, g.l.holder)) && g.l.from < h.l.until
+		}) {
+			continue
+		}
+		if g.l == g.room.leases[res] && g.l.until > now { // held now: nothing sorted after it can take its place
+			return g.l, g.room
+		}
+		held = append(held, g)
+	}
+	return nil, nil
 }
 
 func leaseIn(room *Room, res string, now int64) *leaseState {
@@ -137,8 +161,9 @@ func (s *Store) armWait(res string, until int64) {
 		}
 		var last *leaseState
 		var where *Room
+		now := s.now().UnixMilli()
 		for _, room := range s.rooms {
-			if l := room.leases[res]; l != nil && (last == nil || l.until > last.until) {
+			if l := room.leases[res]; l != nil && l.until <= now && (last == nil || l.until > last.until) { // a lost one may run on
 				last, where = l, room
 			}
 		}
