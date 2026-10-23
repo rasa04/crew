@@ -32,6 +32,22 @@ function spawnWatch(perName: (name: string) => AsyncGenerator<Chunk, void>, spaw
   }
 }
 
+// until polls check till it holds (returns other than false, throws nothing),
+// for at most ms, then fails with its last word: a test waits on what must
+// come, not a fixed guess. What must not come still needs time to pass.
+async function until(check: () => unknown, ms = 2000) {
+  const end = Date.now() + ms
+  for (;;) {
+    try {
+      if (check() !== false) return
+      if (Date.now() > end) throw new Error(`still false after ${ms} ms`)
+    } catch (err) {
+      if (Date.now() > end) throw err
+    }
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+}
+
 test('split keeps the unfinished line for the next chunk', () => {
   expect(split('08:01 [r] a: one\n08:02 [r] b: tw')).toEqual([['08:01 [r] a: one'], '08:02 [r] b: tw'])
   expect(split('o\n\n')).toEqual([['o'], ''])
@@ -58,8 +74,7 @@ test('joining starts the watch and every printed event becomes a prompt', async 
   })
   const ran = await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
   expect(ran.context?.at(-1)).toContain('do not start a Monitor')
-  await new Promise(resolve => setTimeout(resolve, 400))
-  expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'])])
+  await until(() => expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'])]))
 })
 
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
@@ -78,8 +93,7 @@ test('a module reloaded with no session start listens again at its first tool ca
   }, spawned))
   await $.tool.call({ tool: 'Read', file_path: '/x' })
   await $.tool.call({ tool: 'Read', file_path: '/y' })
-  await new Promise(resolve => setTimeout(resolve, 100))
-  expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']])
+  await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]))
 })
 
 test('a resumed session listens again as the names it joined, its own first', async ($, on) => {
@@ -111,17 +125,13 @@ test('a resumed session listens again as the names it joined, its own first', as
     return { text: e.text }
   })
   await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
-  await new Promise(resolve => setTimeout(resolve, 100))
-  expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]) // one process for the names it joined
-  await new Promise(resolve => setTimeout(resolve, 400))
-  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])]) // its own, not a subagent's
+  await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']])) // one process for the names it joined
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])])) // its own, not a subagent's
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-2' })
-  await new Promise(resolve => setTimeout(resolve, 50))
-  expect(JSON.parse(files['/cfg/projects/-w-proj/s1/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  await until(() => expect(JSON.parse(files['/cfg/projects/-w-proj/s1/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] }))
   id = 's2' // a /clear: the watches go on under a new id, and joining again saves them there
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
-  await new Promise(resolve => setTimeout(resolve, 50))
-  expect(JSON.parse(files['/cfg/projects/-w-proj/s2/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] })
+  await until(() => expect(JSON.parse(files['/cfg/projects/-w-proj/s2/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] }))
 })
 
 test('without HOME the names are saved under USERPROFILE, and without either nowhere', async ($, on) => {
@@ -143,8 +153,7 @@ test('without HOME the names are saved under USERPROFILE, and without either now
   await new Promise(resolve => setTimeout(resolve, 50))
   profile = '/u/r'
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
-  await new Promise(resolve => setTimeout(resolve, 50))
-  expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/crew.json'])
+  await until(() => expect(written).toEqual(['/u/r/.claude/projects/-w-proj/s1/crew.json']))
 })
 
 test('names joined together share one watch, and its events say whose they are', async ($, on) => {
@@ -162,9 +171,8 @@ test('names joined together share one watch, and its events say whose they are',
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   const ran = await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   expect(ran.context?.at(-1)).toContain('passes as')
-  await new Promise(resolve => setTimeout(resolve, 400))
+  await until(() => expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: fix it'], ['sub-1'])]))
   expect(spawned).toEqual([['crew', 'watch', '--for', 'boss,sub-1']]) // joined together: one process
-  expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: fix it'], ['sub-1'])])
   expect(submitted[0]).toContain('hand them to the subagent working as sub-1')
 })
 
@@ -181,8 +189,7 @@ test('a subagent joining first does not take the session\'s own name', async ($,
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'builder', agentId: 'ag1' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
-  await new Promise(resolve => setTimeout(resolve, 400))
-  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])])
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])]))
 })
 
 test('an event for several names of the session comes once, for its agents, and a late copy goes to the name it was late for', async ($, on) => {
@@ -193,7 +200,7 @@ test('an event for several names of the session comes once, for its agents, and 
     await new Promise(resolve => setTimeout(resolve, 100))
     if (name !== 'b-2') yield { stream: 'stdout', text: all }
     if (name === 'boss') yield { stream: 'stdout', text: '16:23 [ops] rasa → boss: and you\n' }
-    await new Promise(resolve => setTimeout(resolve, 1000))
+    await new Promise(resolve => setTimeout(resolve, 300)) // past the first copies' gathering, twice over
     if (name === 'b-2') yield { stream: 'stdout', text: all } // a late copy, as after a reconnect
   }))
   on('prompt.submit', ($, e) => {
@@ -201,12 +208,11 @@ test('an event for several names of the session comes once, for its agents, and 
     return { text: e.text }
   })
   for (const name of ['boss', 'a-1', 'b-2']) await $.tool.call({ tool: 'mcp__crew__join', name })
-  await new Promise(resolve => setTimeout(resolve, 1600))
-  expect(submitted).toEqual([
+  await until(() => expect(submitted).toEqual([
     frame(['16:22 [T-1] rasa → all: check it'], ['a-1']),
     frame(['16:23 [ops] rasa → boss: and you']),
     frame(['16:22 [T-1] rasa → all: check it'], ['b-2']),
-  ])
+  ]))
 })
 
 test('events for a subagent go to it, and its hand-back stays out of the orchestrator', async ($, on) => {
@@ -228,9 +234,9 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await new Promise(resolve => setTimeout(resolve, 400))
+  await until(() => expect(sent).toEqual([{ to: 'ag1', message: forSubagent(['09:00 [t-1] rasa → sub-1: fix it'], 'sub-1') }]))
+  await new Promise(resolve => setTimeout(resolve, 50)) // the rest of that flush, which prompts the orchestrator if anything
   expect(submitted).toEqual([])
-  expect(sent).toEqual([{ to: 'ag1', message: forSubagent(['09:00 [t-1] rasa → sub-1: fix it'], 'sub-1') }])
   const back = '<agent-message from="ag1">\n  [Subagent hand-back] done'
   expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Crew' })
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Crew')
@@ -255,7 +261,7 @@ test('an event that names the session itself reaches it, though a subagent took 
     if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
     else {
       yield { stream: 'stdout', text: `${both}\n${all}\n` }
-      await new Promise(resolve => setTimeout(resolve, 500))
+      await new Promise(resolve => setTimeout(resolve, 300)) // past the gathering, twice over
       yield { stream: 'stdout', text: late + '\n' } // the session's own copy, after a-1 took the event
     }
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -266,8 +272,11 @@ test('an event that names the session itself reaches it, though a subagent took 
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'a-1' })
-  await new Promise(resolve => setTimeout(resolve, 1000))
-  expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
+  await until(() => {
+    expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
+    expect(submitted).toEqual([frame([both])])
+  })
+  await new Promise(resolve => setTimeout(resolve, 400)) // the late copy comes 300 ms after the first, and would prompt 100 ms on: none may
   expect(submitted).toEqual([frame([both])])
 })
 
@@ -293,17 +302,16 @@ test('a subagent handed its events shows as working, and so does the session at 
   }))
   const step = async (index: number, agentId?: string) => {
     for await (const c of $.turn.step({ turnId: 'u1', index, model: 'm', effort: 'high', messageCount: index, ...(agentId === undefined ? {} : { agentId }) })) void c
-    await new Promise(resolve => setTimeout(resolve, 50))
   }
+  const at = (n: string) => busy.filter(argv => argv[1] === 'busy' && argv[2] === n && !argv.includes('--off')).map(argv => argv.slice(0, 5))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await new Promise(resolve => setTimeout(resolve, 400))
-  const at = (n: string) => busy.filter(argv => argv[1] === 'busy' && argv[2] === n && !argv.includes('--off')).map(argv => argv.slice(0, 5))
-  expect(at('sub-1')).toEqual([['crew', 'busy', 'sub-1', '--for', '10m']]) // handed its events; joins report idle
+  await until(() => expect(at('sub-1')).toEqual([['crew', 'busy', 'sub-1', '--for', '10m']])) // handed its events; joins report idle
   await step(1, 'ag1')
+  await new Promise(resolve => setTimeout(resolve, 50))
   expect(at('sub-1').length).toBe(1) // a beat at most every 30 s
   await step(2)
-  expect(at('boss')).toEqual([['crew', 'busy', 'boss', '--for', '10m']])
+  await until(() => expect(at('boss')).toEqual([['crew', 'busy', 'boss', '--for', '10m']]))
 })
 
 test('a subagent started under a Crew name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
@@ -386,8 +394,7 @@ test('a subagent gone from the list is still reached by the id it started with',
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-task' })
-  await new Promise(resolve => setTimeout(resolve, 600))
-  expect(sent).toEqual(['ag7'])
+  await until(() => expect(sent).toEqual(['ag7']))
 })
 
 test('a subagent started before the mod loaded is found by its file', async ($, on) => {
@@ -420,8 +427,7 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
   }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await new Promise(resolve => setTimeout(resolve, 600))
-  expect(sent).toEqual(['new2'])
+  await until(() => expect(sent).toEqual(['new2']))
 })
 
 test('a subagent known before its files are read stays the newest under its name', async ($, on) => {
@@ -455,8 +461,7 @@ test('a subagent known before its files are read stays the newest under its name
   await new Promise(resolve => setTimeout(resolve, 50))
   gone = true
   await $.tool.call({ tool: 'mcp__crew__join', name: 'x-2' }) // unknown: its lookup reads the files
-  await new Promise(resolve => setTimeout(resolve, 600))
-  expect(sent).toEqual(['new2'])
+  await until(() => expect(sent).toEqual(['new2']))
 })
 
 test('a working subagent reports where its context is read from and against what window', async ($, on) => {
@@ -482,12 +487,12 @@ test('a working subagent reports where its context is read from and against what
   }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await new Promise(resolve => setTimeout(resolve, 100))
   // Joining reports what is known before anyone works.
-  expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
-  expect(busy).toContainEqual(['crew', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
-  await new Promise(resolve => setTimeout(resolve, 350))
-    expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+  await until(() => {
+    expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--off', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000'])
+    expect(busy).toContainEqual(['crew', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
+  })
+  await until(() => expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '250000']))
 })
 
 test('a skill the page gave to the builder runs only under its name', async ($, on) => {
@@ -532,7 +537,7 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
       return { value: { code: 1, signal: null } }
     }
     yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: back\n' }
-    await new Promise(resolve => setTimeout(resolve, 800))
+    await new Promise(resolve => setTimeout(resolve, 200)) // alive past the gathering; advance waits for it
     return { value: { code: 0, signal: null } }
   })
   on('prompt.submit', ($, e) => {
@@ -540,12 +545,11 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
     return { text: e.text }
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
-  await new Promise(resolve => setTimeout(resolve, 150)) // the names joined in a moment are gathered first
+  await until(() => runs === 1) // the names joined in a moment are gathered first
   await clock.settle()
   await clock.advance(5_000)
-  await new Promise(resolve => setTimeout(resolve, 500))
+  await until(() => expect(submitted.join('\n')).toContain('rasa → w-1: back'))
   expect(runs).toBe(2)
-  expect(submitted.join('\n')).toContain('rasa → w-1: back')
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
 
@@ -577,8 +581,7 @@ test('a name another session holds leaves the shared watch; the others stay in i
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'held' })
-  await new Promise(resolve => setTimeout(resolve, 600))
-  expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])])
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])]))
   const again = await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })
@@ -651,8 +654,7 @@ test('a role the page gave its own window starts as a copy of its file with it, 
   expect(spawned).toEqual(['crew-editor', 'crew:crew-editor', 'crew-task'])
   // The model may name the copy itself: its role is the role's.
   await $.tool.call({ tool: 'Agent', description: 'Ада', prompt: 'go', subagent_type: 'crew:crew-editor' })
-  await new Promise(resolve => setTimeout(resolve, 20))
-  expect(ran).toContainEqual(['crew', 'person', 'Ада', 'role=editor'])
+  await until(() => expect(ran).toContainEqual(['crew', 'person', 'Ада', 'role=editor']))
 })
 
 test('an agent a subagent started and waits on shows the subagent at work, with the subagent\'s own context', async ($, on) => {
@@ -682,7 +684,7 @@ test('an agent a subagent started and waits on shows the subagent at work, with 
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'auditor' })
-  await new Promise(resolve => setTimeout(resolve, 100))
+  await until(() => busy.some(argv => argv[1] === 'busy' && argv[2] === 'auditor'))
   for (const agentId of ['ag2', 'ag3']) for await (const c of $.turn.step({ turnId: 'u1', index: 1, model: 'm', effort: 'high', messageCount: 1, agentId })) void c
   await new Promise(resolve => setTimeout(resolve, 50))
   // At work since it joined, its helper running; one beat in 30 s.
@@ -713,20 +715,18 @@ test('a subagent that ends its turn on helpers still at work stays at work', asy
   on('turn.complete', () => ({ text: '', reason: 'answer' }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'tristan' })
-  await new Promise(resolve => setTimeout(resolve, 100))
-  const end = async () => {
-    await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
-    await new Promise(resolve => setTimeout(resolve, 50))
-  }
-  await end()
   const tristan = () => busy.filter(argv => argv[1] === 'busy' && argv[2] === 'tristan').map(argv => argv[3])
+  await until(() => tristan().length > 0)
+  const end = () => $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
+  await end()
+  await new Promise(resolve => setTimeout(resolve, 50))
   expect(tristan()).toEqual(['--for']) // at work from its join, and its turn's end takes it off no more
   kid = 'completed'
   busy.length = 0
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', agentId: 'ag2', reason: 'answer' })
   await new Promise(resolve => setTimeout(resolve, 50))
   await end()
-  expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off'])
+  await until(() => expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off']))
 })
 
 test('the script of a skill is kept to its runner after a cd into the skill too', async ($, on) => {
