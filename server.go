@@ -46,16 +46,11 @@ type daemon struct {
 	api      *http.Server
 	ui       *http.Server
 	uiAddr   string
-	peerSrv  *http.Server
-	peerAddr string
 	cancel   context.CancelFunc
 	done     chan struct{}
 	stopOnce sync.Once
 
-	peerMu  sync.Mutex
-	peers   []*peerState
-	peerCtx context.Context
-	guests  []peerGuest // other people let into a room by invite, served on the share listener
+	peers *peerNode
 
 	joinMu    sync.Mutex // invites are spent one join at a time
 	shareMu   sync.Mutex
@@ -103,7 +98,7 @@ func startDaemon(dir string) (*daemon, error) {
 		lock.Close()
 		return nil, err
 	}
-	d := &daemon{store: st, dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{})}
+	d := &daemon{store: st, dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{}), peers: newPeerNode(st, dir)}
 	d.busy.Load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
@@ -137,7 +132,7 @@ func startDaemon(dir string) (*daemon, error) {
 		d.ui = &http.Server{Handler: guard(mux, token, d.uiAddr), ReadHeaderTimeout: 5 * time.Second}
 		go d.ui.Serve(tl)
 	}
-	if err := d.startPeers(ctx); err != nil {
+	if err := d.peers.start(ctx); err != nil {
 		log.Printf("peers: %v", err)
 	}
 	if err := d.loadShares(); err != nil {
@@ -154,9 +149,7 @@ func (d *daemon) close() {
 	if d.loops != nil {
 		d.loops.Wait(5 * time.Second)
 	}
-	if d.peerSrv != nil {
-		d.peerSrv.Close()
-	}
+	d.peers.close()
 	if d.shareSrv != nil {
 		d.shareSrv.Close()
 	}
@@ -399,10 +392,10 @@ func (d *daemon) routes() *http.ServeMux {
 			return
 		}
 		if fromUI(r) { // the page shows the devices; the keys it trusts are the terminal's to see
-			writeJSON(w, map[string]any{"peers": d.peerStates()})
+			writeJSON(w, map[string]any{"peers": d.peers.states()})
 			return
 		}
-		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peerStates()})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peers.states()})
 	})
 	// Loops run commands, so only local tools start and stop them; the page
 	// stops a loop by writing "stop" to it.
@@ -496,7 +489,7 @@ func (d *daemon) routes() *http.ServeMux {
 		if err := s.Leave(q.Room, q.Name); err != nil {
 			return nil, err
 		}
-		return map[string]bool{"ok": true}, d.dropGuest(q.Room, pub) // a guest's agent out is the guest let out
+		return map[string]bool{"ok": true}, d.peers.dropGuest(q.Room, pub) // a guest's agent out is the guest let out
 	}))
 	// Another person's invite takes an agent of this device into their room:
 	// the human's call, on the page.
@@ -504,7 +497,7 @@ func (d *daemon) routes() *http.ServeMux {
 		if !fromUI(r) {
 			return nil, status{http.StatusForbidden, errors.New("an invite is taken on the page")}
 		}
-		room, err := d.joinByInvite(q.Code, q.Agent)
+		room, err := d.peers.joinByInvite(q.Code, q.Agent)
 		return map[string]string{"room": room}, err
 	}))
 	// How the page shows a name: a picture uploaded as a blob, a display name.

@@ -15,21 +15,15 @@ package main
 // read the room; serve it over a tailnet, or add TLS, when that matters.
 
 import (
-	"bytes"
-	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,7 +33,6 @@ import (
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
-	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/web"
@@ -63,10 +56,7 @@ func (d *daemon) loadShares() error {
 	if err := platform.LoadJSON(sharesPath(d.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	d.peerMu.Lock()
-	guests := len(d.guests)
-	d.peerMu.Unlock()
-	if len(d.liveShares(false)) > 0 || guests > 0 {
+	if len(d.liveShares(false)) > 0 || d.peers.hasGuests() {
 		return d.listenShares()
 	}
 	return nil
@@ -101,7 +91,7 @@ func (d *daemon) liveShares(urls bool) []share {
 		if sh.Until > now {
 			v := share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
 			if sh.Invite && urls {
-				v.Code = inviteOf(hosts, sh)
+				v.Code = inviteCode(hosts, sh.Room, sh.Token)
 			}
 			for _, h := range hosts {
 				if !sh.Invite {
@@ -138,7 +128,7 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 	var urls []string
 	hosts := d.hosts()
 	if invite {
-		return sh, []string{inviteOf(hosts, sh)}, nil
+		return sh, []string{inviteCode(hosts, sh.Room, sh.Token)}, nil
 	}
 	for _, h := range hosts {
 		urls = append(urls, h+"/s/"+sh.Token)
@@ -193,124 +183,7 @@ func (d *daemon) admitGuest(token string, g peerGuest) (share, error) {
 		return sh, status{http.StatusConflict, err}
 	}
 	d.link(token, true, true)
-	return sh, d.editGuests(func(gs []peerGuest) []peerGuest { return append(gs, g) })
-}
-
-// editGuests changes the guests in peers.json and here at once.
-func (d *daemon) editGuests(f func([]peerGuest) []peerGuest) error {
-	d.peerMu.Lock()
-	defer d.peerMu.Unlock()
-	cfg, err := loadPeers(d.dir)
-	if err != nil {
-		return err
-	}
-	cfg.Guests = f(cfg.Guests)
-	if err := savePeers(d.dir, cfg); err != nil {
-		return err
-	}
-	d.guests = cfg.Guests
-	return nil
-}
-
-// dropGuest lets out of a room the guest whose agent or person this is.
-func (d *daemon) dropGuest(room, pub string) error {
-	return d.editGuests(func(gs []peerGuest) []peerGuest {
-		return slices.DeleteFunc(gs, func(g peerGuest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
-	})
-}
-
-// invite is what an invite code carries: where this machine answers, the
-// room, and the token that is the password to come in by.
-type invite struct {
-	Addrs []string `json:"a"`
-	Room  string   `json:"r"`
-	Token string   `json:"t"`
-}
-
-const invitePrefix = "CREW1."
-
-var tokenRe = regexp.MustCompile(`^[A-Z2-7]{16,64}$`)
-
-// inviteOf: an invite's code, from the listener's addresses (shareHosts).
-func inviteOf(hosts []string, sh share) string {
-	c := invite{Room: sh.Room, Token: sh.Token}
-	for _, h := range hosts {
-		c.Addrs = append(c.Addrs, strings.TrimPrefix(h, "http://"))
-	}
-	b, _ := json.Marshal(c)
-	return invitePrefix + base64.RawURLEncoding.EncodeToString(b)
-}
-
-func parseInvite(code string) (invite, error) {
-	var c invite
-	rest, ok := strings.CutPrefix(strings.TrimSpace(code), invitePrefix)
-	b, err := base64.RawURLEncoding.DecodeString(rest)
-	if !ok || err != nil || json.Unmarshal(b, &c) != nil || len(c.Addrs) == 0 || !tokenRe.MatchString(c.Token) {
-		return c, errors.New("that is not a Crew invite code")
-	}
-	for _, a := range c.Addrs {
-		if _, _, err := net.SplitHostPort(a); err != nil {
-			return c, errors.New("that is not a Crew invite code")
-		}
-	}
-	return c, nil
-}
-
-// joinByInvite takes this device's agent into another person's room by the
-// code they sent: their Crew admits it at the first of its addresses that
-// answers, and this one dials theirs there for that room.
-func (d *daemon) joinByInvite(code, agent string) (string, error) {
-	s := d.store
-	c, err := parseInvite(code)
-	if err != nil {
-		return "", err
-	}
-	agentPub, err := s.Join(agent)
-	if err != nil {
-		return "", err
-	}
-	body, _ := json.Marshal(peerGuest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
-	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
-	var resp *http.Response
-	addr := ""
-	for _, a := range c.Addrs { // a network that keeps its clients apart, or one not shared, does not answer: the next may
-		if resp, err = hc.Post("http://"+a+"/i/"+c.Token+"/join", "application/json", bytes.NewReader(body)); err == nil {
-			addr = a
-			break
-		}
-	}
-	if err != nil {
-		return "", fmt.Errorf("the inviter's Crew does not answer at %s", strings.Join(c.Addrs, ", "))
-	}
-	defer resp.Body.Close()
-	var out struct{ Pub, Name, Room, Error string }
-	json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
-	switch {
-	case resp.StatusCode != http.StatusOK:
-		return "", errors.New(cmp.Or(out.Error, resp.Status))
-	case !journal.IsHexID(out.Pub, 64) || fold.CheckName(out.Room) != nil || out.Room != c.Room:
-		return "", errors.New("the inviter's Crew answered with another room")
-	}
-	pd := peerDial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
-	d.peerMu.Lock()
-	cfg, err := loadPeers(d.dir)
-	if err == nil {
-		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x peerDial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
-		err = savePeers(d.dir, cfg)
-	}
-	dialed := slices.ContainsFunc(d.peers, func(p *peerState) bool { return p.peerDial == pd })
-	d.peerMu.Unlock()
-	if err != nil {
-		return "", err
-	}
-	s.Host(out.Room, out.Pub) // before anything of theirs comes: their word on their side counts
-	if err := s.Enter(agent, []string{out.Room}); err != nil {
-		return "", err
-	}
-	if !dialed {
-		d.dialPeer(pd)
-	}
-	return out.Room, nil
+	return sh, d.peers.addGuest(g)
 }
 
 func (d *daemon) listenShares() error {
@@ -374,7 +247,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		}
 		writeJSON(w, map[string]string{"pub": s.OwnerKey(), "name": s.Owner(), "room": sh.Room})
 	})
-	mux.Handle("/peer/", peerAuth(d.peerRoutes(), d.guestScope))
+	mux.Handle("/peer/", d.peers.guestHandler())
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { web.ServeFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})

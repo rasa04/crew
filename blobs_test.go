@@ -53,7 +53,7 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "the link up with r1 lagging and r2 on b", func() bool {
-		st := a.peerStates()[0]
+		st := a.peers.states()[0]
 		return st.Connected && strings.Contains(st.Error, "/peer/blob/") && strings.Contains(storetest.Texts(b.store, "r2"), "elsewhere")
 	})
 }
@@ -78,7 +78,7 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
-	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peerAddr, Pub: b.store.OwnerKey()}, hc: &http.Client{}}
+	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peers.addr, Pub: b.store.OwnerKey()}, hc: &http.Client{}}
 	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
 	storetest.Eventually(t, "the file fetched in the next round", func() bool { return blob.Has(a.dir, file) })
 }
@@ -131,7 +131,7 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 	if _, err := b.Ingest(storetest.Lines(a), "peer"); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(peerAuth((&daemon{store: b, dir: bDir}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() }))
+	srv := httptest.NewServer(peerAuth(newPeerNode(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() }))
 	defer srv.Close()
 	p := &peerClient{s: a, dir: aDir, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey(), Room: "r1"}, hc: &http.Client{}}
 	ctx, cancel := context.WithCancel(t.Context())

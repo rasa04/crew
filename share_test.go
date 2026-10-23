@@ -220,8 +220,8 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 		t.Fatalf("the code: %+v %v", inv, err)
 	}
 	inv.Addrs = append([]string{"127.0.0.1:1"}, inv.Addrs...) // an address that does not answer, then one that does
-	code := inviteOf(inv.Addrs, share{Room: inv.Room, Token: inv.Token})
-	if room, err := b.joinByInvite(code, "bobbot"); err != nil || room != "r1" {
+	code := inviteCode(inv.Addrs, inv.Room, inv.Token)
+	if room, err := b.peers.joinByInvite(code, "bobbot"); err != nil || room != "r1" {
 		t.Fatalf("join: %q %v", room, err)
 	}
 	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.store, "r1"), "hello bob") })
@@ -249,7 +249,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if _, _, err := b.share("r1", 0, false, true); err == nil {
 		t.Fatal("a guest passes on the host's room")
 	}
-	if _, err := b.joinByInvite(code, "bobbot2"); err == nil {
+	if _, err := b.peers.joinByInvite(code, "bobbot2"); err == nil {
 		t.Fatal("an invite let in a second agent")
 	}
 	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {

@@ -54,7 +54,7 @@ func pair(t *testing.T) (a, b *daemon, ca, cb *client.Client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.close)
-	if err := savePeers(dirs[0], peerConfig{Dial: []peerDial{{Addr: b.peerAddr, Pub: pubs[1]}}}); err != nil {
+	if err := savePeers(dirs[0], peerConfig{Dial: []peerDial{{Addr: b.peers.addr, Pub: pubs[1]}}}); err != nil {
 		t.Fatal(err)
 	}
 	a, err = startDaemon(dirs[0])
@@ -137,7 +137,7 @@ func TestFeedServedToPeersAtOnce(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	storetest.MustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "x"})
-	mux := (&daemon{store: s, dir: dir}).peerRoutes()
+	mux := newPeerNode(s, dir).routes()
 	url := "/peer/feed?room=" + journal.RoomID("r1") + "&author=" + s.OwnerKey() + "&after=0"
 	want := len(s.FeedAfter(journal.RoomID("r1"), s.OwnerKey(), 0, peerBatch))
 	var wg sync.WaitGroup
@@ -155,7 +155,7 @@ func TestFeedServedToPeersAtOnce(t *testing.T) {
 
 func TestDialerChecksThePeersKey(t *testing.T) {
 	a, b, _, _ := pair(t)
-	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peerAddr, Pub: a.store.OwnerKey()}, hc: &http.Client{Timeout: 5 * time.Second}}
+	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peers.addr, Pub: a.store.OwnerKey()}, hc: &http.Client{Timeout: 5 * time.Second}}
 	err := p.syncOnce(t.Context(), func(func(*peerState)) {})
 	if err == nil || !strings.Contains(err.Error(), "does not hold the key") {
 		t.Fatalf("err = %v", err)
@@ -317,7 +317,7 @@ func TestVecheHeadersOnlyForPeersThatDoNotTellTheirBuild(t *testing.T) {
 	aDir, bDir := t.TempDir(), t.TempDir()
 	a := storetest.Open(t, aDir) // dials
 	b := storetest.Open(t, bDir) // listens
-	routes := peerAuth((&daemon{store: b, dir: bDir}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	routes := peerAuth(newPeerNode(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
 
 	// The listener's heads answer to an old dialer, which sends Veche-* alone and no build.
 	for _, told := range []bool{false, true} {
