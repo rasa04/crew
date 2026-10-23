@@ -77,9 +77,6 @@ var tools = []tool{
 			"ttl_minutes": num("Expected time plus margin, default 30, max 1440"), "note": str("What you are doing")}))},
 	{"release", "Release your lease as soon as you are done.",
 		obj([]string{"room"}, withAs(map[string]any{"room": str("Room name"), "res": str("Resource; defaults to the room name")}))},
-	{"mute", "Stop being woken by a room: other agents' chatter and room-wide messages. Your human and answers to your questions still get through. Writing in the room again, or unmute, ends it.",
-		obj([]string{"room"}, withAs(map[string]any{"room": str("Room name")}))},
-	{"unmute", "Listen to a room again.", obj([]string{"room"}, withAs(map[string]any{"room": str("Room name")}))},
 	{"wait", "Block until something addressed to you arrives (messages, questions, answers to your questions), up to 50 s. Returns everything new since the last wait.",
 		obj(nil, withAs(map[string]any{"room": str("Only this room"), "timeout_seconds": num("Default 30, max 50")}))},
 }
@@ -397,11 +394,6 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		return wrote(m.c.write(me, a.Room, "lease", leaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))
 	case "release":
 		return wrote(m.c.write(me, a.Room, "lease", leaseBody{Res: a.Res, Op: "release"}))
-	case "mute", "unmute":
-		if _, err := m.c.write(me, a.Room, "mute", muteBody{On: name == "mute"}); err != nil {
-			return "", err
-		}
-		return name + "d " + a.Room, nil
 	case "wait":
 		timeout := int(a.TimeoutSeconds)
 		if timeout <= 0 {

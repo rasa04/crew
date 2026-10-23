@@ -577,6 +577,9 @@ func (s *Store) apply(r *rec) {
 		}
 	case "mute":
 		var b muteBody
+		if k := s.kinds[r.Author]; k == "agent" || k == "loop" {
+			break // an agent's mute from before agents could not mute: it hears what is addressed to it
+		}
 		if json.Unmarshal(r.Body, &b) == nil {
 			if b.On {
 				room.muted[r.Author] = true
@@ -1018,8 +1021,11 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 		if room == nil {
 			return nil, nil, fmt.Errorf("no room %q", name)
 		}
-		if q.Kind == "archive" && id.Kind != "human" {
-			return nil, nil, errors.New("rooms are archived by their human, from a terminal or the page")
+		if id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
+			if q.Kind == "archive" {
+				return nil, nil, errors.New("rooms are archived by their human, from a terminal or the page")
+			}
+			return nil, nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
 		}
 		if q.Kind == "archive" && b.On && room.card["step"].val != "" {
 			return nil, nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", name)

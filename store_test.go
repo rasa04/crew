@@ -418,53 +418,38 @@ func TestMentionsRoute(t *testing.T) {
 	}
 }
 
-func TestMute(t *testing.T) {
+func TestMuteIsTheHumans(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.Join("bot")
 	s.Join("carl")
-	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "go?", To: []string{"alice"}})
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "here"})
 	_, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
 	defer s.Unsubscribe(sb)
-	woken := func() int {
-		n := len(sb.ch)
-		for len(sb.ch) > 0 {
-			<-sb.ch
-		}
-		return n
-	}
 
-	mustPost(t, s, "bot", "r1", "mute", muteBody{On: true})
-	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "@bot spam"})
-	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "spam", To: []string{"all"}})
-	if n := woken(); n != 0 {
-		t.Fatalf("muted bot woken %d times by carl", n)
+	// An agent is woken by what is addressed to it: it has nothing to mute.
+	if _, err := tryPost(s, "bot", "r1", "mute", muteBody{On: true}); err == nil {
+		t.Fatal("an agent muted a room")
 	}
-	mustPost(t, s, "", "r1", "msg", msgBody{Text: "stop everything"})
-	mustPost(t, s, "", "", "answer", answerBody{Ask: ask.ID, Text: "go"})
-	if n := woken(); n != 2 {
-		t.Fatalf("muted bot woken %d times, want 2: its human and the answer", n)
+	mustPost(t, s, "carl", "r1", "msg", msgBody{Text: "@bot ping"})
+	if n := len(sb.ch); n != 1 {
+		t.Fatalf("bot woken %d times by a message to it, want 1", n)
 	}
 	st, _ := s.RoomState("r1", 1)
 	for _, m := range st.Members {
-		if m.Name == "bot" && (!m.Muted || !m.Listening) {
-			t.Fatalf("bot = %+v, want muted and listening", m)
+		if m.Name == "bot" && m.Muted {
+			t.Fatalf("bot = %+v, want not muted", m)
 		}
 	}
-	mustPost(t, s, "", "r1", "mute", muteBody{On: true}) // the list says it for the room's own human
+
+	// The human mutes a room for themself; it survives a restart.
+	mustPost(t, s, "", "r1", "mute", muteBody{On: true})
 	if rs := s.Rooms(); !slices.ContainsFunc(rs, func(r RoomInfo) bool { return r.Name == "r1" && r.Muted }) {
 		t.Fatalf("rooms = %+v, want r1 muted", rs)
 	}
-
-	// Muted state survives a restart; writing in the room ends it.
 	s2 := openTest(t, dir)
-	_, sb2 := s2.Subscribe(Filter{For: "bot"}, s2.Pos())
-	defer s2.Unsubscribe(sb2)
-	mustPost(t, s2, "carl", "r1", "msg", msgBody{Text: "@bot spam"})
-	mustPost(t, s2, "bot", "r1", "msg", msgBody{Text: "back"})
-	mustPost(t, s2, "carl", "r1", "msg", msgBody{Text: "@bot welcome"})
-	if n := len(sb2.ch); n != 1 {
-		t.Fatalf("bot woken %d times after reopen, want 1 (only after it came back)", n)
+	if rs := s2.Rooms(); !slices.ContainsFunc(rs, func(r RoomInfo) bool { return r.Name == "r1" && r.Muted }) {
+		t.Fatalf("after reopen rooms = %+v, want r1 still muted", rs)
 	}
 }
 
