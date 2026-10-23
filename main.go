@@ -235,99 +235,18 @@ func run(args []string) error {
 		}
 		return nil
 	case "gitlab":
-		if len(pos) != 1 {
-			return errors.New("usage: crew gitlab MR_URL")
-		}
-		line, err := gitlabLine(dir, getenv("LOOP"), pos[0], true)
-		if err != nil {
-			return err
-		}
-		fmt.Println(line)
-		return nil
+		return gitlabCmd(dir, pos)
 	case "task", "jira":
 		if cmd == "task" && (len(pos) == 0 || !strings.Contains(pos[0], "://")) {
 			break // crew task ROOM STATE: a task's progress, below
 		}
-		var line string
-		var card map[string]string
-		var err error
-		if cmd == "task" {
-			typed, fromCard := taskMRs(dir, pos[1:])
-			line, card, err = taskLine(dir, getenv("LOOP"), pos[0], typed, fromCard)
-		} else if len(pos) != 1 {
-			return errors.New("usage: crew jira TICKET_URL")
-		} else {
-			line, card, err = jiraLine(dir, getenv("LOOP"), pos[0])
-		}
-		// The card is marked whatever failed beside it: its watcher has kept
-		// what it saw and will not mark it again.
-		if room, as := getenv("ROOM"), getenv("AS"); room != "" && as != "" && len(card) > 0 {
-			if merr := markCard(dir, as, room, card); merr != nil && err == nil { // a failed run says its error alone: the next look marks again
-				// Said in the room, once: a loop keeps stderr for failed runs alone.
-				// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
-				refused := "Карточка не обновилась: " + merr.Error()
-				p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
-				if b, _ := os.ReadFile(p); string(b) != refused {
-					os.WriteFile(p, []byte(refused), 0o600)
-					if line == "" {
-						line = "~ " + refused
-					} else {
-						line += "\n" + refused
-					}
-				}
-			}
-		}
-		if err != nil {
-			return err
-		}
-		fmt.Println(line)
-		return nil
+		return jiraCmd(dir, cmd, pos)
 	case "prepush":
-		// git's pre-push hook: crew prepush "$2" < refs. A frozen branch, or
-		// one of a ticket in a release, is refused; CREW_FROZEN_OK=1 pushes it
-		// anyway. A push of a task's branch takes its AI audit, build and e2e back.
-		if len(pos) != 1 {
-			return errors.New("usage: crew prepush REMOTE_URL < refs (from a pre-push hook)")
-		}
-		branches, _ := pushedBranches(os.Stdin)
-		why, err := prepush(pos[0], branches)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
-		}
-		c, err := dial(dir)
-		if err == nil {
-			why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
-		} else {
-			fmt.Fprintln(os.Stderr, "crew: could not check whether a ticket is in a release:", err)
-		}
-		if why != "" && getenv("FROZEN_OK") != "1" {
-			fmt.Fprintln(os.Stderr, "crew: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: CREW_FROZEN_OK=1 git push")
-			os.Exit(1)
-		}
-		if err == nil {
-			annulTrack(c, branches)
-		}
-		return nil
+		return prepushCmd(dir, pos)
 	case "asking":
-		// A session's PermissionRequest hook: crew asking < the hook's input.
-		// The page says which agent waits on the prompt; the hook says nothing
-		// and decides nothing, so the prompt shows as ever.
-		var in json.RawMessage
-		if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in) != nil {
-			return nil
-		}
-		if c := socketClient(dir); c.alive() { // a daemon down is not started or waited for: the prompt would wait with it
-			c.post("/api/asking", in, nil)
-		}
-		return nil
+		return askingCmd(dir)
 	case "mcp":
 		return runMCP(dir)
-	}
-	need := func(n int) error {
-		if len(pos) < n {
-			return fmt.Errorf("%s needs %d argument(s); see crew help", cmd, n)
-		}
-		return nil
 	}
 	c, err := dial(dir)
 	if err != nil {
@@ -338,12 +257,6 @@ func run(args []string) error {
 	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
 	}
-	wrote := func(v View, err error) error {
-		if err == nil {
-			fmt.Println(lineOf(v))
-		}
-		return err
-	}
 	switch cmd {
 	case "ui":
 		token, err := os.ReadFile(filepath.Join(dir, "ui.token"))
@@ -352,180 +265,38 @@ func run(args []string) error {
 		}
 		return openURL("http://" + uiListenAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	case "join":
-		if err := need(1); err != nil {
-			return err
-		}
-		var out struct{ Pub, Gender, Display string }
-		if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
-			return err
-		}
-		fmt.Println(pos[0], out.Pub)
-		if t := speaks(pos[0], out.Gender, out.Display); t != "" {
-			fmt.Println(t[1:])
-		}
-		return nil
+		return joinCmd(c, pos)
 	case "rooms":
-		var rooms []RoomInfo
-		if err := c.get("/api/rooms", &rooms); err != nil {
-			return err
-		}
-		var archived []string
-		for _, r := range rooms {
-			if r.Archived {
-				archived = append(archived, r.Name)
-				continue
-			}
-			fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
-				r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
-			if r.Deaf {
-				fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
-			}
-		}
-		if len(archived) > 0 {
-			fmt.Printf("archived: %s\n", strings.Join(archived, ", "))
-		}
-		return nil
+		return roomsCmd(c)
 	case "read":
-		if err := need(1); err != nil {
-			return err
-		}
-		n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
-		st, err := c.room(pos[0], n)
-		if err != nil {
-			return err
-		}
-		fmt.Print(roomText(st))
-		return nil
+		return readCmd(c, pos, fl)
 	case "send":
-		if err := need(2); err != nil {
-			return err
-		}
-		text := said(pos[1:])
-		paths := pictured(text, list(fl["file"]))
-		files, err := attach(c.dir, paths)
-		if err != nil {
-			return err
-		}
-		text = placeAttached(text, paths, files)
-		return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+		return sendCmd(c, as, pos, fl)
 	case "ask":
-		if err := need(2); err != nil {
+		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
 		return wrote(c.write(as, pos[0], "ask", askBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
 	case "answer":
-		if err := need(2); err != nil {
+		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
 		return wrote(c.write(as, "", "answer", answerBody{Ask: pos[0], Text: said(pos[1:])}))
 	case "card":
-		if err := need(1); err != nil {
-			return err
-		}
-		if len(pos) == 1 {
-			st, err := c.room(pos[0], 1)
-			if err != nil {
-				return err
-			}
-			fmt.Print(cardText(st.Card))
-			return nil
-		}
-		fields, err := kv(pos[1:])
-		if err != nil {
-			return err
-		}
-		return wrote(c.write(as, pos[0], "card", cardBody{Fields: fields}))
+		return cardCmd(c, as, pos)
 	case "task":
-		if err := need(2); err != nil {
+		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
 		return wrote(c.write(as, pos[0], "task", taskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
 	case "lease", "release":
-		if err := need(1); err != nil {
-			return err
-		}
-		b := leaseBody{Op: "take", Note: fl["note"]}
-		if cmd == "release" {
-			b.Op = "release"
-		}
-		if len(pos) > 1 {
-			b.Res = pos[1]
-		}
-		if t := fl["ttl"]; t != "" && cmd == "lease" {
-			d, err := time.ParseDuration(t)
-			if err != nil {
-				return err
-			}
-			b.TTL = int64(d / time.Second)
-		}
-		if cmd == "lease" && fl["wait"] != "" {
-			return leaseWait(c, as, pos[0], b)
-		}
-		return wrote(c.write(as, pos[0], "lease", b))
+		return leaseCmd(c, cmd, as, pos, fl)
 	case "name":
-		// A new agent's handle and name: join it under the handle.
-		var out struct{ Name, Display string }
-		if err := c.post("/api/name", map[string]string{}, &out); err != nil {
-			return err
-		}
-		fmt.Printf("%s\t%s\n", out.Name, out.Display)
-		return nil
+		return nameCmd(c)
 	case "person":
-		if len(pos) == 0 {
-			return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
-		}
-		if len(pos) == 1 {
-			var m map[string]person
-			if err := c.get("/api/people", &m); err != nil {
-				return err
-			}
-			return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
-		}
-		q, err := kv(pos[1:], "avatar", "display", "gender", "role")
-		if err != nil {
-			return err
-		}
-		if v := q["avatar"]; v != "" {
-			refs, err := attach(home(), []string{v})
-			if err != nil {
-				return err
-			}
-			q["avatar"] = blobFile(refs[0].Sha, refs[0].Name)
-		}
-		q["name"] = pos[0]
-		var m map[string]person
-		return c.post("/api/people", q, &m)
+		return personCmd(c, pos)
 	case "tester":
-		if len(pos) <= 1 {
-			var m map[string]testUser
-			if err := c.get("/api/testers", &m); err != nil {
-				return err
-			}
-			if len(pos) == 0 { // who has a user: names and logins, no passwords
-				for _, n := range testerNames(m) {
-					fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
-				}
-				return nil
-			}
-			u := m[pos[0]]
-			if fl["env"] == "" {
-				fmt.Printf("login=%s account=%s password=%s\n", u.Login, u.Account, map[bool]string{true: "set", false: "none"}[u.Password != ""])
-				return nil
-			}
-			env, err := testUserEnv(pos[0], u)
-			if err != nil {
-				return err
-			}
-			fmt.Println(env)
-			return nil
-		}
-		q, err := kv(pos[1:], "login", "password", "account", "note")
-		if err != nil {
-			return err
-		}
-		q["name"] = pos[0]
-		var m map[string]any
-		return c.post("/api/testers", q, &m)
+		return testerCmd(c, pos, fl)
 	case "rights":
 		var r rights
 		if err := c.get("/api/rights", &r); err != nil {
@@ -533,169 +304,24 @@ func run(args []string) error {
 		}
 		return json.NewEncoder(os.Stdout).Encode(r)
 	case "agents":
-		var p agentPrefs
-		if len(pos) > 0 {
-			f, err := kv(pos, "model", "effort", "explore", "context")
-			if err != nil {
-				return err
-			}
-			p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
-			if c := f["context"]; c != "" { // context=task:200000
-				role, n, _ := strings.Cut(c, ":")
-				w, err := strconv.Atoi(n)
-				if err != nil {
-					return fmt.Errorf("context=%s: a role and its tokens, task:200000", c)
-				}
-				p.Context = map[string]int{role: w}
-			}
-			if err := c.post("/api/agents", p, &p); err != nil {
-				return err
-			}
-		} else if err := c.get("/api/agents", &p); err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(p)
+		return agentsCmd(c, pos)
 	case "busy":
-		if err := need(1); err != nil {
-			return err
-		}
-		d := 3 * time.Minute
-		if fl["off"] != "" {
-			d = 0
-		} else if fl["for"] != "" {
-			if d, err = time.ParseDuration(fl["for"]); err != nil {
-				return err
-			}
-		}
-		tokens, _ := strconv.ParseInt(fl["tokens"], 10, 64)
-		window, _ := strconv.ParseInt(fl["window"], 10, 64)
-		return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
-			"tokens": tokens, "transcript": fl["transcript"], "window": window}, nil)
+		return busyCmd(c, pos, fl)
 	case "mute", "unmute", "archive", "unarchive":
-		if err := need(1); err != nil {
-			return err
-		}
-		kind := strings.TrimPrefix(cmd, "un")
-		if _, err := c.write(as, pos[0], kind, muteBody{On: kind == cmd}); err != nil {
-			return err
-		}
-		fmt.Printf("%sd %s\n", cmd, pos[0])
-		return nil
+		return muteCmd(c, cmd, as, pos)
 	case "watch":
-		onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
-		session, _ := strconv.Atoi(fl["session"])
-		forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
-		names := list(forWhom)
-		if len(names) < 2 {
-			return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
-		}
-		// Several names in one process (a session's agents): each line goes
-		// out after its name and a tab; a name refused says so on stderr, after
-		// its name too, and the others go on.
-		var mu sync.Mutex
-		var wg sync.WaitGroup
-		for _, n := range names {
-			wg.Go(func() {
-				err := watchCmd(c, Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
-					mu.Lock()
-					defer mu.Unlock()
-					fmt.Printf("%s\t%s\n", n, line)
-				})
-				mu.Lock()
-				defer mu.Unlock()
-				fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
-			})
-		}
-		wg.Wait()
-		return errors.New("not listening for any of " + forWhom)
+		return watchFor(c, as, fl)
 	case "on":
-		if len(tail) == 0 || fl["for"] == "" {
-			return errors.New("usage: crew on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
-		}
-		if batchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
-			return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
-		}
-		if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
-			onExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
-		}
-		return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
-			argv := make([]string, len(tail))
-			for i, a := range tail {
-				argv[i] = strings.ReplaceAll(a, "{}", line)
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // one hung run must not hold every next event
-			defer cancel()
-			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-			if err := cmd.Run(); err != nil {
-				fmt.Fprintln(os.Stderr, "crew on:", err)
-			}
-		})
+		return onCmd(c, fl, tail)
 	case "loop":
 		if len(pos) == 2 && pos[0] == "stop" && len(tail) == 0 {
-			if err := c.post("/api/loop/stop", map[string]string{"name": pos[1], "by": as}, nil); err != nil {
-				return err
-			}
-			fmt.Println("stopped", pos[1])
-			return nil
+			return loopStop(c, as, pos[1])
 		}
 		return loopCmd(c, as, pos, fl, tail)
 	case "loops":
-		var all []Loop
-		if err := c.get("/api/loops", &all); err != nil {
-			return err
-		}
-		slices.SortFunc(all, func(a, b Loop) int { return cmp.Compare(a.Name, b.Name) })
-		for _, lp := range all {
-			ran := "not yet"
-			if lp.Ran > 0 {
-				next := time.Until(time.UnixMilli(lp.Ran).Add(lp.pace())).Round(time.Second)
-				ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
-			}
-			now, _ := os.ReadFile(nowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
-			fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
-				lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
-		}
-		return nil
+		return loopsCmd(c, dir)
 	case "share", "shares":
-		// Showing a room to someone outside your devices is the human's call.
-		if inAgent() {
-			return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
-		}
-		if cmd == "shares" {
-			var all []share
-			if err := c.get("/api/shares", &all); err != nil {
-				return err
-			}
-			for _, sh := range all {
-				fmt.Printf("%s until %s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"))
-			}
-			return nil
-		}
-		if err := need(1); err != nil {
-			return err
-		}
-		if pos[0] == "stop" && len(pos) == 2 {
-			var out struct{ Stopped int }
-			if err := c.post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
-				return err
-			}
-			fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
-			return nil
-		}
-		hours, _ := strconv.ParseFloat(fl["hours"], 64)
-		var out struct {
-			Until int64
-			Urls  []string
-		}
-		if err := c.post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
-			return err
-		}
-		fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
-		for _, u := range out.Urls {
-			fmt.Println("  " + u)
-		}
-		return nil
+		return shareCmd(c, cmd, pos, fl)
 	case "stop":
 		return c.post("/api/stop", nil, nil)
 	case "peer":
@@ -706,6 +332,477 @@ func run(args []string) error {
 		return peerCmd(c, dir, pos)
 	}
 	return fmt.Errorf("unknown command %q; see crew help", cmd)
+}
+
+// need: the error when a command has fewer than n arguments.
+func need(cmd string, pos []string, n int) error {
+	if len(pos) < n {
+		return fmt.Errorf("%s needs %d argument(s); see crew help", cmd, n)
+	}
+	return nil
+}
+
+// wrote prints a write as watch would show it.
+func wrote(v View, err error) error {
+	if err == nil {
+		fmt.Println(lineOf(v))
+	}
+	return err
+}
+
+func gitlabCmd(dir string, pos []string) error {
+	if len(pos) != 1 {
+		return errors.New("usage: crew gitlab MR_URL")
+	}
+	line, err := gitlabLine(dir, getenv("LOOP"), pos[0], true)
+	if err != nil {
+		return err
+	}
+	fmt.Println(line)
+	return nil
+}
+
+// jiraCmd: crew jira TICKET_URL, or crew task TICKET_URL [MR_URL...]; in a
+// loop it also marks the card of the loop's room.
+func jiraCmd(dir, cmd string, pos []string) error {
+	var line string
+	var card map[string]string
+	var err error
+	if cmd == "task" {
+		typed, fromCard := taskMRs(dir, pos[1:])
+		line, card, err = taskLine(dir, getenv("LOOP"), pos[0], typed, fromCard)
+	} else if len(pos) != 1 {
+		return errors.New("usage: crew jira TICKET_URL")
+	} else {
+		line, card, err = jiraLine(dir, getenv("LOOP"), pos[0])
+	}
+	// The card is marked whatever failed beside it: its watcher has kept
+	// what it saw and will not mark it again.
+	if room, as := getenv("ROOM"), getenv("AS"); room != "" && as != "" && len(card) > 0 {
+		if merr := markCard(dir, as, room, card); merr != nil && err == nil { // a failed run says its error alone: the next look marks again
+			// Said in the room, once: a loop keeps stderr for failed runs alone.
+			// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
+			refused := "Карточка не обновилась: " + merr.Error()
+			p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
+			if b, _ := os.ReadFile(p); string(b) != refused {
+				os.WriteFile(p, []byte(refused), 0o600)
+				if line == "" {
+					line = "~ " + refused
+				} else {
+					line += "\n" + refused
+				}
+			}
+		}
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Println(line)
+	return nil
+}
+
+// prepushCmd is git's pre-push hook: crew prepush "$2" < refs. A frozen branch,
+// or one of a ticket in a release, is refused; CREW_FROZEN_OK=1 pushes it
+// anyway. A push of a task's branch takes its AI audit, build and e2e back.
+func prepushCmd(dir string, pos []string) error {
+	if len(pos) != 1 {
+		return errors.New("usage: crew prepush REMOTE_URL < refs (from a pre-push hook)")
+	}
+	branches, _ := pushedBranches(os.Stdin)
+	why, err := prepush(pos[0], branches)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
+	}
+	c, err := dial(dir)
+	if err == nil {
+		why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
+	} else {
+		fmt.Fprintln(os.Stderr, "crew: could not check whether a ticket is in a release:", err)
+	}
+	if why != "" && getenv("FROZEN_OK") != "1" {
+		fmt.Fprintln(os.Stderr, "crew: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: CREW_FROZEN_OK=1 git push")
+		os.Exit(1)
+	}
+	if err == nil {
+		annulTrack(c, branches)
+	}
+	return nil
+}
+
+// askingCmd is a session's PermissionRequest hook: crew asking < the hook's
+// input. The page says which agent waits on the prompt; the hook says nothing
+// and decides nothing, so the prompt shows as ever.
+func askingCmd(dir string) error {
+	var in json.RawMessage
+	if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in) != nil {
+		return nil
+	}
+	if c := socketClient(dir); c.alive() { // a daemon down is not started or waited for: the prompt would wait with it
+		c.post("/api/asking", in, nil)
+	}
+	return nil
+}
+
+func joinCmd(c *client, pos []string) error {
+	if err := need("join", pos, 1); err != nil {
+		return err
+	}
+	var out struct{ Pub, Gender, Display string }
+	if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
+		return err
+	}
+	fmt.Println(pos[0], out.Pub)
+	if t := speaks(pos[0], out.Gender, out.Display); t != "" {
+		fmt.Println(t[1:])
+	}
+	return nil
+}
+
+func roomsCmd(c *client) error {
+	var rooms []RoomInfo
+	if err := c.get("/api/rooms", &rooms); err != nil {
+		return err
+	}
+	var archived []string
+	for _, r := range rooms {
+		if r.Archived {
+			archived = append(archived, r.Name)
+			continue
+		}
+		fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
+			r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+		if r.Deaf {
+			fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
+		}
+	}
+	if len(archived) > 0 {
+		fmt.Printf("archived: %s\n", strings.Join(archived, ", "))
+	}
+	return nil
+}
+
+func readCmd(c *client, pos []string, fl map[string]string) error {
+	if err := need("read", pos, 1); err != nil {
+		return err
+	}
+	n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
+	st, err := c.room(pos[0], n)
+	if err != nil {
+		return err
+	}
+	fmt.Print(roomText(st))
+	return nil
+}
+
+func sendCmd(c *client, as string, pos []string, fl map[string]string) error {
+	if err := need("send", pos, 2); err != nil {
+		return err
+	}
+	text := said(pos[1:])
+	paths := pictured(text, list(fl["file"]))
+	files, err := attach(c.dir, paths)
+	if err != nil {
+		return err
+	}
+	text = placeAttached(text, paths, files)
+	return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+}
+
+// cardCmd shows a room's card, or sets fields given as key=value.
+func cardCmd(c *client, as string, pos []string) error {
+	if err := need("card", pos, 1); err != nil {
+		return err
+	}
+	if len(pos) == 1 {
+		st, err := c.room(pos[0], 1)
+		if err != nil {
+			return err
+		}
+		fmt.Print(cardText(st.Card))
+		return nil
+	}
+	fields, err := kv(pos[1:])
+	if err != nil {
+		return err
+	}
+	return wrote(c.write(as, pos[0], "card", cardBody{Fields: fields}))
+}
+
+// leaseCmd: crew lease or crew release, as cmd says.
+func leaseCmd(c *client, cmd, as string, pos []string, fl map[string]string) error {
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	b := leaseBody{Op: "take", Note: fl["note"]}
+	if cmd == "release" {
+		b.Op = "release"
+	}
+	if len(pos) > 1 {
+		b.Res = pos[1]
+	}
+	if t := fl["ttl"]; t != "" && cmd == "lease" {
+		d, err := time.ParseDuration(t)
+		if err != nil {
+			return err
+		}
+		b.TTL = int64(d / time.Second)
+	}
+	if cmd == "lease" && fl["wait"] != "" {
+		return leaseWait(c, as, pos[0], b)
+	}
+	return wrote(c.write(as, pos[0], "lease", b))
+}
+
+// nameCmd prints a new agent's handle and name: join it under the handle.
+func nameCmd(c *client) error {
+	var out struct{ Name, Display string }
+	if err := c.post("/api/name", map[string]string{}, &out); err != nil {
+		return err
+	}
+	fmt.Printf("%s\t%s\n", out.Name, out.Display)
+	return nil
+}
+
+func personCmd(c *client, pos []string) error {
+	if len(pos) == 0 {
+		return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
+	}
+	if len(pos) == 1 {
+		var m map[string]person
+		if err := c.get("/api/people", &m); err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
+	}
+	q, err := kv(pos[1:], "avatar", "display", "gender", "role")
+	if err != nil {
+		return err
+	}
+	if v := q["avatar"]; v != "" {
+		refs, err := attach(home(), []string{v})
+		if err != nil {
+			return err
+		}
+		q["avatar"] = blobFile(refs[0].Sha, refs[0].Name)
+	}
+	q["name"] = pos[0]
+	var m map[string]person
+	return c.post("/api/people", q, &m)
+}
+
+func testerCmd(c *client, pos []string, fl map[string]string) error {
+	if len(pos) <= 1 {
+		var m map[string]testUser
+		if err := c.get("/api/testers", &m); err != nil {
+			return err
+		}
+		if len(pos) == 0 { // who has a user: names and logins, no passwords
+			for _, n := range testerNames(m) {
+				fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
+			}
+			return nil
+		}
+		u := m[pos[0]]
+		if fl["env"] == "" {
+			fmt.Printf("login=%s account=%s password=%s\n", u.Login, u.Account, map[bool]string{true: "set", false: "none"}[u.Password != ""])
+			return nil
+		}
+		env, err := testUserEnv(pos[0], u)
+		if err != nil {
+			return err
+		}
+		fmt.Println(env)
+		return nil
+	}
+	q, err := kv(pos[1:], "login", "password", "account", "note")
+	if err != nil {
+		return err
+	}
+	q["name"] = pos[0]
+	var m map[string]any
+	return c.post("/api/testers", q, &m)
+}
+
+func agentsCmd(c *client, pos []string) error {
+	var p agentPrefs
+	if len(pos) > 0 {
+		f, err := kv(pos, "model", "effort", "explore", "context")
+		if err != nil {
+			return err
+		}
+		p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
+		if c := f["context"]; c != "" { // context=task:200000
+			role, n, _ := strings.Cut(c, ":")
+			w, err := strconv.Atoi(n)
+			if err != nil {
+				return fmt.Errorf("context=%s: a role and its tokens, task:200000", c)
+			}
+			p.Context = map[string]int{role: w}
+		}
+		if err := c.post("/api/agents", p, &p); err != nil {
+			return err
+		}
+	} else if err := c.get("/api/agents", &p); err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(p)
+}
+
+func busyCmd(c *client, pos []string, fl map[string]string) error {
+	if err := need("busy", pos, 1); err != nil {
+		return err
+	}
+	d := 3 * time.Minute
+	if fl["off"] != "" {
+		d = 0
+	} else if fl["for"] != "" {
+		var err error
+		if d, err = time.ParseDuration(fl["for"]); err != nil {
+			return err
+		}
+	}
+	tokens, _ := strconv.ParseInt(fl["tokens"], 10, 64)
+	window, _ := strconv.ParseInt(fl["window"], 10, 64)
+	return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
+		"tokens": tokens, "transcript": fl["transcript"], "window": window}, nil)
+}
+
+// muteCmd: mute, unmute, archive or unarchive, as cmd says.
+func muteCmd(c *client, cmd, as string, pos []string) error {
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	kind := strings.TrimPrefix(cmd, "un")
+	if _, err := c.write(as, pos[0], kind, muteBody{On: kind == cmd}); err != nil {
+		return err
+	}
+	fmt.Printf("%sd %s\n", cmd, pos[0])
+	return nil
+}
+
+// watchFor is crew watch: one name's events, or several names' in one process.
+func watchFor(c *client, as string, fl map[string]string) error {
+	onOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
+	session, _ := strconv.Atoi(fl["session"])
+	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
+	names := list(forWhom)
+	if len(names) < 2 {
+		return watchCmd(c, Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
+	}
+	// Several names in one process (a session's agents): each line goes
+	// out after its name and a tab; a name refused says so on stderr, after
+	// its name too, and the others go on.
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, n := range names {
+		wg.Go(func() {
+			err := watchCmd(c, Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
+				mu.Lock()
+				defer mu.Unlock()
+				fmt.Printf("%s\t%s\n", n, line)
+			})
+			mu.Lock()
+			defer mu.Unlock()
+			fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
+		})
+	}
+	wg.Wait()
+	return errors.New("not listening for any of " + forWhom)
+}
+
+// onCmd runs the command after "--" per event, {} replaced by the event's line.
+func onCmd(c *client, fl map[string]string, tail []string) error {
+	if len(tail) == 0 || fl["for"] == "" {
+		return errors.New("usage: crew on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
+	}
+	if batchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
+		return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
+	}
+	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
+		onExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
+	}
+	return watchCmd(c, Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
+		argv := make([]string, len(tail))
+		for i, a := range tail {
+			argv[i] = strings.ReplaceAll(a, "{}", line)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // one hung run must not hold every next event
+		defer cancel()
+		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+		if err := cmd.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "crew on:", err)
+		}
+	})
+}
+
+func loopStop(c *client, as, name string) error {
+	if err := c.post("/api/loop/stop", map[string]string{"name": name, "by": as}, nil); err != nil {
+		return err
+	}
+	fmt.Println("stopped", name)
+	return nil
+}
+
+func loopsCmd(c *client, dir string) error {
+	var all []Loop
+	if err := c.get("/api/loops", &all); err != nil {
+		return err
+	}
+	slices.SortFunc(all, func(a, b Loop) int { return cmp.Compare(a.Name, b.Name) })
+	for _, lp := range all {
+		ran := "not yet"
+		if lp.Ran > 0 {
+			next := time.Until(time.UnixMilli(lp.Ran).Add(lp.pace())).Round(time.Second)
+			ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
+		}
+		now, _ := os.ReadFile(nowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
+		fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
+			lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
+	}
+	return nil
+}
+
+// shareCmd: crew share ROOM, crew share stop ROOM, or crew shares, as cmd says.
+func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
+	// Showing a room to someone outside your devices is the human's call.
+	if inAgent() {
+		return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+	}
+	if cmd == "shares" {
+		var all []share
+		if err := c.get("/api/shares", &all); err != nil {
+			return err
+		}
+		for _, sh := range all {
+			fmt.Printf("%s until %s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"))
+		}
+		return nil
+	}
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	if pos[0] == "stop" && len(pos) == 2 {
+		var out struct{ Stopped int }
+		if err := c.post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
+			return err
+		}
+		fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
+		return nil
+	}
+	hours, _ := strconv.ParseFloat(fl["hours"], 64)
+	var out struct {
+		Until int64
+		Urls  []string
+	}
+	if err := c.post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
+		return err
+	}
+	fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
+	for _, u := range out.Urls {
+		fmt.Println("  " + u)
+	}
+	return nil
 }
 
 func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
