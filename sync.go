@@ -16,6 +16,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -32,8 +34,8 @@ import (
 // keys; every entry is checked against its author's signature and feed chain,
 // so a peer can delay or drop entries but never forge them.
 //
-// ponytail: plain HTTP, meant for a tailnet or VPN that already encrypts.
-// Over an open network wrap it in TLS pinned to the node key.
+// Plain HTTP over Tailscale only (onTailnet), which encrypts: one's own
+// devices neither dial nor take a peer off it.
 // Another person's Crew syncs one room by invite (share.go): a guest the
 // listener scopes to it, a dial that carries only it.
 
@@ -713,6 +715,40 @@ func (p *peerClient) carriesRoom(id string) bool {
 
 func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(feedOfLine(line)[0]) }
 
+// Rooms go between devices over Tailscale only, whose WireGuard encrypts
+// them, or within this machine: on a plain network they would go in the
+// clear. Entries are signed either way; this keeps them from being read.
+var tailnets = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+
+// onTailnet: whether addr (host:port) is a Tailscale address or this machine's.
+func onTailnet(addr string) bool {
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil {
+		return false
+	}
+	ip := ap.Addr().Unmap()
+	return ip.IsLoopback() || slices.ContainsFunc(tailnets, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+// dialTailnet refuses a peer whose name resolved off Tailscale.
+func dialTailnet(_, address string, _ syscall.RawConn) error {
+	if !onTailnet(address) {
+		return fmt.Errorf("%s is not on Tailscale: devices sync over Tailscale only", address)
+	}
+	return nil
+}
+
+// onlyTailnet turns away a peer that came over a plain network.
+func onlyTailnet(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !onTailnet(r.RemoteAddr) {
+			http.Error(w, "devices sync over Tailscale only", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 // startPeers opens the peer listener and keeps a connection to every dial peer.
 func (d *daemon) startPeers(ctx context.Context) error {
 	cfg, err := loadPeers(d.store.dir)
@@ -723,7 +759,7 @@ func (d *daemon) startPeers(ctx context.Context) error {
 		// ponytail: a file of the largest size arrives within ReadTimeout over
 		// ~0.7 Mbit/s; raise it for slower links.
 		admit := func(k string) (*scope, bool) { return nil, slices.Contains(cfg.Allow, k) }
-		d.peerSrv = &http.Server{Handler: peerAuth(d.peerRoutes(), admit), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Minute}
+		d.peerSrv = &http.Server{Handler: onlyTailnet(peerAuth(d.peerRoutes(), admit)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Minute}
 		listen := func() error {
 			ln, err := net.Listen("tcp", cfg.Listen)
 			if err != nil {
@@ -771,8 +807,12 @@ func (d *daemon) dialPeer(pd peerDial) {
 	ctx := d.peerCtx
 	d.peerMu.Unlock()
 	set := func(f func(*peerState)) { d.peerMu.Lock(); f(st); d.peerMu.Unlock() }
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}
+	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
+		dialer.Control = dialTailnet
+	}
 	p := &peerClient{s: d.store, conf: pd, hc: &http.Client{Transport: &http.Transport{
-		DialContext:           (&net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}).DialContext,
+		DialContext:           dialer.DialContext,
 		ResponseHeaderTimeout: 20 * time.Second,
 	}}}
 	go func() {

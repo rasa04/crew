@@ -758,3 +758,33 @@ func TestPersonNamesAreTheDaemonsToo(t *testing.T) {
 		t.Fatalf("the page answers as %v, the daemon refuses: %v", names, err)
 	}
 }
+
+// Devices sync over Tailscale or within the machine, never a plain network.
+func TestOnTailnet(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"100.66.245.28:7879":         true, // a tailnet IP
+		"[fd7a:115c:a1e0::1]:7879":   true, // a tailnet IPv6
+		"127.0.0.1:7879":             true, // this machine
+		"[::1]:7879":                 true,
+		"[::ffff:100.92.241.86]:443": true,  // v4-mapped tailnet
+		"192.168.1.20:7879":          false, // a home network
+		"10.13.242.31:7879":          false, // an office network
+		"100.128.0.1:7879":           false, // just past CGNAT
+		"8.8.8.8:443":                false,
+		"pc:7879":                    false, // a name, not yet resolved: the dialer checks the IP it resolves to
+	} {
+		if got := onTailnet(addr); got != want {
+			t.Errorf("onTailnet(%s) = %v, want %v", addr, got, want)
+		}
+	}
+	if err := dialTailnet("tcp", "192.168.1.20:7879", nil); err == nil || !strings.Contains(err.Error(), "Tailscale") {
+		t.Errorf("a LAN peer dialled: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/peer/heads", nil)
+	req.RemoteAddr = "192.168.1.20:51000"
+	onlyTailnet(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a LAN peer got through") })).ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("a LAN peer: %d, want 403", rec.Code)
+	}
+}
