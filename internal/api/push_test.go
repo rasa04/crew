@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"bytes"
@@ -356,7 +356,7 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	if err := c.Post("/api/push", f.sub(), nil); err == nil || !strings.Contains(err.Error(), "on the page") {
 		t.Fatalf("a local tool subscribed: %v", err)
 	}
-	token, _ := uiToken(d.dir)
+	token, _ := uiToken(d.Dir)
 	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
 	req, _ := http.NewRequest("GET", "http://"+d.uiAddr+"/api/push", nil)
 	req.AddCookie(cookie)

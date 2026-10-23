@@ -14,10 +14,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
-	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
-	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -35,11 +34,11 @@ func TestFixtureDaemon(t *testing.T) {
 	t.Setenv("CREW_HOME", dir)
 	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
-	d, err := startDaemon(dir)
+	d, err := api.Start(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(d.close)
+	t.Cleanup(d.Close)
 	c, err := client.Dial(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -96,20 +95,4 @@ func TestMCPGolden(t *testing.T) {
 	m.handle([]byte(`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`))
 	v, _ := json.Marshal(platform.Version())
 	golden.Check(t, "mcp.txt", strings.Replace(out.String(), `"version":`+string(v), `"version":"VERSION"`, 1))
-}
-
-// The settings files read and written again come out as they were: no field
-// renamed, dropped or added. waits.json is the store's, which writes it back
-// in its own fixture test; agents.json, testers.json and busy.json are the
-// agent package's, loops.json the loop package's.
-func TestSettingsRoundTrip(t *testing.T) {
-	for name, v := range map[string]any{
-		"people.json": &map[string]fold.Person{},
-		"rights.json": &fold.Rights{},
-		"peers.json":  &peer.Config{},
-		"push.json":   &pushFile{},
-		"shares.json": &[]share{},
-	} {
-		golden.RoundTrip(t, name, v)
-	}
 }

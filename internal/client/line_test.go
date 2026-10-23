@@ -1,12 +1,14 @@
 package client
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
@@ -48,4 +50,20 @@ func TestFixtureLines(t *testing.T) {
 		}
 		golden.Check(t, "lines.txt", strings.ReplaceAll(out.String(), dir, "$CREW_HOME"))
 	})
+}
+
+func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
+	old := time.Now().Add(-2 * time.Hour).UnixMilli()
+	body := func(b fold.TaskBody) json.RawMessage { j, _ := json.Marshal(b); return j }
+	st := &store.RoomState{Name: "r",
+		Tasks: []store.TaskView{{ID: "aaaa1111", State: "completed", Title: "old build", Updated: old}, {ID: "bbbb2222", State: "working", Title: "deploy", Updated: old}},
+		Entries: []store.View{
+			{Kind: "task", ID: "bbbb2222", Body: body(fold.TaskBody{State: "working", Text: "deploy"})},
+			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
+			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
+		}}
+	got := RoomText(st)
+	if strings.Contains(got, "old build") || strings.Contains(got, "3/10") || !strings.Contains(got, "working  — deploy") || !strings.Contains(got, "no disk") {
+		t.Fatal(got)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/golden"
 )
 
 func TestSetPerson(t *testing.T) {
@@ -53,4 +54,11 @@ func TestBadSettingsFileIsKeptAside(t *testing.T) {
 	if LoadPeople(dir)["eva"].Display != "Ева" {
 		t.Fatal("the save after it")
 	}
+}
+
+// people.json and rights.json read and written again come out as they were:
+// no field renamed, dropped or added.
+func TestSettingsRoundTrip(t *testing.T) {
+	golden.RoundTrip(t, "people.json", &map[string]Person{})
+	golden.RoundTrip(t, "rights.json", &Rights{})
 }

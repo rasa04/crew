@@ -10,10 +10,54 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/api"
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 	"github.com/rasa04/crew/internal/watcher"
 )
+
+// TestMain lets client.Dial start this binary as the daemon, as it starts crew.
+// Times print in UTC: the golden files hold them.
+func TestMain(m *testing.M) {
+	time.Local = time.UTC
+	if len(os.Args) == 2 && os.Args[1] == "serve" {
+		if err := run(os.Args[1:]); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+func startTest(t *testing.T) (*api.Daemon, *client.Client) {
+	t.Helper()
+	return startAs(t, "alice")
+}
+
+// startAs starts a daemon of its own person.
+func startAs(t *testing.T, owner string) (*api.Daemon, *client.Client) {
+	t.Helper()
+	// Short path: unix socket paths are capped at 104 bytes on macOS.
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("CREW_OWNER", owner)
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	d, err := api.Start(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	c, err := client.Dial(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d, c
+}
 
 // The commands of the help text, from a human's terminal, against a daemon.
 func TestRunCommands(t *testing.T) {
@@ -125,8 +169,8 @@ func TestSaidKeepsLines(t *testing.T) {
 // refusal later is news again.
 func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	d, c := startTest(t)
-	storetest.MustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: "hi"})
-	if _, err := d.store.JoinLoop("w"); err != nil {
+	storetest.MustPost(t, d.Store, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := d.Store.JoinLoop("w"); err != nil {
 		t.Fatal(err)
 	}
 	for k, v := range map[string]string{"JIRA_EMAIL": "me@x", "JIRA_TOKEN": "tok", "CREW_ROOM": "r", "CREW_AS": "w", "CREW_LOOP": "w", "CREW_ASKED": ""} {
@@ -211,5 +255,148 @@ func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
 		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
 			t.Errorf("%q: %v", field, got)
 		}
+	}
+}
+
+func TestLeaseWaitTakesWhenFree(t *testing.T) {
+	_, c := startTest(t)
+	for _, n := range []string{"a1", "a2"} {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	time.Sleep(200 * time.Millisecond)
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("lease --wait did not take the freed lease")
+	}
+	var st store.RoomState
+	if err := c.Get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
+		t.Fatalf("leases %v %+v", err, st.Leases)
+	}
+}
+
+func TestLeaseWaitOutlivesARestart(t *testing.T) {
+	d, c := startTest(t)
+	for _, n := range []string{"a1", "a2"} {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	time.Sleep(200 * time.Millisecond)
+	d.Close()
+	d2, err := api.Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d2.Close)
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("lease --wait did not take the freed lease")
+	}
+}
+
+func TestAgentCannotEditPeers(t *testing.T) {
+	_, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	t.Setenv("CLAUDECODE", "1")
+	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
+		t.Fatal("an agent shell added a peer")
+	}
+}
+
+func TestPeerEditRestartsDaemon(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	gone := make(chan struct{})
+	go func() { <-d.Done(); d.Close(); close(gone) }() // what Serve does
+	if err := peerCmd(c, c.Dir, []string{"listen", "off"}); err != nil {
+		t.Fatal(err)
+	}
+	<-gone
+	defer c.Post("/api/stop", nil, nil)
+	if !c.Alive() {
+		t.Fatal("a peer edit left the daemon down")
+	}
+}
+
+func TestWatchUnknownNameFails(t *testing.T) {
+	_, c := startTest(t)
+	done := make(chan error, 1)
+	go func() { done <- watchCmd(c, store.Filter{For: "no-such"}, func(string) {}) }()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "no-such") {
+			t.Fatalf("err %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("watch of an unknown name listens to nothing")
+	}
+}
+
+func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
+	d, c := startTest(t)
+	for _, n := range []string{"dev", "auditor"} {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fold.SaveRights(d.Dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
+	c.Write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
+	c.Write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
+	c.Write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
+	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
+		t.Fatalf("in release: %q", why)
+	}
+	if why := inRelease(c, []string{"stand/TT-1-TT-2"}); !strings.Contains(why, "TT-2 в отгрузке") { // a stand branch built from two tickets
+		t.Fatalf("a stand branch of a ticket in a release, named second: %q", why)
+	}
+	annulTrack(c, []string{"TT-1-m4"}) // a stand branch is not the task's own
+	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
+		t.Fatalf("a stand branch took the track back: %v", st.Card)
+	}
+	annulTrack(c, []string{"feature/PHP-8-TT-1"}) // not the task's own branch, whichever its keys
+	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
+		t.Fatalf("another branch took the track back: %v", st.Card)
+	}
+	c.Write("", "TT-3", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
+	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.Room("TT-3", 5); return st.Card["build"] }() != "" {
+		t.Fatal("the task's own branch, its key named second, kept its build")
+	}
+	c.Write("", "TT-4", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
+	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.Room("TT-4", 5); return st.Card["build"] }() != "" {
+		t.Fatal("a branch named after another ticket, the room's own by its card, kept its build")
+	}
+	annulTrack(c, []string{"feature/TT-1"})
+	st, _ := c.Room("TT-1", 5)
+	if st.Card["ai"] != "" || st.Card["build"] != "" || st.Card["branch"] == "" {
+		t.Fatalf("after the push: %v", st.Card)
+	}
+	if last := st.Entries[len(st.Entries)-1]; last.From != "dev" || !strings.Contains(string(last.Body), "ИИ-аудит, сборка сброшены") {
+		t.Fatalf("said: %s %s", last.From, last.Body)
 	}
 }

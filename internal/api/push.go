@@ -1,4 +1,4 @@
-package main
+package api
 
 // Notifications on the human's phone when something starts waiting on them:
 // a question to them, an agent's permission prompt, an agent's message that

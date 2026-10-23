@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/store"
@@ -78,8 +79,8 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 	if err := c.Post("/api/join", map[string]any{"name": "tess", "session": other}, nil); err != nil {
 		t.Fatal(err)
 	}
-	go c.Watch(t.Context(), store.Filter{For: "tess", Session: other}, d.store.Pos(), func(store.View) {})
-	for i := 0; !d.store.HeldElsewhere("tess", os.Getppid()); i++ {
+	go c.Watch(t.Context(), store.Filter{For: "tess", Session: other}, d.Store.Pos(), func(store.View) {})
+	for i := 0; !d.Store.HeldElsewhere("tess", os.Getppid()); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
 		}
@@ -116,14 +117,14 @@ func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 // tool call failed until something else brought the daemon back.
 func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 	d, c := startTest(t)
-	dir := d.dir
+	dir := d.Dir
 	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
-	d.close()
-	back := make(chan *daemon, 1)
+	d.Close()
+	back := make(chan *api.Daemon, 1)
 	go func() {
 		time.Sleep(300 * time.Millisecond)
-		d2, err := startDaemon(dir)
+		d2, err := api.Start(dir)
 		if err != nil {
 			t.Error(err)
 		}
@@ -133,7 +134,7 @@ func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 	m := &mcpServer{c: c, out: &out}
 	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rooms","arguments":{}}}`))
 	if d2 := <-back; d2 != nil {
-		d2.close()
+		d2.Close()
 	}
 	if strings.Contains(out.String(), `"isError":true`) {
 		t.Fatalf("a call across the restart: %s", out.String())
@@ -210,5 +211,111 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"card","arguments":{"room":"r","set":{"step":"build"},"as":"a1"}}}`))
 	if n := posts.Load(); n != 1 {
 		t.Fatalf("one card call posted %d times: %s", n, out)
+	}
+}
+
+func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{"s", "r"} {
+		if _, err := c.Write("", room, "msg", fold.MsgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in r") {
+		t.Fatalf("wait r: %q %v", got, err)
+	}
+	if got, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in s") {
+		t.Fatalf("wait after it skipped room s: %q %v", got, err)
+	}
+}
+
+func TestMCPOneSessionManyAgents(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	if _, err := call("join", `{"name":"orchestrator","rooms":["t-1"]}`); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := call("send", `{"room":"t-1","text":"one agent here"}`); !strings.Contains(got, "orchestrator: one agent here") {
+		t.Fatalf("send as the only one: %q", got)
+	}
+	if got, err := call("join", `{"name":"t-1-agent"}`); err != nil || !strings.Contains(got, "passes as") {
+		t.Fatalf("second join: %q %v", got, err)
+	}
+	if _, err := call("send", `{"room":"t-1","text":"who am I"}`); err == nil || !strings.Contains(err.Error(), "pass as") {
+		t.Fatalf("an unnamed call went through: %v", err)
+	}
+	if _, err := call("send", `{"room":"t-1","text":"x","as":"stranger"}`); err == nil {
+		t.Fatal("a name that never joined here wrote")
+	}
+	if got, _ := call("send", `{"room":"t-1","text":"fixed it","as":"t-1-agent"}`); !strings.Contains(got, "t-1-agent: fixed it") {
+		t.Fatalf("send as the subagent: %q", got)
+	}
+	// Joined with rooms, the orchestrator hears room-wide messages there.
+	if _, err := c.Write("", "t-1", "msg", fold.MsgBody{Text: "status?"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := call("wait", `{"as":"orchestrator","timeout_seconds":1}`); err != nil || !strings.Contains(got, "status?") {
+		t.Fatalf("orchestrator wait: %q %v", got, err)
+	}
+}
+
+func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	call("join", `{"name":"builder","rooms":["builds"]}`)
+	call("ask", `{"room":"builds","text":"rebuild?","to":["alice"],"options":["yes","no"]}`)
+	got, err := call("task", `{"room":"builds","state":"working","text":"rebuild main4"}`)
+	if err != nil || !strings.Contains(got, "still open") {
+		t.Fatalf("task: %q %v", got, err)
+	}
+}
+
+func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
+	_, c := startTest(t)
+	call := func(m *mcpServer, tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	old := &mcpServer{c: c}
+	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
+	call(old, "join", `{"name":"sub-b"}`)
+	c.Write("", "t-2", "msg", fold.MsgBody{Text: "while you were away", To: []string{"sub-a"}})
+	m := &mcpServer{c: c} // a resumed session starts a new crew mcp
+	if got, err := call(m, "wait", `{"as":"sub-a","timeout_seconds":1}`); err != nil || !strings.Contains(got, "while you were away") {
+		t.Fatalf("wait after a restart: %q %v", got, err)
+	}
+	if _, err := call(m, "send", `{"as":"sub-c","room":"t-2","text":"x"}`); err == nil {
+		t.Fatal("a name nobody joined wrote")
+	}
+	if _, err := call(m, "send", `{"as":"sub-b","room":"t-2","text":"b here"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(m, "card", `{"room":"t-2"}`); err != nil {
+		t.Fatalf("reading a card with two agents here: %v", err)
+	}
+}
+
+func TestMCPSendTakesPicturesByPath(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call("join", json.RawMessage(`{"name":"shooter"}`))
+	shot := filepath.Join(t.TempDir(), "shot.png")
+	os.WriteFile(shot, []byte("png"), 0o600)
+	args, _ := json.Marshal(map[string]string{"room": "r", "text": "look ![x](" + shot + ") ![y](/no/such.png)"})
+	if _, err := m.call("send", args); err != nil {
+		t.Fatal(err)
+	}
+	var st store.RoomState
+	c.Get("/api/room?name=r", &st)
+	var b fold.MsgBody
+	json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b)
+	if len(b.Files) != 1 || strings.Contains(b.Text, shot) || !strings.Contains(b.Text, "](/no/such.png)") {
+		t.Fatalf("stored %+v", b)
+	}
+	if _, err := m.call("send", json.RawMessage(`{"room":"r","text":"log","files":["no-such.log"]}`)); err == nil || !strings.Contains(err.Error(), "pass an absolute path") {
+		t.Fatalf("a relative path: %v", err)
 	}
 }

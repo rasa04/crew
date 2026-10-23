@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/agent"
+	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
@@ -210,7 +211,7 @@ func run(args []string) error {
 	case "serve":
 		// A second daemon has nothing to do: exit cleanly, so a service
 		// manager that restarts failures does not retry forever.
-		if err := serve(dir); errors.Is(err, platform.ErrLocked) {
+		if err := api.Serve(dir); errors.Is(err, platform.ErrLocked) {
 			fmt.Fprintln(os.Stderr, "crew:", err)
 		} else if err != nil {
 			return err
@@ -247,7 +248,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		return platform.OpenURL("http://" + uiListenAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+		return platform.OpenURL("http://" + api.UIAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	case "join":
 		return joinCmd(c, pos)
 	case "rooms":
@@ -874,7 +875,7 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 		return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
 	}
 	if cmd == "shares" {
-		var all []share
+		var all []api.Share
 		if err := c.Get("/api/shares", &all); err != nil {
 			return err
 		}

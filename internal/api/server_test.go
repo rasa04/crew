@@ -1,0 +1,376 @@
+package api
+
+import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rasa04/crew/internal/agent"
+	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
+)
+
+func TestSecondDaemonRefused(t *testing.T) {
+	d, _ := startTest(t)
+	if _, err := Start(d.Dir); err == nil {
+		t.Fatal("two daemons on one directory")
+	}
+}
+
+func TestJoinRefusesAnotherSessionsName(t *testing.T) {
+	d, c := startTest(t)
+	me := os.Getppid() // a watch tells its parent, the session it runs under
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	go c.Watch(ctx, store.Filter{For: "orchestrator"}, d.Store.Pos(), func(store.View) {})
+	for i := 0; !d.Store.HeldElsewhere("orchestrator", me+2); i++ {
+		if i > 100 {
+			t.Fatal("the watch never listened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me + 1}, nil)
+	if err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("a second session took the orchestrator's name: %v", err)
+	}
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatalf("the session itself joins again: %v", err)
+	}
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator"}, nil); err != nil {
+		t.Fatalf("a join that does not tell its session: %v", err)
+	}
+	// A second session's watch is refused as its join is: two must not act on one name's events.
+	if _, err := c.Watch(ctx, store.Filter{For: "orchestrator", Session: me + 1}, d.Store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
+		t.Fatalf("another session's watch: %v", err)
+	}
+}
+
+func TestWaitDeliversOverSocket(t *testing.T) {
+	_, c := startTest(t)
+	var j struct{ Pos uint64 }
+	if err := c.Post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan []store.View, 1)
+	go func() {
+		vs, err := c.Wait(store.Filter{For: "bot"}, j.Pos, 5)
+		if err != nil {
+			t.Error(err)
+		}
+		got <- vs
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if _, err := c.Write("", "r1", "msg", fold.MsgBody{Text: "build done", To: []string{"bot"}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case vs := <-got:
+		if len(vs) != 1 || !strings.Contains(client.Line(vs[0]), "alice → bot: build done") {
+			t.Fatalf("got %+v", vs)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("wait did not wake up")
+	}
+
+	if _, err := c.Write("bot", "r1", "lease", fold.LeaseBody{Op: "take"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write("", "r1", "lease", fold.LeaseBody{Op: "take"}); err == nil || !strings.Contains(err.Error(), "leased by bot") {
+		t.Fatalf("err = %v, want busy", err)
+	}
+}
+
+func TestUIGuard(t *testing.T) {
+	d, _ := startTest(t)
+	token, _ := uiToken(d.Dir)
+	base := "http://" + d.uiAddr
+	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+	status := func(req *http.Request) int {
+		resp, err := noRedirect.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	req, _ := http.NewRequest("GET", base+"/api/rooms", nil)
+	if code := status(req); code != http.StatusUnauthorized {
+		t.Fatalf("no token: %d", code)
+	}
+	req, _ = http.NewRequest("GET", base+"/?t="+token, nil)
+	req.Host = "evil.example:80"
+	if code := status(req); code != http.StatusForbidden {
+		t.Fatalf("foreign host: %d", code)
+	}
+	req, _ = http.NewRequest("GET", base+"/?t="+token, nil)
+	if code := status(req); code != http.StatusSeeOther {
+		t.Fatalf("token login: %d", code)
+	}
+	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
+	req, _ = http.NewRequest("POST", base+"/api/post", strings.NewReader(`{"room":"r1","kind":"msg","body":{"text":"x"}}`))
+	req.AddCookie(cookie)
+	req.Header.Set("Origin", "http://evil.example")
+	if code := status(req); code != http.StatusForbidden {
+		t.Fatalf("cross-origin post: %d", code)
+	}
+	req, _ = http.NewRequest("POST", base+"/api/join", strings.NewReader(`{"name":"x"}`))
+	req.AddCookie(cookie)
+	if code := status(req); code != http.StatusForbidden {
+		t.Fatalf("join from browser: %d", code)
+	}
+	for _, path := range []string{"/", "/SETTINGS-273", "/settings", "/-/settings"} { // a room's address, and the settings', open the page
+		req, _ = http.NewRequest("GET", base+path, nil)
+		req.AddCookie(cookie)
+		if code := status(req); code != http.StatusOK {
+			t.Fatalf("page at %s: %d", path, code)
+		}
+	}
+	for value, want := range map[string]int{token: http.StatusOK, "wrong": http.StatusUnauthorized} {
+		req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
+		req.AddCookie(&http.Cookie{Name: "veche", Value: value}) // a tab signed in before the cookie took the port, and before Crew took its name
+		if code := status(req); code != want {
+			t.Fatalf("old cookie %q: %d, want %d", value, code, want)
+		}
+	}
+	// What only local tools may do, the page may not: loops run commands.
+	for _, path := range []string{"/api/stop", "/api/loop", "/api/loop/stop", "/api/busy", "/api/name", "/api/join"} {
+		req, _ = http.NewRequest("POST", base+path, strings.NewReader(`{}`))
+		req.AddCookie(cookie)
+		if code := status(req); code != http.StatusForbidden {
+			t.Errorf("%s from the page: %d", path, code)
+		}
+	}
+	// A page on another port of this host carries the cookie: it gets nothing but a link opened.
+	for _, c := range []struct {
+		path, mode string
+		want       int
+	}{{"/api/watch?for=x", "no-cors", http.StatusForbidden}, {"/api/rooms", "cors", http.StatusForbidden}, {"/api/watch?for=x", "navigate", http.StatusForbidden}, {"/r1", "navigate", http.StatusOK}} {
+		req, _ = http.NewRequest("GET", base+c.path, nil)
+		req.AddCookie(cookie)
+		req.Header.Set("Sec-Fetch-Site", "same-site")
+		req.Header.Set("Sec-Fetch-Mode", c.mode)
+		if code := status(req); code != c.want {
+			t.Errorf("same-site %s %s: %d, want %d", c.mode, c.path, code, c.want)
+		}
+	}
+	req, _ = http.NewRequest("GET", base+"/", nil)
+	req.AddCookie(cookie)
+	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "DENY" || resp.Header.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
+		t.Errorf("the page can be framed: %v", err)
+	}
+	req, _ = http.NewRequest("GET", base+"/api/peers", nil)
+	req.AddCookie(cookie)
+	if resp, err := noRedirect.Do(req); err == nil {
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(b), "config") || !strings.Contains(string(b), "peers") {
+			t.Errorf("the page got more than the devices: %s", b)
+		}
+	}
+}
+
+// An agent cannot dress up as the human or change the role its rights go by; the page can.
+func TestLocalToolsCannotTakeRoles(t *testing.T) {
+	d, c := startTest(t)
+	set := func(q map[string]string) error { var m map[string]fold.Person; return c.Post("/api/people", q, &m) }
+	if err := set(map[string]string{"name": "bot", "role": "tester"}); err != nil {
+		t.Fatal("the first role, as the mod sets it:", err)
+	}
+	if err := set(map[string]string{"name": "bot", "role": "auditor"}); err == nil {
+		t.Fatal("an agent changed its role")
+	}
+	c.Post("/api/join", map[string]any{"name": "ivy", "rooms": []string{"fresh"}}, nil) // its orchestrator joins it into a new room, as the skill says
+	if err := set(map[string]string{"name": "ivy", "role": "tester"}); err != nil {
+		t.Fatal("the first role of an agent joined into a new room:", err)
+	}
+	c.Post("/api/join", map[string]string{"name": "eva"}, nil)
+	c.Write("eva", "r", "msg", fold.MsgBody{Text: "at work"})
+	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {
+		t.Fatal("an agent at work gave itself a role, and the rights that go with it")
+	}
+	if err := set(map[string]string{"name": d.Store.Owner(), "display": "x"}); err == nil {
+		t.Fatal("a local tool changed the human's look")
+	}
+	if err := set(map[string]string{"name": "bot", "display": d.Store.Owner()}); err == nil {
+		t.Fatal("an agent took the human's name for its display")
+	}
+}
+
+func TestShareLinkReadsOneRoomOnly(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "open", "msg", fold.MsgBody{Text: "for the guest"})
+	c.Write("", "secret", "msg", fold.MsgBody{Text: "not for the guest"})
+	var out struct{ Urls []string }
+	if err := c.Post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	base := "http://" + d.shareAddr + "/s/" + token
+	get := func(path string) (int, string) {
+		resp, err := http.Get(base + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	var who struct{ UI string }
+	if _, body := get("/api/whoami"); c.Get("/api/whoami", &who) != nil || len(who.UI) != 12 || !strings.Contains(body, `"ui":"`+who.UI+`"`) {
+		t.Fatalf("the page's revision: %q, guest %s", who.UI, body)
+	}
+	if code, body := get("/api/room?name=secret"); code != 200 || !strings.Contains(body, "for the guest") || strings.Contains(body, "not for the guest") {
+		t.Fatalf("room: %d %s", code, body)
+	}
+	for _, path := range []string{"/api/rooms", "/api/post", "/api/asks"} {
+		if code, _ := get(path); code != 404 {
+			t.Fatalf("%s answered %d on a read-only link", path, code)
+		}
+	}
+	if resp, _ := http.Get("http://" + d.shareAddr + "/s/" + strings.Repeat("0", 32)); resp.StatusCode != 404 {
+		t.Fatal("a wrong token got in")
+	}
+	c.Post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
+	if code, _ := get(""); code != 404 {
+		t.Fatal("a revoked link still works")
+	}
+}
+
+func TestManagedDaemonWaitsForTheLock(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	t.Setenv("CREW_MANAGED", "1")
+	held, err := platform.LockFile(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan *Daemon, 1)
+	go func() {
+		d, err := Start(dir)
+		if err != nil {
+			t.Error(err)
+		}
+		started <- d
+	}()
+	select {
+	case <-started:
+		t.Fatal("started while another daemon held the lock")
+	case <-time.After(300 * time.Millisecond):
+	}
+	if _, err := os.Stat(filepath.Join(dir, "managed")); err != nil {
+		t.Fatal("the directory is not marked managed:", err)
+	}
+	held.Close()
+	select {
+	case d := <-started:
+		if d != nil {
+			d.Close()
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("did not take the lock once it was free")
+	}
+}
+
+func TestClientWaitsForAManagedDaemon(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("launchctl kickstart gui/1/x"), 0o600)
+	defer func(w time.Duration) { client.ManagedWait = w }(client.ManagedWait)
+	client.ManagedWait = 300 * time.Millisecond
+	if _, err := client.Dial(dir); err == nil || !strings.Contains(err.Error(), "kickstart") {
+		t.Fatalf("got %v, want the restart hint", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "lock")); err == nil {
+		t.Fatal("the client started a daemon of its own")
+	}
+}
+
+func TestBusyOutlivesARestart(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]string{"name": "a1"}, nil)
+	if err := c.Post("/api/busy", map[string]any{"name": "a1", "for": 600, "tokens": 5000, "window": 200000}, nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	d2, err := Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d2.Close)
+	var got struct {
+		Busy map[string]int64
+		Ctx  map[string]agent.ContextUse
+	}
+	if err := c.Get("/api/busy", &got); err != nil || got.Busy["a1"] == 0 || got.Ctx["a1"].Tokens != 5000 {
+		t.Fatalf("after a restart: %+v %v", got, err)
+	}
+}
+
+// A log past eight megabytes keeps its last one, from a whole line.
+func TestLogIsTrimmed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "crew.log")
+	line := strings.Repeat("x", 99) + "\n"
+	os.WriteFile(path, []byte(strings.Repeat(line, 9<<20/len(line))), 0o600)
+	trimLog(path)
+	b, _ := os.ReadFile(path)
+	if len(b) > 1<<20 || len(b) < 1<<19 || !strings.HasPrefix(string(b), line) {
+		t.Fatalf("%d bytes, starts %q", len(b), b[:10])
+	}
+}
+
+// A read asking for more than the daemon gives gets the most it gives, not its default.
+func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
+	d, c := startTest(t)
+	for i := range 60 {
+		storetest.MustPost(t, d.Store, "", "r", "msg", fold.MsgBody{Text: strconv.Itoa(i)})
+	}
+	if st, err := c.Room("r", 6000); err != nil || len(st.Entries) != 60 {
+		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)
+	}
+}
+
+// A watcher's task carries where what it watches stands.
+func TestRoomTasksShowAWatchersNow(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	s.JoinLoop("w")
+	storetest.MustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
+	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+	os.WriteFile(loop.NowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
+	st, err := s.RoomState("r", 1)
+	if err == nil {
+		st = withNow(dir, st)
+	}
+	if err != nil || len(st.Tasks) != 1 || st.Tasks[0].Now != "Тикет: «Готово»" {
+		t.Fatalf("tasks %+v, %v", st, err)
+	}
+}
+
+// The settings files kept here, read and written again, come out as they
+// were: no field renamed, dropped or added.
+func TestSettingsRoundTrip(t *testing.T) {
+	golden.RoundTrip(t, "push.json", &pushFile{})
+	golden.RoundTrip(t, "shares.json", &[]Share{})
+}

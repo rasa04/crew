@@ -1,4 +1,4 @@
-package main
+package api
 
 // Read-only links to one room, for people who are not your devices: a browser
 // page with the room's feed, live, and nothing to write with. They are served
@@ -39,7 +39,7 @@ import (
 	"github.com/rasa04/crew/web"
 )
 
-type share struct {
+type Share struct {
 	Room   string   `json:"room"`
 	Token  string   `json:"token,omitempty"`
 	Until  int64    `json:"until"`
@@ -53,8 +53,8 @@ const defaultShare = 8 * time.Hour
 
 func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
 
-func (d *daemon) loadShares() error {
-	if err := platform.LoadJSON(sharesPath(d.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
+func (d *Daemon) loadShares() error {
+	if err := platform.LoadJSON(sharesPath(d.Dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() {
@@ -64,7 +64,7 @@ func (d *daemon) loadShares() error {
 }
 
 // saveShares keeps the live links; d.shareMu is held.
-func (d *daemon) saveShares() {
+func (d *Daemon) saveShares() {
 	now := time.Now().UnixMilli()
 	live := d.shares[:0]
 	for _, sh := range d.shares {
@@ -73,24 +73,24 @@ func (d *daemon) saveShares() {
 		}
 	}
 	d.shares = live
-	if err := platform.SaveJSON(sharesPath(d.dir), d.shares); err != nil {
+	if err := platform.SaveJSON(sharesPath(d.Dir), d.shares); err != nil {
 		log.Printf("shares: %v", err)
 	}
 }
 
 // liveShares lists the links that still work; with urls only for the page,
 // which is the human — tools over the socket see rooms and times.
-func (d *daemon) liveShares(urls bool) []share {
+func (d *Daemon) liveShares(urls bool) []Share {
 	var hosts []string
 	if urls {
 		hosts = d.hosts() // probes the network: before the lock
 	}
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
-	now, out := time.Now().UnixMilli(), []share{}
+	now, out := time.Now().UnixMilli(), []Share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
-			v := share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
+			v := Share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
 			if sh.Invite && urls {
 				v.Code = peer.InviteCode(hosts, sh.Room, sh.Token)
 			}
@@ -105,17 +105,17 @@ func (d *daemon) liveShares(urls bool) []share {
 	return out
 }
 
-func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (share, []string, error) {
-	if _, err := d.store.RoomState(room, 1); err != nil {
-		return share{}, nil, err
+func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite bool) (Share, []string, error) {
+	if _, err := d.Store.RoomState(room, 1); err != nil {
+		return Share{}, nil, err
 	}
-	if d.store.Hosted(room) {
-		return share{}, nil, errors.New("the room is another person's: links to it are theirs to give")
+	if d.Store.Hosted(room) {
+		return Share{}, nil, errors.New("the room is another person's: links to it are theirs to give")
 	}
 	if ttl <= 0 {
 		ttl = defaultShare
 	}
-	sh := share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli(), Invite: invite}
+	sh := Share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli(), Invite: invite}
 	if noHistory && !invite { // a guest's Crew takes the room's feeds whole
 		sh.From = time.Now().UnixMilli()
 	}
@@ -124,7 +124,7 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 	d.saveShares()
 	d.shareMu.Unlock()
 	if err := d.listenShares(); err != nil {
-		return share{}, nil, err
+		return Share{}, nil, err
 	}
 	var urls []string
 	hosts := d.hosts()
@@ -137,7 +137,7 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 	return sh, urls, nil
 }
 
-func (d *daemon) stopShares(room string, invite bool) int {
+func (d *Daemon) stopShares(room string, invite bool) int {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	n := 0
@@ -151,10 +151,10 @@ func (d *daemon) stopShares(room string, invite bool) int {
 }
 
 // shared finds the live read-only link with this token.
-func (d *daemon) shared(token string) (share, bool) { return d.link(token, false, false) }
+func (d *Daemon) shared(token string) (Share, bool) { return d.link(token, false, false) }
 
 // link finds the live link of a kind with this token; take spends it.
-func (d *daemon) link(token string, invite, take bool) (share, bool) {
+func (d *Daemon) link(token string, invite, take bool) (Share, bool) {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	now := time.Now().UnixMilli()
@@ -167,12 +167,12 @@ func (d *daemon) link(token string, invite, take bool) (share, bool) {
 			return sh, true
 		}
 	}
-	return share{}, false
+	return Share{}, false
 }
 
 // admitGuest lets another person into a room by an invite, once: they and
 // their agent become the room's guests, and their key reaches it here.
-func (d *daemon) admitGuest(token string, g peer.Guest) (share, error) {
+func (d *Daemon) admitGuest(token string, g peer.Guest) (Share, error) {
 	d.joinMu.Lock() // one join at a time: an invite admits one agent
 	defer d.joinMu.Unlock()
 	sh, ok := d.link(token, true, false)
@@ -180,14 +180,14 @@ func (d *daemon) admitGuest(token string, g peer.Guest) (share, error) {
 		return sh, status{http.StatusNotFound, errors.New("the invite was used or ran out: ask for a new one")}
 	}
 	g.Room = sh.Room
-	if err := d.store.Admit(g.Room, g.Name, g.Pub, g.AgentName, g.Agent); err != nil {
+	if err := d.Store.Admit(g.Room, g.Name, g.Pub, g.AgentName, g.Agent); err != nil {
 		return sh, status{http.StatusConflict, err}
 	}
 	d.link(token, true, true)
 	return sh, d.peers.AddGuest(g)
 }
 
-func (d *daemon) listenShares() error {
+func (d *Daemon) listenShares() error {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	if d.shareSrv != nil {
@@ -210,10 +210,10 @@ func (d *daemon) listenShares() error {
 
 // shareRoutes serve the page and the reads it needs, for the room of the
 // token in the path and nothing else.
-func (d *daemon) shareRoutes() http.Handler {
-	s := d.store
+func (d *Daemon) shareRoutes() http.Handler {
+	s := d.Store
 	mux := http.NewServeMux()
-	with := func(h func(http.ResponseWriter, *http.Request, share)) http.HandlerFunc {
+	with := func(h func(http.ResponseWriter, *http.Request, Share)) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			sh, ok := d.shared(r.PathValue("token"))
 			if !ok {
@@ -225,7 +225,7 @@ func (d *daemon) shareRoutes() http.Handler {
 			h(w, r, sh)
 		}
 	}
-	mux.HandleFunc("GET /s/{token}", with(func(w http.ResponseWriter, r *http.Request, _ share) {
+	mux.HandleFunc("GET /s/{token}", with(func(w http.ResponseWriter, r *http.Request, _ Share) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(web.Page)
 	}))
@@ -249,11 +249,11 @@ func (d *daemon) shareRoutes() http.Handler {
 		writeJSON(w, map[string]string{"pub": s.OwnerKey(), "name": s.Owner(), "room": sh.Room})
 	})
 	mux.Handle("/peer/", d.peers.GuestHandler())
-	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { web.ServeFont(w, r) }))
-	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ Share) { web.ServeFont(w, r) }))
+	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})
 	}))
-	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 1000 {
 			limit = 300
@@ -265,14 +265,14 @@ func (d *daemon) shareRoutes() http.Handler {
 		}
 		st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
 		st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
-		writeJSON(w, withNow(d.dir, st))
+		writeJSON(w, withNow(d.Dir, st))
 	}))
-	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		_, after := filterOf(r, s)
 		serveWatch(revocable{w, d, sh.Token}, r, s, store.Filter{Room: sh.Room, Guest: true, Since: sh.From}, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
-	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		here := d.membersOf(sh.Room)
 		busy, ctx := map[string]int64{}, map[string]agent.ContextUse{}
 		for n, until := range d.busy.List() {
@@ -287,23 +287,23 @@ func (d *daemon) shareRoutes() http.Handler {
 		}
 		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx})
 	}))
-	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		writeJSON(w, d.peopleOf(sh.Room))
 	}))
-	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh share) {
+	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		if !s.RoomHasBlob(sh.Room, r.PathValue("file"), sh.From) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
 			http.NotFound(w, r)
 			return
 		}
-		blob.Serve(w, r, d.dir)
+		blob.Serve(w, r, d.Dir)
 	}))
 	return mux
 }
 
 // membersOf: the names in a room.
-func (d *daemon) membersOf(room string) map[string]bool {
+func (d *Daemon) membersOf(room string) map[string]bool {
 	out := map[string]bool{}
-	if st, err := d.store.RoomState(room, 1); err == nil {
+	if st, err := d.Store.RoomState(room, 1); err == nil {
 		for _, m := range st.Members {
 			out[m.Name] = true
 		}
@@ -312,9 +312,9 @@ func (d *daemon) membersOf(room string) map[string]bool {
 }
 
 // peopleOf: how this device shows the room's members.
-func (d *daemon) peopleOf(room string) map[string]fold.Person {
+func (d *Daemon) peopleOf(room string) map[string]fold.Person {
 	here, out := d.membersOf(room), map[string]fold.Person{}
-	for n, p := range fold.LoadPeople(d.dir) {
+	for n, p := range fold.LoadPeople(d.Dir) {
 		if here[n] {
 			out[n] = p
 		}
@@ -322,7 +322,7 @@ func (d *daemon) peopleOf(room string) map[string]fold.Person {
 	return out
 }
 
-func (d *daemon) isAvatarIn(room, file string) bool {
+func (d *Daemon) isAvatarIn(room, file string) bool {
 	for _, p := range d.peopleOf(room) {
 		if p.Avatar == file {
 			return true
@@ -335,7 +335,7 @@ func (d *daemon) isAvatarIn(room, file string) bool {
 // was revoked or ran out.
 type revocable struct {
 	http.ResponseWriter
-	d     *daemon
+	d     *Daemon
 	token string
 }
 
@@ -350,7 +350,7 @@ func (w revocable) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // hosts: shareHosts, kept half a minute: finding them dials each address, and
 // the page asks on every room it opens.
-func (d *daemon) hosts() []string {
+func (d *Daemon) hosts() []string {
 	d.hostsMu.Lock()
 	defer d.hostsMu.Unlock()
 	if d.shareAddr == "" {

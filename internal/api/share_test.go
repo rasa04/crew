@@ -1,4 +1,4 @@
-package main
+package api
 
 import (
 	"bufio"
@@ -12,33 +12,11 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
-	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
-
-// shareLink shares the room and gives its link, on the address the test listens at.
-func shareLink(t *testing.T, d *daemon, c *client.Client, room string) string {
-	t.Helper()
-	var out struct{ Urls []string }
-	if err := c.Post("/api/share", map[string]any{"room": room}, &out); err != nil || len(out.Urls) == 0 {
-		t.Fatalf("share: %v %v", err, out.Urls)
-	}
-	return "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
-}
-
-func httpGet(t *testing.T, url string) (int, string) {
-	t.Helper()
-	resp, err := http.Get(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(b)
-}
 
 func TestRevokedLinkEndsItsStream(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
@@ -88,8 +66,8 @@ func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	d.store.Join("inside")
-	d.store.Join("outside")
+	d.Store.Join("inside")
+	d.Store.Join("outside")
 	c.Write("inside", "open", "msg", fold.MsgBody{Text: "here"})
 	c.Write("outside", "secret", "msg", fold.MsgBody{Text: "there"})
 	d.busy.Set("inside", time.Minute)
@@ -139,10 +117,10 @@ func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 func TestShareWatchHasNoKeys(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	kicked, _ := d.store.Join("kicked")
+	kicked, _ := d.Store.Join("kicked")
 	c.Write("kicked", "open", "msg", fold.MsgBody{Text: "x"})
-	d.store.Leave("open", "kicked")
-	keys := []string{kicked, d.store.OwnerKey()}
+	d.Store.Leave("open", "kicked")
+	keys := []string{kicked, d.Store.OwnerKey()}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch?after=0")
 	if err != nil {
 		t.Fatal(err)
@@ -208,9 +186,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	a, ca := startAs(t, "alice")
 	b, _ := startAs(t, "bob")
-	storetest.MustPost(t, a.store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
-	storetest.MustPost(t, a.store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
-	storetest.MustPost(t, b.store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
+	storetest.MustPost(t, a.Store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
+	storetest.MustPost(t, a.Store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
+	storetest.MustPost(t, b.Store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
 	_, codes, err := a.share("r1", 0, false, true)
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
@@ -224,27 +202,27 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if room, err := b.peers.JoinByInvite(code, "bobbot"); err != nil || room != "r1" {
 		t.Fatalf("join: %q %v", room, err)
 	}
-	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.store, "r1"), "hello bob") })
-	storetest.MustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
-	storetest.MustPost(t, b.store, "bobbot", "r1", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
+	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.Store, "r1"), "hello bob") })
+	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
+	storetest.MustPost(t, b.Store, "bobbot", "r1", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
 	storetest.Eventually(t, "bobbot's words on alice's", func() bool {
-		t := storetest.Texts(a.store, "r1")
+		t := storetest.Texts(a.Store, "r1")
 		return strings.Contains(t, "hi from bobbot") && strings.Contains(t, "lease:")
 	})
-	if storetest.Texts(a.store, "own") != "" || storetest.Texts(b.store, "secret") != "" {
-		t.Fatalf("other rooms crossed: alice has %q, bob has %q", storetest.Texts(a.store, "own"), storetest.Texts(b.store, "secret"))
+	if storetest.Texts(a.Store, "own") != "" || storetest.Texts(b.Store, "secret") != "" {
+		t.Fatalf("other rooms crossed: alice has %q, bob has %q", storetest.Texts(a.Store, "own"), storetest.Texts(b.Store, "secret"))
 	}
-	if st, _ := a.store.RoomState("r1", 1); len(st.Leases) != 0 {
+	if st, _ := a.Store.RoomState("r1", 1); len(st.Leases) != 0 {
 		t.Fatalf("a guest holds alice's main4: %+v", st.Leases)
 	}
-	if a.store.Ours("bob") || a.store.Ours("bobbot") || b.store.Ours("alice") {
+	if a.Store.Ours("bob") || a.Store.Ours("bobbot") || b.Store.Ours("alice") {
 		t.Fatal("the other person counts as one's own")
 	}
-	if st, _ := a.store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
+	if st, _ := a.Store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
 		t.Fatalf("alice's page does not say whose bobbot is: %+v", st.Members)
 	}
-	if !slices.ContainsFunc(b.store.Rooms(), func(r store.RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
-		t.Fatalf("bob's page does not say whose r1 is: %+v", b.store.Rooms())
+	if !slices.ContainsFunc(b.Store.Rooms(), func(r store.RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
+		t.Fatalf("bob's page does not say whose r1 is: %+v", b.Store.Rooms())
 	}
 	if _, _, err := b.share("r1", 0, false, true); err == nil {
 		t.Fatal("a guest passes on the host's room")
@@ -255,9 +233,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.MustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})
+	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})
 	time.Sleep(300 * time.Millisecond)
-	if strings.Contains(storetest.Texts(a.store, "r1"), "still here?") {
+	if strings.Contains(storetest.Texts(a.Store, "r1"), "still here?") {
 		t.Fatal("a guest let out still writes in the room")
 	}
 }
