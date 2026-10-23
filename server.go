@@ -92,6 +92,7 @@ type daemon struct {
 
 	loops *loops
 	busy  busyMap
+	push  *pusher
 }
 
 func startDaemon(dir string) (*daemon, error) {
@@ -133,6 +134,8 @@ func startDaemon(dir string) (*daemon, error) {
 		log.Printf("loops: %v", err)
 	}
 	go st.keepWaits(ctx, 10*time.Second)
+	d.push = newPusher(dir, st)
+	go d.push.watch(ctx)
 	mux := d.routes()
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go d.api.Serve(ln)
@@ -257,9 +260,16 @@ func uiToken(dir string) (string, error) {
 
 // guard lets only our own page in: right Host (no DNS rebinding), the token
 // cookie, and a same-origin Origin on writes. Browser writes are the human's.
+// CREW_UI_HOSTS names, comma-separated and exact, the hosts a proxy in front
+// serves the page at over https: tailscale serve's <machine>.<tailnet>.ts.net.
 func guard(next http.Handler, token, addr string) http.Handler {
 	_, port, _ := net.SplitHostPort(addr)
 	hosts := map[string]bool{addr: true, "localhost:" + port: true, "127.0.0.1:" + port: true}
+	for h := range strings.SplitSeq(getenv("UI_HOSTS"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			hosts[h] = true
+		}
+	}
 	// Cookies ignore the port: two daemons on one host must not log each other out.
 	cookie := &http.Cookie{Name: "crew-" + port, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
 	valid := func(t string) bool { return subtle.ConstantTimeCompare([]byte(t), []byte(token)) == 1 }
@@ -268,12 +278,19 @@ func guard(next http.Handler, token, addr string) http.Handler {
 			http.Error(w, "bad host", http.StatusForbidden)
 			return
 		}
+		signIn := func() {
+			c := *cookie
+			if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" { // a phone's home-screen app stays signed in between launches
+				c.Secure, c.MaxAge = true, 400*24*3600
+			}
+			http.SetCookie(w, &c)
+		}
 		if t := r.URL.Query().Get("t"); t != "" && r.URL.Path == "/" {
 			if !valid(t) {
 				http.Error(w, "bad token", http.StatusForbidden)
 				return
 			}
-			http.SetCookie(w, cookie)
+			signIn()
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
@@ -283,10 +300,23 @@ func guard(next http.Handler, token, addr string) http.Handler {
 				break
 			}
 			if c, err = r.Cookie(old); err == nil && valid(c.Value) {
-				http.SetCookie(w, cookie)
+				signIn()
 			}
 		}
-		if err != nil || !valid(c.Value) {
+		signed := err == nil && valid(c.Value)
+		switch r.URL.Path { // the app's own files hold nothing secret: a worker's update or an icon may come without the cookie
+		case "/manifest.webmanifest":
+			start := "/"
+			if signed {
+				start += "?t=" + url.QueryEscape(token)
+			}
+			serveManifest(w, start)
+			return
+		case "/sw.js", "/icon.png":
+			next.ServeHTTP(w, r)
+			return
+		}
+		if !signed {
 			http.Error(w, "This tab is not signed in. Run `crew ui` in a terminal: it opens Crew signed in.", http.StatusUnauthorized)
 			return
 		}
@@ -299,7 +329,7 @@ func guard(next http.Handler, token, addr string) http.Handler {
 			return
 		}
 		if r.Method != http.MethodGet {
-			if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host {
+			if o := r.Header.Get("Origin"); o != "" && o != "http://"+r.Host && o != "https://"+r.Host {
 				http.Error(w, "bad origin", http.StatusForbidden)
 				return
 			}
@@ -334,6 +364,38 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path
 	mux.HandleFunc("GET /-/settings", page)
 	mux.HandleFunc("GET /fonts/{file}", serveFont)
+	mux.HandleFunc("GET /sw.js", serveStatic("text/javascript; charset=utf-8", swJS))
+	mux.HandleFunc("GET /icon.png", serveStatic("image/png", iconPNG))
+	// Notifications on a device: the page subscribes with the daemon's VAPID key.
+	mux.HandleFunc("GET /api/push", func(w http.ResponseWriter, r *http.Request) {
+		k, err := d.push.publicKey()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, map[string]string{"key": k})
+	})
+	mux.HandleFunc("POST /api/push", takes(func(r *http.Request, q struct {
+		pushSub
+		Off bool `json:"off"`
+	}) (any, error) {
+		if !fromUI(r) {
+			return nil, status{http.StatusForbidden, errors.New("notifications are turned on on the page")}
+		}
+		if q.Off {
+			return map[string]bool{"ok": true}, d.push.drop(q.Endpoint)
+		}
+		q.Origin = r.Header.Get("Origin")
+		if err := d.push.add(q.pushSub); err != nil {
+			return nil, err
+		}
+		// The first one now, so the human sees it arrive on the device turning it on.
+		if err := d.push.send(q.pushSub, d.push.noticeFor(q.Lang, "on", "", "")); err != nil {
+			d.push.drop(q.Endpoint)
+			return nil, status{http.StatusBadGateway, err}
+		}
+		return map[string]bool{"ok": true}, nil
+	}))
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
 		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "agents": s.LocalAgents(), "ui": uiRev})
@@ -546,6 +608,9 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
+		if fromUI(r) { // a page asks only while in sight: the human is looking
+			d.push.look()
+		}
 		d.busy.readTranscripts()
 		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy(), "asking": d.busy.asking()}) // a share link gets no doing: commands stay on this device
 	})
@@ -567,7 +632,9 @@ func (d *daemon) routes() *http.ServeMux {
 			path = subagentPath(path, q.AgentID)
 		}
 		if n := d.busy.askerOf(q.TranscriptPath, q.AgentID, s.localAgent); n != "" {
-			d.busy.setAsking(n, askingNow{promptText(q.ToolName, q.ToolInput), d.busy.nameAt(q.TranscriptPath), time.Now().UnixMilli(), path})
+			at := time.Now().UnixMilli()
+			d.busy.setAsking(n, askingNow{promptText(q.ToolName, q.ToolInput), d.busy.nameAt(q.TranscriptPath), at, path})
+			d.push.asking(n, at)
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}))

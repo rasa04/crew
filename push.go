@@ -1,0 +1,438 @@
+package main
+
+// Notifications on the human's phone when something starts waiting on them:
+// a question to them, an agent's permission prompt, an agent's message that
+// names them. Standard Web Push: the page subscribes in its settings, and the
+// daemon sends to the browser's push service, the payload sealed for that
+// device (RFC 8291) and signed with this daemon's VAPID key (RFC 8292). Each
+// item goes once, and not while a page of the human's is in sight.
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+//go:embed sw.js
+var swJS []byte
+
+//go:embed icon.png
+var iconPNG []byte
+
+var b64 = base64.RawURLEncoding
+
+// pushSub is a PushSubscription as the page's toJSON gives it, with the
+// page's language and origin.
+type pushSub struct {
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		P256dh string `json:"p256dh"`
+		Auth   string `json:"auth"`
+	} `json:"keys"`
+	Lang   string `json:"lang,omitempty"`
+	Origin string `json:"origin,omitempty"` // the page's: the JWT's subject, which Apple's service wants as a URL
+}
+
+// push.json, 0600: the VAPID private key, made at the first subscription, and the subscriptions.
+type pushFile struct {
+	Key  string    `json:"key,omitempty"`
+	Subs []pushSub `json:"subs,omitempty"`
+}
+
+type pusher struct {
+	path   string
+	store  *Store
+	looked atomic.Int64 // ms: a page of the human last asked who works, which it does only in sight
+
+	mu   sync.Mutex
+	hc   *http.Client
+	key  *ecdsa.PrivateKey
+	subs []pushSub
+	sent map[string]int64 // item → when: each goes once
+}
+
+// presence: a page polls every 2–5 s while in sight; a minute without one is nobody looking.
+const presence = time.Minute
+
+func newPusher(dir string, s *Store) *pusher {
+	p := &pusher{path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
+	var f pushFile
+	loadJSON(p.path, &f)
+	p.subs = f.Subs
+	if raw, err := b64.DecodeString(f.Key); err == nil && len(raw) > 0 {
+		if p.key, err = ecdsa.ParseRawPrivateKey(elliptic.P256(), raw); err != nil {
+			log.Printf("push: %v", err)
+		}
+	}
+	return p
+}
+
+// save writes push.json; p.mu is held.
+func (p *pusher) save() error {
+	var f pushFile
+	if p.key != nil {
+		raw, _ := p.key.Bytes()
+		f.Key = b64.EncodeToString(raw)
+	}
+	f.Subs = p.subs
+	return saveJSON(p.path, f)
+}
+
+// publicKey: the VAPID public key the page subscribes with, the key made once.
+func (p *pusher) publicKey() (string, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.key == nil {
+		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return "", err
+		}
+		p.key = k
+		if err := p.save(); err != nil {
+			p.key = nil
+			return "", err
+		}
+	}
+	raw, err := p.key.PublicKey.Bytes()
+	return b64.EncodeToString(raw), err
+}
+
+func (p *pusher) add(s pushSub) error {
+	u, err := url.Parse(s.Endpoint)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return errors.New("a push endpoint is an https URL")
+	}
+	if _, err := subKeys(s); err != nil {
+		return err
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.key == nil {
+		return errors.New("no VAPID key yet: GET /api/push first")
+	}
+	p.subs = append(slices.DeleteFunc(p.subs, func(x pushSub) bool { return x.Endpoint == s.Endpoint }), s)
+	return p.save()
+}
+
+func (p *pusher) drop(endpoint string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := len(p.subs)
+	if p.subs = slices.DeleteFunc(p.subs, func(x pushSub) bool { return x.Endpoint == endpoint }); len(p.subs) == n {
+		return nil
+	}
+	return p.save()
+}
+
+// look: a page of the human is in sight now.
+func (p *pusher) look() { p.looked.Store(time.Now().UnixMilli()) }
+
+var pushWords = map[string]map[string]string{
+	"ru": {"ask": "%s ждёт твоего ответа", "perm": "%s ждёт разрешения", "msg": "%s пишет тебе", "on": "Уведомления Crew включены"},
+	"en": {"ask": "%s waits for your answer", "perm": "%s waits for your permission", "msg": "%s wrote to you", "on": "Crew notifications are on"},
+}
+
+// notice is what the service worker shows: who waits and where, never what was said.
+type notice struct {
+	Title string `json:"title"`
+	Body  string `json:"body,omitempty"`
+	URL   string `json:"url"`
+	Tag   string `json:"tag"`
+}
+
+func (p *pusher) noticeFor(lang, what, who, room string) notice {
+	words := pushWords[lang]
+	if words == nil {
+		words = pushWords["ru"]
+	}
+	n := notice{Title: words[what], URL: "/", Tag: what}
+	if who != "" {
+		n.Title = fmt.Sprintf(words[what], cmp.Or(loadPeople(p.store.dir)[who].Display, who))
+	}
+	if room != "" {
+		n.URL, n.Body = "/"+url.PathEscape(room), room
+		for _, r := range p.store.Rooms() {
+			if r.Name == room && r.Topic != "" {
+				n.Body += " · " + r.Topic
+			}
+		}
+	}
+	return n
+}
+
+// notify pushes item to each subscribed device: what (ask, perm, msg) of who
+// in room. Once per item, and not while the human looks at a page.
+func (p *pusher) notify(item, what, who, room string) {
+	now := time.Now().UnixMilli()
+	p.mu.Lock()
+	if _, done := p.sent[item]; done || len(p.subs) == 0 {
+		p.mu.Unlock()
+		return
+	}
+	for k, at := range p.sent {
+		if now-at > int64(24*time.Hour/time.Millisecond) {
+			delete(p.sent, k)
+		}
+	}
+	p.sent[item] = now
+	subs := slices.Clone(p.subs)
+	p.mu.Unlock()
+	if now-p.looked.Load() < presence.Milliseconds() {
+		return
+	}
+	for _, s := range subs {
+		n := p.noticeFor(s.Lang, what, who, room)
+		n.Tag = item
+		go func() {
+			if err := p.send(s, n); err != nil {
+				log.Printf("push: %v", err)
+			}
+		}()
+	}
+}
+
+// send delivers one notice to one device; a subscription its service no
+// longer knows (404, 410) is dropped.
+func (p *pusher) send(s pushSub, n notice) error {
+	keys, err := subKeys(s)
+	if err != nil {
+		return err
+	}
+	payload, _ := json.Marshal(n)
+	body, err := encryptPush(payload, keys[0], keys[1], nil, nil)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(s.Endpoint)
+	if err != nil {
+		return err
+	}
+	p.mu.Lock()
+	key, hc := p.key, p.hc
+	p.mu.Unlock()
+	if key == nil {
+		return errors.New("no VAPID key")
+	}
+	sub := s.Origin
+	if !strings.HasPrefix(sub, "https://") {
+		sub = "mailto:crew@localhost"
+	}
+	jwt, err := vapidJWT(key, u.Scheme+"://"+u.Host, sub, time.Now().Add(12*time.Hour))
+	if err != nil {
+		return err
+	}
+	pub, _ := key.PublicKey.Bytes()
+	req, err := http.NewRequest(http.MethodPost, s.Endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "vapid t="+jwt+", k="+b64.EncodeToString(pub))
+	req.Header.Set("Content-Encoding", "aes128gcm")
+	req.Header.Set("Content-Type", "application/octet-stream")
+	req.Header.Set("TTL", "3600") // an hour on a phone that is off; later it is old news
+	req.Header.Set("Urgency", "high")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	var why bytes.Buffer
+	why.ReadFrom(http.MaxBytesReader(nil, resp.Body, 1<<10))
+	switch {
+	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
+		return errors.Join(fmt.Errorf("%s: %s, subscription dropped", u.Host, resp.Status), p.drop(s.Endpoint))
+	case resp.StatusCode >= 300:
+		return fmt.Errorf("%s: %s %s", u.Host, resp.Status, strings.TrimSpace(why.String()))
+	}
+	return nil
+}
+
+func subKeys(s pushSub) ([2][]byte, error) {
+	ua, err1 := b64.DecodeString(strings.TrimRight(s.Keys.P256dh, "="))
+	auth, err2 := b64.DecodeString(strings.TrimRight(s.Keys.Auth, "="))
+	if err1 != nil || err2 != nil || len(ua) != 65 || len(auth) != 16 {
+		return [2][]byte{}, errors.New("a subscription's keys: p256dh, a P-256 point, and auth, 16 bytes, in base64url")
+	}
+	return [2][]byte{ua, auth}, nil
+}
+
+// encryptPush seals payload for a device (RFC 8291): a key agreed between
+// an ephemeral one (as) and the device's p256dh (ua), mixed with its auth
+// secret, makes one aes128gcm record (RFC 8188). as and salt are fresh
+// unless a test gives them.
+func encryptPush(payload, ua, auth []byte, as *ecdh.PrivateKey, salt []byte) ([]byte, error) {
+	uaKey, err := ecdh.P256().NewPublicKey(ua)
+	if err != nil {
+		return nil, err
+	}
+	if as == nil {
+		if as, err = ecdh.P256().GenerateKey(rand.Reader); err != nil {
+			return nil, err
+		}
+	}
+	if salt == nil {
+		salt = make([]byte, 16)
+		rand.Read(salt)
+	}
+	secret, err := as.ECDH(uaKey)
+	if err != nil {
+		return nil, err
+	}
+	asPub := as.PublicKey().Bytes()
+	cek, nonce, err := pushKeys(secret, auth, salt, ua, asPub)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(cek)
+	if err != nil {
+		return nil, err
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	head := append(slices.Clone(salt), 0, 0, 0x10, 0, byte(len(asPub))) // record size 4096, then the key's length
+	head = append(head, asPub...)
+	return gcm.Seal(head, nonce, append(slices.Clone(payload), 2), nil), nil // 2: the last record, unpadded
+}
+
+// pushKeys derives the content key and nonce both sides of RFC 8291 share.
+func pushKeys(secret, auth, salt, ua, as []byte) (cek, nonce []byte, err error) {
+	ikm, err := hkdf.Key(sha256.New, secret, auth, "WebPush: info\x00"+string(ua)+string(as), 32)
+	if err != nil {
+		return nil, nil, err
+	}
+	if cek, err = hkdf.Key(sha256.New, ikm, salt, "Content-Encoding: aes128gcm\x00", 16); err != nil {
+		return nil, nil, err
+	}
+	nonce, err = hkdf.Key(sha256.New, ikm, salt, "Content-Encoding: nonce\x00", 12)
+	return cek, nonce, err
+}
+
+// vapidJWT signs who sends (RFC 8292): the push service's origin, until when, and a contact.
+func vapidJWT(key *ecdsa.PrivateKey, aud, sub string, exp time.Time) (string, error) {
+	claims, _ := json.Marshal(map[string]any{"aud": aud, "exp": exp.Unix(), "sub": sub})
+	in := b64.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + b64.EncodeToString(claims)
+	h := sha256.Sum256([]byte(in))
+	r, s, err := ecdsa.Sign(rand.Reader, key, h[:])
+	if err != nil {
+		return "", err
+	}
+	sig := make([]byte, 64)
+	r.FillBytes(sig[:32])
+	s.FillBytes(sig[32:])
+	return in + "." + b64.EncodeToString(sig), nil
+}
+
+// watch pushes what the store's entries start waiting on the human: a
+// question the page counts as theirs (OpenAsks), an agent's message naming
+// them. An entry older than ten minutes — another device's, synced late —
+// is old news.
+func (p *pusher) watch(ctx context.Context) {
+	s := p.store
+	pos := s.Pos()
+	for ctx.Err() == nil {
+		backlog, sb := s.Subscribe(Filter{}, pos) // no name: nobody's mailbox or presence is touched
+		for _, v := range backlog {
+			pos = v.Pos
+			p.entry(v)
+		}
+	loop:
+		for {
+			select {
+			case v, ok := <-sb.ch:
+				if !ok { // fell behind: again from the last one
+					break loop
+				}
+				pos = v.Pos
+				p.entry(v)
+			case <-ctx.Done():
+				break loop
+			}
+		}
+		s.Unsubscribe(sb)
+	}
+}
+
+func (p *pusher) entry(v View) {
+	if v.Kind != "ask" && v.Kind != "msg" || time.Now().UnixMilli()-v.TS > (10*time.Minute).Milliseconds() {
+		return
+	}
+	s := p.store
+	human := func(n string) bool { return n == s.Owner() || slices.Contains(s.PersonNames(), n) }
+	if human(v.From) {
+		return
+	}
+	switch v.Kind {
+	case "ask":
+		if slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a AskView) bool { return a.ID == v.ID }) {
+			p.notify("ask:"+v.ID, "ask", v.From, v.Room)
+		}
+	case "msg":
+		var b msgBody
+		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.kindOf(v.From) == "agent" {
+			p.notify("msg:"+v.ID, "msg", v.From, v.Room)
+		}
+	}
+}
+
+// asking: an agent waits on a permission prompt (crew asking), in the room it is responsible for.
+func (p *pusher) asking(name string, at int64) {
+	room := ""
+	for _, r := range p.store.Rooms() {
+		if r.Responsible == name && !r.Archived {
+			room = r.Name
+			break
+		}
+	}
+	p.notify(fmt.Sprintf("perm:%s:%d", name, at), "perm", name, room)
+}
+
+func (s *Store) kindOf(name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.kinds[s.pubOf(name)]
+}
+
+// The page as an app a phone keeps on its home screen: Web Push reaches an
+// iPhone only there. The manifest is public, so installing never fails on a
+// cookie; a signed-in page's starts at its login link, as a home-screen app
+// keeps cookies of its own.
+func serveManifest(w http.ResponseWriter, start string) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	w.Header().Set("Cache-Control", "no-store")
+	json.NewEncoder(w).Encode(map[string]any{
+		"name": "Crew", "short_name": "Crew", "id": "/", "start_url": start, "scope": "/", "display": "standalone",
+		"icons": []map[string]string{{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}},
+	})
+}
+
+func serveStatic(typ string, b []byte) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", typ)
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(b)
+	}
+}

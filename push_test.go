@@ -1,0 +1,383 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// decryptPush is the device's side of RFC 8291, for the tests.
+func decryptPush(body []byte, ua *ecdh.PrivateKey, auth []byte) ([]byte, error) {
+	if len(body) < 21 || len(body) < 21+int(body[20]) {
+		return nil, errors.New("short header")
+	}
+	salt, rs, asPub, ct := body[:16], binary.BigEndian.Uint32(body[16:20]), body[21:21+int(body[20])], body[21+int(body[20]):]
+	if rs != 4096 || len(ct) > int(rs) {
+		return nil, errors.New("one record of 4096")
+	}
+	as, err := ecdh.P256().NewPublicKey(asPub)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := ua.ECDH(as)
+	if err != nil {
+		return nil, err
+	}
+	cek, nonce, err := pushKeys(secret, auth, salt, ua.PublicKey().Bytes(), asPub)
+	if err != nil {
+		return nil, err
+	}
+	block, _ := aes.NewCipher(cek)
+	gcm, _ := cipher.NewGCM(block)
+	pt, err := gcm.Open(nil, nonce, ct, nil)
+	if err != nil {
+		return nil, err
+	}
+	pt = bytes.TrimRight(pt, "\x00")
+	if len(pt) == 0 || pt[len(pt)-1] != 2 {
+		return nil, errors.New("no last-record delimiter")
+	}
+	return pt[:len(pt)-1], nil
+}
+
+func unb64(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := b64.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// RFC 8291, appendix A: the same keys and salt give the same message.
+func TestPushEncryptionRFC8291(t *testing.T) {
+	as, err := ecdh.P256().NewPrivateKey(unb64(t, "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ua, err := ecdh.P256().NewPrivateKey(unb64(t, "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b64.EncodeToString(ua.PublicKey().Bytes()) != "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4" {
+		t.Fatal("the RFC's user agent key")
+	}
+	auth, salt := unb64(t, "BTBZMqHH6r4Tts7J_aSIgg"), unb64(t, "DGv6ra1nlYgDCS1FRnbzlw")
+	got, err := encryptPush([]byte("When I grow up, I want to be a watermelon"), ua.PublicKey().Bytes(), auth, as, salt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+	if b64.EncodeToString(got) != want {
+		t.Fatalf("message:\n%s\nwant\n%s", b64.EncodeToString(got), want)
+	}
+	if pt, err := decryptPush(got, ua, auth); err != nil || string(pt) != "When I grow up, I want to be a watermelon" {
+		t.Fatalf("decrypted %q, %v", pt, err)
+	}
+}
+
+func TestPushEncryptionRoundTrip(t *testing.T) {
+	ua, _ := ecdh.P256().GenerateKey(rand.Reader)
+	auth := make([]byte, 16)
+	rand.Read(auth)
+	msg := []byte(`{"title":"Наина ждёт твоего ответа"}`)
+	a, _ := encryptPush(msg, ua.PublicKey().Bytes(), auth, nil, nil)
+	b, _ := encryptPush(msg, ua.PublicKey().Bytes(), auth, nil, nil)
+	if bytes.Equal(a, b) {
+		t.Fatal("two pushes sealed alike: the key and salt are not fresh")
+	}
+	if pt, err := decryptPush(a, ua, auth); err != nil || !bytes.Equal(pt, msg) {
+		t.Fatalf("decrypted %q, %v", pt, err)
+	}
+	if _, err := decryptPush(a, ua, make([]byte, 16)); err == nil {
+		t.Fatal("opened with another auth secret")
+	}
+}
+
+// checkJWT verifies a VAPID JWT against the key given beside it and returns its claims.
+func checkJWT(t *testing.T, jwt string, pubKey []byte) map[string]any {
+	t.Helper()
+	parts := strings.Split(jwt, ".")
+	if len(parts) != 3 {
+		t.Fatalf("jwt %q", jwt)
+	}
+	if h := string(unb64(t, parts[0])); h != `{"typ":"JWT","alg":"ES256"}` {
+		t.Fatalf("header %s", h)
+	}
+	pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), pubKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := unb64(t, parts[2])
+	h := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	if len(sig) != 64 || !ecdsa.Verify(pub, h[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+		t.Fatal("the JWT does not verify with the public key")
+	}
+	var claims map[string]any
+	json.Unmarshal(unb64(t, parts[1]), &claims)
+	return claims
+}
+
+func TestVAPIDJWT(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	exp := time.Now().Add(12 * time.Hour)
+	jwt, err := vapidJWT(key, "https://fcm.googleapis.com", "https://mac.tail1.ts.net", exp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := key.PublicKey.Bytes()
+	c := checkJWT(t, jwt, pub)
+	if c["aud"] != "https://fcm.googleapis.com" || c["sub"] != "https://mac.tail1.ts.net" || c["exp"] != float64(exp.Unix()) {
+		t.Fatalf("claims %v", c)
+	}
+	other, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	otherPub, _ := other.PublicKey.Bytes()
+	parts := strings.Split(jwt, ".")
+	h := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
+	sig := unb64(t, parts[2])
+	op, _ := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), otherPub)
+	if ecdsa.Verify(op, h[:], new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])) {
+		t.Fatal("verified with another key")
+	}
+}
+
+// fakePush is a push service: it takes each request, checks its form and
+// opens its payload with the device's keys.
+type fakePush struct {
+	t      *testing.T
+	srv    *httptest.Server
+	ua     *ecdh.PrivateKey
+	auth   []byte
+	status atomic.Int64
+	got    chan notice
+}
+
+func newFakePush(t *testing.T) *fakePush {
+	f := &fakePush{t: t, got: make(chan notice, 16)}
+	f.status.Store(http.StatusCreated)
+	f.ua, _ = ecdh.P256().GenerateKey(rand.Reader)
+	f.auth = make([]byte, 16)
+	rand.Read(f.auth)
+	f.srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth, ok := strings.CutPrefix(r.Header.Get("Authorization"), "vapid t=")
+		jwt, k, ok2 := strings.Cut(auth, ", k=")
+		if !ok || !ok2 || r.Method != http.MethodPost || r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("TTL") == "" {
+			t.Errorf("malformed push: %s %v", r.Method, r.Header)
+		}
+		c := checkJWT(t, jwt, unb64(t, k))
+		if sub := fmt.Sprint(c["sub"]); c["aud"] != f.srv.URL || !strings.HasPrefix(sub, "https://") && !strings.HasPrefix(sub, "mailto:") {
+			t.Errorf("claims %v, want aud %s", c, f.srv.URL)
+		}
+		body, _ := io.ReadAll(r.Body)
+		pt, err := decryptPush(body, f.ua, f.auth)
+		if err != nil {
+			t.Errorf("payload: %v", err)
+		}
+		var n notice
+		json.Unmarshal(pt, &n)
+		w.WriteHeader(int(f.status.Load()))
+		f.got <- n
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakePush) sub() pushSub {
+	s := pushSub{Endpoint: f.srv.URL + "/push/1", Lang: "ru", Origin: "https://mac.tail1.ts.net"}
+	s.Keys.P256dh, s.Keys.Auth = b64.EncodeToString(f.ua.PublicKey().Bytes()), b64.EncodeToString(f.auth)
+	return s
+}
+
+func (f *fakePush) next() (notice, bool) {
+	select {
+	case n := <-f.got:
+		return n, true
+	case <-time.After(2 * time.Second):
+		return notice{}, false
+	}
+}
+
+func (f *fakePush) none() bool {
+	select {
+	case n := <-f.got:
+		f.t.Errorf("unexpected push %+v", n)
+		return false
+	case <-time.After(200 * time.Millisecond):
+		return true
+	}
+}
+
+func testPusher(t *testing.T) (*pusher, *fakePush) {
+	s := openTest(t, t.TempDir())
+	p, f := newPusher(s.dir, s), newFakePush(t)
+	p.hc = f.srv.Client()
+	if _, err := p.publicKey(); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.add(f.sub()); err != nil {
+		t.Fatal(err)
+	}
+	return p, f
+}
+
+func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
+	p, f := testPusher(t)
+	p.notify("ask:1", "ask", "naina", "SETTINGS-311")
+	n, ok := f.next()
+	if !ok || n.Title != "naina ждёт твоего ответа" || n.Body != "SETTINGS-311" || n.URL != "/SETTINGS-311" || n.Tag != "ask:1" {
+		t.Fatalf("push %+v, %v", n, ok)
+	}
+	p.notify("ask:1", "ask", "naina", "SETTINGS-311")
+	f.none()
+	p.look()
+	p.notify("perm:naina:1", "perm", "naina", "")
+	f.none()
+	p.looked.Store(time.Now().Add(-2 * presence).UnixMilli())
+	p.notify("perm:naina:1", "perm", "naina", "")
+	f.none() // seen while the human looked: it is not news later
+	// The key and the subscription outlive the daemon.
+	q := newPusher(p.store.dir, p.store)
+	if a, _ := p.publicKey(); len(q.subs) != 1 || q.key == nil || func() string { b, _ := q.publicKey(); return b }() != a {
+		t.Fatal("push.json lost the key or the subscription")
+	}
+	f.status.Store(http.StatusGone)
+	p.notify("perm:naina:2", "perm", "naina", "")
+	f.next()
+	time.Sleep(100 * time.Millisecond)
+	p.mu.Lock()
+	left := len(p.subs)
+	p.mu.Unlock()
+	if left != 0 {
+		t.Fatal("a subscription its service forgot (410) is kept")
+	}
+}
+
+func TestPushOnAsksAndMentions(t *testing.T) {
+	p, f := testPusher(t)
+	s := p.store
+	s.Join("bot")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.watch(ctx)
+	time.Sleep(50 * time.Millisecond) // subscribed
+	mustPost(t, s, "", "r1", "ask", askBody{Text: "anyone?", To: []string{"all"}})
+	f.none() // the human's own
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "ok", To: []string{"all"}})
+	f.none() // a message to all names nobody
+	ask := mustPost(t, s, "bot", "r1", "ask", askBody{Text: "rebuild?", To: []string{"alice"}})
+	if n, ok := f.next(); !ok || n.Title != "bot ждёт твоего ответа" || n.URL != "/r1" || n.Tag != "ask:"+ask.ID || strings.Contains(n.Title+n.Body, "rebuild") {
+		t.Fatalf("ask push %+v, %v", n, ok)
+	}
+	mustPost(t, s, "bot", "r1", "msg", msgBody{Text: "@alice done"})
+	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" || strings.Contains(n.Body, "done") {
+		t.Fatalf("mention push %+v, %v", n, ok)
+	}
+	p.asking("bot", 42)
+	if n, ok := f.next(); !ok || n.Title != "bot ждёт разрешения" || n.URL != "/" {
+		t.Fatalf("permission push %+v, %v", n, ok)
+	}
+}
+
+func TestUIGuardHTTPSHost(t *testing.T) {
+	t.Setenv("CREW_UI_HOSTS", "mac.tail1.ts.net, other.tail1.ts.net")
+	h := guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }), "TOK", "127.0.0.1:7878")
+	do := func(method, host, path, origin string, cookie bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://127.0.0.1:7878"+path, strings.NewReader("{}"))
+		r.Host = host
+		r.Header.Set("X-Forwarded-Proto", "https")
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if cookie {
+			r.AddCookie(&http.Cookie{Name: "crew-7878", Value: "TOK"})
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	w := do("GET", "mac.tail1.ts.net", "/?t=TOK", "", false)
+	if c := w.Result().Cookies(); w.Code != http.StatusSeeOther || len(c) != 1 || !c[0].Secure || c[0].MaxAge <= 0 || c[0].Value != "TOK" {
+		t.Fatalf("login over https: %d %v", w.Code, w.Result().Cookies())
+	}
+	if w := do("POST", "mac.tail1.ts.net", "/api/post", "https://mac.tail1.ts.net", true); w.Code != http.StatusOK {
+		t.Fatalf("a write from the https page: %d %s", w.Code, w.Body)
+	}
+	for _, c := range [][2]string{{"evil.tail1.ts.net", "https://evil.tail1.ts.net"}, {"mac.tail1.ts.net.evil.com", ""}, {"mac.tail1.ts.net", "https://other.tail1.ts.net"}, {"mac.tail1.ts.net", "http://evil.example"}} {
+		if w := do("POST", c[0], "/api/post", c[1], true); w.Code != http.StatusForbidden {
+			t.Errorf("host %s origin %s: %d", c[0], c[1], w.Code)
+		}
+	}
+	if w := do("GET", "evil.tail1.ts.net", "/?t=TOK", "", false); w.Code != http.StatusForbidden {
+		t.Errorf("login at a host not allowed: %d", w.Code)
+	}
+	// The app's files: public, the manifest starting at the login link only for a signed-in page.
+	for cookie, want := range map[bool]string{false: `"start_url":"/"`, true: `"start_url":"/?t=TOK"`} {
+		if w := do("GET", "mac.tail1.ts.net", "/manifest.webmanifest", "", cookie); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
+			t.Errorf("manifest, cookie %v: %d %s", cookie, w.Code, w.Body)
+		}
+	}
+	if w := do("GET", "mac.tail1.ts.net", "/sw.js", "", false); w.Code != http.StatusOK {
+		t.Errorf("the worker without the cookie: %d", w.Code)
+	}
+	if w := do("GET", "mac.tail1.ts.net", "/api/rooms", "", false); w.Code != http.StatusUnauthorized {
+		t.Errorf("the API without the cookie: %d", w.Code)
+	}
+}
+
+func TestPushSubscribeFromThePageOnly(t *testing.T) {
+	d, c := startTest(t)
+	f := newFakePush(t)
+	d.push.mu.Lock()
+	d.push.hc = f.srv.Client()
+	d.push.mu.Unlock()
+	if err := c.post("/api/push", f.sub(), nil); err == nil || !strings.Contains(err.Error(), "on the page") {
+		t.Fatalf("a local tool subscribed: %v", err)
+	}
+	token, _ := uiToken(d.store.dir)
+	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
+	req, _ := http.NewRequest("GET", "http://"+d.uiAddr+"/api/push", nil)
+	req.AddCookie(cookie)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var k struct{ Key string }
+	json.NewDecoder(resp.Body).Decode(&k)
+	resp.Body.Close()
+	if len(unb64(t, k.Key)) != 65 {
+		t.Fatalf("key %q", k.Key)
+	}
+	b, _ := json.Marshal(f.sub())
+	req, _ = http.NewRequest("POST", "http://"+d.uiAddr+"/api/push", bytes.NewReader(b))
+	req.AddCookie(cookie)
+	req.Header.Set("Origin", "https://mac.tail1.ts.net") // not this host: refused as any other origin
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("subscribe from another origin: %d", resp.StatusCode)
+	}
+	req, _ = http.NewRequest("POST", "http://"+d.uiAddr+"/api/push", bytes.NewReader(b))
+	req.AddCookie(cookie)
+	if resp, _ := http.DefaultClient.Do(req); resp.StatusCode != http.StatusOK {
+		t.Fatalf("subscribe: %d", resp.StatusCode)
+	}
+	if n, ok := f.next(); !ok || n.Title != "Уведомления Crew включены" {
+		t.Fatalf("the first push: %+v %v", n, ok)
+	}
+}
