@@ -54,7 +54,7 @@ func TestPartialTailIsCut(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
 	f, _ := os.OpenFile(files[0], os.O_WRONLY|os.O_APPEND, 0)
 	f.WriteString(`{"e":{"v":1,"room"`)
 	f.Close()
@@ -71,7 +71,7 @@ func TestDamagedFeedRefusesWrites(t *testing.T) {
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], []byte(strings.Replace(string(b), `"seq":2`, `"seq":7`, 1)), 0o600)
 
@@ -88,7 +88,7 @@ func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], bytes.Replace(b, []byte(`"two"`), []byte(`"too"`), 1), 0o600)
 
@@ -105,7 +105,7 @@ func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
 	// A directory in its place reads as damaged everywhere; chmod 0 does not stop root or Windows.
 	os.Rename(files[0], files[0]+".x")
 	os.Mkdir(files[0], 0o700)
@@ -315,7 +315,7 @@ func TestSubscribeWakesAddressee(t *testing.T) {
 
 func TestAnswerWakesAskerOnAnotherDevice(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
-	a.roster.Devices[b.roster.Owner.Pub], b.roster.Devices[a.roster.Owner.Pub] = true, true
+	a.fold.Devices[b.fold.Owner.Pub], b.fold.Devices[a.fold.Owner.Pub] = true, true
 	a.Join("pa")
 	mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "here"})
 	b.Ingest(append(feedOf(a, "r", "alice"), feedOf(a, "r", "pa")...), "peer")
@@ -442,7 +442,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
 			t.Fatalf("release notice %q", got)
 		}
-		time.Sleep(turnTime + time.Second) // a2 lets its turn pass: a1 may take it again
+		time.Sleep(fold.TurnTime + time.Second) // a2 lets its turn pass: a1 may take it again
 		// A lease nobody releases still frees its waiters when it runs out, and
 		// its holder hears that it no longer holds it.
 		_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
@@ -462,7 +462,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 			t.Fatal("the holder was not told its lease ran out")
 		}
 		s.Unsubscribe(holder)
-		time.Sleep(turnTime + time.Second)
+		time.Sleep(fold.TurnTime + time.Second)
 		// Between two waits nobody listens: the notice waits for the next one,
 		// whatever its cursor, and goes out once.
 		s.Unsubscribe(sb)
@@ -485,7 +485,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		}
 		// A wait returns the first event and leaves; a notice queued behind it
 		// is not lost.
-		time.Sleep(turnTime + time.Second)
+		time.Sleep(fold.TurnTime + time.Second)
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
 		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
@@ -500,7 +500,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		}
 		// With a second listener (the mod's watch) the notice reached it, so a
 		// wait that leaves does not put it back for a second delivery.
-		time.Sleep(turnTime + time.Second)
+		time.Sleep(fold.TurnTime + time.Second)
 		_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
 		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
@@ -619,7 +619,7 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 		if a3 := heard("a3"); !strings.HasPrefix(a3, "m4 is free (released by alice)") {
 			t.Fatalf("after the human: a3 heard %q", a3)
 		}
-		time.Sleep(turnTime + time.Second) // a3 lets its turn pass
+		time.Sleep(fold.TurnTime + time.Second) // a3 lets its turn pass
 		if a3, a4 := heard("a3"), heard("a4"); a3 != "" || !strings.HasPrefix(a4, "m4 is free (a3 let its turn pass)") {
 			t.Fatalf("after a3's turn: a3 heard %q, a4 %q", a3, a4)
 		}
@@ -653,10 +653,10 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.mu.Lock()
-	room := newRoom("0123456789abcdef0123456789abcdef") // ids were random before they came from names
+	room := fold.NewRoom("0123456789abcdef0123456789abcdef") // ids were random before they came from names
 	os.MkdirAll(filepath.Join(dir, "rooms", room.ID), 0o700)
-	s.rooms[room.ID] = room
-	_, err := s.append(room, s.roster.Owner, "room", fold.RoomBody{Name: "legacy"})
+	s.fold.Rooms[room.ID] = room
+	_, err := s.append(room, s.fold.Owner, "room", fold.RoomBody{Name: "legacy"})
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -899,7 +899,7 @@ func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {
 		s.Join(n)
 	}
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
-	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.roster.PubOf("a3"), "r"}, {s.roster.PubOf("a2"), "r"}}}})
+	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.fold.PubOf("a3"), "r"}, {s.fold.PubOf("a2"), "r"}}}})
 	if err := os.WriteFile(filepath.Join(dir, "waits.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -995,7 +995,7 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	// A lease of its own running out is news for the session, not for the wait.
 	mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m5", Op: "take", TTL: 600})
 	s.mu.Lock()
-	s.notice("r", s.roster.Idents["a2"].Pub, "your lease on m5 ran out", false)
+	s.notice("r", s.fold.Idents["a2"].Pub, "your lease on m5 ran out", false)
 	s.mu.Unlock()
 	if len(watch.ch) != 1 {
 		t.Fatal("the session watch did not hear its lease ran out")
@@ -1033,11 +1033,11 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "hi"})
 	s.mu.Lock()
-	room := s.room("r")
+	room := s.fold.Room("r")
 	other := "other-device-key"
-	s.roster.Names[other], s.roster.Kinds[other] = s.roster.Owner.Name, "human"
-	room.members[other] = true
-	room.muted[s.roster.Owner.Pub] = true
+	s.fold.Names[other], s.fold.Kinds[other] = s.fold.Owner.Name, "human"
+	room.Members[other] = true
+	room.Muted[s.fold.Owner.Pub] = true
 	s.mu.Unlock()
 	for range 20 { // map order picks either device's row
 		st, err := s.RoomState("r", 10)
@@ -1045,7 +1045,7 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range st.Members {
-			if m.Name == s.roster.Owner.Name && !m.Muted {
+			if m.Name == s.fold.Owner.Name && !m.Muted {
 				t.Fatal("the room shows unmuted though this device muted it")
 			}
 		}
@@ -1112,12 +1112,12 @@ func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	pc := strings.Repeat("b", 64)
-	s.roster.Devices[pc] = true
-	s.roster.Kinds[pc], s.roster.Names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
-	if !s.roster.SameHuman(pc, s.roster.Owner.Pub) {
+	s.fold.Devices[pc] = true
+	s.fold.Kinds[pc], s.fold.Names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
+	if !s.fold.SameHuman(pc, s.fold.Owner.Pub) {
 		t.Fatal("the person's other device taken for someone else")
 	}
-	if stranger := strings.Repeat("c", 64); s.roster.SameHuman(stranger, s.roster.Owner.Pub) {
+	if stranger := strings.Repeat("c", 64); s.fold.SameHuman(stranger, s.fold.Owner.Pub) {
 		t.Fatal("a stranger taken for the person")
 	}
 }

@@ -53,7 +53,7 @@ func verifyFeeds(t *testing.T, dir string) int {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var head feedHead
+		var head fold.FeedHead
 		sc := bufio.NewScanner(fh)
 		for sc.Scan() {
 			var st journal.Stored
@@ -70,7 +70,7 @@ func verifyFeeds(t *testing.T, dir string) int {
 				t.Fatalf("%s: chain breaks at seq %d", f, e.Seq)
 			}
 			sum := sha256.Sum256(st.E)
-			head = feedHead{Head: journal.Head{Seq: e.Seq, ID: hex.EncodeToString(sum[:])}}
+			head = fold.FeedHead{Head: journal.Head{Seq: e.Seq, ID: hex.EncodeToString(sum[:])}}
 			n++
 		}
 		fh.Close()
@@ -104,7 +104,7 @@ func texts(s *Store, room string) string {
 
 // feedOf is every line of one author's feed in a room of s.
 func feedOf(s *Store, room, name string) [][]byte {
-	return s.FeedAfter(journal.RoomID(room), s.roster.PubOf(name), 0, 1000)
+	return s.FeedAfter(journal.RoomID(room), s.fold.PubOf(name), 0, 1000)
 }
 
 // allLines is every line of s, feed by feed.
@@ -128,7 +128,7 @@ func pcOf(t *testing.T, mac *Store) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pc.Close() })
-	mac.roster.Devices[pc.roster.Owner.Pub], pc.roster.Devices[mac.roster.Owner.Pub] = true, true
+	mac.fold.Devices[pc.fold.Owner.Pub], pc.fold.Devices[mac.fold.Owner.Pub] = true, true
 	return pc
 }
 

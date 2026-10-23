@@ -5,6 +5,8 @@ package store
 // line whole or not at all.
 
 import (
+	"github.com/rasa04/crew/internal/fold"
+
 	"fmt"
 	"log"
 	"os"
@@ -25,7 +27,7 @@ func (s *Store) loadRooms() error {
 	}
 	type feedRead struct {
 		path  string
-		room  *Room
+		room  *fold.Room
 		lines []journal.Line
 		head  journal.Head
 		err   error
@@ -35,8 +37,8 @@ func (s *Store) loadRooms() error {
 		if !d.IsDir() {
 			continue
 		}
-		room := newRoom(d.Name())
-		s.rooms[room.ID] = room
+		room := fold.NewRoom(d.Name())
+		s.fold.Rooms[room.ID] = room
 		feeds, err := filepath.Glob(filepath.Join(s.dir, "rooms", room.ID, "*.jsonl"))
 		if err != nil {
 			return err
@@ -57,26 +59,26 @@ func (s *Store) loadRooms() error {
 		})
 	}
 	wg.Wait()
-	var recs []*rec
+	var recs []*fold.Rec
 	for _, fr := range reads {
 		if fr.err != nil {
 			log.Printf("feed %s: %v; writes to it are blocked until it is fixed", fr.path, fr.err)
 		}
-		feed := make([]*rec, len(fr.lines))
+		feed := make([]*fold.Rec, len(fr.lines))
 		for i, l := range fr.lines {
-			feed[i] = &rec{Line: l, room: fr.room}
+			feed[i] = &fold.Rec{Line: l, Room: fr.room}
 		}
-		fr.room.feeds[strings.TrimSuffix(filepath.Base(fr.path), ".jsonl")] = feedHead{fr.head, feed}
+		fr.room.Feeds[strings.TrimSuffix(filepath.Base(fr.path), ".jsonl")] = fold.FeedHead{Head: fr.head, Recs: feed}
 		recs = append(recs, feed...)
 	}
 	// One global (lamport, author) order makes replay deterministic on every node.
 	sort.Slice(recs, func(i, j int) bool { return journal.Before(&recs[i].Entry, &recs[j].Entry) })
 	for _, r := range recs {
 		s.lamport = max(s.lamport, r.Lamport)
-		r.room.log = append(r.room.log, r)
-		s.apply(r)
+		r.Room.Log = append(r.Room.Log, r)
+		s.fold.Apply(r)
 	}
-	s.refoldGuests()
+	s.fold.RefoldGuests()
 	// Positions follow arrival, as they did before the restart: cursors held
 	// by watchers stay valid.
 	s.all = s.arrival(recs)
@@ -87,12 +89,12 @@ func (s *Store) loadRooms() error {
 }
 
 // arrival orders recs as the order file saw them arrive (journal.Arrival).
-func (s *Store) arrival(recs []*rec) []*rec {
+func (s *Store) arrival(recs []*fold.Rec) []*fold.Rec {
 	keys := make([]journal.Key, len(recs))
 	for i, r := range recs {
-		keys[i] = journal.Key{Room: r.room.ID, Author: r.Author, Seq: r.Seq}
+		keys[i] = journal.Key{Room: r.Room.ID, Author: r.Author, Seq: r.Seq}
 	}
-	out := make([]*rec, 0, len(recs))
+	out := make([]*fold.Rec, 0, len(recs))
 	for _, i := range journal.Arrival(filepath.Join(s.dir, "order"), keys) {
 		out = append(out, recs[i])
 	}
@@ -103,7 +105,7 @@ func (s *Store) arrival(recs []*rec) []*rec {
 // the one way an entry lands, made here (append) or from a peer (ingestLine).
 // line ends with its newline; via names the peer it came from. Unsynced, its
 // feed is the caller's to sync before the store's lock lets anyone see it.
-func (s *Store) commit(room *Room, e journal.Entry, id string, line []byte, via string, synced bool) (*rec, error) {
+func (s *Store) commit(room *fold.Room, e journal.Entry, id string, line []byte, via string, synced bool) (*fold.Rec, error) {
 	// Its place in the arrival order goes first, handed to the disk before the
 	// feed's sync: that one drive flush (F_FULLFSYNC on macOS, ~5 ms; a second
 	// one an entry would double it) makes both durable. A failed write leaves
@@ -119,10 +121,10 @@ func (s *Store) commit(room *Room, e journal.Entry, id string, line []byte, via 
 	if err := journal.AppendLine(s.feedPath(room.ID, e.Author), line, sync); err != nil {
 		return nil, err
 	}
-	r := &rec{Line: journal.Line{Entry: e, ID: id, Raw: line[:len(line)-1]}, Pos: uint64(len(s.all)) + 1, room: room, via: via}
+	r := &fold.Rec{Line: journal.Line{Entry: e, ID: id, Raw: line[:len(line)-1]}, Pos: uint64(len(s.all)) + 1, Room: room, Via: via}
 	s.lamport = max(s.lamport, e.Lamport)
 	s.all = append(s.all, r)
-	room.feeds[e.Author] = feedHead{journal.Head{Seq: e.Seq, ID: id}, append(room.feeds[e.Author].recs, r)}
+	room.Feeds[e.Author] = fold.FeedHead{Head: journal.Head{Seq: e.Seq, ID: id}, Recs: append(room.Feeds[e.Author].Recs, r)}
 	return r, nil
 }
 

@@ -4,6 +4,8 @@ package store
 // entries checked and taken in, and the human key that signs for this device.
 
 import (
+	"github.com/rasa04/crew/internal/fold"
+
 	"bytes"
 	"cmp"
 	"crypto/ed25519"
@@ -33,9 +35,9 @@ func (s *Store) Heads() map[string]map[string]uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := map[string]map[string]uint64{}
-	for id, r := range s.rooms {
+	for id, r := range s.fold.Rooms {
 		m := map[string]uint64{}
-		for a, h := range r.feeds {
+		for a, h := range r.Feeds {
 			if h.Seq > 0 {
 				m[a] = h.Seq
 			}
@@ -53,13 +55,13 @@ func (s *Store) Heads() map[string]map[string]uint64 {
 func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	room := s.rooms[roomID]
+	room := s.fold.Rooms[roomID]
 	if room == nil {
 		return nil
 	}
 	var out [][]byte
 	size := 0
-	recs := room.feeds[author].recs
+	recs := room.Feeds[author].Recs
 	for _, r := range recs[min(after, uint64(len(recs))):] {
 		if len(out) == limit || size+len(r.Raw) > FeedBytes {
 			break
@@ -80,11 +82,11 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var (
-		fresh    []*rec
+		fresh    []*fold.Rec
 		firstErr error
-		dirty    = map[*Room]bool{}
-		written  = map[string]bool{}              // feeds written unsynced: each is synced once, below
-		held     map[*Room]map[string]*leaseState // own leases before this batch, in every room: one may lose to another room's
+		dirty    = map[*fold.Room]bool{}
+		written  = map[string]bool{}                   // feeds written unsynced: each is synced once, below
+		held     map[*fold.Room]map[string]*fold.Lease // own leases before this batch, in every room: one may lose to another room's
 	)
 	for _, line := range lines {
 		r, err := s.ingestLine(line, via)
@@ -98,15 +100,15 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			continue
 		}
 		fresh = append(fresh, r)
-		written[s.feedPath(r.room.ID, r.Author)] = true
+		written[s.feedPath(r.Room.ID, r.Author)] = true
 		if held == nil {
-			held = map[*Room]map[string]*leaseState{}
-			for _, room := range s.rooms {
-				held[room] = s.ownLeases(room)
+			held = map[*fold.Room]map[string]*fold.Lease{}
+			for _, room := range s.fold.Rooms {
+				held[room] = s.fold.OwnLeases(room, s.now().UnixMilli())
 			}
 		}
 		if !s.place(r) {
-			dirty[r.room] = true
+			dirty[r.Room] = true
 		}
 	}
 	// A sync a feed, not one an entry: the lock is held through them, and
@@ -122,9 +124,9 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 	}
 	for room := range dirty {
-		s.rebuild(room)
+		s.fold.Rebuild(room)
 	}
-	s.refoldGuests()
+	s.fold.RefoldGuests()
 	// Entries first: a notice carries the position of the last of them, and a
 	// cursor moved past it must not skip the rest of the batch.
 	for _, r := range fresh {
@@ -137,7 +139,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	return len(fresh), firstErr
 }
 
-func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
+func (s *Store) ingestLine(line []byte, via string) (*fold.Rec, error) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 || len(line) > 4*journal.MaxBody {
 		return nil, errors.New("bad line size")
@@ -162,20 +164,20 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	if e.TS > s.now().Add(entrySkew).UnixMilli() {
 		return nil, fmt.Errorf("%s/%s seq %d is dated %s, ahead of this clock", e.Room, journal.Short(e.Author), e.Seq, time.UnixMilli(e.TS).Format(time.DateTime))
 	}
-	room := s.rooms[e.Room]
+	room := s.fold.Rooms[e.Room]
 	if room == nil {
 		if err := os.MkdirAll(filepath.Join(s.dir, "rooms", e.Room), 0o700); err != nil {
 			return nil, err
 		}
-		room = newRoom(e.Room)
-		s.rooms[e.Room] = room
+		room = fold.NewRoom(e.Room)
+		s.fold.Rooms[e.Room] = room
 	}
-	head := room.feeds[e.Author]
+	head := room.Feeds[e.Author]
 	switch {
 	case head.Broken:
 		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, journal.Short(e.Author))
 	case e.Seq <= head.Seq:
-		if e.Seq > 0 && e.Seq <= uint64(len(head.recs)) && head.recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
+		if e.Seq > 0 && e.Seq <= uint64(len(head.Recs)) && head.Recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
 			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, journal.Short(e.Author), e.Seq)
 		}
 		return nil, nil
@@ -187,32 +189,20 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 
 // place inserts r into its room's log in (lamport, author) order and applies
 // it when it lands at the end; otherwise the room needs a rebuild.
-func (s *Store) place(r *rec) bool {
-	room := r.room
-	i := sort.Search(len(room.log), func(i int) bool { return journal.Before(&r.Entry, &room.log[i].Entry) })
-	room.log = slices.Insert(room.log, i, r)
-	if i == len(room.log)-1 {
-		s.apply(r)
+func (s *Store) place(r *fold.Rec) bool {
+	room := r.Room
+	i := sort.Search(len(room.Log), func(i int) bool { return journal.Before(&r.Entry, &room.Log[i].Entry) })
+	room.Log = slices.Insert(room.Log, i, r)
+	if i == len(room.Log)-1 {
+		s.fold.Apply(r)
 		return true
 	}
 	return false
-}
-
-// rebuild replays a room's log from scratch, so every node with the same
-// entries derives the same leases, cards, questions and tasks.
-func (s *Store) rebuild(room *Room) {
-	fresh := newRoom(room.ID)
-	fresh.log, fresh.feeds = room.log, room.feeds
-	*room = *fresh // files too: the replay below names them again
-	for _, r := range room.log {
-		r.to = nil
-		s.apply(r)
-	}
 }
 
 // Sign returns the human key's signature, which is this node's identity.
 func (s *Store) Sign(msg []byte) (pub string, sig []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.roster.Owner.Pub, ed25519.Sign(s.keys[s.roster.Owner.Pub], msg)
+	return s.fold.Owner.Pub, ed25519.Sign(s.keys[s.fold.Owner.Pub], msg)
 }

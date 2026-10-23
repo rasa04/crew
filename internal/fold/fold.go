@@ -1,7 +1,8 @@
 // Package fold is what entries say, as every device folds them: the bodies
 // of each kind, names and tags, task states and a task's track, lease
-// limits; and what a write is checked against on its device: rights, and
-// the roles people.json gives.
+// limits; what they fold into, rooms with their leases and the line for
+// them, and who keys are; and what a write is checked against on its
+// device: rights, and the roles people.json gives.
 package fold
 
 import (

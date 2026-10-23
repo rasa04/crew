@@ -1,0 +1,382 @@
+package fold
+
+// What a device's entries fold into: its rooms, each with its feeds and log,
+// members, card, leases and the line for them, questions, tasks, mutes and
+// the files its entries name; how an entry of each kind folds, the same for
+// the same entries on every device.
+
+import (
+	"cmp"
+	"encoding/json"
+	"slices"
+
+	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/journal"
+)
+
+// Rec is an entry as the fold keeps it: its line, its place in arrival
+// order, its room and whom it is to.
+type Rec struct {
+	journal.Line
+	Pos  uint64
+	Room *Room
+	To   []string
+	Via  string // peer that delivered it; empty when written here
+}
+
+// FeedHead is where an author's feed in a room stands, with its entries.
+type FeedHead struct {
+	journal.Head
+	Recs []*Rec // the feed's entries, seq i+1 at i: a peer's tail is a slice, not a walk of the room
+}
+
+// Card is a card field, the newest write of it by (lamport, author).
+type Card struct {
+	Val     string
+	Lamport uint64
+	Author  string
+}
+
+// Ask is a question, open until answered or replaced.
+type Ask struct {
+	ID, Author, Text, Answer, AnsweredBy string
+	ClosedBy                             string // the entry that answered or replaced it: the one the fold keeps
+	To, Options                          []string
+	TS                                   int64
+}
+
+// Task is where a task stands: the newest write by (lamport, author).
+type Task struct {
+	ID, Author, Title, State, Progress, Text string
+	Updated                                  int64
+	Lamport                                  uint64
+	LWWAuthor                                string
+}
+
+// Room is a room as its entries fold, the same on every device that has them.
+type Room struct {
+	ID       string
+	Name     string
+	Log      []*Rec
+	Feeds    map[string]FeedHead
+	Members  map[string]bool
+	Card     map[string]Card
+	Leases   map[string]*Lease
+	past     map[string][]*Lease // leases that ended, two days back: another room's take may have landed on one (ActiveLease)
+	Lines    map[string][]LineEv // res → the waits, turns let pass and takes here, a wait's life back: the line is folded from every room's (Line)
+	Asks     map[string]*Ask
+	Tasks    map[string]*Task
+	Muted    map[string]bool
+	Archived map[string]bool  // the keys of the humans who put the room away, until something new happens there
+	Files    map[string]int64 // blob file → the time of the newest entry naming it
+}
+
+// CardOf reads a card field; a room not yet created has none.
+func (r *Room) CardOf(k string) (string, bool) {
+	if r == nil {
+		return "", false
+	}
+	c, ok := r.Card[k]
+	return c.Val, ok && c.Val != ""
+}
+
+func NewRoom(id string) *Room {
+	return &Room{
+		ID:       id,
+		Feeds:    map[string]FeedHead{},
+		Members:  map[string]bool{},
+		Card:     map[string]Card{},
+		Leases:   map[string]*Lease{},
+		past:     map[string][]*Lease{},
+		Lines:    map[string][]LineEv{},
+		Asks:     map[string]*Ask{},
+		Tasks:    map[string]*Task{},
+		Muted:    map[string]bool{},
+		Archived: map[string]bool{},
+		Files:    map[string]int64{},
+	}
+}
+
+// Fold is what this device's entries fold into: the rooms, and who keys are.
+type Fold struct {
+	Roster
+	Rooms   map[string]*Room // by id
+	Missing map[string]bool  // blob files entries name that are not on this device: a round asks for them
+	dir     string           // the store's, where its blobs are
+	byName  map[string]*Room
+	refold  map[*Room]bool // rooms where a key became another person's after its entries there were folded
+}
+
+// New is an empty fold of the store in dir.
+func New(dir string) *Fold {
+	return &Fold{
+		Roster:  NewRoster(),
+		Rooms:   map[string]*Room{},
+		Missing: map[string]bool{},
+		dir:     dir,
+		byName:  map[string]*Room{},
+		refold:  map[*Room]bool{},
+	}
+}
+
+// Room finds a room by name, preferring the one whose id the name derives;
+// rooms made before ids were derived are still found by name.
+func (f *Fold) Room(name string) *Room {
+	if r := f.Rooms[journal.RoomID(name)]; r != nil && r.Name == name {
+		return r
+	}
+	return f.byName[name]
+}
+
+// Apply folds one entry into the room's derived state. It must give the same
+// result for the same log order, so every rule here depends only on entries.
+func (f *Fold) Apply(r *Rec) {
+	room := r.Room
+	for _, file := range blob.Of(r.Raw) { // whoever wrote it: a guest's check and a round go by the room's files
+		if _, ok := room.Files[file]; !ok && !blob.Has(f.dir, file) {
+			f.Missing[file] = true
+		}
+		room.Files[file] = max(room.Files[file], r.TS)
+	}
+	// Another person's in the room talks there: its card, leases and name stay
+	// the host's, however its entries are ordered (RefoldGuests).
+	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "wait" || r.Kind == "room") && f.Other[r.Author] && !f.hostSide(room, r.Author) {
+		return
+	}
+	if !Service(r.Kind) {
+		delete(room.Muted, r.Author)            // writing in a room is coming back to it
+		if r.Kind == "msg" || r.Kind == "ask" { // so for a room put away; others' work there is not, nor an answer, given from anywhere
+			for k := range room.Archived {
+				if f.SameHuman(k, r.Author) {
+					delete(room.Archived, k)
+				}
+			}
+		}
+	}
+	if apply := kinds[r.Kind].apply; apply != nil {
+		apply(f, room, r)
+	}
+}
+
+// A kind is what the fold does with entries of one kind: apply folds one
+// into its room, past Apply's rules for every kind.
+type kind struct {
+	apply func(f *Fold, room *Room, r *Rec)
+}
+
+// kinds: an entry of a kind not here folds nothing.
+var kinds = map[string]kind{
+	"room":    {apply: (*Fold).applyRoom},
+	"member":  {apply: (*Fold).applyMember},
+	"mute":    {apply: (*Fold).applyMute},
+	"archive": {apply: (*Fold).applyArchive},
+	"msg":     {apply: (*Fold).applyMsg},
+	"ask":     {apply: (*Fold).applyAsk},
+	"answer":  {apply: (*Fold).applyAnswer},
+	"card":    {apply: (*Fold).applyCard},
+	"task":    {apply: (*Fold).applyTask},
+	"lease":   {apply: (*Fold).applyLease},
+	"wait":    {apply: (*Fold).applyWait},
+}
+
+func (f *Fold) applyRoom(room *Room, r *Rec) {
+	var b RoomBody
+	// The first room entry names it. Not checked against roomID(name):
+	// rooms from before ids came from names keep theirs.
+	if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
+		room.Name = b.Name
+		// Twins made apart before ids came from names: the lesser id is
+		// the name's, whichever came first, here and after a restart.
+		if cur, taken := f.byName[b.Name]; !taken || room.ID < cur.ID {
+			f.byName[b.Name] = room
+		}
+	}
+}
+
+func (f *Fold) applyMember(room *Room, r *Rec) {
+	// Only this person's devices say who someone is; in a room joined by
+	// invite its host says who is on the other side, never who is on this.
+	// ponytail: the host's other devices and their agents stay unnamed on
+	// the guest's; teams need device keys certified by each person's key.
+	var b MemberBody
+	if json.Unmarshal(r.Body, &b) != nil {
+		return
+	}
+	host := r.Author == f.Hosts[room.ID] && !f.Mine(b.Pub) && !f.Mine(b.Owner)
+	if r.Author == f.Owner.Pub || f.Devices[r.Author] || host {
+		if b.Left {
+			delete(room.Members, b.Pub)
+			return
+		}
+		room.Members[b.Pub] = true
+		if b.Guest || host {
+			if !f.Other[b.Pub] && room.Feeds[b.Pub].Seq > 0 { // what it wrote here may have been judged a stranger's
+				f.refold[room] = true
+			}
+			f.Other[b.Pub] = true
+		}
+		if _, known := f.Names[b.Pub]; !known {
+			f.Names[b.Pub] = b.Name
+			f.Kinds[b.Pub] = b.Kind
+		}
+		if b.Owner != "" && b.Owner != b.Pub {
+			f.OwnerOf[b.Pub] = b.Owner
+		}
+	}
+}
+
+func (f *Fold) applyMute(room *Room, r *Rec) {
+	var b MuteBody
+	if k := f.Kinds[r.Author]; k == "agent" || k == "loop" {
+		return // an agent's mute from before agents could not mute: it hears what is addressed to it
+	}
+	if json.Unmarshal(r.Body, &b) == nil {
+		if b.On {
+			room.Muted[r.Author] = true
+		} else {
+			delete(room.Muted, r.Author)
+		}
+	}
+}
+
+func (f *Fold) applyArchive(room *Room, r *Rec) {
+	// Per person, not per key or login: the same human on another device
+	// sees it, and takes it back, too.
+	var b MuteBody
+	if f.Kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
+		for k := range room.Archived {
+			if f.SameHuman(k, r.Author) {
+				delete(room.Archived, k)
+			}
+		}
+		if b.On {
+			room.Archived[r.Author] = true
+		}
+	}
+}
+
+func (f *Fold) applyMsg(room *Room, r *Rec) {
+	var b MsgBody
+	if json.Unmarshal(r.Body, &b) == nil {
+		r.To = b.To
+	}
+}
+
+func (f *Fold) applyAsk(room *Room, r *Rec) {
+	var b AskBody
+	if json.Unmarshal(r.Body, &b) == nil {
+		r.To = b.To
+		room.Asks[r.ID] = &Ask{ID: r.ID, Author: r.Author, Text: b.Text, To: b.To, Options: b.Options, TS: r.TS}
+		if old := room.Asks[b.Replaces]; old != nil && old.Author == r.Author && old.AnsweredBy == "" {
+			old.Answer, old.AnsweredBy, old.ClosedBy = "replaced by #"+journal.Short(r.ID), r.Author, r.ID
+		}
+	}
+}
+
+func (f *Fold) applyAnswer(room *Room, r *Rec) {
+	var b AnswerBody
+	if json.Unmarshal(r.Body, &b) == nil {
+		// Another person answers only what was asked of them, or of everyone.
+		if a := room.Asks[b.Ask]; a != nil && a.AnsweredBy == "" && (!f.Other[r.Author] || slices.Contains(a.To, f.Names[r.Author]) || slices.Contains(a.To, "all")) {
+			a.Answer, a.AnsweredBy, a.ClosedBy = b.Text, r.Author, r.ID
+		}
+	}
+}
+
+func (f *Fold) applyCard(room *Room, r *Rec) {
+	var b CardBody
+	if json.Unmarshal(r.Body, &b) == nil {
+		for k, v := range b.Fields {
+			if cur, ok := room.Card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.Lamport, cur.Author) {
+				room.Card[k] = Card{Val: v, Lamport: r.Lamport, Author: r.Author}
+			}
+		}
+	}
+}
+
+func (f *Fold) applyTask(room *Room, r *Rec) {
+	var b TaskBody
+	if json.Unmarshal(r.Body, &b) != nil {
+		return
+	}
+	id := b.Task
+	if id == "" {
+		id = r.ID
+	}
+	t := room.Tasks[id]
+	if t == nil {
+		t = &Task{ID: id, Author: r.Author, Title: b.Text}
+		room.Tasks[id] = t
+	}
+	if journal.Newer(r.Lamport, r.Author, t.Lamport, t.LWWAuthor) {
+		t.State, t.Progress, t.Updated, t.Lamport, t.LWWAuthor = b.State, b.Progress, r.TS, r.Lamport, r.Author
+		if b.Text != "" {
+			t.Text = b.Text
+		}
+	}
+}
+
+func (f *Fold) applyLease(room *Room, r *Rec) {
+	// Expiry is judged by the entry's own timestamp, so replay ignores the
+	// current clock. A take that lands on someone else's live lease loses.
+	var b LeaseBody
+	if json.Unmarshal(r.Body, &b) != nil {
+		return
+	}
+	l := room.Leases[b.Res]
+	active := l != nil && l.Until > r.TS
+	switch b.Op {
+	case "take":
+		room.inLine(b.Res, r, WaitBody{}, true) // it has what it waited for, held or lost
+		if !active || l.Holder == r.Author {
+			since, from := r.Lamport, r.TS
+			if active { // a renewal keeps its place
+				since, from = l.Since, l.From
+			} else if l != nil {
+				room.ended(b.Res, l, r.TS)
+			}
+			room.Leases[b.Res] = &Lease{Holder: r.Author, Until: r.TS + min(b.TTL, MaxTTL)*1000, Note: b.Note, Since: since, From: from}
+		}
+	case "release":
+		if active && l.Holder == r.Author {
+			l.Gone, l.GoneAt = r.Lamport, r.TS
+			room.ended(b.Res, l, r.TS)
+			delete(room.Leases, b.Res)
+		}
+	}
+}
+
+func (f *Fold) applyWait(room *Room, r *Rec) {
+	var b WaitBody
+	if json.Unmarshal(r.Body, &b) == nil {
+		room.inLine(cmp.Or(b.Of, b.Res), r, b, b.Pass != 0)
+	}
+}
+
+// Rebuild replays a room's log from scratch, so every node with the same
+// entries derives the same leases, cards, questions and tasks.
+func (f *Fold) Rebuild(room *Room) {
+	fresh := NewRoom(room.ID)
+	fresh.Log, fresh.Feeds = room.Log, room.Feeds
+	*room = *fresh // files too: the replay below names them again
+	for _, r := range room.Log {
+		r.To = nil
+		f.Apply(r)
+	}
+}
+
+// RefoldGuests folds again the rooms where a key became another person's after
+// its entries there were folded: one it dated before its admission counts as
+// another person's, the same after a restart and on every device.
+func (f *Fold) RefoldGuests() {
+	for room := range f.refold {
+		f.Rebuild(room)
+	}
+	clear(f.refold)
+}
+
+// hostSide: the key is the invite's host's in a room this device joined by one.
+func (f *Fold) hostSide(room *Room, k string) bool {
+	h := f.Hosts[room.ID]
+	return h != "" && (k == h || f.OwnerOf[k] == h)
+}

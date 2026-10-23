@@ -25,9 +25,9 @@ func (s *Store) MissingFiles(carried func(room string) bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
-	for f := range s.missing {
+	for f := range s.fold.Missing {
 		if blob.Has(s.dir, f) {
-			delete(s.missing, f)
+			delete(s.fold.Missing, f)
 		} else if s.named(f, carried) {
 			out = append(out, f)
 		}
@@ -44,8 +44,8 @@ func (s *Store) NamedIn(files []string, carried func(room string) bool) []string
 }
 
 func (s *Store) named(f string, carried func(room string) bool) bool {
-	for id, room := range s.rooms {
-		if _, ok := room.files[f]; ok && carried(id) {
+	for id, room := range s.fold.Rooms {
+		if _, ok := room.Files[f]; ok && carried(id) {
 			return true
 		}
 	}
@@ -101,11 +101,11 @@ func GC(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 func (s *Store) RoomHasBlob(name, file string, since int64) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	room := s.room(name)
+	room := s.fold.Room(name)
 	if room == nil {
 		return false
 	}
-	at, ok := room.files[file]
+	at, ok := room.Files[file]
 	return ok && at >= since
 }
 
@@ -113,5 +113,5 @@ func (s *Store) RoomHasBlob(name, file string, since int64) bool {
 func (s *Store) MarkMissing(file string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.missing[file] = true
+	s.fold.Missing[file] = true
 }
