@@ -90,8 +90,8 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	d.store.Join("outside")
 	c.write("inside", "open", "msg", fold.MsgBody{Text: "here"})
 	c.write("outside", "secret", "msg", fold.MsgBody{Text: "there"})
-	d.busy.set("inside", time.Minute)
-	d.busy.set("outside", time.Minute)
+	d.busy.Set("inside", time.Minute)
+	d.busy.Set("outside", time.Minute)
 	pic, err := blob.Attach(c.dir, []string{writeTemp(t, "face.png", "face pixels")})
 	if err != nil {
 		t.Fatal(err)

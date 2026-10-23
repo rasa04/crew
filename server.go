@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
@@ -68,7 +69,7 @@ type daemon struct {
 	hostsAt   time.Time
 
 	loops *loops
-	busy  busyMap
+	busy  agent.Busy
 	push  *pusher
 }
 
@@ -103,7 +104,7 @@ func startDaemon(dir string) (*daemon, error) {
 		return nil, err
 	}
 	d := &daemon{store: st, dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{})}
-	d.busy.load(filepath.Join(dir, "busy.json"))
+	d.busy.Load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
 	if err != nil {
@@ -166,7 +167,7 @@ func (d *daemon) close() {
 	if err := d.store.SaveWaits(); err != nil {
 		log.Printf("waits: %v", err)
 	}
-	if err := d.busy.save(filepath.Join(d.dir, "busy.json")); err != nil {
+	if err := d.busy.Save(filepath.Join(d.dir, "busy.json")); err != nil {
 		log.Printf("busy: %v", err)
 	}
 	os.Remove(d.sock)
@@ -459,10 +460,10 @@ func (d *daemon) routes() *http.ServeMux {
 		writeJSON(w, s.Rooms())
 	})
 	mux.HandleFunc("GET /api/usage", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, todayUsage())
+		writeJSON(w, agent.Today())
 	})
 	mux.HandleFunc("GET /api/spent", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, d.spent())
+		writeJSON(w, agent.Spent(d.store, &d.busy))
 	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, s.OpenAsks(s.Owner()))
@@ -566,9 +567,9 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
 	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
-		m := loadTestUsers(d.dir)
+		m := agent.LoadTestUsers(d.dir)
 		if fromUI(r) {
-			writeJSON(w, testUsersSeen(m))
+			writeJSON(w, agent.TestUsersSeen(m))
 			return
 		}
 		writeJSON(w, m)
@@ -580,26 +581,26 @@ func (d *daemon) routes() *http.ServeMux {
 		Account  *string `json:"account"`
 		Note     *string `json:"note"`
 	}) (any, error) {
-		m, err := setTestUser(d.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
+		m, err := agent.SetTestUser(d.dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
 		if err != nil {
 			return nil, err
 		}
-		return testUsersSeen(m), nil
+		return agent.TestUsersSeen(m), nil
 	}))
 	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, loadAgentPrefs(d.dir))
+		writeJSON(w, agent.LoadPrefs(d.dir))
 	})
-	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agentPrefs) (any, error) {
-		return saveAgentPrefs(d.dir, q)
+	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
+		return agent.SavePrefs(d.dir, q)
 	}))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		if fromUI(r) { // a page asks only while in sight: the human is looking
 			d.push.look()
 		}
-		d.busy.readTranscripts()
-		writeJSON(w, map[string]any{"busy": d.busy.list(), "ctx": d.busy.contexts(), "doing": d.busy.doings(), "seen": d.busy.seenBy(), "asking": d.busy.asking()}) // a share link gets no doing: commands stay on this device
+		d.busy.ReadTranscripts()
+		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.busy.Asking()}) // a share link gets no doing: commands stay on this device
 	})
 	// A session is about to show a permission prompt (its PermissionRequest
 	// hook runs crew asking): the agent it holds up waits on the human there.
@@ -616,11 +617,11 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		path := q.TranscriptPath
 		if q.AgentID != "" {
-			path = subagentPath(path, q.AgentID)
+			path = agent.SubagentPath(path, q.AgentID)
 		}
-		if n := d.busy.askerOf(q.TranscriptPath, q.AgentID, s.LocalAgent); n != "" {
+		if n := d.busy.AskerOf(q.TranscriptPath, q.AgentID, s.LocalAgent); n != "" {
 			at := time.Now().UnixMilli()
-			d.busy.setAsking(n, askingNow{promptText(q.ToolName, q.ToolInput), d.busy.nameAt(q.TranscriptPath), at, path})
+			d.busy.SetAsking(n, agent.AskingNow{Text: agent.PromptText(q.ToolName, q.ToolInput), Host: d.busy.NameAt(q.TranscriptPath), At: at, Path: path})
 			d.push.asking(n, at)
 		}
 		writeJSON(w, map[string]bool{"ok": true})
@@ -641,14 +642,14 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
 			return
 		}
-		d.busy.set(q.Name, time.Duration(q.For)*time.Second)
+		d.busy.Set(q.Name, time.Duration(q.For)*time.Second)
 		if strings.HasSuffix(q.Transcript, ".jsonl") {
-			d.busy.setTranscript(q.Name, q.Transcript)
+			d.busy.SetTranscript(q.Name, q.Transcript)
 			if q.Tokens == 0 {
-				q.Tokens = lastContext(q.Transcript)
+				q.Tokens = agent.LastContext(q.Transcript)
 			}
 		}
-		d.busy.setContext(q.Name, contextUse{q.Tokens, q.Window})
+		d.busy.SetContext(q.Name, agent.ContextUse{Tokens: q.Tokens, Window: q.Window})
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
 	mux.HandleFunc("POST /api/join", local("agents join over the local socket", func(w http.ResponseWriter, r *http.Request) {
@@ -673,7 +674,7 @@ func (d *daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
-		p, err := christen(d.dir, q.Name)
+		p, err := agent.Christen(d.dir, q.Name)
 		if err != nil {
 			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
 		}
@@ -681,7 +682,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
-		h, p, err := newAgent(d.dir, s.Known)
+		h, p, err := agent.NewAgent(d.dir, s.Known)
 		if err != nil {
 			writeErr(w, http.StatusConflict, err)
 			return
@@ -732,7 +733,7 @@ func (d *daemon) routes() *http.ServeMux {
 		}
 		serveWatch(w, r, s, f, after, func(v store.View) {
 			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
-				d.busy.handed(f.For, v.ID, time.Now().UnixMilli())
+				d.busy.Handed(f.For, v.ID, time.Now().UnixMilli())
 			}
 		})
 	})

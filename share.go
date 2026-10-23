@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -399,13 +400,13 @@ func (d *daemon) shareRoutes() http.Handler {
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		here := d.membersOf(sh.Room)
-		busy, ctx := map[string]int64{}, map[string]contextUse{}
-		for n, until := range d.busy.list() {
+		busy, ctx := map[string]int64{}, map[string]agent.ContextUse{}
+		for n, until := range d.busy.List() {
 			if here[n] {
 				busy[n] = until
 			}
 		}
-		for n, c := range d.busy.contexts() {
+		for n, c := range d.busy.Contexts() {
 			if here[n] {
 				ctx[n] = c
 			}

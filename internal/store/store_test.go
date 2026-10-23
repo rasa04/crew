@@ -1190,3 +1190,29 @@ func TestStaleCursorComesBackToTheEnd(t *testing.T) {
 		t.Fatalf("resume %d, the log ends at %d: %d entries", s.Resume("eva"), s.Pos(), len(backlog))
 	}
 }
+
+func TestLedRoomsAndMoved(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("eva")
+	mustPost(t, s, "", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "eva", "topic": "x"}})
+	mustPost(t, s, "", "people", "card", fold.CardBody{Fields: map[string]string{"responsible": "alice"}}) // a human leads: no agent's costs
+	if l := s.LedRooms(); len(l) != 1 || l["ABC-1"].Agent != "eva" || l["ABC-1"].From == 0 {
+		t.Fatalf("led: %+v", l)
+	}
+	moved := func() int64 {
+		for _, r := range s.Rooms() {
+			if r.Name == "ABC-1" {
+				return r.Moved
+			}
+		}
+		return -1
+	}
+	if m := moved(); m != 0 {
+		t.Fatalf("no track, moved %d", m)
+	}
+	v := mustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"work": "run"}})
+	mustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"wait": "the build"}}) // not a step
+	if m := moved(); m != v.TS {
+		t.Fatalf("moved %d, want %d", m, v.TS)
+	}
+}

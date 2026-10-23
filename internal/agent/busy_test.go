@@ -1,4 +1,4 @@
-package main
+package agent
 
 import (
 	"os"
@@ -10,31 +10,31 @@ import (
 )
 
 func TestBusyComesAndGoes(t *testing.T) {
-	var b busyMap
-	b.set("a", time.Minute)
-	b.set("b", time.Minute)
-	b.set("b", 0)
-	b.set("c", -time.Second)
-	got := b.list()
+	var b Busy
+	b.Set("a", time.Minute)
+	b.Set("b", time.Minute)
+	b.Set("b", 0)
+	b.Set("c", -time.Second)
+	got := b.List()
 	if _, ok := got["a"]; !ok || len(got) != 1 {
 		t.Fatalf("busy = %v, want only a", got)
 	}
-	b.setContext("a", contextUse{10, 100})
+	b.SetContext("a", ContextUse{10, 100})
 	dir := t.TempDir()
 	p, tr := filepath.Join(dir, "busy.json"), filepath.Join(dir, "a.jsonl")
 	os.WriteFile(tr, nil, 0o600)
-	b.setTranscript("a", tr)
-	b.setTranscript("gone", filepath.Join(dir, "gone.jsonl")) // deleted before the restart
-	if err := b.save(p); err != nil {
+	b.SetTranscript("a", tr)
+	b.SetTranscript("gone", filepath.Join(dir, "gone.jsonl")) // deleted before the restart
+	if err := b.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	var back busyMap
-	back.load(p)
-	if _, ok := back.list()["a"]; !ok || back.contexts()["a"] != (contextUse{10, 100}) || len(back.paths) != 1 || back.paths["a"] != tr {
-		t.Fatalf("not kept over a restart: %v %v %v", back.list(), back.contexts(), back.paths)
+	var back Busy
+	back.Load(p)
+	if _, ok := back.List()["a"]; !ok || back.Contexts()["a"] != (ContextUse{10, 100}) || len(back.paths) != 1 || back.paths["a"] != tr {
+		t.Fatalf("not kept over a restart: %v %v %v", back.List(), back.Contexts(), back.paths)
 	}
 	b.until["a"] = time.Now().Add(-time.Second).UnixMilli()
-	if got := b.list(); len(got) != 0 {
+	if got := b.List(); len(got) != 0 {
 		t.Fatalf("expired busy still listed: %v", got)
 	}
 }
@@ -46,14 +46,14 @@ func TestBusySavedAsItChanges(t *testing.T) {
 	busySaveEvery = 50 * time.Millisecond
 	defer func() { busySaveEvery = old }()
 	p := filepath.Join(t.TempDir(), "busy.json")
-	var b busyMap
-	b.load(p)
-	b.set("gone", time.Minute)
-	b.set("gone", 0)
+	var b Busy
+	b.Load(p)
+	b.Set("gone", time.Minute)
+	b.Set("gone", 0)
 	writes, last := 0, os.FileInfo(nil)
 	for start := time.Now(); time.Since(start) < 300*time.Millisecond; time.Sleep(time.Millisecond) {
-		b.set("a", time.Minute)
-		b.setContext("a", contextUse{10, 100})
+		b.Set("a", time.Minute)
+		b.SetContext("a", ContextUse{10, 100})
 		if fi, err := os.Stat(p); err == nil && (last == nil || !os.SameFile(fi, last)) {
 			writes, last = writes+1, fi
 		}
@@ -61,28 +61,28 @@ func TestBusySavedAsItChanges(t *testing.T) {
 	if writes > 8 { // ~300 reports, a write per 50 ms at most
 		t.Fatalf("%d writes for reports in 300 ms", writes)
 	}
-	b.set("b", time.Minute)
-	b.set("brief", 100*time.Millisecond) // runs out while the daemon is down
+	b.Set("b", time.Minute)
+	b.Set("brief", 100*time.Millisecond) // runs out while the daemon is down
 	time.Sleep(150 * time.Millisecond)
-	var back busyMap // the daemon killed: no save on stop
-	back.load(p)
-	got := back.list()
-	if _, ok := got["b"]; !ok || len(got) != 2 || back.contexts()["a"] != (contextUse{10, 100}) {
-		t.Fatalf("after a kill: busy %v, ctx %v; want a and b alone", got, back.contexts())
+	var back Busy // the daemon killed: no save on stop
+	back.Load(p)
+	got := back.List()
+	if _, ok := got["b"]; !ok || len(got) != 2 || back.Contexts()["a"] != (ContextUse{10, 100}) {
+		t.Fatalf("after a kill: busy %v, ctx %v; want a and b alone", got, back.Contexts())
 	}
 }
 
 func TestDoingLastsTheTurn(t *testing.T) {
-	var b busyMap
-	b.set("a", time.Minute)
-	b.setDoing("a", doingNow{Text: "$ kubectl get pods"})
-	b.setDoing("b", doingNow{Text: "$ ls"}) // not busy: not shown
-	if got := b.doings(); len(got) != 1 || got["a"].Text != "$ kubectl get pods" {
+	var b Busy
+	b.Set("a", time.Minute)
+	b.setDoing("a", DoingNow{Text: "$ kubectl get pods"})
+	b.setDoing("b", DoingNow{Text: "$ ls"}) // not busy: not shown
+	if got := b.Doings(); len(got) != 1 || got["a"].Text != "$ kubectl get pods" {
 		t.Fatalf("doings = %v", got)
 	}
-	b.set("a", 0) // its turn ended
-	b.set("a", time.Minute)
-	if got := b.doings(); len(got) != 0 {
+	b.Set("a", 0) // its turn ended
+	b.Set("a", time.Minute)
+	if got := b.Doings(); len(got) != 0 {
 		t.Fatalf("a finished call still shown: %v", got)
 	}
 }
@@ -94,28 +94,28 @@ func TestLastContextReadsTheLastResponse(t *testing.T) {
 {"type":"assistant","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":300,"cache_read_input_tokens":120000}}}
 {"type":"user","message":{"content":"tool result, no usage"}}
 `), 0o600)
-	if got := lastContext(p); got != 120302 {
-		t.Fatalf("lastContext = %d, want 120302", got)
+	if got := LastContext(p); got != 120302 {
+		t.Fatalf("LastContext = %d, want 120302", got)
 	}
-	if got := lastContext(filepath.Join(t.TempDir(), "none.jsonl")); got != 0 {
+	if got := LastContext(filepath.Join(t.TempDir(), "none.jsonl")); got != 0 {
 		t.Fatalf("a missing transcript gave %d", got)
 	}
 }
 
 func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
-	var b busyMap
+	var b Busy
 	b.saw("a", 50) // a fresh daemon: nothing handed yet
-	b.handed("a", "e1", 100)
-	b.handed("b", "e1", 100)
-	b.handed("a", "e2", 300) // came after the handover: the next step takes it
+	b.Handed("a", "e1", 100)
+	b.Handed("b", "e1", 100)
+	b.Handed("a", "e2", 300) // came after the handover: the next step takes it
 	b.saw("a", 200)
-	if got := b.seenBy(); !slices.Equal(got["e1"], []string{"a"}) || got["e2"] != nil {
+	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a"}) || got["e2"] != nil {
 		t.Fatalf("after a's step: %v", got)
 	}
 	b.saw("b", 200)
 	b.saw("a", 400)
 	b.saw("a", 400) // a step that was handed nothing new changes nothing
-	if got := b.seenBy(); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
+	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
 		t.Fatalf("after both: %v", got)
 	}
 }
@@ -168,18 +168,18 @@ func TestTranscriptReadOnlyWhenItChanged(t *testing.T) {
 	os.WriteFile(path, []byte(call), 0o600)
 	at := time.Now().Add(-time.Minute)
 	os.Chtimes(path, at, at)
-	var b busyMap
-	b.set("a", time.Minute)
-	b.setTranscript("a", path)
-	b.readTranscripts()
+	var b Busy
+	b.Set("a", time.Minute)
+	b.SetTranscript("a", path)
+	b.ReadTranscripts()
 	os.WriteFile(path, []byte(strings.Repeat(" ", len(call))), 0o600) // the same size and time: taken as unchanged
 	os.Chtimes(path, at, at)
-	b.readTranscripts()
+	b.ReadTranscripts()
 	if b.doing["a"].Text != "$ go test ." {
 		t.Fatalf("read again: %+v", b.doing["a"])
 	}
 	os.Chtimes(path, time.Now(), time.Now())
-	b.readTranscripts()
+	b.ReadTranscripts()
 	if b.doing["a"].Text != "" {
 		t.Fatalf("a changed transcript not read: %+v", b.doing["a"])
 	}
@@ -195,33 +195,33 @@ func TestAskingLastsUntilTheCallHasAResult(t *testing.T) {
 	os.WriteFile(sub+"agent-a2.meta.json", []byte(`{"description":"Аудит !1","parentAgentId":"a1"}`), 0o600)
 	call := `{"type":"assistant","timestamp":"2026-10-19T09:00:00Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"audit_post.py --publish"}}]}}`
 	os.WriteFile(sub+"agent-a2.jsonl", []byte(call+"\n"), 0o600)
-	var b busyMap
-	b.setTranscript("orchestrator", main)
+	var b Busy
+	b.SetTranscript("orchestrator", main)
 	known := func(n string) bool { return n == "auditor" }
-	if n := b.askerOf(main, "a2", known); n != "auditor" {
+	if n := b.AskerOf(main, "a2", known); n != "auditor" {
 		t.Fatalf("asker = %q, want auditor", n)
 	}
-	if n := b.askerOf(main, "", known); n != "orchestrator" {
+	if n := b.AskerOf(main, "", known); n != "orchestrator" {
 		t.Fatalf("the session's own prompt: %q", n)
 	}
-	text := promptText("Bash", map[string]any{"command": "audit_post.py --publish"})
-	b.setAsking("auditor", askingNow{text, "orchestrator", time.Now().Add(-time.Minute).UnixMilli(), subagentPath(main, "a2")})
-	b.readTranscripts()
-	if a := b.asking()["auditor"]; a.Text != "$ audit_post.py --publish" || a.Host != "orchestrator" {
-		t.Fatalf("waiting on its prompt: %+v", b.asking())
+	text := PromptText("Bash", map[string]any{"command": "audit_post.py --publish"})
+	b.SetAsking("auditor", AskingNow{text, "orchestrator", time.Now().Add(-time.Minute).UnixMilli(), SubagentPath(main, "a2")})
+	b.ReadTranscripts()
+	if a := b.Asking()["auditor"]; a.Text != "$ audit_post.py --publish" || a.Host != "orchestrator" {
+		t.Fatalf("waiting on its prompt: %+v", b.Asking())
 	}
 	os.WriteFile(sub+"agent-a2.jsonl", []byte(call+"\n"+`{"type":"user","timestamp":"2026-10-19T09:14:00Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`+"\n"), 0o600)
-	b.readTranscripts()
-	if len(b.asking()) != 0 {
-		t.Fatalf("let run, still asking: %+v", b.asking())
+	b.ReadTranscripts()
+	if len(b.Asking()) != 0 {
+		t.Fatalf("let run, still asking: %+v", b.Asking())
 	}
-	b.setAsking("auditor", askingNow{text, "", time.Now().UnixMilli(), filepath.Join(sub, "gone.jsonl")})
-	b.readTranscripts()
-	if len(b.asking()) != 1 {
+	b.SetAsking("auditor", AskingNow{text, "", time.Now().UnixMilli(), filepath.Join(sub, "gone.jsonl")})
+	b.ReadTranscripts()
+	if len(b.Asking()) != 1 {
 		t.Fatal("a prompt just reported, its call not yet written, is kept for its first seconds")
 	}
-	b.set("auditor", 0)
-	if len(b.asking()) != 0 {
+	b.Set("auditor", 0)
+	if len(b.Asking()) != 0 {
 		t.Fatal("a turn over leaves no prompt")
 	}
 }

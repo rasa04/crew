@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -589,12 +590,12 @@ func personCmd(c *client, pos []string) error {
 
 func testerCmd(c *client, pos []string, fl map[string]string) error {
 	if len(pos) <= 1 {
-		var m map[string]testUser
+		var m map[string]agent.TestUser
 		if err := c.get("/api/testers", &m); err != nil {
 			return err
 		}
 		if len(pos) == 0 { // who has a user: names and logins, no passwords
-			for _, n := range testerNames(m) {
+			for _, n := range agent.TesterNames(m) {
 				fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
 			}
 			return nil
@@ -604,7 +605,7 @@ func testerCmd(c *client, pos []string, fl map[string]string) error {
 			fmt.Printf("login=%s account=%s password=%s\n", u.Login, u.Account, map[bool]string{true: "set", false: "none"}[u.Password != ""])
 			return nil
 		}
-		env, err := testUserEnv(pos[0], u)
+		env, err := agent.TestUserEnv(pos[0], u)
 		if err != nil {
 			return err
 		}
@@ -621,7 +622,7 @@ func testerCmd(c *client, pos []string, fl map[string]string) error {
 }
 
 func agentsCmd(c *client, pos []string) error {
-	var p agentPrefs
+	var p agent.Prefs
 	if len(pos) > 0 {
 		f, err := kv(pos, "model", "effort", "explore", "context")
 		if err != nil {

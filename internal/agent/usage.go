@@ -1,4 +1,4 @@
-package main
+package agent
 
 // The page shows how much of today's Claude Code input came from the prompt
 // cache on this machine: every session and subagent, from their transcripts.
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-type usageDay struct {
+type Usage struct {
 	Day   string  `json:"day"`
 	Hit   float64 `json:"hit"`   // share of input tokens read from the cache
 	Read  int64   `json:"read"`  // input tokens read from the cache
@@ -27,15 +27,15 @@ type usageDay struct {
 
 var usageCache struct {
 	sync.Mutex
-	day usageDay
+	day Usage
 }
 
 const usageEvery = 5 * time.Minute
 
-// todayUsage counts today at most once per usageEvery.
+// Today counts today at most once per usageEvery.
 // ponytail: rereads every transcript touched today, a second or so for a
 // busy day; keep per-file offsets if days grow past a few gigabytes.
-func todayUsage() usageDay {
+func Today() Usage {
 	usageCache.Lock()
 	defer usageCache.Unlock()
 	now := time.Now()
@@ -58,9 +58,9 @@ func claudeDirs() []string {
 	return dirs
 }
 
-func countUsage(dirs []string, now time.Time) usageDay {
+func countUsage(dirs []string, now time.Time) Usage {
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	d := usageDay{Day: now.Format("2006-01-02"), At: now.UnixMilli()}
+	d := Usage{Day: now.Format("2006-01-02"), At: now.UnixMilli()}
 	seen := map[string]bool{} // a reply is written once per content block, with the same usage
 	done := map[string]bool{}
 	for _, dir := range dirs {
@@ -97,7 +97,7 @@ type tokenUsage struct {
 	Out   int64 `json:"output_tokens"`
 }
 
-func countFile(path string, start time.Time, seen map[string]bool, d *usageDay) {
+func countFile(path string, start time.Time, seen map[string]bool, d *Usage) {
 	f, err := os.Open(path)
 	if err != nil {
 		return

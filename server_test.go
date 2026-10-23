@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
@@ -559,7 +560,7 @@ func TestBusyOutlivesARestart(t *testing.T) {
 	t.Cleanup(d2.close)
 	var got struct {
 		Busy map[string]int64
-		Ctx  map[string]contextUse
+		Ctx  map[string]agent.ContextUse
 	}
 	if err := c.get("/api/busy", &got); err != nil || got.Busy["a1"] == 0 || got.Ctx["a1"].Tokens != 5000 {
 		t.Fatalf("after a restart: %+v %v", got, err)

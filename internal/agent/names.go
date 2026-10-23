@@ -1,4 +1,4 @@
-package main
+package agent
 
 // Names an agent is given the first time it joins, one of its gender's that
 // no one here has: people see it in place of the handle the agent is tagged by.
@@ -13,10 +13,10 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 )
 
-// christen gives an agent, the first time it joins, the gender fewer agents
+// Christen gives an agent, the first time it joins, the gender fewer agents
 // here have, so they come out even, and a name of that gender no one here
 // has; it keeps both after.
-func christen(dir, name string) (fold.Person, error) {
+func Christen(dir, name string) (fold.Person, error) {
 	p := fold.LoadPeople(dir)[name]
 	if p.Gender != "" && p.Display != "" {
 		return p, nil
@@ -35,11 +35,11 @@ func christen(dir, name string) (fold.Person, error) {
 	return p, err
 }
 
-// newAgent names an agent about to join: a person's name no one here has,
+// NewAgent names an agent about to join: a person's name no one here has,
 // of the gender fewer agents have, and a handle spelled from it in Latin
 // letters (Ева, eva), so the handle says who it is, not what it works on.
 // taken says a handle is someone's already, here or on another device.
-func newAgent(dir string, taken func(string) bool) (string, fold.Person, error) {
+func NewAgent(dir string, taken func(string) bool) (string, fold.Person, error) {
 	var h string
 	var p fold.Person
 	_, err := fold.EditPeople(dir, func(m map[string]fold.Person) error {

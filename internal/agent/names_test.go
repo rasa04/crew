@@ -1,4 +1,4 @@
-package main
+package agent
 
 import (
 	"slices"
@@ -14,7 +14,7 @@ func TestAgentsComeOutEven(t *testing.T) {
 	fold.SetPerson(dir, "builder", nil, nil, &he, nil)
 	got, names := map[string]int{"he": 1}, map[string]bool{}
 	for _, n := range []string{"a", "b", "c", "d", "e"} {
-		p, err := christen(dir, n)
+		p, err := Christen(dir, n)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -28,7 +28,7 @@ func TestAgentsComeOutEven(t *testing.T) {
 		t.Errorf("not even: %v", got)
 	}
 	a := fold.LoadPeople(dir)["a"]
-	if p, _ := christen(dir, "a"); p != a || p.Gender != "she" {
+	if p, _ := Christen(dir, "a"); p != a || p.Gender != "she" {
 		t.Errorf("a joined again as %+v, was %+v", p, a)
 	}
 	bad, tester := "it", "tester"
@@ -41,11 +41,11 @@ func TestAgentsComeOutEven(t *testing.T) {
 	if word := "Тестер!"; func() error { _, err := fold.SetPerson(dir, "a", nil, nil, nil, &word); return err }() == nil {
 		t.Error("a role that is no word was taken")
 	}
-	h, p, err := newAgent(dir, func(string) bool { return false })
+	h, p, err := NewAgent(dir, func(string) bool { return false })
 	if err != nil || h != latin(p.Display) || fold.LoadPeople(dir)[h] != p || !fold.NameRe.MatchString(h) {
 		t.Errorf("a new agent: %q %+v %v", h, p, err)
 	}
-	if h, p, _ := newAgent(dir, func(h string) bool { return !strings.Contains(h, "-") }); h != latin(p.Display)+"-2" { // a participant holds the plain one
+	if h, p, _ := NewAgent(dir, func(h string) bool { return !strings.Contains(h, "-") }); h != latin(p.Display)+"-2" { // a participant holds the plain one
 		t.Errorf("a handle in use handed out: %q", h)
 	}
 	if latin("Велислав") != "velislav" || latin("Хельмут") != "khelmut" || latin("Ия") != "iya" {

@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,72 +11,21 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rasa04/crew/internal/golden"
 )
 
 // The behaviour lock on the format: the fixture a build before the move to
-// packages wrote, as the store folds it (see golden_test.go at the root).
+// packages wrote, as the store folds it.
 
-var update = flag.Bool("update", false, "rewrite testdata/golden")
-
-// testdata: the module's, beside the root package's tests.
-var testdata = filepath.Join("..", "..", "testdata")
-
-// fixtureNow: the bubble's clock as the golden files saw the fixture, after
-// all it holds.
-var fixtureNow = time.Date(2000, 1, 1, 6, 0, 0, 0, time.UTC)
-
-// fixtureRooms: the fixture's rooms, as the golden files list them.
-var fixtureRooms = []string{"TASK-1", "dans", "e2e", "joint", "main4", "noisy", "old"}
-
-func golden(t *testing.T, name, got string) {
-	t.Helper()
-	path := filepath.Join(testdata, "golden", name)
-	if *update {
-		os.MkdirAll(filepath.Dir(path), 0o700)
-		if err := os.WriteFile(path, []byte(got), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != string(want) {
-		g, w := strings.Split(got, "\n"), strings.Split(string(want), "\n")
-		for i := range max(len(g), len(w)) {
-			if i >= len(g) || i >= len(w) || g[i] != w[i] {
-				t.Fatalf("%s differs at line %d:\n got: %.400s\nwant: %.400s", path, i+1, at(g, i), at(w, i))
-			}
-		}
-	}
-}
-
-func at(lines []string, i int) string {
-	if i < len(lines) {
-		return lines[i]
-	}
-	return "(end)"
-}
-
-func jsonLine(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return "error: " + err.Error()
-	}
-	return string(b)
-}
-
-// openFixture opens a copy of the fixture at fixtureNow inside a bubble,
+// openFixture opens a copy of the fixture at golden.Now inside a bubble,
 // trusting the keys its peers.json names as the daemon would. Loops' watch
 // files are left out: what a watcher saw is the daemon's to add.
 func openFixture(t *testing.T) (*Store, string) {
 	t.Helper()
-	time.Sleep(time.Until(fixtureNow))
+	time.Sleep(time.Until(golden.Now))
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS(filepath.Join(testdata, "fixture"))); err != nil {
-		t.Fatal(err)
-	}
+	golden.CopyFixture(t, dir)
 	os.RemoveAll(filepath.Join(dir, "watch"))
 	var cfg struct {
 		Allow []string
@@ -126,25 +74,25 @@ func TestFixtureStore(t *testing.T) {
 		all, sb := s.Subscribe(Filter{}, 0)
 		s.Unsubscribe(sb)
 		for _, v := range all {
-			say("entry %s", jsonLine(v))
+			say("entry %s", golden.JSONLine(v))
 		}
 		for _, r := range s.Rooms() {
-			say("rooms %s", jsonLine(r))
+			say("rooms %s", golden.JSONLine(r))
 		}
-		for _, name := range fixtureRooms {
+		for _, name := range golden.Rooms {
 			st, err := s.RoomState(name, 1000)
 			if err != nil {
 				t.Fatal(err)
 			}
-			say("room %s", jsonLine(steady(st)))
+			say("room %s", golden.JSONLine(steady(st)))
 		}
 		names := []string{"alice", "ali", "eva", "builder", "watch-x", "tester", "carol", "kim", "dan"}
 		for _, n := range names {
-			say("asks %s %s", n, jsonLine(s.OpenAsks(n)))
+			say("asks %s %s", n, golden.JSONLine(s.OpenAsks(n)))
 			say("resume %s %d", n, s.Resume(n))
 		}
-		say("person %s", jsonLine(s.PersonNames()))
-		say("agents %s", jsonLine(s.LocalAgents()))
+		say("person %s", golden.JSONLine(s.PersonNames()))
+		say("agents %s", golden.JSONLine(s.LocalAgents()))
 		if err := s.SaveWaits(); err != nil {
 			t.Fatal(err)
 		}
@@ -165,7 +113,7 @@ func TestFixtureStore(t *testing.T) {
 				say("for %s %d %s %s", n, v.Pos, v.Kind, v.ID)
 			}
 		}
-		golden(t, "store.txt", out.String())
+		golden.Check(t, "store.txt", out.String())
 	})
 }
 
@@ -176,7 +124,7 @@ func same(t *testing.T, dir, name string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := os.ReadFile(filepath.Join(testdata, "fixture", name))
+	want, err := os.ReadFile(filepath.Join(golden.Dir, "fixture", name))
 	if err != nil {
 		t.Fatal(err)
 	}

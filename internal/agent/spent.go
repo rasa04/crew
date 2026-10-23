@@ -1,4 +1,4 @@
-package main
+package agent
 
 // What a task costs: how long the agent that leads its room has been at
 // work since the room began, and the tokens its model took meanwhile, read
@@ -30,7 +30,7 @@ const spentGap = 5 * time.Minute
 // unchanged since is not read again anyway.
 const spentEvery = time.Minute
 
-type spentView struct {
+type SpentView struct {
 	Work  int64 `json:"work"`  // ms at work
 	In    int64 `json:"in"`    // input tokens not from the cache
 	Write int64 `json:"write"` // written to the cache
@@ -39,9 +39,9 @@ type spentView struct {
 	Cost  int64 `json:"cost"`  // all of them weighed against input: a read 0.1, a write 1.25, output 5
 }
 
-type spentAll struct {
-	Rooms  map[string]spentView `json:"rooms"`  // a room an agent here leads: that agent, since the room began
-	Agents map[string]spentView `json:"agents"` // each agent here, today
+type SpentAll struct {
+	Rooms  map[string]SpentView `json:"rooms"`  // a room an agent here leads: that agent, since the room began
+	Agents map[string]SpentView `json:"agents"` // each agent here, today
 	At     int64                `json:"at"`
 }
 
@@ -63,11 +63,18 @@ type spentReply struct {
 var spentCache struct {
 	sync.Mutex
 	files map[string]spentFile
-	all   spentAll
+	all   SpentAll
 }
 
-// spent counts at most once per spentEvery.
-func (d *daemon) spent() spentAll {
+// leads: what Spent reads of the store, the rooms its agents lead and who
+// those agents are.
+type leads interface {
+	LedRooms() map[string]store.Led
+	LocalAgent(name string) bool
+}
+
+// Spent counts at most once per spentEvery.
+func Spent(s leads, b *Busy) SpentAll {
 	spentCache.Lock()
 	defer spentCache.Unlock()
 	now := time.Now()
@@ -75,7 +82,7 @@ func (d *daemon) spent() spentAll {
 		return spentCache.all
 	}
 	var files map[string]spentFile
-	spentCache.all, files = countSpent(claudeDirs(), d.store.LedRooms(), d.store.LocalAgent, &d.busy, spentCache.files, now)
+	spentCache.all, files = countSpent(claudeDirs(), s.LedRooms(), s.LocalAgent, b, spentCache.files, now)
 	spentCache.files = files
 	return spentCache.all
 }
@@ -83,7 +90,7 @@ func (d *daemon) spent() spentAll {
 // countSpent: each known agent's day so far, and each led room's agent since
 // the room began, from the transcripts under dirs; old is what was read of
 // them before, and the files it gives back are what is read now.
-func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bool, b *busyMap, old map[string]spentFile, now time.Time) (spentAll, map[string]spentFile) {
+func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bool, b *Busy, old map[string]spentFile, now time.Time) (SpentAll, map[string]spentFile) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	after := today.UnixMilli()
 	for _, l := range rooms {
@@ -98,7 +105,7 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 			of[name] = append(of[name], f)
 		}
 	}
-	all := spentAll{Rooms: map[string]spentView{}, Agents: map[string]spentView{}, At: now.UnixMilli()}
+	all := SpentAll{Rooms: map[string]SpentView{}, Agents: map[string]SpentView{}, At: now.UnixMilli()}
 	for name, fs := range of {
 		if v := spentIn(fs, today.UnixMilli(), all.At); v.Work > 0 || v.Cost > 0 {
 			all.Agents[name] = v
@@ -113,8 +120,8 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 // spentIn sums what files say between from and to. Spans that overlap, an
 // agent's and those of the subagents it waits on, count once; so does a
 // reply in two files, a session's and its resumed copy's.
-func spentIn(files []spentFile, from, to int64) spentView {
-	var v spentView
+func spentIn(files []spentFile, from, to int64) SpentView {
+	var v SpentView
 	var spans [][2]int64
 	took := map[string]bool{} // of the replies in the window alone
 	for _, f := range files {
@@ -197,8 +204,8 @@ func readSpent(path string, out spentFile) spentFile {
 
 // transcriptsOf: each agent's Claude Code transcripts under dirs touched
 // since after: the session its mod reported, each subagent started under its
-// Crew name, and the subagents those started in turn (askerOf).
-func (b *busyMap) transcriptsOf(dirs []string, known func(string) bool, after time.Time) map[string][]string {
+// Crew name, and the subagents those started in turn (AskerOf).
+func (b *Busy) transcriptsOf(dirs []string, known func(string) bool, after time.Time) map[string][]string {
 	out := map[string][]string{}
 	add := func(name, p string) {
 		if p = filepath.Clean(p); name != "" && !slices.Contains(out[name], p) {
@@ -221,7 +228,7 @@ func (b *busyMap) transcriptsOf(dirs []string, known func(string) bool, after ti
 				continue
 			}
 			id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "agent-"), ".jsonl")
-			add(b.askerOf(filepath.Dir(filepath.Dir(p))+".jsonl", id, known), p)
+			add(b.AskerOf(filepath.Dir(filepath.Dir(p))+".jsonl", id, known), p)
 		}
 	}
 	return out

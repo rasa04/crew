@@ -1,4 +1,4 @@
-package main
+package agent
 
 import (
 	"fmt"
@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/store"
-	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 func TestSpent(t *testing.T) {
@@ -45,11 +43,11 @@ func TestSpent(t *testing.T) {
 	// what eva did before the room began is not the room's
 	write("a4", `{"description":"eva"}`, turn(-200)+reply(-199, "v", 7, 0, 0, 0))
 
-	var b busyMap
+	var b Busy
 	known := func(n string) bool { return n == "eva" }
 	rooms := map[string]store.Led{"ABC-1": {Agent: "eva", From: noon.Add(-time.Hour - time.Second).UnixMilli()}}
 	all, files := countSpent([]string{dir, dir}, rooms, known, &b, nil, noon)
-	room := spentView{Work: 5 * 60000, In: 16, Write: 140, Read: 3000, Out: 34}
+	room := SpentView{Work: 5 * 60000, In: 16, Write: 140, Read: 3000, Out: 34}
 	room.Cost = 16 + 140*5/4 + 3000/10 + 34*5
 	if got := all.Rooms["ABC-1"]; got != room {
 		t.Fatalf("room: %+v, want %+v", got, room)
@@ -94,31 +92,5 @@ func TestSpentResumedCountsOnce(t *testing.T) {
 	os.WriteFile(resumed, []byte(reply("x", 10)+reply("y", 5)), 0o600)
 	if v := spentIn([]spentFile{readSpent(first, spentFile{}), readSpent(resumed, spentFile{})}, 0, time.Now().UnixMilli()); v.In != 15 {
 		t.Fatalf("input %d, want 15", v.In)
-	}
-}
-
-func TestLedRoomsAndMoved(t *testing.T) {
-	s := storetest.Open(t, t.TempDir())
-	s.Join("eva")
-	storetest.MustPost(t, s, "", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "eva", "topic": "x"}})
-	storetest.MustPost(t, s, "", "people", "card", fold.CardBody{Fields: map[string]string{"responsible": "alice"}}) // a human leads: no agent's costs
-	if l := s.LedRooms(); len(l) != 1 || l["ABC-1"].Agent != "eva" || l["ABC-1"].From == 0 {
-		t.Fatalf("led: %+v", l)
-	}
-	moved := func() int64 {
-		for _, r := range s.Rooms() {
-			if r.Name == "ABC-1" {
-				return r.Moved
-			}
-		}
-		return -1
-	}
-	if m := moved(); m != 0 {
-		t.Fatalf("no track, moved %d", m)
-	}
-	v := storetest.MustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"work": "run"}})
-	storetest.MustPost(t, s, "eva", "ABC-1", "card", fold.CardBody{Fields: map[string]string{"wait": "the build"}}) // not a step
-	if m := moved(); m != v.TS {
-		t.Fatalf("moved %d, want %d", m, v.TS)
 	}
 }

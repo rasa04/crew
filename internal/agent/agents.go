@@ -1,4 +1,9 @@
-package main
+// Package agent is what this device knows of its agents besides what they
+// say in rooms: whether each works now and on what, what they cost, what
+// Claude Code runs them on (agents.json), the testers' users on a stand
+// (testers.json), and the name an agent is given as it joins. None of it is
+// signed or synced.
+package agent
 
 // The model and effort Claude Code subagents run on when they start under a
 // Crew name, the compaction window of each role's agents, and the model of
@@ -18,7 +23,7 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-type agentPrefs struct {
+type Prefs struct {
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
 	Explore string `json:"explore"` // a model, or "inherit": the model of the session that starts it
@@ -41,8 +46,8 @@ func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json"
 
 var prefsMu sync.Mutex // the page and the terminal can save at once
 
-func loadAgentPrefs(dir string) agentPrefs {
-	p := agentPrefs{Model: agentModels[0], Effort: "high", Explore: "claude-haiku-5-5"} // a search needs no Opus
+func LoadPrefs(dir string) Prefs {
+	p := Prefs{Model: agentModels[0], Effort: "high", Explore: "claude-haiku-5-5"} // a search needs no Opus
 	platform.LoadJSON(agentPrefsPath(dir), &p)
 	if !slices.Contains(agentModels, p.Model) { // an alias saved before ids, or a retired model
 		p.Model = agentModels[0]
@@ -53,11 +58,11 @@ func loadAgentPrefs(dir string) agentPrefs {
 	return p
 }
 
-// saveAgentPrefs changes the fields q sets.
-func saveAgentPrefs(dir string, q agentPrefs) (agentPrefs, error) {
+// SavePrefs changes the fields q sets.
+func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	p := loadAgentPrefs(dir)
+	p := LoadPrefs(dir)
 	if q.Model != "" {
 		if !slices.Contains(agentModels, q.Model) {
 			return p, fmt.Errorf("model %q: one of %v", q.Model, agentModels)

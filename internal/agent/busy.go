@@ -1,4 +1,4 @@
-package main
+package agent
 
 // Whether an agent works right now, and how full its context is: its
 // session's mod says so while the agent calls tools and again when its turn
@@ -27,18 +27,18 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-type busyMap struct {
+type Busy struct {
 	mu    sync.Mutex
 	until map[string]int64      // name → ms
-	ctx   map[string]contextUse // name → its context at its last report
-	doing map[string]doingNow   // name → the tool call it is in; never saved, never shared
+	ctx   map[string]ContextUse // name → its context at its last report
+	doing map[string]DoingNow   // name → the tool call it is in; never saved, never shared
 	sent  map[string][]handout  // name → what its watch got that it has not yet seen
 	seen  map[string][]string   // entry id → the agents that have it in their context
 	order []string              // seen's ids, oldest first, to forget the oldest
 	paths map[string]string     // name → its transcript, where what it does and has seen are read
 	reads map[string]transcriptRead
-	asks  map[string]askingNow // name → the call it waits to be let run, in its session's window
-	file  string               // busy.json, once load named it
+	asks  map[string]AskingNow // name → the call it waits to be let run, in its session's window
+	file  string               // busy.json, once Load named it
 	soon  *time.Timer          // the write the changes since the last one wait for
 }
 
@@ -48,41 +48,41 @@ type busyMap struct {
 // report holds an agent busy.
 var busySaveEvery = 5 * time.Second
 
-// changed has what save keeps written soon, once for all the changes
+// changed has what Save keeps written soon, once for all the changes
 // meanwhile; b.mu is held.
-func (b *busyMap) changed() {
+func (b *Busy) changed() {
 	if b.file == "" || b.soon != nil {
 		return
 	}
 	path := b.file
 	b.soon = time.AfterFunc(busySaveEvery, func() {
-		if err := b.save(path); err != nil {
+		if err := b.Save(path); err != nil {
 			log.Printf("busy: %v", err)
 		}
 	})
 }
 
-// askingNow: a call its session asks the human to let run (its
+// AskingNow: a call its session asks the human to let run (its
 // PermissionRequest hook, crew asking); the agent waits on it until the
-// call's result is in path, the transcript the call is in.
-type askingNow struct {
+// call's result is in Path, the transcript the call is in.
+type AskingNow struct {
 	Text string `json:"text"`
 	Host string `json:"host,omitempty"` // the session's own name, whose window shows the prompt
 	At   int64  `json:"at"`             // ms
-	path string
+	Path string `json:"-"`
 }
 
-// promptText: a call as its prompt is told, the same from a hook's input and
+// PromptText: a call as its prompt is told, the same from a hook's input and
 // from a transcript: what the page shows it doing, or its tool's name.
-func promptText(tool string, in map[string]any) string { return cmp.Or(doingText(tool, in), tool) }
+func PromptText(tool string, in map[string]any) string { return cmp.Or(doingText(tool, in), tool) }
 
-// subagentPath: the transcript of a subagent of the session whose transcript is main.
-func subagentPath(main, agentID string) string {
+// SubagentPath: the transcript of a subagent of the session whose transcript is main.
+func SubagentPath(main, agentID string) string {
 	return filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-"+agentID+".jsonl")
 }
 
-// nameAt: whose transcript path is, as their mod reported it.
-func (b *busyMap) nameAt(path string) string {
+// NameAt: whose transcript path is, as their mod reported it.
+func (b *Busy) NameAt(path string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for n, p := range b.paths {
@@ -93,14 +93,14 @@ func (b *busyMap) nameAt(path string) string {
 	return ""
 }
 
-// askerOf: the agent a prompt in the session of transcript main holds up —
+// AskerOf: the agent a prompt in the session of transcript main holds up —
 // the subagent whose call it is, or the one that started it (a firstaudit
 // run under the auditor), up to the session itself. A subagent is known by
 // its mod's report or by the Crew name it was started with.
-func (b *busyMap) askerOf(main, agentID string, known func(string) bool) string {
+func (b *Busy) AskerOf(main, agentID string, known func(string) bool) string {
 	for id := agentID; id != ""; {
-		p := subagentPath(main, id)
-		if n := b.nameAt(p); n != "" {
+		p := SubagentPath(main, id)
+		if n := b.NameAt(p); n != "" {
 			return n
 		}
 		var meta struct {
@@ -116,21 +116,21 @@ func (b *busyMap) askerOf(main, agentID string, known func(string) bool) string 
 		}
 		id = meta.ParentAgentID
 	}
-	return b.nameAt(main)
+	return b.NameAt(main)
 }
 
-// setAsking: name waits on the human to let a call run.
-func (b *busyMap) setAsking(name string, a askingNow) {
+// SetAsking: name waits on the human to let a call run.
+func (b *Busy) SetAsking(name string, a AskingNow) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.asks == nil {
-		b.asks = map[string]askingNow{}
+		b.asks = map[string]AskingNow{}
 	}
 	b.asks[name] = a
 }
 
-// asking: who waits on a prompt now, for the page.
-func (b *busyMap) asking() map[string]askingNow {
+// Asking: who waits on a prompt now, for the page.
+func (b *Busy) Asking() map[string]AskingNow {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return maps.Clone(b.asks)
@@ -150,9 +150,9 @@ type handout struct {
 	At int64 // ms
 }
 
-// handed notes that name's watch got entry id: its agent sees it at the
+// Handed notes that name's watch got entry id: its agent sees it at the
 // first step it takes after its mod hands it over (crew seen).
-func (b *busyMap) handed(name, id string, at int64) {
+func (b *Busy) Handed(name, id string, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.sent == nil {
@@ -165,7 +165,7 @@ func (b *busyMap) handed(name, id string, at int64) {
 }
 
 // saw: name has in its context what its watch got by before.
-func (b *busyMap) saw(name string, before int64) {
+func (b *Busy) saw(name string, before int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.sent[name]) == 0 { // nothing handed since the daemon started
@@ -194,8 +194,8 @@ func (b *busyMap) saw(name string, before int64) {
 	}
 }
 
-// seenBy: who has seen each entry, for the page.
-func (b *busyMap) seenBy() map[string][]string {
+// SeenBy: who has seen each entry, for the page.
+func (b *Busy) SeenBy() map[string][]string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	out := make(map[string][]string, len(b.seen))
@@ -205,19 +205,19 @@ func (b *busyMap) seenBy() map[string][]string {
 	return out
 }
 
-// doingNow: the tool call an agent is in, as its mod saw it start: a command,
+// DoingNow: the tool call an agent is in, as its mod saw it start: a command,
 // a file, a search.
-type doingNow struct {
+type DoingNow struct {
 	Text string `json:"text"`
 	At   int64  `json:"at"` // ms
 }
 
 // setDoing keeps what name does now, until its turn ends; none takes it off.
-func (b *busyMap) setDoing(name string, d doingNow) {
+func (b *Busy) setDoing(name string, d DoingNow) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.doing == nil {
-		b.doing = map[string]doingNow{}
+		b.doing = map[string]DoingNow{}
 	}
 	if d.Text == "" {
 		delete(b.doing, name)
@@ -226,8 +226,8 @@ func (b *busyMap) setDoing(name string, d doingNow) {
 	b.doing[name] = d
 }
 
-// setTranscript: where name's session writes what it does.
-func (b *busyMap) setTranscript(name, path string) {
+// SetTranscript: where name's session writes what it does.
+func (b *Busy) SetTranscript(name, path string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.paths == nil {
@@ -239,10 +239,10 @@ func (b *busyMap) setTranscript(name, path string) {
 	}
 }
 
-// readTranscripts takes what each agent at work does now and what it has
+// ReadTranscripts takes what each agent at work does now and what it has
 // taken in from its transcript. Its mod cannot tell: an agent the mod woke
 // runs as the mod's own call, and a mod never sees its own calls' steps.
-func (b *busyMap) readTranscripts() {
+func (b *Busy) ReadTranscripts() {
 	b.mu.Lock()
 	now, paths := time.Now().UnixMilli(), map[string]string{}
 	for n, p := range b.paths {
@@ -283,7 +283,7 @@ func (b *busyMap) readTranscripts() {
 	// first seconds are its own: the hook may run before the call is written.
 	var answered []string
 	for n, a := range asks { // a prompt outlasts its agent's beat: read whether busy or not
-		if r, ok := read(a.path); now-a.At > 5000 && !(ok && slices.Contains(r.now.open, a.Text)) {
+		if r, ok := read(a.Path); now-a.At > 5000 && !(ok && slices.Contains(r.now.open, a.Text)) {
 			answered = append(answered, n)
 		}
 	}
@@ -300,9 +300,9 @@ func (b *busyMap) readTranscripts() {
 // transcriptNow: the tool call a transcript is in, the last with no result
 // after it, and when it last took in events its mod handed over.
 type transcriptNow struct {
-	doing doingNow
+	doing DoingNow
 	took  int64    // ms
-	open  []string // the calls with no result yet, as promptText tells them
+	open  []string // the calls with no result yet, as PromptText tells them
 }
 
 var handedKey = "Crew: new events for" // how the mod's events open, for the session and its subagents alike
@@ -311,7 +311,7 @@ func readTranscript(path string) transcriptNow {
 	var out transcriptNow
 	type call struct {
 		id, text string
-		d        doingNow
+		d        DoingNow
 	}
 	var open []call
 	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
@@ -345,7 +345,7 @@ func readTranscript(path string) transcriptNow {
 			switch bl.Type {
 			case "tool_use":
 				t := doingText(bl.Name, bl.Input)
-				open = append(open, call{bl.ID, cmp.Or(t, bl.Name), doingNow{t, at}})
+				open = append(open, call{bl.ID, cmp.Or(t, bl.Name), DoingNow{t, at}})
 			case "tool_result":
 				open = slices.DeleteFunc(open, func(c call) bool { return c.id == bl.ToolUseID })
 			case "text":
@@ -432,12 +432,12 @@ func tailOf(path string, n int64) []byte {
 	return data
 }
 
-// doings: what the busy ones do now.
-func (b *busyMap) doings() map[string]doingNow {
+// Doings: what the busy ones do now.
+func (b *Busy) Doings() map[string]DoingNow {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := time.Now().UnixMilli()
-	out := map[string]doingNow{}
+	out := map[string]DoingNow{}
 	for n, d := range b.doing {
 		if b.until[n] > now {
 			out[n] = d
@@ -446,37 +446,37 @@ func (b *busyMap) doings() map[string]doingNow {
 	return out
 }
 
-type contextUse struct {
+type ContextUse struct {
 	Tokens int64 `json:"tokens"`
 	Window int64 `json:"window"`
 }
 
-// setContext keeps an agent's context fill until it reports again.
-func (b *busyMap) setContext(name string, c contextUse) {
+// SetContext keeps an agent's context fill until it reports again.
+func (b *Busy) SetContext(name string, c ContextUse) {
 	if c.Tokens <= 0 || c.Window <= 0 {
 		return
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.ctx == nil {
-		b.ctx = map[string]contextUse{}
+		b.ctx = map[string]ContextUse{}
 	}
 	b.ctx[name] = c
 	b.changed()
 }
 
-func (b *busyMap) contexts() map[string]contextUse {
+func (b *Busy) Contexts() map[string]ContextUse {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := make(map[string]contextUse, len(b.ctx))
+	out := make(map[string]ContextUse, len(b.ctx))
 	maps.Copy(out, b.ctx)
 	return out
 }
 
-// lastContext reads a Claude Code transcript from its end: the input tokens
+// LastContext reads a Claude Code transcript from its end: the input tokens
 // of the last model response, cached or not, are the context it answered
 // over. Only the tail is read, so a long transcript costs the same.
-func lastContext(path string) int64 {
+func LastContext(path string) int64 {
 	lines := bytes.Split(tailOf(path, 512<<10), []byte{'\n'})
 	for i := len(lines) - 1; i >= 0; i-- {
 		if !bytes.Contains(lines[i], usageKey) {
@@ -497,12 +497,12 @@ func lastContext(path string) int64 {
 
 type busySaved struct {
 	Until map[string]int64      `json:"until"`
-	Ctx   map[string]contextUse `json:"ctx"`
+	Ctx   map[string]ContextUse `json:"ctx"`
 	Paths map[string]string     `json:"paths,omitempty"` // what a task cost is read there, the days before the restart too
 }
 
-// save writes under b.mu, so of two writes the later holds the later state.
-func (b *busyMap) save(path string) error {
+// Save writes under b.mu, so of two writes the later holds the later state.
+func (b *Busy) Save(path string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.soon != nil { // this write covers it
@@ -512,10 +512,10 @@ func (b *busyMap) save(path string) error {
 	return platform.SaveJSON(path, busySaved{b.until, b.ctx, b.paths})
 }
 
-// load takes back what save kept, and has each change written there soon
-// after; what ran out meanwhile list drops, a transcript deleted meanwhile
-// load does.
-func (b *busyMap) load(path string) {
+// Load takes back what Save kept, and has each change written there soon
+// after; what ran out meanwhile List drops, a transcript deleted meanwhile
+// Load does.
+func (b *Busy) Load(path string) {
 	var v busySaved
 	err := platform.LoadJSON(path, &v)
 	maps.DeleteFunc(v.Paths, func(_, p string) bool { _, err := os.Stat(p); return err != nil })
@@ -527,8 +527,8 @@ func (b *busyMap) load(path string) {
 	}
 }
 
-// set marks name busy for d, or no longer busy when d is zero.
-func (b *busyMap) set(name string, d time.Duration) {
+// Set marks name busy for d, or no longer busy when d is zero.
+func (b *Busy) Set(name string, d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.until == nil {
@@ -544,8 +544,8 @@ func (b *busyMap) set(name string, d time.Duration) {
 	b.until[name] = time.Now().Add(d).UnixMilli()
 }
 
-// list: the names busy now, with until when.
-func (b *busyMap) list() map[string]int64 {
+// List: the names busy now, with until when.
+func (b *Busy) List() map[string]int64 {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := time.Now().UnixMilli()
