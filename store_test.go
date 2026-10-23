@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-func openTest(t *testing.T, dir string) *Store {
+func openTest(t testing.TB, dir string) *Store {
 	t.Helper()
 	t.Setenv("CREW_OWNER", "alice")
 	s, err := Open(dir)
@@ -28,7 +28,7 @@ func openTest(t *testing.T, dir string) *Store {
 	return s
 }
 
-func mustPost(t *testing.T, s *Store, as, room, kind string, body any) View {
+func mustPost(t testing.TB, s *Store, as, room, kind string, body any) View {
 	t.Helper()
 	v, err := tryPost(s, as, room, kind, body)
 	if err != nil {

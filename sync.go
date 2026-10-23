@@ -120,15 +120,13 @@ func (s *Store) FeedAfter(roomID, author string, after uint64, limit int) [][]by
 	}
 	var out [][]byte
 	size := 0
-	// room.log is in lamport order, and an author's lamport grows with its seq.
-	for _, r := range room.log {
-		if r.Author == author && r.Seq > after {
-			if len(out) == limit || size+len(r.raw) > feedBytes {
-				break
-			}
-			out = append(out, r.raw)
-			size += len(r.raw) + 1
+	recs := room.feeds[author].recs
+	for _, r := range recs[min(after, uint64(len(recs))):] {
+		if len(out) == limit || size+len(r.raw) > feedBytes {
+			break
 		}
+		out = append(out, r.raw)
+		size += len(r.raw) + 1
 	}
 	return out
 }
@@ -235,10 +233,8 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case head.broken:
 		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, short(e.Author))
 	case e.Seq <= head.seq:
-		for _, r := range room.log {
-			if r.Author == e.Author && r.Seq == e.Seq && r.ID != id {
-				return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, short(e.Author), e.Seq)
-			}
+		if e.Seq > 0 && head.recs[e.Seq-1].ID != id {
+			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, short(e.Author), e.Seq)
 		}
 		return nil, nil
 	case e.Seq != head.seq+1 || e.Prev != head.id:

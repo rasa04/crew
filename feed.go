@@ -136,7 +136,7 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 		off  int64
 		head feedHead
 	)
-	defer func() { room.feeds[author] = head }()
+	defer func() { head.recs = out; room.feeds[author] = head }()
 	br := bufio.NewReaderSize(f, 64<<10)
 	for {
 		b, err := br.ReadBytes('\n')
@@ -218,7 +218,7 @@ func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string, 
 	s.lamport = max(s.lamport, e.Lamport)
 	s.all = append(s.all, r)
 	s.arrived(r)
-	room.feeds[e.Author] = feedHead{seq: e.Seq, id: id}
+	room.feeds[e.Author] = feedHead{seq: e.Seq, id: id, recs: append(room.feeds[e.Author].recs, r)}
 	return r, nil
 }
 

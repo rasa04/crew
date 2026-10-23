@@ -530,13 +530,32 @@ func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := newRoom("r")
 	raw := make([]byte, 4*maxBody)
+	var feed feedHead
 	for seq := range uint64(peerBatch) { // a feed of long entries, the longest a peer takes
-		room.log = append(room.log, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: raw})
+		feed.recs = append(feed.recs, &rec{Entry: Entry{Author: "a", Seq: seq + 1}, raw: raw})
 	}
+	room.feeds["a"] = feed
 	s := &Store{rooms: map[string]*Room{"r": room}}
 	lines := s.FeedAfter("r", "a", 0, peerBatch)
 	if size := len(bytes.Join(lines, []byte{'\n'})); len(lines) == 0 || size > feedBytes {
 		t.Fatalf("a batch of %d lines takes %d bytes", len(lines), size)
+	}
+}
+
+// A peer three entries behind in a room of 10k: what it is served costs
+// three entries, not the room.
+func BenchmarkFeedAfterLongRoom(b *testing.B) {
+	s := openTest(b, b.TempDir())
+	s.fsync = func(*os.File) error { return nil }
+	for range 10_000 {
+		mustPost(b, s, "", "r", "msg", msgBody{Text: "x", To: []string{"all"}})
+	}
+	id, me := roomID("r"), s.owner.pub
+	head := s.Heads()[id][me]
+	for b.Loop() {
+		if n := len(s.FeedAfter(id, me, head-3, peerBatch)); n != 3 {
+			b.Fatalf("%d lines", n)
+		}
 	}
 }
 

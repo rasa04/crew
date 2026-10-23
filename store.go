@@ -126,6 +126,7 @@ type feedHead struct {
 	seq    uint64
 	id     string
 	broken bool
+	recs   []*rec // the feed's entries, seq i+1 at i: a peer's tail is a slice, not a walk of the room
 }
 
 type cardVal struct {
