@@ -262,7 +262,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li:where(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) { --row: color-mix(in srgb, var(--fg) 6%, var(--side)); }
 .rooms li.on { --row: color-mix(in srgb, var(--accent) 9%, var(--side)); } /* the glass's right end, under its buttons */
 .rooms .time { position: relative; }
-.roomActs { position: absolute; right: -4px; top: 50%; translate: 0 -50%; display: flex; visibility: hidden; opacity: 0; justify-content: flex-end; gap: 2px; min-width: calc(100% + 16px); padding-left: 12px; box-sizing: border-box; background: linear-gradient(to right, transparent, var(--row) 10px); } /* centred on the time's line, wherever it stands */
+.roomActs { position: absolute; right: -4px; top: 50%; translate: 0 -50%; display: flex; visibility: hidden; opacity: 0; justify-content: flex-end; gap: 4px; min-width: calc(100% + 16px); padding-left: 12px; box-sizing: border-box; background: linear-gradient(to right, transparent, var(--row) 10px); } /* centred on the time's line, wherever it stands */
 .rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)) > .time > .roomActs:not(:empty) { visibility: visible; opacity: 1; } /* the row's own: a status block is an li over its rooms */
 .rooms li:is(:hover, .hov, :has(> .name:focus-visible, > .time :focus-visible)):has(> .time > .roomActs:not(:empty)) > .time > .at { opacity: 0; }
 .rooms .time .at { transition: opacity .15s; }
@@ -391,8 +391,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder summary .count { font-weight: 500; opacity: .7; }
 .sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
 #roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:is(:hover, .hov) .sortBtn, .sortBtn:focus-visible { opacity: 1; }
-#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 0 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
-#roomsSec h3 .joinBtn + .sortBtn { margin-left: 2px; }
+#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 3px 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
+#roomsSec h3 .joinBtn + .sortBtn { margin-left: 4px; } /* apart enough for each its 24 px to hit */
 .joinBtn { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: .75; }
 .joinBtn:hover { opacity: 1; color: var(--fg); background: var(--hover); }
 .joinBtn svg { width: 14px; height: 14px; }
@@ -418,8 +418,10 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
 .fold:hover { color: var(--fg); background: none; } /* the row's own tint is its hover: a button's fill would be a tall bar behind the icon */
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
-:is(.sortBtn, .watch .kick)::before { content: ''; position: absolute; inset: -3px; }
-:is(.sortBtn, .watch .kick) { position: relative; }
+:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .chk)::before { content: ''; position: absolute; inset: -3px; }
+:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .fold, .chk) { position: relative; }
+.fold::before { content: ''; position: absolute; inset: -4px -3px; } /* 18 wide, a one-line row 16 high */
+.person .lead::before { content: ''; position: absolute; inset: -4px; } /* the crown: 17 px drawn, 25 to hit */
 .node::before { content: ''; position: absolute; inset: -4px; }
 /* Sorted by status, each status is a block: said once, its rooms under it on
    a rail of its colour, and room between the blocks. */
