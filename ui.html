@@ -506,9 +506,10 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 /* The step asked for, in the island or a floating box: an accent pill, its icon, lit from above, giving on a press; while the daemon makes it, light runs across it. */
 .go { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   position: relative; overflow: hidden; flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 6px 16px 6px 13px; border: 0; border-radius: 999px;
-  background: linear-gradient(color-mix(in srgb, var(--accent) 86%, white), var(--accent)); color: var(--on-accent); font-weight: 600;
+  color: var(--on-accent); font-weight: 600;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 4px 14px -5px color-mix(in srgb, var(--accent) 70%, transparent);
   transition: scale .45s var(--spring), box-shadow .2s, filter .2s; }
+.go, .go:hover { background: linear-gradient(color-mix(in srgb, var(--accent) 86%, white), var(--accent)); } /* over button:hover's grey: lit, not greyed */
 .go:hover { filter: brightness(1.07); box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 6px 20px -5px color-mix(in srgb, var(--accent) 85%, transparent); }
 .go:active { scale: .93; transition: scale .08s; }
 .go svg { width: 15px; height: 15px; flex: none; transition: translate .3s var(--spring), rotate .3s var(--spring); }
@@ -869,7 +870,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
-#doing { position: absolute; left: var(--gut); right: var(--gut); bottom: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px 6px; pointer-events: none; } /* over the feed, taking no room: a row coming or going moves nothing */
+#doing { position: absolute; top: calc(var(--head) + 8px); left: var(--gut); right: var(--gut); z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
 #doing .row { pointer-events: auto; }
 /* A row floats like a drop of glass: it rises in from a blur and springs, bobs
    and gives a little as it hangs there, and colour runs round its rim; each in
@@ -1180,6 +1181,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
+  <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
   <div id="feed" hidden><ol id="log"></ol><div id="dayPill" aria-hidden="true"></div><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
@@ -1188,7 +1190,6 @@ aside summary:hover { color: var(--fg); }
     <div id="pins" hidden></div>
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
-    <div id="doing" hidden></div>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
@@ -2798,12 +2799,12 @@ function sure(at, q, note, yes, go) {
   if (popAt(at, el('b', '', q), note ? el('p', '', note) : null, el('div', 'row', no, ok)) !== false) ok.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
-// The rows of agents at work hang over the feed above it and take no room: a
-// row that comes, goes or changes moves nothing under its reader. A reader at
+// The rows of agents at work hang over the feed under the header and take no
+// room: a row that comes, goes or changes moves nothing under its reader. A reader at
 // the newest stays there as the box grows (text, a picture).
 let dockGone = null;
 function dock() {
-  const d = $('#doing'), box = $('#composer .box');
+  const box = $('#composer .box');
   const gone = box.matches('#composer:not(:focus-within):not(.dropping):not(.picking) .box:has(#text:empty)') && !$('#composer').classList.contains('sent');
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
@@ -2818,7 +2819,6 @@ function dock() {
     if (at) log.scrollTop = log.scrollHeight;
     const glide = node => node.animate([{transform: `translateY(${h - was}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
     if (at) glide(log);
-    if (!d.hidden) glide(d);
     return;
   }
   if (h > was && stick) log.scrollTop = log.scrollHeight;
@@ -2907,7 +2907,7 @@ function foldRow(r) {
   if (!open) glide.onfinish = () => r.classList.remove('open');
 }
 // renderDoing: the room's agents at work, each with the call it is in and
-// for how long, above the box; a share link gets none. A row stays the
+// for how long, under the header; a share link gets none. A row stays the
 // same while its agent works, so its face moves on and the feed stays put.
 function renderDoing() {
   const here = lastSt && lastSt.name === room ? lastSt.members.map(m => m.name) : [];
@@ -4314,6 +4314,7 @@ api('/api/whoami').then(w => {
   };
   setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
   showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
+  setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
 </script>
