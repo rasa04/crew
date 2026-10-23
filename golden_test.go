@@ -155,13 +155,12 @@ func TestMCPGolden(t *testing.T) {
 // The settings files read and written again come out as they were: no field
 // renamed, dropped or added. waits.json is the store's, which writes it back
 // in its own fixture test; agents.json, testers.json and busy.json are the
-// agent package's.
+// agent package's, loops.json the loop package's.
 func TestSettingsRoundTrip(t *testing.T) {
 	for name, v := range map[string]any{
 		"people.json": &map[string]fold.Person{},
 		"rights.json": &fold.Rights{},
 		"peers.json":  &peerConfig{},
-		"loops.json":  &[]Loop{},
 		"push.json":   &pushFile{},
 		"shares.json": &[]share{},
 	} {

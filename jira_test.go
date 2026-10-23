@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/loop"
 )
 
 func TestJiraLine(t *testing.T) {
@@ -133,7 +135,7 @@ func TestJiraLine(t *testing.T) {
 		}
 	}
 	// Where things stand, for the page: states, not the comment.
-	if b, _ := os.ReadFile(nowPath(dir, "jira-t-6")); string(b) != "Тикет: «Готово к отгрузке»\nАудит пройден — "+ref("FIRSTAUDIT-30")+"\nДевтест пройден — "+ref("DEVTEST-6")+"\nВ релизе "+ref("QA-26095")+": «master»" {
+	if b, _ := os.ReadFile(loop.NowPath(dir, "jira-t-6")); string(b) != "Тикет: «Готово к отгрузке»\nАудит пройден — "+ref("FIRSTAUDIT-30")+"\nДевтест пройден — "+ref("DEVTEST-6")+"\nВ релизе "+ref("QA-26095")+": «master»" {
 		t.Errorf("now: %q", b)
 	}
 	// The same loop name on another ticket: a first look, not a diff against the other's facts.

@@ -1,12 +1,17 @@
-package main
-
-// Loops: a command the daemon runs on a schedule as a participant of a room.
-// A loop speaks only when its command's output changes, and stops by itself
-// when the output matches its until pattern or its time is up. Output that
-// starts with "~ " is news for the room, not for anyone to act on: it is
-// posted without waking the recipients. A message to the loop runs it at
-// once; "stop" from its human or their agents stops it. Loops live on the
-// device that started them; their room shows them as a task.
+// Package loop runs loops: a command the daemon runs on a schedule as a
+// participant of a room. A loop speaks only when its command's output
+// changes, and stops by itself when the output matches its until pattern or
+// its time is up. Output that starts with "~ " is news for the room, not for
+// anyone to act on: it is posted without waking the recipients. A message to
+// the loop runs it at once; "stop" from its human or their agents stops it.
+// Loops live on the device that started them; their room shows them as a
+// task.
+//
+// A watcher (crew gitlab, jira, task) run by a loop keeps what it saw beside
+// it, under watch/: a loop whose command is one says a line again when it
+// comes again (Watches), the page shows where things stand (NowPath), and a
+// host the watcher cannot reach holds the loop without a word (Offline).
+package loop
 
 import (
 	"context"
@@ -74,8 +79,8 @@ func backoff(every time.Duration, idle int) time.Duration {
 	return max(every, step)
 }
 
-// pace: how long until the loop's next run.
-func (lp Loop) pace() time.Duration {
+// Pace: how long until the loop's next run.
+func (lp Loop) Pace() time.Duration {
 	d := backoff(lp.Every, lp.Idle)
 	if lp.Slowest > 0 && d > lp.Slowest {
 		d = max(lp.Slowest, lp.Every)
@@ -90,7 +95,7 @@ type loopRun struct {
 	offline string // the host its command last found unreachable
 }
 
-type loops struct {
+type Loops struct {
 	s    *store.Store
 	dir  string
 	path string
@@ -102,15 +107,27 @@ type loops struct {
 	errFor    time.Duration // how long a loop fails before the room hears it; under mu
 	waitDelay time.Duration // how long a run's pipes may outlive it
 	running   sync.WaitGroup
-	runs      context.Context // what runs goes on as the daemon stops, until wait gives up on it and cuts it
+	runs      context.Context // what runs goes on as the daemon stops, until Wait gives up on it and cuts it
 	cut       context.CancelFunc
 }
 
-// offline is a watcher's word that its host does not answer: the VPN is off,
+// Offline is a watcher's word that its host does not answer: the VPN is off,
 // or the network is. That is no error to tell: the loop holds until the host is back.
-func offline(host string) error { return fmt.Errorf("нет связи с %s", host) }
+func Offline(host string) error { return fmt.Errorf("нет связи с %s", host) }
 
-var offlineRe = regexp.MustCompile(`нет связи с (\S+)$`)
+var OfflineRe = regexp.MustCompile(`нет связи с (\S+)$`)
+
+// NowPath: where a loop's watcher keeps where things stand.
+func NowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
+
+// Watches tells a loop whose command is a watcher: it says only what changed,
+// so the same line twice is news twice: one keeps what it saw, or (crew
+// task, whose parts keep theirs) where things stand.
+func Watches(dir, loop string) bool {
+	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))
+	_, now := os.Stat(NowPath(dir, loop))
+	return err == nil || now == nil
+}
 
 // netGate keeps the hosts the loops found unreachable. While one is, a dial a
 // minute asks for every loop that waits on it, not each loop its own command.
@@ -154,8 +171,8 @@ func (g *netGate) up(host string) bool {
 	return true
 }
 
-func startLoops(ctx context.Context, s *store.Store, dir string) (*loops, error) {
-	l := &loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
+func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
+	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
 	l.runs, l.cut = context.WithCancel(context.Background())
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -198,7 +215,7 @@ func compileUntil(s string) (*regexp.Regexp, error) {
 }
 
 // Start validates a loop, shows it in its room and runs it right away.
-func (l *loops) Start(lp Loop) (Loop, error) {
+func (l *Loops) Start(lp Loop) (Loop, error) {
 	if len(lp.Cmd) == 0 {
 		return lp, errors.New("a loop needs a command")
 	}
@@ -235,7 +252,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	if _, err := l.s.JoinLoop(lp.Name); err != nil {
 		return lp, err
 	}
-	v, err := l.post(lp, "task", fold.TaskBody{State: "working", Text: describe(lp)})
+	v, err := l.post(lp, "task", fold.TaskBody{State: "working", Text: Describe(lp)})
 	if err != nil {
 		return lp, err
 	}
@@ -249,7 +266,7 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 }
 
 // Stop asks a loop to end; it reports in its room once it has.
-func (l *loops) Stop(name, by string) error {
+func (l *Loops) Stop(name, by string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	lr := l.m[name]
@@ -260,7 +277,7 @@ func (l *loops) Stop(name, by string) error {
 	return nil
 }
 
-func (l *loops) List() []Loop {
+func (l *Loops) List() []Loop {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	out := []Loop{}
@@ -271,7 +288,7 @@ func (l *loops) List() []Loop {
 }
 
 // launch registers and starts a loop; l.mu is held.
-func (l *loops) launch(lr *loopRun) {
+func (l *Loops) launch(lr *loopRun) {
 	ctx, stop := context.WithCancelCause(l.ctx)
 	lr.stop = stop
 	l.m[lr.Name] = lr
@@ -281,10 +298,10 @@ func (l *loops) launch(lr *loopRun) {
 	l.running.Go(func() { l.run(ctx, lr, sb) })
 }
 
-// wait gives the loops, their context done, up to d to end their runs: a
+// Wait gives the loops, their context done, up to d to end their runs: a
 // report a run was making is kept, not cut by the daemon's exit. What runs
 // longer is cut, and its report lost.
-func (l *loops) wait(d time.Duration) {
+func (l *Loops) Wait(d time.Duration) {
 	done := make(chan struct{})
 	go func() { l.running.Wait(); close(done) }()
 	select {
@@ -299,7 +316,7 @@ func (l *loops) wait(d time.Duration) {
 	}
 }
 
-func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
+func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
 	wait, asked := time.Duration(0), false
 	for {
@@ -325,7 +342,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 		if time.Now().UnixMilli() >= lr.Ends {
 			why := "time is up"
 			if lr.Last != "" { // where things stand, so its recipients need not look
-				why += "; last: " + firstLine(lr.Last)
+				why += "; last: " + FirstLine(lr.Last)
 			}
 			l.finish(lr, "canceled", why, true)
 			return
@@ -343,12 +360,12 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 		asked = false
 		// Stopped, the run was cut and says nothing; the daemon going down let
 		// it end, and its report is said (the watcher has kept what it saw),
-		// unless wait gave up on it.
+		// unless Wait gave up on it.
 		if ctx.Err() != nil && (context.Cause(ctx) != context.Canceled || l.runs.Err() != nil) {
 			wait = 0
 			continue
 		}
-		if m := offlineRe.FindStringSubmatch(out); failed && m != nil { // nobody works here now: nothing to tell
+		if m := OfflineRe.FindStringSubmatch(out); failed && m != nil { // nobody works here now: nothing to tell
 			lr.offline = m[1]
 			l.gate.lost(lr.offline)
 			l.mu.Lock()
@@ -379,7 +396,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			if back {
 				said = "Снова работает"
 			}
-		case out == lr.Last && !watches(l.dir, lr.Name): // the same report: news only after an error, waking nobody
+		case out == lr.Last && !Watches(l.dir, lr.Name): // the same report: news only after an error, waking nobody
 			if back {
 				said = out
 			}
@@ -398,7 +415,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			lr.Idle++
 		}
 		lr.Ran = time.Now().UnixMilli()
-		next := lr.pace()
+		next := lr.Pace()
 		l.save()
 		l.mu.Unlock()
 		if said != "" {
@@ -407,7 +424,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			}
 		}
 		if !failed && lr.until != nil && lr.until.MatchString(out) {
-			l.finish(lr, "completed", firstLine(out), false)
+			l.finish(lr, "completed", FirstLine(out), false)
 			return
 		}
 		wait = min(next, time.Until(time.UnixMilli(lr.Ends))) // a backoff pause ends with --max
@@ -415,7 +432,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 }
 
 // exec runs the command once: its stdout, or the reason it failed.
-func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
+func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	ctx, cancel := context.WithTimeout(l.runs, lp.Timeout)
 	defer cancel()
 	defer context.AfterFunc(loop, func() {
@@ -453,7 +470,7 @@ func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	return clip(strings.TrimSpace(out.String())), false
 }
 
-func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
+func (l *Loops) finish(lr *loopRun, state, text string, notify bool) {
 	if notify {
 		if _, err := l.post(lr.Loop, "msg", fold.MsgBody{Text: "loop stopped: " + text, To: lr.To}); err != nil {
 			log.Printf("loop %s: %v", lr.Name, err)
@@ -471,7 +488,7 @@ func (l *loops) finish(lr *loopRun, state, text string, notify bool) {
 	l.save()
 }
 
-func (l *loops) post(lp Loop, kind string, body any) (store.View, error) {
+func (l *Loops) post(lp Loop, kind string, body any) (store.View, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return store.View{}, err
@@ -480,7 +497,7 @@ func (l *loops) post(lp Loop, kind string, body any) (store.View, error) {
 }
 
 // save writes every loop down so they survive a daemon restart; l.mu is held.
-func (l *loops) save() {
+func (l *Loops) save() {
 	all := make([]Loop, 0, len(l.m))
 	for _, lr := range l.m {
 		all = append(all, lr.Loop)
@@ -500,7 +517,7 @@ func report(text string) bool {
 	return !strings.HasPrefix(text, "loop stopped: ") && !strings.HasPrefix(text, "Не работает с ") && text != "Снова работает"
 }
 
-func describe(lp Loop) string {
+func Describe(lp Loop) string {
 	argv := append([]string{filepath.Base(lp.Cmd[0])}, lp.Cmd[1:]...)
 	s := "↻ every " + lp.Every.String()
 	if lp.Slowest > 0 {
@@ -549,7 +566,7 @@ func (c *capped) Write(p []byte) (int, error) {
 // String: what was kept, its lines ended by LF whatever the command used (Windows tools end them CRLF).
 func (c *capped) String() string { return strings.ReplaceAll(string(c.b), "\r\n", "\n") }
 
-func firstLine(s string) string {
+func FirstLine(s string) string {
 	line, _, _ := strings.Cut(s, "\n")
 	return line
 }

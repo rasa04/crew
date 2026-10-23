@@ -13,6 +13,7 @@ import (
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
@@ -680,7 +681,7 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 	s.JoinLoop("w")
 	storetest.MustPost(t, s, "w", "r", "task", fold.TaskBody{State: "working", Text: "watch"})
 	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
-	os.WriteFile(nowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
+	os.WriteFile(loop.NowPath(dir, "w"), []byte("Тикет: «Готово»"), 0o600)
 	st, err := s.RoomState("r", 1)
 	if err == nil {
 		st = withNow(dir, st)

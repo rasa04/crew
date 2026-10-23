@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/loop"
 )
 
 func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
@@ -63,7 +65,7 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	if !downNow(dir, "127.0.0.1:1") { // the MR behind the VPN is silent, and so for a minute for every loop
 		t.Fatal("an unreachable host not marked")
 	}
-	if b, _ := os.ReadFile(nowPath(dir, "task-t-9")); !strings.Contains(string(b), "Тикет: «В работе»") || !strings.Contains(string(b), "!8 · Влит в master") {
+	if b, _ := os.ReadFile(loop.NowPath(dir, "task-t-9")); !strings.Contains(string(b), "Тикет: «В работе»") || !strings.Contains(string(b), "!8 · Влит в master") {
 		t.Fatalf("now: %q", b)
 	}
 
@@ -77,8 +79,8 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	}
 
 	ran := time.Now().UnixMilli()
-	lp := Loop{Name: "task-t-9", Cmd: []string{"/bin/crew", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
-	got := lp.checks(dir, "[!8]("+mrs[1]+") влит")
+	lp := loop.Loop{Name: "task-t-9", Cmd: []string{"/bin/crew", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
+	got := checks(dir, lp, "[!8]("+mrs[1]+") влит")
 	if len(got) != 2 || got[1] != (loopCheck{mrs[0], ran + 180000}) || got[0].URL != srv.URL+"/browse/T-9" || got[0].Next != ran+720000 {
 		t.Fatalf("the ticket at the first run ten minutes on, the open MR at the next run, the merged one not at all: %+v", got)
 	}

@@ -24,6 +24,7 @@ import (
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 )
@@ -743,20 +744,20 @@ func loopStop(c *client, as, name string) error {
 }
 
 func loopsCmd(c *client, dir string) error {
-	var all []Loop
+	var all []loop.Loop
 	if err := c.get("/api/loops", &all); err != nil {
 		return err
 	}
-	slices.SortFunc(all, func(a, b Loop) int { return cmp.Compare(a.Name, b.Name) })
+	slices.SortFunc(all, func(a, b loop.Loop) int { return cmp.Compare(a.Name, b.Name) })
 	for _, lp := range all {
 		ran := "not yet"
 		if lp.Ran > 0 {
-			next := time.Until(time.UnixMilli(lp.Ran).Add(lp.pace())).Round(time.Second)
+			next := time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())).Round(time.Second)
 			ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
 		}
-		now, _ := os.ReadFile(nowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
+		now, _ := os.ReadFile(loop.NowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
 		fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
-			lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), firstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
+			lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), loop.FirstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
 	}
 	return nil
 }
@@ -807,7 +808,7 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 	if len(pos) != 2 || len(tail) == 0 {
 		return errors.New("usage: crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--timeout 10m] [--to a,b] -- CMD ARGS")
 	}
-	lp := Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
+	lp := loop.Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
 	if len(lp.To) == 0 && as != "" {
 		lp.To = []string{as}
 	}
@@ -835,7 +836,7 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 	if err := c.post("/api/loop", lp, &lp); err != nil {
 		return err
 	}
-	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
+	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
 	return nil
 }
 

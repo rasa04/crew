@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -28,13 +29,13 @@ var jiraEvery = 10 * time.Minute
 var mrURLRe = regexp.MustCompile(`https?://[^\s)\]]+?/-/merge_requests/\d+`)
 
 // typed: the MRs a person named in the loop's command; card: those its room's card names.
-func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[string]string, error) {
+func taskLine(dir, loopName, ticketURL string, typed, card []string) (string, map[string]string, error) {
 	mrs := append(slices.Clone(typed), card...)
 	as := func(part string) string { // the state a part keeps: its own file beside the loop's
-		if loop == "" {
+		if loopName == "" {
 			return ""
 		}
-		return loop + "." + part
+		return loopName + "." + part
 	}
 	var lines, nows []string
 	wake := false
@@ -48,7 +49,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		}
 	}
 	now := func(name, prefix string) {
-		if b, _ := os.ReadFile(nowPath(dir, name)); len(b) > 0 {
+		if b, _ := os.ReadFile(loop.NowPath(dir, name)); len(b) > 0 {
 			for l := range strings.SplitSeq(string(b), "\n") {
 				nows = append(nows, prefix+l)
 			}
@@ -71,7 +72,7 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 			if host := hostOf(u); downNow(dir, host) {
 				// another loop found it unreachable a moment ago: not asked again yet
 			} else if out, err := gitlabLine(dir, name, u, slices.Contains(typed, u)); err != nil {
-				if m := offlineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
+				if m := loop.OfflineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
 					markDown(dir, m[1])
 				} else {
 					failed = cmp.Or(failed, error(fmt.Errorf("%s%w", prefix, err)))
@@ -83,8 +84,8 @@ func taskLine(dir, loop, ticketURL string, typed, card []string) (string, map[st
 		}
 		now(name, prefix)
 	}
-	if loop != "" {
-		os.WriteFile(nowPath(dir, loop), []byte(strings.Join(nows, "\n")), 0o600)
+	if loopName != "" {
+		os.WriteFile(loop.NowPath(dir, loopName), []byte(strings.Join(nows, "\n")), 0o600)
 	}
 	out := strings.Join(lines, "\n")
 	if failed != nil { // an error is the loop's, once the rest has had its say; the ticket's marks go all the same
@@ -155,8 +156,8 @@ type loopCheck struct {
 // checks: what a loop asks and when. A task's loop asks its ticket once ten
 // minutes have passed and each MR not yet merged or closed at every run
 // (cardMR: what its room's card names); any other loop its command.
-func (lp Loop) checks(dir, cardMR string) []loopCheck {
-	pace := lp.pace().Milliseconds()
+func checks(dir string, lp loop.Loop, cardMR string) []loopCheck {
+	pace := lp.Pace().Milliseconds()
 	next := max(lp.Ran+pace, time.Now().UnixMilli()) // overdue: it is running
 	if len(lp.Cmd) < 3 || !slices.Contains([]string{"crew", "veche"}, strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe")) || lp.Cmd[1] != "task" {
 		return []loopCheck{{strings.Join(lp.Cmd, " "), next}}

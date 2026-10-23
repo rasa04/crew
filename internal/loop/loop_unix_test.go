@@ -1,6 +1,6 @@
 //go:build !windows
 
-package main
+package loop
 
 import (
 	"context"
@@ -20,7 +20,7 @@ import (
 func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 func TestLoopStopKillsGrandchildren(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	ctx, stop := context.WithCancel(t.Context())
-	l, err := startLoops(ctx, s, dir)
+	l, err := Open(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 		}
 	}
 	stop()
-	l.wait(5 * time.Second)
+	l.Wait(5 * time.Second)
 	st, _ := s.RoomState("r", 100)
 	for _, e := range st.Entries {
 		var b fold.MsgBody

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -44,7 +45,7 @@ func fetch(req *http.Request, out any, refused func(*http.Response) error) (http
 	var dns *net.DNSError
 	var op *net.OpError
 	if errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" {
-		return nil, offline(req.URL.Host)
+		return nil, loop.Offline(req.URL.Host)
 	}
 	if err != nil {
 		return nil, err
@@ -86,9 +87,6 @@ type seen struct {
 // against what its namesake saw.
 const watchedKey = "@"
 
-// nowPath: where a loop's watcher keeps where things stand.
-func nowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
-
 // lookBack: what the loop's watcher saw of what last time; outside a loop
 // (no loop) nothing.
 func lookBack(dir, loop, what string) seen {
@@ -103,15 +101,6 @@ func lookBack(dir, loop, what string) seen {
 		s.prev = nil
 	}
 	return s
-}
-
-// watches tells a loop whose command is a watcher: it says only what changed,
-// so the same line twice is news twice: one keeps what it saw, or (crew
-// task, whose parts keep theirs) where things stand.
-func watches(dir, loop string) bool {
-	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))
-	_, now := os.Stat(nowPath(dir, loop))
-	return err == nil || now == nil
 }
 
 // tell gives the lines for what changed and keeps what is seen now.

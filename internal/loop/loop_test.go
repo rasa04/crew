@@ -1,4 +1,4 @@
-package main
+package loop
 
 import (
 	"context"
@@ -14,16 +14,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
-func startTestLoop(t *testing.T, s *store.Store, dir string, ctx context.Context) (*loops, string) {
+func startTestLoop(t *testing.T, s *store.Store, dir string, ctx context.Context) (*Loops, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	l, err := startLoops(ctx, s, dir)
+	l, err := Open(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +49,7 @@ func nextText(t *testing.T, sb *store.Sub) string {
 	return ""
 }
 
-func waitGone(t *testing.T, l *loops) {
+func waitGone(t *testing.T, l *Loops) {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -184,7 +185,7 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	startTestLoop(t, s, dir, ctx)
 	nextText(t, sb)
 	down() // the daemon goes down: the loop pauses, it does not end
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil || len(l.List()) != 1 {
 		t.Fatalf("after restart: %v %v", err, l.List())
 	}
@@ -209,7 +210,7 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +233,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	s := storetest.Open(t, dir)
 	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	ctx, down := context.WithCancel(t.Context())
-	l, err := startLoops(ctx, s, dir)
+	l, err := Open(ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,8 +263,8 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 		break
 	}
 	down()
-	l.wait(5 * time.Second)
-	l, err = startLoops(t.Context(), s, dir)
+	l.Wait(5 * time.Second)
+	l, err = Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -325,14 +326,14 @@ func TestBackoff(t *testing.T) {
 
 func TestSlowestHoldsTheBackoff(t *testing.T) {
 	lp := Loop{Every: 10 * time.Minute, Idle: 30, Slowest: 15 * time.Minute}
-	if got := lp.pace(); got != 15*time.Minute {
+	if got := lp.Pace(); got != 15*time.Minute {
 		t.Errorf("held: %s", got)
 	}
-	if lp.Slowest = 0; lp.pace() != time.Hour {
-		t.Errorf("unheld: %s", lp.pace())
+	if lp.Slowest = 0; lp.Pace() != time.Hour {
+		t.Errorf("unheld: %s", lp.Pace())
 	}
-	if lp := (Loop{Every: 20 * time.Minute, Idle: 30, Slowest: 15 * time.Minute}); lp.pace() != 20*time.Minute {
-		t.Errorf("slowest under every: %s", lp.pace())
+	if lp := (Loop{Every: 20 * time.Minute, Idle: 30, Slowest: 15 * time.Minute}); lp.Pace() != 20*time.Minute {
+		t.Errorf("slowest under every: %s", lp.Pace())
 	}
 }
 
@@ -383,7 +384,7 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,7 +422,7 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +475,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
-	l, err := startLoops(t.Context(), s, dir)
+	l, err := Open(t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -535,4 +536,10 @@ func TestClipKeepsTheReport(t *testing.T) {
 	if !utf8.ValidString(got) || len(got) < maxOutput-utf8.UTFMax || !strings.HasSuffix(got, "…") {
 		t.Fatalf("%d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
+}
+
+// loops.json read and written again comes out as it was: no field renamed,
+// dropped or added.
+func TestSettingsRoundTrip(t *testing.T) {
+	golden.RoundTrip(t, "loops.json", &[]Loop{})
 }

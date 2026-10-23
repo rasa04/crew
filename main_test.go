@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
@@ -76,13 +77,13 @@ func TestFetchOfflineOnlyWhenTheDialFails(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	req, _ := http.NewRequest(http.MethodGet, "http://"+addr+"/x", nil)
-	if _, err := fetch(req, &struct{}{}, nil); err == nil || !offlineRe.MatchString(err.Error()) {
+	if _, err := fetch(req, &struct{}{}, nil); err == nil || !loop.OfflineRe.MatchString(err.Error()) {
 		t.Fatalf("a refused dial: %v", err)
 	}
 	srv := httptest.NewTLSServer(http.NotFoundHandler()) // a certificate this client does not trust
 	defer srv.Close()
 	req, _ = http.NewRequest(http.MethodGet, srv.URL, nil)
-	if _, err := fetch(req, &struct{}{}, nil); err == nil || offlineRe.MatchString(err.Error()) {
+	if _, err := fetch(req, &struct{}{}, nil); err == nil || loop.OfflineRe.MatchString(err.Error()) {
 		t.Fatalf("a TLS failure taken for no connection: %v", err)
 	}
 }

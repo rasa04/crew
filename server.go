@@ -28,6 +28,7 @@ import (
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/web"
@@ -68,7 +69,7 @@ type daemon struct {
 	hostsFor  string
 	hostsAt   time.Time
 
-	loops *loops
+	loops *loop.Loops
 	busy  agent.Busy
 	push  *pusher
 }
@@ -114,7 +115,7 @@ func startDaemon(dir string) (*daemon, error) {
 	os.Chmod(d.sock, 0o600)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
-	if d.loops, err = startLoops(ctx, st, dir); err != nil {
+	if d.loops, err = loop.Open(ctx, st, dir); err != nil {
 		log.Printf("loops: %v", err)
 	}
 	go st.KeepWaits(ctx, 10*time.Second)
@@ -152,7 +153,7 @@ func (d *daemon) close() {
 		d.cancel()
 	}
 	if d.loops != nil {
-		d.loops.wait(5 * time.Second)
+		d.loops.Wait(5 * time.Second)
 	}
 	if d.peerSrv != nil {
 		d.peerSrv.Close()
@@ -408,18 +409,18 @@ func (d *daemon) routes() *http.ServeMux {
 	// stops a loop by writing "stop" to it.
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
 		type view struct {
-			Loop
+			loop.Loop
 			Now    string      `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
 			Checks []loopCheck `json:"checks"`
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
-			b, _ := os.ReadFile(nowPath(d.dir, lp.Name))
-			out = append(out, view{lp, string(b), lp.checks(d.dir, s.Card(lp.Room, "mr"))})
+			b, _ := os.ReadFile(loop.NowPath(d.dir, lp.Name))
+			out = append(out, view{lp, string(b), checks(d.dir, lp, s.Card(lp.Room, "mr"))})
 		}
 		writeJSON(w, out)
 	})
-	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", takes(func(r *http.Request, lp Loop) (any, error) {
+	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", takes(func(r *http.Request, lp loop.Loop) (any, error) {
 		return d.loops.Start(lp)
 	})))
 	mux.HandleFunc("POST /api/loop/stop", local("write stop to the loop instead", takes(func(r *http.Request, q struct{ Name, By string }) (any, error) {
@@ -746,7 +747,7 @@ func (d *daemon) routes() *http.ServeMux {
 func withNow(dir string, st *store.RoomState) *store.RoomState {
 	for i, t := range st.Tasks {
 		if fold.NameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
-			b, _ := os.ReadFile(nowPath(dir, t.From))
+			b, _ := os.ReadFile(loop.NowPath(dir, t.From))
 			st.Tasks[i].Now = string(b)
 		}
 	}
