@@ -634,3 +634,37 @@ test('a role the page gave its own window starts as a copy of its file with it, 
   await new Promise(resolve => setTimeout(resolve, 20))
   expect(ran).toContainEqual(['crew', 'person', 'Ада', 'role=editor'])
 })
+
+test('an agent a subagent started and waits on shows the subagent at work, with the subagent\'s own context', async ($, on) => {
+  const busy: string[][] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [
+    { id: 'ag1', description: 'auditor', type: 'crew-auditor', status: 'idle' },
+    { id: 'ag2', description: 'audit !6824', type: 'firstaudit:firstaudit-auditor', status: 'running', parentId: 'ag1' },
+    { id: 'ag3', description: 'look around', type: 'Explore', status: 'running' },
+  ] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('turn.step', async function* (_$, e) {
+    yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }
+  })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'auditor' })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  busy.length = 0
+  for (const agentId of ['ag2', 'ag3']) for await (const c of $.turn.step({ turnId: 'u1', index: 1, model: 'm', effort: 'high', messageCount: 1, agentId })) void c
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(busy.filter(argv => argv[1] === 'busy')).toEqual([['crew', 'busy', 'auditor', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '1000000']])
+})
