@@ -83,6 +83,7 @@ Usage:
   crew peer                                 this device's key, peers and their state
   crew peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
   crew peer allow PUB | dial ADDR PUB | drop PUB
+  crew gc [--yes]                           files no entry or avatar names, older than a day: their count and size; --yes deletes them
   crew stop                                 stop the daemon (the next command starts it)
   crew serve                                run the daemon (other commands start it)
 
@@ -125,7 +126,7 @@ var flagsOf = map[string][]string{
 	"read": {"n"}, "send": {"file", "to", "thread"}, "ask": {"options", "replaces", "to"}, "task": {"id", "progress"},
 	"lease": {"note", "ttl", "wait"}, "tester": {"env"}, "busy": {"for", "off", "tokens", "transcript", "window"},
 	"share": {"hours"}, "watch": {"for", "room", "session"}, "on": {"for", "pid", "room"},
-	"loop": {"every", "max", "slowest", "to", "until"},
+	"loop": {"every", "max", "slowest", "to", "until"}, "gc": {"yes"},
 }
 
 // listFlags take several values, given once with commas or as many times.
@@ -247,6 +248,8 @@ func run(args []string) error {
 		return askingCmd(dir)
 	case "mcp":
 		return runMCP(dir)
+	case "gc":
+		return gcCmd(dir, fl["yes"] != "")
 	}
 	c, err := dial(dir)
 	if err != nil {
@@ -332,6 +335,23 @@ func run(args []string) error {
 		return peerCmd(c, dir, pos)
 	}
 	return fmt.Errorf("unknown command %q; see crew help", cmd)
+}
+
+func gcCmd(dir string, yes bool) error {
+	if yes && inAgent() {
+		return errors.New("deleting files is the human's decision: run crew gc --yes in a terminal of your own")
+	}
+	n, size, err := gc(dir, yes, time.Now())
+	if err != nil {
+		return err
+	}
+	mb := float64(size) / (1 << 20)
+	if yes {
+		fmt.Printf("deleted %d files, %.1f MB\n", n, mb)
+	} else {
+		fmt.Printf("%d files, %.1f MB: no entry or avatar names them, older than a day; crew gc --yes deletes them\n", n, mb)
+	}
+	return nil
 }
 
 // need: the error when a command has fewer than n arguments.

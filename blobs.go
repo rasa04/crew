@@ -2,9 +2,8 @@ package main
 
 // Files in messages: a message carries their names and hashes; the bytes sit
 // in the daemon's blobs directory, named by hash and extension, and travel
-// to peers beside the entries that name them.
-// ponytail: blobs are never collected; to free the disk delete one by hand on
-// every device, since a dialer fetches back a blob a peer still has.
+// to peers beside the entries that name them. Those nothing names go by
+// hand alone (crew gc): the daemon never deletes a file on its own.
 
 import (
 	"bytes"
@@ -15,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"mime"
 	"net/http"
@@ -127,6 +127,7 @@ func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
 	ref.Type, _, _ = strings.Cut(ref.Type, ";")
 	p := blobPath(dir, blobFile(ref.Sha, name))
 	if _, err := os.Stat(p); err == nil {
+		os.Chtimes(p, time.Time{}, time.Now()) // young again: gc leaves it to the entry about to name it
 		return ref, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
@@ -245,6 +246,51 @@ func (s *Store) missingFiles(carried func(room string) bool) []string {
 		}
 	}
 	return out
+}
+
+// gc finds the blobs nothing names, no line of any room's feed and no
+// person's avatar, that are older than a day: a file comes before the entry
+// naming it (the page uploads, then sends; a peer sends files first). yes
+// deletes them. It reads the files, not the daemon, so it runs either way.
+func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
+	used := map[string]bool{}
+	feeds, err := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
+	if err != nil {
+		return 0, 0, err
+	}
+	for _, p := range feeds {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return 0, 0, err // what it names is unknown: nothing goes
+		}
+		for line := range bytes.SplitSeq(b, []byte{'\n'}) {
+			for _, f := range blobsOf(line) {
+				used[f] = true
+			}
+		}
+	}
+	// By name in the file, not by its fields: one that does not parse, or set
+	// aside as .bad, still keeps its pictures.
+	people, _ := os.ReadFile(peoplePath(dir))
+	bad, _ := os.ReadFile(peoplePath(dir) + ".bad")
+	people = append(people, bad...)
+	files, err := os.ReadDir(filepath.Join(dir, "blobs"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, 0, nil
+	}
+	for _, f := range files {
+		info, ierr := f.Info()
+		if ierr != nil || !info.Mode().IsRegular() || used[f.Name()] || bytes.Contains(people, []byte(f.Name())) || now.Sub(info.ModTime()) < 24*time.Hour {
+			continue
+		}
+		if yes {
+			if err := os.Remove(blobPath(dir, f.Name())); err != nil {
+				return n, size, err
+			}
+		}
+		n, size = n+1, size+info.Size()
+	}
+	return n, size, err
 }
 
 // sendBlobs puts on the peer the blobs these lines name that it lacks.

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBlobNamesAndChecks(t *testing.T) {
@@ -151,6 +152,42 @@ func TestFileIndexFollowsEntries(t *testing.T) {
 	back := openTest(t, dir)
 	if !back.roomHasBlob("r1", here, 0) || !back.roomHasBlob("r1", there, 0) || len(back.missingFiles(all)) != 1 {
 		t.Fatal("the index is not the same after a restart")
+	}
+}
+
+// gc takes only what nothing names and has lain a day: a file in an entry,
+// an avatar, a file just come (its entry on the way) and one uploaded again
+// stay.
+func TestGCKeepsWhatIsNamedOrYoung(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	put := func(name, data string) string {
+		ref, err := putBlob(s.dir, name, strings.NewReader(data), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return blobFile(ref.Sha, ref.Name)
+	}
+	named, avatar, old, again := put("a.txt", "named"), put("me.png", "face"), put("old.txt", "old"), put("again.txt", "again")
+	mustPost(t, s, "", "r1", "msg", msgBody{Files: []fileRef{{Name: "a.txt", Sha: strings.TrimSuffix(named, ".txt")}}})
+	if _, err := setPerson(s.dir, "alice", &avatar, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	dayAgo := time.Now().Add(-25 * time.Hour)
+	for _, f := range []string{named, avatar, old, again} {
+		os.Chtimes(blobPath(s.dir, f), dayAgo, dayAgo)
+	}
+	put("again.txt", "again")
+	young := put("young.txt", "young")
+	if n, size, err := gc(s.dir, false, time.Now()); err != nil || n != 1 || size != 3 || !hasBlob(s.dir, old) {
+		t.Fatalf("dry run: %d files, %d bytes, %v; want old.txt alone, kept", n, size, err)
+	}
+	if n, _, err := gc(s.dir, true, time.Now()); err != nil || n != 1 || hasBlob(s.dir, old) {
+		t.Fatalf("gc --yes: %d files, %v; want old.txt gone", n, err)
+	}
+	for _, f := range []string{named, avatar, again, young} {
+		if !hasBlob(s.dir, f) {
+			t.Fatalf("%s went", f)
+		}
 	}
 }
 
