@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Crew</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97757'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M22 21v-2a4 4 0 0 0-3-3.87'/%3E%3Cpath d='M16 3.13a4 4 0 0 1 0 7.75'/%3E%3C/g%3E%3C/svg%3E"> <!-- the crew: people and agents side by side -->
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icon.png"> <!-- an app for a phone's home screen: an iPhone takes Web Push only there -->
 <script>/* What this browser saved under Crew's old name moves over, once: read and written as crew. only. */ try { for (const k of Object.keys(localStorage)) if (k.startsWith('veche.')) { const n = 'crew.' + k.slice(6); if (localStorage.getItem(n) === null) localStorage.setItem(n, localStorage.getItem(k)); localStorage.removeItem(k); } } catch {}</script>
 <script>try { const t = JSON.parse(localStorage.getItem('crew.theme')); if (t) document.documentElement.dataset.theme = t; const fs = JSON.parse(localStorage.getItem('crew.fs')); if (fs) document.documentElement.style.setProperty('--fs', fs); } catch {}</script>
 <script>/* The typefaces this page carries, and the one picked, before anything is drawn. */ const FACES = {onest: ['Onest', 'onest']}, FACE = 'onest'; { const base = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], st = document.createElement('style'); st.textContent = Object.values(FACES).flatMap(([n, f]) => [['latin', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'], ['cyrillic', 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116']].map(([k, r]) => `@font-face{font-family:"${n}";src:url(${base}/fonts/${f}-${k}-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:${r}}`)).join(''); document.head.append(st); let f = FACE; try { const v = JSON.parse(localStorage.getItem('crew.font')); if (v === '' || FACES[v]) f = v; } catch {} /* a face no longer carried falls back to Onest */ if (FACES[f]) { document.documentElement.style.setProperty('--face', `"${FACES[f][0]}"`); for (const k of ['latin', 'cyrillic']) document.head.append(Object.assign(document.createElement('link'), {rel: 'preload', as: 'font', type: 'font/woff2', crossOrigin: '', href: `${base}/fonts/${FACES[f][1]}-${k}-wght-normal.woff2`})); } /* loaded before the first paint, not swapped in after it */ }</script>
@@ -1263,6 +1264,7 @@ const T = RU ? {
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
+  push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
@@ -1321,6 +1323,7 @@ const T = RU ? {
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
+  push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
@@ -3739,6 +3742,28 @@ function rightsBox(got) {
       ...free(r.lease, T.rightLease, T.resourcePh), ...free(r.skill, T.rightSkill, T.skillPh))));
   return box;
 }
+// Notifications on this device: a Web Push subscription the daemon sends to
+// when something waits on the human and no page of theirs is in sight. A
+// phone needs Crew over https, and an iPhone needs it on the home screen.
+async function pushRow() {
+  if (SHARED || !isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return srow(T.pushHere, T.pushNo);
+  const subOf = async () => { const r = await navigator.serviceWorker.getRegistration('/'); return r && r.pushManager.getSubscription(); };
+  const now = await subOf().catch(() => null);
+  return srow(T.pushHere, T.pushNote, seg(T.pushHere, now ? 'on' : '', [['', T.pushOff], ['on', T.pushOn]], async v => {
+    try {
+      if (v) {
+        if (await Notification.requestPermission() !== 'granted') throw new Error(T.pushDenied); // asked first, on the click itself
+        const {key} = await api('/api/push'), reg = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+        const s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))});
+        await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en'});
+      } else {
+        const s = await subOf();
+        if (s) { await api('/api/push', {endpoint: s.endpoint, off: true}); await s.unsubscribe(); }
+      }
+    } catch (e) { $('#err').textContent = e.message; return false; }
+  }));
+}
 const connBox = c => sheet('', ...[['GitLab', c.gitlab, '~/.gitlab-token'], ['Jira', c.jira, '~/.jira-token, ~/.jira-email']].map(([name, ok, f]) =>
   srow(name, ok ? null : T.tokenNone(f), el('span', 'conn' + (ok ? ' ok' : ''), ok ? T.tokenOk : T.tokenMissing))));
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
@@ -3852,10 +3877,11 @@ function pageHead(title) {
   return el('div', 'setHead', el('h2', '', title), close);
 }
 async function renderSettings() {
-  const [agents, testers, rts, conn] = await Promise.all(['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)));
+  const [agents, testers, rts, conn, push] = await Promise.all([...['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)), pushRow()]);
   $('#settingsPage').replaceChildren(pageHead(T.settings), el('div', 'pageBody',
     sec(T.profile, null, avatarPref()),
     sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())),
+    sec(T.push, null, sheet('', push)),
     agents ? sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))) : null,
     sec(T.roster, T.gendersNote, sheet('', ...rosterRows())),
     sec(T.testers, T.testersNote, testersBox(testers || {})),
