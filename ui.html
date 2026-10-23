@@ -793,7 +793,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 .ev .what { flex: 1 1 auto; color: var(--fg); }
 .ev .head > .ic, .ev .head > b, .ev .head > .st, .ev .head > .time { flex: none; white-space: nowrap; } /* only the title gives way */
 .ev .what .res { display: inline; color: var(--muted); }
-#down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + 12px); width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+#down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + var(--park, 0px) + 12px); /* --park: over the parked box's clip too */ width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
   border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25), inset 0 1px 0 rgb(255 255 255 / .06);
   --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   transition: opacity .2s, scale .5s var(--spring), translate .5s var(--spring), color .15s, visibility 0s; }
@@ -820,11 +820,16 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
   transition: border-color .15s, transform .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; }
-/* Idle and empty, there is no box: a key typed or a paste anywhere slides it in from the right, and emptied it slides
-   back out; sent, it turns into its message (morphSent). The composer clips its right side, so it comes from the edge. */
+/* Idle and empty, the box waits behind the right edge, its paperclip alone showing for a file from the Finder: a key
+   typed or a paste anywhere slides it in, and emptied it slides back; sent, it turns into its message (morphSent).
+   The composer clips its right side, so it comes from the edge. */
 #composer { clip-path: inset(-100vh 0 -100px -100px); }
-#composer:not(:focus-within):not(.dropping) .box:has(#text:empty) { transform: translateX(calc(100% + var(--gut) + 8px)); opacity: 0; pointer-events: none; }
-#composer.sent .box { transition: none; } /* gone at once: its frame flies on as the message */
+/* Gone, it gives back its height (--boxh): dock() moves the feed's end at once and glides what moved, so a reader at the newest sees the feed come down and go up with it. */
+#composer:not(:focus-within):not(.dropping) .box:has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 52px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
+#composer:not(:focus-within):not(.dropping) .box:has(#text:empty) #attachBtn { pointer-events: auto; }
+#composer:not(:focus-within):not(.dropping) .box:has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
+#text { transition: opacity .3s; }
+#composer.sent .box { transition: none; margin-top: 0 !important; } /* gone at once, its frame flying on as the message; its room kept till that lands */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
@@ -2743,9 +2748,14 @@ function sure(at, q, note, yes, go) {
 // A reader at the newest stays there: at once as the box grows (text, a
 // picture), gliding as a row rises in. A glide's own steps do not count as the
 // reader scrolling back (glideUntil), or a box growing in it is left behind.
-let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0, dockGive = 0;
+let dockKeep = 0, dockRows = 0, dockRoom = '', glideUntil = 0, dockGive = 0, dockGone = null;
 function dock() {
-  const d = $('#doing'), kept = dockKeep;
+  const d = $('#doing'), kept = dockKeep, box = $('#composer .box');
+  const gone = box.matches('#composer:not(:focus-within):not(.dropping) .box:has(#text:empty)') && !$('#composer').classList.contains('sent');
+  if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
+  $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
+  const toggled = dockGone !== null && gone !== dockGone;
+  dockGone = gone;
   // An open row's lines past its one (26px, as #doing .row) are its reader's: counted while there, never kept.
   const lines = [...d.querySelectorAll('.row.open')].reduce((s, r) => s + Math.max(0, r.offsetHeight - 26), 0);
   dockRows = d.hidden ? 0 : d.offsetHeight + parseFloat(getComputedStyle(d).marginBottom) - lines;
@@ -2762,6 +2772,15 @@ function dock() {
   if (Math.abs(h - was) < .5) return;
   if (h > was) log.classList.remove('give'); // grown, the end is there at once
   $('main').style.setProperty('--dock', h + 'px');
+  // The box came or went: the end moves at once, and what moved glides from where it stood, drawn by the GPU, not laid out each frame.
+  if (toggled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const at = stick;
+    if (at) log.scrollTop = log.scrollHeight;
+    const glide = node => node.animate([{transform: `translateY(${h - was}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
+    if (at) glide(log);
+    if (!d.hidden) glide(d);
+    return;
+  }
   if (!(h > was && stick)) return;
   if (dockKeep > kept && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     glideUntil = performance.now() + 800;
@@ -3797,7 +3816,7 @@ addEventListener('focus', () => setTimeout(() => picking(false), 400)); // where
 text.addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); } });
 for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
-  zone.addEventListener('dragleave', () => $('#composer').classList.remove('dropping'));
+  zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) $('#composer').classList.remove('dropping'); }); // crossing a message inside is no leaving: the box would slide in and out
   zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); $('#composer').classList.remove('dropping'); attach(e.dataTransfer.files); text.focus(); } });
 }
 // mention puts @name into the composer at the cursor, once: the name people
@@ -3900,7 +3919,7 @@ function morphSent() {
   const c = $('#composer');
   c.classList.add('sent');
   text.blur();
-  requestAnimationFrame(() => c.classList.remove('sent'));
+  setTimeout(() => c.classList.remove('sent'), 420); // landed: the box's room goes back, the feed gliding down
   const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
   const ghost = el('div', 'ghost'), how = {duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)'};
   document.body.append(ghost);
