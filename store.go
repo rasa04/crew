@@ -798,242 +798,278 @@ func (s *Store) Post(q PostReq) (View, error) {
 // prepare validates a write and returns its normalized body. The room is nil
 // when it does not exist yet and the write is allowed to create it.
 func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
-	if q.Kind == "answer" {
-		var b answerBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		room, a, err := s.findAsk(q.Room, b.Ask)
-		if err != nil {
-			return nil, nil, err
-		}
-		if a.answeredBy != "" {
-			return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
-		}
-		// Its asker answers to close a question that no longer matters.
-		if !s.meant(a.to, id.pub) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
-			return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
-		}
-		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
-			return nil, nil, errors.New("empty answer")
-		}
-		b.Ask = a.id
-		return room, b, nil
+	if q.Kind == "answer" { // its room is its question's, found by id when none is named
+		return s.prepareAnswer(id, q)
 	}
-
 	name := strings.TrimSpace(q.Room)
 	if err := checkRoomName(name); err != nil {
 		return nil, nil, err
 	}
 	room := s.room(name)
+	var b any
+	var err error
 	switch q.Kind {
 	case "msg":
-		var b msgBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
-			return nil, nil, errors.New("empty message")
-		}
-		for i, f := range b.Files {
-			f.Name = filepath.Base(strings.TrimSpace(f.Name))
-			if !isHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
-				return nil, nil, fmt.Errorf("file %q is not uploaded here", f.Name)
-			}
-			b.Files[i] = f
-		}
-		var err error
-		if id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
-			tags, err := s.tagged(b.Text)
-			if err != nil {
-				return nil, nil, err
-			}
-			if len(b.To) == 0 {
-				b.To = tags
-			} else if id.Kind == "human" { // the page names whom a reply quotes; tags in the text go too
-				b.To = append(b.To, tags...)
-			}
-		}
-		if b.To, err = s.checkNames(b.To); err != nil {
-			return nil, nil, err
-		}
-		if len(b.To) == 0 && id.Kind == "human" {
-			// Untagged, a human speaks to the room's responsible agent when its
-			// card names one, else to everyone; a tag reaches anyone else.
-			b.To = []string{"all"}
-			if c, ok := room.cardOf("responsible"); ok && c != id.Name && s.known(c) {
-				b.To = []string{c}
-			}
-		}
-		if b.Thread != "" {
-			if b.Thread, err = s.resolve(room, b.Thread); err != nil {
-				return nil, nil, err
-			}
-		}
-		return room, b, nil
+		b, err = s.prepareMsg(id, room, q.Body)
 	case "ask":
-		var b askBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
-			return nil, nil, errors.New("empty question")
-		}
-		var err error
-		if len(b.To) == 0 {
-			if b.To, err = s.tagged(b.Text); err != nil {
-				return nil, nil, err
-			}
-		}
-		if b.To, err = s.checkNames(b.To); err != nil {
-			return nil, nil, err
-		}
-		if len(b.To) == 0 {
-			return nil, nil, errors.New("ask needs a recipient")
-		}
-		if len(b.Options) > 10 {
-			return nil, nil, errors.New("at most 10 options")
-		}
-		if b.Thread != "" {
-			if b.Thread, err = s.resolve(room, b.Thread); err != nil {
-				return nil, nil, err
-			}
-		}
-		if b.Replaces != "" {
-			if b.Replaces, err = s.resolve(room, b.Replaces); err != nil {
-				return nil, nil, err
-			}
-			switch old := room.asks[b.Replaces]; {
-			case old == nil:
-				return nil, nil, fmt.Errorf("#%s is not a question", short(b.Replaces))
-			case old.author != id.pub:
-				return nil, nil, fmt.Errorf("#%s is not your question", short(b.Replaces))
-			case old.answeredBy != "":
-				return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
-			}
-		}
-		if room != nil { // the same question twice would be two cards to answer
-			to := slices.Sorted(slices.Values(b.To))
-			for _, a := range room.asks {
-				if a.author == id.pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
-					return nil, nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", short(a.id))
-				}
-			}
-		}
-		return room, b, nil
+		b, err = s.prepareAsk(id, room, q.Body)
 	case "card":
-		var b cardBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if len(b.Fields) == 0 {
-			return nil, nil, errors.New("no card fields")
-		}
-		// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
-		if b.Fields["mr"] != "" {
-			ticket, set := b.Fields["ticket"]
-			if !set && room != nil {
-				ticket = room.card["ticket"].val
-			}
-			if ticket == "" {
-				return nil, nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
-			}
-		}
-		r, role := loadRights(s.dir), loadPeople(s.dir)[id.Name].Role // read once, not per field, under the store's lock
-		for k, v := range b.Fields {
-			if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
-				return nil, nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
-			}
-			if who := r.Card[k]; v != "" && id.Kind != "human" && !allowed(who, id.Name, role) { // clearing a step is anyone's: it only takes it back
-				return nil, nil, refusal("setting the card's "+k, who)
-			}
-		}
-		return room, b, nil
+		b, err = s.prepareCard(id, room, q.Body)
 	case "task":
-		var b taskBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if !slices.Contains(taskStates, b.State) {
-			return nil, nil, fmt.Errorf("task state must be one of %s", strings.Join(taskStates, ", "))
-		}
-		b.Text = strings.TrimSpace(b.Text)
-		if b.Task == "" {
-			if b.Text == "" {
-				return nil, nil, errors.New("a new task needs a text")
-			}
-		} else {
-			var err error
-			if b.Task, err = s.resolveTask(room, b.Task); err != nil {
-				return nil, nil, err
-			}
-		}
-		return room, b, nil
+		b, err = s.prepareTask(room, q.Body)
 	case "lease":
-		var b leaseBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
-			b.Res = name
-		}
-		// A resource is one thing whichever room it is leased from: main4 held
-		// in one room is busy in every other.
-		l, where := s.activeLease(b.Res)
-		switch b.Op {
-		case "take":
-			if who := loadRights(s.dir).Lease[b.Res]; id.Kind != "human" && !allowed(who, id.Name, loadPeople(s.dir)[id.Name].Role) {
-				return nil, nil, refusal("taking "+b.Res, who)
-			}
-			if b.TTL == 0 {
-				b.TTL = defaultTTL
-			}
-			if b.TTL < 1 || b.TTL > maxTTL {
-				return nil, nil, errors.New("lease ttl must be 1s..24h")
-			}
-			if l != nil && l.holder != id.pub {
-				s.addWaiter(name, b.Res, id.pub, l.until)
-				busy := &BusyError{s.leaseView(b.Res, l)}
-				if where != room {
-					busy.Room = where.Name
-				}
-				return nil, nil, busy
-			}
-			if l != nil && where != room { // a second lease would outlive a release
-				return nil, nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
-			}
-		case "release":
-			if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.pub {
-				if l != nil && l.holder == id.pub {
-					return nil, nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
-				}
-				return nil, nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
-			}
-			b.TTL, b.Note = 0, ""
-		default:
-			return nil, nil, errors.New(`lease op must be "take" or "release"`)
-		}
-		return room, b, nil
+		b, err = s.prepareLease(id, name, room, q.Body)
 	case "mute", "archive":
-		var b muteBody
-		if err := strict(q.Body, &b); err != nil {
-			return nil, nil, err
-		}
-		if room == nil {
-			return nil, nil, fmt.Errorf("no room %q", name)
-		}
-		if id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
-			if q.Kind == "archive" {
-				return nil, nil, errors.New("rooms are archived by their human, from a terminal or the page")
-			}
-			return nil, nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
-		}
-		if q.Kind == "archive" && b.On && room.card["step"].val != "" {
-			return nil, nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", name)
-		}
-		return room, b, nil
+		b, err = s.prepareMute(id, q.Kind, name, room, q.Body)
+	default:
+		return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
 	}
-	return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
+	if err != nil {
+		return nil, nil, err
+	}
+	return room, b, nil
+}
+
+func (s *Store) prepareAnswer(id *ident, q PostReq) (*Room, any, error) {
+	var b answerBody
+	if err := strict(q.Body, &b); err != nil {
+		return nil, nil, err
+	}
+	room, a, err := s.findAsk(q.Room, b.Ask)
+	if err != nil {
+		return nil, nil, err
+	}
+	if a.answeredBy != "" {
+		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", short(a.id), s.name(a.answeredBy), a.answer)
+	}
+	// Its asker answers to close a question that no longer matters.
+	if !s.meant(a.to, id.pub) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
+		return nil, nil, fmt.Errorf("#%s is addressed to %s", short(a.id), strings.Join(a.to, ", "))
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+		return nil, nil, errors.New("empty answer")
+	}
+	b.Ask = a.id
+	return room, b, nil
+}
+
+func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, error) {
+	var b msgBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
+		return nil, errors.New("empty message")
+	}
+	for i, f := range b.Files {
+		f.Name = filepath.Base(strings.TrimSpace(f.Name))
+		if !isHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
+			return nil, fmt.Errorf("file %q is not uploaded here", f.Name)
+		}
+		b.Files[i] = f
+	}
+	var err error
+	if id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
+		tags, err := s.tagged(b.Text)
+		if err != nil {
+			return nil, err
+		}
+		if len(b.To) == 0 {
+			b.To = tags
+		} else if id.Kind == "human" { // the page names whom a reply quotes; tags in the text go too
+			b.To = append(b.To, tags...)
+		}
+	}
+	if b.To, err = s.checkNames(b.To); err != nil {
+		return nil, err
+	}
+	if len(b.To) == 0 && id.Kind == "human" {
+		// Untagged, a human speaks to the room's responsible agent when its
+		// card names one, else to everyone; a tag reaches anyone else.
+		b.To = []string{"all"}
+		if c, ok := room.cardOf("responsible"); ok && c != id.Name && s.known(c) {
+			b.To = []string{c}
+		}
+	}
+	if b.Thread != "" {
+		if b.Thread, err = s.resolve(room, b.Thread); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+func (s *Store) prepareAsk(id *ident, room *Room, raw json.RawMessage) (any, error) {
+	var b askBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+		return nil, errors.New("empty question")
+	}
+	var err error
+	if len(b.To) == 0 {
+		if b.To, err = s.tagged(b.Text); err != nil {
+			return nil, err
+		}
+	}
+	if b.To, err = s.checkNames(b.To); err != nil {
+		return nil, err
+	}
+	if len(b.To) == 0 {
+		return nil, errors.New("ask needs a recipient")
+	}
+	if len(b.Options) > 10 {
+		return nil, errors.New("at most 10 options")
+	}
+	if b.Thread != "" {
+		if b.Thread, err = s.resolve(room, b.Thread); err != nil {
+			return nil, err
+		}
+	}
+	if b.Replaces != "" {
+		if b.Replaces, err = s.resolve(room, b.Replaces); err != nil {
+			return nil, err
+		}
+		switch old := room.asks[b.Replaces]; {
+		case old == nil:
+			return nil, fmt.Errorf("#%s is not a question", short(b.Replaces))
+		case old.author != id.pub:
+			return nil, fmt.Errorf("#%s is not your question", short(b.Replaces))
+		case old.answeredBy != "":
+			return nil, fmt.Errorf("#%s is already answered by %s: %s", short(old.id), s.name(old.answeredBy), old.answer)
+		}
+	}
+	if room != nil { // the same question twice would be two cards to answer
+		to := slices.Sorted(slices.Values(b.To))
+		for _, a := range room.asks {
+			if a.author == id.pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
+				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", short(a.id))
+			}
+		}
+	}
+	return b, nil
+}
+
+func (s *Store) prepareCard(id *ident, room *Room, raw json.RawMessage) (any, error) {
+	var b cardBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if len(b.Fields) == 0 {
+		return nil, errors.New("no card fields")
+	}
+	// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
+	if b.Fields["mr"] != "" {
+		ticket, set := b.Fields["ticket"]
+		if !set && room != nil {
+			ticket = room.card["ticket"].val
+		}
+		if ticket == "" {
+			return nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
+		}
+	}
+	r, role := loadRights(s.dir), loadPeople(s.dir)[id.Name].Role // read once, not per field, under the store's lock
+	for k, v := range b.Fields {
+		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
+			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
+		}
+		if who := r.Card[k]; v != "" && id.Kind != "human" && !allowed(who, id.Name, role) { // clearing a step is anyone's: it only takes it back
+			return nil, refusal("setting the card's "+k, who)
+		}
+	}
+	return b, nil
+}
+
+func (s *Store) prepareTask(room *Room, raw json.RawMessage) (any, error) {
+	var b taskBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(taskStates, b.State) {
+		return nil, fmt.Errorf("task state must be one of %s", strings.Join(taskStates, ", "))
+	}
+	b.Text = strings.TrimSpace(b.Text)
+	if b.Task == "" {
+		if b.Text == "" {
+			return nil, errors.New("a new task needs a text")
+		}
+	} else {
+		var err error
+		if b.Task, err = s.resolveTask(room, b.Task); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+// prepareLease: name is the room the lease is written to, room nil until it exists.
+func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMessage) (any, error) {
+	var b leaseBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
+		b.Res = name
+	}
+	// A resource is one thing whichever room it is leased from: main4 held
+	// in one room is busy in every other.
+	l, where := s.activeLease(b.Res)
+	switch b.Op {
+	case "take":
+		if who := loadRights(s.dir).Lease[b.Res]; id.Kind != "human" && !allowed(who, id.Name, loadPeople(s.dir)[id.Name].Role) {
+			return nil, refusal("taking "+b.Res, who)
+		}
+		if b.TTL == 0 {
+			b.TTL = defaultTTL
+		}
+		if b.TTL < 1 || b.TTL > maxTTL {
+			return nil, errors.New("lease ttl must be 1s..24h")
+		}
+		if l != nil && l.holder != id.pub {
+			s.addWaiter(name, b.Res, id.pub, l.until)
+			busy := &BusyError{s.leaseView(b.Res, l)}
+			if where != room {
+				busy.Room = where.Name
+			}
+			return nil, busy
+		}
+		if l != nil && where != room { // a second lease would outlive a release
+			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
+		}
+	case "release":
+		if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.pub {
+			if l != nil && l.holder == id.pub {
+				return nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
+			}
+			return nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
+		}
+		b.TTL, b.Note = 0, ""
+	default:
+		return nil, errors.New(`lease op must be "take" or "release"`)
+	}
+	return b, nil
+}
+
+// prepareMute checks both mute and archive: kind tells which.
+func (s *Store) prepareMute(id *ident, kind, name string, room *Room, raw json.RawMessage) (any, error) {
+	var b muteBody
+	if err := strict(raw, &b); err != nil {
+		return nil, err
+	}
+	if room == nil {
+		return nil, fmt.Errorf("no room %q", name)
+	}
+	if id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
+		if kind == "archive" {
+			return nil, errors.New("rooms are archived by their human, from a terminal or the page")
+		}
+		return nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
+	}
+	if kind == "archive" && b.On && room.card["step"].val != "" {
+		return nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", name)
+	}
+	return b, nil
 }
 
 // tagged: the names a text tags. Lines in quotes and code are someone else's
