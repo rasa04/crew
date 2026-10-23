@@ -832,6 +832,14 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #err { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
 #err:empty { display: none; }
 /* The daemon gone: said on top, and nothing below pretends to work. */
+/* A page loading shows nothing half-drawn: a curtain of the page's own colour lies over it until the
+   first draw is done and the faces are in, then melts; a load that takes a while shows a small ring. */
+#curtain { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); pointer-events: none; transition: opacity .32s ease-out; }
+#curtain i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--muted); animation: curtainSpin .8s linear infinite, curtainRing .3s .5s both; }
+body:not(.booting) #curtain { opacity: 0; }
+@keyframes curtainSpin { to { rotate: 1turn; } }
+@keyframes curtainRing { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #curtain { transition: none; } #curtain i { animation: curtainRing .3s .5s both; } }
 body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
 body.offline main :is(button, input, select, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
 body.offline #err { display: none; } /* every failure now is that one, said on top */
@@ -1160,7 +1168,8 @@ aside summary:hover { color: var(--fg); }
 }
 </style>
 </head>
-<body class="noroom">
+<body class="noroom booting">
+<div id="curtain" aria-hidden="true"><i></i></div>
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
   <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="cache" hidden></span></div>
@@ -3368,6 +3377,9 @@ async function loadRooms() {
   if (room !== HOME && room !== SETTINGS) headButtons();
   if (room === HOME) renderHome();
 }
+// lift takes the curtain away once the first draw is done and the faces are in, a frame later, so it melts off a page that stands still.
+const lift = () => document.body.classList.contains('booting') && document.fonts.ready.then(() => requestAnimationFrame(() => document.body.classList.remove('booting')));
+setTimeout(() => document.body.classList.remove('booting'), 4000); // whatever holds the page up, it is not hidden for long
 // refresh draws the rooms anew, and the open room too unless roomToo is false:
 // an event in another room changes the list, not the 300 entries on screen.
 function refresh(roomToo = true) {
@@ -3386,6 +3398,7 @@ function refresh(roomToo = true) {
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
+    lift();
   }, 120);
 }
 // navGrip drags the room list wider or narrower; this browser keeps the width.
@@ -4330,7 +4343,7 @@ api('/api/whoami').then(w => {
   showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
-}).catch(e => { $('#err').textContent = e.message; }); // a page the guard turned away says how to get in
+}).catch(e => { $('#err').textContent = e.message; lift(); }); // a page the guard turned away says how to get in
 </script>
 </body>
 </html>
