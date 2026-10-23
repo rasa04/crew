@@ -504,6 +504,7 @@ test('a working subagent reports where its context is read from and against what
     if (e.path === '/w/proj/.claude/agents/crew-task.md') return { value: '---\nname: crew-task\nautoCompactWindow: 250000\n---\n' }
     throw new Error('no such file')
   })
+  on('fs.exists', () => ({ value: true }))
   on('process.run', (_$, e) => {
     busy.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
@@ -639,6 +640,117 @@ test('an agent file reads as a spec: its body the prompt, lists of either kind, 
   expect(agentSpec('---\nname: x\ndescription: d\nhooks:\n  Stop: []\n---\nhi')).toBeUndefined()
 })
 
+test('an agent file past the YAML the mod reads gives no spec: half read, a copy would run otherwise than the file', () => {
+  const head = '---\nname: x\ndescription: d\n'
+  for (const past of [
+    'description: |\n  two\n  lines\n', // a block
+    'tools: [Read, Grep]\n', // a flow list
+    'description: one\n  run on\n', // a value run on to the next line
+    'model: "opus\n', // a quote left open
+    'model: opus # the big one\n', // a comment after a value
+    'autoCompactWindow: 200k\n', // not a whole number
+    'model:\n  - opus\n', // a list under a key that takes none
+  ]) expect(agentSpec(`${head}${past}---\nhi`)).toBeUndefined()
+  expect(agentSpec(`${head}skills:\n- a\n- b\n# a comment\nexperimental:\n  odd: [1, 2]\n---\nhi`)).toEqual({ prompt: 'hi', description: 'd', skills: ['a', 'b'] })
+})
+
+test('a role whose file the mod cannot read runs on its file, said once', async ($, on) => {
+  const registered: unknown[] = [], statuses: (string | undefined)[] = []
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => ({ value: '---\nname: crew-editor\ndescription: >\n  edits\n---\nedit' }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"context":{"editor":200000}}' : '', stderr: '' } }))
+  on('agent.register', (_$, e) => {
+    registered.push(e)
+    return { value: { agent: `crew:${e.name}` } }
+  })
+  on('ui.status', (_$, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
+  await $.prompt.submit({ text: 'start' }) // looks at the page's windows again
+  await until(() => statuses.length > 0)
+  expect(registered).toEqual([])
+  expect(statuses).toEqual(['crew-editor: its file\'s frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew'])
+})
+
+test('a transcript not where the mod looks gives no context ring, said once; the agent still shows at work', async ($, on) => {
+  quick(on)
+  const busy: string[][] = [], statuses: (string | undefined)[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('fs.exists', (_$, e) => ({ value: !e.path.includes('/subagents/') })) // the session's own is there, its subagents' moved
+  on('ui.status', (_$, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => {
+    expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--off', '--window', '1000000'])
+    expect(busy).toContainEqual(['crew', 'busy', 'boss', '--off', '--transcript', '/cfg/projects/-w-proj/s1.jsonl', '--tokens', '300000', '--window', '1000000'])
+  })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
+  await until(() => busy.filter(argv => argv[2] === 'sub-1').length === 2)
+  expect(statuses).toEqual(['no context ring: Claude Code keeps no transcript at /cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl'])
+})
+
+test('subagents\' files of a shape the mod does not know send their events to the session, said once', async ($, on) => {
+  quick(on)
+  const sent: unknown[] = [], submitted: string[] = [], statuses: (string | undefined)[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [] }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.list', () => ({ value: [
+    { name: 'agent-old1.meta.json', kind: 'file', size: 1, mtimeMs: 1, isLink: false },
+    { name: 'agent-new2.meta.json', kind: 'file', size: 1, mtimeMs: 2, isLink: false },
+  ] }))
+  on('fs.read', (_$, e) => ({ value: e.path.includes('old1') ? '{"agent":{"name":"sub-1"}}' : '{"descr' }))
+  on('ui.status', (_$, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: and now?\n' }
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }))
+  on('prompt.submit', (_$, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(submitted).toEqual([frame(['09:00 [t-1] rasa → sub-1: and now?'], ['sub-1'])]))
+  expect(sent).toEqual([])
+  expect(statuses.filter(t => t?.startsWith('subagents'))).toEqual(['subagents\' files in /cfg/projects/-w-proj/s1/subagents are not as the mod reads them: events for an idle subagent come to this session'])
+})
+
 test('a role the page gave its own window starts as a copy of its file with it, from the turn after the copy is made', async ($, on) => {
   const registered: unknown[] = [], spawned: string[] = [], ran: string[][] = []
   const context = '{"editor":200000,"task":300000,"auditor":250000}'
@@ -700,6 +812,7 @@ test('an agent a subagent started and waits on shows the subagent at work, with 
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', () => { throw new Error('no such file') })
+  on('fs.exists', () => ({ value: true }))
   on('turn.step', async function* (_$, e) {
     yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
     return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }

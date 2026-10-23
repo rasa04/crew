@@ -96,6 +96,15 @@ type Mod = {
   prefs?: { at: number; got: Prefs } // what subagents under Crew names run on
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
+  warned: Set<string> // what the status line said the mod goes without (warn)
+}
+
+// warn says in the status line, once a load of the module, what the mod goes
+// without: an agent file or a layout of Claude Code's past what it reads.
+function warn($: EngineInterface, m: Mod, key: string, text: string) {
+  if (m.warned.has(key)) return
+  m.warned.add(key)
+  $.ui.status(text)
 }
 
 // ASK_MS: how long a hook waits on the crew CLI; a daemon that is down then
@@ -245,11 +254,23 @@ async function subagent($: EngineInterface, m: Mod, name: string): Promise<{ id:
 // transcript, measured against the compaction window its agent file sets.
 async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string[]> {
   const { context } = await $.session.usage()
-  if (agentId === undefined) return ['--transcript', `${await sessionDir($)}.jsonl`, ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
+  if (agentId === undefined) return [...await transcript($, m, `${await sessionDir($)}.jsonl`), ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
-  if (type !== undefined && !m.windows.has(type)) m.windows.set(type, agentSpec(await agentFile($, type) ?? '')?.autoCompactWindow as number | undefined)
+  if (type !== undefined && !m.windows.has(type)) {
+    const spec = await specOf($, m, type)
+    m.windows.set(type, spec === false ? 0 : spec?.autoCompactWindow as number | undefined) // 0: its window unknown, no ring
+  }
   const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
-  return ['--transcript', `${await sessionDir($)}/subagents/agent-${agentId}.jsonl`, '--window', String(window)]
+  return [...await transcript($, m, `${await sessionDir($)}/subagents/agent-${agentId}.jsonl`), '--window', String(window)]
+}
+
+// transcript: where the daemon reads what a loop does and how full its
+// context is. Not there, Claude Code keeps transcripts elsewhere now: no
+// ring, said once, rather than a path that leads nowhere.
+async function transcript($: EngineInterface, m: Mod, path: string): Promise<string[]> {
+  if (await $.fs.exists(path)) return ['--transcript', path]
+  warn($, m, 'transcript', `no context ring: Claude Code keeps no transcript at ${path}`)
+  return []
 }
 
 // agentFile: an agent type's file, the project's or the user's.
@@ -265,36 +286,59 @@ async function agentFile($: EngineInterface, type: string): Promise<string | und
 }
 
 // SPEC_KEYS: the frontmatter an agent file's copy carries (the rest, color or
-// experimental, does nothing for it); LIST_KEYS take a list or commas.
+// experimental, does nothing for it); LIST_KEYS take a list or commas,
+// NUM_KEYS a whole number.
 type AgentSpec = Parameters<EngineInterface['agent']['register']>[0]
 const SPEC_KEYS = ['description', 'tools', 'disallowedTools', 'model', 'effort', 'permissionMode', 'maxTurns', 'autoCompactWindow', 'skills', 'initialPrompt', 'memory', 'background', 'omitClaudeMd', 'isolation']
 const LIST_KEYS = ['tools', 'disallowedTools', 'skills']
+const NUM_KEYS = ['maxTurns', 'autoCompactWindow']
 
 // agentSpec reads an agent file as $.agent.register takes it, its body the
-// prompt. ponytail: the YAML agent files use (a value a line, lists of plain
-// items); a file with MCP servers or hooks of its own gets no copy.
+// prompt, in the YAML agent files use: a value a line, lists of plain items.
+// A key it carries written any other way (a block or a flow list, a value run
+// on to the next line, a comment after it), or MCP servers or hooks of the
+// file's own, and it reads nothing: a copy half read would run otherwise than
+// the file, so the file runs as Claude Code reads it.
 export function agentSpec(text: string): Record<string, unknown> | undefined {
   const f = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
   if (f === null) return undefined
   const spec: Record<string, unknown> = { prompt: f[2].trim() }
   const plain = (v: string) => v.trim().replace(/^(["'])(.*)\1$/, '$2')
-  let list: string[] | undefined
+  // past: a value YAML reads as more than its line: a block, a flow list, an
+  // anchor or a tag, a quote left open, a comment after it.
+  const past = (v: string) => /^[|>[{&*!]/.test(v) || (/^["']/.test(v) ? !/^(["']).*\1$/.test(v) : /\s#/.test(v))
+  let key = '', list: string[] | undefined // the key the lines under it belong to; its list, when they are its items
   for (const l of f[1].split(/\r?\n/)) {
-    const item = /^\s+-\s+(.+)$/.exec(l)
-    if (item !== null) {
-      list?.push(plain(item[1]))
+    if (/^\s*(?:#.*)?$/.test(l)) continue // blank, or a comment
+    const kv = /^([\w-]+):\s*(.*)$/.exec(l)
+    if (kv === null) { // a line under key
+      if (!SPEC_KEYS.includes(key)) continue // a nested key's, of a key the copy leaves out
+      const item = /^\s*-\s+(.+)$/.exec(l)
+      if (item === null || list === undefined || past(item[1].trim())) return undefined
+      list.push(plain(item[1]))
       continue
     }
-    const kv = /^(\w+):\s*(.*)$/.exec(l)
-    if (kv === null) continue // a nested key's line
     const [, k, v] = kv
+    key = k
     list = undefined
     if (k === 'mcpServers' || k === 'hooks') return undefined
     if (!SPEC_KEYS.includes(k)) continue
-    if (LIST_KEYS.includes(k)) spec[k] = list = v === '' ? [] : v.split(',').map(plain).filter(Boolean)
+    if (past(v) || (NUM_KEYS.includes(k) && v !== '' && !/^\d+$/.test(v))) return undefined
+    if (LIST_KEYS.includes(k)) spec[k] = v === '' ? (list = []) : v.split(',').map(plain).filter(Boolean)
     else if (v !== '') spec[k] = /^\d+$/.test(v) ? Number(v) : v === 'true' ? true : plain(v)
   }
   return spec
+}
+
+// specOf: an agent type's file read as a spec, undefined with no file; false
+// for a file past what agentSpec reads, said once: the role runs on its file
+// as Claude Code reads it, with no copy and no window of the mod's.
+async function specOf($: EngineInterface, m: Mod, type: string): Promise<Record<string, unknown> | false | undefined> {
+  const text = await agentFile($, type)
+  if (text === undefined) return undefined
+  const spec = agentSpec(text)
+  if (spec === undefined) warn($, m, `spec ${type}`, `${type}: its file's frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew`)
+  return spec ?? false
 }
 
 // copyRoles registers, for a role the page gave its own window, a copy of the
@@ -308,8 +352,8 @@ async function copyRoles($: EngineInterface, m: Mod) {
   for (const [role, window] of Object.entries(context)) {
     const type = `crew-${role}`, had = m.copies.get(type)
     if (had?.window === window) continue
-    const spec = agentSpec(await agentFile($, type) ?? '')
-    if (typeof spec?.description !== 'string' || (had === undefined && spec.autoCompactWindow === window)) continue
+    const spec = await specOf($, m, type)
+    if (!spec || typeof spec.description !== 'string' || (had === undefined && spec.autoCompactWindow === window)) continue
     try {
       const description = `${type} with the context window set in Crew: start ${type}, it runs this.`
       const { agent } = await $.agent.register({ ...spec, name: type, description, autoCompactWindow: window } as AgentSpec)
@@ -387,26 +431,35 @@ async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
 // readSubagents learns the ids of the session's subagents from the files
 // Claude Code keeps for them (agent-<id>.meta.json holds the description),
 // for those started before this mod loaded and idle since; at most once a
-// minute. ponytail: leans on Claude Code's transcript layout; when it moves,
-// such events go to the orchestrator as before.
+// minute. A file it cannot read is passed over; files there and none read
+// means Claude Code's layout moved: said once, and such events go to the
+// orchestrator, as to no subagent.
 async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
   if (m.scanned !== undefined && Date.now() - m.scanned < 60_000) return false
   m.scanned = Date.now()
+  let dir: string, files: { name: string; mtimeMs: number }[]
   try {
-    const dir = `${await sessionDir($)}/subagents`
-    const files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
-    for (const f of files) {
+    dir = `${await sessionDir($)}/subagents`
+    files = (await $.fs.list(dir)).filter(f => /^agent-[\w-]+\.meta\.json$/.test(f.name)).sort((x, y) => x.mtimeMs - y.mtimeMs)
+  } catch {
+    return false // no subagent started yet
+  }
+  let read = 0
+  for (const f of files) {
+    try {
       const { description } = JSON.parse(String(await $.fs.read(`${dir}/${f.name}`))) as { description?: unknown }
       if (typeof description !== 'string') continue
       // Set anew: the map's order is the subagents' age, the newest last.
       const id = f.name.slice('agent-'.length, -'.meta.json'.length)
       m.names.delete(id)
       m.names.set(id, description)
+      read++
+    } catch {
+      // half written, or not JSON
     }
-    return true
-  } catch {
-    return false
   }
+  if (files.length > 0 && read === 0) warn($, m, 'subagents', `subagents' files in ${dir} are not as the mod reads them: events for an idle subagent come to this session`)
+  return read > 0
 }
 
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
@@ -554,7 +607,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [] }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
