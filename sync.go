@@ -233,7 +233,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	case head.broken:
 		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, short(e.Author))
 	case e.Seq <= head.seq:
-		if e.Seq > 0 && head.recs[e.Seq-1].ID != id {
+		if e.Seq > 0 && e.Seq <= uint64(len(head.recs)) && head.recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
 			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, short(e.Author), e.Seq)
 		}
 		return nil, nil
