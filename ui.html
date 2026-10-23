@@ -819,12 +819,13 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer > * { pointer-events: auto; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
-  box-sizing: border-box; width: 100%; interpolate-size: allow-keywords; transition: border-color .15s, width .3s cubic-bezier(.2, .8, .2, 1), border-radius .3s; }
-/* Idle and empty, the box waits as a pill on the left, as wide as what it says, beside the agents' pills; a key
-   typed or a paste anywhere opens it out to the right. Only its right edge moves: its words stay where they are. */
-#composer:not(:focus-within) .box:has(#text:empty) { width: var(--pill, fit-content); max-width: 100%; padding-right: 14px; border-radius: 22px; } /* --pill: pillFit */
-#composer:not(:focus-within) .box:has(#text:empty) .send { display: none; }
-#composer:focus-within .box { transition: border-color .15s, width .45s cubic-bezier(.2, .9, .25, 1), border-radius .45s; }
+  transition: border-color .15s, transform .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; }
+/* Idle and empty, there is no box: a key typed or a paste anywhere slides it in from the right, and emptied it slides
+   back out; sent, it turns into its message (morphSent). The composer clips its right side, so it comes from the edge. */
+#composer { clip-path: inset(-100vh 0 -100px -100px); }
+#composer:not(:focus-within):not(.dropping) .box:has(#text:empty) { transform: translateX(calc(100% + var(--gut) + 8px)); opacity: 0; pointer-events: none; }
+#composer.sent .box { transition: none; } /* gone at once: its frame flies on as the message */
+.ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
 .slide { display: flex; align-items: center; gap: 10px; }
@@ -2211,17 +2212,7 @@ const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T
 let answering = null; // {id, from}: the question the box answers
 const pinOpen = new Set(); // the questions read in full
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
-const placeholder = () => { text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0]; pillFit(); };
-// pillFit: the idle box's width, its words measured, as --pill: it opens between two lengths,
-// where fit-content changed under it as the first key typed went in.
-const measure = document.createElement('canvas').getContext('2d');
-function pillFit() {
-  const box = $('#composer .box'), cs = getComputedStyle(text), bs = getComputedStyle(box), px = v => parseFloat(v) || 0;
-  measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  const w = measure.measureText(text.dataset.ph || '').width + $('#attachBtn').offsetWidth + px(bs.columnGap) + 2 * px(bs.paddingLeft) + px(bs.borderLeftWidth) + px(bs.borderRightWidth);
-  box.style.setProperty('--pill', Math.ceil(w + 1) + 'px'); // a pixel over: no ellipsis on a rounding
-}
-document.fonts.ready.then(pillFit);
+const placeholder = () => { text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0]; };
 function answerIn(a) {
   answering = a && answering?.id !== a.id ? a : null; // the same one again lets the box go
   placeholder();
@@ -3243,6 +3234,7 @@ function show(st) {
   members = st.members;
   lastSt = st;
   renderFeed(st);
+  morphSent();
   renderInfo(st);
   renderDoing();
   renderSeen();
@@ -3403,7 +3395,7 @@ function beforeCaret() {
 }
 // edited: a picture taken out of the text is no longer attached.
 function edited() {
-  if (!text.textContent && !text.querySelector('.blk')) text.replaceChildren(); // a leftover <br>: empty shows the placeholder
+  if (!/\S/.test(text.textContent) && !text.querySelector('.blk')) text.replaceChildren(); // a leftover <br> or line breaks alone: empty
   attached = attached.filter(f => !f.n || text.querySelector(`.pic[data-n="${f.n}"]`));
   showAttached(); suggest(); ready();
 }
@@ -3467,7 +3459,6 @@ const sizeRow = () => {
     fill();
     prefs.set('fs', v === FS ? null : v);
     document.documentElement.style.setProperty('--fs', v);
-    pillFit();
   };
   return srow(T.textSize, null, el('div', 'slide', r, out));
 };
@@ -3883,16 +3874,39 @@ $('#composer').onsubmit = async e => {
     const said = v.replace(/!?\[[^\]\n]*\]\(([^)\s]+)\)/g, (m, to) => names.has(to) ? '' : m).trim();
     if ((!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]})) && await post('answer', {ask: a.id, text: said || T.pictureAnswer})) {
       text.value = ''; attached = []; showAttached(); suggest(); answering = null; placeholder(); $('#log').scrollTop = $('#log').scrollHeight;
+      text.blur();
     }
     ready();
     return;
   }
   const body = /^\s*>/m.test(v) ? quoting(v, text.querySelector('.q')?.dataset.id) : {text: v};
+  const box = $('#composer .box'), bs = getComputedStyle(box), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
+  const was = {rect: box.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before};
   if (await post('msg', files.length ? {...body, files} : body)) {
     text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+    sent = was;
+    setTimeout(() => { if (sent === was) { sent = null; if (!text.firstChild) text.blur(); } }, 1500); // no message to turn into: the box slides away
   }
   ready();
 };
+// morphSent: the box just sent turns into its message: its frame moves and shrinks onto the new bubble, whose words come up as it lands.
+let sent = null;
+function morphSent() {
+  const li = sent && [...log.querySelectorAll('li.msg.mine')].at(-1);
+  if (!li || li.dataset.id === sent.before) return;
+  const was = sent, from = was.rect, b = li.querySelector('.bubble'), bs = getComputedStyle(b);
+  sent = null;
+  if (text.firstChild) return; // typing the next one already
+  const c = $('#composer');
+  c.classList.add('sent');
+  text.blur();
+  requestAnimationFrame(() => c.classList.remove('sent'));
+  const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
+  const ghost = el('div', 'ghost'), how = {duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)'};
+  document.body.append(ghost);
+  ghost.animate([{...frame(from), borderRadius: was.radius, background: was.bg}, {...frame(to), borderRadius: bs.borderRadius, background: bs.backgroundColor, borderColor: 'transparent'}], {...how, fill: 'forwards'}).finished.then(() => ghost.remove(), () => ghost.remove());
+  b.animate([{opacity: 0}, {opacity: 0, offset: .55}, {opacity: 1}], how);
+}
 $('#cardAdd').onsubmit = async e => {
   e.preventDefault();
   const k = $('#cardKey').value.trim(), v = $('#cardVal').value.trim();
