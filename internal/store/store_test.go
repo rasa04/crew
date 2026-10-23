@@ -54,7 +54,7 @@ func TestPartialTailIsCut(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
 	f, _ := os.OpenFile(files[0], os.O_WRONLY|os.O_APPEND, 0)
 	f.WriteString(`{"e":{"v":1,"room"`)
 	f.Close()
@@ -71,7 +71,7 @@ func TestDamagedFeedRefusesWrites(t *testing.T) {
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], []byte(strings.Replace(string(b), `"seq":2`, `"seq":7`, 1)), 0o600)
 
@@ -88,7 +88,7 @@ func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
 	b, _ := os.ReadFile(files[0])
 	os.WriteFile(files[0], bytes.Replace(b, []byte(`"two"`), []byte(`"too"`), 1), 0o600)
 
@@ -105,7 +105,7 @@ func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.roster.Owner.Pub+".jsonl"))
 	// A directory in its place reads as damaged everywhere; chmod 0 does not stop root or Windows.
 	os.Rename(files[0], files[0]+".x")
 	os.Mkdir(files[0], 0o700)
@@ -315,7 +315,7 @@ func TestSubscribeWakesAddressee(t *testing.T) {
 
 func TestAnswerWakesAskerOnAnotherDevice(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
-	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.roster.Devices[b.roster.Owner.Pub], b.roster.Devices[a.roster.Owner.Pub] = true, true
 	a.Join("pa")
 	mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "here"})
 	b.Ingest(append(feedOf(a, "r", "alice"), feedOf(a, "r", "pa")...), "peer")
@@ -656,7 +656,7 @@ func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 	room := newRoom("0123456789abcdef0123456789abcdef") // ids were random before they came from names
 	os.MkdirAll(filepath.Join(dir, "rooms", room.ID), 0o700)
 	s.rooms[room.ID] = room
-	_, err := s.append(room, s.owner, "room", fold.RoomBody{Name: "legacy"})
+	_, err := s.append(room, s.roster.Owner, "room", fold.RoomBody{Name: "legacy"})
 	s.mu.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -899,7 +899,7 @@ func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {
 		s.Join(n)
 	}
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
-	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.pubOf("a3"), "r"}, {s.pubOf("a2"), "r"}}}})
+	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.roster.PubOf("a3"), "r"}, {s.roster.PubOf("a2"), "r"}}}})
 	if err := os.WriteFile(filepath.Join(dir, "waits.json"), b, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -995,7 +995,7 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	// A lease of its own running out is news for the session, not for the wait.
 	mustPost(t, s, "a2", "r", "lease", fold.LeaseBody{Res: "m5", Op: "take", TTL: 600})
 	s.mu.Lock()
-	s.notice("r", s.idents["a2"].pub, "your lease on m5 ran out", false)
+	s.notice("r", s.roster.Idents["a2"].Pub, "your lease on m5 ran out", false)
 	s.mu.Unlock()
 	if len(watch.ch) != 1 {
 		t.Fatal("the session watch did not hear its lease ran out")
@@ -1035,9 +1035,9 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 	s.mu.Lock()
 	room := s.room("r")
 	other := "other-device-key"
-	s.names[other], s.kinds[other] = s.owner.Name, "human"
+	s.roster.Names[other], s.roster.Kinds[other] = s.roster.Owner.Name, "human"
 	room.members[other] = true
-	room.muted[s.owner.pub] = true
+	room.muted[s.roster.Owner.Pub] = true
 	s.mu.Unlock()
 	for range 20 { // map order picks either device's row
 		st, err := s.RoomState("r", 10)
@@ -1045,7 +1045,7 @@ func TestOwnMuteShowsForAHumanOnTwoDevices(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range st.Members {
-			if m.Name == s.owner.Name && !m.Muted {
+			if m.Name == s.roster.Owner.Name && !m.Muted {
 				t.Fatal("the room shows unmuted though this device muted it")
 			}
 		}
@@ -1112,12 +1112,12 @@ func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	pc := strings.Repeat("b", 64)
-	s.devices[pc] = true
-	s.kinds[pc], s.names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
-	if !s.sameHuman(pc, s.owner.pub) {
+	s.roster.Devices[pc] = true
+	s.roster.Kinds[pc], s.roster.Names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
+	if !s.roster.SameHuman(pc, s.roster.Owner.Pub) {
 		t.Fatal("the person's other device taken for someone else")
 	}
-	if stranger := strings.Repeat("c", 64); s.sameHuman(stranger, s.owner.pub) {
+	if stranger := strings.Repeat("c", 64); s.roster.SameHuman(stranger, s.roster.Owner.Pub) {
 		t.Fatal("a stranger taken for the person")
 	}
 }

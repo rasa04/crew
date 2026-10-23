@@ -131,12 +131,11 @@ func newRoom(id string) *Room {
 	}
 }
 
-type ident struct {
+// keyFile is an identity of this device as keys/<name>.json keeps it.
+type keyFile struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
 	Seed string `json:"seed"`
-	pub  string
-	key  ed25519.PrivateKey
 }
 
 // View is an entry as clients see it: names instead of keys.
@@ -298,11 +297,8 @@ type Store struct {
 	mu      sync.Mutex
 	dir     string
 	now     func() time.Time
-	owner   *ident
-	idents  map[string]*ident
-	names   map[string]string
-	kinds   map[string]string // pub -> human | agent | loop
-	ownerOf map[string]string // agent pub -> its human's pub
+	keys    map[string]ed25519.PrivateKey // pub -> the key of an identity of this device
+	roster  fold.Roster
 	rooms   map[string]*Room
 	byName  map[string]*Room
 	all     []*rec
@@ -315,12 +311,9 @@ type Store struct {
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
 
-	devices map[string]bool   // this person's other devices (peers.json): they vouch for members
-	hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
-	other   map[string]bool   // keys of other people: guests let into a room, and a host's side
-	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
-	order   *os.File          // arrival order of entries, so positions survive a restart
-	missing map[string]bool   // blob files entries name that are not on this device: a round asks for them
+	refold  map[*Room]bool  // rooms where a key became another person's after its entries there were folded
+	order   *os.File        // arrival order of entries, so positions survive a restart
+	missing map[string]bool // blob files entries name that are not on this device: a round asks for them
 	fsync   func(*os.File) error
 
 	waitsMu   sync.Mutex // one waits.json write at a time
@@ -345,16 +338,11 @@ func Open(dir string, t Trust) (*Store, error) {
 	}
 	s := &Store{
 		dir:     dir,
-		devices: map[string]bool{},
-		hosts:   map[string]string{},
-		other:   map[string]bool{},
 		refold:  map[*Room]bool{},
 		now:     time.Now,
 		fsync:   (*os.File).Sync,
-		idents:  map[string]*ident{},
-		names:   map[string]string{},
-		kinds:   map[string]string{},
-		ownerOf: map[string]string{},
+		keys:    map[string]ed25519.PrivateKey{},
+		roster:  fold.NewRoster(),
 		rooms:   map[string]*Room{},
 		byName:  map[string]*Room{},
 		subs:    map[*Sub]struct{}{},
@@ -368,16 +356,16 @@ func Open(dir string, t Trust) (*Store, error) {
 	if err := s.loadKeys(); err != nil {
 		return nil, err
 	}
-	if s.owner == nil {
+	if s.roster.Owner == nil {
 		if _, err := s.newIdent(ownerName(), "human"); err != nil {
 			return nil, err
 		}
 	}
 	for _, k := range t.Devices {
-		s.devices[k] = true
+		s.roster.Devices[k] = true
 	}
 	for room, pub := range t.Hosts {
-		s.hosts[journal.RoomID(room)] = pub
+		s.roster.Hosts[journal.RoomID(room)] = pub
 	}
 	if err := s.loadRooms(); err != nil {
 		return nil, err
@@ -419,7 +407,7 @@ func (s *Store) loadKeys() error {
 		if err != nil {
 			return err
 		}
-		id := &ident{}
+		id := &keyFile{}
 		seed := []byte(nil)
 		if err = json.Unmarshal(b, id); err == nil {
 			if seed, err = hex.DecodeString(id.Seed); err == nil && len(seed) != ed25519.SeedSize {
@@ -435,7 +423,7 @@ func (s *Store) loadKeys() error {
 	}
 	// A key cut short by a crash: an agent's is set aside and the agent
 	// joins again under a new key. The human's cannot be replaced quietly.
-	if len(broken) > 0 && s.owner == nil {
+	if len(broken) > 0 && s.roster.Owner == nil {
 		return fmt.Errorf("cannot read %s; if it is the human's key, restore it from a backup", strings.Join(broken, ", "))
 	}
 	for _, f := range broken {
@@ -444,21 +432,23 @@ func (s *Store) loadKeys() error {
 	return nil
 }
 
-func (s *Store) addIdent(id *ident, seed []byte) {
-	id.key = ed25519.NewKeyFromSeed(seed)
-	id.pub = hex.EncodeToString(id.key.Public().(ed25519.PublicKey))
-	s.idents[id.Name] = id
-	s.names[id.pub] = id.Name
-	s.kinds[id.pub] = id.Kind
+func (s *Store) addIdent(f *keyFile, seed []byte) *fold.Ident {
+	key := ed25519.NewKeyFromSeed(seed)
+	id := &fold.Ident{Name: f.Name, Kind: f.Kind, Pub: hex.EncodeToString(key.Public().(ed25519.PublicKey))}
+	s.keys[id.Pub] = key
+	s.roster.Idents[id.Name] = id
+	s.roster.Names[id.Pub] = id.Name
+	s.roster.Kinds[id.Pub] = id.Kind
 	if id.Kind == "human" {
-		s.owner = id
+		s.roster.Owner = id
 	}
+	return id
 }
 
-func (s *Store) newIdent(name, kind string) (*ident, error) {
+func (s *Store) newIdent(name, kind string) (*fold.Ident, error) {
 	seed := make([]byte, ed25519.SeedSize)
 	rand.Read(seed)
-	id := &ident{Name: name, Kind: kind, Seed: hex.EncodeToString(seed)}
+	id := &keyFile{Name: name, Kind: kind, Seed: hex.EncodeToString(seed)}
 	b, err := json.Marshal(id)
 	if err != nil {
 		return nil, err
@@ -476,8 +466,7 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.addIdent(id, seed)
-	return id, nil
+	return s.addIdent(id, seed), nil
 }
 
 // apply folds one entry into the room's derived state. It must give the same
@@ -492,14 +481,14 @@ func (s *Store) apply(r *rec) {
 	}
 	// Another person's in the room talks there: its card, leases and name stay
 	// the host's, however its entries are ordered (refoldGuests).
-	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "wait" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {
+	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "wait" || r.Kind == "room") && s.roster.Other[r.Author] && !s.hostSide(room, r.Author) {
 		return
 	}
 	if !fold.Service(r.Kind) {
 		delete(room.muted, r.Author)            // writing in a room is coming back to it
 		if r.Kind == "msg" || r.Kind == "ask" { // so for a room put away; others' work there is not, nor an answer, given from anywhere
 			for k := range room.archived {
-				if s.sameHuman(k, r.Author) {
+				if s.roster.SameHuman(k, r.Author) {
 					delete(room.archived, k)
 				}
 			}
@@ -527,30 +516,30 @@ func (s *Store) apply(r *rec) {
 		if json.Unmarshal(r.Body, &b) != nil {
 			break
 		}
-		host := r.Author == s.hosts[room.ID] && !s.mine(b.Pub) && !s.mine(b.Owner)
-		if r.Author == s.owner.pub || s.devices[r.Author] || host {
+		host := r.Author == s.roster.Hosts[room.ID] && !s.roster.Mine(b.Pub) && !s.roster.Mine(b.Owner)
+		if r.Author == s.roster.Owner.Pub || s.roster.Devices[r.Author] || host {
 			if b.Left {
 				delete(room.members, b.Pub)
 				break
 			}
 			room.members[b.Pub] = true
 			if b.Guest || host {
-				if !s.other[b.Pub] && room.feeds[b.Pub].Seq > 0 { // what it wrote here may have been judged a stranger's
+				if !s.roster.Other[b.Pub] && room.feeds[b.Pub].Seq > 0 { // what it wrote here may have been judged a stranger's
 					s.refold[room] = true
 				}
-				s.other[b.Pub] = true
+				s.roster.Other[b.Pub] = true
 			}
-			if _, known := s.names[b.Pub]; !known {
-				s.names[b.Pub] = b.Name
-				s.kinds[b.Pub] = b.Kind
+			if _, known := s.roster.Names[b.Pub]; !known {
+				s.roster.Names[b.Pub] = b.Name
+				s.roster.Kinds[b.Pub] = b.Kind
 			}
 			if b.Owner != "" && b.Owner != b.Pub {
-				s.ownerOf[b.Pub] = b.Owner
+				s.roster.OwnerOf[b.Pub] = b.Owner
 			}
 		}
 	case "mute":
 		var b fold.MuteBody
-		if k := s.kinds[r.Author]; k == "agent" || k == "loop" {
+		if k := s.roster.Kinds[r.Author]; k == "agent" || k == "loop" {
 			break // an agent's mute from before agents could not mute: it hears what is addressed to it
 		}
 		if json.Unmarshal(r.Body, &b) == nil {
@@ -564,9 +553,9 @@ func (s *Store) apply(r *rec) {
 		// Per person, not per key or login: the same human on another device
 		// sees it, and takes it back, too.
 		var b fold.MuteBody
-		if s.kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
+		if s.roster.Kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
 			for k := range room.archived {
-				if s.sameHuman(k, r.Author) {
+				if s.roster.SameHuman(k, r.Author) {
 					delete(room.archived, k)
 				}
 			}
@@ -592,7 +581,7 @@ func (s *Store) apply(r *rec) {
 		var b fold.AnswerBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			// Another person answers only what was asked of them, or of everyone.
-			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" && (!s.other[r.Author] || slices.Contains(a.to, s.names[r.Author]) || slices.Contains(a.to, "all")) {
+			if a := room.asks[b.Ask]; a != nil && a.answeredBy == "" && (!s.roster.Other[r.Author] || slices.Contains(a.to, s.roster.Names[r.Author]) || slices.Contains(a.to, "all")) {
 				a.answer, a.answeredBy, a.closedBy = b.Text, r.Author, r.ID
 			}
 		}
@@ -671,14 +660,14 @@ func (room *Room) inLine(res string, r *rec, b fold.WaitBody, out bool) {
 func (s *Store) Owner() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.owner.Name
+	return s.roster.Owner.Name
 }
 
 // OwnerKey: the human's key, which is this device's identity to peers.
 func (s *Store) OwnerKey() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.owner.pub
+	return s.roster.Owner.Pub
 }
 
 func (s *Store) Pos() uint64 {
@@ -704,7 +693,7 @@ func (s *Store) JoinLoop(name string) (string, error) { return s.join(name, "loo
 func (s *Store) LocalAgent(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.idents[name]
+	id := s.roster.Idents[name]
 	return id != nil && id.Kind == "agent"
 }
 
@@ -713,7 +702,7 @@ func (s *Store) LocalAgents() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
-	for n, id := range s.idents {
+	for n, id := range s.roster.Idents {
 		if id.Kind == "agent" {
 			out = append(out, n)
 		}
@@ -728,17 +717,17 @@ func (s *Store) join(name, kind string) (string, error) {
 	if !fold.NameRe.MatchString(name) {
 		return "", fmt.Errorf("bad name %q: letters, digits, . _ -, up to 64", name)
 	}
-	if id := s.idents[name]; id != nil {
+	if id := s.roster.Idents[name]; id != nil {
 		if id.Kind == "human" {
 			return "", fmt.Errorf("%q is the human's name; join under a name of your own", name)
 		}
 		if id.Kind != kind {
 			return "", fmt.Errorf("%q is already taken (%s)", name, id.Kind)
 		}
-		return id.pub, nil
+		return id.Pub, nil
 	}
-	for pub, n := range s.names {
-		if n == name && s.ownerOf[pub] != s.owner.pub {
+	for pub, n := range s.roster.Names {
+		if n == name && s.roster.OwnerOf[pub] != s.roster.Owner.Pub {
 			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
 		}
 		if n != name && strings.EqualFold(n, name) { // one key file on a disk that ignores case
@@ -749,20 +738,20 @@ func (s *Store) join(name, kind string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return id.pub, nil
+	return id.Pub, nil
 }
 
 func (s *Store) Post(q PostReq) (View, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.owner
+	id := s.roster.Owner
 	if q.As != "" {
-		if id = s.idents[q.As]; id == nil {
+		if id = s.roster.Idents[q.As]; id == nil {
 			return View{}, fmt.Errorf("unknown identity %q: join first", q.As)
 		}
 		// The human writes with an empty As (terminal, page); naming the human
 		// explicitly is how an agent would impersonate them.
-		if id == s.owner {
+		if id == s.roster.Owner {
 			return View{}, fmt.Errorf("%q is the human; agents write under their own name", q.As)
 		}
 	}
@@ -799,7 +788,7 @@ func (s *Store) Post(q PostReq) (View, error) {
 
 // prepare validates a write and returns its normalized body. The room is nil
 // when it does not exist yet and the write is allowed to create it.
-func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
+func (s *Store) prepare(id *fold.Ident, q PostReq) (*Room, any, error) {
 	if q.Kind == "answer" { // its room is its question's, found by id when none is named
 		return s.prepareAnswer(id, q)
 	}
@@ -832,7 +821,7 @@ func (s *Store) prepare(id *ident, q PostReq) (*Room, any, error) {
 	return room, b, nil
 }
 
-func (s *Store) prepareAnswer(id *ident, q PostReq) (*Room, any, error) {
+func (s *Store) prepareAnswer(id *fold.Ident, q PostReq) (*Room, any, error) {
 	var b fold.AnswerBody
 	if err := strict(q.Body, &b); err != nil {
 		return nil, nil, err
@@ -842,10 +831,10 @@ func (s *Store) prepareAnswer(id *ident, q PostReq) (*Room, any, error) {
 		return nil, nil, err
 	}
 	if a.answeredBy != "" {
-		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(a.id), s.name(a.answeredBy), a.answer)
+		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(a.id), s.roster.Name(a.answeredBy), a.answer)
 	}
 	// Its asker answers to close a question that no longer matters.
-	if !s.meant(a.to, id.pub) && !slices.Contains(a.to, "all") && !s.sameHuman(a.author, id.pub) {
+	if !s.roster.Meant(a.to, id.Pub) && !slices.Contains(a.to, "all") && !s.roster.SameHuman(a.author, id.Pub) {
 		return nil, nil, fmt.Errorf("#%s is addressed to %s", journal.Short(a.id), strings.Join(a.to, ", "))
 	}
 	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
@@ -855,7 +844,7 @@ func (s *Store) prepareAnswer(id *ident, q PostReq) (*Room, any, error) {
 	return room, b, nil
 }
 
-func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, error) {
+func (s *Store) prepareMsg(id *fold.Ident, room *Room, raw json.RawMessage) (any, error) {
 	var b fold.MsgBody
 	if err := strict(raw, &b); err != nil {
 		return nil, err
@@ -889,7 +878,7 @@ func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, err
 		// Untagged, a human speaks to the room's responsible agent when its
 		// card names one, else to everyone; a tag reaches anyone else.
 		b.To = []string{"all"}
-		if c, ok := room.cardOf("responsible"); ok && c != id.Name && s.known(c) {
+		if c, ok := room.cardOf("responsible"); ok && c != id.Name && s.roster.Known(c) {
 			b.To = []string{c}
 		}
 	}
@@ -901,7 +890,7 @@ func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, err
 	return b, nil
 }
 
-func (s *Store) prepareAsk(id *ident, room *Room, raw json.RawMessage) (any, error) {
+func (s *Store) prepareAsk(id *fold.Ident, room *Room, raw json.RawMessage) (any, error) {
 	var b fold.AskBody
 	if err := strict(raw, &b); err != nil {
 		return nil, err
@@ -936,16 +925,16 @@ func (s *Store) prepareAsk(id *ident, room *Room, raw json.RawMessage) (any, err
 		switch old := room.asks[b.Replaces]; {
 		case old == nil:
 			return nil, fmt.Errorf("#%s is not a question", journal.Short(b.Replaces))
-		case old.author != id.pub:
+		case old.author != id.Pub:
 			return nil, fmt.Errorf("#%s is not your question", journal.Short(b.Replaces))
 		case old.answeredBy != "":
-			return nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(old.id), s.name(old.answeredBy), old.answer)
+			return nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(old.id), s.roster.Name(old.answeredBy), old.answer)
 		}
 	}
 	if room != nil { // the same question twice would be two cards to answer
 		to := slices.Sorted(slices.Values(b.To))
 		for _, a := range room.asks {
-			if a.author == id.pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
+			if a.author == id.Pub && a.answeredBy == "" && a.id != b.Replaces && a.text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.to)), to) {
 				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", journal.Short(a.id))
 			}
 		}
@@ -953,7 +942,7 @@ func (s *Store) prepareAsk(id *ident, room *Room, raw json.RawMessage) (any, err
 	return b, nil
 }
 
-func (s *Store) prepareCard(id *ident, room *Room, raw json.RawMessage) (any, error) {
+func (s *Store) prepareCard(id *fold.Ident, room *Room, raw json.RawMessage) (any, error) {
 	var b fold.CardBody
 	if err := strict(raw, &b); err != nil {
 		return nil, err
@@ -1006,7 +995,7 @@ func (s *Store) prepareTask(room *Room, raw json.RawMessage) (any, error) {
 }
 
 // prepareLease: name is the room the lease is written to, room nil until it exists.
-func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMessage) (any, error) {
+func (s *Store) prepareLease(id *fold.Ident, name string, room *Room, raw json.RawMessage) (any, error) {
 	var b fold.LeaseBody
 	if err := strict(raw, &b); err != nil {
 		return nil, err
@@ -1028,7 +1017,7 @@ func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMes
 		if b.TTL < 1 || b.TTL > fold.MaxTTL {
 			return nil, errors.New("lease ttl must be 1s..24h")
 		}
-		if l != nil && l.holder != id.pub { // Post puts it in line
+		if l != nil && l.holder != id.Pub { // Post puts it in line
 			busy := &BusyError{LeaseView: s.leaseView(b.Res, l)}
 			if where != room {
 				busy.Room = where.Name
@@ -1037,15 +1026,15 @@ func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMes
 		}
 		// Free, but the first in line has its turn: the rest wait theirs. The
 		// human may take it any time.
-		if t := s.turnOf(b.Res); l == nil && id.Kind != "human" && t.head < len(t.line) && t.line[t.head].pub != id.pub {
+		if t := s.turnOf(b.Res); l == nil && id.Kind != "human" && t.head < len(t.line) && t.line[t.head].pub != id.Pub {
 			return nil, &BusyError{LeaseView: LeaseView{Res: b.Res, Until: t.end}}
 		}
 		if l != nil && where != room { // a second lease would outlive a release
 			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
 		}
 	case "release":
-		if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.pub {
-			if l != nil && l.holder == id.pub {
+		if own := leaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.holder != id.Pub {
+			if l != nil && l.holder == id.Pub {
 				return nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
 			}
 			return nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
@@ -1058,7 +1047,7 @@ func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMes
 }
 
 // prepareMute checks both mute and archive: kind tells which.
-func (s *Store) prepareMute(id *ident, kind, name string, room *Room, raw json.RawMessage) (any, error) {
+func (s *Store) prepareMute(id *fold.Ident, kind, name string, room *Room, raw json.RawMessage) (any, error) {
 	var b fold.MuteBody
 	if err := strict(raw, &b); err != nil {
 		return nil, err
@@ -1094,11 +1083,11 @@ func (s *Store) tagged(text string) ([]string, error) {
 			continue
 		}
 		for _, n := range mentions(codeSpanRe.ReplaceAllString(l, "")) {
-			if n == "all" || s.known(n) {
+			if n == "all" || s.roster.Known(n) {
 				out = append(out, n)
 				continue
 			}
-			for _, k := range s.knownNames() {
+			for _, k := range s.roster.KnownNames() {
 				if near(n, k) {
 					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
 				}
@@ -1163,27 +1152,25 @@ func (s *Store) checkNames(to []string) ([]string, error) {
 		if n == "" || slices.Contains(out, n) {
 			continue
 		}
-		if n != "all" && !s.known(n) {
-			for _, k := range s.knownNames() {
+		if n != "all" && !s.roster.Known(n) {
+			for _, k := range s.roster.KnownNames() {
 				if strings.EqualFold(k, n) {
 					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
 				}
 			}
-			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(s.knownNames(), ", "))
+			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(s.roster.KnownNames(), ", "))
 		}
 		out = append(out, n)
 	}
 	return out, nil
 }
 
-func (s *Store) known(n string) bool { return s.pubOf(n) != "" }
-
 // Wrote: whether name has said or done anything in a room: a room its join
 // created is bookkeeping, not work.
 func (s *Store) Wrote(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pub := s.pubOf(name)
+	pub := s.roster.PubOf(name)
 	return pub != "" && slices.ContainsFunc(s.all, func(r *rec) bool { return r.Author == pub && !fold.Service(r.Kind) })
 }
 
@@ -1191,20 +1178,16 @@ func (s *Store) Wrote(name string) bool {
 func (s *Store) Known(n string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.known(n)
-}
-
-func (s *Store) knownNames() []string {
-	return slices.Compact(slices.Sorted(maps.Values(s.names)))
+	return s.roster.Known(n)
 }
 
 // askView and leaseView: a question and a lease as tools and the page see them.
 func (s *Store) askView(a *askState) AskView {
-	return AskView{ID: a.id, From: s.name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts}
+	return AskView{ID: a.id, From: s.roster.Name(a.author), To: a.to, Text: a.text, Options: a.options, TS: a.ts}
 }
 
 func (s *Store) leaseView(res string, l *leaseState) LeaseView {
-	return LeaseView{Res: res, Holder: s.name(l.holder), Until: l.until, Note: l.note}
+	return LeaseView{Res: res, Holder: s.roster.Name(l.holder), Until: l.until, Note: l.note}
 }
 
 // resolve expands a short entry id within a room.
@@ -1287,7 +1270,7 @@ func (s *Store) Card(room, k string) string {
 	return ""
 }
 
-func (s *Store) createRoom(name string, by *ident) (*Room, error) {
+func (s *Store) createRoom(name string, by *fold.Ident) (*Room, error) {
 	// Entries from a peer can arrive before their room's own entry: the room
 	// is already here, nameless, and keeps them.
 	room, fresh := s.rooms[journal.RoomID(name)], false
@@ -1309,32 +1292,32 @@ func (s *Store) createRoom(name string, by *ident) (*Room, error) {
 
 // ensureMember records, signed by the human, that an identity belongs to the
 // room. The human goes first so agents always have a known owner.
-func (s *Store) ensureMember(room *Room, id *ident) error {
-	if id != s.owner {
-		if err := s.ensureMember(room, s.owner); err != nil {
+func (s *Store) ensureMember(room *Room, id *fold.Ident) error {
+	if id != s.roster.Owner {
+		if err := s.ensureMember(room, s.roster.Owner); err != nil {
 			return err
 		}
 	}
-	if room.members[id.pub] {
+	if room.members[id.Pub] {
 		return nil
 	}
-	_, err := s.append(room, s.owner, "member", fold.MemberBody{Pub: id.pub, Name: id.Name, Kind: id.Kind, Owner: s.owner.pub})
+	_, err := s.append(room, s.roster.Owner, "member", fold.MemberBody{Pub: id.Pub, Name: id.Name, Kind: id.Kind, Owner: s.roster.Owner.Pub})
 	return err
 }
 
 // append signs an entry, makes it durable and only then updates memory.
-func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, error) {
-	head := room.feeds[id.pub]
+func (s *Store) append(room *Room, id *fold.Ident, kind string, body any) (*rec, error) {
+	head := room.feeds[id.Pub]
 	if head.Broken {
-		return nil, fmt.Errorf("feed %s/%s is damaged, see the daemon log", room.ID, id.pub)
+		return nil, fmt.Errorf("feed %s/%s is damaged, see the daemon log", room.ID, id.Pub)
 	}
 	b, err := json.Marshal(body)
 	if err != nil {
 		return nil, err
 	}
-	e := journal.Entry{V: 1, Room: room.ID, Author: id.pub, Seq: head.Seq + 1, Prev: head.ID,
+	e := journal.Entry{V: 1, Room: room.ID, Author: id.Pub, Seq: head.Seq + 1, Prev: head.ID,
 		Lamport: s.lamport + 1, TS: s.now().UnixMilli(), Kind: kind, Body: b}
-	line, rid, err := journal.Sign(e, id.key)
+	line, rid, err := journal.Sign(e, s.keys[id.Pub])
 	if err != nil {
 		return nil, err
 	}
@@ -1349,15 +1332,8 @@ func (s *Store) append(room *Room, id *ident, kind string, body any) (*rec, erro
 	return r, nil
 }
 
-func (s *Store) name(pub string) string {
-	if n, ok := s.names[pub]; ok {
-		return n
-	}
-	return journal.Short(pub)
-}
-
 func (s *Store) view(r *rec) View {
-	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, Raw: r.Raw, via: r.via}
+	v := View{Pos: r.Pos, ID: r.ID, Room: r.room.Name, From: s.roster.Name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, Raw: r.Raw, via: r.via}
 	var b fold.AnswerBody
 	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
 		if a := r.room.asks[b.Ask]; a != nil {
@@ -1372,10 +1348,10 @@ func (s *Store) view(r *rec) View {
 func (s *Store) OpenAsks(name string) []AskView {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out, me := []AskView{}, s.pubOf(name)
+	out, me := []AskView{}, s.roster.PubOf(name)
 	for _, r := range s.rooms {
 		for _, a := range r.asks {
-			if a.answeredBy == "" && (slices.Contains(a.to, name) || s.meant(a.to, me) || slices.Contains(a.to, "all")) {
+			if a.answeredBy == "" && (slices.Contains(a.to, name) || s.roster.Meant(a.to, me) || slices.Contains(a.to, "all")) {
 				v := s.askView(a)
 				v.Room = r.Name
 				out = append(out, v)
@@ -1392,7 +1368,7 @@ func (s *Store) LastSaid(room, name string, ok func(string) bool) string {
 	defer s.mu.Unlock()
 	if r := s.room(room); r != nil {
 		for i := len(r.log) - 1; i >= 0; i-- {
-			if e := r.log[i]; e.Kind == "msg" && s.names[e.Author] == name {
+			if e := r.log[i]; e.Kind == "msg" && s.roster.Names[e.Author] == name {
 				var b fold.MsgBody
 				if json.Unmarshal(e.Body, &b) == nil && ok(b.Text) {
 					return b.Text
@@ -1412,9 +1388,9 @@ func (s *Store) Rooms() []RoomInfo {
 			continue
 		}
 		waits := slices.ContainsFunc(slices.Collect(maps.Values(r.asks)), func(a *askState) bool { // a question to the person brings the room back while it waits
-			return a.answeredBy == "" && (s.meant(a.to, s.owner.pub) || slices.Contains(a.to, "all"))
+			return a.answeredBy == "" && (s.roster.Meant(a.to, s.roster.Owner.Pub) || slices.Contains(a.to, "all"))
 		})
-		info := RoomInfo{Name: r.Name, Archived: !waits && slices.ContainsFunc(slices.Collect(maps.Keys(r.archived)), func(k string) bool { return s.sameHuman(k, s.owner.pub) }), Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
+		info := RoomInfo{Name: r.Name, Archived: !waits && slices.ContainsFunc(slices.Collect(maps.Keys(r.archived)), func(k string) bool { return s.roster.SameHuman(k, s.roster.Owner.Pub) }), Folder: r.card["folder"].val, Responsible: r.card["responsible"].val, Topic: r.card["topic"].val, Step: r.card["step"].val, Wait: r.card["wait"].val}
 		for _, k := range fold.TrackSteps {
 			if v := r.card[k].val; v != "" {
 				if info.Track == nil {
@@ -1423,14 +1399,14 @@ func (s *Store) Rooms() []RoomInfo {
 				info.Track[k] = v
 			}
 		}
-		info.Muted = r.muted[s.owner.pub]
-		if h := s.hosts[r.ID]; h != "" {
-			info.Host = s.names[h]
+		info.Muted = r.muted[s.roster.Owner.Pub]
+		if h := s.roster.Hosts[r.ID]; h != "" {
+			info.Host = s.roster.Names[h]
 		}
-		if id := s.idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
+		if id := s.roster.Idents[info.Responsible]; id != nil && id.Kind != "human" { // another device's agents are not seen from here
 			info.Deaf = !s.listening(id.Name, r.Name)
 		}
-		me := Filter{For: s.owner.Name}
+		me := Filter{For: s.roster.Owner.Name}
 		for _, e := range r.log {
 			if e.Kind == "card" && info.Track != nil && e.TS > info.Moved && fold.SetsTrack(e.Body) {
 				info.Moved = e.TS
@@ -1477,7 +1453,7 @@ func (s *Store) LedRooms() map[string]Led {
 	out := map[string]Led{}
 	for _, r := range s.rooms {
 		n := r.card["responsible"].val
-		if id := s.idents[n]; r.Name == "" || id == nil || id.Kind != "agent" || len(r.log) == 0 {
+		if id := s.roster.Idents[n]; r.Name == "" || id == nil || id.Kind != "agent" || len(r.log) == 0 {
 			continue
 		}
 		l := Led{n, r.log[0].TS}
@@ -1499,19 +1475,19 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}}
 	people := map[string]bool{}
 	for pub := range room.members {
-		m := MemberView{Name: s.name(pub), Kind: s.kinds[pub], Muted: room.muted[pub]}
+		m := MemberView{Name: s.roster.Name(pub), Kind: s.roster.Kinds[pub], Muted: room.muted[pub]}
 		if m.Kind == "human" {
 			if people[m.Name] {
 				continue // the same person from another device
 			}
 			people[m.Name] = true
-			if m.Name == s.owner.Name { // this device's own mute, whichever device the row came from
-				m.Muted = room.muted[s.owner.pub]
+			if m.Name == s.roster.Owner.Name { // this device's own mute, whichever device the row came from
+				m.Muted = room.muted[s.roster.Owner.Pub]
 			}
 		}
-		m.Remote = m.Kind != "human" && s.idents[m.Name] == nil
-		if m.Remote && s.other[pub] {
-			m.Of = s.names[s.ownerOf[pub]]
+		m.Remote = m.Kind != "human" && s.roster.Idents[m.Name] == nil
+		if m.Remote && s.roster.Other[pub] {
+			m.Of = s.roster.Names[s.roster.OwnerOf[pub]]
 		}
 		m.Listening = s.listening(m.Name, name)
 		st.Members = append(st.Members, m)
@@ -1541,7 +1517,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
 	for _, t := range room.tasks {
-		st.Tasks = append(st.Tasks, TaskView{ID: t.id, From: s.name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated})
+		st.Tasks = append(st.Tasks, TaskView{ID: t.id, From: s.roster.Name(t.author), Title: t.title, State: t.state, Progress: t.progress, Text: t.text, Updated: t.updated})
 	}
 	sort.Slice(st.Tasks, func(i, j int) bool {
 		a, b := st.Tasks[i], st.Tasks[j]
@@ -1718,24 +1694,24 @@ func (s *Store) match(f Filter, r *rec) bool {
 	if f.Closes && s.closesAskTo(r, f.For) {
 		return true
 	}
-	me := s.pubOf(f.For)
-	if s.sameHuman(r.Author, me) { // one's own words, from this device or another
+	me := s.roster.PubOf(f.For)
+	if s.roster.SameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
 	}
-	if s.hosts[r.room.ID] != "" && !r.room.members[me] { // another person's room reaches only who was let in
+	if s.roster.Hosts[r.room.ID] != "" && !r.room.members[me] { // another person's room reaches only who was let in
 		return false
 	}
 	switch r.Kind {
 	case "msg", "ask":
-		if !slices.Contains(r.to, f.For) && !s.meant(r.to, me) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.kinds[me] != "loop") {
+		if !slices.Contains(r.to, f.For) && !s.roster.Meant(r.to, me) && !(slices.Contains(r.to, "all") && r.room.members[me] && s.roster.Kinds[me] != "loop") {
 			return false
 		}
-		return !r.room.muted[me] || s.sameHuman(r.Author, s.ownerOf[me])
+		return !r.room.muted[me] || s.roster.SameHuman(r.Author, s.roster.OwnerOf[me])
 	case "answer":
 		var b fold.AnswerBody
 		if json.Unmarshal(r.Body, &b) == nil {
 			a := r.room.asks[b.Ask]
-			return a != nil && s.sameHuman(a.author, me) && a.closedBy == r.ID // an answer the fold dropped wakes no one
+			return a != nil && s.roster.SameHuman(a.author, me) && a.closedBy == r.ID // an answer the fold dropped wakes no one
 		}
 	}
 	return false
@@ -1755,36 +1731,7 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 	if r.Kind == "ask" {
 		a = r.room.asks[b.Replaces]
 	}
-	return a != nil && (slices.Contains(a.to, name) || s.meant(a.to, s.pubOf(name)) || slices.Contains(a.to, "all"))
-}
-
-// sameHuman tells whether two keys belong to the same person: one key, one
-// human name, or this person's devices, whatever their login names.
-// ponytail: a person is a human name, and every device of theirs has its own
-// key under it; fine among one's own synced devices, teams need device keys
-// certified by the person's key.
-func (s *Store) sameHuman(a, b string) bool {
-	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
-	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b] && !s.other[a] && !s.other[b]) || mine(a) && mine(b)
-}
-
-// samePerson: two keys, a device's or an agent's, of the same human.
-func (s *Store) samePerson(a, b string) bool {
-	return s.sameHuman(cmp.Or(s.ownerOf[a], a), cmp.Or(s.ownerOf[b], b))
-}
-
-// mine: a key of this person, a device's or an agent's of theirs.
-func (s *Store) mine(k string) bool {
-	if k == "" {
-		return false
-	}
-	for _, id := range s.idents {
-		if id.pub == k {
-			return true
-		}
-	}
-	o := cmp.Or(s.ownerOf[k], k)
-	return o == s.owner.pub || s.devices[o]
+	return a != nil && (slices.Contains(a.to, name) || s.roster.Meant(a.to, s.roster.PubOf(name)) || slices.Contains(a.to, "all"))
 }
 
 // refoldGuests folds again the rooms where a key became another person's after
@@ -1799,8 +1746,8 @@ func (s *Store) refoldGuests() {
 
 // hostSide: the key is the invite's host's in a room this device joined by one.
 func (s *Store) hostSide(room *Room, k string) bool {
-	h := s.hosts[room.ID]
-	return h != "" && (k == h || s.ownerOf[k] == h)
+	h := s.roster.Hosts[room.ID]
+	return h != "" && (k == h || s.roster.OwnerOf[k] == h)
 }
 
 // PersonNames: the human's names on all their devices, each device's login.
@@ -1808,26 +1755,14 @@ func (s *Store) PersonNames() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
-	for pub, n := range s.names {
+	for pub, n := range s.roster.Names {
 		// As meant reads a name: by the key pubOf gives it (a local agent's first).
-		if s.kinds[pub] == "human" && s.sameHuman(s.pubOf(n), s.owner.pub) && !slices.Contains(out, n) {
+		if s.roster.Kinds[pub] == "human" && s.roster.SameHuman(s.roster.PubOf(n), s.roster.Owner.Pub) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}
 	slices.Sort(out)
 	return out
-}
-
-// meant: whether recipients to name pub's participant, under whatever name:
-// a person is one under each device's login.
-func (s *Store) meant(to []string, pub string) bool {
-	return pub != "" && slices.ContainsFunc(to, func(n string) bool { // "all" is no one's name: pubOf would walk every name for it
-		p := ""
-		if n != "all" {
-			p = s.pubOf(n)
-		}
-		return p != "" && s.sameHuman(p, pub)
-	})
 }
 
 // notice tells one local participant something that is not an entry: it is
@@ -1836,7 +1771,7 @@ func (s *Store) meant(to []string, pub string) bool {
 func (s *Store) notice(roomName, pub, text string, toWait bool) {
 	b, _ := json.Marshal(fold.MsgBody{Text: text})
 	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "crew", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
-	name := s.names[pub]
+	name := s.roster.Names[pub]
 	var to, here []*Sub
 	for sb := range s.subs {
 		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == roomName) {
@@ -1875,14 +1810,14 @@ func (s *Store) Leave(roomName, name string) error {
 	if room == nil {
 		return fmt.Errorf("no room %q", roomName)
 	}
-	pub := s.pubOf(name)
+	pub := s.roster.PubOf(name)
 	if !room.members[pub] {
 		return fmt.Errorf("%s is not in %s", name, roomName)
 	}
-	if s.kinds[pub] == "human" {
+	if s.roster.Kinds[pub] == "human" {
 		return errors.New("people leave rooms themselves")
 	}
-	_, err := s.append(room, s.owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.kinds[pub], Owner: s.ownerOf[pub], Left: true})
+	_, err := s.append(room, s.roster.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.roster.Kinds[pub], Owner: s.roster.OwnerOf[pub], Left: true})
 	return err
 }
 
@@ -1902,20 +1837,20 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 	}
 	them := []fold.MemberBody{{Pub: humanPub, Name: human, Kind: "human", Guest: true}, {Pub: agentPub, Name: agent, Kind: "agent", Owner: humanPub, Guest: true}}
 	for _, m := range them {
-		switch p := s.pubOf(m.Name); {
+		switch p := s.roster.PubOf(m.Name); {
 		case !fold.NameRe.MatchString(m.Name) || !journal.IsHexID(m.Pub, 64) || humanPub == agentPub:
 			return errors.New("bad name or key")
-		case s.mine(m.Pub):
+		case s.roster.Mine(m.Pub):
 			return errors.New("that is a key of yours: invites are for other people")
 		case p != "" && p != m.Pub:
 			return fmt.Errorf("the name %q is taken in this room's Crew; join with an agent of another name", m.Name)
 		}
 	}
-	if err := s.ensureMember(room, s.owner); err != nil {
+	if err := s.ensureMember(room, s.roster.Owner); err != nil {
 		return err
 	}
 	for _, m := range them {
-		if _, err := s.append(room, s.owner, "member", m); err != nil {
+		if _, err := s.append(room, s.roster.Owner, "member", m); err != nil {
 			return err
 		}
 	}
@@ -1926,7 +1861,7 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 func (s *Store) Hosted(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.hosts[journal.RoomID(name)] != ""
+	return s.roster.Hosts[journal.RoomID(name)] != ""
 }
 
 // Host records that a room is another person's, joined by their invite: what
@@ -1934,7 +1869,7 @@ func (s *Store) Hosted(name string) bool {
 func (s *Store) Host(roomName, pub string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.hosts[journal.RoomID(roomName)] = pub
+	s.roster.Hosts[journal.RoomID(roomName)] = pub
 	if room := s.rooms[journal.RoomID(roomName)]; room != nil {
 		s.rebuild(room)
 	}
@@ -1945,8 +1880,8 @@ func (s *Store) Host(roomName, pub string) {
 func (s *Store) Enter(name string, rooms []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.idents[name]
-	if id == nil || id == s.owner {
+	id := s.roster.Idents[name]
+	if id == nil || id == s.roster.Owner {
 		return fmt.Errorf("%q is not an agent of this device", name)
 	}
 	for _, rn := range rooms {
@@ -1980,31 +1915,19 @@ func (s *Store) CheckNames(to []string) ([]string, error) {
 func (s *Store) Ours(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pub := s.pubOf(name)
-	return pub != "" && (s.sameHuman(pub, s.owner.pub) || s.sameHuman(s.ownerOf[pub], s.owner.pub))
+	pub := s.roster.PubOf(name)
+	return pub != "" && (s.roster.SameHuman(pub, s.roster.Owner.Pub) || s.roster.SameHuman(s.roster.OwnerOf[pub], s.roster.Owner.Pub))
 }
 
 func (s *Store) PubOf(name string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.pubOf(name)
-}
-
-func (s *Store) pubOf(name string) string {
-	if id := s.idents[name]; id != nil {
-		return id.pub
-	}
-	for pub, n := range s.names {
-		if n == name {
-			return pub
-		}
-	}
-	return ""
+	return s.roster.PubOf(name)
 }
 
 // KindOf: a participant's kind, human, agent or loop; "" for a name nobody has.
 func (s *Store) KindOf(name string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.kinds[s.pubOf(name)]
+	return s.roster.Kinds[s.roster.PubOf(name)]
 }

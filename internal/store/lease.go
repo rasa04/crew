@@ -42,10 +42,10 @@ func (s *Store) lostLeases(held map[*Room]map[string]*leaseState) {
 				s.notice(room.Name, pub, "your lease on "+res+" is void: a take from another device came first; it is free now, lease it again if you still use it", false)
 				s.settle(res)
 			default:
-				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.name(l.holder)), false)
+				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.roster.Name(l.holder)), false)
 			}
 			if mine := leaseIn(room, res, now); mine != nil && mine.holder == pub {
-				if _, err := s.append(room, s.local(pub), "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
+				if _, err := s.append(room, s.roster.Local(pub), "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
 					log.Printf("releasing the lost lease on %s: %v", res, err)
 				}
 			}
@@ -175,7 +175,7 @@ func (s *Store) line(res string, now int64) (q []spot, passed int64, by string) 
 		// A pass another device wrote counts once, from the waiter's own
 		// person, and for a wait asked before the turn it ended: one asked
 		// after (it took the resource, then asked again) keeps its place.
-		if e.by != e.pub && (!e.out || i < 0 || q[i].ts+turnTime.Milliseconds() > e.pass || !s.samePerson(e.by, e.pub)) {
+		if e.by != e.pub && (!e.out || i < 0 || q[i].ts+turnTime.Milliseconds() > e.pass || !s.roster.SamePerson(e.by, e.pub)) {
 			continue
 		}
 		switch {
@@ -210,12 +210,12 @@ func (s *Store) turnOf(res string) turn {
 	}
 	why := ""
 	if by != "" {
-		why = s.name(by) + " let its turn pass"
+		why = s.roster.Name(by) + " let its turn pass"
 	}
 	if l := last.l; l != nil && l.end() > from {
-		from, why = l.end(), s.name(l.holder)+"'s lease ran out"
+		from, why = l.end(), s.roster.Name(l.holder)+"'s lease ran out"
 		if l.gone != 0 {
-			why = "released by " + s.name(l.holder)
+			why = "released by " + s.roster.Name(l.holder)
 		}
 	}
 	for t.head = 0; t.head < len(q); t.head++ {
@@ -225,7 +225,7 @@ func (s *Store) turnOf(res string) turn {
 		if now < w.end {
 			break
 		}
-		from, why = w.end, s.name(w.pub)+" let its turn pass"
+		from, why = w.end, s.roster.Name(w.pub)+" let its turn pass"
 	}
 	return t
 }
@@ -236,14 +236,6 @@ type told struct {
 	pub, holder string
 	end         int64
 	since       uint64
-}
-
-// local: pub's identity when it is on this device.
-func (s *Store) local(pub string) *ident {
-	if id := s.idents[s.names[pub]]; id != nil && id.pub == pub {
-		return id
-	}
-	return nil
 }
 
 // settle does what this device owes the line for res: the person's waiters
@@ -260,15 +252,15 @@ func (s *Store) settle(res string) {
 	// log it had. ponytail: each device that saw the turn writes the pass, an
 	// entry apiece folded as one; leave it to one device if the log minds.
 	for _, w := range t.line[:max(t.head, 0)] {
-		id, b := s.local(w.pub), fold.WaitBody{Res: res, Pass: w.end}
-		if id == nil && w.pub == was.pub && w.end == was.end && s.samePerson(s.owner.pub, w.pub) {
-			id, b = s.owner, fold.WaitBody{Of: res, Pass: w.end, For: w.pub}
+		id, b := s.roster.Local(w.pub), fold.WaitBody{Res: res, Pass: w.end}
+		if id == nil && w.pub == was.pub && w.end == was.end && s.roster.SamePerson(s.roster.Owner.Pub, w.pub) {
+			id, b = s.roster.Owner, fold.WaitBody{Of: res, Pass: w.end, For: w.pub}
 		}
 		if id == nil {
 			continue
 		}
 		if _, err := s.append(w.room, id, "wait", b); err != nil {
-			log.Printf("letting %s's turn on %s pass: %v", s.name(w.pub), res, err)
+			log.Printf("letting %s's turn on %s pass: %v", s.roster.Name(w.pub), res, err)
 		}
 	}
 	if old := s.waitT[res]; old != nil {
@@ -295,7 +287,7 @@ func (s *Store) settle(res string) {
 		return
 	}
 	s.told[res] = now
-	if s.local(w.pub) != nil {
+	if s.roster.Local(w.pub) != nil {
 		text := res + " is free"
 		if t.why != "" {
 			text += " (" + t.why + ")"
@@ -303,7 +295,7 @@ func (s *Store) settle(res string) {
 		s.notice(w.room.Name, w.pub, text+"; your turn: lease it by "+time.UnixMilli(t.end).Format("15:04:05")+" if you still need it, or the next in line gets it", true)
 	}
 	// A holder still at work (a build longer than its ttl) must not go on as if it held it.
-	if l != nil && l.gone == 0 && (was.holder != l.holder || was.since != l.since) && s.local(l.holder) != nil {
+	if l != nil && l.gone == 0 && (was.holder != l.holder || was.since != l.since) && s.roster.Local(l.holder) != nil {
 		s.notice(t.last.room.Name, l.holder, "your lease on "+res+" ran out and the next in line was told it is free; stop using it, and lease it again to queue if you still need it", false)
 	}
 }
@@ -311,11 +303,11 @@ func (s *Store) settle(res string) {
 // queue puts one refused res in line, as asked in roomName: asking again
 // keeps its place, and is written only from another room, which then hears
 // its turn. It answers who is ahead; s.mu is held.
-func (s *Store) queue(id *ident, roomName, res string) []string {
+func (s *Store) queue(id *fold.Ident, roomName, res string) []string {
 	s.settle(res) // a turn of its own that passed is let go: it goes to the back
 	t := s.turnOf(res)
 	ahead := t.line[max(t.head, 0):]
-	i := slices.IndexFunc(ahead, func(w spot) bool { return w.pub == id.pub })
+	i := slices.IndexFunc(ahead, func(w spot) bool { return w.pub == id.Pub })
 	if room := s.room(roomName); i < 0 || ahead[i].room != room {
 		var err error
 		if room == nil {
@@ -337,7 +329,7 @@ func (s *Store) queue(id *ident, roomName, res string) []string {
 	}
 	var names []string
 	for _, w := range ahead[:i] {
-		names = append(names, s.name(w.pub))
+		names = append(names, s.roster.Name(w.pub))
 	}
 	return names
 }
@@ -416,7 +408,7 @@ func (s *Store) loadWaits() {
 	// A line kept here before lines were synced: its waiters join the
 	// synced one in the order they had.
 	requeue := func(res, pub, room string) {
-		if id := s.local(pub); id != nil && fold.CheckName(room) == nil {
+		if id := s.roster.Local(pub); id != nil && fold.CheckName(room) == nil {
 			s.queue(id, room, res)
 		}
 	}
@@ -446,7 +438,7 @@ func (s *Store) loadWaits() {
 func (s *Store) ownLeases(room *Room) map[string]*leaseState {
 	out := map[string]*leaseState{}
 	for res, l := range room.leases {
-		if held, _ := s.activeLease(res); held == l && s.local(l.holder) != nil {
+		if held, _ := s.activeLease(res); held == l && s.roster.Local(l.holder) != nil {
 			out[res] = l
 		}
 	}

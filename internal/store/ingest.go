@@ -214,5 +214,5 @@ func (s *Store) rebuild(room *Room) {
 func (s *Store) Sign(msg []byte) (pub string, sig []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.owner.pub, ed25519.Sign(s.owner.key, msg)
+	return s.roster.Owner.Pub, ed25519.Sign(s.keys[s.roster.Owner.Pub], msg)
 }

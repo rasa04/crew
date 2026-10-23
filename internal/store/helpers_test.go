@@ -104,7 +104,7 @@ func texts(s *Store, room string) string {
 
 // feedOf is every line of one author's feed in a room of s.
 func feedOf(s *Store, room, name string) [][]byte {
-	return s.FeedAfter(journal.RoomID(room), s.pubOf(name), 0, 1000)
+	return s.FeedAfter(journal.RoomID(room), s.roster.PubOf(name), 0, 1000)
 }
 
 // allLines is every line of s, feed by feed.
@@ -128,7 +128,7 @@ func pcOf(t *testing.T, mac *Store) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { pc.Close() })
-	mac.devices[pc.owner.pub], pc.devices[mac.owner.pub] = true, true
+	mac.roster.Devices[pc.roster.Owner.Pub], pc.roster.Devices[mac.roster.Owner.Pub] = true, true
 	return pc
 }
 
