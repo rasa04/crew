@@ -28,6 +28,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -46,8 +47,8 @@ import (
 const (
 	peerBatch   = 1000
 	peerSkew    = 2 * time.Minute
-	entrySkew   = 10 * time.Minute // how far ahead an entry from another device may be dated
-	maxPeerBody = maxBlob + 1<<20  // a file of the largest size fits one request
+	entrySkew   = 10 * time.Minute     // how far ahead an entry from another device may be dated
+	maxPeerBody = blob.MaxSize + 1<<20 // a file of the largest size fits one request
 )
 
 var listenRetry = 10 * time.Second
@@ -410,24 +411,24 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 		}
 	})
 	mux.HandleFunc("GET /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {
-		if f := r.PathValue("file"); blobRe.MatchString(f) {
+		if f := r.PathValue("file"); blob.Re.MatchString(f) {
 			if sc := scopeOf(r); sc != nil && !slices.ContainsFunc(slices.Collect(maps.Values(sc.rooms)), func(room string) bool { return s.roomHasBlob(room, f, 0) }) {
 				http.NotFound(w, r)
 				return
 			}
-			http.ServeFile(w, r, blobPath(s.dir, f))
+			http.ServeFile(w, r, blob.Path(s.dir, f))
 			return
 		}
 		http.Error(w, "bad blob name", http.StatusBadRequest)
 	})
 	mux.HandleFunc("PUT /peer/blob/{file}", func(w http.ResponseWriter, r *http.Request) {
 		f := r.PathValue("file")
-		if !blobRe.MatchString(f) {
+		if !blob.Re.MatchString(f) {
 			http.Error(w, "bad blob name", http.StatusBadRequest)
 			return
 		}
 		sha, ext, _ := strings.Cut(f, ".")
-		if _, err := putBlob(s.dir, "x."+ext, r.Body, sha); err != nil {
+		if _, err := blob.Put(s.dir, "x."+ext, r.Body, sha); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -898,7 +899,7 @@ func (d *daemon) peerStates() []peerState {
 // sendBlobs puts on the peer the blobs these lines name that it lacks.
 func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 	for _, l := range lines {
-		if err := p.sendFiles(ctx, blobsOf(l)); err != nil {
+		if err := p.sendFiles(ctx, blob.Of(l)); err != nil {
 			return err
 		}
 	}
@@ -909,19 +910,19 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 	dir := p.s.dir
 	for _, b := range files {
-		if !hasBlob(dir, b) {
+		if !blob.Has(dir, b) {
 			continue // never reached this device: the peer fetches it elsewhere
 		}
 		if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
 			resp.Body.Close()
 			continue
 		}
-		data, err := os.ReadFile(blobPath(dir, b))
+		data, err := os.ReadFile(blob.Path(dir, b))
 		if err != nil {
 			return err
 		}
 		if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
-			os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
+			os.Remove(blob.Path(dir, b)) // cut short by a crash: fetched again from a device that has it whole
 			p.s.mu.Lock()
 			p.s.missing[b] = true
 			p.s.mu.Unlock()
@@ -939,7 +940,7 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 // fetchBlobs gets from the peer the blobs these lines name that this device lacks.
 func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
 	for _, l := range lines {
-		p.fetchFiles(ctx, blobsOf(l))
+		p.fetchFiles(ctx, blob.Of(l))
 	}
 }
 
@@ -947,7 +948,7 @@ func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
 func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
 	dir := p.s.dir
 	for _, b := range files {
-		if hasBlob(dir, b) {
+		if blob.Has(dir, b) {
 			continue
 		}
 		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
@@ -955,7 +956,7 @@ func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
 			continue // the peer lacks it too; another may have it
 		}
 		sha, ext, _ := strings.Cut(b, ".")
-		_, err = putBlob(dir, "x."+ext, resp.Body, sha)
+		_, err = blob.Put(dir, "x."+ext, resp.Body, sha)
 		resp.Body.Close()
 		if err != nil {
 			log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)

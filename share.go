@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/web"
@@ -417,7 +418,7 @@ func (d *daemon) shareRoutes() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		serveBlob(w, r, s.dir)
+		blob.Serve(w, r, s.dir)
 	}))
 	return mux
 }

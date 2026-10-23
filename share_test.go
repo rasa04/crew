@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/blob"
 )
 
 // shareLink shares the room and gives its link, on the address the test listens at.
@@ -58,18 +60,18 @@ func TestRevokedLinkEndsItsStream(t *testing.T) {
 func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	open, err := attach(c.dir, []string{writeTemp(t, "shot.png", "open pixels")})
+	open, err := blob.Attach(c.dir, []string{writeTemp(t, "shot.png", "open pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := attach(c.dir, []string{writeTemp(t, "plan.png", "secret pixels")})
+	secret, err := blob.Attach(c.dir, []string{writeTemp(t, "plan.png", "secret pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.write("", "open", "msg", msgBody{Files: open})
 	c.write("", "secret", "msg", msgBody{Files: secret})
 	base := shareLink(t, d, c, "open")
-	get := func(f fileRef) (int, string) { return httpGet(t, base+"/api/blob/"+blobFile(f.Sha, f.Name)) }
+	get := func(f blob.FileRef) (int, string) { return httpGet(t, base+"/api/blob/"+blob.File(f.Sha, f.Name)) }
 	if code, body := get(open[0]); code != 200 || body != "open pixels" {
 		t.Fatalf("the room's own file: %d %q", code, body)
 	}
@@ -87,11 +89,11 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	c.write("outside", "secret", "msg", msgBody{Text: "there"})
 	d.busy.set("inside", time.Minute)
 	d.busy.set("outside", time.Minute)
-	pic, err := attach(c.dir, []string{writeTemp(t, "face.png", "face pixels")})
+	pic, err := blob.Attach(c.dir, []string{writeTemp(t, "face.png", "face pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, name := blobFile(pic[0].Sha, pic[0].Name), "Внутри"
+	file, name := blob.File(pic[0].Sha, pic[0].Name), "Внутри"
 	setPerson(c.dir, "inside", &file, &name, nil, nil)
 	setPerson(c.dir, "outside", nil, &name, nil, nil)
 	base := shareLink(t, d, c, "open")

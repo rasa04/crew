@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/web"
 )
@@ -471,14 +472,14 @@ func (d *daemon) routes() *http.ServeMux {
 	})
 	// Files for messages: the page uploads one, then names it in a message.
 	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
-		ref, err := putBlob(s.dir, r.URL.Query().Get("name"), r.Body, "")
+		ref, err := blob.Put(s.dir, r.URL.Query().Get("name"), r.Body, "")
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
 		writeJSON(w, ref)
 	})
-	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { serveBlob(w, r, s.dir) })
+	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, s.dir) })
 	// The human takes an agent or a finished loop out of a room.
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
 		pub := s.PubOf(q.Name)

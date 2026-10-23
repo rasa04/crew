@@ -1,9 +1,9 @@
-package main
-
-// Files in messages: a message carries their names and hashes; the bytes sit
-// in the daemon's blobs directory, named by hash and extension, and travel
-// to peers beside the entries that name them. Those nothing names go by
-// hand alone (crew gc): the daemon never deletes a file on its own.
+// Package blob is the files in messages: a message carries their names and
+// hashes; the bytes sit in the daemon's blobs directory, named by hash and
+// extension, and travel to peers beside the entries that name them. Those
+// nothing names go by hand alone (crew gc): the daemon never deletes a file
+// on its own.
+package blob
 
 import (
 	"bytes"
@@ -25,9 +25,9 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-const maxBlob = 25 << 20
+const MaxSize = 25 << 20
 
-type fileRef struct {
+type FileRef struct {
 	Name string `json:"name"`
 	Type string `json:"type,omitempty"`
 	Size int64  `json:"size"`
@@ -35,8 +35,8 @@ type fileRef struct {
 }
 
 var (
-	blobRe = regexp.MustCompile(`^[0-9a-f]{64}(\.[a-z0-9]{1,10})?$`)
-	extRe  = regexp.MustCompile(`^\.[a-z0-9]{1,10}$`)
+	Re    = regexp.MustCompile(`^[0-9a-f]{64}(\.[a-z0-9]{1,10})?$`)
+	extRe = regexp.MustCompile(`^\.[a-z0-9]{1,10}$`)
 	// A picture placed in a message's text: ![label](file), file being one of
 	// the message's blobs.
 	picRe = regexp.MustCompile(`!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)`)
@@ -44,10 +44,10 @@ var (
 	localPicRe = regexp.MustCompile(`!\[[^\]\n]*\]\(([^)\s]+)\)`)
 )
 
-// pictured adds to paths the local pictures a text shows by their path, so a
+// Pictured adds to paths the local pictures a text shows by their path, so a
 // picture travels without being listed as a file too. Only the images a page
 // shows in place: a path in an example is not a reason to send a file.
-func pictured(text string, paths []string) []string {
+func Pictured(text string, paths []string) []string {
 	for _, m := range localPicRe.FindAllStringSubmatch(text, -1) {
 		p := m[1]
 		if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() && inlineTypes[mime.TypeByExtension(strings.ToLower(filepath.Ext(p)))] && !slices.Contains(paths, p) {
@@ -57,46 +57,46 @@ func pictured(text string, paths []string) []string {
 	return paths
 }
 
-// placeAttached points each ![label](path) in a text at the blob its path was
+// PlaceAttached points each ![label](path) in a text at the blob its path was
 // stored as, so a picture stays where its sender put it.
-func placeAttached(text string, paths []string, refs []fileRef) string {
+func PlaceAttached(text string, paths []string, refs []FileRef) string {
 	for i, p := range paths {
-		text = strings.ReplaceAll(text, "]("+p+")", "]("+blobFile(refs[i].Sha, refs[i].Name)+")")
+		text = strings.ReplaceAll(text, "]("+p+")", "]("+File(refs[i].Sha, refs[i].Name)+")")
 	}
 	return text
 }
 
-// placedPictures writes a message's text for an agent: a placed picture points
+// PlacedPictures writes a message's text for an agent: a placed picture points
 // at its path on this device. The files placed nowhere are left to list.
-func placedPictures(dir, text string, files []fileRef) (string, []fileRef) {
+func PlacedPictures(dir, text string, files []FileRef) (string, []FileRef) {
 	placed := map[string]bool{}
 	text = picRe.ReplaceAllStringFunc(text, func(m string) string {
 		sub := picRe.FindStringSubmatch(m)
 		for _, f := range files {
-			if blobFile(f.Sha, f.Name) != sub[2] {
+			if File(f.Sha, f.Name) != sub[2] {
 				continue
 			}
 			placed[sub[2]] = true
-			p := blobPath(dir, sub[2])
-			if !hasBlob(dir, sub[2]) {
+			p := Path(dir, sub[2])
+			if !Has(dir, sub[2]) {
 				p = "not on this device yet"
 			}
 			return "![" + sub[1] + "](" + p + ")"
 		}
 		return m
 	})
-	var rest []fileRef
+	var rest []FileRef
 	for _, f := range files {
-		if !placed[blobFile(f.Sha, f.Name)] {
+		if !placed[File(f.Sha, f.Name)] {
 			rest = append(rest, f)
 		}
 	}
 	return text, rest
 }
 
-// blobFile: the blob's file name, its hash and the extension of its name, so
+// File: the blob's file name, its hash and the extension of its name, so
 // tools that go by extension (an agent reading an image) take it as it is.
-func blobFile(sha, name string) string {
+func File(sha, name string) string {
 	ext := strings.ToLower(filepath.Ext(name))
 	if !extRe.MatchString(ext) {
 		ext = ""
@@ -104,27 +104,27 @@ func blobFile(sha, name string) string {
 	return sha + ext
 }
 
-func blobPath(dir, file string) string { return filepath.Join(dir, "blobs", file) }
+func Path(dir, file string) string { return filepath.Join(dir, "blobs", file) }
 
-// putBlob stores data under its hash; want, when set, is the hash it must have.
-func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
-	data, err := io.ReadAll(io.LimitReader(r, maxBlob+1))
+// Put stores data under its hash; want, when set, is the hash it must have.
+func Put(dir, name string, r io.Reader, want string) (FileRef, error) {
+	data, err := io.ReadAll(io.LimitReader(r, MaxSize+1))
 	if err != nil {
-		return fileRef{}, err
+		return FileRef{}, err
 	}
-	if len(data) > maxBlob {
-		return fileRef{}, fmt.Errorf("files are up to %d MB", maxBlob>>20)
+	if len(data) > MaxSize {
+		return FileRef{}, fmt.Errorf("files are up to %d MB", MaxSize>>20)
 	}
 	sum := sha256.Sum256(data)
-	ref := fileRef{Name: filepath.Base(name), Size: int64(len(data)), Sha: hex.EncodeToString(sum[:])}
+	ref := FileRef{Name: filepath.Base(name), Size: int64(len(data)), Sha: hex.EncodeToString(sum[:])}
 	if want != "" && want != ref.Sha {
-		return fileRef{}, errors.New("blob does not match its hash")
+		return FileRef{}, errors.New("blob does not match its hash")
 	}
 	if ref.Type = mime.TypeByExtension(filepath.Ext(name)); ref.Type == "" {
 		ref.Type = http.DetectContentType(data)
 	}
 	ref.Type, _, _ = strings.Cut(ref.Type, ";")
-	p := blobPath(dir, blobFile(ref.Sha, name))
+	p := Path(dir, File(ref.Sha, name))
 	if _, err := os.Stat(p); err == nil {
 		os.Chtimes(p, time.Time{}, time.Now()) // young again: gc leaves it to the entry about to name it
 		return ref, nil
@@ -135,9 +135,9 @@ func putBlob(dir, name string, r io.Reader, want string) (fileRef, error) {
 	return ref, platform.WriteFile(p, data)
 }
 
-// attach stores local files for a message written on this device.
-func attach(dir string, paths []string) ([]fileRef, error) {
-	var refs []fileRef
+// Attach stores local files for a message written on this device.
+func Attach(dir string, paths []string) ([]FileRef, error) {
+	var refs []FileRef
 	for _, p := range paths {
 		f, err := os.Open(p)
 		if err != nil {
@@ -147,7 +147,7 @@ func attach(dir string, paths []string) ([]fileRef, error) {
 			}
 			return nil, err
 		}
-		ref, err := putBlob(dir, p, f, "")
+		ref, err := Put(dir, p, f, "")
 		f.Close()
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", p, err)
@@ -157,8 +157,8 @@ func attach(dir string, paths []string) ([]fileRef, error) {
 	return refs, nil
 }
 
-func hasBlob(dir, file string) bool {
-	_, err := os.Stat(blobPath(dir, file))
+func Has(dir, file string) bool {
+	_, err := os.Stat(Path(dir, file))
 	return err == nil
 }
 
@@ -166,13 +166,13 @@ func hasBlob(dir, file string) bool {
 // downloads, so no file runs as a page on the page's own origin.
 var inlineTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true}
 
-func serveBlob(w http.ResponseWriter, r *http.Request, dir string) {
+func Serve(w http.ResponseWriter, r *http.Request, dir string) {
 	file := r.PathValue("file")
-	if !blobRe.MatchString(file) {
+	if !Re.MatchString(file) {
 		http.Error(w, "bad blob name", http.StatusBadRequest)
 		return
 	}
-	f, err := os.Open(blobPath(dir, file))
+	f, err := os.Open(Path(dir, file))
 	if err != nil {
 		http.Error(w, "this file has not reached this device yet", http.StatusNotFound)
 		return
@@ -200,15 +200,15 @@ func serveBlob(w http.ResponseWriter, r *http.Request, dir string) {
 	http.ServeContent(w, r, "", mod, f)
 }
 
-// blobsOf lists the blob files an entry line names.
-func blobsOf(line []byte) []string {
+// Of lists the blob files an entry line names.
+func Of(line []byte) []string {
 	if !bytes.Contains(line, []byte(`"files"`)) {
 		return nil
 	}
 	var l struct { // a stored line: the signed entry under "e"
 		E struct {
 			Body struct {
-				Files []fileRef `json:"files"`
+				Files []FileRef `json:"files"`
 			} `json:"body"`
 		} `json:"e"`
 	}
@@ -217,7 +217,7 @@ func blobsOf(line []byte) []string {
 	}
 	var out []string
 	for _, f := range l.E.Body.Files {
-		if b := blobFile(f.Sha, f.Name); blobRe.MatchString(b) {
+		if b := File(f.Sha, f.Name); Re.MatchString(b) {
 			out = append(out, b)
 		}
 	}

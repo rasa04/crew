@@ -22,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -39,10 +40,10 @@ var (
 var taskStates = []string{"submitted", "working", "input-required", "completed", "failed", "canceled"}
 
 type msgBody struct {
-	Text   string    `json:"text"`
-	To     []string  `json:"to,omitempty"`
-	Thread string    `json:"thread,omitempty"`
-	Files  []fileRef `json:"files,omitempty"` // in the blobs directory, by hash
+	Text   string         `json:"text"`
+	To     []string       `json:"to,omitempty"`
+	Thread string         `json:"thread,omitempty"`
+	Files  []blob.FileRef `json:"files,omitempty"` // in the blobs directory, by hash
 }
 
 type askBody struct {
@@ -541,8 +542,8 @@ func (s *Store) newIdent(name, kind string) (*ident, error) {
 // result for the same log order, so every rule here depends only on entries.
 func (s *Store) apply(r *rec) {
 	room := r.room
-	for _, f := range blobsOf(r.Raw) { // whoever wrote it: a guest's check and a round go by the room's files
-		if _, ok := room.files[f]; !ok && !hasBlob(s.dir, f) {
+	for _, f := range blob.Of(r.Raw) { // whoever wrote it: a guest's check and a round go by the room's files
+		if _, ok := room.files[f]; !ok && !blob.Has(s.dir, f) {
 			s.missing[f] = true
 		}
 		room.files[f] = max(room.files[f], r.TS)
@@ -912,7 +913,7 @@ func (s *Store) prepareMsg(id *ident, room *Room, raw json.RawMessage) (any, err
 	}
 	for i, f := range b.Files {
 		f.Name = filepath.Base(strings.TrimSpace(f.Name))
-		if !journal.IsHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !hasBlob(s.dir, blobFile(f.Sha, f.Name)) {
+		if !journal.IsHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !blob.Has(s.dir, blob.File(f.Sha, f.Name)) {
 			return nil, fmt.Errorf("file %q is not uploaded here", f.Name)
 		}
 		b.Files[i] = f

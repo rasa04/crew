@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -493,12 +494,12 @@ func sendCmd(c *client, as string, pos []string, fl map[string]string) error {
 		return err
 	}
 	text := said(pos[1:])
-	paths := pictured(text, list(fl["file"]))
-	files, err := attach(c.dir, paths)
+	paths := blob.Pictured(text, list(fl["file"]))
+	files, err := blob.Attach(c.dir, paths)
 	if err != nil {
 		return err
 	}
-	text = placeAttached(text, paths, files)
+	text = blob.PlaceAttached(text, paths, files)
 	return wrote(c.write(as, pos[0], "msg", msgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 }
 
@@ -573,11 +574,11 @@ func personCmd(c *client, pos []string) error {
 		return err
 	}
 	if v := q["avatar"]; v != "" {
-		refs, err := attach(platform.Home(), []string{v})
+		refs, err := blob.Attach(platform.Home(), []string{v})
 		if err != nil {
 			return err
 		}
-		q["avatar"] = blobFile(refs[0].Sha, refs[0].Name)
+		q["avatar"] = blob.File(refs[0].Sha, refs[0].Name)
 	}
 	q["name"] = pos[0]
 	var m map[string]person
@@ -1043,7 +1044,7 @@ type anyBody struct {
 	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces string
 	To, Options                                                                   []string
 	Fields                                                                        map[string]string
-	Files                                                                         []fileRef
+	Files                                                                         []blob.FileRef
 	TTL                                                                           int64
 }
 
@@ -1059,15 +1060,15 @@ func lineOf(v View) string {
 	}
 	switch v.Kind {
 	case "msg":
-		text, rest := placedPictures(platform.Home(), b.Text, b.Files)
+		text, rest := blob.PlacedPictures(platform.Home(), b.Text, b.Files)
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
 			fmt.Fprintf(&s, " (re #%s)", journal.Short(b.Thread))
 		}
 		// Files by their path on this device, which an agent can read.
 		for _, f := range rest {
-			p := blobPath(platform.Home(), blobFile(f.Sha, f.Name))
-			if !hasBlob(platform.Home(), blobFile(f.Sha, f.Name)) {
+			p := blob.Path(platform.Home(), blob.File(f.Sha, f.Name))
+			if !blob.Has(platform.Home(), blob.File(f.Sha, f.Name)) {
 				p = "not on this device yet"
 			}
 			fmt.Fprintf(&s, " [file %s, %s, %d KB: %s]", f.Name, f.Type, (f.Size+1023)/1024, p)

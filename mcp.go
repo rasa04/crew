@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -355,12 +356,12 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return roomText(st), nil
 	case "send":
-		paths := pictured(a.Text, a.Files)
-		files, err := attach(m.c.dir, paths)
+		paths := blob.Pictured(a.Text, a.Files)
+		files, err := blob.Attach(m.c.dir, paths)
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: placeAttached(a.Text, paths, files), To: a.To, Files: files}))
+		return wrote(m.c.write(me, a.Room, "msg", msgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
 	case "ask":
 		return wrote(m.c.write(me, a.Room, "ask", askBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":

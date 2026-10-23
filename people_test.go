@@ -5,20 +5,22 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rasa04/crew/internal/blob"
 )
 
 func TestSetPerson(t *testing.T) {
 	dir := t.TempDir()
-	ref, err := putBlob(dir, "me.png", strings.NewReader("png"), "")
+	ref, err := blob.Put(dir, "me.png", strings.NewReader("png"), "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pic, none, name := blobFile(ref.Sha, ref.Name), strings.Repeat("a", 64)+".png", "Абдурасул"
+	pic, none, name := blob.File(ref.Sha, ref.Name), strings.Repeat("a", 64)+".png", "Абдурасул"
 	if _, err := setPerson(dir, "rasa", &none, nil, nil, nil); err == nil {
 		t.Error("a file never uploaded was taken")
 	}
-	txt, _ := putBlob(dir, "notes.txt", strings.NewReader("txt"), "")
-	if f := blobFile(txt.Sha, txt.Name); func() error { _, err := setPerson(dir, "rasa", &f, nil, nil, nil); return err }() == nil {
+	txt, _ := blob.Put(dir, "notes.txt", strings.NewReader("txt"), "")
+	if f := blob.File(txt.Sha, txt.Name); func() error { _, err := setPerson(dir, "rasa", &f, nil, nil, nil); return err }() == nil {
 		t.Error("a text file was taken for a picture")
 	}
 	if _, err := setPerson(dir, "rasa", &pic, nil, nil, nil); err != nil {

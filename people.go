@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -48,7 +49,7 @@ func setPerson(dir, name string, avatar, display, gender, role *string) (map[str
 	}
 	p := m[name]
 	if avatar != nil {
-		if *avatar != "" && (!blobRe.MatchString(*avatar) || !picFileRe.MatchString(*avatar) || !hasBlob(dir, *avatar)) {
+		if *avatar != "" && (!blob.Re.MatchString(*avatar) || !picFileRe.MatchString(*avatar) || !blob.Has(dir, *avatar)) {
 			return m, fmt.Errorf("%q is not a picture uploaded here (png, jpeg, gif, webp)", *avatar)
 		}
 		p.Avatar = *avatar

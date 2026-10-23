@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/rasa04/crew/internal/blob"
 )
 
 // missingFiles: the files entries of the rooms carried name that are not on
@@ -23,7 +25,7 @@ func (s *Store) missingFiles(carried func(room string) bool) []string {
 	defer s.mu.Unlock()
 	var out []string
 	for f := range s.missing {
-		if hasBlob(s.dir, f) {
+		if blob.Has(s.dir, f) {
 			delete(s.missing, f)
 		} else if s.named(f, carried) {
 			out = append(out, f)
@@ -65,7 +67,7 @@ func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 			return 0, 0, err // what it names is unknown: nothing goes
 		}
 		for line := range bytes.SplitSeq(b, []byte{'\n'}) {
-			for _, f := range blobsOf(line) {
+			for _, f := range blob.Of(line) {
 				used[f] = true
 			}
 		}
@@ -85,7 +87,7 @@ func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 			continue
 		}
 		if yes {
-			if err := os.Remove(blobPath(dir, f.Name())); err != nil {
+			if err := os.Remove(blob.Path(dir, f.Name())); err != nil {
 				return n, size, err
 			}
 		}
