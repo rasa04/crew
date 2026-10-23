@@ -186,7 +186,11 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 	}
 	// A sync a feed, not one an entry: the lock is held through them, and
-	// nothing of the batch is seen before they are done.
+	// nothing of the batch is seen before they are done. The order file goes
+	// to the disk first, so the feeds' syncs make it durable too.
+	if len(written) > 0 {
+		flush(s.order)
+	}
 	for p := range written {
 		if err := syncPath(p, s.fsync); err != nil {
 			log.Printf("feed %s: %v", p, err)
@@ -221,9 +225,7 @@ func (s *Store) ingestLine(line []byte, via string) (*rec, error) {
 	if e.V != 1 || !isHexID(e.Room, 32) || !isHexID(e.Author, 64) || len(e.Body) > maxBody {
 		return nil, errors.New("malformed entry")
 	}
-	pub, _ := hex.DecodeString(e.Author)
-	sig, err := hex.DecodeString(st.Sig)
-	if err != nil || !ed25519.Verify(pub, st.E, sig) {
+	if !st.signed(e.Author) {
 		return nil, fmt.Errorf("bad signature on %s/%s seq %d", e.Room, short(e.Author), e.Seq)
 	}
 	sum := sha256.Sum256(st.E)

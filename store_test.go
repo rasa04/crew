@@ -145,6 +145,26 @@ func TestDamagedFeedRefusesWrites(t *testing.T) {
 	}
 }
 
+// The last line edited on disk keeps its chain but not its signature: it is
+// not taken in, and the feed takes no more.
+func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "one"})
+	mustPost(t, s, "", "r1", "msg", msgBody{Text: "two"})
+	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.owner.pub+".jsonl"))
+	b, _ := os.ReadFile(files[0])
+	os.WriteFile(files[0], bytes.Replace(b, []byte(`"two"`), []byte(`"too"`), 1), 0o600)
+
+	s2 := openTest(t, dir)
+	if st, _ := s2.RoomState("r1", 100); len(st.Entries) != 1 || !strings.Contains(string(st.Entries[0].Body), "one") {
+		t.Fatalf("%d entries after a tampered line, want the one before it", len(st.Entries))
+	}
+	if _, err := tryPost(s2, "", "r1", "msg", msgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
+		t.Fatalf("err = %v, want damaged feed", err)
+	}
+}
+
 func TestUnreadableFeedRefusesWrites(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)

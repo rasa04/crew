@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -16,9 +17,12 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 func (s *Store) loadRooms() error {
@@ -26,7 +30,14 @@ func (s *Store) loadRooms() error {
 	if err != nil {
 		return err
 	}
-	var recs []*rec
+	type feedRead struct {
+		path string
+		room *Room
+		recs []*rec
+		head feedHead
+		err  error
+	}
+	var reads []*feedRead
 	for _, d := range dirs {
 		if !d.IsDir() {
 			continue
@@ -38,12 +49,32 @@ func (s *Store) loadRooms() error {
 			return err
 		}
 		for _, f := range feeds {
-			rs, err := readFeed(f, room)
-			if err != nil {
-				log.Printf("feed %s: %v; writes to it are blocked until it is fixed", f, err)
-			}
-			recs = append(recs, rs...)
+			reads = append(reads, &feedRead{path: f, room: room})
 		}
+	}
+	// Feeds are read side by side: a line's signature takes ~45 µs to check,
+	// half a second for 10k entries on one core.
+	var wg sync.WaitGroup
+	cores := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for _, fr := range reads {
+		cores <- struct{}{}
+		wg.Go(func() {
+			fr.recs, fr.head, fr.err = readFeed(fr.path, fr.room.ID)
+			<-cores
+		})
+	}
+	wg.Wait()
+	var recs []*rec
+	for _, fr := range reads {
+		if fr.err != nil {
+			log.Printf("feed %s: %v; writes to it are blocked until it is fixed", fr.path, fr.err)
+		}
+		for _, r := range fr.recs {
+			r.room = fr.room
+		}
+		fr.head.recs = fr.recs
+		fr.room.feeds[strings.TrimSuffix(filepath.Base(fr.path), ".jsonl")] = fr.head
+		recs = append(recs, fr.recs...)
 	}
 	// One global (lamport, author) order makes replay deterministic on every node.
 	sort.Slice(recs, func(i, j int) bool { return before(recs[i], recs[j]) })
@@ -77,8 +108,11 @@ func (s *Store) arrival(recs []*rec) []*rec {
 	out := make([]*rec, 0, len(recs))
 	path := filepath.Join(s.dir, "order")
 	b, _ := os.ReadFile(path)
-	for line := range bytes.SplitSeq(b, []byte{'\n'}) {
-		f := strings.Fields(string(line))
+	// From the end: of two lines of one entry the earlier is of a write that
+	// failed, or was lost in a crash, before the one that landed (commit).
+	lines := bytes.Split(b, []byte{'\n'})
+	for i := len(lines) - 1; i >= 0; i-- {
+		f := strings.Fields(string(lines[i]))
 		if len(f) != 3 {
 			continue
 		}
@@ -88,6 +122,7 @@ func (s *Store) arrival(recs []*rec) []*rec {
 			delete(left, k)
 		}
 	}
+	slices.Reverse(out)
 	if len(left) == 0 {
 		return out
 	}
@@ -106,12 +141,6 @@ func (s *Store) arrival(recs []*rec) []*rec {
 	return out
 }
 
-// arrived records an entry's place in the arrival order. ponytail: no fsync;
-// a line lost in a crash puts its entry after the others on the next start.
-func (s *Store) arrived(r *rec) {
-	fmt.Fprintf(s.order, "%s %s %d\n", r.room.ID, r.Author, r.Seq)
-}
-
 func before(a, b *rec) bool {
 	return a.Lamport < b.Lamport || (a.Lamport == b.Lamport && a.Author < b.Author)
 }
@@ -120,15 +149,15 @@ func newer(l uint64, a string, curL uint64, curA string) bool {
 	return l > curL || (l == curL && a > curA)
 }
 
-// readFeed loads one author's feed. A partial last line is what a crash
-// mid-append leaves behind, so it is cut off; any other damage stops the read
-// and marks the feed broken.
-func readFeed(path string, room *Room) ([]*rec, error) {
+// readFeed loads one author's feed: its entries, without their room yet,
+// and its head. A partial last line is what a crash mid-append leaves
+// behind, so it is cut off; any other damage stops the read and marks the
+// feed broken.
+func readFeed(path, roomID string) ([]*rec, feedHead, error) {
 	author := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
-		room.feeds[author] = feedHead{broken: true} // seq 1 again would fork it
-		return nil, err
+		return nil, feedHead{broken: true}, err // seq 1 again would fork it
 	}
 	defer f.Close()
 	var (
@@ -136,7 +165,6 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 		off  int64
 		head feedHead
 	)
-	defer func() { head.recs = out; room.feeds[author] = head }()
 	br := bufio.NewReaderSize(f, 64<<10)
 	for {
 		b, err := br.ReadBytes('\n')
@@ -145,30 +173,27 @@ func readFeed(path string, room *Room) ([]*rec, error) {
 				log.Printf("feed %s: dropping %d-byte partial tail", path, len(b))
 				if err := f.Truncate(off); err != nil {
 					head.broken = true
-					return out, err
+					return out, head, err
 				}
 			}
-			return out, nil
+			return out, head, nil
 		}
 		if err != nil {
 			head.broken = true
-			return out, err
+			return out, head, err
 		}
-		r, err := parseLine(b, room.ID, author, head)
+		r, err := parseLine(b, roomID, author, head)
 		if err != nil {
 			head.broken = true
-			return out, fmt.Errorf("byte %d: %w", off, err)
+			return out, head, fmt.Errorf("byte %d: %w", off, err)
 		}
-		r.room, r.raw = room, b[:len(b)-1]
+		r.raw = b[:len(b)-1]
 		out = append(out, r)
 		head = feedHead{seq: r.Seq, id: r.ID}
 		off += int64(len(b))
 	}
 }
 
-// parseLine decodes one feed line and checks it continues the chain.
-// ponytail: signatures are not re-verified on load, the files are our own;
-// entries arriving from other nodes must be verified before they are stored.
 // decodeLine: a stored line's envelope and the entry it signs.
 func decodeLine(b []byte) (stored, Entry, error) {
 	var st stored
@@ -180,6 +205,15 @@ func decodeLine(b []byte) (stored, Entry, error) {
 	return st, e, err
 }
 
+// signed: whether the line is signed by author, the key in hex.
+func (st stored) signed(author string) bool {
+	pub, err := hex.DecodeString(author)
+	sig, err2 := hex.DecodeString(st.Sig)
+	return err == nil && err2 == nil && len(pub) == ed25519.PublicKeySize && ed25519.Verify(pub, st.E, sig)
+}
+
+// parseLine decodes one feed line and checks it continues the chain and is
+// its author's: a file edited by hand or by another program is not taken in.
 func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
 	st, e, err := decodeLine(b)
 	if err != nil {
@@ -190,6 +224,9 @@ func parseLine(b []byte, roomID, author string, head feedHead) (*rec, error) {
 	}
 	if e.Seq != head.seq+1 || e.Prev != head.id {
 		return nil, fmt.Errorf("chain breaks at seq %d", e.Seq)
+	}
+	if !st.signed(author) {
+		return nil, fmt.Errorf("bad signature at seq %d", e.Seq)
 	}
 	sum := sha256.Sum256(st.E)
 	return &rec{Entry: e, ID: hex.EncodeToString(sum[:])}, nil
@@ -207,9 +244,17 @@ func roomID(name string) string {
 // line ends with its newline; via names the peer it came from. Unsynced, its
 // feed is the caller's to sync before the store's lock lets anyone see it.
 func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string, synced bool) (*rec, error) {
-	sync := s.fsync
-	if !synced {
-		sync = nil
+	// Its place in the arrival order goes first, handed to the disk before the
+	// feed's sync: that one drive flush (F_FULLFSYNC on macOS, ~5 ms; a second
+	// one an entry would double it) makes both durable. A failed write leaves
+	// its order line behind, and the retry's later line wins (arrival).
+	fmt.Fprintf(s.order, "%s %s %d\n", room.ID, e.Author, e.Seq)
+	var sync func(*os.File) error
+	if synced {
+		sync = func(f *os.File) error {
+			flush(s.order) // a lost order line costs its entry its place, not the entry
+			return s.fsync(f)
+		}
 	}
 	if err := appendLine(s.feedPath(room.ID, e.Author), line, sync); err != nil {
 		return nil, err
@@ -217,7 +262,6 @@ func (s *Store) commit(room *Room, e Entry, id string, line []byte, via string, 
 	r := &rec{Entry: e, ID: id, Pos: uint64(len(s.all)) + 1, room: room, raw: line[:len(line)-1], via: via}
 	s.lamport = max(s.lamport, e.Lamport)
 	s.all = append(s.all, r)
-	s.arrived(r)
 	room.feeds[e.Author] = feedHead{seq: e.Seq, id: id, recs: append(room.feeds[e.Author].recs, r)}
 	return r, nil
 }

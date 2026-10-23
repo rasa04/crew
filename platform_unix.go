@@ -87,6 +87,11 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 // replace puts from in place of to.
 func replace(from, to string) error { return os.Rename(from, to) }
 
+// flush hands what was written to f to the disk without the drive's own
+// flush (F_FULLFSYNC on macOS, which (*os.File).Sync does): the next full
+// sync of any file makes it durable too.
+func flush(f *os.File) error { return syscall.Fsync(int(f.Fd())) }
+
 // batchFile: only Windows runs a command through cmd.exe unasked.
 func batchFile(string) bool { return false }
 

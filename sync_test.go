@@ -463,6 +463,11 @@ func TestPositionsSurviveRestart(t *testing.T) {
 		}
 		return out
 	}
+	// A write that failed leaves its order line behind; the retry's later one counts.
+	order := filepath.Join(dirA, "order")
+	b2, _ := os.ReadFile(order)
+	lines := strings.Split(strings.TrimSpace(string(b2)), "\n")
+	os.WriteFile(order, []byte(lines[len(lines)-1]+"\n"+string(b2)), 0o600)
 	before, after := pos(a), pos(openTest(t, dirA))
 	if len(before) == 0 || len(before) != len(after) {
 		t.Fatalf("%d entries before, %d after", len(before), len(after))

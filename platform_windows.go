@@ -67,6 +67,9 @@ func startDetached(exe string, args []string, dir string, out *os.File) error {
 	return err
 }
 
+// flush makes what was written to f durable.
+func flush(f *os.File) error { return f.Sync() }
+
 // replace puts from in place of to. A reader holding to open (Go opens files
 // without delete sharing) makes the rename fail until it lets go: a moment.
 func replace(from, to string) error {
