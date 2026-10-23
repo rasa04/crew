@@ -135,7 +135,7 @@ func TestLease(t *testing.T) {
 
 	mustPost(t, s, "", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 60, Note: "build"})
 	_, err := tryPost(s, "bot", "stand", "lease", fold.LeaseBody{Op: "take"})
-	var busy *BusyError
+	var busy *fold.BusyError
 	if !errors.As(err, &busy) || busy.Holder != "alice" || busy.Res != "stand" {
 		t.Fatalf("err = %v, want busy by alice", err)
 	}
@@ -434,7 +434,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 			}
 			return ""
 		}
-		var busy *BusyError
+		var busy *fold.BusyError
 		if _, err := tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
 			t.Fatalf("want busy, got %v", err)
 		}
@@ -601,7 +601,7 @@ func TestLeaseLineWakesInTurn(t *testing.T) {
 		if a2, a3, a4 := heard("a2"), heard("a3"), heard("a4"); !strings.HasPrefix(a2, "m4 is free (released by a1); your turn") || a3 != "" || a4 != "" {
 			t.Fatalf("a2 heard %q, a3 %q, a4 %q", a2, a3, a4)
 		}
-		var busy *BusyError
+		var busy *fold.BusyError
 		if err := take("a3"); !errors.As(err, &busy) || busy.Holder != "" || !strings.HasPrefix(err.Error(), "m4 is free, but it is a2's turn until") {
 			t.Fatalf("a3 took a2's turn: %v", err)
 		}
@@ -741,7 +741,7 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 	mustPost(t, s, "builder", "builds", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
 	_, sb := s.Subscribe(Filter{For: "old", Room: "main4"}, s.Pos())
 	_, err := tryPost(s, "old", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "take"})
-	var busy *BusyError
+	var busy *fold.BusyError
 	if !errors.As(err, &busy) || busy.Room != "builds" || !strings.Contains(err.Error(), "in builds") {
 		t.Fatalf("taken from another room: %v", err)
 	}
@@ -904,7 +904,7 @@ func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	s2 := openTest(t, dir)
-	var busy *BusyError
+	var busy *fold.BusyError
 	if _, err := tryPost(s2, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a3"}) {
 		t.Fatalf("a2 refused: %v", err)
 	}
@@ -1079,11 +1079,6 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 	s.Join("carl")
 	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !slices.Equal(to(v), []string{"carl", "bot"}) {
 		t.Errorf("a reply goes to whom it quotes and whom it tags: %v", to(v))
-	}
-	for a, b := range map[string]bool{"bott": true, "bo": true, "bto": false, "return": false, "rasa": false} {
-		if near(a, "bot") != b {
-			t.Errorf("near(%q, bot) = %v", a, !b)
-		}
 	}
 }
 

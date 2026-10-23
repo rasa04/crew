@@ -562,7 +562,7 @@ func TestLeaseLineIsOneAcrossDevices(t *testing.T) {
 		push(a, b)
 		take(b, "pb")
 		push(b, a)
-		var busy *BusyError
+		var busy *fold.BusyError
 		if err := take(a, "pa2"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"pb"}) {
 			t.Fatalf("pa2 refused: %v", err)
 		}

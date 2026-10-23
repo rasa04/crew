@@ -71,8 +71,8 @@ type Room struct {
 	Files    map[string]int64 // blob file → the time of the newest entry naming it
 }
 
-// CardOf reads a card field; a room not yet created has none.
-func (r *Room) CardOf(k string) (string, bool) {
+// cardOf reads a card field; a room not yet created has none.
+func (r *Room) cardOf(k string) (string, bool) {
 	if r == nil {
 		return "", false
 	}
@@ -102,7 +102,7 @@ type Fold struct {
 	Roster
 	Rooms   map[string]*Room // by id
 	Missing map[string]bool  // blob files entries name that are not on this device: a round asks for them
-	dir     string           // the store's, where its blobs are
+	dir     string           // the store's: its blobs, rights.json and people.json
 	byName  map[string]*Room
 	refold  map[*Room]bool // rooms where a key became another person's after its entries there were folded
 }
@@ -158,24 +158,28 @@ func (f *Fold) Apply(r *Rec) {
 	}
 }
 
-// A kind is what the fold does with entries of one kind: apply folds one
-// into its room, past Apply's rules for every kind.
+// A kind is what the fold does with entries of one kind: prepare checks a
+// write of it and gives its body as stored, past Prepare's checks for every
+// kind; apply folds one into its room, past Apply's rules for every kind.
 type kind struct {
-	apply func(f *Fold, room *Room, r *Rec)
+	prepare func(f *Fold, w write) (any, error)
+	apply   func(f *Fold, room *Room, r *Rec)
 }
 
-// kinds: an entry of a kind not here folds nothing.
+// kinds: an entry of a kind not here folds nothing, and a kind without a
+// prepare is not written through Post: the store writes rooms, members and
+// waits itself, and Prepare checks an answer before its room is known.
 var kinds = map[string]kind{
 	"room":    {apply: (*Fold).applyRoom},
 	"member":  {apply: (*Fold).applyMember},
-	"mute":    {apply: (*Fold).applyMute},
-	"archive": {apply: (*Fold).applyArchive},
-	"msg":     {apply: (*Fold).applyMsg},
-	"ask":     {apply: (*Fold).applyAsk},
+	"mute":    {prepare: (*Fold).prepareMute, apply: (*Fold).applyMute},
+	"archive": {prepare: (*Fold).prepareMute, apply: (*Fold).applyArchive},
+	"msg":     {prepare: (*Fold).prepareMsg, apply: (*Fold).applyMsg},
+	"ask":     {prepare: (*Fold).prepareAsk, apply: (*Fold).applyAsk},
 	"answer":  {apply: (*Fold).applyAnswer},
-	"card":    {apply: (*Fold).applyCard},
-	"task":    {apply: (*Fold).applyTask},
-	"lease":   {apply: (*Fold).applyLease},
+	"card":    {prepare: (*Fold).prepareCard, apply: (*Fold).applyCard},
+	"task":    {prepare: (*Fold).prepareTask, apply: (*Fold).applyTask},
+	"lease":   {prepare: (*Fold).prepareLease, apply: (*Fold).applyLease},
 	"wait":    {apply: (*Fold).applyWait},
 }
 

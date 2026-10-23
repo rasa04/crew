@@ -5,7 +5,6 @@
 package store
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
@@ -16,15 +15,12 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
-	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
@@ -130,34 +126,6 @@ type PostReq struct {
 	Room string          `json:"room,omitempty"`
 	Kind string          `json:"kind"`
 	Body json.RawMessage `json:"body"`
-}
-
-// BusyError refuses a take: the resource is leased, or it is free but the
-// first in line has its turn (no Holder; Until is when the turn ends).
-type BusyError struct {
-	LeaseView
-	Ahead []string // who is in line before the one refused
-}
-
-func (e *BusyError) Error() string {
-	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
-	switch {
-	case e.Holder == "":
-		who := "the next in line" // its turn may have passed to the one refused as it queued
-		if len(e.Ahead) > 0 {
-			who = e.Ahead[0]
-		}
-		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, who, time.UnixMilli(e.Until).Format("15:04:05"))
-	case e.Room != "":
-		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
-	}
-	if e.Note != "" {
-		s += " (" + e.Note + ")"
-	}
-	if len(e.Ahead) > 0 {
-		s += "; in line before you: " + strings.Join(e.Ahead, ", ") + "; you hear when it is your turn"
-	}
-	return s
 }
 
 type Filter struct {
@@ -458,8 +426,8 @@ func (s *Store) Post(q PostReq) (View, error) {
 			return View{}, fmt.Errorf("%q is the human; agents write under their own name", q.As)
 		}
 	}
-	room, body, err := s.prepare(id, q)
-	if busy := (*BusyError)(nil); errors.As(err, &busy) {
+	room, body, err := s.fold.Prepare(id, q.Kind, q.Room, q.Body, s.now().UnixMilli())
+	if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
 		busy.Ahead = s.queue(id, strings.TrimSpace(q.Room), busy.Res)
 	}
 	if err != nil {
@@ -489,385 +457,6 @@ func (s *Store) Post(q PostReq) (View, error) {
 	return v, nil
 }
 
-// prepare validates a write and returns its normalized body. The room is nil
-// when it does not exist yet and the write is allowed to create it.
-func (s *Store) prepare(id *fold.Ident, q PostReq) (*fold.Room, any, error) {
-	if q.Kind == "answer" { // its room is its question's, found by id when none is named
-		return s.prepareAnswer(id, q)
-	}
-	name := strings.TrimSpace(q.Room)
-	if err := fold.CheckName(name); err != nil {
-		return nil, nil, err
-	}
-	room := s.fold.Room(name)
-	var b any
-	var err error
-	switch q.Kind {
-	case "msg":
-		b, err = s.prepareMsg(id, room, q.Body)
-	case "ask":
-		b, err = s.prepareAsk(id, room, q.Body)
-	case "card":
-		b, err = s.prepareCard(id, room, q.Body)
-	case "task":
-		b, err = s.prepareTask(room, q.Body)
-	case "lease":
-		b, err = s.prepareLease(id, name, room, q.Body)
-	case "mute", "archive":
-		b, err = s.prepareMute(id, q.Kind, name, room, q.Body)
-	default:
-		return nil, nil, fmt.Errorf("unsupported kind %q", q.Kind)
-	}
-	if err != nil {
-		return nil, nil, err
-	}
-	return room, b, nil
-}
-
-func (s *Store) prepareAnswer(id *fold.Ident, q PostReq) (*fold.Room, any, error) {
-	var b fold.AnswerBody
-	if err := strict(q.Body, &b); err != nil {
-		return nil, nil, err
-	}
-	room, a, err := s.findAsk(q.Room, b.Ask)
-	if err != nil {
-		return nil, nil, err
-	}
-	if a.AnsweredBy != "" {
-		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(a.ID), s.fold.Name(a.AnsweredBy), a.Answer)
-	}
-	// Its asker answers to close a question that no longer matters.
-	if !s.fold.Meant(a.To, id.Pub) && !slices.Contains(a.To, "all") && !s.fold.SameHuman(a.Author, id.Pub) {
-		return nil, nil, fmt.Errorf("#%s is addressed to %s", journal.Short(a.ID), strings.Join(a.To, ", "))
-	}
-	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
-		return nil, nil, errors.New("empty answer")
-	}
-	b.Ask = a.ID
-	return room, b, nil
-}
-
-func (s *Store) prepareMsg(id *fold.Ident, room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.MsgBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
-		return nil, errors.New("empty message")
-	}
-	for i, f := range b.Files {
-		f.Name = filepath.Base(strings.TrimSpace(f.Name))
-		if !journal.IsHexID(f.Sha, 64) || f.Name == "." || f.Name == "" || !blob.Has(s.dir, blob.File(f.Sha, f.Name)) {
-			return nil, fmt.Errorf("file %q is not uploaded here", f.Name)
-		}
-		b.Files[i] = f
-	}
-	var err error
-	if id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
-		tags, err := s.tagged(b.Text)
-		if err != nil {
-			return nil, err
-		}
-		if len(b.To) == 0 {
-			b.To = tags
-		} else if id.Kind == "human" { // the page names whom a reply quotes; tags in the text go too
-			b.To = append(b.To, tags...)
-		}
-	}
-	if b.To, err = s.checkNames(b.To); err != nil {
-		return nil, err
-	}
-	if len(b.To) == 0 && id.Kind == "human" {
-		// Untagged, a human speaks to the room's responsible agent when its
-		// card names one, else to everyone; a tag reaches anyone else.
-		b.To = []string{"all"}
-		if c, ok := room.CardOf("responsible"); ok && c != id.Name && s.fold.Known(c) {
-			b.To = []string{c}
-		}
-	}
-	if b.Thread != "" {
-		if b.Thread, err = s.resolve(room, b.Thread); err != nil {
-			return nil, err
-		}
-	}
-	return b, nil
-}
-
-func (s *Store) prepareAsk(id *fold.Ident, room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.AskBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
-		return nil, errors.New("empty question")
-	}
-	var err error
-	if len(b.To) == 0 {
-		if b.To, err = s.tagged(b.Text); err != nil {
-			return nil, err
-		}
-	}
-	if b.To, err = s.checkNames(b.To); err != nil {
-		return nil, err
-	}
-	if len(b.To) == 0 {
-		return nil, errors.New("ask needs a recipient")
-	}
-	if len(b.Options) > 10 {
-		return nil, errors.New("at most 10 options")
-	}
-	if b.Thread != "" {
-		if b.Thread, err = s.resolve(room, b.Thread); err != nil {
-			return nil, err
-		}
-	}
-	if b.Replaces != "" {
-		if b.Replaces, err = s.resolve(room, b.Replaces); err != nil {
-			return nil, err
-		}
-		switch old := room.Asks[b.Replaces]; {
-		case old == nil:
-			return nil, fmt.Errorf("#%s is not a question", journal.Short(b.Replaces))
-		case old.Author != id.Pub:
-			return nil, fmt.Errorf("#%s is not your question", journal.Short(b.Replaces))
-		case old.AnsweredBy != "":
-			return nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(old.ID), s.fold.Name(old.AnsweredBy), old.Answer)
-		}
-	}
-	if room != nil { // the same question twice would be two cards to answer
-		to := slices.Sorted(slices.Values(b.To))
-		for _, a := range room.Asks {
-			if a.Author == id.Pub && a.AnsweredBy == "" && a.ID != b.Replaces && a.Text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.To)), to) {
-				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", journal.Short(a.ID))
-			}
-		}
-	}
-	return b, nil
-}
-
-func (s *Store) prepareCard(id *fold.Ident, room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.CardBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if len(b.Fields) == 0 {
-		return nil, errors.New("no card fields")
-	}
-	// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
-	if b.Fields["mr"] != "" {
-		ticket, set := b.Fields["ticket"]
-		if !set && room != nil {
-			ticket = room.Card["ticket"].Val
-		}
-		if ticket == "" {
-			return nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
-		}
-	}
-	r, role := fold.LoadRights(s.dir), fold.LoadPeople(s.dir)[id.Name].Role // read once, not per field, under the store's lock
-	for k, v := range b.Fields {
-		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
-			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
-		}
-		if who := r.Card[k]; v != "" && id.Kind != "human" && !fold.Allowed(who, id.Name, role) { // clearing a step is anyone's: it only takes it back
-			return nil, fold.Refusal("setting the card's "+k, who)
-		}
-	}
-	return b, nil
-}
-
-func (s *Store) prepareTask(room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.TaskBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(fold.TaskStates, b.State) {
-		return nil, fmt.Errorf("task state must be one of %s", strings.Join(fold.TaskStates, ", "))
-	}
-	b.Text = strings.TrimSpace(b.Text)
-	if b.Task == "" {
-		if b.Text == "" {
-			return nil, errors.New("a new task needs a text")
-		}
-	} else {
-		var err error
-		if b.Task, err = s.resolveTask(room, b.Task); err != nil {
-			return nil, err
-		}
-	}
-	return b, nil
-}
-
-// prepareLease: name is the room the lease is written to, room nil until it exists.
-func (s *Store) prepareLease(id *fold.Ident, name string, room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.LeaseBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
-		b.Res = name
-	}
-	// A resource is one thing whichever room it is leased from: main4 held
-	// in one room is busy in every other.
-	l, where := s.fold.ActiveLease(b.Res, s.now().UnixMilli())
-	switch b.Op {
-	case "take":
-		if who := fold.LoadRights(s.dir).Lease[b.Res]; id.Kind != "human" && !fold.Allowed(who, id.Name, fold.LoadPeople(s.dir)[id.Name].Role) {
-			return nil, fold.Refusal("taking "+b.Res, who)
-		}
-		if b.TTL == 0 {
-			b.TTL = fold.DefaultTTL
-		}
-		if b.TTL < 1 || b.TTL > fold.MaxTTL {
-			return nil, errors.New("lease ttl must be 1s..24h")
-		}
-		if l != nil && l.Holder != id.Pub { // Post puts it in line
-			busy := &BusyError{LeaseView: s.leaseView(b.Res, l)}
-			if where != room {
-				busy.Room = where.Name
-			}
-			return nil, busy
-		}
-		// Free, but the first in line has its turn: the rest wait theirs. The
-		// human may take it any time.
-		if t := s.fold.TurnOf(b.Res, s.now().UnixMilli()); l == nil && id.Kind != "human" && t.Head < len(t.Line) && t.Line[t.Head].Pub != id.Pub {
-			return nil, &BusyError{LeaseView: LeaseView{Res: b.Res, Until: t.End}}
-		}
-		if l != nil && where != room { // a second lease would outlive a release
-			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
-		}
-	case "release":
-		if own := fold.LeaseIn(room, b.Res, s.now().UnixMilli()); own == nil || own.Holder != id.Pub {
-			if l != nil && l.Holder == id.Pub {
-				return nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
-			}
-			return nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
-		}
-		b.TTL, b.Note = 0, ""
-	default:
-		return nil, errors.New(`lease op must be "take" or "release"`)
-	}
-	return b, nil
-}
-
-// prepareMute checks both mute and archive: kind tells which.
-func (s *Store) prepareMute(id *fold.Ident, kind, name string, room *fold.Room, raw json.RawMessage) (any, error) {
-	var b fold.MuteBody
-	if err := strict(raw, &b); err != nil {
-		return nil, err
-	}
-	if room == nil {
-		return nil, fmt.Errorf("no room %q", name)
-	}
-	if id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
-		if kind == "archive" {
-			return nil, errors.New("rooms are archived by their human, from a terminal or the page")
-		}
-		return nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
-	}
-	if kind == "archive" && b.On && room.Card["step"].Val != "" {
-		return nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", name)
-	}
-	return b, nil
-}
-
-// tagged: the names a text tags. Lines in quotes and code are someone else's
-// words or the machine's, and an @word near no name ('@return' in a pasted
-// docblock) is no tag; one a letter off a name is a typo, refused with the name.
-func (s *Store) tagged(text string) ([]string, error) {
-	var out []string
-	fence := false
-	for l := range strings.SplitSeq(text, "\n") {
-		t := strings.TrimSpace(l)
-		if strings.HasPrefix(t, "```") {
-			fence = !fence
-			continue
-		}
-		if fence || strings.HasPrefix(t, ">") {
-			continue
-		}
-		for _, n := range mentions(codeSpanRe.ReplaceAllString(l, "")) {
-			if n == "all" || s.fold.Known(n) {
-				out = append(out, n)
-				continue
-			}
-			for _, k := range s.fold.KnownNames() {
-				if near(n, k) {
-					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
-				}
-			}
-		}
-	}
-	return out, nil
-}
-
-var codeSpanRe = regexp.MustCompile("`[^`]*`")
-
-// near: the same name but for case or one letter.
-func near(a, b string) bool {
-	a, b = strings.ToLower(a), strings.ToLower(b)
-	if a == b {
-		return true
-	}
-	ra, rb := []rune(a), []rune(b)
-	if len(ra) < len(rb) {
-		ra, rb = rb, ra
-	}
-	if len(ra)-len(rb) > 1 {
-		return false
-	}
-	i := 0
-	for i < len(rb) && ra[i] == rb[i] {
-		i++
-	}
-	if len(ra) == len(rb) {
-		return string(ra[i+1:]) == string(rb[i+1:]) // one letter changed
-	}
-	return string(ra[i+1:]) == string(rb[i:]) // one letter added
-}
-
-// mentions pulls @names out of a text; trailing dots and dashes are
-// punctuation, and an address like user@host is not a mention.
-func mentions(text string) []string {
-	var out []string
-	for _, m := range fold.MentionRe.FindAllStringSubmatch(text, -1) {
-		if n := strings.TrimRight(m[1], ".-_"); n != "" {
-			out = append(out, n)
-		}
-	}
-	return out
-}
-
-func strict(raw json.RawMessage, v any) error {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil {
-		return fmt.Errorf("bad body: %w", err)
-	}
-	return nil
-}
-
-// checkNames normalizes recipients and rejects unknown ones: a typo must not
-// silently send a message nobody will read.
-func (s *Store) checkNames(to []string) ([]string, error) {
-	var out []string
-	for _, n := range to {
-		n = strings.TrimPrefix(strings.TrimSpace(n), "@")
-		if n == "" || slices.Contains(out, n) {
-			continue
-		}
-		if n != "all" && !s.fold.Known(n) {
-			for _, k := range s.fold.KnownNames() {
-				if strings.EqualFold(k, n) {
-					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
-				}
-			}
-			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(s.fold.KnownNames(), ", "))
-		}
-		out = append(out, n)
-	}
-	return out, nil
-}
-
 // Wrote: whether name has said or done anything in a room: a room its join
 // created is bookkeeping, not work.
 func (s *Store) Wrote(name string) bool {
@@ -891,67 +480,6 @@ func (s *Store) askView(a *fold.Ask) AskView {
 
 func (s *Store) leaseView(res string, l *fold.Lease) LeaseView {
 	return LeaseView{Res: res, Holder: s.fold.Name(l.Holder), Until: l.Until, Note: l.Note}
-}
-
-// resolve expands a short entry id within a room.
-func (s *Store) resolve(room *fold.Room, prefix string) (string, error) {
-	prefix = strings.TrimPrefix(prefix, "#")
-	if room == nil || len(prefix) < 4 {
-		return "", fmt.Errorf("no entry #%s here", prefix)
-	}
-	var found string
-	for _, r := range room.Log {
-		if strings.HasPrefix(r.ID, prefix) {
-			if found != "" {
-				return "", fmt.Errorf("#%s is ambiguous", prefix)
-			}
-			found = r.ID
-		}
-	}
-	if found == "" {
-		return "", fmt.Errorf("no entry #%s in %s", prefix, room.Name)
-	}
-	return found, nil
-}
-
-func (s *Store) resolveTask(room *fold.Room, prefix string) (string, error) {
-	id, err := s.resolve(room, prefix)
-	if err != nil {
-		return "", err
-	}
-	if room.Tasks[id] == nil {
-		return "", fmt.Errorf("#%s is not a task", journal.Short(id))
-	}
-	return id, nil
-}
-
-// findAsk finds an ask by short id, in one room or across all of them.
-func (s *Store) findAsk(roomName, prefix string) (*fold.Room, *fold.Ask, error) {
-	prefix = strings.TrimPrefix(prefix, "#")
-	if len(prefix) < 4 {
-		return nil, nil, errors.New("ask id needs at least 4 characters")
-	}
-	var (
-		room *fold.Room
-		ask  *fold.Ask
-	)
-	for _, r := range s.fold.Rooms {
-		if roomName != "" && r.Name != roomName {
-			continue
-		}
-		for id, a := range r.Asks {
-			if strings.HasPrefix(id, prefix) {
-				if ask != nil {
-					return nil, nil, fmt.Errorf("#%s is ambiguous", prefix)
-				}
-				room, ask = r, a
-			}
-		}
-	}
-	if ask == nil {
-		return nil, nil, fmt.Errorf("no question #%s", prefix)
-	}
-	return room, ask, nil
 }
 
 // Card: one field of a room's card; "" when there is no such room.
@@ -1585,7 +1113,7 @@ func (s *Store) Enter(name string, rooms []string) error {
 func (s *Store) CheckNames(to []string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.checkNames(to)
+	return s.fold.CheckNames(to)
 }
 
 // Ours tells whether a participant is this device's human or one of their

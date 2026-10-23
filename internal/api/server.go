@@ -695,7 +695,7 @@ func (d *Daemon) routes() *http.ServeMux {
 			q.As = ""
 		}
 		v, err := s.Post(q)
-		if busy := (*store.BusyError)(nil); errors.As(err, &busy) {
+		if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
 			return nil, status{http.StatusConflict, err}
 		}
 		return v, err

@@ -1,0 +1,492 @@
+package fold
+
+// What a write is checked against before it is signed: its kind's rules,
+// the names it tags, the entries it points to, rights and roles, and the
+// leases held and the line for them.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/journal"
+)
+
+// BusyError refuses a take: the resource is leased, or it is free but the
+// first in line has its turn (no Holder; Until is when the turn ends).
+type BusyError struct {
+	Res    string
+	Holder string
+	Until  int64
+	Note   string
+	Room   string   // where it was taken, when that is not the room asked
+	Ahead  []string // who is in line before the one refused
+}
+
+func (e *BusyError) Error() string {
+	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
+	switch {
+	case e.Holder == "":
+		who := "the next in line" // its turn may have passed to the one refused as it queued
+		if len(e.Ahead) > 0 {
+			who = e.Ahead[0]
+		}
+		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, who, time.UnixMilli(e.Until).Format("15:04:05"))
+	case e.Room != "":
+		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
+	}
+	if e.Note != "" {
+		s += " (" + e.Note + ")"
+	}
+	if len(e.Ahead) > 0 {
+		s += "; in line before you: " + strings.Join(e.Ahead, ", ") + "; you hear when it is your turn"
+	}
+	return s
+}
+
+// Prepare validates a write, id's entry of kind to the room named roomName
+// at now, and returns its normalized body. The room is nil when it does not
+// exist yet and the write is allowed to create it.
+func (f *Fold) Prepare(id *Ident, kind, roomName string, body json.RawMessage, now int64) (*Room, any, error) {
+	if kind == "answer" { // its room is its question's, found by id when none is named
+		return f.prepareAnswer(id, roomName, body)
+	}
+	name := strings.TrimSpace(roomName)
+	if err := CheckName(name); err != nil {
+		return nil, nil, err
+	}
+	room := f.Room(name)
+	prepare := kinds[kind].prepare
+	if prepare == nil {
+		return nil, nil, fmt.Errorf("unsupported kind %q", kind)
+	}
+	b, err := prepare(f, write{id: id, kind: kind, name: name, room: room, body: body, now: now})
+	if err != nil {
+		return nil, nil, err
+	}
+	return room, b, nil
+}
+
+// A write is what a kind's prepare checks: who writes, of which kind, to
+// the room named name (room nil until it exists), the body as sent, and when.
+type write struct {
+	id   *Ident
+	kind string
+	name string
+	room *Room
+	body json.RawMessage
+	now  int64
+}
+
+func (f *Fold) prepareAnswer(id *Ident, roomName string, raw json.RawMessage) (*Room, any, error) {
+	var b AnswerBody
+	if err := strict(raw, &b); err != nil {
+		return nil, nil, err
+	}
+	room, a, err := f.findAsk(roomName, b.Ask)
+	if err != nil {
+		return nil, nil, err
+	}
+	if a.AnsweredBy != "" {
+		return nil, nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(a.ID), f.Name(a.AnsweredBy), a.Answer)
+	}
+	// Its asker answers to close a question that no longer matters.
+	if !f.Meant(a.To, id.Pub) && !slices.Contains(a.To, "all") && !f.SameHuman(a.Author, id.Pub) {
+		return nil, nil, fmt.Errorf("#%s is addressed to %s", journal.Short(a.ID), strings.Join(a.To, ", "))
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+		return nil, nil, errors.New("empty answer")
+	}
+	b.Ask = a.ID
+	return room, b, nil
+}
+
+func (f *Fold) prepareMsg(w write) (any, error) {
+	var b MsgBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
+		return nil, errors.New("empty message")
+	}
+	for i, file := range b.Files {
+		file.Name = filepath.Base(strings.TrimSpace(file.Name))
+		if !journal.IsHexID(file.Sha, 64) || file.Name == "." || file.Name == "" || !blob.Has(f.dir, blob.File(file.Sha, file.Name)) {
+			return nil, fmt.Errorf("file %q is not uploaded here", file.Name)
+		}
+		b.Files[i] = file
+	}
+	var err error
+	if w.id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
+		tags, err := f.tagged(b.Text)
+		if err != nil {
+			return nil, err
+		}
+		if len(b.To) == 0 {
+			b.To = tags
+		} else if w.id.Kind == "human" { // the page names whom a reply quotes; tags in the text go too
+			b.To = append(b.To, tags...)
+		}
+	}
+	if b.To, err = f.CheckNames(b.To); err != nil {
+		return nil, err
+	}
+	if len(b.To) == 0 && w.id.Kind == "human" {
+		// Untagged, a human speaks to the room's responsible agent when its
+		// card names one, else to everyone; a tag reaches anyone else.
+		b.To = []string{"all"}
+		if c, ok := w.room.cardOf("responsible"); ok && c != w.id.Name && f.Known(c) {
+			b.To = []string{c}
+		}
+	}
+	if b.Thread != "" {
+		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+func (f *Fold) prepareAsk(w write) (any, error) {
+	var b AskBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if b.Text = strings.TrimSpace(b.Text); b.Text == "" {
+		return nil, errors.New("empty question")
+	}
+	var err error
+	if len(b.To) == 0 {
+		if b.To, err = f.tagged(b.Text); err != nil {
+			return nil, err
+		}
+	}
+	if b.To, err = f.CheckNames(b.To); err != nil {
+		return nil, err
+	}
+	if len(b.To) == 0 {
+		return nil, errors.New("ask needs a recipient")
+	}
+	if len(b.Options) > 10 {
+		return nil, errors.New("at most 10 options")
+	}
+	if b.Thread != "" {
+		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
+			return nil, err
+		}
+	}
+	if b.Replaces != "" {
+		if b.Replaces, err = f.resolve(w.room, b.Replaces); err != nil {
+			return nil, err
+		}
+		switch old := w.room.Asks[b.Replaces]; {
+		case old == nil:
+			return nil, fmt.Errorf("#%s is not a question", journal.Short(b.Replaces))
+		case old.Author != w.id.Pub:
+			return nil, fmt.Errorf("#%s is not your question", journal.Short(b.Replaces))
+		case old.AnsweredBy != "":
+			return nil, fmt.Errorf("#%s is already answered by %s: %s", journal.Short(old.ID), f.Name(old.AnsweredBy), old.Answer)
+		}
+	}
+	if w.room != nil { // the same question twice would be two cards to answer
+		to := slices.Sorted(slices.Values(b.To))
+		for _, a := range w.room.Asks {
+			if a.Author == w.id.Pub && a.AnsweredBy == "" && a.ID != b.Replaces && a.Text == b.Text && slices.Equal(slices.Sorted(slices.Values(a.To)), to) {
+				return nil, fmt.Errorf("you already asked this: #%s; pass replaces to change it", journal.Short(a.ID))
+			}
+		}
+	}
+	return b, nil
+}
+
+func (f *Fold) prepareCard(w write) (any, error) {
+	var b CardBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if len(b.Fields) == 0 {
+		return nil, errors.New("no card fields")
+	}
+	// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
+	if b.Fields["mr"] != "" {
+		ticket, set := b.Fields["ticket"]
+		if !set && w.room != nil {
+			ticket = w.room.Card["ticket"].Val
+		}
+		if ticket == "" {
+			return nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
+		}
+	}
+	r, role := LoadRights(f.dir), LoadPeople(f.dir)[w.id.Name].Role // read once, not per field, under the store's lock
+	for k, v := range b.Fields {
+		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
+			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
+		}
+		if who := r.Card[k]; v != "" && w.id.Kind != "human" && !Allowed(who, w.id.Name, role) { // clearing a step is anyone's: it only takes it back
+			return nil, Refusal("setting the card's "+k, who)
+		}
+	}
+	return b, nil
+}
+
+func (f *Fold) prepareTask(w write) (any, error) {
+	var b TaskBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if !slices.Contains(TaskStates, b.State) {
+		return nil, fmt.Errorf("task state must be one of %s", strings.Join(TaskStates, ", "))
+	}
+	b.Text = strings.TrimSpace(b.Text)
+	if b.Task == "" {
+		if b.Text == "" {
+			return nil, errors.New("a new task needs a text")
+		}
+	} else {
+		var err error
+		if b.Task, err = f.resolveTask(w.room, b.Task); err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
+}
+
+// prepareLease: w.name is the room the lease is written to, w.room nil until it exists.
+func (f *Fold) prepareLease(w write) (any, error) {
+	var b LeaseBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if b.Res = strings.TrimSpace(b.Res); b.Res == "" {
+		b.Res = w.name
+	}
+	// A resource is one thing whichever room it is leased from: main4 held
+	// in one room is busy in every other.
+	l, where := f.ActiveLease(b.Res, w.now)
+	switch b.Op {
+	case "take":
+		if who := LoadRights(f.dir).Lease[b.Res]; w.id.Kind != "human" && !Allowed(who, w.id.Name, LoadPeople(f.dir)[w.id.Name].Role) {
+			return nil, Refusal("taking "+b.Res, who)
+		}
+		if b.TTL == 0 {
+			b.TTL = DefaultTTL
+		}
+		if b.TTL < 1 || b.TTL > MaxTTL {
+			return nil, errors.New("lease ttl must be 1s..24h")
+		}
+		if l != nil && l.Holder != w.id.Pub { // Post puts it in line
+			busy := &BusyError{Res: b.Res, Holder: f.Name(l.Holder), Until: l.Until, Note: l.Note}
+			if where != w.room {
+				busy.Room = where.Name
+			}
+			return nil, busy
+		}
+		// Free, but the first in line has its turn: the rest wait theirs. The
+		// human may take it any time.
+		if t := f.TurnOf(b.Res, w.now); l == nil && w.id.Kind != "human" && t.Head < len(t.Line) && t.Line[t.Head].Pub != w.id.Pub {
+			return nil, &BusyError{Res: b.Res, Until: t.End}
+		}
+		if l != nil && where != w.room { // a second lease would outlive a release
+			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
+		}
+	case "release":
+		if own := LeaseIn(w.room, b.Res, w.now); own == nil || own.Holder != w.id.Pub {
+			if l != nil && l.Holder == w.id.Pub {
+				return nil, fmt.Errorf("you hold %s in room %s; release it there", b.Res, where.Name)
+			}
+			return nil, fmt.Errorf("you do not hold a lease on %s", b.Res)
+		}
+		b.TTL, b.Note = 0, ""
+	default:
+		return nil, errors.New(`lease op must be "take" or "release"`)
+	}
+	return b, nil
+}
+
+// prepareMute checks both mute and archive: w.kind tells which.
+func (f *Fold) prepareMute(w write) (any, error) {
+	var b MuteBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	if w.room == nil {
+		return nil, fmt.Errorf("no room %q", w.name)
+	}
+	if w.id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
+		if w.kind == "archive" {
+			return nil, errors.New("rooms are archived by their human, from a terminal or the page")
+		}
+		return nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
+	}
+	if w.kind == "archive" && b.On && w.room.Card["step"].Val != "" {
+		return nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", w.name)
+	}
+	return b, nil
+}
+
+// tagged: the names a text tags. Lines in quotes and code are someone else's
+// words or the machine's, and an @word near no name ('@return' in a pasted
+// docblock) is no tag; one a letter off a name is a typo, refused with the name.
+func (f *Fold) tagged(text string) ([]string, error) {
+	var out []string
+	fence := false
+	for l := range strings.SplitSeq(text, "\n") {
+		t := strings.TrimSpace(l)
+		if strings.HasPrefix(t, "```") {
+			fence = !fence
+			continue
+		}
+		if fence || strings.HasPrefix(t, ">") {
+			continue
+		}
+		for _, n := range mentions(codeSpanRe.ReplaceAllString(l, "")) {
+			if n == "all" || f.Known(n) {
+				out = append(out, n)
+				continue
+			}
+			for _, k := range f.KnownNames() {
+				if near(n, k) {
+					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+var codeSpanRe = regexp.MustCompile("`[^`]*`")
+
+// near: the same name but for case or one letter.
+func near(a, b string) bool {
+	a, b = strings.ToLower(a), strings.ToLower(b)
+	if a == b {
+		return true
+	}
+	ra, rb := []rune(a), []rune(b)
+	if len(ra) < len(rb) {
+		ra, rb = rb, ra
+	}
+	if len(ra)-len(rb) > 1 {
+		return false
+	}
+	i := 0
+	for i < len(rb) && ra[i] == rb[i] {
+		i++
+	}
+	if len(ra) == len(rb) {
+		return string(ra[i+1:]) == string(rb[i+1:]) // one letter changed
+	}
+	return string(ra[i+1:]) == string(rb[i:]) // one letter added
+}
+
+// mentions pulls @names out of a text; trailing dots and dashes are
+// punctuation, and an address like user@host is not a mention.
+func mentions(text string) []string {
+	var out []string
+	for _, m := range MentionRe.FindAllStringSubmatch(text, -1) {
+		if n := strings.TrimRight(m[1], ".-_"); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func strict(raw json.RawMessage, v any) error {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		return fmt.Errorf("bad body: %w", err)
+	}
+	return nil
+}
+
+// CheckNames normalizes recipients and rejects unknown ones: a typo must not
+// silently send a message nobody will read.
+func (f *Fold) CheckNames(to []string) ([]string, error) {
+	var out []string
+	for _, n := range to {
+		n = strings.TrimPrefix(strings.TrimSpace(n), "@")
+		if n == "" || slices.Contains(out, n) {
+			continue
+		}
+		if n != "all" && !f.Known(n) {
+			for _, k := range f.KnownNames() {
+				if strings.EqualFold(k, n) {
+					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
+				}
+			}
+			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(f.KnownNames(), ", "))
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// resolve expands a short entry id within a room.
+func (f *Fold) resolve(room *Room, prefix string) (string, error) {
+	prefix = strings.TrimPrefix(prefix, "#")
+	if room == nil || len(prefix) < 4 {
+		return "", fmt.Errorf("no entry #%s here", prefix)
+	}
+	var found string
+	for _, r := range room.Log {
+		if strings.HasPrefix(r.ID, prefix) {
+			if found != "" {
+				return "", fmt.Errorf("#%s is ambiguous", prefix)
+			}
+			found = r.ID
+		}
+	}
+	if found == "" {
+		return "", fmt.Errorf("no entry #%s in %s", prefix, room.Name)
+	}
+	return found, nil
+}
+
+func (f *Fold) resolveTask(room *Room, prefix string) (string, error) {
+	id, err := f.resolve(room, prefix)
+	if err != nil {
+		return "", err
+	}
+	if room.Tasks[id] == nil {
+		return "", fmt.Errorf("#%s is not a task", journal.Short(id))
+	}
+	return id, nil
+}
+
+// findAsk finds an ask by short id, in one room or across all of them.
+func (f *Fold) findAsk(roomName, prefix string) (*Room, *Ask, error) {
+	prefix = strings.TrimPrefix(prefix, "#")
+	if len(prefix) < 4 {
+		return nil, nil, errors.New("ask id needs at least 4 characters")
+	}
+	var (
+		room *Room
+		ask  *Ask
+	)
+	for _, r := range f.Rooms {
+		if roomName != "" && r.Name != roomName {
+			continue
+		}
+		for id, a := range r.Asks {
+			if strings.HasPrefix(id, prefix) {
+				if ask != nil {
+					return nil, nil, fmt.Errorf("#%s is ambiguous", prefix)
+				}
+				room, ask = r, a
+			}
+		}
+	}
+	if ask == nil {
+		return nil, nil, fmt.Errorf("no question #%s", prefix)
+	}
+	return room, ask, nil
+}
