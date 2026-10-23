@@ -37,6 +37,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/web"
 )
 
 type share struct {
@@ -347,7 +348,7 @@ func (d *daemon) shareRoutes() http.Handler {
 	}
 	mux.HandleFunc("GET /s/{token}", with(func(w http.ResponseWriter, r *http.Request, _ share) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(uiPage)
+		w.Write(web.Page)
 	}))
 	// Another person's Crew joins by an invite's code, and syncs the room it
 	// let them into.
@@ -369,9 +370,9 @@ func (d *daemon) shareRoutes() http.Handler {
 		writeJSON(w, map[string]string{"pub": s.owner.pub, "name": s.Owner(), "room": sh.Room})
 	})
 	mux.Handle("/peer/", peerAuth(d.peerRoutes(), d.guestScope))
-	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { serveFont(w, r) }))
+	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { web.ServeFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": uiRev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))

@@ -6,9 +6,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,33 +26,8 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/web"
 )
-
-//go:embed ui.html
-var uiPage []byte
-
-// The page's typefaces, Latin and Cyrillic, served from the binary: a link
-// opened without the internet looks the same.
-//
-//go:embed fonts/*.woff2
-var fontFiles embed.FS
-
-// fontFiles holds only fonts, and a name with ".." is no valid path in it.
-func serveFont(w http.ResponseWriter, r *http.Request) {
-	b, err := fontFiles.ReadFile("fonts/" + r.PathValue("file"))
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "font/woff2")
-	w.Header().Set("Cache-Control", "no-cache") // asked again each time, answered 304: a font a new build changes reaches the page
-	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(b)))
-	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
-}
-
-// uiRev names this build's page: an open tab whose daemon came back with
-// another one reloads.
-var uiRev = fmt.Sprintf("%x", sha256.Sum256(uiPage))[:12]
 
 type ctxKey struct{}
 
@@ -358,14 +331,14 @@ func (d *daemon) routes() *http.ServeMux {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("X-Frame-Options", "DENY") // no page frames it to borrow a click; it frames nothing of its own
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-		w.Write(uiPage)
+		w.Write(web.Page)
 	}
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path
 	mux.HandleFunc("GET /-/settings", page)
-	mux.HandleFunc("GET /fonts/{file}", serveFont)
-	mux.HandleFunc("GET /sw.js", serveStatic("text/javascript; charset=utf-8", swJS))
-	mux.HandleFunc("GET /icon.png", serveStatic("image/png", iconPNG))
+	mux.HandleFunc("GET /fonts/{file}", web.ServeFont)
+	mux.HandleFunc("GET /sw.js", serveStatic("text/javascript; charset=utf-8", web.SW))
+	mux.HandleFunc("GET /icon.png", serveStatic("image/png", web.Icon))
 	// Notifications on a device: the page subscribes with the daemon's VAPID key.
 	mux.HandleFunc("GET /api/push", func(w http.ResponseWriter, r *http.Request) {
 		k, err := d.push.publicKey()
@@ -402,7 +375,7 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "agents": s.LocalAgents(), "ui": uiRev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.localAgent(name), "agents": s.LocalAgents(), "ui": web.Rev})
 	})
 	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]bool{"stopping": true})

@@ -37,12 +37,6 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-//go:embed sw.js
-var swJS []byte
-
-//go:embed icon.png
-var iconPNG []byte
-
 var b64 = base64.RawURLEncoding
 
 // pushSub is a PushSubscription as the page's toJSON gives it, with the

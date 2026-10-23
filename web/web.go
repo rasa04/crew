@@ -1,0 +1,43 @@
+// Package web is the page and what it loads, built into the binary.
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"embed"
+	"fmt"
+	"net/http"
+	"time"
+)
+
+//go:embed ui.html
+var Page []byte
+
+//go:embed sw.js
+var SW []byte
+
+//go:embed icon.png
+var Icon []byte
+
+// The page's typefaces, Latin and Cyrillic, served from the binary: a link
+// opened without the internet looks the same.
+//
+//go:embed fonts/*.woff2
+var fontFiles embed.FS
+
+// ServeFont: fontFiles holds only fonts, and a name with ".." is no valid path in it.
+func ServeFont(w http.ResponseWriter, r *http.Request) {
+	b, err := fontFiles.ReadFile("fonts/" + r.PathValue("file"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "font/woff2")
+	w.Header().Set("Cache-Control", "no-cache") // asked again each time, answered 304: a font a new build changes reaches the page
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256.Sum256(b)))
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(b))
+}
+
+// Rev names this build's page: an open tab whose daemon came back with
+// another one reloads.
+var Rev = fmt.Sprintf("%x", sha256.Sum256(Page))[:12]
