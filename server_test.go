@@ -200,7 +200,7 @@ func TestUIGuard(t *testing.T) {
 	}
 	req, _ = http.NewRequest("GET", base+"/", nil)
 	req.AddCookie(cookie)
-	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "SAMEORIGIN" {
+	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "DENY" || resp.Header.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Errorf("the page can be framed: %v", err)
 	}
 	req, _ = http.NewRequest("GET", base+"/api/peers", nil)
@@ -657,5 +657,23 @@ func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	}
 	if st, err := c.room("r", 6000); err != nil || len(st.Entries) != 60 {
 		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)
+	}
+}
+
+// A watch from a Monitor runs under shells: its session is the process past them.
+func TestSessionPIDSkipsShells(t *testing.T) {
+	tree := map[int]struct {
+		ppid int
+		name string
+	}{40: {30, "/bin/zsh"}, 30: {20, "-zsh"}, 20: {10, "claude"}, 10: {1, "launchd"}}
+	parent := func(pid int) (int, string, bool) { p, ok := tree[pid]; return p.ppid, p.name, ok }
+	if got := sessionPID(40, parent); got != 20 {
+		t.Fatalf("session %d, want 20: the shells are skipped, claude is not", got)
+	}
+	if got := sessionPID(20, parent); got != 20 {
+		t.Fatalf("session %d, want 20: no shell between", got)
+	}
+	if got := sessionPID(99, parent); got != 99 {
+		t.Fatalf("session %d, want 99: an unknown parent stays as given", got)
 	}
 }

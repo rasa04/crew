@@ -47,3 +47,10 @@ func TestOnExitFiresWhenTheProcessEnds(t *testing.T) {
 		t.Fatal("never heard the process end")
 	}
 }
+
+func TestParentOf(t *testing.T) {
+	ppid, name, ok := parentOf(os.Getpid())
+	if !ok || ppid != os.Getppid() || name == "" {
+		t.Fatalf("parentOf(self) = %d %q %v, want %d", ppid, name, ok, os.Getppid())
+	}
+}

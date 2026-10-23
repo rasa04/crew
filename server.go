@@ -330,8 +330,8 @@ func (d *daemon) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	page := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("X-Frame-Options", "SAMEORIGIN") // no other page frames it to borrow a click
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+		w.Header().Set("X-Frame-Options", "DENY") // no page frames it to borrow a click; it frames nothing of its own
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 		w.Write(uiPage)
 	}
 	mux.HandleFunc("GET /{$}", page)
@@ -913,9 +913,25 @@ func (c *client) wait(f Filter, after uint64, timeout int) ([]View, error) {
 	return out, err
 }
 
+// sessionPID: the session a command runs for: its parent, or past the shells
+// between them, as a Monitor runs it under `zsh -c` (bash, sh, …), so its
+// watch is the same session's as the join of the MCP server beside it.
+func sessionPID(pid int, parent func(int) (int, string, bool)) int {
+	for range 8 { // a shell in a shell in a shell is already a lot
+		ppid, name, ok := parent(pid)
+		if !ok || ppid <= 1 || !shells[strings.TrimPrefix(filepath.Base(name), "-")] { // "-zsh": a login shell
+			break
+		}
+		pid = ppid
+	}
+	return pid
+}
+
+var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true, "ksh": true}
+
 // watch streams events to fn until the stream breaks; it returns the last pos seen.
 func (c *client) watch(ctx context.Context, f Filter, after uint64, fn func(View)) (uint64, error) {
-	session := cmp.Or(f.Session, os.Getppid()) // the session it prints to, unless told: a Monitor's watch runs under a shell
+	session := cmp.Or(f.Session, sessionPID(os.Getppid(), parentOf)) // the session it prints to, unless told
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {

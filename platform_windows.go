@@ -127,3 +127,7 @@ func onExit(pid int, fn func()) {
 func noWindow() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{CreationFlags: createNoWindow, HideWindow: true}
 }
+
+// parentOf: on Windows the watch takes its parent as the session; Git Bash
+// gives $PPID as 1 anyway (heldElsewhere).
+func parentOf(int) (int, string, bool) { return 0, "", false }

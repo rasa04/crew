@@ -326,7 +326,6 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 :is(#sortMenu, #sure):popover-open { opacity: 1; scale: 1; translate: 0 0;
   transition: opacity .18s ease-out, scale .26s cubic-bezier(.2, .8, .2, 1), translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
 @starting-style { :is(#sortMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
-@media (prefers-reduced-motion: reduce) { #sortMenu, #sure { scale: 1; translate: 0 0; } }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
 .node.todo svg { opacity: .5; }
 .node.ok { --c: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 24%, var(--panel)); }
@@ -632,7 +631,6 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 @keyframes rim { to { --rim: 360deg; } }
 @keyframes swing { 0%, 100% { rotate: -14deg; } 50% { rotate: 14deg; } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
-@media (prefers-reduced-motion: reduce) { #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before { animation: none; } }
 #attachBtn { align-self: flex-end; margin-left: -8px; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .files a.pic { display: block; line-height: 0; }
@@ -845,7 +843,6 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #down:active { scale: .9; transition: scale .1s; }
 #down svg { width: 18px; height: 18px; transition: translate .25s var(--spring); }
 #down:hover svg { translate: 0 2px; }
-@media (prefers-reduced-motion: reduce) { #down, #down[hidden], #down svg { transition: opacity .15s, visibility 0s; } }
 /* One place for errors on every page, Home and Settings too; a click puts it away. */
 #err { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
 #err:empty { display: none; }
@@ -857,7 +854,6 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 body:not(.booting) #curtain { opacity: 0; }
 @keyframes curtainSpin { to { rotate: 1turn; } }
 @keyframes curtainRing { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #curtain { transition: none; } #curtain i { animation: curtainRing .3s .5s both; } }
 body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
 body.offline main :is(button, input, select, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
 body.offline #err { display: none; } /* every failure now is that one, said on top */
@@ -892,7 +888,6 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .clk .vis { display: inline-flex; }
 .clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .63s cubic-bezier(.2, .8, .3, 1), opacity .5s, transform .63s cubic-bezier(.2, .8, .3, 1); }
 #log li:hover .clk .sec, #log li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) { .clk .sec { transition: none; } }
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
@@ -1035,7 +1030,6 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip.out { animation: mistOut .2s ease-in forwards; }
 @keyframes mistIn { from { opacity: 0; scale: .35; } 35% { opacity: 1; } }
 @keyframes mistOut { from { opacity: 1; } to { opacity: 0; scale: 1.05; translate: 0 -6px; } }
-@media (prefers-reduced-motion: reduce) { #tip.on, #tip.out { animation: none; } }
 /* The question before a step taken by a slip of the hand, in the tooltip's look. */
 #sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border-radius: 12px; font-size: calc(12.5px * var(--fs, 1)); line-height: 17px; }
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
@@ -1183,6 +1177,12 @@ aside summary:hover { color: var(--fg); }
   .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; }
   #composer .box { transition: border-color .15s !important; }
   .dots i { animation: none; opacity: .7; }
+  #sortMenu, #sure { scale: 1; translate: 0 0; }
+  #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before { animation: none; }
+  #down, #down[hidden], #down svg { transition: opacity .15s, visibility 0s; }
+  #curtain { transition: none; } #curtain i { animation: curtainRing .3s .5s both; }
+  .clk .sec { transition: none; }
+  #tip.on, #tip.out { animation: none; }
 }
 </style>
 </head>
@@ -1653,6 +1653,8 @@ const GLYPHS = {
   folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
+// still: this human asked their system for less motion; what moves holds still.
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const glyph = k => {
   const g = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'});
   g.innerHTML = GLYPHS[k] ?? ''; // a step this page no longer draws (jira) stays blank
@@ -1733,7 +1735,7 @@ function showTrack(card) {
     const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
     kids.push(rail, now);
     // Another step told comes in where the last one stood: rising a little out of a blur.
-    if (box.told !== told && box.told && !matchMedia('(prefers-reduced-motion: reduce)').matches) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+    if (box.told !== told && box.told && !still()) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});
     box.told = told;
   } else kids.push(el('div', 'nowTxt', el('span', '', glyph('wait'), T.waits + ': ' + waiting)));
   box.replaceChildren(...kids);
@@ -2235,7 +2237,7 @@ function renderRooms(rooms, picked = false) {
 // once they are gone. With reduced motion, at once.
 function slide(box, open, then) {
   const ul = box.children.length > 1 && box.lastElementChild;
-  if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return then?.();
+  if (!ul || still()) return then?.();
   const o = {duration: open ? 260 : 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}, h = ul.getBoundingClientRect().height + 'px', bg = getComputedStyle(box).backgroundColor, m = getComputedStyle(ul).marginTop;
   const way = (a, b) => open ? [a, b] : [b, a];
   ul.style.overflow = 'hidden';
@@ -2800,7 +2802,7 @@ document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="
 const [fogPush, fogBlur] = document.querySelectorAll('#fog feDisplacementMap, #fog feGaussianBlur');
 let fogNow = 0, fogRun = 0;
 function fog(to, ms) {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (still()) return;
   const run = ++fogRun, from = fogNow, t0 = performance.now();
   tipBox.style.filter = 'url(#fog)';
   requestAnimationFrame(function step(now) {
@@ -2892,7 +2894,7 @@ function dock() {
   if (Math.abs(h - was) < .5) return;
   $('main').style.setProperty('--dock', h + 'px');
   // The box came or went: the end moves at once, and what moved glides from where it stood, drawn by the GPU, not laid out each frame.
-  if (toggled && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (toggled && !still()) {
     const at = stick;
     if (at) log.scrollTop = log.scrollHeight;
     const glide = node => node.animate([{transform: `translateY(${h - was}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
@@ -2977,7 +2979,7 @@ function foldRow(r) {
   for (const a of r.getAnimations()) if (a.id === 'fold') a.cancel();
   r.dataset.open = open ? '1' : '';
   r.classList.toggle('open', open);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (still()) return;
   const to = [r.offsetWidth, r.offsetHeight];
   r.classList.add('open');
   r.animate({scale: [1, 1.04, 1]}, {id: 'fold', duration: 260, easing: 'ease-out'});
@@ -3069,9 +3071,9 @@ function draggable(r) {
       delete freeAt[r.dataset.who]; // kept till now: a tick while it melts leaves it where it hangs
       keepFree();
       placeFree(r);
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) r.animate({opacity: [0, 1], scale: [.86, 1], filter: ['blur(6px)', 'blur(0)']}, {duration: 420, easing: 'cubic-bezier(.2, .9, .3, 1.35)'});
+      if (!still()) r.animate({opacity: [0, 1], scale: [.86, 1], filter: ['blur(6px)', 'blur(0)']}, {duration: 420, easing: 'cubic-bezier(.2, .9, .3, 1.35)'});
     };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return back();
+    if (still()) return back();
     r.goingBack = true;
     const out = r.animate({opacity: [1, 0], scale: [1, .86], filter: ['blur(0)', 'blur(6px)']}, {duration: 200, easing: 'ease-in', fill: 'forwards'});
     out.onfinish = () => { out.cancel(); back(); };
@@ -3081,7 +3083,7 @@ function draggable(r) {
 // once and back, as something with give would.
 function spring(row, from, to) {
   const dw = to - from;
-  if (Math.abs(dw) < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (Math.abs(dw) < 2 || still()) return;
   row.getAnimations().filter(a => a.id === 'spring').forEach(a => a.cancel());
   row.animate([{width: from + 'px', easing: 'cubic-bezier(.3, .8, .4, 1)'}, {width: to + dw * .12 + 'px', offset: .55, easing: 'cubic-bezier(.4, 0, .3, 1)'}, {width: to + 'px'}],
     {duration: 560}).id = 'spring';
@@ -4173,7 +4175,7 @@ $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smoot
 // to hold them. The same button, Esc or a press elsewhere brings the name back.
 let headMode = '';
 function setMode(k, ...kids) {
-  const h = $('main header'), box = $('#headMode'), from = h.offsetHeight, glide = from && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const h = $('main header'), box = $('#headMode'), from = h.offsetHeight, glide = from && !still();
   for (const a of h.getAnimations({subtree: true})) if (a.id === 'island') a.cancel(); // a glide cut short gives way to this one
   headMode = k;
   const was = h.querySelector(':scope > .icon.cur');
@@ -4218,7 +4220,7 @@ const unmode = () => { if (headMode) setMode(''); };
 // Any tap on the island is felt: it swells once, whatever was pressed in it; a slider dragged is not a tap.
 $('main header').addEventListener('pointerdown', e => {
   const h = e.currentTarget;
-  if (e.target.closest('input') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (e.target.closest('input') || still()) return;
   for (const a of h.getAnimations()) if (a.id === 'tap') a.cancel();
   h.animate({scale: [1, 1.012, 1]}, {id: 'tap', duration: 320, easing: 'ease-in-out'});
 });
@@ -4410,7 +4412,8 @@ api('/api/whoami').then(w => {
     api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
   };
   setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
-  showBusy(); setInterval(showBusy, 2000); // a link shows who works too, of its room
+  const poll = () => setTimeout(() => showBusy().finally(poll), Object.keys(busy).length ? 2000 : 5000); // every 2 s while someone works, 5 s while nobody
+  showBusy().finally(poll); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
   if (!w.shared) { showCache(); setInterval(showCache, 5 * 60000); }
 }).catch(e => { $('#err').textContent = e.message; lift(); }); // a page the guard turned away says how to get in

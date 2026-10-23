@@ -601,9 +601,9 @@ export const register: Register = on => {
   })
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     const command = String((e as { command?: unknown }).command ?? '')
-    // A script under the skill's folder, as a path: reading its SKILL.md is anyone's. It guards against
-    // slips, not against an agent set on it (cd into the folder, a variable).
-    const deny = await skillDeny($, m, e.agentId, rules => Object.keys(rules).find(k => new RegExp(`/${k.replace(/[^\w-]/g, '\\$&')}/(?:[^\\s/]+/)*scripts/`).test(command)))
+    // A script under the skill's folder, as a path or after a cd into it: reading its SKILL.md is
+    // anyone's. It guards against slips, not against an agent set on it (a variable).
+    const deny = await skillDeny($, m, e.agentId, rules => Object.keys(rules).find(k => new RegExp(`/${k.replace(/[^\w-]/g, '\\$&')}(?![\\w-])[\\s\\S]*(?:^|[^\\w-])scripts/`).test(command)))
     return deny === undefined ? next(e) : { deny }
   })
 

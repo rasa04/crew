@@ -728,3 +728,20 @@ test('a subagent that ends its turn on helpers still at work stays at work', asy
   await end()
   expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off'])
 })
+
+test('the script of a skill is kept to its runner after a cd into the skill too', async ($, on) => {
+  const ran: string[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Bash' }, (_$, e) => { ran.push(String((e as { command?: unknown }).command)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rights' ? '{"skill":{"stand-reload":["builder"]}}' : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  const cd = await $.tool.call({ tool: 'Bash', command: 'cd ~/.claude/skills/stand-reload && ./scripts/reload.sh main4' })
+  await $.tool.call({ tool: 'Bash', command: 'cd ~/.claude/skills/stand-reload && cat SKILL.md' }) // reading is anyone's
+  await $.tool.call({ tool: 'Bash', command: 'cd ~/.claude/skills/stand-reload-v2 && ./scripts/x' }) // another skill's name, not this one
+  expect((cd as { deny?: string }).deny).toContain('@builder')
+  expect(ran).toEqual(['cd ~/.claude/skills/stand-reload && cat SKILL.md', 'cd ~/.claude/skills/stand-reload-v2 && ./scripts/x'])
+})
