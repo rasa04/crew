@@ -82,6 +82,7 @@ type Mod = {
   sending: boolean
   names: Map<string, string> // agent id → its description, the Crew name it works as
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
+  helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
   // A role's type (crew-editor) → the copy of its agent file registered with
@@ -153,6 +154,15 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
   return m.names.get(agentId)
 }
 
+// helped: whether a loop waits on its own background work, or anything it
+// started still runs.
+async function helped($: EngineInterface, agentId: string): Promise<boolean> {
+  const list = await $.agent.list()
+  const live = (x: { status: string }) => ['running', 'waiting', 'pending'].includes(x.status)
+  const under = (id: string): boolean => list.some(x => x.parentId === id && (live(x) || under(x.id)))
+  return list.find(x => x.id === agentId)?.status === 'waiting' || under(agentId)
+}
+
 // ownerOf: the loop a loop works for. A subagent's own helpers (the audit an
 // auditor started and waits on) work for it, so their steps show it at work;
 // the nearest loop up with a Crew name of this session, or the topmost.
@@ -188,6 +198,19 @@ async function report($: EngineInterface, m: Mod, step: string | undefined, on: 
   const agentId = await ownerOf($, m, step)
   const name = await nameOf($, m, agentId)
   if (name === undefined || !m.watching.includes(name)) return
+  // A turn that ends on helpers still at work (an audit, a search it started
+  // in the background) leaves it at work till they finish: a loop the mod
+  // woke shows the mod neither its steps nor theirs, so it looks again.
+  if (!on && agentId !== undefined && await helped($, agentId)) {
+    on = true
+    if (!m.helping.has(agentId)) {
+      m.helping.add(agentId)
+      setTimeout(() => {
+        m.helping.delete(agentId)
+        void working($, m, agentId, false).catch(() => {})
+      }, BEAT_MS)
+    }
+  }
   const now = Date.now()
   if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
   m.beats.set(name, on ? now : 0)
@@ -511,7 +534,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [] }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [] }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

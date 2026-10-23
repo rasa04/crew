@@ -663,8 +663,48 @@ test('an agent a subagent started and waits on shows the subagent at work, with 
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'auditor' })
   await new Promise(resolve => setTimeout(resolve, 100))
-  busy.length = 0
   for (const agentId of ['ag2', 'ag3']) for await (const c of $.turn.step({ turnId: 'u1', index: 1, model: 'm', effort: 'high', messageCount: 1, agentId })) void c
   await new Promise(resolve => setTimeout(resolve, 50))
-  expect(busy.filter(argv => argv[1] === 'busy')).toEqual([['crew', 'busy', 'auditor', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '1000000']])
+  // At work since it joined, its helper running; one beat in 30 s.
+  expect(busy.filter(argv => argv[1] === 'busy' && argv[2] !== 'boss')).toEqual([['crew', 'busy', 'auditor', '--for', '10m', '--transcript', '/cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl', '--window', '1000000']])
+})
+
+test('a subagent that ends its turn on helpers still at work stays at work', async ($, on) => {
+  const busy: string[][] = []
+  let kid = 'running'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [
+    { id: 'ag1', description: 'tristan', type: 'crew-task', status: 'idle' },
+    { id: 'ag2', description: 'gohooks prod behaviour', type: 'Explore', status: kid, parentId: 'ag1' },
+  ] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tristan' })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  const end = async () => {
+    await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await end()
+  const tristan = () => busy.filter(argv => argv[1] === 'busy' && argv[2] === 'tristan').map(argv => argv[3])
+  expect(tristan()).toEqual(['--for']) // at work from its join, and its turn's end takes it off no more
+  kid = 'completed'
+  busy.length = 0
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't2', agentId: 'ag2', reason: 'answer' })
+  await new Promise(resolve => setTimeout(resolve, 50))
+  await end()
+  expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off'])
 })
