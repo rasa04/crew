@@ -227,8 +227,9 @@ func blobsOf(line []byte) []string {
 
 // missingFiles: the files entries of the rooms carried name that are not on
 // this device, for a round to ask again; those that came meanwhile drop out.
-// ponytail: only a dialer asks again; a listener has a file only if a dialer
-// sent it beside its entry.
+// A dialer asks its peer for them; a listener lists them in its heads answer,
+// for the dialer to put. ponytail: asked once a round, and a round lasts while
+// the connection holds: a file no peer had then waits for the next one.
 func (s *Store) missingFiles(carried func(room string) bool) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -236,16 +237,28 @@ func (s *Store) missingFiles(carried func(room string) bool) []string {
 	for f := range s.missing {
 		if hasBlob(s.dir, f) {
 			delete(s.missing, f)
-			continue
-		}
-		for id, room := range s.rooms {
-			if _, ok := room.files[f]; ok && carried(id) {
-				out = append(out, f)
-				break
-			}
+		} else if s.named(f, carried) {
+			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// namedIn keeps of files those an entry of a carried room names: a name that
+// came from a peer is a file name here only then.
+func (s *Store) namedIn(files []string, carried func(room string) bool) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.DeleteFunc(files, func(f string) bool { return !s.named(f, carried) })
+}
+
+func (s *Store) named(f string, carried func(room string) bool) bool {
+	for id, room := range s.rooms {
+		if _, ok := room.files[f]; ok && carried(id) {
+			return true
+		}
+	}
+	return false
 }
 
 // gc finds the blobs nothing names, no line of any room's feed and no
@@ -295,33 +308,41 @@ func gc(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 
 // sendBlobs puts on the peer the blobs these lines name that it lacks.
 func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
-	dir := p.s.dir
 	for _, l := range lines {
-		for _, b := range blobsOf(l) {
-			if !hasBlob(dir, b) {
-				continue // never reached this device: the peer fetches it elsewhere
-			}
-			if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
-				resp.Body.Close()
-				continue
-			}
-			data, err := os.ReadFile(blobPath(dir, b))
-			if err != nil {
-				return err
-			}
-			if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
-				os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
-				p.s.mu.Lock()
-				p.s.missing[b] = true
-				p.s.mu.Unlock()
-				continue
-			}
-			resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
-			if err != nil {
-				return err
-			}
-			resp.Body.Close()
+		if err := p.sendFiles(ctx, blobsOf(l)); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// sendFiles puts on the peer those of files it lacks.
+func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
+	dir := p.s.dir
+	for _, b := range files {
+		if !hasBlob(dir, b) {
+			continue // never reached this device: the peer fetches it elsewhere
+		}
+		if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
+			resp.Body.Close()
+			continue
+		}
+		data, err := os.ReadFile(blobPath(dir, b))
+		if err != nil {
+			return err
+		}
+		if sum := sha256.Sum256(data); !strings.HasPrefix(b, hex.EncodeToString(sum[:])) {
+			os.Remove(blobPath(dir, b)) // cut short by a crash: fetched again from a device that has it whole
+			p.s.mu.Lock()
+			p.s.missing[b] = true
+			p.s.mu.Unlock()
+			continue
+		}
+		resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
+		if err != nil {
+			return err
+		}
+		resp.Body.Close()
 	}
 	return nil
 }

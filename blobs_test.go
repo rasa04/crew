@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -243,5 +245,46 @@ func TestCutFileDoesNotHoldBackItsFeed(t *testing.T) {
 	eventually(t, "the message on b", func() bool { return fmt.Sprint(b.store.Heads()) == fmt.Sprint(a.store.Heads()) })
 	if hasBlob(ca.dir, files[0].Sha+".png") {
 		t.Fatal("the cut file stayed")
+	}
+}
+
+// A file the listener lacks reaches it from the dialer within a round: the
+// heads answer names it and the dialer puts it, of the rooms its dial carries
+// only.
+func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
+	a := openTest(t, t.TempDir()) // dials, carrying r1 alone
+	b := openTest(t, t.TempDir()) // listens
+	var files []string
+	for _, room := range []string{"r1", "r2"} {
+		refs, err := attach(a.dir, []string{writeTemp(t, room+".png", room)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustPost(t, a, "", room, "msg", msgBody{Files: refs})
+		files = append(files, blobFile(refs[0].Sha, refs[0].Name))
+	}
+	// The entries reached b from a device that lacked their files.
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(peerAuth((&daemon{store: b}).peerRoutes(), func(k string) (*scope, bool) { return nil, k == a.owner.pub }))
+	defer srv.Close()
+	p := &peerClient{s: a, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.owner.pub, Room: "r1"}, hc: &http.Client{}}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	var caughtUp atomic.Bool
+	go func() {
+		p.syncOnce(ctx, func(f func(*peerState)) {
+			var st peerState
+			if f(&st); st.Connected {
+				caughtUp.Store(true)
+			}
+		})
+		close(done)
+	}()
+	eventually(t, "r1's file on b", func() bool { return caughtUp.Load() && hasBlob(b.dir, files[0]) })
+	if hasBlob(b.dir, files[1]) {
+		t.Fatal("a file of a room the dial does not carry went to the listener")
 	}
 }

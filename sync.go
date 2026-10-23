@@ -392,10 +392,16 @@ func (d *daemon) peerRoutes() *http.ServeMux {
 	// dialer knows it reached the key it meant to before pushing anything.
 	mux.HandleFunc("GET /peer/heads", func(w http.ResponseWriter, r *http.Request) {
 		heads := s.Heads()
+		carried := func(string) bool { return true }
 		if sc := scopeOf(r); sc != nil {
 			maps.DeleteFunc(heads, func(id string, _ map[string]uint64) bool { return sc.rooms[id] == "" })
+			carried = func(id string) bool { return sc.rooms[id] != "" }
 		}
-		b, err := json.Marshal(map[string]any{"pos": s.Pos(), "heads": heads})
+		out := map[string]any{"pos": s.Pos(), "heads": heads}
+		if missing := s.missingFiles(carried); len(missing) > 0 { // files a round failed to bring: the dialer puts those it has
+			out["missing"] = missing[:min(len(missing), peerBatch)]
+		}
+		b, err := json.Marshal(out)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -609,8 +615,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	p.told.Store(theirs != "")
 	setState(func(st *peerState) { st.Build = theirs })
 	var remote struct {
-		Pos   uint64
-		Heads map[string]map[string]uint64
+		Pos     uint64
+		Heads   map[string]map[string]uint64
+		Missing []string // files the peer lacks; an older one never says
 	}
 	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
@@ -651,6 +658,10 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				have = next
 			}
 		}
+	}
+	// The files the peer lacks, of the rooms this dial carries: after the pull, whose entries name them here too.
+	if err := p.sendFiles(ctx, s.namedIn(remote.Missing, p.carriesRoom)); err != nil {
+		log.Printf("peer %s: %v", p.conf.Addr, err)
 	}
 	for room, authors := range s.Heads() {
 		if !p.carriesRoom(room) {
