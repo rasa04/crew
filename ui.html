@@ -1667,8 +1667,9 @@ const noteRow = (n, jira) => {
 const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
-// a click on a step tells that step there instead, the island keeping its size.
-let trackPick = '';
+// a step pointed at tells itself there while the pointer is on it, a click
+// keeps it told; the island keeps its size.
+let trackPick = '', trackHover = '';
 function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
   const waiting = card.wait && !(card.responsible && isBusy(card.responsible)) ? card.wait : '';
@@ -1685,18 +1686,20 @@ function showTrack(card) {
   const kids = [];
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
-      const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackPick || furthest) ? ' cur' : ''), glyph(k));
+      const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackHover || trackPick || furthest) ? ' cur' : ''), glyph(k));
       b.type = 'button';
-      b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`); // a click tells it, no hover
+      b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`);
       b.onclick = e => { e.stopPropagation(); pickStep(k === trackPick ? '' : k); }; // its own node gives the furthest back
+      b.onpointerenter = e => { if (e.pointerType === 'mouse' && trackHover !== k) hoverStep(k); }; // a finger has no hover: it presses
       return b;
     }));
+    rail.onpointerleave = () => { if (trackHover) hoverStep(''); };
     rail.style.setProperty('--n', STEPS.length);
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
-    const told = trackPick || furthest, x = at(told), waits = waiting && !trackPick;
+    const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), waits = waiting && !stepOn;
     const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
     said.title = waits ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
-    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told]), trackPick && x.note ? el('span', 'state', T.states[x.s]) : null, said);
+    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
     kids.push(rail, now);
     // Another step told comes in where the last one stood: rising a little out of a blur.
     if (box.told !== told && box.told && !matchMedia('(prefers-reduced-motion: reduce)').matches) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});
@@ -1706,6 +1709,7 @@ function showTrack(card) {
 }
 // A step picked is told until its node is pressed again, Esc, or a press elsewhere.
 const pickStep = k => { trackPick = k; if (lastSt) showTrack(lastSt.card); };
+const hoverStep = k => { trackHover = k; if (lastSt) showTrack(lastSt.card); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && trackPick) pickStep(''); });
 document.addEventListener('pointerdown', e => { if (trackPick && !e.target.closest('#hTrack .node')) pickStep(''); }, true);
 // A press on what opened a floating box closes it: the press shut it already, on the way in.
