@@ -3844,8 +3844,30 @@ document.addEventListener('keydown', e => {
   getSelection().selectAllChildren(text);
   getSelection().collapseToEnd();
 });
+// blockBefore: the quote or picture right before the caret, nothing but line breaks between them, else null.
+function blockBefore() {
+  const sel = getSelection();
+  if (!sel.rangeCount || !sel.isCollapsed) return null;
+  let n = sel.anchorNode;
+  if (n === text) n = text.childNodes[sel.anchorOffset - 1];
+  else if (n.nodeType === 3 && n.parentNode === text && !/\S/.test(n.data.slice(0, sel.anchorOffset))) n = n.previousSibling;
+  else return null;
+  while (n && (n.nodeName === 'BR' || (n.nodeType === 3 && !/\S/.test(n.data)))) n = n.previousSibling;
+  return n?.classList?.contains('blk') ? n : null;
+}
 text.onkeydown = e => {
   if (e.key === 'Escape' && answering) { e.preventDefault(); answerIn(null); return; }
+  // One Backspace takes back a reply: the line break after the quote goes with it, not a press of its own.
+  const blk = e.key === 'Backspace' && !e.isComposing && blockBefore();
+  if (blk) {
+    e.preventDefault();
+    const r = getSelection().getRangeAt(0);
+    r.setStartBefore(blk);
+    blk.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+    r.deleteContents();
+    text.oninput();
+    return;
+  }
   const sug = $('#suggest');
   if (!sug.hidden && /^(ArrowDown|ArrowUp|Tab|Enter)$/.test(e.key) && !e.shiftKey && !e.isComposing) { // the @ suggestions: arrows move, Tab or Enter picks
     e.preventDefault();
