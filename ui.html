@@ -16,6 +16,7 @@
   --sky: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'><filter id='a' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0021 0.0034' numOctaves='4' seed='4'/><feColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.32 0 0 0 0 1 2.8 0 0 0 -1.3'/></filter><radialGradient id='am'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='ak'><ellipse cx='330' cy='180' rx='760' ry='520' fill='url(%23am)'/></mask><rect width='1600' height='1000' filter='url(%23a)' mask='url(%23ak)' opacity='0.24750000000000003'/><filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0026 0.0019' numOctaves='4' seed='9'/><feColorMatrix values='0 0 0 0 0.08 0 0 0 0 0.78 0 0 0 0 0.9 2.6 0 0 0 -1.3'/></filter><radialGradient id='bm'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='bk'><ellipse cx='1350' cy='850' rx='700' ry='480' fill='url(%23bm)'/></mask><rect width='1600' height='1000' filter='url(%23b)' mask='url(%23bk)' opacity='0.171'/><filter id='c' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0035 0.0045' numOctaves='4' seed='2'/><feColorMatrix values='0 0 0 0 0.95 0 0 0 0 0.3 0 0 0 0 0.7 3 0 0 0 -1.6'/></filter><radialGradient id='cm'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='ck'><ellipse cx='1050' cy='380' rx='420' ry='300' fill='url(%23cm)'/></mask><rect width='1600' height='1000' filter='url(%23c)' mask='url(%23ck)' opacity='0.1125'/><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='5'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/></filter><rect width='1600' height='1000' filter='url(%23g)'/></svg>") center / cover no-repeat;
   --bg: light-dark(#ffffff, #151515); --side: light-dark(#f7f7f5, #111111); --panel: light-dark(#f3f3f1, #212121); --fg: light-dark(#1f1e1d, #ecebe8);
   --muted: light-dark(#666560, #9b9993); --line: light-dark(#e6e5e1, #2a2a2a); --hover: light-dark(#efeeea, #1d1d1d); --sel: light-dark(#e7e6e2, #333333);
+  --card: light-dark(#eeeeeb, #1b1b1a); --card-sel: light-dark(#ffffff, #333333); /* an open folder's backing, and its open room on it */
   --btn: light-dark(#ecebe8, #383838); --accent: light-dark(#c96442, #d97757); --accent-text: light-dark(#a54d2c, #d97757); --accent-bg: light-dark(#f6e4dc, #3a2620);
   --on-accent: light-dark(#ffffff, #1f1e1d); --code: light-dark(#b4532a, #f08d8a); --amber: light-dark(#9a5b00, #e8b04a); --amber-bg: light-dark(#fbefd9, #2a2316);
   --green: light-dark(#2f7d4f, #74c08a); --green-bg: light-dark(#e3f2e8, #1a2a1e); --red: light-dark(#b3261e, #f07a78); --red-bg: light-dark(#fbe9e7, #2e1a19);
@@ -225,9 +226,15 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
 /* Rooms, compact: the name and the time, then the ticket's number, a question for this human, where the task stands and one mark. */
-.rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; align-items: center;
-  padding: 4px 8px; border-radius: 7px; cursor: pointer; font-size: calc(13px * var(--fs, 1)); line-height: 1.35; }
+.rooms li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; align-items: center;
+  padding: 4px 8px 4px 6px; border-radius: 7px; cursor: pointer; font-size: calc(13px * var(--fs, 1)); line-height: 1.35; }
 .rooms li.one { display: flex; } /* nothing for a second line: one line */
+/* Before every title one mark, so the titles keep one edge: its agent's face, a folder, a dot for a room no agent holds. */
+.rooms li > .lead { grid-row: span 2; align-self: start; flex: none; width: 18px; height: 18px; }
+.rooms li.one > .lead { align-self: center; }
+.rooms .lead.av { border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
+.rooms .lead.dot { display: grid; place-items: center; }
+.rooms .lead.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); opacity: .6; }
 .rooms li.one .name { flex: 1; min-width: 0; }
 .rooms li.one .preview, .rooms li.one .pill:empty { display: none; }
 .rooms li.one.asked .name { flex: 0 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -286,7 +293,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stage .due { color: var(--link); }
 .stage .merged { color: var(--violet); }
 /* The pipeline: rooms every task passes through, in order, each marked by its step's icon (a number, a step with none). */
-.rooms li.piped { padding-left: 4px; }
 .rooms li.piped .num { align-self: center; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
   font-size: calc(10px * var(--fs, 1)); font-weight: 700; color: var(--muted); border: 1px solid var(--line); }
 .rooms li.piped .num svg { width: 10px; height: 10px; }
@@ -405,15 +411,14 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
 #archived > ul { opacity: .7; }
-.rooms li.lobby { grid-template-columns: 18px minmax(0, 1fr) auto; padding-left: 2px; }
-.fold { grid-row: span 2; align-self: stretch; flex: none; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: calc(14px * var(--fs, 1)); border-radius: 6px; }
+.fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
+.fold svg, .fico svg { width: 15px; height: 15px; }
+.rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
 .fold:hover { color: var(--fg); background: var(--hover); }
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
 :is(.sortBtn, .watch .kick)::before { content: ''; position: absolute; inset: -3px; }
 :is(.sortBtn, .watch .kick) { position: relative; }
 .node::before { content: ''; position: absolute; inset: -4px; }
-.fold::before { content: '▸'; display: inline-block; transition: transform .15s; }
-.epic.open .fold::before { transform: rotate(90deg); }
 /* Sorted by status, each status is a block: said once, its rooms under it on
    a rail of its colour, and room between the blocks. */
 .rooms li.stGroup { display: block; padding: 0; margin-top: 12px; border-radius: 0; cursor: default; --st: var(--muted); }
@@ -438,7 +443,16 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .stGroup .stHead:focus-visible .stage { outline: 2px solid var(--accent); outline-offset: 2px; }
 .stGroup.shut > .rooms { display: none; }
 .stGroup > .rooms { margin-left: 6px; padding-left: 3px; border-left: 2px solid color-mix(in srgb, var(--st) 50%, transparent); }
-.rooms.sub { margin: 2px 0 0 9px; padding-left: 4px; border-left: 1px solid var(--line); }
+.rooms.sub { margin-top: 2px; }
+/* A folder heads its rooms as a room would: its icon in the marks' column, its name on the titles' edge. */
+#folders details.folder > summary { padding: 4px 8px 4px 6px; gap: 8px; color: var(--fg); font-size: calc(13px * var(--fs, 1)); font-weight: 600; text-transform: none; letter-spacing: 0; border-radius: 7px; }
+#folders details.folder > summary::before { content: none; }
+#folders details.folder > summary:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); }
+.fico { display: grid; place-items: center; width: 18px; color: var(--muted); }
+.fico svg + svg, .folder[open] .fico svg:first-child { display: none; }
+.folder[open] .fico svg + svg { display: block; }
+/* An open folder lies on a card of its own, its rooms with it: where it ends is seen. */
+#folders .folder:is(.open, [open]) { --side: var(--card); --sel: var(--card-sel); background: var(--card); border-radius: 10px; margin-inline: -4px; padding: 4px; }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -1630,6 +1644,8 @@ const GLYPHS = {
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   mute: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 const glyph = k => {
@@ -2055,7 +2071,9 @@ function renderRooms(rooms, picked = false) {
   // bare: a room under its status said once, as rooms sorted by it go.
   const item = (r, group, bare) => {
     const pin = pinned.includes(r.name);
-    const li = el('li', r.name === room ? 'on' : '',
+    const lead = r.responsible ? avatar(r.responsible) : el('span', 'dot'); // a pipeline row and an epic's head put their own in its place
+    lead.classList.add('lead');
+    const li = el('li', r.name === room ? 'on' : '', lead,
       el('span', 'name' + (r.topic ? ' topic' : ''), pin && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.muted ? el('span', 'pinned muted', glyph('mute')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time' + (r.deaf ? ' deaf' : ''), el('span', 'at', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
         el('span', 'roomActs', r.step ? null : roomBtn('pin', pin, pin ? T.unpin : T.pin, () => { // a pipeline room is on top already
@@ -2121,7 +2139,9 @@ function renderRooms(rooms, picked = false) {
     fold.setAttribute('aria-expanded', String(open));
     fold.onclick = e => { e.stopPropagation(); closed[f] = open; prefs.set('closed', closed); renderRooms(allRooms); };
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
-    head.prepend(fold);
+    fold.classList.add('lead');
+    fold.append(glyph(open ? 'folderOpen' : 'folder'));
+    head.firstChild.replaceWith(fold);
     head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
@@ -2133,7 +2153,7 @@ function renderRooms(rooms, picked = false) {
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
-    li.prepend(el('span', 'num', GLYPHS[r.step] ? glyph(r.step) : String(i + 1)));
+    li.firstChild.replaceWith(el('span', 'num lead', GLYPHS[r.step] ? glyph(r.step) : String(i + 1)));
     li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
@@ -2143,7 +2163,7 @@ function renderRooms(rooms, picked = false) {
   const folder = (f, rs) => {
     const waiting = rs.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), rs, waiting);
-    const d = el('details', 'folder', el('summary', '', f, el('span', 'count', String(rs.length)),
+    const d = el('details', 'folder', el('summary', '', el('span', 'fico', glyph('folder'), glyph('folderOpen')), f, el('span', 'count', String(rs.length)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
       el('ul', 'rooms', ...listOf(f, rs)));
     d.open = !closed[f];
