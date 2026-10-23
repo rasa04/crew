@@ -142,6 +142,15 @@ type leaseState struct {
 	since  uint64 // lamport of the take that began it: of two devices' leases in different rooms the earlier holds
 	from   int64  // when that take was made
 	gone   uint64 // lamport of the release that ended it, 0 while not released
+	goneAt int64  // and when
+}
+
+// end is when a lease ended, or will.
+func (l *leaseState) end() int64 {
+	if l.gone != 0 {
+		return l.goneAt
+	}
+	return l.until
 }
 
 type askState struct {
@@ -167,6 +176,7 @@ type Room struct {
 	card     map[string]cardVal
 	leases   map[string]*leaseState
 	past     map[string][]*leaseState // leases that ended, two days back: another room's take may have landed on one (activeLease)
+	lines    map[string][]lineEv      // res → the waits, turns let pass and takes here, a wait's life back: the line is folded from every room's (line)
 	asks     map[string]*askState
 	tasks    map[string]*taskState
 	muted    map[string]bool
@@ -197,6 +207,7 @@ func newRoom(id string) *Room {
 		card:     map[string]cardVal{},
 		leases:   map[string]*leaseState{},
 		past:     map[string][]*leaseState{},
+		lines:    map[string][]lineEv{},
 		asks:     map[string]*askState{},
 		tasks:    map[string]*taskState{},
 		muted:    map[string]bool{},
@@ -319,7 +330,11 @@ func (e *BusyError) Error() string {
 	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
 	switch {
 	case e.Holder == "":
-		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, e.Ahead[0], time.UnixMilli(e.Until).Format("15:04:05"))
+		who := "the next in line" // its turn may have passed to the one refused as it queued
+		if len(e.Ahead) > 0 {
+			who = e.Ahead[0]
+		}
+		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, who, time.UnixMilli(e.Until).Format("15:04:05"))
 	case e.Room != "":
 		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
 	}
@@ -376,10 +391,7 @@ type Store struct {
 	lamport uint64
 	subs    map[*sub]struct{}
 
-	// Who was refused a lease, to tell them when it is free; local, kept over a
-	// restart in waits.json.
-	waiters map[string][]queued // res → who was refused it, first asked first
-	turns   map[string]int64    // res → when the first in line, told it is free, stops having it to itself
+	told    map[string]told // res → whose turn this device last saw begin
 	waitT   map[string]*time.Timer
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
@@ -418,8 +430,7 @@ func Open(dir string) (*Store, error) {
 		rooms:   map[string]*Room{},
 		byName:  map[string]*Room{},
 		subs:    map[*sub]struct{}{},
-		waiters: map[string][]queued{},
-		turns:   map[string]int64{},
+		told:    map[string]told{},
 		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
@@ -451,12 +462,12 @@ func Open(dir string) (*Store, error) {
 	if err := s.loadRooms(); err != nil {
 		return nil, err
 	}
-	s.loadWaits()
 	f, err := os.OpenFile(filepath.Join(dir, "order"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
 	}
 	s.order = f
+	s.loadWaits() // it may write: a turn let pass
 	return s, nil
 }
 
@@ -561,7 +572,7 @@ func (s *Store) apply(r *rec) {
 	}
 	// Another person's in the room talks there: its card, leases and name stay
 	// the host's, however its entries are ordered (refoldGuests).
-	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {
+	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "wait" || r.Kind == "room") && s.other[r.Author] && !s.hostSide(room, r.Author) {
 		return
 	}
 	if !service(r.Kind) {
@@ -705,6 +716,7 @@ func (s *Store) apply(r *rec) {
 		active := l != nil && l.until > r.TS
 		switch b.Op {
 		case "take":
+			room.inLine(b.Res, r, waitBody{}, true) // it has what it waited for, held or lost
 			if !active || l.holder == r.Author {
 				since, from := r.Lamport, r.TS
 				if active { // a renewal keeps its place
@@ -716,12 +728,24 @@ func (s *Store) apply(r *rec) {
 			}
 		case "release":
 			if active && l.holder == r.Author {
-				l.gone = r.Lamport
+				l.gone, l.goneAt = r.Lamport, r.TS
 				room.ended(b.Res, l, r.TS)
 				delete(room.leases, b.Res)
 			}
 		}
+	case "wait":
+		var b waitBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			room.inLine(b.Res, r, b, b.Pass != 0)
+		}
 	}
+}
+
+// inLine keeps an entry that moves r's author in the line for res, dropping
+// those older than a wait lasts.
+func (room *Room) inLine(res string, r *rec, b waitBody, out bool) {
+	q := slices.DeleteFunc(room.lines[res], func(e lineEv) bool { return e.ts < r.TS-waitTTL })
+	room.lines[res] = append(q, lineEv{pub: r.Author, lamport: r.Lamport, ts: r.TS, room: room, out: out, pass: b.Pass})
 }
 
 func (s *Store) Owner() string {
@@ -813,6 +837,9 @@ func (s *Store) Post(q PostReq) (View, error) {
 		}
 	}
 	room, body, err := s.prepare(id, q)
+	if busy := (*BusyError)(nil); errors.As(err, &busy) {
+		busy.Ahead = s.queue(id, strings.TrimSpace(q.Room), busy.Res)
+	}
 	if err != nil {
 		return View{}, err
 	}
@@ -1071,17 +1098,17 @@ func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMes
 		if b.TTL < 1 || b.TTL > maxTTL {
 			return nil, errors.New("lease ttl must be 1s..24h")
 		}
-		if l != nil && l.holder != id.pub {
-			busy := &BusyError{s.leaseView(b.Res, l), s.addWaiter(name, b.Res, id.pub, l.until)}
+		if l != nil && l.holder != id.pub { // Post puts it in line
+			busy := &BusyError{LeaseView: s.leaseView(b.Res, l)}
 			if where != room {
 				busy.Room = where.Name
 			}
 			return nil, busy
 		}
-		// Free, but the first in line was told so and has its turn: the rest
-		// wait theirs. The human may take it any time.
-		if q, end := s.waiters[b.Res], s.turns[b.Res]; l == nil && id.Kind != "human" && len(q) > 0 && q[0].Pub != id.pub && end > s.now().UnixMilli() {
-			return nil, &BusyError{LeaseView{Res: b.Res, Until: end}, s.addWaiter(name, b.Res, id.pub, end)}
+		// Free, but the first in line has its turn: the rest wait theirs. The
+		// human may take it any time.
+		if t := s.turnOf(b.Res); l == nil && id.Kind != "human" && t.head < len(t.line) && t.line[t.head].pub != id.pub {
+			return nil, &BusyError{LeaseView: LeaseView{Res: b.Res, Until: t.end}}
 		}
 		if l != nil && where != room { // a second lease would outlive a release
 			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)
@@ -1431,7 +1458,7 @@ func (s *Store) view(r *rec) View {
 }
 
 func service(kind string) bool {
-	return kind == "room" || kind == "member" || kind == "mute" || kind == "archive"
+	return kind == "room" || kind == "member" || kind == "mute" || kind == "archive" || kind == "wait"
 }
 
 // OpenAsks lists unanswered questions addressed to name, across rooms, oldest first.

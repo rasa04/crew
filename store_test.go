@@ -954,6 +954,26 @@ func TestWaitersOutliveARestart(t *testing.T) {
 	}
 }
 
+// A line kept in waits.json before lines were synced joins the synced one,
+// in its order, on the restart that brings the new build.
+func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	for _, n := range []string{"a1", "a2", "a3"} {
+		s.Join(n)
+	}
+	mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	b, _ := json.Marshal(waits{Queue: map[string][]queued{"m4": {{s.pubOf("a3"), "r"}, {s.pubOf("a2"), "r"}}}})
+	if err := os.WriteFile(filepath.Join(dir, "waits.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s2 := openTest(t, dir)
+	var busy *BusyError
+	if _, err := tryPost(s2, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a3"}) {
+		t.Fatalf("a2 refused: %v", err)
+	}
+}
+
 // A name nobody listened to for over cursorAge starts from now, and stays
 // dropped over a restart; one whose watch left within it picks up where it was.
 func TestCursorOfALongDeafNameIsDropped(t *testing.T) {

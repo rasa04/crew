@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -962,5 +964,120 @@ func TestVecheHeadersOnlyForPeersThatDoNotTellTheirBuild(t *testing.T) {
 			t.Fatalf("old listener %v: build %q, want %q", old, st.Build, want)
 		}
 		mu.Unlock()
+	}
+}
+
+// One line for a resource across the person's devices: waiters on two
+// devices are told in the order they asked, a jumper on either is refused
+// while the head's turn lasts, and a turn let pass on one device moves to the
+// next on the other by the entries' timestamps, without a word from the first.
+func TestLeaseLineIsOneAcrossDevices(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+		for _, n := range []string{"pa1", "pa2", "pa3"} {
+			a.Join(n)
+		}
+		b.Join("pb")
+		push := func(from, to *Store) {
+			t.Helper()
+			if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		take := func(s *Store, n string) error {
+			_, err := tryPost(s, n, "r", "lease", leaseBody{Res: "m4", Op: "take"})
+			return err
+		}
+		heard := func(sb *sub) string {
+			select {
+			case v := <-sb.ch:
+				var m msgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		mustPost(t, a, "pa1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		take(b, "pb")
+		push(b, a)
+		var busy *BusyError
+		if err := take(a, "pa2"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"pb"}) {
+			t.Fatalf("pa2 refused: %v", err)
+		}
+		push(a, b)
+		_, pb := b.Subscribe(Filter{For: "pb"}, b.Pos())
+		_, pa2 := a.Subscribe(Filter{For: "pa2"}, a.Pos())
+		mustPost(t, a, "pa1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		push(a, b)
+		if got, other := heard(pb), heard(pa2); !strings.HasPrefix(got, "m4 is free (released by pa1); your turn") || other != "" {
+			t.Fatalf("pb heard %q, pa2 %q", got, other)
+		}
+		if err := take(a, "pa3"); !errors.As(err, &busy) || !strings.HasPrefix(err.Error(), "m4 is free, but it is pb's turn until") || !slices.Equal(busy.Ahead, []string{"pb", "pa2"}) {
+			t.Fatalf("pa3 took pb's turn: %v", err)
+		}
+		push(a, b)
+		time.Sleep(turnTime + time.Second) // pb lets its turn pass; b's word of it reaches a only after
+		if got := heard(pa2); !strings.HasPrefix(got, "m4 is free (pb let its turn pass); your turn") {
+			t.Fatalf("after pb's turn pa2 heard %q", got)
+		}
+		push(b, a)
+		if got := heard(pa2); got != "" {
+			t.Fatalf("pa2 told again: %q", got)
+		}
+		if err := take(b, "pb"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"pa2", "pa3"}) {
+			t.Fatalf("pb is not at the back of the line: %v", err)
+		}
+		push(b, a)
+		mustPost(t, a, "pa2", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		for _, s := range []*Store{a, b} {
+			if q, _, _ := s.line("m4", s.now().UnixMilli()); len(q) != 2 || s.name(q[0].pub) != "pa3" || s.name(q[1].pub) != "pb" {
+				t.Fatalf("line %+v", q)
+			}
+		}
+	})
+}
+
+// A device on a build from before synced lines writes no waits and folds
+// none, as an entry of a kind a build does not know is stored and skipped:
+// its take, granted in someone's turn as it does not know the line, holds,
+// and the one whose turn it was keeps its place and is told when it frees.
+func TestLeaseLineWithAnOlderDevice(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.devices[b.owner.pub], b.devices[a.owner.pub] = true, true
+	a.Join("pa")
+	b.Join("pb")
+	b.Join("pc")
+	push := func(from, to *Store) {
+		t.Helper()
+		if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	push(b, a)
+	tryPost(a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "take"}) // b never folds it: an older build would not
+	_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+	mustPost(t, b, "pb", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	mustPost(t, b, "pc", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+	push(b, a)
+	if len(sb.ch) != 0 {
+		t.Fatal("pa was told it is free while pc holds it")
+	}
+	mustPost(t, b, "pc", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+	push(b, a)
+	if v := <-sb.ch; !strings.Contains(string(v.Body), "m4 is free (released by pc); your turn") {
+		t.Fatalf("pa heard %s", v.Body)
+	}
+	b.mu.Lock()
+	b.append(b.room("r"), b.idents["pb"], "later", waitBody{Res: "m4"})
+	b.mu.Unlock()
+	mustPost(t, b, "pb", "r", "msg", msgBody{Text: "after it"})
+	push(b, a)
+	if got := texts(a, "r"); !strings.HasSuffix(got, "msg:after it") {
+		t.Fatalf("a kind this build does not know broke pb's feed: %s", got)
 	}
 }
