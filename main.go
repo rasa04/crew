@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"cmp"
 	"context"
 	"encoding/json"
@@ -8,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -231,7 +232,7 @@ func run(args []string) error {
 	case "gc":
 		return gcCmd(dir, fl["yes"] != "")
 	}
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err != nil {
 		return err
 	}
@@ -259,19 +260,19 @@ func run(args []string) error {
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "ask", fold.AskBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
+		return wrote(c.Write(as, pos[0], "ask", fold.AskBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
 	case "answer":
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, "", "answer", fold.AnswerBody{Ask: pos[0], Text: said(pos[1:])}))
+		return wrote(c.Write(as, "", "answer", fold.AnswerBody{Ask: pos[0], Text: said(pos[1:])}))
 	case "card":
 		return cardCmd(c, as, pos)
 	case "task":
 		if err := need(cmd, pos, 2); err != nil {
 			return err
 		}
-		return wrote(c.write(as, pos[0], "task", fold.TaskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
+		return wrote(c.Write(as, pos[0], "task", fold.TaskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
 	case "lease", "release":
 		return leaseCmd(c, cmd, as, pos, fl)
 	case "name":
@@ -282,7 +283,7 @@ func run(args []string) error {
 		return testerCmd(c, pos, fl)
 	case "rights":
 		var r fold.Rights
-		if err := c.get("/api/rights", &r); err != nil {
+		if err := c.Get("/api/rights", &r); err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(r)
@@ -306,7 +307,7 @@ func run(args []string) error {
 	case "share", "shares":
 		return shareCmd(c, cmd, pos, fl)
 	case "stop":
-		return c.post("/api/stop", nil, nil)
+		return c.Post("/api/stop", nil, nil)
 	case "peer":
 		// A peer gets every room and says who a participant is: like a share, the human's call.
 		if len(pos) > 0 && inAgent() {
@@ -345,7 +346,7 @@ func need(cmd string, pos []string, n int) error {
 // wrote prints a write as watch would show it.
 func wrote(v store.View, err error) error {
 	if err == nil {
-		fmt.Println(lineOf(v))
+		fmt.Println(client.Line(v))
 	}
 	return err
 }
@@ -408,8 +409,8 @@ func jiraCmd(dir, cmd string, pos []string) error {
 func taskMRs(dir string, args []string) (typed, card []string) {
 	typed = watcher.MRURLs(args)
 	if room := platform.Getenv("ROOM"); room != "" {
-		if c, err := dial(dir); err == nil {
-			if st, err := c.room(room, 1); err == nil {
+		if c, err := client.Dial(dir); err == nil {
+			if st, err := c.Room(room, 1); err == nil {
 				for _, u := range watcher.MRURLs([]string{st.Card["mr"]}) {
 					if !slices.Contains(typed, u) {
 						card = append(card, u)
@@ -433,7 +434,7 @@ func prepushCmd(dir string, pos []string) error {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
 	}
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err == nil {
 		why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
 	} else {
@@ -454,11 +455,11 @@ var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
 // inRelease names the pushed branches whose ticket is in a release or
 // shipped, by the card of the ticket's room: such a ticket's branches stay
 // as they ship, stand branches built from it too.
-func inRelease(c *client, branches []string) string {
+func inRelease(c *client.Client, branches []string) string {
 	var why []string
 	for _, b := range branches {
 		for _, key := range ticketKeyRe.FindAllString(b, -1) { // a stand branch names every ticket built into it
-			if st, err := c.room(key, 1); err == nil {
+			if st, err := c.Room(key, 1); err == nil {
 				if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
 					why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
 				}
@@ -474,9 +475,9 @@ func inRelease(c *client, branches []string) string {
 // owns the branches its card's branch names, whatever key they carry
 // (SETTINGS-311's core branch may be feature/SETTINGS-310).
 // ponytail: cleared as the push starts, so a push git then refuses clears them too.
-func annulTrack(c *client, branches []string) {
+func annulTrack(c *client.Client, branches []string) {
 	var rooms []store.RoomInfo
-	if c.get("/api/rooms", &rooms) != nil {
+	if c.Get("/api/rooms", &rooms) != nil {
 		return
 	}
 	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
@@ -488,8 +489,8 @@ func annulTrack(c *client, branches []string) {
 }
 
 // annulOne takes back the track of room, when one of branches is its own.
-func annulOne(c *client, room string, branches []string, names map[string]string) {
-	st, err := c.room(room, 1)
+func annulOne(c *client.Client, room string, branches []string, names map[string]string) {
+	st, err := c.Room(room, 1)
 	if err != nil || st.Card["responsible"] == "" {
 		return
 	}
@@ -509,7 +510,7 @@ func annulOne(c *client, room string, branches []string, names map[string]string
 		return
 	}
 	as := st.Card["responsible"]
-	if _, err := c.write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
+	if _, err := c.Write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
 		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
 		return
 	}
@@ -519,7 +520,7 @@ func annulOne(c *client, room string, branches []string, names map[string]string
 			people = append(people, m.Name)
 		}
 	}
-	c.write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
+	c.Write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
 }
 
 // ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
@@ -540,18 +541,18 @@ func askingCmd(dir string) error {
 	if json.NewDecoder(io.LimitReader(os.Stdin, 1<<20)).Decode(&in) != nil {
 		return nil
 	}
-	if c := socketClient(dir); c.alive() { // a daemon down is not started or waited for: the prompt would wait with it
-		c.post("/api/asking", in, nil)
+	if c := client.Socket(dir); c.Alive() { // a daemon down is not started or waited for: the prompt would wait with it
+		c.Post("/api/asking", in, nil)
 	}
 	return nil
 }
 
-func joinCmd(c *client, pos []string) error {
+func joinCmd(c *client.Client, pos []string) error {
 	if err := need("join", pos, 1); err != nil {
 		return err
 	}
 	var out struct{ Pub, Gender, Display string }
-	if err := c.post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
+	if err := c.Post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
 		return err
 	}
 	fmt.Println(pos[0], out.Pub)
@@ -561,9 +562,9 @@ func joinCmd(c *client, pos []string) error {
 	return nil
 }
 
-func roomsCmd(c *client) error {
+func roomsCmd(c *client.Client) error {
 	var rooms []store.RoomInfo
-	if err := c.get("/api/rooms", &rooms); err != nil {
+	if err := c.Get("/api/rooms", &rooms); err != nil {
 		return err
 	}
 	var archived []string
@@ -584,55 +585,55 @@ func roomsCmd(c *client) error {
 	return nil
 }
 
-func readCmd(c *client, pos []string, fl map[string]string) error {
+func readCmd(c *client.Client, pos []string, fl map[string]string) error {
 	if err := need("read", pos, 1); err != nil {
 		return err
 	}
 	n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
-	st, err := c.room(pos[0], n)
+	st, err := c.Room(pos[0], n)
 	if err != nil {
 		return err
 	}
-	fmt.Print(roomText(st))
+	fmt.Print(client.RoomText(st))
 	return nil
 }
 
-func sendCmd(c *client, as string, pos []string, fl map[string]string) error {
+func sendCmd(c *client.Client, as string, pos []string, fl map[string]string) error {
 	if err := need("send", pos, 2); err != nil {
 		return err
 	}
 	text := said(pos[1:])
 	paths := blob.Pictured(text, list(fl["file"]))
-	files, err := blob.Attach(c.dir, paths)
+	files, err := blob.Attach(c.Dir, paths)
 	if err != nil {
 		return err
 	}
 	text = blob.PlaceAttached(text, paths, files)
-	return wrote(c.write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+	return wrote(c.Write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
 }
 
 // cardCmd shows a room's card, or sets fields given as key=value.
-func cardCmd(c *client, as string, pos []string) error {
+func cardCmd(c *client.Client, as string, pos []string) error {
 	if err := need("card", pos, 1); err != nil {
 		return err
 	}
 	if len(pos) == 1 {
-		st, err := c.room(pos[0], 1)
+		st, err := c.Room(pos[0], 1)
 		if err != nil {
 			return err
 		}
-		fmt.Print(cardText(st.Card))
+		fmt.Print(client.CardText(st.Card))
 		return nil
 	}
 	fields, err := kv(pos[1:])
 	if err != nil {
 		return err
 	}
-	return wrote(c.write(as, pos[0], "card", fold.CardBody{Fields: fields}))
+	return wrote(c.Write(as, pos[0], "card", fold.CardBody{Fields: fields}))
 }
 
 // leaseCmd: crew lease or crew release, as cmd says.
-func leaseCmd(c *client, cmd, as string, pos []string, fl map[string]string) error {
+func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]string) error {
 	if err := need(cmd, pos, 1); err != nil {
 		return err
 	}
@@ -653,26 +654,26 @@ func leaseCmd(c *client, cmd, as string, pos []string, fl map[string]string) err
 	if cmd == "lease" && fl["wait"] != "" {
 		return leaseWait(c, as, pos[0], b)
 	}
-	return wrote(c.write(as, pos[0], "lease", b))
+	return wrote(c.Write(as, pos[0], "lease", b))
 }
 
 // nameCmd prints a new agent's handle and name: join it under the handle.
-func nameCmd(c *client) error {
+func nameCmd(c *client.Client) error {
 	var out struct{ Name, Display string }
-	if err := c.post("/api/name", map[string]string{}, &out); err != nil {
+	if err := c.Post("/api/name", map[string]string{}, &out); err != nil {
 		return err
 	}
 	fmt.Printf("%s\t%s\n", out.Name, out.Display)
 	return nil
 }
 
-func personCmd(c *client, pos []string) error {
+func personCmd(c *client.Client, pos []string) error {
 	if len(pos) == 0 {
 		return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
 	}
 	if len(pos) == 1 {
 		var m map[string]fold.Person
-		if err := c.get("/api/people", &m); err != nil {
+		if err := c.Get("/api/people", &m); err != nil {
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
@@ -690,13 +691,13 @@ func personCmd(c *client, pos []string) error {
 	}
 	q["name"] = pos[0]
 	var m map[string]fold.Person
-	return c.post("/api/people", q, &m)
+	return c.Post("/api/people", q, &m)
 }
 
-func testerCmd(c *client, pos []string, fl map[string]string) error {
+func testerCmd(c *client.Client, pos []string, fl map[string]string) error {
 	if len(pos) <= 1 {
 		var m map[string]agent.TestUser
-		if err := c.get("/api/testers", &m); err != nil {
+		if err := c.Get("/api/testers", &m); err != nil {
 			return err
 		}
 		if len(pos) == 0 { // who has a user: names and logins, no passwords
@@ -723,10 +724,10 @@ func testerCmd(c *client, pos []string, fl map[string]string) error {
 	}
 	q["name"] = pos[0]
 	var m map[string]any
-	return c.post("/api/testers", q, &m)
+	return c.Post("/api/testers", q, &m)
 }
 
-func agentsCmd(c *client, pos []string) error {
+func agentsCmd(c *client.Client, pos []string) error {
 	var p agent.Prefs
 	if len(pos) > 0 {
 		f, err := kv(pos, "model", "effort", "explore", "context")
@@ -742,16 +743,16 @@ func agentsCmd(c *client, pos []string) error {
 			}
 			p.Context = map[string]int{role: w}
 		}
-		if err := c.post("/api/agents", p, &p); err != nil {
+		if err := c.Post("/api/agents", p, &p); err != nil {
 			return err
 		}
-	} else if err := c.get("/api/agents", &p); err != nil {
+	} else if err := c.Get("/api/agents", &p); err != nil {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(p)
 }
 
-func busyCmd(c *client, pos []string, fl map[string]string) error {
+func busyCmd(c *client.Client, pos []string, fl map[string]string) error {
 	if err := need("busy", pos, 1); err != nil {
 		return err
 	}
@@ -766,17 +767,17 @@ func busyCmd(c *client, pos []string, fl map[string]string) error {
 	}
 	tokens, _ := strconv.ParseInt(fl["tokens"], 10, 64)
 	window, _ := strconv.ParseInt(fl["window"], 10, 64)
-	return c.post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
+	return c.Post("/api/busy", map[string]any{"name": pos[0], "for": int64(d / time.Second),
 		"tokens": tokens, "transcript": fl["transcript"], "window": window}, nil)
 }
 
 // muteCmd: mute, unmute, archive or unarchive, as cmd says.
-func muteCmd(c *client, cmd, as string, pos []string) error {
+func muteCmd(c *client.Client, cmd, as string, pos []string) error {
 	if err := need(cmd, pos, 1); err != nil {
 		return err
 	}
 	kind := strings.TrimPrefix(cmd, "un")
-	if _, err := c.write(as, pos[0], kind, fold.MuteBody{On: kind == cmd}); err != nil {
+	if _, err := c.Write(as, pos[0], kind, fold.MuteBody{On: kind == cmd}); err != nil {
 		return err
 	}
 	fmt.Printf("%sd %s\n", cmd, pos[0])
@@ -784,7 +785,7 @@ func muteCmd(c *client, cmd, as string, pos []string) error {
 }
 
 // watchFor is crew watch: one name's events, or several names' in one process.
-func watchFor(c *client, as string, fl map[string]string) error {
+func watchFor(c *client.Client, as string, fl map[string]string) error {
 	platform.OnOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 	session, _ := strconv.Atoi(fl["session"])
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
@@ -814,7 +815,7 @@ func watchFor(c *client, as string, fl map[string]string) error {
 }
 
 // onCmd runs the command after "--" per event, {} replaced by the event's line.
-func onCmd(c *client, fl map[string]string, tail []string) error {
+func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	if len(tail) == 0 || fl["for"] == "" {
 		return errors.New("usage: crew on --for NAME [--room ROOM] [--pid PID] -- COMMAND ARGS ({} becomes the event line)")
 	}
@@ -839,17 +840,17 @@ func onCmd(c *client, fl map[string]string, tail []string) error {
 	})
 }
 
-func loopStop(c *client, as, name string) error {
-	if err := c.post("/api/loop/stop", map[string]string{"name": name, "by": as}, nil); err != nil {
+func loopStop(c *client.Client, as, name string) error {
+	if err := c.Post("/api/loop/stop", map[string]string{"name": name, "by": as}, nil); err != nil {
 		return err
 	}
 	fmt.Println("stopped", name)
 	return nil
 }
 
-func loopsCmd(c *client, dir string) error {
+func loopsCmd(c *client.Client, dir string) error {
 	var all []loop.Loop
-	if err := c.get("/api/loops", &all); err != nil {
+	if err := c.Get("/api/loops", &all); err != nil {
 		return err
 	}
 	slices.SortFunc(all, func(a, b loop.Loop) int { return cmp.Compare(a.Name, b.Name) })
@@ -867,14 +868,14 @@ func loopsCmd(c *client, dir string) error {
 }
 
 // shareCmd: crew share ROOM, crew share stop ROOM, or crew shares, as cmd says.
-func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
+func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) error {
 	// Showing a room to someone outside your devices is the human's call.
 	if inAgent() {
 		return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
 	}
 	if cmd == "shares" {
 		var all []share
-		if err := c.get("/api/shares", &all); err != nil {
+		if err := c.Get("/api/shares", &all); err != nil {
 			return err
 		}
 		for _, sh := range all {
@@ -887,7 +888,7 @@ func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
 	}
 	if pos[0] == "stop" && len(pos) == 2 {
 		var out struct{ Stopped int }
-		if err := c.post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
+		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
 			return err
 		}
 		fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
@@ -898,7 +899,7 @@ func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
 		Until int64
 		Urls  []string
 	}
-	if err := c.post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
+	if err := c.Post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
 		return err
 	}
 	fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
@@ -908,7 +909,7 @@ func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
 	return nil
 }
 
-func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
+func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, tail []string) error {
 	if len(pos) != 2 || len(tail) == 0 {
 		return errors.New("usage: crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--timeout 10m] [--to a,b] -- CMD ARGS")
 	}
@@ -937,7 +938,7 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 	if lp.Dir, err = os.Getwd(); err != nil {
 		return err
 	}
-	if err := c.post("/api/loop", lp, &lp); err != nil {
+	if err := c.Post("/api/loop", lp, &lp); err != nil {
 		return err
 	}
 	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
@@ -946,38 +947,38 @@ func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []st
 
 // leaseWait takes a lease, and while it is busy waits for Crew to say it is
 // free and tries again.
-func leaseWait(c *client, as, room string, b fold.LeaseBody) error {
+func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 	var who struct {
 		Name string
 		Pos  uint64
 	}
-	if err := c.get("/api/whoami", &who); err != nil {
+	if err := c.Get("/api/whoami", &who); err != nil {
 		return err
 	}
 	me, after, res := cmp.Or(as, who.Name), who.Pos, cmp.Or(b.Res, room)
 	for {
-		v, err := c.write(as, room, "lease", b)
-		var busy *apiError
+		v, err := c.Write(as, room, "lease", b)
+		var busy *client.APIError
 		if err != nil && !errors.As(err, &busy) { // the daemon is restarting: wait it out too
-			c = c.redial()
+			c = c.Redial()
 			continue
 		}
-		if busy == nil || busy.code != http.StatusConflict {
+		if busy == nil || busy.Code != http.StatusConflict {
 			if err == nil {
-				fmt.Println(lineOf(v))
+				fmt.Println(client.Line(v))
 			}
 			return err
 		}
 		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
-		views, err := c.wait(store.Filter{For: me, Room: room}, after, 50)
-		var refused *apiError
+		views, err := c.Wait(store.Filter{For: me, Room: room}, after, 50)
+		var refused *client.APIError
 		if errors.As(err, &refused) {
 			return err
 		}
 		if err != nil { // a daemon restart: wait it out as watch does, `lease --wait && job` must not fail on it
-			c = c.redial()
+			c = c.Redial()
 			continue
 		}
 		for _, v := range views {
@@ -985,14 +986,14 @@ func leaseWait(c *client, as, room string, b fold.LeaseBody) error {
 			var m fold.MsgBody
 			json.Unmarshal(v.Body, &m)
 			if v.Kind == "notice" && !strings.HasPrefix(m.Text, res+" is free") {
-				fmt.Fprintln(os.Stderr, lineOf(v)) // delivered once: do not swallow it
+				fmt.Fprintln(os.Stderr, client.Line(v)) // delivered once: do not swallow it
 			}
 		}
 	}
 }
 
 // peerCmd shows or edits peers.json; edits restart the daemon to apply.
-func peerCmd(c *client, dir string, pos []string) error {
+func peerCmd(c *client.Client, dir string, pos []string) error {
 	if len(pos) == 0 {
 		var out struct {
 			Name   string
@@ -1000,7 +1001,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 			Config peerConfig
 			Peers  []peerState
 		}
-		if err := c.get("/api/peers", &out); err != nil {
+		if err := c.Get("/api/peers", &out); err != nil {
 			return err
 		}
 		fmt.Printf("this device: %s %s\n", out.Name, out.Pub)
@@ -1089,12 +1090,12 @@ func peerCmd(c *client, dir string, pos []string) error {
 		return err
 	}
 	fmt.Println("saved; restarting the daemon")
-	if err := c.post("/api/stop", nil, nil); err != nil {
+	if err := c.Post("/api/stop", nil, nil); err != nil {
 		return err
 	}
 	// The old daemon lets go of its lock last; a new one started before that
 	// finds it taken and quits. A managed daemon is brought back by its
-	// service manager, and dial waits for that.
+	// service manager, and Dial waits for that.
 	for range 100 {
 		if f, err := platform.LockFile(filepath.Join(dir, "lock")); err == nil {
 			f.Close()
@@ -1102,7 +1103,7 @@ func peerCmd(c *client, dir string, pos []string) error {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	_, err = dial(dir)
+	_, err = client.Dial(dir)
 	return err
 }
 
@@ -1123,199 +1124,38 @@ func inAgent() bool {
 
 // watchCmd hands one line per event to fn and reconnects from the last pos,
 // so a daemon restart loses nothing.
-func watchCmd(c *client, f store.Filter, fn func(string)) error {
+func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 	var me struct{ Pos uint64 }
 	q := "/api/whoami"
 	if f.Room == "" { // only a room-less listener moves where the name resumes, so only it resumes there
 		q += "?for=" + url.QueryEscape(f.For)
 	}
-	if err := c.get(q, &me); err != nil {
+	if err := c.Get(q, &me); err != nil {
 		return err
 	}
 	after := me.Pos
 	for {
 		var err error
-		after, err = c.watch(context.Background(), f, after, func(v store.View) {
+		after, err = c.Watch(context.Background(), f, after, func(v store.View) {
 			if !fold.Service(v.Kind) {
-				fn(lineOf(v))
+				fn(client.Line(v))
 			}
 		})
-		var refused *apiError
+		var refused *client.APIError
 		if errors.Is(err, context.Canceled) || errors.As(err, &refused) {
 			return err
 		}
-		c = c.redial()
+		c = c.Redial()
 	}
-}
-
-type anyBody struct {
-	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces string
-	To, Options                                                                   []string
-	Fields                                                                        map[string]string
-	Files                                                                         []blob.FileRef
-	TTL                                                                           int64
-}
-
-// lineOf renders an event as a single line: a watcher sees one event per line.
-func lineOf(v store.View) string {
-	var b anyBody
-	json.Unmarshal(v.Body, &b)
-	var s strings.Builder
-	fmt.Fprintf(&s, "%s [%s] ", time.UnixMilli(v.TS).Format("15:04"), v.Room)
-	to := ""
-	if len(b.To) > 0 {
-		to = " → " + strings.Join(b.To, ", ")
-	}
-	switch v.Kind {
-	case "msg":
-		text, rest := blob.PlacedPictures(platform.Home(), b.Text, b.Files)
-		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
-		if b.Thread != "" {
-			fmt.Fprintf(&s, " (re #%s)", journal.Short(b.Thread))
-		}
-		// Files by their path on this device, which an agent can read.
-		for _, f := range rest {
-			p := blob.Path(platform.Home(), blob.File(f.Sha, f.Name))
-			if !blob.Has(platform.Home(), blob.File(f.Sha, f.Name)) {
-				p = "not on this device yet"
-			}
-			fmt.Fprintf(&s, " [file %s, %s, %d KB: %s]", f.Name, f.Type, (f.Size+1023)/1024, p)
-		}
-	case "ask":
-		fmt.Fprintf(&s, "? %s%s: %s", v.From, to, b.Text)
-		if len(b.Options) > 0 {
-			fmt.Fprintf(&s, " [%s]", strings.Join(b.Options, " / "))
-		}
-		fmt.Fprintf(&s, " #%s", journal.Short(v.ID))
-		if b.Replaces != "" {
-			fmt.Fprintf(&s, " (replaces #%s)", journal.Short(b.Replaces))
-		}
-	case "answer":
-		verb := "✓ " + v.From + " on"
-		if v.Asked != nil && v.Asked.From == v.From { // its asker closing it: a withdrawal, not a yes
-			verb = "✕ " + v.From + " withdrew"
-		}
-		fmt.Fprintf(&s, "%s #%s", verb, journal.Short(b.Ask))
-		if v.Asked != nil {
-			q, _, _ := strings.Cut(v.Asked.Text, "\n")
-			fmt.Fprintf(&s, " «%s»", q)
-		}
-		fmt.Fprintf(&s, ": %s", b.Text)
-	case "card":
-		fmt.Fprintf(&s, "card by %s: %s", v.From, strings.ReplaceAll(strings.TrimSpace(cardText(b.Fields)), "\n", "; "))
-	case "task":
-		id := b.Task
-		if id == "" {
-			id = v.ID
-		}
-		fmt.Fprintf(&s, "task #%s %s: %s", journal.Short(id), v.From, b.State)
-		if b.Progress != "" {
-			fmt.Fprintf(&s, " %s", b.Progress)
-		}
-		if b.Text != "" {
-			fmt.Fprintf(&s, " — %s", b.Text)
-		}
-	case "lease":
-		if b.Op == "take" {
-			fmt.Fprintf(&s, "lease: %s took %s until %s", v.From, b.Res, time.UnixMilli(v.TS+b.TTL*1000).Format("15:04"))
-			if b.Note != "" {
-				fmt.Fprintf(&s, " (%s)", b.Note)
-			}
-		} else {
-			fmt.Fprintf(&s, "lease: %s released %s", v.From, b.Res)
-		}
-	case "notice":
-		fmt.Fprintf(&s, "crew: %s", b.Text)
-	case "room":
-		fmt.Fprintf(&s, "room created by %s", v.From)
-	case "member":
-		fmt.Fprintf(&s, "+ %s (%s)", b.Name, b.Kind)
-	default:
-		fmt.Fprintf(&s, "%s %s", v.From, v.Kind)
-	}
-	if v.New {
-		s.WriteString(" (new room: check the name)")
-	}
-	return strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ").Replace(s.String())
-}
-
-func cardText(card map[string]string) string {
-	var s strings.Builder
-	for _, k := range slices.Sorted(maps.Keys(card)) {
-		fmt.Fprintf(&s, "%s=%s\n", k, card[k])
-	}
-	return s.String()
-}
-
-func roomText(st *store.RoomState) string {
-	var s strings.Builder
-	fmt.Fprintf(&s, "# %s\n", st.Name)
-	if len(st.Members) > 0 {
-		var names []string
-		for _, m := range st.Members {
-			n := m.Name
-			if m.Kind == "loop" {
-				n += " (loop)"
-			}
-			if m.Muted {
-				n += " (muted)"
-			}
-			if m.Remote {
-				n += " (another device)"
-			}
-			names = append(names, n)
-		}
-		fmt.Fprintf(&s, "here: %s\n", strings.Join(names, ", "))
-	}
-	if len(st.Card) > 0 {
-		s.WriteString("card:\n")
-		for l := range strings.SplitSeq(strings.TrimSpace(cardText(st.Card)), "\n") {
-			fmt.Fprintf(&s, "  %s\n", l)
-		}
-	}
-	for _, l := range st.Leases {
-		fmt.Fprintf(&s, "lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
-		if l.Note != "" {
-			fmt.Fprintf(&s, " (%s)", l.Note)
-		}
-		s.WriteString("\n")
-	}
-	for _, a := range st.Asks {
-		fmt.Fprintf(&s, "open question #%s %s → %s: %s", journal.Short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
-		if len(a.Options) > 0 {
-			fmt.Fprintf(&s, " [%s]", strings.Join(a.Options, " / "))
-		}
-		s.WriteString("\n")
-	}
-	for _, t := range st.Tasks {
-		if fold.Terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
-			continue // done and over: an agent reads the room before every step
-		}
-		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", journal.Short(t.ID), t.From, t.State, t.Progress, t.Title)
-		if t.Text != "" && t.Text != t.Title {
-			fmt.Fprintf(&s, " (%s)", t.Text)
-		}
-		s.WriteString("\n")
-	}
-	s.WriteString("---\n")
-	for _, v := range st.Entries {
-		var b fold.TaskBody
-		if v.Kind == "task" && json.Unmarshal(v.Body, &b) == nil && b.Task != "" && !fold.Terminal(b.State) {
-			continue // as on the page: a task's start and end, not its every step
-		}
-		s.WriteString(lineOf(v))
-		s.WriteString("\n")
-	}
-	return s.String()
 }
 
 // markCard sets the card fields that differ from what the room's card holds.
 func markCard(dir, as, room string, fields map[string]string) error {
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err != nil {
 		return err
 	}
-	st, err := c.room(room, 1)
+	st, err := c.Room(room, 1)
 	if err != nil {
 		return err
 	}
@@ -1327,6 +1167,6 @@ func markCard(dir, as, room string, fields map[string]string) error {
 	if len(fields) == 0 {
 		return nil
 	}
-	_, err = c.write(as, room, "card", fold.CardBody{Fields: fields})
+	_, err = c.Write(as, room, "card", fold.CardBody{Fields: fields})
 	return err
 }

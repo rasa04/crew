@@ -353,7 +353,7 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	d.push.mu.Lock()
 	d.push.hc = f.srv.Client()
 	d.push.mu.Unlock()
-	if err := c.post("/api/push", f.sub(), nil); err == nil || !strings.Contains(err.Error(), "on the page") {
+	if err := c.Post("/api/push", f.sub(), nil); err == nil || !strings.Contains(err.Error(), "on the page") {
 		t.Fatalf("a local tool subscribed: %v", err)
 	}
 	token, _ := uiToken(d.dir)

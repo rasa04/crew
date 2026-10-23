@@ -18,7 +18,7 @@ import (
 // The commands of the help text, from a human's terminal, against a daemon.
 func TestRunCommands(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("CREW_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.Dir)
 	for _, k := range []string{"CLAUDECODE", "CREW_AGENT", "CREW_AS", "CREW_LOOP", "CREW_ROOM"} {
 		t.Setenv(k, "")
 	}
@@ -74,7 +74,7 @@ func TestRunCommands(t *testing.T) {
 // command: ignored, the watch printed every event of every room.
 func TestWatchAsIsWhomItListensFor(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("CREW_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.Dir)
 	for _, c := range []struct {
 		args []string
 		env  string
@@ -154,7 +154,7 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 		r, w, _ := os.Pipe()
 		stdout := os.Stdout
 		os.Stdout = w
-		err := jiraCmd(c.dir, "jira", []string{srv.URL + "/browse/T-7"})
+		err := jiraCmd(c.Dir, "jira", []string{srv.URL + "/browse/T-7"})
 		os.Stdout = stdout
 		w.Close()
 		b, _ := io.ReadAll(r)
@@ -169,7 +169,7 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 		if on {
 			r.Card = map[string][]string{"todo": {"nobody"}}
 		}
-		if err := fold.SaveRights(c.dir, r); err != nil {
+		if err := fold.SaveRights(c.Dir, r); err != nil {
 			t.Fatal(err)
 		}
 	}

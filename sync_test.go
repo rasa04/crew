@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -26,7 +28,7 @@ import (
 )
 
 // pair starts two daemons; b listens, a dials it.
-func pair(t *testing.T) (a, b *daemon, ca, cb *client) {
+func pair(t *testing.T) (a, b *daemon, ca, cb *client.Client) {
 	t.Helper()
 	t.Setenv("CREW_OWNER", "alice")
 	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
@@ -60,10 +62,10 @@ func pair(t *testing.T) (a, b *daemon, ca, cb *client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.close)
-	if ca, err = dial(dirs[0]); err != nil {
+	if ca, err = client.Dial(dirs[0]); err != nil {
 		t.Fatal(err)
 	}
-	if cb, err = dial(dirs[1]); err != nil {
+	if cb, err = client.Dial(dirs[1]); err != nil {
 		t.Fatal(err)
 	}
 	return a, b, ca, cb
@@ -73,11 +75,11 @@ func TestTwoDevicesSync(t *testing.T) {
 	a, b, ca, cb := pair(t)
 
 	// Written on a before b ever heard of the room, and after the link is up.
-	if _, err := ca.write("", "r1", "msg", fold.MsgBody{Text: "from a"}); err != nil {
+	if _, err := ca.Write("", "r1", "msg", fold.MsgBody{Text: "from a"}); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "a's message on b", func() bool { return strings.Contains(storetest.Texts(b.store, "r1"), "from a") })
-	if _, err := cb.write("", "r1", "msg", fold.MsgBody{Text: "from b"}); err != nil {
+	if _, err := cb.Write("", "r1", "msg", fold.MsgBody{Text: "from b"}); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "b's message on a", func() bool { return strings.Contains(storetest.Texts(a.store, "r1"), "from b") })
@@ -87,19 +89,19 @@ func TestTwoDevicesSync(t *testing.T) {
 
 	// An agent on a is woken by a mention written on b.
 	var j struct{ Pos uint64 }
-	if err := ca.post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
+	if err := ca.Post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ca.write("bot", "r1", "msg", fold.MsgBody{Text: "bot here"}); err != nil {
+	if _, err := ca.Write("bot", "r1", "msg", fold.MsgBody{Text: "bot here"}); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "bot known on b", func() bool { return b.store.Pos() > 0 && strings.Contains(storetest.Texts(b.store, "r1"), "bot here") })
 	got, pos := make(chan []store.View, 1), a.store.Pos() // read before b writes: the ping comes after it
 	go func() {
-		vs, _ := ca.wait(store.Filter{For: "bot"}, pos, 5)
+		vs, _ := ca.Wait(store.Filter{For: "bot"}, pos, 5)
 		got <- vs
 	}()
-	if _, err := cb.write("", "r1", "msg", fold.MsgBody{Text: "@bot ping from b"}); err != nil {
+	if _, err := cb.Write("", "r1", "msg", fold.MsgBody{Text: "@bot ping from b"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -112,8 +114,8 @@ func TestTwoDevicesSync(t *testing.T) {
 	}
 
 	// A lease taken on both sides at once settles on one holder everywhere.
-	ca.write("", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 600})
-	cb.write("", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 600})
+	ca.Write("", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 600})
+	cb.Write("", "stand", "lease", fold.LeaseBody{Op: "take", TTL: 600})
 	holder := func(s *store.Store) string {
 		st, err := s.RoomState("stand", 1)
 		if err != nil || len(st.Leases) != 1 {

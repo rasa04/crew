@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"bufio"
 	"encoding/json"
 	"io"
@@ -18,10 +20,10 @@ import (
 )
 
 // shareLink shares the room and gives its link, on the address the test listens at.
-func shareLink(t *testing.T, d *daemon, c *client, room string) string {
+func shareLink(t *testing.T, d *daemon, c *client.Client, room string) string {
 	t.Helper()
 	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": room}, &out); err != nil || len(out.Urls) == 0 {
+	if err := c.Post("/api/share", map[string]any{"room": room}, &out); err != nil || len(out.Urls) == 0 {
 		t.Fatalf("share: %v %v", err, out.Urls)
 	}
 	return "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
@@ -41,7 +43,7 @@ func httpGet(t *testing.T, url string) (int, string) {
 func TestRevokedLinkEndsItsStream(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	c.write("", "open", "msg", fold.MsgBody{Text: "before"})
+	c.Write("", "open", "msg", fold.MsgBody{Text: "before"})
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch")
 	if err != nil {
 		t.Fatal(err)
@@ -53,8 +55,8 @@ func TestRevokedLinkEndsItsStream(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c.post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
-	c.write("", "open", "msg", fold.MsgBody{Text: "after revoke"})
+	c.Post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
+	c.Write("", "open", "msg", fold.MsgBody{Text: "after revoke"})
 	if rest, err := io.ReadAll(br); err != nil || strings.Contains(string(rest), "after revoke") {
 		t.Fatalf("the stream went on after revoke: %v %q", err, rest)
 	}
@@ -63,16 +65,16 @@ func TestRevokedLinkEndsItsStream(t *testing.T) {
 func TestShareLinkServesItsRoomsFiles(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	open, err := blob.Attach(c.dir, []string{writeTemp(t, "shot.png", "open pixels")})
+	open, err := blob.Attach(c.Dir, []string{writeTemp(t, "shot.png", "open pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	secret, err := blob.Attach(c.dir, []string{writeTemp(t, "plan.png", "secret pixels")})
+	secret, err := blob.Attach(c.Dir, []string{writeTemp(t, "plan.png", "secret pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.write("", "open", "msg", fold.MsgBody{Files: open})
-	c.write("", "secret", "msg", fold.MsgBody{Files: secret})
+	c.Write("", "open", "msg", fold.MsgBody{Files: open})
+	c.Write("", "secret", "msg", fold.MsgBody{Files: secret})
 	base := shareLink(t, d, c, "open")
 	get := func(f blob.FileRef) (int, string) { return httpGet(t, base+"/api/blob/"+blob.File(f.Sha, f.Name)) }
 	if code, body := get(open[0]); code != 200 || body != "open pixels" {
@@ -88,17 +90,17 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	d, c := startTest(t)
 	d.store.Join("inside")
 	d.store.Join("outside")
-	c.write("inside", "open", "msg", fold.MsgBody{Text: "here"})
-	c.write("outside", "secret", "msg", fold.MsgBody{Text: "there"})
+	c.Write("inside", "open", "msg", fold.MsgBody{Text: "here"})
+	c.Write("outside", "secret", "msg", fold.MsgBody{Text: "there"})
 	d.busy.Set("inside", time.Minute)
 	d.busy.Set("outside", time.Minute)
-	pic, err := blob.Attach(c.dir, []string{writeTemp(t, "face.png", "face pixels")})
+	pic, err := blob.Attach(c.Dir, []string{writeTemp(t, "face.png", "face pixels")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	file, name := blob.File(pic[0].Sha, pic[0].Name), "Внутри"
-	fold.SetPerson(c.dir, "inside", &file, &name, nil, nil)
-	fold.SetPerson(c.dir, "outside", nil, &name, nil, nil)
+	fold.SetPerson(c.Dir, "inside", &file, &name, nil, nil)
+	fold.SetPerson(c.Dir, "outside", nil, &name, nil, nil)
 	base := shareLink(t, d, c, "open")
 	get := func(path string) (int, string) { return httpGet(t, base+path) }
 	if _, body := get("/api/busy"); !strings.Contains(body, `"inside"`) || strings.Contains(body, "outside") {
@@ -138,7 +140,7 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
 	kicked, _ := d.store.Join("kicked")
-	c.write("kicked", "open", "msg", fold.MsgBody{Text: "x"})
+	c.Write("kicked", "open", "msg", fold.MsgBody{Text: "x"})
 	d.store.Leave("open", "kicked")
 	keys := []string{kicked, d.store.OwnerKey()}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(shareLink(t, d, c, "open") + "/api/watch?after=0")
@@ -169,15 +171,15 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 func TestShareLinkWithoutHistory(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	c.write("", "open", "msg", fold.MsgBody{Text: "before"})
+	c.Write("", "open", "msg", fold.MsgBody{Text: "before"})
 	time.Sleep(5 * time.Millisecond) // the link starts a millisecond after what came before it
 	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
+	if err := c.Post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
 		t.Fatalf("share: %v %v", err, out.Urls)
 	}
 	link := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
 	time.Sleep(5 * time.Millisecond)
-	c.write("", "open", "msg", fold.MsgBody{Text: "after"})
+	c.Write("", "open", "msg", fold.MsgBody{Text: "after"})
 	if _, body := httpGet(t, link+"/api/room"); strings.Contains(body, "before") || !strings.Contains(body, "after") {
 		t.Fatalf("the room by the link: %s", body)
 	}
@@ -250,7 +252,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if _, err := b.joinByInvite(code, "bobbot2"); err == nil {
 		t.Fatal("an invite let in a second agent")
 	}
-	if err := ca.post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
+	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	storetest.MustPost(t, b.store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})

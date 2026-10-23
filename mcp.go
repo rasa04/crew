@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"bufio"
 	"bytes"
 	"encoding/json"
@@ -88,7 +90,7 @@ var tools = []tool{
 }
 
 type mcpServer struct {
-	c   *client
+	c   *client.Client
 	out io.Writer
 
 	wmu sync.Mutex // serializes responses
@@ -104,7 +106,7 @@ type waiter struct {
 }
 
 func runMCP(dir string) error {
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err != nil {
 		return err
 	}
@@ -182,13 +184,13 @@ func (m *mcpServer) handle(b []byte) {
 			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
-		reached := m.c.reached.Load()
+		reached := m.c.Reached.Load()
 		text, err := m.call(p.Name, p.Arguments)
-		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" && m.c.reached.Load() == reached {
+		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" && m.c.Reached.Load() == reached {
 			// The daemon is gone (stopped, restarting): waited out or started
-			// as the CLI's dial does, then asked once more. Only a call none of
+			// as the CLI's Dial does, then asked once more. Only a call none of
 			// whose requests reached it did nothing to repeat.
-			if _, derr := dial(m.c.dir); derr == nil {
+			if _, derr := client.Dial(m.c.Dir); derr == nil {
 				text, err = m.call(p.Name, p.Arguments)
 			}
 		}
@@ -251,14 +253,14 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 			Pos   uint64
 			Agent bool
 		}
-		if err := m.c.get("/api/whoami?for="+url.QueryEscape(as), &who); err != nil {
+		if err := m.c.Get("/api/whoami?for="+url.QueryEscape(as), &who); err != nil {
 			return "", nil, err // the daemon gone: said as such, and the call waits it out
 		}
 		if who.Agent {
 			// Taken up as its join would be: a name another session here
 			// listens for is not this session's to act as.
 			var out struct{ Pos uint64 }
-			if err := m.c.post("/api/join", map[string]any{"name": as, "session": os.Getppid()}, &out); err != nil {
+			if err := m.c.Post("/api/join", map[string]any{"name": as, "session": os.Getppid()}, &out); err != nil {
 				return "", nil, err
 			}
 			return as, m.listen(as, out.Pos), nil
@@ -307,7 +309,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return lineOf(v), nil
+		return client.Line(v), nil
 	}
 	switch name {
 	case "join":
@@ -315,11 +317,11 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			Pos             uint64
 			Gender, Display string
 		}
-		if err := m.c.post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms, "session": os.Getppid()}, &out); err != nil { // the session this server runs under, as its watches tell
+		if err := m.c.Post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms, "session": os.Getppid()}, &out); err != nil { // the session this server runs under, as its watches tell
 			return "", err
 		}
 		var who struct{ Name string }
-		if err := m.c.get("/api/whoami", &who); err != nil {
+		if err := m.c.Get("/api/whoami", &who); err != nil {
 			return "", err
 		}
 		m.mu.Lock()
@@ -334,7 +336,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		return text, nil
 	case "rooms":
 		var rooms []store.RoomInfo
-		if err := m.c.get("/api/rooms", &rooms); err != nil {
+		if err := m.c.Get("/api/rooms", &rooms); err != nil {
 			return "", err
 		}
 		if len(rooms) == 0 {
@@ -352,42 +354,42 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if limit <= 0 {
 			limit = 30
 		}
-		st, err := m.c.room(a.Room, limit)
+		st, err := m.c.Room(a.Room, limit)
 		if err != nil {
 			return "", err
 		}
-		return roomText(st), nil
+		return client.RoomText(st), nil
 	case "send":
 		paths := blob.Pictured(a.Text, a.Files)
-		files, err := blob.Attach(m.c.dir, paths)
+		files, err := blob.Attach(m.c.Dir, paths)
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
+		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
 	case "ask":
-		return wrote(m.c.write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
+		return wrote(m.c.Write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":
-		return wrote(m.c.write(me, a.Room, "answer", fold.AnswerBody{Ask: a.Ask, Text: a.Text}))
+		return wrote(m.c.Write(me, a.Room, "answer", fold.AnswerBody{Ask: a.Ask, Text: a.Text}))
 	case "card":
 		if len(a.Set) > 0 {
-			if _, err := m.c.write(me, a.Room, "card", fold.CardBody{Fields: a.Set}); err != nil {
+			if _, err := m.c.Write(me, a.Room, "card", fold.CardBody{Fields: a.Set}); err != nil {
 				return "", err
 			}
 		}
-		st, err := m.c.room(a.Room, 1)
+		st, err := m.c.Room(a.Room, 1)
 		if err != nil {
 			return "", err
 		}
 		if len(st.Card) == 0 {
 			return "the card is empty", nil
 		}
-		return cardText(st.Card), nil
+		return client.CardText(st.Card), nil
 	case "task":
-		text, err := wrote(m.c.write(me, a.Room, "task", fold.TaskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
+		text, err := wrote(m.c.Write(me, a.Room, "task", fold.TaskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
 		if err != nil || a.ID != "" {
 			return text, err
 		}
-		if st, err := m.c.room(a.Room, 1); err == nil {
+		if st, err := m.c.Room(a.Room, 1); err == nil {
 			for _, q := range st.Asks { // a decision taken in a message leaves the buttons live
 				if q.From == me {
 					text += fmt.Sprintf("\nyour question #%s is still open: if this work settles it, close it with answer", journal.Short(q.ID))
@@ -397,9 +399,9 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		return text, nil
 	case "lease":
 		ttl := int64(a.TTLMinutes * 60)
-		return wrote(m.c.write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))
+		return wrote(m.c.Write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "take", TTL: ttl, Note: a.Note}))
 	case "release":
-		return wrote(m.c.write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "release"}))
+		return wrote(m.c.Write(me, a.Room, "lease", fold.LeaseBody{Res: a.Res, Op: "release"}))
 	case "wait":
 		timeout := int(a.TimeoutSeconds)
 		if timeout <= 0 {
@@ -408,7 +410,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		m.mu.Lock()
 		after := max(w.cursor, w.cursors[a.Room])
 		m.mu.Unlock()
-		vs, err := m.c.wait(store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
+		vs, err := m.c.Wait(store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
 			return "", err
 		}
@@ -438,7 +440,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		var s strings.Builder
 		for _, v := range vs {
-			s.WriteString(lineOf(v))
+			s.WriteString(client.Line(v))
 			s.WriteString("\n")
 		}
 		return s.String(), nil

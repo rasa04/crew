@@ -1,6 +1,8 @@
 package main
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"encoding/json"
 	"io"
 	"net/http"
@@ -19,7 +21,7 @@ import (
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
-// TestMain lets dial start this binary as the daemon, as it starts crew.
+// TestMain lets Dial start this binary as the daemon, as it starts crew.
 // Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
@@ -32,13 +34,13 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func startTest(t *testing.T) (*daemon, *client) {
+func startTest(t *testing.T) (*daemon, *client.Client) {
 	t.Helper()
 	return startAs(t, "alice")
 }
 
 // startAs starts a daemon of its own person.
-func startAs(t *testing.T, owner string) (*daemon, *client) {
+func startAs(t *testing.T, owner string) (*daemon, *client.Client) {
 	t.Helper()
 	// Short path: unix socket paths are capped at 104 bytes on macOS.
 	dir, err := os.MkdirTemp("", "vc")
@@ -53,7 +55,7 @@ func startAs(t *testing.T, owner string) (*daemon, *client) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.close)
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,29 +72,29 @@ func TestSecondDaemonRefused(t *testing.T) {
 func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	d, c := startTest(t)
 	me := os.Getppid() // a watch tells its parent, the session it runs under
-	if err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	go c.watch(ctx, store.Filter{For: "orchestrator"}, d.store.Pos(), func(store.View) {})
+	go c.Watch(ctx, store.Filter{For: "orchestrator"}, d.store.Pos(), func(store.View) {})
 	for i := 0; !d.store.HeldElsewhere("orchestrator", me+2); i++ {
 		if i > 100 {
 			t.Fatal("the watch never listened")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me + 1}, nil)
+	err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me + 1}, nil)
 	if err == nil || !strings.Contains(err.Error(), "another session") {
 		t.Fatalf("a second session took the orchestrator's name: %v", err)
 	}
-	if err := c.post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
 		t.Fatalf("the session itself joins again: %v", err)
 	}
-	if err := c.post("/api/join", map[string]any{"name": "orchestrator"}, nil); err != nil {
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator"}, nil); err != nil {
 		t.Fatalf("a join that does not tell its session: %v", err)
 	}
 	// A second session's watch is refused as its join is: two must not act on one name's events.
-	if _, err := c.watch(ctx, store.Filter{For: "orchestrator", Session: me + 1}, d.store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
+	if _, err := c.Watch(ctx, store.Filter{For: "orchestrator", Session: me + 1}, d.store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
 		t.Fatalf("another session's watch: %v", err)
 	}
 }
@@ -100,34 +102,34 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 func TestWaitDeliversOverSocket(t *testing.T) {
 	_, c := startTest(t)
 	var j struct{ Pos uint64 }
-	if err := c.post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
+	if err := c.Post("/api/join", map[string]string{"name": "bot"}, &j); err != nil {
 		t.Fatal(err)
 	}
 	got := make(chan []store.View, 1)
 	go func() {
-		vs, err := c.wait(store.Filter{For: "bot"}, j.Pos, 5)
+		vs, err := c.Wait(store.Filter{For: "bot"}, j.Pos, 5)
 		if err != nil {
 			t.Error(err)
 		}
 		got <- vs
 	}()
 	time.Sleep(100 * time.Millisecond)
-	if _, err := c.write("", "r1", "msg", fold.MsgBody{Text: "build done", To: []string{"bot"}}); err != nil {
+	if _, err := c.Write("", "r1", "msg", fold.MsgBody{Text: "build done", To: []string{"bot"}}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case vs := <-got:
-		if len(vs) != 1 || !strings.Contains(lineOf(vs[0]), "alice → bot: build done") {
+		if len(vs) != 1 || !strings.Contains(client.Line(vs[0]), "alice → bot: build done") {
 			t.Fatalf("got %+v", vs)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("wait did not wake up")
 	}
 
-	if _, err := c.write("bot", "r1", "lease", fold.LeaseBody{Op: "take"}); err != nil {
+	if _, err := c.Write("bot", "r1", "lease", fold.LeaseBody{Op: "take"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.write("", "r1", "lease", fold.LeaseBody{Op: "take"}); err == nil || !strings.Contains(err.Error(), "leased by bot") {
+	if _, err := c.Write("", "r1", "lease", fold.LeaseBody{Op: "take"}); err == nil || !strings.Contains(err.Error(), "leased by bot") {
 		t.Fatalf("err = %v, want busy", err)
 	}
 }
@@ -225,19 +227,19 @@ func TestUIGuard(t *testing.T) {
 // An agent cannot dress up as the human or change the role its rights go by; the page can.
 func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	d, c := startTest(t)
-	set := func(q map[string]string) error { var m map[string]fold.Person; return c.post("/api/people", q, &m) }
+	set := func(q map[string]string) error { var m map[string]fold.Person; return c.Post("/api/people", q, &m) }
 	if err := set(map[string]string{"name": "bot", "role": "tester"}); err != nil {
 		t.Fatal("the first role, as the mod sets it:", err)
 	}
 	if err := set(map[string]string{"name": "bot", "role": "auditor"}); err == nil {
 		t.Fatal("an agent changed its role")
 	}
-	c.post("/api/join", map[string]any{"name": "ivy", "rooms": []string{"fresh"}}, nil) // its orchestrator joins it into a new room, as the skill says
+	c.Post("/api/join", map[string]any{"name": "ivy", "rooms": []string{"fresh"}}, nil) // its orchestrator joins it into a new room, as the skill says
 	if err := set(map[string]string{"name": "ivy", "role": "tester"}); err != nil {
 		t.Fatal("the first role of an agent joined into a new room:", err)
 	}
-	c.post("/api/join", map[string]string{"name": "eva"}, nil)
-	c.write("eva", "r", "msg", fold.MsgBody{Text: "at work"})
+	c.Post("/api/join", map[string]string{"name": "eva"}, nil)
+	c.Write("eva", "r", "msg", fold.MsgBody{Text: "at work"})
 	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {
 		t.Fatal("an agent at work gave itself a role, and the rights that go with it")
 	}
@@ -252,17 +254,17 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 func TestLeaseWaitTakesWhenFree(t *testing.T) {
 	_, c := startTest(t)
 	for _, n := range []string{"a1", "a2"} {
-		if err := c.post("/api/join", map[string]string{"name": n}, nil); err != nil {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
 	time.Sleep(200 * time.Millisecond)
-	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -274,7 +276,7 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 		t.Fatal("lease --wait did not take the freed lease")
 	}
 	var st store.RoomState
-	if err := c.get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
+	if err := c.Get("/api/room?name=r&limit=1", &st); err != nil || len(st.Leases) != 1 || st.Leases[0].Holder != "a2" {
 		t.Fatalf("leases %v %+v", err, st.Leases)
 	}
 }
@@ -282,11 +284,11 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 func TestLeaseWaitOutlivesARestart(t *testing.T) {
 	d, c := startTest(t)
 	for _, n := range []string{"a1", "a2"} {
-		if err := c.post("/api/join", map[string]string{"name": n}, nil); err != nil {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -298,7 +300,7 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d2.close)
-	if _, err := c.write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
+	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -318,7 +320,7 @@ func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, room := range []string{"s", "r"} {
-		if _, err := c.write("", room, "msg", fold.MsgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
+		if _, err := c.Write("", room, "msg", fold.MsgBody{Text: "for a2 in " + room, To: []string{"a2"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -353,7 +355,7 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 		t.Fatalf("send as the subagent: %q", got)
 	}
 	// Joined with rooms, the orchestrator hears room-wide messages there.
-	if _, err := c.write("", "t-1", "msg", fold.MsgBody{Text: "status?"}); err != nil {
+	if _, err := c.Write("", "t-1", "msg", fold.MsgBody{Text: "status?"}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := call("wait", `{"as":"orchestrator","timeout_seconds":1}`); err != nil || !strings.Contains(got, "status?") {
@@ -364,10 +366,10 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	c.write("", "open", "msg", fold.MsgBody{Text: "for the guest"})
-	c.write("", "secret", "msg", fold.MsgBody{Text: "not for the guest"})
+	c.Write("", "open", "msg", fold.MsgBody{Text: "for the guest"})
+	c.Write("", "secret", "msg", fold.MsgBody{Text: "not for the guest"})
 	var out struct{ Urls []string }
-	if err := c.post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
+	if err := c.Post("/api/share", map[string]any{"room": "open"}, &out); err != nil || len(out.Urls) == 0 {
 		t.Fatalf("share: %v %v", err, out.Urls)
 	}
 	token := out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
@@ -382,7 +384,7 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 		return resp.StatusCode, string(b)
 	}
 	var who struct{ UI string }
-	if _, body := get("/api/whoami"); c.get("/api/whoami", &who) != nil || len(who.UI) != 12 || !strings.Contains(body, `"ui":"`+who.UI+`"`) {
+	if _, body := get("/api/whoami"); c.Get("/api/whoami", &who) != nil || len(who.UI) != 12 || !strings.Contains(body, `"ui":"`+who.UI+`"`) {
 		t.Fatalf("the page's revision: %q, guest %s", who.UI, body)
 	}
 	if code, body := get("/api/room?name=secret"); code != 200 || !strings.Contains(body, "for the guest") || strings.Contains(body, "not for the guest") {
@@ -396,7 +398,7 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 	if resp, _ := http.Get("http://" + d.shareAddr + "/s/" + strings.Repeat("0", 32)); resp.StatusCode != 404 {
 		t.Fatal("a wrong token got in")
 	}
-	c.post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
+	c.Post("/api/share", map[string]any{"room": "open", "stop": true}, nil)
 	if code, _ := get(""); code != 404 {
 		t.Fatal("a revoked link still works")
 	}
@@ -404,7 +406,7 @@ func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 
 func TestAgentCannotEditPeers(t *testing.T) {
 	_, c := startTest(t)
-	t.Setenv("CREW_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.Dir)
 	t.Setenv("CLAUDECODE", "1")
 	if err := run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
 		t.Fatal("an agent shell added a peer")
@@ -413,15 +415,15 @@ func TestAgentCannotEditPeers(t *testing.T) {
 
 func TestPeerEditRestartsDaemon(t *testing.T) {
 	d, c := startTest(t)
-	t.Setenv("CREW_HOME", c.dir)
+	t.Setenv("CREW_HOME", c.Dir)
 	gone := make(chan struct{})
 	go func() { <-d.done; d.close(); close(gone) }() // what serve does
-	if err := peerCmd(c, c.dir, []string{"listen", "off"}); err != nil {
+	if err := peerCmd(c, c.Dir, []string{"listen", "off"}); err != nil {
 		t.Fatal(err)
 	}
 	<-gone
-	defer c.post("/api/stop", nil, nil)
-	if !c.alive() {
+	defer c.Post("/api/stop", nil, nil)
+	if !c.Alive() {
 		t.Fatal("a peer edit left the daemon down")
 	}
 }
@@ -473,9 +475,9 @@ func TestClientWaitsForAManagedDaemon(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("launchctl kickstart gui/1/x"), 0o600)
-	defer func(w time.Duration) { managedWait = w }(managedWait)
-	managedWait = 300 * time.Millisecond
-	if _, err := dial(dir); err == nil || !strings.Contains(err.Error(), "kickstart") {
+	defer func(w time.Duration) { client.ManagedWait = w }(client.ManagedWait)
+	client.ManagedWait = 300 * time.Millisecond
+	if _, err := client.Dial(dir); err == nil || !strings.Contains(err.Error(), "kickstart") {
 		t.Fatalf("got %v, want the restart hint", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "lock")); err == nil {
@@ -515,7 +517,7 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 	old := &mcpServer{c: c}
 	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
 	call(old, "join", `{"name":"sub-b"}`)
-	c.write("", "t-2", "msg", fold.MsgBody{Text: "while you were away", To: []string{"sub-a"}})
+	c.Write("", "t-2", "msg", fold.MsgBody{Text: "while you were away", To: []string{"sub-a"}})
 	m := &mcpServer{c: c} // a resumed session starts a new crew mcp
 	if got, err := call(m, "wait", `{"as":"sub-a","timeout_seconds":1}`); err != nil || !strings.Contains(got, "while you were away") {
 		t.Fatalf("wait after a restart: %q %v", got, err)
@@ -541,7 +543,7 @@ func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
 			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "working", Progress: "3/10"})},
 			{Kind: "task", Body: body(fold.TaskBody{Task: "bbbb2222", State: "failed", Text: "no disk"})},
 		}}
-	got := roomText(st)
+	got := client.RoomText(st)
 	if strings.Contains(got, "old build") || strings.Contains(got, "3/10") || !strings.Contains(got, "working  — deploy") || !strings.Contains(got, "no disk") {
 		t.Fatal(got)
 	}
@@ -549,8 +551,8 @@ func TestReadLeavesOutOldTasksAndTheirSteps(t *testing.T) {
 
 func TestBusyOutlivesARestart(t *testing.T) {
 	d, c := startTest(t)
-	c.post("/api/join", map[string]string{"name": "a1"}, nil)
-	if err := c.post("/api/busy", map[string]any{"name": "a1", "for": 600, "tokens": 5000, "window": 200000}, nil); err != nil {
+	c.Post("/api/join", map[string]string{"name": "a1"}, nil)
+	if err := c.Post("/api/busy", map[string]any{"name": "a1", "for": 600, "tokens": 5000, "window": 200000}, nil); err != nil {
 		t.Fatal(err)
 	}
 	d.close()
@@ -563,7 +565,7 @@ func TestBusyOutlivesARestart(t *testing.T) {
 		Busy map[string]int64
 		Ctx  map[string]agent.ContextUse
 	}
-	if err := c.get("/api/busy", &got); err != nil || got.Busy["a1"] == 0 || got.Ctx["a1"].Tokens != 5000 {
+	if err := c.Get("/api/busy", &got); err != nil || got.Busy["a1"] == 0 || got.Ctx["a1"].Tokens != 5000 {
 		t.Fatalf("after a restart: %+v %v", got, err)
 	}
 }
@@ -579,7 +581,7 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	var st store.RoomState
-	c.get("/api/room?name=r", &st)
+	c.Get("/api/room?name=r", &st)
 	var b fold.MsgBody
 	json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b)
 	if len(b.Files) != 1 || strings.Contains(b.Text, shot) || !strings.Contains(b.Text, "](/no/such.png)") {
@@ -593,14 +595,14 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 	d, c := startTest(t)
 	for _, n := range []string{"dev", "auditor"} {
-		if err := c.post("/api/join", map[string]string{"name": n}, nil); err != nil {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fold.SaveRights(d.dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
-	c.write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
-	c.write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
-	c.write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
+	c.Write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
+	c.Write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
+	c.Write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
 	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
 		t.Fatalf("in release: %q", why)
 	}
@@ -608,23 +610,23 @@ func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
 		t.Fatalf("a stand branch of a ticket in a release, named second: %q", why)
 	}
 	annulTrack(c, []string{"TT-1-m4"}) // a stand branch is not the task's own
-	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
+	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
 		t.Fatalf("a stand branch took the track back: %v", st.Card)
 	}
 	annulTrack(c, []string{"feature/PHP-8-TT-1"}) // not the task's own branch, whichever its keys
-	if st, _ := c.room("TT-1", 5); st.Card["ai"] != "ok" {
+	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
 		t.Fatalf("another branch took the track back: %v", st.Card)
 	}
-	c.write("", "TT-3", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
-	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.room("TT-3", 5); return st.Card["build"] }() != "" {
+	c.Write("", "TT-3", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
+	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.Room("TT-3", 5); return st.Card["build"] }() != "" {
 		t.Fatal("the task's own branch, its key named second, kept its build")
 	}
-	c.write("", "TT-4", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
-	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.room("TT-4", 5); return st.Card["build"] }() != "" {
+	c.Write("", "TT-4", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
+	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.Room("TT-4", 5); return st.Card["build"] }() != "" {
 		t.Fatal("a branch named after another ticket, the room's own by its card, kept its build")
 	}
 	annulTrack(c, []string{"feature/TT-1"})
-	st, _ := c.room("TT-1", 5)
+	st, _ := c.Room("TT-1", 5)
 	if st.Card["ai"] != "" || st.Card["build"] != "" || st.Card["branch"] == "" {
 		t.Fatalf("after the push: %v", st.Card)
 	}
@@ -651,26 +653,8 @@ func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	for i := range 60 {
 		storetest.MustPost(t, d.store, "", "r", "msg", fold.MsgBody{Text: strconv.Itoa(i)})
 	}
-	if st, err := c.room("r", 6000); err != nil || len(st.Entries) != 60 {
+	if st, err := c.Room("r", 6000); err != nil || len(st.Entries) != 60 {
 		t.Fatalf("read 6000 of 60: %d %v", len(st.Entries), err)
-	}
-}
-
-// A watch from a Monitor runs under shells: its session is the process past them.
-func TestSessionPIDSkipsShells(t *testing.T) {
-	tree := map[int]struct {
-		ppid int
-		name string
-	}{40: {30, "/bin/zsh"}, 30: {20, "-zsh"}, 20: {10, "claude"}, 10: {1, "launchd"}}
-	parent := func(pid int) (int, string, bool) { p, ok := tree[pid]; return p.ppid, p.name, ok }
-	if got := sessionPID(40, parent); got != 20 {
-		t.Fatalf("session %d, want 20: the shells are skipped, claude is not", got)
-	}
-	if got := sessionPID(20, parent); got != 20 {
-		t.Fatalf("session %d, want 20: no shell between", got)
-	}
-	if got := sessionPID(99, parent); got != 99 {
-		t.Fatalf("session %d, want 99: an unknown parent stays as given", got)
 	}
 }
 

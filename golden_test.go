@@ -5,76 +5,22 @@ package main
 // internal/golden).
 
 import (
+	"github.com/rasa04/crew/internal/client"
+
 	"bytes"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
-	"testing/synctest"
-	"time"
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/platform"
-	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
-
-// openFixture opens a copy of the fixture at golden.Now inside a bubble.
-// Loops' watch files are left out: what a watcher saw is the daemon's to
-// add to a room's tasks.
-func openFixture(t *testing.T) (*store.Store, string) {
-	t.Helper()
-	time.Sleep(time.Until(golden.Now))
-	dir := t.TempDir()
-	golden.CopyFixture(t, dir)
-	os.RemoveAll(filepath.Join(dir, "watch"))
-	cfg, err := loadPeers(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := store.Open(dir, cfg.trust())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s, dir
-}
-
-// How read, watch and their tools print the fixture: a line per entry, every
-// kind, a notice and a room's first write among them; each room as read
-// shows it, and its card.
-func TestFixtureLines(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		s, dir := openFixture(t)
-		t.Setenv("CREW_HOME", dir)
-		var out strings.Builder
-		all, sb := s.Subscribe(store.Filter{}, 0)
-		s.Unsubscribe(sb)
-		for _, n := range []string{"builder", "eva"} { // their notices, from the mailbox
-			got, sb := s.Subscribe(store.Filter{For: n}, s.Pos())
-			s.Unsubscribe(sb)
-			all = append(all, got...)
-		}
-		first := all[0]
-		first.New = true
-		for _, v := range append(all, first) {
-			out.WriteString(lineOf(v) + "\n")
-		}
-		for _, name := range golden.Rooms {
-			st, err := s.RoomState(name, 30)
-			if err != nil {
-				t.Fatal(err)
-			}
-			out.WriteString(roomText(steady(st)))
-			out.WriteString("card " + name + ":\n" + cardText(st.Card))
-		}
-		golden.Check(t, "lines.txt", strings.ReplaceAll(out.String(), dir, "$CREW_HOME"))
-	})
-}
 
 // A daemon on the fixture: the JSON the page reads a room and the rooms by,
 // and what the commands the Claude mod parses print.
@@ -94,22 +40,22 @@ func TestFixtureDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d.close)
-	c, err := dial(dir)
+	c, err := client.Dial(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var api strings.Builder
 	var raw json.RawMessage
-	if err := c.get("/api/rooms", &raw); err != nil {
+	if err := c.Get("/api/rooms", &raw); err != nil {
 		t.Fatal(err)
 	}
 	api.WriteString("rooms " + string(raw) + "\n")
 	for _, name := range golden.Rooms {
-		st, err := c.room(name, 100)
+		st, err := c.Room(name, 100)
 		if err != nil {
 			t.Fatal(err)
 		}
-		api.WriteString("room " + golden.JSONLine(steady(st)) + "\n")
+		api.WriteString("room " + golden.JSONLine(storetest.Steady(st)) + "\n")
 	}
 	golden.Check(t, "api.txt", api.String())
 
@@ -166,16 +112,4 @@ func TestSettingsRoundTrip(t *testing.T) {
 	} {
 		golden.RoundTrip(t, name, v)
 	}
-}
-
-// steady orders a room's members by name past the humans: RoomState puts
-// humans first and leaves an agent and a loop in no order of their own.
-func steady(st *store.RoomState) *store.RoomState {
-	slices.SortStableFunc(st.Members, func(a, b store.MemberView) int {
-		if (a.Kind == "human") != (b.Kind == "human") {
-			return map[bool]int{true: -1, false: 1}[a.Kind == "human"]
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
-	return st
 }
