@@ -297,15 +297,26 @@ type PostReq struct {
 	Body json.RawMessage `json:"body"`
 }
 
-type BusyError struct{ LeaseView }
+// BusyError refuses a take: the resource is leased, or it is free but the
+// first in line has its turn (no Holder; Until is when the turn ends).
+type BusyError struct {
+	LeaseView
+	Ahead []string // who is in line before the one refused
+}
 
 func (e *BusyError) Error() string {
 	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
-	if e.Room != "" {
+	switch {
+	case e.Holder == "":
+		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, e.Ahead[0], time.UnixMilli(e.Until).Format("15:04:05"))
+	case e.Room != "":
 		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
 	}
 	if e.Note != "" {
 		s += " (" + e.Note + ")"
+	}
+	if len(e.Ahead) > 0 {
+		s += "; in line before you: " + strings.Join(e.Ahead, ", ") + "; you hear when it is your turn"
 	}
 	return s
 }
@@ -356,7 +367,8 @@ type Store struct {
 
 	// Who was refused a lease, to tell them when it is free; local, kept over a
 	// restart in waits.json.
-	waiters map[string]map[string]string // res → who was refused it → the room they asked in
+	waiters map[string][]queued // res → who was refused it, first asked first
+	turns   map[string]int64    // res → when the first in line, told it is free, stops having it to itself
 	waitT   map[string]*time.Timer
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
@@ -392,7 +404,8 @@ func Open(dir string) (*Store, error) {
 		rooms:   map[string]*Room{},
 		byName:  map[string]*Room{},
 		subs:    map[*sub]struct{}{},
-		waiters: map[string]map[string]string{},
+		waiters: map[string][]queued{},
+		turns:   map[string]int64{},
 		waitT:   map[string]*time.Timer{},
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
@@ -1037,12 +1050,16 @@ func (s *Store) prepareLease(id *ident, name string, room *Room, raw json.RawMes
 			return nil, errors.New("lease ttl must be 1s..24h")
 		}
 		if l != nil && l.holder != id.pub {
-			s.addWaiter(name, b.Res, id.pub, l.until)
-			busy := &BusyError{s.leaseView(b.Res, l)}
+			busy := &BusyError{s.leaseView(b.Res, l), s.addWaiter(name, b.Res, id.pub, l.until)}
 			if where != room {
 				busy.Room = where.Name
 			}
 			return nil, busy
+		}
+		// Free, but the first in line was told so and has its turn: the rest
+		// wait theirs. The human may take it any time.
+		if q, end := s.waiters[b.Res], s.turns[b.Res]; l == nil && id.Kind != "human" && len(q) > 0 && q[0].Pub != id.pub && end > s.now().UnixMilli() {
+			return nil, &BusyError{LeaseView{Res: b.Res, Until: end}, s.addWaiter(name, b.Res, id.pub, end)}
 		}
 		if l != nil && where != room { // a second lease would outlive a release
 			return nil, fmt.Errorf("you hold %s in room %s; renew it there", b.Res, where.Name)

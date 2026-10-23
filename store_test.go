@@ -506,6 +506,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		if got := notice(); !strings.HasPrefix(got, "m4 is free (released by a1)") {
 			t.Fatalf("release notice %q", got)
 		}
+		time.Sleep(turnTime + time.Second) // a2 lets its turn pass: a1 may take it again
 		// A lease nobody releases still frees its waiters when it runs out, and
 		// its holder hears that it no longer holds it.
 		_, holder := s.Subscribe(Filter{For: "a1"}, s.Pos())
@@ -525,6 +526,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 			t.Fatal("the holder was not told its lease ran out")
 		}
 		s.Unsubscribe(holder)
+		time.Sleep(turnTime + time.Second)
 		// Between two waits nobody listens: the notice waits for the next one,
 		// whatever its cursor, and goes out once.
 		s.Unsubscribe(sb)
@@ -547,6 +549,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		}
 		// A wait returns the first event and leaves; a notice queued behind it
 		// is not lost.
+		time.Sleep(turnTime + time.Second)
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
 		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
 		tryPost(s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take"})
@@ -561,6 +564,7 @@ func TestLeaseWaitersHearWhenFree(t *testing.T) {
 		}
 		// With a second listener (the mod's watch) the notice reached it, so a
 		// wait that leaves does not put it back for a second delivery.
+		time.Sleep(turnTime + time.Second)
 		_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
 		_, sb = s.Subscribe(Filter{For: "a2"}, s.Pos())
 		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
@@ -619,6 +623,72 @@ func TestLeaseWaiterThatTookItIsNotToldOfItsOwn(t *testing.T) {
 		case v := <-sb.ch:
 			t.Fatalf("a2 told of its own lease: %s", v.Body)
 		default:
+		}
+	})
+}
+
+// Those refused a resource are woken one at a time, in the order they asked.
+// While the first one's turn lasts a take by anyone else but the human is
+// refused, saying who is ahead; one that lets its turn pass leaves the line.
+func TestLeaseLineWakesInTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openTest(t, t.TempDir())
+		subs := map[string]*sub{}
+		for _, n := range []string{"a1", "a2", "a3", "a4", "a5"} {
+			s.Join(n)
+			_, subs[n] = s.Subscribe(Filter{For: n}, s.Pos())
+		}
+		heard := func(n string) string {
+			select {
+			case v := <-subs[n].ch:
+				var b msgBody
+				json.Unmarshal(v.Body, &b)
+				return b.Text
+			default:
+				return ""
+			}
+		}
+		take := func(n string) error {
+			_, err := tryPost(s, n, "r", "lease", leaseBody{Res: "m4", Op: "take"})
+			return err
+		}
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		take("a2")
+		take("a3")
+		if err := take("a2"); err == nil || strings.Contains(err.Error(), "before you") {
+			t.Fatalf("asking again lost a2 its place: %v", err)
+		}
+		if err := take("a4"); err == nil || !strings.HasSuffix(err.Error(), "in line before you: a2, a3; you hear when it is your turn") {
+			t.Fatalf("a4 refused: %v", err)
+		}
+		mustPost(t, s, "a1", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if a2, a3, a4 := heard("a2"), heard("a3"), heard("a4"); !strings.HasPrefix(a2, "m4 is free (released by a1); your turn") || a3 != "" || a4 != "" {
+			t.Fatalf("a2 heard %q, a3 %q, a4 %q", a2, a3, a4)
+		}
+		var busy *BusyError
+		if err := take("a3"); !errors.As(err, &busy) || busy.Holder != "" || !strings.HasPrefix(err.Error(), "m4 is free, but it is a2's turn until") {
+			t.Fatalf("a3 took a2's turn: %v", err)
+		}
+		if err := take("a5"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a2", "a3", "a4"}) {
+			t.Fatalf("a newcomer took a2's turn: %v", err)
+		}
+		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "a2", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if a3, a4 := heard("a3"), heard("a4"); !strings.HasPrefix(a3, "m4 is free (released by a2)") || a4 != "" {
+			t.Fatalf("after a2: a3 heard %q, a4 %q", a3, a4)
+		}
+		// The human may take it in a3's turn; a3 keeps its place.
+		mustPost(t, s, "", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		mustPost(t, s, "", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if a3 := heard("a3"); !strings.HasPrefix(a3, "m4 is free (released by alice)") {
+			t.Fatalf("after the human: a3 heard %q", a3)
+		}
+		time.Sleep(turnTime + time.Second) // a3 lets its turn pass
+		if a3, a4 := heard("a3"), heard("a4"); a3 != "" || !strings.HasPrefix(a4, "m4 is free (a3 let its turn pass)") {
+			t.Fatalf("after a3's turn: a3 heard %q, a4 %q", a3, a4)
+		}
+		if err := take("a3"); !errors.As(err, &busy) || !slices.Equal(busy.Ahead, []string{"a4", "a5"}) {
+			t.Fatalf("a3 is not at the back of the line: %v", err)
 		}
 	})
 }
