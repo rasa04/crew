@@ -823,7 +823,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* Idle and empty, the box waits behind the right edge, its paperclip alone showing for a file from the Finder: a key
    typed or a paste anywhere slides it in, and emptied it slides back; sent, it turns into its message (morphSent).
    The composer clips its right side, so it comes from the edge. */
-#composer { clip-path: inset(-100vh 0 -100px -100px); }
+#composer { overflow-x: clip; } /* a clip, not hidden: the parked box makes no overflow the page could be scrolled to */
 /* Gone, it gives back its height (--boxh): dock() moves the feed's end at once and glides what moved, so a reader at the newest sees the feed come down and go up with it. */
 #composer:not(:focus-within):not(.dropping) .box:has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 52px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
 #composer:not(:focus-within):not(.dropping) .box:has(#text:empty) #attachBtn { pointer-events: auto; }
@@ -3404,7 +3404,8 @@ function putBlock(b) {
   at.setStart(nl, 1);
   sel.removeAllRanges();
   sel.addRange(at);
-  b.scrollIntoView({block: 'nearest'});
+  const br = b.getBoundingClientRect(), tr = text.getBoundingClientRect(); // the box's own scroll alone: scrollIntoView moved the page sideways to a box parked past the edge
+  text.scrollTop += Math.max(0, br.bottom - tr.bottom) - Math.max(0, tr.top - br.top);
   edited();
 }
 // beforeCaret: the composer's text on the cursor's line up to it.
