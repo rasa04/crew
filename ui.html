@@ -1247,7 +1247,7 @@ aside summary:hover { color: var(--fg); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('veche.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт'},
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', context: 'Контекст', contextNote: 'до автосжатия, по ролям; без выбора — как в файле роли', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
   profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
@@ -1300,7 +1300,7 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract'},
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', context: 'Context', contextNote: 'before auto-compaction, by role; none picked: as the role\'s file says', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
   profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
@@ -1947,7 +1947,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
-let unfolding = ''; // the folder just opened: drawn open, its rooms slide out
+let unfolding = ''; // the folder or status block just opened: drawn open, its rooms slide out
 let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as all rooms, and they by time
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
@@ -2124,9 +2124,16 @@ function renderRooms(rooms, picked = false) {
         const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + (w.steps.includes(w.k) ? '' : '/' + w.steps.join()) + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
         [head.tabIndex, head.role, head.dataset.fk] = [0, 'button', 'st ' + id];
         head.setAttribute('aria-expanded', String(!shut));
-        head.onclick = e => { e.stopPropagation(); if (shut) delete closed[id]; else closed[id] = true; prefs.set('closed', closed); renderRooms(allRooms); };
+        head.onclick = e => { // its rooms slide out and away, as a folder's
+          e.stopPropagation();
+          if (shut) { delete closed[id]; unfolding = id; } else closed[id] = true;
+          prefs.set('closed', closed);
+          if (shut) renderRooms(allRooms);
+          else slide(g, false, () => renderRooms(allRooms));
+        };
         head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
         g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls) + (shut ? ' shut' : ''), head, el('ul', 'rooms'));
+        g.dataset.st = id;
         blocks.set(k, g);
         out.push(g);
       }
@@ -2214,7 +2221,7 @@ function renderRooms(rooms, picked = false) {
     parts.push(el('ul', 'rooms', ...listOf('', run)));
   }
   $('#folders').replaceChildren(...parts);
-  if (unfolding) { const b = [...$('#folders').children].find(x => x.dataset.f === unfolding); unfolding = ''; if (b) slide(b, true); }
+  if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
   $('#archived').hidden = !away.length;
   $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
   $('#archived ul').replaceChildren(...away.map(r => item(r)));
@@ -2236,6 +2243,10 @@ function slide(box, open, then) {
   ul.animate({height: way('0px', h), marginTop: way('0px', m), opacity: way(0, 1)}, o).onfinish = () => { ul.style.overflow = ''; then?.(); };
   if (open) [...ul.children].forEach((li, i) => li.animate({opacity: [0, 1], transform: ['translateY(-6px)', 'none']}, {...o, delay: 40 + i * 30, fill: 'backwards'}));
 }
+
+// A click in the list focuses nothing it hits: Shift pressed after it would
+// ring it as if Tab had reached it. Tab still walks the list.
+$('nav').addEventListener('mousedown', e => { if (e.target.closest('[tabindex], button, summary')) e.preventDefault(); });
 
 // draggable: a pinned room is held and carried among the pinned; the others make way
 // as it passes and it settles into its slot. Alt+↑/↓ moves the focused one.
@@ -2542,6 +2553,7 @@ function renderFeed(st) {
       }
       case 'card':
         node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
+        node.firstChild.dataset.tip = Object.entries(b.fields).map(([k, x]) => `${T.fields[k] || k}: ${x ? (x.length > 160 ? x.slice(0, 160) + '…' : x) : T.cleared}`).join('\n'); // what it now says, on hover
         break;
     }
     if (node) {
