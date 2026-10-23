@@ -410,6 +410,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #sortMenu button.on { color: var(--accent-text); font-weight: 600; }
 .folder summary .badge { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .folder > ul { margin-top: 2px; }
+.folder > ul.rooms { display: flow-root; } /* no margin collapses through: its rooms stand the same clipped as it slides and not */
+.folder > ul.rooms > .stGroup:first-child { margin-top: 0; }
 .folder.epic > ul:first-child { margin-top: 0; } /* the head is the folder's top: its margin would collapse through a shut folder and not an open one */
 #archived > ul { opacity: .7; }
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
@@ -2225,7 +2227,7 @@ function renderRooms(rooms, picked = false) {
 function slide(box, open, then) {
   const ul = box.children.length > 1 && box.lastElementChild;
   if (!ul || matchMedia('(prefers-reduced-motion: reduce)').matches) return then?.();
-  const o = {duration: open ? 260 : 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}, h = ul.offsetHeight + 'px', bg = getComputedStyle(box).backgroundColor, m = getComputedStyle(ul).marginTop;
+  const o = {duration: open ? 260 : 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}, h = ul.getBoundingClientRect().height + 'px', bg = getComputedStyle(box).backgroundColor, m = getComputedStyle(ul).marginTop;
   const way = (a, b) => open ? [a, b] : [b, a];
   ul.style.overflow = 'hidden';
   box.animate({backgroundColor: way('transparent', bg), paddingBottom: way('0px', getComputedStyle(box).paddingBottom)}, o);
