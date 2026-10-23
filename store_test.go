@@ -954,6 +954,38 @@ func TestWaitersOutliveARestart(t *testing.T) {
 	}
 }
 
+// A name nobody listened to for over cursorAge starts from now, and stays
+// dropped over a restart; one whose watch left within it picks up where it was.
+func TestCursorOfALongDeafNameIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	base := time.Now()
+	s.now = func() time.Time { return base }
+	s.Join("old")
+	s.Join("live")
+	from := s.Pos()
+	_, sb := s.Subscribe(Filter{For: "live"}, from)
+	s.Heard(Filter{For: "live"}, from) // as a watch starts
+	mustPost(t, s, "", "r", "msg", msgBody{Text: "for both", To: []string{"old", "live"}})
+	<-sb.ch
+	s.now = func() time.Time { return base.Add(cursorAge - time.Hour) }
+	s.Unsubscribe(sb) // gone before it noted the message
+	s.now = func() time.Time { return base.Add(cursorAge + time.Hour) }
+	if got := s.Resume("old"); got != s.Pos() {
+		t.Fatalf("old resumes at %d, want now: %d", got, s.Pos())
+	}
+	if got := s.Resume("live"); got != from {
+		t.Fatalf("live resumes at %d, want %d", got, from)
+	}
+	if err := s.SaveWaits(); err != nil {
+		t.Fatal(err)
+	}
+	s2 := openTest(t, dir)
+	if s2.Resume("old") != s2.Pos() || s2.Resume("live") != from {
+		t.Fatalf("after a restart old resumes at %d, live at %d", s2.Resume("old"), s2.Resume("live"))
+	}
+}
+
 // A daemon killed with no warning (a Windows logoff, a crash) keeps its
 // waiters and cursors as they were seconds before: nobody calls SaveWaits.
 func TestWaitersOutliveAKill(t *testing.T) {

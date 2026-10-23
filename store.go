@@ -382,6 +382,7 @@ type Store struct {
 	waitT   map[string]*time.Timer
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
+	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
 
 	devices map[string]bool   // this person's other devices (peers.json): they vouch for members
 	hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
@@ -422,6 +423,7 @@ func Open(dir string) (*Store, error) {
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
 		missing: map[string]bool{},
+		heardAt: map[string]int64{},
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -1685,14 +1687,26 @@ func (s *Store) Heard(f Filter, pos uint64) {
 	defer s.mu.Unlock()
 	end := uint64(len(s.all)) // a cursor past the end, given or kept, would skip what comes next
 	s.heard[f.For] = max(min(s.heard[f.For], end), min(pos, end))
+	s.heardAt[f.For] = s.now().UnixMilli()
 }
 
+// cursorAge: a name nobody listened to for longer starts from now. A month
+// away is past a vacation; a backlog older than that would wake its session
+// on stale news, which stays in the rooms to read.
+const cursorAge = 30 * 24 * time.Hour
+
 // Resume is where a new listener for name starts: after what its last one
-// read, or now for a name nobody listened to. ponytail: no age limit, add one
-// if a name deaf for days floods its session.
+// read, or now for a name nobody listened to, or nobody for cursorAge: what
+// came for it before now is then not replayed. Such cursors are dropped here.
 func (s *Store) Resume(name string) uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for n, at := range s.heardAt {
+		if s.now().Sub(time.UnixMilli(at)) > cursorAge {
+			delete(s.heard, n)
+			delete(s.heardAt, n)
+		}
+	}
 	if p, ok := s.heard[name]; ok {
 		return min(p, uint64(len(s.all))) // one kept past the end (waits.json from before Heard stopped there)
 	}
@@ -1703,6 +1717,9 @@ func (s *Store) Unsubscribe(sb *sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.subs, sb)
+	if _, ok := s.heard[sb.f.For]; ok && sb.f.Room == "" { // it listened until now
+		s.heardAt[sb.f.For] = s.now().UnixMilli()
+	}
 	// A wait returns its first event and leaves: notices queued behind it go
 	// back to the mailbox (entries are found again by cursor).
 	for {

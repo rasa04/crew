@@ -239,6 +239,7 @@ type waits struct {
 	Waiters map[string]map[string]string `json:",omitempty"` // as written before the line, in no order: read, never written
 	Mailbox map[string][]View
 	Heard   map[string]uint64
+	HeardAt map[string]int64
 }
 
 // SaveWaits writes waits.json when it changed since its last write: one write
@@ -247,7 +248,7 @@ func (s *Store) SaveWaits() error {
 	s.waitsMu.Lock()
 	defer s.waitsMu.Unlock()
 	s.mu.Lock()
-	b, _ := json.Marshal(waits{Queue: s.waiters, Mailbox: s.mailbox, Heard: s.heard})
+	b, _ := json.Marshal(waits{Queue: s.waiters, Mailbox: s.mailbox, Heard: s.heard, HeardAt: s.heardAt})
 	s.mu.Unlock()
 	if bytes.Equal(b, s.waitsLast) {
 		return nil
@@ -285,6 +286,12 @@ func (s *Store) loadWaits() {
 	}
 	maps.Copy(s.mailbox, w.Mailbox)
 	maps.Copy(s.heard, w.Heard)
+	maps.Copy(s.heardAt, w.HeardAt)
+	for n := range s.heard {
+		if _, ok := s.heardAt[n]; !ok { // a file from before cursors aged: their age starts now
+			s.heardAt[n] = s.now().UnixMilli()
+		}
+	}
 	maps.Copy(s.waiters, w.Queue)
 	for res, who := range w.Waiters {
 		for pub, room := range who {
