@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/rasa04/crew/internal/client"
-
 	"bufio"
 	"bytes"
 	"encoding/json"
@@ -18,6 +16,7 @@ import (
 	"sync"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"

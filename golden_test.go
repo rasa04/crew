@@ -5,8 +5,6 @@ package main
 // internal/golden).
 
 import (
-	"github.com/rasa04/crew/internal/client"
-
 	"bytes"
 	"encoding/json"
 	"io"
@@ -16,8 +14,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -106,7 +106,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	for name, v := range map[string]any{
 		"people.json": &map[string]fold.Person{},
 		"rights.json": &fold.Rights{},
-		"peers.json":  &peerConfig{},
+		"peers.json":  &peer.Config{},
 		"push.json":   &pushFile{},
 		"shares.json": &[]share{},
 	} {

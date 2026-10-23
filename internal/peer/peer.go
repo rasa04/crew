@@ -1,4 +1,15 @@
-package main
+// Package peer syncs rooms between devices. A node may listen for peers;
+// any node may dial peers. A laptop behind NAT only dials: one connection
+// carries both directions. Requests are signed by the node's human key and
+// accepted only from listed keys; every entry is checked against its
+// author's signature and feed chain, so a peer can delay or drop entries
+// but never forge them.
+//
+// Plain HTTP over Tailscale only (OnTailnet), which encrypts: one's own
+// devices neither dial nor take a peer off it.
+// Another person's Crew syncs one room by invite: a guest the listener
+// scopes to it, a dial that carries only it.
+package peer
 
 import (
 	"bufio"
@@ -37,17 +48,6 @@ import (
 	"github.com/rasa04/crew/internal/store"
 )
 
-// Sync between devices. A node may listen for peers; any node may dial peers.
-// A laptop behind NAT only dials: one connection carries both directions.
-// Requests are signed by the node's human key and accepted only from listed
-// keys; every entry is checked against its author's signature and feed chain,
-// so a peer can delay or drop entries but never forge them.
-//
-// Plain HTTP over Tailscale only (onTailnet), which encrypts: one's own
-// devices neither dial nor take a peer off it.
-// Another person's Crew syncs one room by invite (share.go): a guest the
-// listener scopes to it, a dial that carries only it.
-
 const (
 	peerBatch = 1000
 	peerSkew  = 2 * time.Minute
@@ -68,15 +68,16 @@ func readFor(n int64) time.Duration {
 	return max(peerRead, time.Duration(n)*time.Second/time.Duration(slowLink))
 }
 
-type peerDial struct {
+// Dial: a peer this device dials, in peers.json.
+type Dial struct {
 	Addr string `json:"addr"`
 	Pub  string `json:"pub"`
 	Name string `json:"name,omitempty"` // what the human calls the device: the page names it when it is down
 	Room string `json:"room,omitempty"` // another person's room joined by invite: only it syncs, and they are no device of ours
 }
 
-// peerGuest: another person let into one room by invite, with one agent.
-type peerGuest struct {
+// Guest: another person let into one room by invite, with one agent.
+type Guest struct {
 	Pub       string `json:"pub"`
 	Name      string `json:"name"`
 	Agent     string `json:"agent"`
@@ -84,28 +85,32 @@ type peerGuest struct {
 	Room      string `json:"room"`
 }
 
-type peerConfig struct {
-	Listen string      `json:"listen,omitempty"`
-	Allow  []string    `json:"allow,omitempty"`
-	Dial   []peerDial  `json:"dial,omitempty"`
-	Guests []peerGuest `json:"guests,omitempty"` // served on the share listener, not this one
+// Config is peers.json: where this device listens for its other devices
+// and their keys, the peers it dials, and its guests.
+type Config struct {
+	Listen string   `json:"listen,omitempty"`
+	Allow  []string `json:"allow,omitempty"`
+	Dial   []Dial   `json:"dial,omitempty"`
+	Guests []Guest  `json:"guests,omitempty"` // served on the share listener, not this one
 }
 
 func peersPath(dir string) string { return filepath.Join(dir, "peers.json") }
 
-func loadPeers(dir string) (peerConfig, error) {
-	var c peerConfig
+// LoadConfig reads peers.json; none is an empty config.
+func LoadConfig(dir string) (Config, error) {
+	var c Config
 	if err := platform.LoadJSON(peersPath(dir), &c); !errors.Is(err, os.ErrNotExist) {
 		return c, err
 	}
 	return c, nil
 }
 
-func savePeers(dir string, c peerConfig) error { return platform.SaveJSON(peersPath(dir), c) }
+// SaveConfig writes peers.json; the daemon reads it as it starts.
+func SaveConfig(dir string, c Config) error { return platform.SaveJSON(peersPath(dir), c) }
 
-// trust: what the config says of other keys, for the store: the person's
+// Trust: what the config says of other keys, for the store: the person's
 // other devices, and whose rooms this device joined by invite.
-func (c peerConfig) trust() store.Trust {
+func (c Config) Trust() store.Trust {
 	t := store.Trust{Devices: slices.Clone(c.Allow), Hosts: map[string]string{}}
 	for _, p := range c.Dial {
 		if p.Room != "" { // another person's, for one room
@@ -198,7 +203,7 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 	})
 }
 
-func (n *peerNode) routes() *http.ServeMux {
+func (n *Node) routes() *http.ServeMux {
 	s := n.s
 	mux := http.NewServeMux()
 	// The heads answer is signed over the request's own signature, so the
@@ -335,8 +340,9 @@ func (n *peerNode) routes() *http.ServeMux {
 	return mux
 }
 
-type peerState struct {
-	peerDial
+// State: a dial and how it stands, as crew peer and the page show it.
+type State struct {
+	Dial
 	Connected bool   `json:"connected"`
 	LastSync  int64  `json:"last_sync,omitempty"`
 	Error     string `json:"error,omitempty"`
@@ -346,7 +352,7 @@ type peerState struct {
 type peerClient struct {
 	s    *store.Store
 	dir  string
-	conf peerDial
+	conf Dial
 	hc   *http.Client
 	told atomic.Bool // the peer told its build: it reads Crew-* alone
 }
@@ -400,7 +406,7 @@ func (e *refused) Error() string { return "peer refused: " + e.msg }
 
 // syncOnce catches both sides up, then relays new entries both ways until
 // the connection breaks.
-func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState))) error {
+func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	s := p.s
@@ -428,7 +434,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 	}
 	theirs := resp.Header.Get("Crew-Build")
 	p.told.Store(theirs != "")
-	setState(func(st *peerState) { st.Build = theirs })
+	setState(func(st *State) { st.Build = theirs })
 	var remote struct {
 		Pos     uint64
 		Heads   map[string]map[string]uint64
@@ -504,7 +510,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 			}
 		}
 	}
-	setState(func(st *peerState) {
+	setState(func(st *State) {
 		st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), ""
 		if feedErr != nil {
 			st.Error = "some feeds lag: " + feedErr.Error()
@@ -532,7 +538,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*peerState
 				if err := p.push(ctx, [][]byte{v.Raw}); err != nil {
 					return err // refused too: a feed is out of step, the next round catches it up
 				}
-				setState(func(st *peerState) { st.LastSync = time.Now().UnixMilli() })
+				setState(func(st *State) { st.LastSync = time.Now().UnixMilli() })
 			}
 		case err := <-errs:
 			return err
@@ -581,8 +587,8 @@ func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(journal.Fe
 // clear. Entries are signed either way; this keeps them from being read.
 var tailnets = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 
-// onTailnet: whether addr (host:port) is a Tailscale address or this machine's.
-func onTailnet(addr string) bool {
+// OnTailnet: whether addr (host:port) is a Tailscale address or this machine's.
+func OnTailnet(addr string) bool {
 	ap, err := netip.ParseAddrPort(addr)
 	if err != nil {
 		return false
@@ -593,7 +599,7 @@ func onTailnet(addr string) bool {
 
 // dialTailnet refuses a peer whose name resolved off Tailscale.
 func dialTailnet(_, address string, _ syscall.RawConn) error {
-	if !onTailnet(address) {
+	if !OnTailnet(address) {
 		return fmt.Errorf("%s is not on Tailscale: devices sync over Tailscale only", address)
 	}
 	return nil
@@ -602,7 +608,7 @@ func dialTailnet(_, address string, _ syscall.RawConn) error {
 // onlyTailnet turns away a peer that came over a plain network.
 func onlyTailnet(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !onTailnet(r.RemoteAddr) {
+		if !OnTailnet(r.RemoteAddr) {
 			http.Error(w, "devices sync over Tailscale only", http.StatusForbidden)
 			return
 		}
@@ -610,27 +616,28 @@ func onlyTailnet(h http.Handler) http.Handler {
 	})
 }
 
-// peerNode is this device's side of sync: the listener its other devices
+// Node is this device's side of sync: the listener its other devices
 // dial, its dials to them and to rooms joined by invite, and the guests an
 // invite let into its rooms, whose sync the share listener serves.
-type peerNode struct {
+type Node struct {
 	s    *store.Store
 	dir  string
 	srv  *http.Server
-	addr string // the listener's, once it listens
+	Addr string // the listener's, once it listens
 
 	mu     sync.Mutex
-	peers  []*peerState
+	peers  []*State
 	ctx    context.Context
-	guests []peerGuest // other people let into a room by invite, served on the share listener
+	guests []Guest // other people let into a room by invite, served on the share listener
 }
 
-func newPeerNode(s *store.Store, dir string) *peerNode { return &peerNode{s: s, dir: dir} }
+// New gives the node of the store at dir; Start starts it.
+func New(s *store.Store, dir string) *Node { return &Node{s: s, dir: dir} }
 
-// start opens the peer listener and keeps a connection to every dial peer
+// Start opens the peer listener and keeps a connection to every dial peer
 // until ctx is done.
-func (n *peerNode) start(ctx context.Context) error {
-	cfg, err := loadPeers(n.dir)
+func (n *Node) Start(ctx context.Context) error {
+	cfg, err := LoadConfig(n.dir)
 	if err != nil {
 		return fmt.Errorf("peers.json: %w", err)
 	}
@@ -642,7 +649,7 @@ func (n *peerNode) start(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			n.addr = ln.Addr().String()
+			n.Addr = ln.Addr().String()
 			go n.srv.Serve(ln)
 			log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
 			return nil
@@ -676,21 +683,21 @@ func (n *peerNode) start(ctx context.Context) error {
 	return nil
 }
 
-// close closes the listener.
-func (n *peerNode) close() {
+// Close closes the listener.
+func (n *Node) Close() {
 	if n.srv != nil {
 		n.srv.Close()
 	}
 }
 
 // dial keeps a connection to one peer while the daemon runs.
-func (n *peerNode) dial(pd peerDial) {
-	st := &peerState{peerDial: pd}
+func (n *Node) dial(pd Dial) {
+	st := &State{Dial: pd}
 	n.mu.Lock()
 	n.peers = append(n.peers, st)
 	ctx := n.ctx
 	n.mu.Unlock()
-	set := func(f func(*peerState)) { n.mu.Lock(); f(st); n.mu.Unlock() }
+	set := func(f func(*State)) { n.mu.Lock(); f(st); n.mu.Unlock() }
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}
 	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
 		dialer.Control = dialTailnet
@@ -707,7 +714,7 @@ func (n *peerNode) dial(pd peerDial) {
 			if ctx.Err() != nil {
 				return
 			}
-			set(func(st *peerState) {
+			set(func(st *State) {
 				if st.Connected {
 					wait, logged = time.Second, ""
 				}
@@ -727,7 +734,7 @@ func (n *peerNode) dial(pd peerDial) {
 }
 
 // guestScope: what another person's key reaches, when an invite let it in.
-func (n *peerNode) guestScope(pub string) (*scope, bool) {
+func (n *Node) guestScope(pub string) (*scope, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	sc := &scope{rooms: map[string]string{}, authors: map[string]bool{}}
@@ -740,21 +747,21 @@ func (n *peerNode) guestScope(pub string) (*scope, bool) {
 	return sc, len(sc.rooms) > 0
 }
 
-// guestHandler serves guests their rooms' sync, on the share listener.
-func (n *peerNode) guestHandler() http.Handler { return peerAuth(n.routes(), n.guestScope) }
+// GuestHandler serves guests their rooms' sync, on the share listener.
+func (n *Node) GuestHandler() http.Handler { return peerAuth(n.routes(), n.guestScope) }
 
-// hasGuests: whether an invite let anyone in, so the share listener is needed.
-func (n *peerNode) hasGuests() bool {
+// HasGuests: whether an invite let anyone in, so the share listener is needed.
+func (n *Node) HasGuests() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return len(n.guests) > 0
 }
 
-// states: each dial and how it stands.
-func (n *peerNode) states() []peerState {
+// States: each dial and how it stands.
+func (n *Node) States() []State {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	out := make([]peerState, 0, len(n.peers))
+	out := make([]State, 0, len(n.peers))
 	for _, p := range n.peers {
 		out = append(out, *p)
 	}
@@ -762,36 +769,36 @@ func (n *peerNode) states() []peerState {
 }
 
 // editGuests changes the guests in peers.json and here at once.
-func (n *peerNode) editGuests(f func([]peerGuest) []peerGuest) error {
+func (n *Node) editGuests(f func([]Guest) []Guest) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	cfg, err := loadPeers(n.dir)
+	cfg, err := LoadConfig(n.dir)
 	if err != nil {
 		return err
 	}
 	cfg.Guests = f(cfg.Guests)
-	if err := savePeers(n.dir, cfg); err != nil {
+	if err := SaveConfig(n.dir, cfg); err != nil {
 		return err
 	}
 	n.guests = cfg.Guests
 	return nil
 }
 
-// addGuest lets a guest's key reach their room.
-func (n *peerNode) addGuest(g peerGuest) error {
-	return n.editGuests(func(gs []peerGuest) []peerGuest { return append(gs, g) })
+// AddGuest lets a guest's key reach their room.
+func (n *Node) AddGuest(g Guest) error {
+	return n.editGuests(func(gs []Guest) []Guest { return append(gs, g) })
 }
 
-// dropGuest lets out of a room the guest whose agent or person this is.
-func (n *peerNode) dropGuest(room, pub string) error {
-	return n.editGuests(func(gs []peerGuest) []peerGuest {
-		return slices.DeleteFunc(gs, func(g peerGuest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
+// DropGuest lets out of a room the guest whose agent or person this is.
+func (n *Node) DropGuest(room, pub string) error {
+	return n.editGuests(func(gs []Guest) []Guest {
+		return slices.DeleteFunc(gs, func(g Guest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
 	})
 }
 
-// invite is what an invite code carries: where this machine answers, the
+// Invite is what an invite code carries: where this machine answers, the
 // room, and the token that is the password to come in by.
-type invite struct {
+type Invite struct {
 	Addrs []string `json:"a"`
 	Room  string   `json:"r"`
 	Token string   `json:"t"`
@@ -801,10 +808,10 @@ const invitePrefix = "CREW1."
 
 var tokenRe = regexp.MustCompile(`^[A-Z2-7]{16,64}$`)
 
-// inviteCode: an invite's code, from the share listener's addresses
+// InviteCode: an invite's code, from the share listener's addresses
 // (shareHosts).
-func inviteCode(hosts []string, room, token string) string {
-	c := invite{Room: room, Token: token}
+func InviteCode(hosts []string, room, token string) string {
+	c := Invite{Room: room, Token: token}
 	for _, h := range hosts {
 		c.Addrs = append(c.Addrs, strings.TrimPrefix(h, "http://"))
 	}
@@ -812,8 +819,9 @@ func inviteCode(hosts []string, room, token string) string {
 	return invitePrefix + base64.RawURLEncoding.EncodeToString(b)
 }
 
-func parseInvite(code string) (invite, error) {
-	var c invite
+// ParseInvite reads an invite's code.
+func ParseInvite(code string) (Invite, error) {
+	var c Invite
 	rest, ok := strings.CutPrefix(strings.TrimSpace(code), invitePrefix)
 	b, err := base64.RawURLEncoding.DecodeString(rest)
 	if !ok || err != nil || json.Unmarshal(b, &c) != nil || len(c.Addrs) == 0 || !tokenRe.MatchString(c.Token) {
@@ -827,12 +835,12 @@ func parseInvite(code string) (invite, error) {
 	return c, nil
 }
 
-// joinByInvite takes this device's agent into another person's room by the
+// JoinByInvite takes this device's agent into another person's room by the
 // code they sent: their Crew admits it at the first of its addresses that
 // answers, and this one dials theirs there for that room.
-func (n *peerNode) joinByInvite(code, agent string) (string, error) {
+func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	s := n.s
-	c, err := parseInvite(code)
+	c, err := ParseInvite(code)
 	if err != nil {
 		return "", err
 	}
@@ -840,7 +848,7 @@ func (n *peerNode) joinByInvite(code, agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	body, _ := json.Marshal(peerGuest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
+	body, _ := json.Marshal(Guest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
 	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
 	var resp *http.Response
 	addr := ""
@@ -862,14 +870,14 @@ func (n *peerNode) joinByInvite(code, agent string) (string, error) {
 	case !journal.IsHexID(out.Pub, 64) || fold.CheckName(out.Room) != nil || out.Room != c.Room:
 		return "", errors.New("the inviter's Crew answered with another room")
 	}
-	pd := peerDial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
+	pd := Dial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
 	n.mu.Lock()
-	cfg, err := loadPeers(n.dir)
+	cfg, err := LoadConfig(n.dir)
 	if err == nil {
-		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x peerDial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
-		err = savePeers(n.dir, cfg)
+		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x Dial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
+		err = SaveConfig(n.dir, cfg)
 	}
-	dialed := slices.ContainsFunc(n.peers, func(p *peerState) bool { return p.peerDial == pd })
+	dialed := slices.ContainsFunc(n.peers, func(p *State) bool { return p.Dial == pd })
 	n.mu.Unlock()
 	if err != nil {
 		return "", err

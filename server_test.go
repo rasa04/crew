@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/rasa04/crew/internal/client"
-
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/agent"
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"

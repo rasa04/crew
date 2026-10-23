@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/rasa04/crew/internal/client"
-
 	"bufio"
 	"encoding/json"
 	"io"
@@ -14,7 +12,9 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -215,13 +215,13 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
 	}
-	inv, err := parseInvite(codes[0])
+	inv, err := peer.ParseInvite(codes[0])
 	if err != nil || inv.Room != "r1" {
 		t.Fatalf("the code: %+v %v", inv, err)
 	}
 	inv.Addrs = append([]string{"127.0.0.1:1"}, inv.Addrs...) // an address that does not answer, then one that does
-	code := inviteCode(inv.Addrs, inv.Room, inv.Token)
-	if room, err := b.peers.joinByInvite(code, "bobbot"); err != nil || room != "r1" {
+	code := peer.InviteCode(inv.Addrs, inv.Room, inv.Token)
+	if room, err := b.peers.JoinByInvite(code, "bobbot"); err != nil || room != "r1" {
 		t.Fatalf("join: %q %v", room, err)
 	}
 	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.store, "r1"), "hello bob") })
@@ -249,7 +249,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if _, _, err := b.share("r1", 0, false, true); err == nil {
 		t.Fatal("a guest passes on the host's room")
 	}
-	if _, err := b.peers.joinByInvite(code, "bobbot2"); err == nil {
+	if _, err := b.peers.JoinByInvite(code, "bobbot2"); err == nil {
 		t.Fatal("an invite let in a second agent")
 	}
 	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {

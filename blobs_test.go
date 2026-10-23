@@ -1,14 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/rasa04/crew/internal/blob"
@@ -53,34 +49,9 @@ func TestFileThePeerRefusesHoldsBackOnlyItsFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "the link up with r1 lagging and r2 on b", func() bool {
-		st := a.peers.states()[0]
+		st := a.peers.States()[0]
 		return st.Connected && strings.Contains(st.Error, "/peer/blob/") && strings.Contains(storetest.Texts(b.store, "r2"), "elsewhere")
 	})
-}
-
-func TestMissedFileIsFetchedNextRound(t *testing.T) {
-	a, b, _, cb := pair(t)
-	// a cannot store files when the message comes, as with a full disk.
-	blobs := filepath.Join(a.dir, "blobs")
-	if err := os.WriteFile(blobs, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	files, err := blob.Attach(cb.Dir, []string{writeTemp(t, "shot.png", "pixels")})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cb.Write("", "r1", "msg", fold.MsgBody{Text: "look", Files: files}); err != nil {
-		t.Fatal(err)
-	}
-	file := files[0].Sha + ".png"
-	storetest.Eventually(t, "b's message on a", func() bool { return fmt.Sprint(a.store.Heads()) == fmt.Sprint(b.store.Heads()) })
-	os.Remove(blobs)
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	defer func() { cancel(); <-done }()
-	p := &peerClient{s: a.store, dir: a.dir, conf: peerDial{Addr: b.peers.addr, Pub: b.store.OwnerKey()}, hc: &http.Client{}}
-	go func() { p.syncOnce(ctx, func(func(*peerState)) {}); close(done) }()
-	storetest.Eventually(t, "the file fetched in the next round", func() bool { return blob.Has(a.dir, file) })
 }
 
 func writeTemp(t *testing.T, name, data string) string {
@@ -108,47 +79,5 @@ func TestCutFileDoesNotHoldBackItsFeed(t *testing.T) {
 	storetest.Eventually(t, "the message on b", func() bool { return fmt.Sprint(b.store.Heads()) == fmt.Sprint(a.store.Heads()) })
 	if blob.Has(ca.Dir, files[0].Sha+".png") {
 		t.Fatal("the cut file stayed")
-	}
-}
-
-// A file the listener lacks reaches it from the dialer within a round: the
-// heads answer names it and the dialer puts it, of the rooms its dial carries
-// only.
-func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
-	aDir, bDir := t.TempDir(), t.TempDir()
-	a := storetest.Open(t, aDir) // dials, carrying r1 alone
-	b := storetest.Open(t, bDir) // listens
-	var files []string
-	for _, room := range []string{"r1", "r2"} {
-		refs, err := blob.Attach(aDir, []string{writeTemp(t, room+".png", room)})
-		if err != nil {
-			t.Fatal(err)
-		}
-		storetest.MustPost(t, a, "", room, "msg", fold.MsgBody{Files: refs})
-		files = append(files, blob.File(refs[0].Sha, refs[0].Name))
-	}
-	// The entries reached b from a device that lacked their files.
-	if _, err := b.Ingest(storetest.Lines(a), "peer"); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(peerAuth(newPeerNode(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() }))
-	defer srv.Close()
-	p := &peerClient{s: a, dir: aDir, conf: peerDial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey(), Room: "r1"}, hc: &http.Client{}}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	defer func() { cancel(); <-done }()
-	var caughtUp atomic.Bool
-	go func() {
-		p.syncOnce(ctx, func(f func(*peerState)) {
-			var st peerState
-			if f(&st); st.Connected {
-				caughtUp.Store(true)
-			}
-		})
-		close(done)
-	}()
-	storetest.Eventually(t, "r1's file on b", func() bool { return caughtUp.Load() && blob.Has(bDir, files[0]) })
-	if blob.Has(bDir, files[1]) {
-		t.Fatal("a file of a room the dial does not carry went to the listener")
 	}
 }

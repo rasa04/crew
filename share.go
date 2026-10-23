@@ -33,6 +33,7 @@ import (
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/web"
@@ -56,7 +57,7 @@ func (d *daemon) loadShares() error {
 	if err := platform.LoadJSON(sharesPath(d.dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if len(d.liveShares(false)) > 0 || d.peers.hasGuests() {
+	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() {
 		return d.listenShares()
 	}
 	return nil
@@ -91,7 +92,7 @@ func (d *daemon) liveShares(urls bool) []share {
 		if sh.Until > now {
 			v := share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
 			if sh.Invite && urls {
-				v.Code = inviteCode(hosts, sh.Room, sh.Token)
+				v.Code = peer.InviteCode(hosts, sh.Room, sh.Token)
 			}
 			for _, h := range hosts {
 				if !sh.Invite {
@@ -128,7 +129,7 @@ func (d *daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 	var urls []string
 	hosts := d.hosts()
 	if invite {
-		return sh, []string{inviteCode(hosts, sh.Room, sh.Token)}, nil
+		return sh, []string{peer.InviteCode(hosts, sh.Room, sh.Token)}, nil
 	}
 	for _, h := range hosts {
 		urls = append(urls, h+"/s/"+sh.Token)
@@ -171,7 +172,7 @@ func (d *daemon) link(token string, invite, take bool) (share, bool) {
 
 // admitGuest lets another person into a room by an invite, once: they and
 // their agent become the room's guests, and their key reaches it here.
-func (d *daemon) admitGuest(token string, g peerGuest) (share, error) {
+func (d *daemon) admitGuest(token string, g peer.Guest) (share, error) {
 	d.joinMu.Lock() // one join at a time: an invite admits one agent
 	defer d.joinMu.Unlock()
 	sh, ok := d.link(token, true, false)
@@ -183,7 +184,7 @@ func (d *daemon) admitGuest(token string, g peerGuest) (share, error) {
 		return sh, status{http.StatusConflict, err}
 	}
 	d.link(token, true, true)
-	return sh, d.peers.addGuest(g)
+	return sh, d.peers.AddGuest(g)
 }
 
 func (d *daemon) listenShares() error {
@@ -231,7 +232,7 @@ func (d *daemon) shareRoutes() http.Handler {
 	// Another person's Crew joins by an invite's code, and syncs the room it
 	// let them into.
 	mux.HandleFunc("POST /i/{token}/join", func(w http.ResponseWriter, r *http.Request) {
-		var g peerGuest
+		var g peer.Guest
 		if err := readJSON(r, &g); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
@@ -247,7 +248,7 @@ func (d *daemon) shareRoutes() http.Handler {
 		}
 		writeJSON(w, map[string]string{"pub": s.OwnerKey(), "name": s.Owner(), "room": sh.Room})
 	})
-	mux.Handle("/peer/", d.peers.guestHandler())
+	mux.Handle("/peer/", d.peers.GuestHandler())
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ share) { web.ServeFont(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})

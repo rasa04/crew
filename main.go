@@ -1,8 +1,6 @@
 package main
 
 import (
-	"github.com/rasa04/crew/internal/client"
-
 	"cmp"
 	"context"
 	"encoding/json"
@@ -24,9 +22,11 @@ import (
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/watcher"
@@ -998,8 +998,8 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		var out struct {
 			Name   string
 			Pub    string
-			Config peerConfig
-			Peers  []peerState
+			Config peer.Config
+			Peers  []peer.State
 		}
 		if err := c.Get("/api/peers", &out); err != nil {
 			return err
@@ -1030,7 +1030,7 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		}
 		return nil
 	}
-	cfg, err := loadPeers(dir)
+	cfg, err := peer.LoadConfig(dir)
 	if err != nil {
 		return err
 	}
@@ -1074,19 +1074,19 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		if err != nil {
 			return err
 		}
-		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peerDial) bool { return d.Pub == pub })
-		cfg.Dial = append(cfg.Dial, peerDial{Addr: addr, Pub: pub})
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
+		cfg.Dial = append(cfg.Dial, peer.Dial{Addr: addr, Pub: pub})
 	case "drop":
 		pub, err := arg(1)
 		if err != nil {
 			return err
 		}
 		cfg.Allow = slices.DeleteFunc(cfg.Allow, func(k string) bool { return k == pub })
-		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peerDial) bool { return d.Pub == pub })
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
 	default:
 		return fmt.Errorf("unknown peer command %q", pos[0])
 	}
-	if err := savePeers(dir, cfg); err != nil {
+	if err := peer.SaveConfig(dir, cfg); err != nil {
 		return err
 	}
 	fmt.Println("saved; restarting the daemon")
