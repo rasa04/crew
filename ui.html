@@ -12,6 +12,7 @@
    Each colour once, its light and dark side by side; the theme is the color-scheme, picked or the system's.
    --accent-text: text in the accent, 4.5:1 on every light surface. */
 :root { color-scheme: light dark; --mono: ui-monospace, SFMono-Regular, Menlo, monospace; /* native controls follow the theme too */
+  --fs: .95; /* the text size a hair under the browser's; settings move it */
   --bg: light-dark(#ffffff, #151515); --side: light-dark(#f7f7f5, #111111); --panel: light-dark(#f3f3f1, #212121); --fg: light-dark(#1f1e1d, #ecebe8);
   --muted: light-dark(#666560, #9b9993); --line: light-dark(#e6e5e1, #2a2a2a); --hover: light-dark(#efeeea, #1d1d1d); --sel: light-dark(#e7e6e2, #333333);
   --btn: light-dark(#ecebe8, #383838); --accent: light-dark(#c96442, #d97757); --accent-text: light-dark(#a54d2c, #d97757); --accent-bg: light-dark(#f6e4dc, #3a2620);
@@ -525,16 +526,16 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #headMode .ttl output b { color: var(--fg); font-weight: 600; }
 /* The slider: a thin track filled to the thumb, the thumb growing under the pointer. */
 @property --fill { syntax: '<percentage>'; inherits: true; initial-value: 30%; } /* inherited: the track, a pseudo-element, reads it; its own name: a registered --p took the context ring's number for a bad value */
-#headMode input[type=range] { -webkit-appearance: none; appearance: none; width: 120px; height: 18px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: --fill .15s ease-out; }
-#headMode input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill), color-mix(in srgb, var(--fg) 16%, transparent) var(--fill)); }
-#headMode input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill), color-mix(in srgb, var(--fg) 16%, transparent) var(--fill)); }
-#headMode input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
-#headMode input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
-#headMode input[type=range]:hover::-webkit-slider-thumb { scale: 1.15; }
-#headMode input[type=range]:active::-webkit-slider-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
-#headMode input[type=range]:hover::-moz-range-thumb { scale: 1.15; }
-#headMode input[type=range]:active::-moz-range-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
-#headMode input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+:is(#headMode, .slide) input[type=range] { -webkit-appearance: none; appearance: none; width: 120px; height: 18px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; transition: --fill .15s ease-out; }
+:is(#headMode, .slide) input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill), color-mix(in srgb, var(--fg) 16%, transparent) var(--fill)); }
+:is(#headMode, .slide) input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill), color-mix(in srgb, var(--fg) 16%, transparent) var(--fill)); }
+:is(#headMode, .slide) input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
+:is(#headMode, .slide) input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: var(--fg); box-shadow: 0 1px 4px rgb(0 0 0 / .4); transition: scale .15s, box-shadow .15s; }
+:is(#headMode, .slide) input[type=range]:hover::-webkit-slider-thumb { scale: 1.15; }
+:is(#headMode, .slide) input[type=range]:active::-webkit-slider-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
+:is(#headMode, .slide) input[type=range]:hover::-moz-range-thumb { scale: 1.15; }
+:is(#headMode, .slide) input[type=range]:active::-moz-range-thumb { scale: 1.25; box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 30%, transparent); }
+:is(#headMode, .slide) input[type=range]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 /* With the history or not: a pill with a small switch, its knob springing over and the track lighting up. */
 #headMode label.chip { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 999px; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); white-space: nowrap; cursor: pointer; user-select: none;
@@ -817,13 +818,18 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
 #composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); transition: border-color .15s, transform .3s ease-out; transform-origin: 50% 100%; }
-/* Idle and empty, the box waits a size smaller; a focus springs it out to full size and it settles back softly.
-   A scale, not margins: the layout stays put and the GPU draws every frame, where margins made the text hop pixel by pixel. */
-#composer:not(:focus-within) .box:has(#text:empty) { transform: scale(.9); }
-#composer:focus-within .box { transition: border-color .15s, transform .45s cubic-bezier(.3, 1.3, .5, 1); }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
+  box-sizing: border-box; width: 100%; interpolate-size: allow-keywords; transition: border-color .15s, width .3s cubic-bezier(.2, .8, .2, 1), border-radius .3s; }
+/* Idle and empty, the box waits as a pill on the left, as wide as what it says, beside the agents' pills; a key
+   typed or a paste anywhere opens it out to the right. Only its right edge moves: its words stay where they are. */
+#composer:not(:focus-within) .box:has(#text:empty) { width: var(--pill, fit-content); max-width: 100%; padding-right: 14px; border-radius: 22px; } /* --pill: pillFit */
+#composer:not(:focus-within) .box:has(#text:empty) .send { display: none; }
+#composer:focus-within .box { transition: border-color .15s, width .45s cubic-bezier(.2, .9, .25, 1), border-radius .45s; }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
+.slide { display: flex; align-items: center; gap: 10px; }
+.slide input[type=range] { width: 160px; }
+.slide .val { min-width: 4ch; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .clk { display: inline-grid; justify-items: end; }
 .clk > * { grid-area: 1 / 1; white-space: nowrap; }
 .clk .full { visibility: hidden; }
@@ -2205,7 +2211,17 @@ const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T
 let answering = null; // {id, from}: the question the box answers
 const pinOpen = new Set(); // the questions read in full
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
-const placeholder = () => { text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0]; };
+const placeholder = () => { text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0]; pillFit(); };
+// pillFit: the idle box's width, its words measured, as --pill: it opens between two lengths,
+// where fit-content changed under it as the first key typed went in.
+const measure = document.createElement('canvas').getContext('2d');
+function pillFit() {
+  const box = $('#composer .box'), cs = getComputedStyle(text), bs = getComputedStyle(box), px = v => parseFloat(v) || 0;
+  measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const w = measure.measureText(text.dataset.ph || '').width + $('#attachBtn').offsetWidth + px(bs.columnGap) + 2 * px(bs.paddingLeft) + px(bs.borderLeftWidth) + px(bs.borderRightWidth);
+  box.style.setProperty('--pill', Math.ceil(w + 1) + 'px'); // a pixel over: no ellipsis on a rounding
+}
+document.fonts.ready.then(pillFit);
 function answerIn(a) {
   answering = a && answering?.id !== a.id ? a : null; // the same one again lets the box go
   placeholder();
@@ -3437,12 +3453,24 @@ const fontRow = () => {
   g.querySelectorAll('button').forEach((b, i) => { b.style.fontFamily = i ? `"${Object.values(FACES)[i - 1][0]}"` : '-apple-system, BlinkMacSystemFont, sans-serif'; });
   return srow(T.font, null, g);
 };
-// The text size: the page keeps its zoom, so text grows here; every font size is a multiple of --fs.
-const sizeRow = () => srow(T.textSize, null, seg(T.textSize, String(prefs.get('fs') || ''), [['', '100%'], ['1.15', '115%'], ['1.3', '130%']], v => {
-  prefs.set('fs', v ? Number(v) : null);
-  if (v) document.documentElement.style.setProperty('--fs', v);
-  else document.documentElement.style.removeProperty('--fs');
-}));
+// The text size, on a slider: the page keeps its zoom, so text grows here; every font size is a multiple of --fs.
+const FS = .95; // the default, as :root sets it
+const sizeRow = () => {
+  const r = el('input'), now = Math.round((prefs.get('fs') || FS) * 100), out = el('span', 'val', now + '%');
+  Object.assign(r, {type: 'range', min: 80, max: 150, step: 5, value: now});
+  r.setAttribute('aria-label', T.textSize);
+  const fill = () => r.style.setProperty('--fill', (r.value - r.min) / (r.max - r.min) * 100 + '%'); // the track fills up to the thumb
+  fill();
+  r.oninput = () => {
+    const v = r.value / 100;
+    out.textContent = r.value + '%';
+    fill();
+    prefs.set('fs', v === FS ? null : v);
+    document.documentElement.style.setProperty('--fs', v);
+    pillFit();
+  };
+  return srow(T.textSize, null, el('div', 'slide', r, out));
+};
 const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }));
 // The model and effort Claude Code agents start on, kept by the daemon for
 // the crew mod; agents already running keep theirs.
@@ -3796,9 +3824,10 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = () => { edited(); if (!text.firstChild) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back
-// A letter or a digit typed with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
+// A letter or a digit typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^[\p{L}\p{N}]$/u.test(e.key)) return;
+  const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
+  if (!paste && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^[\p{L}\p{N}]$/u.test(e.key))) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]') || !text.offsetParent) return;
   text.focus();
   getSelection().selectAllChildren(text);
