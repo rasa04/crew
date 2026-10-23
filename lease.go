@@ -119,20 +119,6 @@ const turnTime = 2 * time.Minute
 // past it goes to the back.
 const waitTTL = maxTTL * 1000
 
-// waitBody is a "wait" entry: its author is in line for Res, synced like a
-// lease so every device of the person folds one line. Pass, when set, is the
-// end of the turn it let pass: it is out. For is the waiter whose turn another
-// device of its person lets pass; that pass names the resource in Of, not Res,
-// so builds that know only a waiter's own pass fold it into no line: read as
-// its writer's own, it would hold the line up a turn. Builds before waits
-// store the entry and fold nothing from it.
-type waitBody struct {
-	Res  string `json:"res,omitempty"`
-	Pass int64  `json:"pass,omitempty"`
-	For  string `json:"for,omitempty"`
-	Of   string `json:"of,omitempty"`
-}
-
 // lineEv is a room's entry that moves someone in a resource's line: a wait,
 // a turn let pass or a take.
 type lineEv struct {

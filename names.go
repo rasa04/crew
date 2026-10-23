@@ -1,9 +1,103 @@
 package main
 
-import "strings"
-
 // Names an agent is given the first time it joins, one of its gender's that
 // no one here has: people see it in place of the handle the agent is tagged by.
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+
+	"github.com/rasa04/crew/internal/platform"
+)
+
+// christen gives an agent, the first time it joins, the gender fewer agents
+// here have, so they come out even, and a name of that gender no one here
+// has; it keeps both after.
+func christen(dir, name string) (person, error) {
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
+	m := loadPeople(dir)
+	p := m[name]
+	if p.Gender != "" && p.Display != "" {
+		return p, nil
+	}
+	if p.Gender == "" {
+		p.Gender = fewer(m)
+	}
+	if p.Display == "" {
+		p.Display = freeName(m, p.Gender)
+	}
+	m[name] = p
+	return p, platform.SaveJSON(peoplePath(dir), m)
+}
+
+// newAgent names an agent about to join: a person's name no one here has,
+// of the gender fewer agents have, and a handle spelled from it in Latin
+// letters (Ева, eva), so the handle says who it is, not what it works on.
+// taken says a handle is someone's already, here or on another device.
+func newAgent(dir string, taken func(string) bool) (string, person, error) {
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
+	m := loadPeople(dir)
+	p := person{Gender: fewer(m)}
+	if p.Display = freeName(m, p.Gender); p.Display == "" {
+		return "", p, errors.New("every name is taken")
+	}
+	h := latin(p.Display)
+	for i := 2; ; i++ {
+		if _, held := m[h]; !held && !taken(h) {
+			break
+		}
+		h = fmt.Sprintf("%s-%d", latin(p.Display), i)
+	}
+	m[h] = p
+	return h, p, platform.SaveJSON(peoplePath(dir), m)
+}
+
+// fewer: the gender fewer agents here have, she on a tie.
+func fewer(m map[string]person) string {
+	n := 0 // she minus he
+	for _, q := range m {
+		n += map[string]int{"she": 1, "he": -1}[q.Gender]
+	}
+	if n > 0 {
+		return "he"
+	}
+	return "she"
+}
+
+// freeName: a name of the gender no one here has, at random; empty when none is left.
+func freeName(m map[string]person, gender string) string {
+	taken := map[string]bool{}
+	for _, q := range m {
+		taken[q.Display] = true
+	}
+	free := slices.DeleteFunc(slices.Clone(map[string][]string{"she": sheNames, "he": heNames}[gender]), func(n string) bool { return taken[n] })
+	if len(free) == 0 {
+		return ""
+	}
+	return free[rand.IntN(len(free))]
+}
+
+var cyrLatin = map[rune]string{'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "yo", 'ж': "zh", 'з': "z", 'и': "i", 'й': "y",
+	'к': "k", 'л': "l", 'м': "m", 'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u", 'ф': "f", 'х': "kh", 'ц': "ts",
+	'ч': "ch", 'ш': "sh", 'щ': "shch", 'ъ': "", 'ы': "y", 'ь': "", 'э': "e", 'ю': "yu", 'я': "ya"}
+
+// latin spells a name in Latin letters for a handle: Велислав, velislav.
+func latin(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if l, ok := cyrLatin[r]; ok {
+			b.WriteString(l)
+		} else if r < 128 && (r >= 'a' && r <= 'z' || r >= '0' && r <= '9') {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
 
 var sheNames = strings.Fields(`
 Анна Мария Елена Ольга Наталья Татьяна Ирина Светлана Екатерина Юлия Анастасия Дарья Ксения Алина

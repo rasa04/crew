@@ -19,80 +19,12 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
-
-const (
-	defaultTTL = 30 * 60
-	maxTTL     = 24 * 3600
-)
-
-var (
-	nameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	mentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)`)
-)
-
-var taskStates = []string{"submitted", "working", "input-required", "completed", "failed", "canceled"}
-
-type msgBody struct {
-	Text   string         `json:"text"`
-	To     []string       `json:"to,omitempty"`
-	Thread string         `json:"thread,omitempty"`
-	Files  []blob.FileRef `json:"files,omitempty"` // in the blobs directory, by hash
-}
-
-type askBody struct {
-	Text     string   `json:"text"`
-	To       []string `json:"to"`
-	Options  []string `json:"options,omitempty"`
-	Thread   string   `json:"thread,omitempty"`
-	Replaces string   `json:"replaces,omitempty"` // the asker's own open question this one closes
-}
-
-type answerBody struct {
-	Ask  string `json:"ask"`
-	Text string `json:"text"`
-}
-
-type cardBody struct {
-	Fields map[string]string `json:"fields"`
-}
-
-type taskBody struct {
-	Task     string `json:"task,omitempty"`
-	State    string `json:"state"`
-	Progress string `json:"progress,omitempty"`
-	Text     string `json:"text,omitempty"`
-}
-
-type leaseBody struct {
-	Res  string `json:"res"`
-	Op   string `json:"op"`
-	TTL  int64  `json:"ttl,omitempty"`
-	Note string `json:"note,omitempty"`
-}
-
-type roomBody struct {
-	Name string `json:"name"`
-}
-
-type memberBody struct {
-	Pub   string `json:"pub"`
-	Name  string `json:"name"`
-	Kind  string `json:"kind"`
-	Owner string `json:"owner,omitempty"`
-	Left  bool   `json:"left,omitempty"`  // the human took them out of the room
-	Guest bool   `json:"guest,omitempty"` // another person's, let in by invite: they talk here, the room stays the host's
-}
-
-type muteBody struct {
-	On bool `json:"on"`
-}
 
 type rec struct {
 	journal.Line
@@ -1202,15 +1134,6 @@ func strict(raw json.RawMessage, v any) error {
 	return nil
 }
 
-func checkRoomName(name string) error {
-	if name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/'
-	}) {
-		return fmt.Errorf("bad room name %q: 1-64 chars, no spaces or slashes", name)
-	}
-	return nil
-}
-
 // checkNames normalizes recipients and rejects unknown ones: a typo must not
 // silently send a message nobody will read.
 func (s *Store) checkNames(to []string) ([]string, error) {
@@ -1425,10 +1348,6 @@ func (s *Store) view(r *rec) View {
 	return v
 }
 
-func service(kind string) bool {
-	return kind == "room" || kind == "member" || kind == "mute" || kind == "archive" || kind == "wait"
-}
-
 // OpenAsks lists unanswered questions addressed to name, across rooms, oldest first.
 func (s *Store) OpenAsks(name string) []AskView {
 	s.mu.Lock()
@@ -1445,22 +1364,6 @@ func (s *Store) OpenAsks(name string) []AskView {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TS < out[j].TS })
 	return out
-}
-
-func terminal(state string) bool {
-	return state == "completed" || state == "failed" || state == "canceled"
-}
-
-// trackSteps: the card fields of a task's way, in order: waiting to be taken
-// up, the work itself, the AI audit, the build on a stand, e2e, the human's
-// audit and QA (side by side), shipping, the days it settles on production,
-// and accepted.
-var trackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
-
-// setsTrack: whether a card entry's body sets a step of the track.
-func setsTrack(body []byte) bool {
-	var b cardBody
-	return json.Unmarshal(body, &b) == nil && slices.ContainsFunc(trackSteps, func(k string) bool { _, ok := b.Fields[k]; return ok })
 }
 
 // LastSaid: the text of what name said last in room that ok takes, or "".
