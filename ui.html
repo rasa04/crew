@@ -2194,7 +2194,7 @@ function draggable(li, name, group) {
 
 // renderFeed shows the conversation as a chat: messages of one author in a
 // row share one name on the first and one avatar by the last, this human's own sit on the right; a
-// question carries its answer; a loop's reports in a row fold into the newest;
+// question's answers and replies are messages of their own, quoting it; a loop's reports in a row fold into the newest;
 // task progress lives in the side panel, so the feed keeps starts and outcomes only.
 // sentWith: the pictures an answer was given with, from the box: they go in the
 // question's thread just before it (an answer carries words alone).
@@ -2277,13 +2277,13 @@ function renderFeed(st) {
     if (v.kind === 'task' && !v.body.task) { titles[v.id] = v.body.text; if (LOOP.test(v.body.text)) kindOf[v.from] ??= 'loop'; }
   }
   const askIds = new Set(st.entries.filter(v => v.kind === 'ask').map(v => v.id));
-  // Messages in a question's thread said while it was open (a counter-question, the pictures of its answer) stand
-  // under the question; one said after it was answered is the room's, in the feed with its quote.
+  // Messages in a question's thread said while it was open: the pictures an answer was given with show in the answer.
   const threads = {}, closed = new Set();
   for (const v of st.entries) {
     if (v.kind === 'answer') closed.add(v.body.ask);
     else if (v.kind === 'msg' && askIds.has(v.body.thread) && !closed.has(v.body.thread)) (threads[v.body.thread] ??= []).push(v);
   }
+  const answerPics = new Set(Object.values(answers).flatMap(a => sentWith(a, threads[a.body.ask])));
   const authors = new Set([...Object.keys(kindOf), ...st.entries.map(v => v.from)]);
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   const items = [];
@@ -2345,7 +2345,7 @@ function renderFeed(st) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        if (threads[b.thread]?.includes(v)) break; // under its question
+        if (answerPics.has(v)) break; // in its answer
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
         if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
@@ -2383,28 +2383,23 @@ function renderFeed(st) {
         const tag = el('span', 'asks', glyph('ask'), mineAsk ? T.askYou : T.question + ' · ' + to.map(n => '@' + shown(n)).join(' '));
         const head = bub.querySelector('.head');
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
-        // Its thread and its answer under it, in the order they were said.
-        const pics = ans ? sentWith(ans, threads[v.id]) : []; // the pictures given with the answer show in it
-        const replies = (threads[v.id] || []).filter(r => !pics.includes(r)).map(r => [r.ts, el('div', 'answer thread', el('b', '', shown(r.from)), r.body.text ? el('p', '', rich(r.body.text)) : null, filesOf(r.body.files), stamp(r.ts))]);
-        if (ans) { // the answer as a reply: who and what, the time at its end
-          const gone = ans.from === v.from; // its asker closed it
-          const p = el('p', '', pics.length && PICTURE_ANSWER.includes(ans.body.text) ? '' : ans.body.text, stamp(ans.ts)); // when it was answered, not asked
-          replies.push([ans.ts, el('div', 'answer' + (gone ? ' gone' : ''), el('b', '', gone ? '✕ ' + T.withdrawn : '✓ ' + shown(ans.from)), filesOf(pics.flatMap(r => r.body.files)), p)]);
-        }
-        bub.append(...replies.sort((x, y) => x[0] - y[0]).map(r => r[1]));
-        if (!ans && swapped) {
+        // Its answer and replies are messages of their own; one its asker closed it with stays under it.
+        if (ans && ans.from === v.from) {
+          bub.append(el('div', 'answer gone', el('b', '', '✕ ' + T.withdrawn), el('p', '', ans.body.text, stamp(ans.ts))));
+        } else if (ans) {
+          bub.append(stamp(v.ts));
+        } else if (swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
-        } else if (!ans) {
+        } else {
           bub.append(...mineAsk ? [] : [el('div', 'hint', T.waiting + ' ' + to.map(n => '@' + shown(n)).join(' '))], stamp(v.ts)); // the human's answers stand over the box
         }
         break;
       }
       case 'answer': {
         if (!askIds.has(b.ask)) { node = sys('✓', `${shown(v.from)}: ${b.text}`); break; }
-        // Given after the room moved on, the answer stands where it was given too,
-        // the question quoted over it: under the question alone, far up, it went unseen.
-        const q = st.entries[at.get(b.ask)], i = at.get(v.id);
-        if (answers[b.ask] !== v || v.from === q.from || !st.entries.slice(at.get(b.ask) + 1, i).some(x => (x.kind === 'msg' && x.body.thread !== b.ask) || x.kind === 'ask')) break;
+        // The answer is a message where it was given, the question quoted over it.
+        const q = st.entries[at.get(b.ask)];
+        if (answers[b.ask] !== v || v.from === q.from) break;
         const cite = el('blockquote', 're ans', el('div', 'qwho', shown(q.from)), el('p', '', plain(q.body.text).split('\n')[0]));
         cite.onclick = () => showEntry(q.id);
         const pics = sentWith(v, threads[b.ask]);
