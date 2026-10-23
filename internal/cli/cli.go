@@ -97,14 +97,138 @@ Writes go out as the local human unless --as NAME or CREW_AS names a joined agen
 Task states: submitted, working, input-required, completed, failed, canceled.
 Data lives in $CREW_HOME or ~/.crew.`
 
-// flagsOf: the flags each command takes, --as besides: another command's
-// flag would be taken for nothing (crew lease --for 2h leases for 30m).
-var flagsOf = map[string][]string{
-	"read": {"n"}, "send": {"file", "to", "thread"}, "ask": {"options", "replaces", "to"}, "task": {"id", "progress"},
-	"lease": {"note", "ttl", "wait"}, "tester": {"env"}, "busy": {"for", "off", "tokens", "transcript", "window"},
-	"share": {"hours"}, "watch": {"for", "room", "session"}, "on": {"for", "pid", "room"},
-	"loop": {"every", "max", "slowest", "timeout", "to", "until"}, "gc": {"yes"},
+// A command is one of crew's. A local one runs without the daemon; the rest
+// dial it first, and a write among them is refused in an agent's shell
+// that does not name itself. flags are those it takes, --as besides:
+// another command's flag would be taken for nothing (crew lease --for 2h
+// leases for 30m).
+type command struct {
+	flags []string
+	local bool
+	write bool
+	run   func(x call) error
 }
+
+// call is a command line as Run reads it: the command's name, its
+// positionals and flags, what follows "--" (a command of its own, not ours
+// to parse) and the data directory; past the dial, the daemon's client and
+// whom a write goes out as.
+type call struct {
+	name string
+	pos  []string
+	fl   map[string]string
+	tail []string
+	dir  string
+	c    *client.Client
+	as   string
+}
+
+// commands: crew's, by name; Run turns down an unknown one once the daemon
+// is dialed.
+var commands = map[string]command{
+	"help":      {local: true, run: help},
+	"-h":        {local: true, run: help},
+	"--help":    {local: true, run: help},
+	"version":   {local: true, run: version},
+	"--version": {local: true, run: version},
+	"serve": {local: true, run: func(x call) error {
+		// A second daemon has nothing to do: exit cleanly, so a service
+		// manager that restarts failures does not retry forever.
+		if err := api.Serve(x.dir); errors.Is(err, platform.ErrLocked) {
+			fmt.Fprintln(os.Stderr, "crew:", err)
+		} else if err != nil {
+			return err
+		}
+		return nil
+	}},
+	"gitlab":  {local: true, run: func(x call) error { return gitlabCmd(x.dir, x.pos) }},
+	"jira":    {local: true, run: func(x call) error { return jiraCmd(x.dir, x.name, x.pos) }},
+	"prepush": {local: true, run: func(x call) error { return prepushCmd(x.dir, x.pos) }},
+	"asking":  {local: true, run: func(x call) error { return askingCmd(x.dir) }},
+	"mcp":     {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
+	"gc":      {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
+	"ui": {run: func(x call) error {
+		token, err := os.ReadFile(filepath.Join(x.dir, "ui.token"))
+		if err != nil {
+			return err
+		}
+		return platform.OpenURL("http://" + api.UIAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+	}},
+	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
+	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
+	"read":  {flags: []string{"n"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
+	"send":  {flags: []string{"file", "to", "thread"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
+	"ask": {flags: []string{"options", "replaces", "to"}, write: true, run: func(x call) error {
+		if err := need(x.name, x.pos, 2); err != nil {
+			return err
+		}
+		return wrote(x.c.Write(x.as, x.pos[0], "ask", fold.AskBody{Text: said(x.pos[1:]), To: list(x.fl["to"]), Options: list(x.fl["options"]), Replaces: x.fl["replaces"]}))
+	}},
+	"answer": {write: true, run: func(x call) error {
+		if err := need(x.name, x.pos, 2); err != nil {
+			return err
+		}
+		return wrote(x.c.Write(x.as, "", "answer", fold.AnswerBody{Ask: x.pos[0], Text: said(x.pos[1:])}))
+	}},
+	"card": {write: true, run: func(x call) error { return cardCmd(x.c, x.as, x.pos) }},
+	"task": {flags: []string{"id", "progress"}, write: true, run: func(x call) error {
+		if err := need(x.name, x.pos, 2); err != nil {
+			return err
+		}
+		return wrote(x.c.Write(x.as, x.pos[0], "task", fold.TaskBody{Task: x.fl["id"], State: x.pos[1], Progress: x.fl["progress"], Text: said(x.pos[2:])}))
+	}},
+	"lease":   {flags: []string{"note", "ttl", "wait"}, write: true, run: lease},
+	"release": {write: true, run: lease},
+	"name":    {run: func(x call) error { return nameCmd(x.c) }},
+	"person":  {run: func(x call) error { return personCmd(x.c, x.pos) }},
+	"tester":  {flags: []string{"env"}, run: func(x call) error { return testerCmd(x.c, x.pos, x.fl) }},
+	"rights": {run: func(x call) error {
+		var r fold.Rights
+		if err := x.c.Get("/api/rights", &r); err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(r)
+	}},
+	"agents":    {run: func(x call) error { return agentsCmd(x.c, x.pos) }},
+	"busy":      {flags: []string{"for", "off", "tokens", "transcript", "window"}, run: func(x call) error { return busyCmd(x.c, x.pos, x.fl) }},
+	"mute":      {write: true, run: mute},
+	"unmute":    {write: true, run: mute},
+	"archive":   {write: true, run: mute},
+	"unarchive": {write: true, run: mute},
+	"watch":     {flags: []string{"for", "room", "session"}, run: func(x call) error { return watchFor(x.c, x.as, x.fl) }},
+	"on":        {flags: []string{"for", "pid", "room"}, run: func(x call) error { return onCmd(x.c, x.fl, x.tail) }},
+	"loop": {flags: []string{"every", "max", "slowest", "timeout", "to", "until"}, write: true, run: func(x call) error {
+		if len(x.pos) == 2 && x.pos[0] == "stop" && len(x.tail) == 0 {
+			return loopStop(x.c, x.as, x.pos[1])
+		}
+		return loopCmd(x.c, x.as, x.pos, x.fl, x.tail)
+	}},
+	"loops":  {run: func(x call) error { return loopsCmd(x.c, x.dir) }},
+	"share":  {flags: []string{"hours"}, run: share},
+	"shares": {run: share},
+	"stop":   {run: func(x call) error { return x.c.Post("/api/stop", nil, nil) }},
+	"peer": {run: func(x call) error {
+		// A peer gets every room and says who a participant is: like a share, the human's call.
+		if len(x.pos) > 0 && inAgent() {
+			return errors.New("choosing peers is the human's decision: run crew peer in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+		}
+		return peerCmd(x.c, x.dir, x.pos)
+	}},
+}
+
+func help(call) error {
+	fmt.Println(usage)
+	return nil
+}
+
+func version(call) error {
+	fmt.Println("crew", platform.Version())
+	return nil
+}
+
+func lease(x call) error { return leaseCmd(x.c, x.name, x.as, x.pos, x.fl) }
+func mute(x call) error  { return muteCmd(x.c, x.name, x.as, x.pos) }
+func share(x call) error { return shareCmd(x.c, x.name, x.pos, x.fl) }
 
 // listFlags take several values, given once with commas or as many times.
 var listFlags = []string{"file", "for", "options", "to"}
@@ -181,137 +305,41 @@ func Run(args []string) error {
 		fmt.Println(usage)
 		return nil
 	}
-	cmd := args[0]
-	var tail []string // after "--": a command of its own, not ours to parse
+	x := call{name: args[0]}
 	if i := slices.Index(args, "--"); i > 0 {
-		args, tail = args[:i], args[i+1:]
+		args, x.tail = args[:i], args[i+1:]
 	}
-	pos, fl, err := parseArgs(args[1:])
-	if err != nil {
+	var err error
+	if x.pos, x.fl, err = parseArgs(args[1:]); err != nil {
 		return err
 	}
-	for k := range fl {
-		if k != "as" && !slices.Contains(flagsOf[cmd], k) { // a typo of --until must not start a loop that never stops
-			return fmt.Errorf("crew %s takes no --%s; see crew help", cmd, k)
+	cmd, known := commands[x.name]
+	for k := range x.fl {
+		if k != "as" && !slices.Contains(cmd.flags, k) { // a typo of --until must not start a loop that never stops
+			return fmt.Errorf("crew %s takes no --%s; see crew help", x.name, k)
 		}
 	}
-	dir := platform.Home()
-	switch cmd {
-	case "help", "-h", "--help":
-		fmt.Println(usage)
-		return nil
-	case "version", "--version":
-		fmt.Println("crew", platform.Version())
-		return nil
-	case "serve":
-		// A second daemon has nothing to do: exit cleanly, so a service
-		// manager that restarts failures does not retry forever.
-		if err := api.Serve(dir); errors.Is(err, platform.ErrLocked) {
-			fmt.Fprintln(os.Stderr, "crew:", err)
-		} else if err != nil {
-			return err
-		}
-		return nil
-	case "gitlab":
-		return gitlabCmd(dir, pos)
-	case "task", "jira":
-		if cmd == "task" && (len(pos) == 0 || !strings.Contains(pos[0], "://")) {
-			break // crew task ROOM STATE: a task's progress, below
-		}
-		return jiraCmd(dir, cmd, pos)
-	case "prepush":
-		return prepushCmd(dir, pos)
-	case "asking":
-		return askingCmd(dir)
-	case "mcp":
-		return mcp.Run(dir)
-	case "gc":
-		return gcCmd(dir, fl["yes"] != "")
+	x.dir = platform.Home()
+	// crew task TICKET_URL [MR_URL...] watches a task as crew jira does a
+	// ticket, with no daemon; crew task ROOM STATE is a write, below. One
+	// name, two commands: a case here, not a row of the table.
+	if x.name == "task" && len(x.pos) > 0 && strings.Contains(x.pos[0], "://") {
+		return jiraCmd(x.dir, x.name, x.pos)
 	}
-	c, err := client.Dial(dir)
-	if err != nil {
+	if cmd.local {
+		return cmd.run(x)
+	}
+	if x.c, err = client.Dial(x.dir); err != nil {
 		return err
 	}
-	as := cmp.Or(fl["as"], platform.Getenv("AS"))
-	writes := map[string]bool{"send": true, "ask": true, "answer": true, "card": true, "task": true, "lease": true, "release": true, "mute": true, "unmute": true, "loop": true, "archive": true, "unarchive": true}
-	if writes[cmd] && !(cmd == "card" && len(pos) == 1) && as == "" && inAgent() { // reading a card is anyone's
+	x.as = cmp.Or(x.fl["as"], platform.Getenv("AS"))
+	if cmd.write && !(x.name == "card" && len(x.pos) == 1) && x.as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
 	}
-	switch cmd {
-	case "ui":
-		token, err := os.ReadFile(filepath.Join(dir, "ui.token"))
-		if err != nil {
-			return err
-		}
-		return platform.OpenURL("http://" + api.UIAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
-	case "join":
-		return joinCmd(c, pos)
-	case "rooms":
-		return roomsCmd(c)
-	case "read":
-		return readCmd(c, pos, fl)
-	case "send":
-		return sendCmd(c, as, pos, fl)
-	case "ask":
-		if err := need(cmd, pos, 2); err != nil {
-			return err
-		}
-		return wrote(c.Write(as, pos[0], "ask", fold.AskBody{Text: said(pos[1:]), To: list(fl["to"]), Options: list(fl["options"]), Replaces: fl["replaces"]}))
-	case "answer":
-		if err := need(cmd, pos, 2); err != nil {
-			return err
-		}
-		return wrote(c.Write(as, "", "answer", fold.AnswerBody{Ask: pos[0], Text: said(pos[1:])}))
-	case "card":
-		return cardCmd(c, as, pos)
-	case "task":
-		if err := need(cmd, pos, 2); err != nil {
-			return err
-		}
-		return wrote(c.Write(as, pos[0], "task", fold.TaskBody{Task: fl["id"], State: pos[1], Progress: fl["progress"], Text: said(pos[2:])}))
-	case "lease", "release":
-		return leaseCmd(c, cmd, as, pos, fl)
-	case "name":
-		return nameCmd(c)
-	case "person":
-		return personCmd(c, pos)
-	case "tester":
-		return testerCmd(c, pos, fl)
-	case "rights":
-		var r fold.Rights
-		if err := c.Get("/api/rights", &r); err != nil {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(r)
-	case "agents":
-		return agentsCmd(c, pos)
-	case "busy":
-		return busyCmd(c, pos, fl)
-	case "mute", "unmute", "archive", "unarchive":
-		return muteCmd(c, cmd, as, pos)
-	case "watch":
-		return watchFor(c, as, fl)
-	case "on":
-		return onCmd(c, fl, tail)
-	case "loop":
-		if len(pos) == 2 && pos[0] == "stop" && len(tail) == 0 {
-			return loopStop(c, as, pos[1])
-		}
-		return loopCmd(c, as, pos, fl, tail)
-	case "loops":
-		return loopsCmd(c, dir)
-	case "share", "shares":
-		return shareCmd(c, cmd, pos, fl)
-	case "stop":
-		return c.Post("/api/stop", nil, nil)
-	case "peer":
-		// A peer gets every room and says who a participant is: like a share, the human's call.
-		if len(pos) > 0 && inAgent() {
-			return errors.New("choosing peers is the human's decision: run crew peer in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
-		}
-		return peerCmd(c, dir, pos)
+	if !known {
+		return fmt.Errorf("unknown command %q; see crew help", x.name)
 	}
-	return fmt.Errorf("unknown command %q; see crew help", cmd)
+	return cmd.run(x)
 }
 
 func gcCmd(dir string, yes bool) error {
