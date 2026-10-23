@@ -400,11 +400,12 @@ func jiraCmd(dir, cmd string, pos []string) error {
 	// The card is marked whatever failed beside it: its watcher has kept
 	// what it saw and will not mark it again.
 	if room, as := getenv("ROOM"), getenv("AS"); room != "" && as != "" && len(card) > 0 {
-		if merr := markCard(dir, as, room, card); merr != nil && err == nil { // a failed run says its error alone: the next look marks again
+		p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
+		if merr := markCard(dir, as, room, card); merr == nil {
+			os.Remove(p) // fixed: the same refusal later is news again
+		} else if err == nil { // a failed run says its error alone: the next look marks again
 			// Said in the room, once: a loop keeps stderr for failed runs alone.
-			// ponytail: the same refusal again after a fix goes unsaid; clear the file on success if that bites.
 			refused := "Карточка не обновилась: " + merr.Error()
-			p := filepath.Join(dir, "watch", getenv("LOOP")+".refused")
 			if b, _ := os.ReadFile(p); string(b) != refused {
 				os.WriteFile(p, []byte(refused), 0o600)
 				if line == "" {

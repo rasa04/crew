@@ -134,3 +134,76 @@ func TestSaidKeepsLines(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// A watcher's card refusal is said once; marked again after a fix, the same
+// refusal later is news again.
+func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
+	d, c := startTest(t)
+	mustPost(t, d.store, "", "r", "msg", msgBody{Text: "hi"})
+	if _, err := d.store.join("w", "loop"); err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{"JIRA_EMAIL": "me@x", "JIRA_TOKEN": "tok", "CREW_ROOM": "r", "CREW_AS": "w", "CREW_LOOP": "w", "CREW_ASKED": ""} {
+		t.Setenv(k, v)
+	}
+	status := "К выполнению"
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_edge/tenant_info":
+			w.Write([]byte(`{"cloudId":"c1"}`))
+		case "/c1/3/issue/T-7":
+			w.Write([]byte(`{"key":"T-7","fields":{"status":{"name":"` + status + `","statusCategory":{"key":"new"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
+		case "/c1/2/issue/T-7/comment":
+			w.Write([]byte(`{"comments":[]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	watchHTTP.Transport = srv.Client().Transport
+	defer func() { watchHTTP.Transport = nil }()
+	api := jiraAPI
+	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { jiraAPI = api }()
+	look := func() string {
+		t.Helper()
+		r, w, _ := os.Pipe()
+		stdout := os.Stdout
+		os.Stdout = w
+		err := jiraCmd(c.dir, "jira", []string{srv.URL + "/browse/T-7"})
+		os.Stdout = stdout
+		w.Close()
+		b, _ := io.ReadAll(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	refuse := func(on bool) {
+		t.Helper()
+		r := rights{}
+		if on {
+			r.Card = map[string][]string{"todo": {"nobody"}}
+		}
+		if err := saveRights(c.dir, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const refused = "Карточка не обновилась: setting the card's todo is nobody's"
+	refuse(true)
+	if got := look(); !strings.Contains(got, refused) {
+		t.Fatalf("the refusal unsaid: %q", got)
+	}
+	if got := look(); strings.Contains(got, refused) {
+		t.Fatalf("the refusal said twice: %q", got)
+	}
+	refuse(false)
+	if got := look(); strings.Contains(got, refused) {
+		t.Fatalf("marked, yet refused: %q", got)
+	}
+	refuse(true)
+	status = "Открыт" // the card's todo changes, and is refused as before
+	if got := look(); !strings.Contains(got, refused) {
+		t.Fatalf("the same refusal after a fix went unsaid: %q", got)
+	}
+}
