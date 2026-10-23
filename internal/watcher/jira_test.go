@@ -1,4 +1,4 @@
-package main
+package watcher
 
 import (
 	"net/http"
@@ -83,13 +83,13 @@ func TestJiraLine(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	api := jiraAPI
-	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
-	defer func() { jiraAPI = api }()
+	api := JiraAPI
+	JiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { JiraAPI = api }()
 	ref := func(k string) string { return "[" + k + "](" + srv.URL + "/browse/" + k + ")" }
 	dir := t.TempDir()
 
-	line, card, err := jiraLine(dir, "", srv.URL+"/browse/T-1")
+	line, card, err := JiraLine(dir, "", srv.URL+"/browse/T-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestJiraLine(t *testing.T) {
 		{"the devtest passed", "Готово к отгрузке", "Тест ОК", "Девтест пройден — " + ref("DEVTEST-5")},
 	} {
 		t1, devtest = c.t1, c.devtest
-		if line, _, err := jiraLine(dir, "jira-t-1", srv.URL+"/browse/T-1"); err != nil || line != c.want {
+		if line, _, err := JiraLine(dir, "jira-t-1", srv.URL+"/browse/T-1"); err != nil || line != c.want {
 			t.Errorf("%s: %q %v, want %q", c.why, line, err, c.want)
 		}
 	}
@@ -130,7 +130,7 @@ func TestJiraLine(t *testing.T) {
 		if c.comment != "" {
 			comments["T-6"] = `{"comments":[{"author":{"accountId":"dp","displayName":"Deployer 3000"},"created":"2026-10-14T18:21:00.000+0300","body":"` + c.comment + `"}]}`
 		}
-		if line, card, err := jiraLine(dir, "jira-t-6", srv.URL+"/browse/T-6"); err != nil || line != c.want || card["ship"] != c.ship {
+		if line, card, err := JiraLine(dir, "jira-t-6", srv.URL+"/browse/T-6"); err != nil || line != c.want || card["ship"] != c.ship {
 			t.Errorf("%s: %q %q %v, want %q %q", c.why, line, card["ship"], err, c.want, c.ship)
 		}
 	}
@@ -139,42 +139,42 @@ func TestJiraLine(t *testing.T) {
 		t.Errorf("now: %q", b)
 	}
 	// The same loop name on another ticket: a first look, not a diff against the other's facts.
-	if line, _, err := jiraLine(dir, "jira-t-6", srv.URL+"/browse/T-4"); err != nil || !strings.HasPrefix(line, "~ Тикет: «Аудит кода/Тестирование»") {
+	if line, _, err := JiraLine(dir, "jira-t-6", srv.URL+"/browse/T-4"); err != nil || !strings.HasPrefix(line, "~ Тикет: «Аудит кода/Тестирование»") {
 		t.Errorf("another ticket under the loop's name: %q %v", line, err)
 	}
 
-	if line, card, err := jiraLine(dir, "", srv.URL+"/browse/T-4"); err != nil || card["audit"] != "wait бэк FIRSTAUDIT-20 Аудит ок · фронт FIRSTAUDIT-21 Нужен аудит" ||
+	if line, card, err := JiraLine(dir, "", srv.URL+"/browse/T-4"); err != nil || card["audit"] != "wait бэк FIRSTAUDIT-20 Аудит ок · фронт FIRSTAUDIT-21 Нужен аудит" ||
 		!strings.Contains(line, "\nАудит бэка пройден — "+ref("FIRSTAUDIT-20")+"\nАудит фронта: «Нужен аудит» — "+ref("FIRSTAUDIT-21")) {
 		t.Errorf("the back audited, the front waiting: %s %v %v", line, card, err)
 	}
-	if line, card, err := jiraLine(dir, "", srv.URL+"/browse/T-2"); err != nil || card["prod"] != "wait пора принять" || !strings.HasPrefix(card["ship"], "ok отгружено ") ||
+	if line, card, err := JiraLine(dir, "", srv.URL+"/browse/T-2"); err != nil || card["prod"] != "wait пора принять" || !strings.HasPrefix(card["ship"], "ok отгружено ") ||
 		!strings.HasSuffix(line, "\nТри дня на проде прошли: пора принять") {
 		t.Errorf("three days after shipping: %s %v %v", line, card, err)
 	}
-	if _, card, _ := jiraLine(dir, "", srv.URL+"/browse/T-3"); !strings.HasPrefix(card["prod"], "run до ") {
+	if _, card, _ := JiraLine(dir, "", srv.URL+"/browse/T-3"); !strings.HasPrefix(card["prod"], "run до ") {
 		t.Errorf("an hour after shipping: %v", card)
 	}
-	if line, card, _ := jiraLine(dir, "", " "+srv.URL+"/browse/T-5\n"); line != "~ Тикет закрыт: «Принято»" || card["accepted"] != "ok принято" { // a loop's --until '^Тикет закрыт' ends there
+	if line, card, _ := JiraLine(dir, "", " "+srv.URL+"/browse/T-5\n"); line != "~ Тикет закрыт: «Принято»" || card["accepted"] != "ok принято" { // a loop's --until '^Тикет закрыт' ends there
 		t.Errorf("done: %q", line)
 	}
 	if !noDevtestRe.MatchString("Тесты будут проводиться тестировщиками после релиза раздела") || noDevtestRe.MatchString("тесты прошли") {
 		t.Error("the words for shipping without a devtest")
 	}
-	if _, card, err := jiraLine(dir, "", srv.URL+"/browse/T-7"); err != nil || card["todo"] != "wait К выполнению" {
+	if _, card, err := JiraLine(dir, "", srv.URL+"/browse/T-7"); err != nil || card["todo"] != "wait К выполнению" {
 		t.Fatalf("a ticket to do: %v %q", err, card["todo"])
 	}
-	if _, card, _ := jiraLine(dir, "", srv.URL+"/browse/T-4"); card["todo"] != "" {
+	if _, card, _ := JiraLine(dir, "", srv.URL+"/browse/T-4"); card["todo"] != "" {
 		t.Fatalf("a ticket taken up keeps todo %q", card["todo"])
 	}
 	// Its card said «in a release» and crew prepush keeps its branches as they are: the card must hear it is out.
-	_, card, err = jiraLine(dir, "", srv.URL+"/browse/T-8")
+	_, card, err = JiraLine(dir, "", srv.URL+"/browse/T-8")
 	if ship, set := card["ship"]; err != nil || !set || ship != "" {
 		t.Fatalf("a ticket off its release leaves the card's ship as it was: %v %v", card, err)
 	}
 	if prod, set := card["prod"]; !set || prod != "" {
 		t.Fatalf("a ticket off its release leaves the card's prod as it was: %v", card)
 	}
-	if _, _, err := jiraLine(dir, "", srv.URL+"/browse/T-1/x"); err == nil {
+	if _, _, err := JiraLine(dir, "", srv.URL+"/browse/T-1/x"); err == nil {
 		t.Error("a URL that is no ticket passed")
 	}
 }

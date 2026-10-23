@@ -1,4 +1,4 @@
-package main
+package watcher
 
 import (
 	"fmt"
@@ -39,27 +39,27 @@ func TestGitlabLine(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7/diffs", true)
+	got, err := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7/diffs", true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := "~ Пайплайн [#99](" + srv.URL + "/g/p/-/pipelines/99) упал: unit\nОткрытых тредов: 2\nКонфликт с master"; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if got, _ := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в feature/x" {
+	if got, _ := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в feature/x" {
 		t.Fatalf("merged: %s", got)
 	}
-	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/issues/7", true); err == nil {
+	if _, err := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/issues/7", true); err == nil {
 		t.Fatal("an issue URL passed for a merge request")
 	}
-	if _, err := gitlabLine(t.TempDir(), "", strings.Replace(srv.URL, "://", "://git.example@", 1)+"/g/p/-/merge_requests/7", true); err == nil {
+	if _, err := GitlabLine(t.TempDir(), "", strings.Replace(srv.URL, "://", "://git.example@", 1)+"/g/p/-/merge_requests/7", true); err == nil {
 		t.Fatal("a URL that names one host and asks another passed")
 	}
 	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"state":"merged","target_branch":"` + r.Header.Get("PRIVATE-TOKEN") + `"}`))
 	}))
 	defer plain.Close()
-	if got, _ := gitlabLine(t.TempDir(), "", plain.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в " {
+	if got, _ := GitlabLine(t.TempDir(), "", plain.URL+"/g/p/-/merge_requests/8", true); got != "~ Влит в " {
 		t.Fatalf("the token went in the clear: %q", got)
 	}
 }
@@ -72,7 +72,7 @@ func TestGitlabTokenStaysWithTheURLsHost(t *testing.T) {
 	defer other.Close()
 	srv := httptest.NewServer(http.RedirectHandler(other.URL+"/moved", http.StatusFound))
 	defer srv.Close()
-	if got, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true); err == nil || err.Error() != "GitLab: 302 Found" {
+	if got, err := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true); err == nil || err.Error() != "GitLab: 302 Found" {
 		t.Fatalf("a redirect was followed: %q %v", got, err)
 	}
 }
@@ -106,7 +106,7 @@ func TestGitlabTellsWhatChanged(t *testing.T) {
 		{"in a release: conflicts are not the agent's", pipe(6, "running") + `,"has_conflicts":true`, `[{"notes":[{"body":".","resolvable":true,"resolved":false,"author":{"username":"deployer"}}]}]`, "~ 🔒 В отгрузке (точка деплоера): ветку не трогать"},
 	} {
 		mr, threads = c.mr, c.threads
-		if got, err := gitlabLine(dir, "mr-7", srv.URL+"/g/p/-/merge_requests/7", true); err != nil || got != c.want {
+		if got, err := GitlabLine(dir, "mr-7", srv.URL+"/g/p/-/merge_requests/7", true); err != nil || got != c.want {
 			t.Errorf("%s: %q %v, want %q", c.why, got, err, c.want)
 		}
 	}
@@ -143,7 +143,7 @@ func TestGitlabFrozen(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	line, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true)
+	line, err := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,13 +151,13 @@ func TestGitlabFrozen(t *testing.T) {
 		t.Errorf("line: %s", line)
 	}
 	host := strings.TrimPrefix(srv.URL, "https://")
-	branches, _ := pushedBranches(strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))
-	why, err := prepush("https://"+host+"/g/p.git", branches)
+	branches, _ := PushedBranches(strings.NewReader("refs/heads/a 1111 refs/heads/feature/X-1 0000\nrefs/heads/b 2222 refs/heads/free 0000\n(delete) 0000 refs/heads/gone 3333\n"))
+	why, err := Prepush("https://"+host+"/g/p.git", branches)
 	if err != nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
 		t.Errorf("prepush: %q %v", why, err)
 	}
 	// A branch GitLab fails to answer for does not let through one found frozen.
-	if why, err := prepush("https://"+host+"/g/p.git", []string{"feature/X-1", "broken"}); err == nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
+	if why, err := Prepush("https://"+host+"/g/p.git", []string{"feature/X-1", "broken"}); err == nil || why != "feature/X-1: в отгрузке (точка деплоера в !7)" {
 		t.Errorf("prepush past a failed lookup: %q %v", why, err)
 	}
 }
@@ -194,20 +194,6 @@ func TestRemoteProject(t *testing.T) {
 	}
 }
 
-func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
-	for field, want := range map[string]bool{
-		"feature/SETTINGS-274 @ ea14afb2dca (без кеша)":           true,
-		"feature/SETTINGS-274":                                    true,
-		"стек: feature/SETTINGS-273 → master; SETTINGS-274 → 273": false,
-		"SETTINGS-274-m4 @ b6ec5936ff3":                           false,
-		"":                                                        false,
-	} {
-		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
-			t.Errorf("%q: %v", field, got)
-		}
-	}
-}
-
 // The token goes where it belongs: to its own host when one is set, else
 // only to a host a person named, never to one an agent put in a card.
 func TestGitlabTokenGoesOnlyWhereItBelongs(t *testing.T) {
@@ -226,7 +212,7 @@ func TestGitlabTokenGoesOnlyWhereItBelongs(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	if _, err := gitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", false); err == nil || !strings.Contains(err.Error(), "GITLAB_HOST") {
+	if _, err := GitlabLine(t.TempDir(), "", srv.URL+"/g/p/-/merge_requests/7", false); err == nil || !strings.Contains(err.Error(), "GITLAB_HOST") {
 		t.Fatalf("the token held back: %v", err)
 	}
 }
@@ -253,20 +239,20 @@ func TestGitlabTokenlessBlipIsNoNews(t *testing.T) {
 	u := srv.URL + "/g/p/-/merge_requests/7"
 
 	answer = http.StatusUnauthorized
-	if got, err := gitlabLine(t.TempDir(), "mr-7", u, false); err != nil || got != "" {
+	if got, err := GitlabLine(t.TempDir(), "mr-7", u, false); err != nil || got != "" {
 		t.Fatalf("threads closed to anonymous reads: %q %v", got, err)
 	}
 	dir := t.TempDir()
 	answer = http.StatusOK
-	if got, err := gitlabLine(dir, "mr-7", u, false); err != nil || got != "~ Открытых тредов: 2" {
+	if got, err := GitlabLine(dir, "mr-7", u, false); err != nil || got != "~ Открытых тредов: 2" {
 		t.Fatalf("the first look: %q %v", got, err)
 	}
 	answer = http.StatusBadGateway
-	if got, err := gitlabLine(dir, "mr-7", u, false); err == nil {
+	if got, err := GitlabLine(dir, "mr-7", u, false); err == nil {
 		t.Fatalf("a 502 read as threads: %q", got)
 	}
 	answer = http.StatusOK
-	if got, err := gitlabLine(dir, "mr-7", u, false); err != nil || got != "" {
+	if got, err := GitlabLine(dir, "mr-7", u, false); err != nil || got != "" {
 		t.Fatalf("after the blip: %q %v", got, err)
 	}
 }

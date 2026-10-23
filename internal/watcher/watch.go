@@ -1,12 +1,12 @@
-package main
-
-// A watcher (crew gitlab, crew jira) run by a loop says what changed since
-// its last run, a line a change, in words for people. What it saw it keeps in
-// a file per loop, and where things stand now, in the same words, beside it
-// (<loop>.now): the page shows that for the watch. Its first run, and a run
-// outside a loop, say all there is, waking nobody. A change that asks nothing
-// of the agent starts with "~ "; nothing new is no output, and the loop stays
-// quiet and slows down.
+// Package watcher is what crew gitlab, crew jira and crew task say for a
+// loop. A watcher run by a loop says what changed since its last run, a line
+// a change, in words for people. What it saw it keeps in a file per loop,
+// and where things stand now, in the same words, beside it (<loop>.now): the
+// page shows that for the watch. Its first run, and a run outside a loop,
+// say all there is, waking nobody. A change that asks nothing of the agent
+// starts with "~ "; nothing new is no output, and the loop stays quiet and
+// slows down.
+package watcher
 
 import (
 	"encoding/json"

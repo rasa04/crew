@@ -1,4 +1,4 @@
-package main
+package watcher
 
 // crew jira TICKET_URL watches a Jira ticket for a loop (see watch.go): its
 // status, its latest audit (a linked FIRSTAUDIT) and devtest (a linked
@@ -36,9 +36,9 @@ import (
 // jiraTime: how Jira writes a comment's or a change's time.
 const jiraTime = "2006-01-02T15:04:05.000-0700"
 
-// jiraAPI is where a site's REST API answers a token: the cloud gateway, which
+// JiraAPI is where a site's REST API answers a token: the cloud gateway, which
 // takes scoped tokens as well as classic ones.
-var jiraAPI = func(cloudID string) string { return "https://api.atlassian.com/ex/jira/" + cloudID + "/rest/api/" }
+var JiraAPI = func(cloudID string) string { return "https://api.atlassian.com/ex/jira/" + cloudID + "/rest/api/" }
 
 // noDevtestRe: a ticket shipping without a devtest, as release managers put it.
 var noDevtestRe = regexp.MustCompile(`(?i)без\s*(dev\s*-?test|девтест|дев\s*-?тест)|тест\S*\s[^.]*после\s+релиза`)
@@ -73,14 +73,14 @@ func jiraState(s jiraStatus) string {
 	return map[string]string{"new": "wait", "indeterminate": "run", "done": "ok"}[s.Category.Key]
 }
 
-func jiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
+func JiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
 	ticketURL = strings.TrimSpace(ticketURL) // url.Parse fails on a space before it
 	m := ticketURLRe.FindStringSubmatch(ticketURL)
 	if m == nil {
 		return "", nil, fmt.Errorf("not a ticket URL (https://<site>/browse/KEY-1): %s", ticketURL)
 	}
 	u, _ := url.Parse(ticketURL)
-	auth, err := jiraAuth()
+	auth, err := JiraAuth()
 	if err != nil {
 		return "", nil, err
 	}
@@ -96,7 +96,7 @@ func jiraLine(dir, loop, ticketURL string) (string, map[string]string, error) {
 	} else if os.MkdirAll(filepath.Dir(cloud), 0o700) == nil {
 		os.WriteFile(cloud, []byte(tenant.CloudID), 0o600)
 	}
-	api := jiraAPI(tenant.CloudID)
+	api := JiraAPI(tenant.CloudID)
 	var issue struct {
 		Key    string `json:"key"`
 		Fields struct {
@@ -370,9 +370,9 @@ func jiraShippedAt(api, key, auth string) (time.Time, error) {
 // keyNum: the number of a Jira key, 7 of KEY-7.
 func keyNum(key string) int { _, s, _ := strings.Cut(key, "-"); n, _ := strconv.Atoi(s); return n }
 
-// jiraAuth: JIRA_EMAIL and JIRA_TOKEN, or the files ~/.jira-email and
+// JiraAuth: JIRA_EMAIL and JIRA_TOKEN, or the files ~/.jira-email and
 // ~/.jira-token (an API token that reads Jira work: read:jira-work).
-func jiraAuth() (string, error) {
+func JiraAuth() (string, error) {
 	email, token := secret("JIRA_EMAIL", ".jira-email"), secret("JIRA_TOKEN", ".jira-token")
 	if email == "" || token == "" {
 		return "", errors.New("no Jira token: put the account's email in ~/.jira-email and an API token (read:jira-work) in ~/.jira-token")

@@ -1,4 +1,4 @@
-package main
+package watcher
 
 // crew gitlab MR_URL watches a merge request for a loop (see watch.go): a
 // pipeline that ended, new threads and conflicts wake the MR's agent; the
@@ -19,12 +19,8 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/rasa04/crew/internal/fold"
-	"github.com/rasa04/crew/internal/store"
 )
 
 type gitlabMR struct {
@@ -47,13 +43,13 @@ type gitlabPipeline struct {
 	WebURL    string `json:"web_url"`
 }
 
-// gitlabLine tells what changed on the MR since the loop last looked: a
+// GitlabLine tells what changed on the MR since the loop last looked: a
 // pipeline ended (once a pipeline), threads, the freeze, conflicts, draft,
 // mergeable. A pipeline under way is kept, not said; mergeable going (a push
 // takes it away for a while) goes unsaid.
 // typed: a person named the URL (the loop's command, a terminal), not a card
 // an agent wrote; see tokenFor.
-func gitlabLine(dir, loop, mrURL string, typed bool) (string, error) {
+func GitlabLine(dir, loop, mrURL string, typed bool) (string, error) {
 	u, err := url.Parse(mrURL)
 	if err != nil || u.Host == "" || u.User != nil { // https://git.example@evil.example/… reads as git.example, asks evil.example
 		return "", fmt.Errorf("not a merge request URL: %s", mrURL)
@@ -223,10 +219,10 @@ func mrNotes(mrAPI, token, author string) (mrNoted, error) {
 	return n, nil
 }
 
-// prepush names the branches pushed to remote that are frozen, with why;
+// Prepush names the branches pushed to remote that are frozen, with why;
 // empty when none is. A branch GitLab fails to answer for is the error, and
 // the others are still asked: one found frozen stays found.
-func prepush(remote string, branches []string) (string, error) {
+func Prepush(remote string, branches []string) (string, error) {
 	host, project, ok := remoteProject(remote)
 	if !ok {
 		return "", nil // not a GitLab we know how to ask
@@ -258,8 +254,8 @@ func prepush(remote string, branches []string) (string, error) {
 	return strings.Join(why, "\n"), failed
 }
 
-// pushedBranches: the branches a pre-push hook's stdin updates, not the ones it deletes.
-func pushedBranches(refs io.Reader) ([]string, error) {
+// PushedBranches: the branches a pre-push hook's stdin updates, not the ones it deletes.
+func PushedBranches(refs io.Reader) ([]string, error) {
 	var out []string
 	sc := bufio.NewScanner(refs)
 	for sc.Scan() {
@@ -269,89 +265,6 @@ func pushedBranches(refs io.Reader) ([]string, error) {
 		}
 	}
 	return out, sc.Err()
-}
-
-var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
-
-// inRelease names the pushed branches whose ticket is in a release or
-// shipped, by the card of the ticket's room: such a ticket's branches stay
-// as they ship, stand branches built from it too.
-func inRelease(c *client, branches []string) string {
-	var why []string
-	for _, b := range branches {
-		for _, key := range ticketKeyRe.FindAllString(b, -1) { // a stand branch names every ticket built into it
-			if st, err := c.room(key, 1); err == nil {
-				if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
-					why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
-				}
-			}
-		}
-	}
-	return strings.Join(why, "\n")
-}
-
-// annulTrack: a push of a task's own branch takes back its AI audit, build
-// and e2e, as they were for the code before it; its responsible tells the
-// room's people. A step is its owner's to set and anyone's to clear. A room
-// owns the branches its card's branch names, whatever key they carry
-// (SETTINGS-311's core branch may be feature/SETTINGS-310).
-// ponytail: cleared as the push starts, so a push git then refuses clears them too.
-func annulTrack(c *client, branches []string) {
-	var rooms []store.RoomInfo
-	if c.get("/api/rooms", &rooms) != nil {
-		return
-	}
-	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
-	for _, r := range rooms {
-		if r.Responsible != "" && r.Track["ai"]+r.Track["build"]+r.Track["e2e"] != "" { // the rest have nothing to take back
-			annulOne(c, r.Name, branches, names)
-		}
-	}
-}
-
-// annulOne takes back the track of room, when one of branches is its own.
-func annulOne(c *client, room string, branches []string, names map[string]string) {
-	st, err := c.room(room, 1)
-	if err != nil || st.Card["responsible"] == "" {
-		return
-	}
-	i := slices.IndexFunc(branches, func(b string) bool { return ownBranch(st.Card["branch"], b) })
-	if i < 0 {
-		return
-	}
-	b, key := branches[i], room
-	fields, gone := map[string]string{}, []string{}
-	for _, k := range []string{"ai", "build", "e2e"} {
-		if st.Card[k] != "" {
-			fields[k] = ""
-			gone = append(gone, names[k])
-		}
-	}
-	if len(fields) == 0 {
-		return
-	}
-	as := st.Card["responsible"]
-	if _, err := c.write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
-		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
-		return
-	}
-	var people []string
-	for _, m := range st.Members {
-		if m.Kind == "human" {
-			people = append(people, m.Name)
-		}
-	}
-	c.write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
-}
-
-// ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
-func ownBranch(field, branch string) bool {
-	for w := range strings.FieldsSeq(field) {
-		if strings.Trim(w, "():;,") == branch {
-			return true
-		}
-	}
-	return false
 }
 
 // remoteProject takes a git remote: git@host:group/proj.git, ssh://git@host:port/group/proj.git, https://host/group/proj.git.
@@ -372,9 +285,9 @@ func remoteProject(remote string) (host, project string, ok bool) {
 	return host, project, host != "" && strings.Contains(project, "/")
 }
 
-// gitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);
+// GitlabToken: GITLAB_TOKEN, or the file ~/.gitlab-token (scope read_api);
 // without one only public projects answer.
-func gitlabToken() string { return secret("GITLAB_TOKEN", ".gitlab-token") }
+func GitlabToken() string { return secret("GITLAB_TOKEN", ".gitlab-token") }
 
 // tokenFor: the GitLab token for host, when it may go there. With
 // GITLAB_HOST set (in the daemon's environment: loops run there), the token
@@ -384,7 +297,7 @@ func tokenFor(host string, typed bool) string {
 	if h := os.Getenv("GITLAB_HOST"); h != "" && h != host || h == "" && !typed {
 		return ""
 	}
-	return gitlabToken()
+	return GitlabToken()
 }
 
 func gitlabGet(u, token string, out any) (http.Header, error) {
@@ -402,7 +315,7 @@ func gitlabGet(u, token string, out any) (http.Header, error) {
 		case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusNotFound:
 			hint := ""
 			switch {
-			case token == "" && gitlabToken() != "": // held back: a card's URL, GITLAB_HOST unset or another host
+			case token == "" && GitlabToken() != "": // held back: a card's URL, GITLAB_HOST unset or another host
 				hint = "; the token goes to GITLAB_HOST alone: set it to this host in the daemon's environment"
 			case token == "":
 				hint = "; no token: set GITLAB_TOKEN or put one in ~/.gitlab-token (scope read_api)"

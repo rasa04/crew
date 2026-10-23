@@ -31,6 +31,7 @@ import (
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/watcher"
 	"github.com/rasa04/crew/web"
 )
 
@@ -410,13 +411,13 @@ func (d *daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
 		type view struct {
 			loop.Loop
-			Now    string      `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
-			Checks []loopCheck `json:"checks"`
+			Now    string          `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
+			Checks []watcher.Check `json:"checks"`
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
 			b, _ := os.ReadFile(loop.NowPath(d.dir, lp.Name))
-			out = append(out, view{lp, string(b), checks(d.dir, lp, s.Card(lp.Room, "mr"))})
+			out = append(out, view{lp, string(b), watcher.Checks(d.dir, lp, s.Card(lp.Room, "mr"))})
 		}
 		writeJSON(w, out)
 	})
@@ -563,8 +564,8 @@ func (d *daemon) routes() *http.ServeMux {
 	}))
 	// What the daemon can reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
-		_, jiraErr := jiraAuth()
-		writeJSON(w, map[string]bool{"gitlab": gitlabToken() != "", "jira": jiraErr == nil})
+		_, jiraErr := watcher.JiraAuth()
+		writeJSON(w, map[string]bool{"gitlab": watcher.GitlabToken() != "", "jira": jiraErr == nil})
 	})
 	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
 	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {

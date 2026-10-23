@@ -1,4 +1,4 @@
-package main
+package watcher
 
 // crew task: one loop for a task — its ticket and its merge requests, each at
 // its own pace. The MRs are asked at every run (the loop's --every, 3m); the
@@ -29,7 +29,7 @@ var jiraEvery = 10 * time.Minute
 var mrURLRe = regexp.MustCompile(`https?://[^\s)\]]+?/-/merge_requests/\d+`)
 
 // typed: the MRs a person named in the loop's command; card: those its room's card names.
-func taskLine(dir, loopName, ticketURL string, typed, card []string) (string, map[string]string, error) {
+func TaskLine(dir, loopName, ticketURL string, typed, card []string) (string, map[string]string, error) {
 	mrs := append(slices.Clone(typed), card...)
 	as := func(part string) string { // the state a part keeps: its own file beside the loop's
 		if loopName == "" {
@@ -59,7 +59,7 @@ func taskLine(dir, loopName, ticketURL string, typed, card []string) (string, ma
 	var failed error // the ticket's, or else the first MR's: the loop's own once nothing else is said
 	name := as("jira")
 	if name == "" || platform.Getenv("ASKED") != "" || stale(dir, name, jiraEvery) {
-		out, c, err := jiraLine(dir, name, ticketURL)
+		out, c, err := JiraLine(dir, name, ticketURL)
 		failed = err
 		add(out, "")
 		marks = c
@@ -71,7 +71,7 @@ func taskLine(dir, loopName, ticketURL string, typed, card []string) (string, ma
 		if name == "" || !closedMR(dir, name) {
 			if host := hostOf(u); downNow(dir, host) {
 				// another loop found it unreachable a moment ago: not asked again yet
-			} else if out, err := gitlabLine(dir, name, u, slices.Contains(typed, u)); err != nil {
+			} else if out, err := GitlabLine(dir, name, u, slices.Contains(typed, u)); err != nil {
 				if m := loop.OfflineRe.FindStringSubmatch(err.Error()); m != nil { // the VPN is off: the ticket still speaks
 					markDown(dir, m[1])
 				} else {
@@ -115,27 +115,8 @@ func mrPart(u string, all []string) (part, prefix string) {
 	return "mr-" + iid, "!" + iid + " · "
 }
 
-// taskMRs: the merge requests a task's loop watches — those it was started
-// with, and those its room's card names but the command does not; a new MR
-// in the card is watched from the next run.
-func taskMRs(dir string, args []string) (typed, card []string) {
-	typed = mrURLs(args)
-	if room := platform.Getenv("ROOM"); room != "" {
-		if c, err := dial(dir); err == nil {
-			if st, err := c.room(room, 1); err == nil {
-				for _, u := range mrURLs([]string{st.Card["mr"]}) {
-					if !slices.Contains(typed, u) {
-						card = append(card, u)
-					}
-				}
-			}
-		}
-	}
-	return typed, card
-}
-
-// mrURLs: the merge requests the texts name, each once.
-func mrURLs(texts []string) []string {
+// MRURLs: the merge requests the texts name, each once.
+func MRURLs(texts []string) []string {
 	var urls []string
 	for _, s := range texts {
 		for _, u := range mrURLRe.FindAllString(s, -1) {
@@ -147,20 +128,20 @@ func mrURLs(texts []string) []string {
 	return urls
 }
 
-// loopCheck: one thing a loop asks, and when it asks it next (unix ms).
-type loopCheck struct {
+// Check: one thing a loop asks, and when it asks it next (unix ms).
+type Check struct {
 	URL  string `json:"url"`
 	Next int64  `json:"next"`
 }
 
-// checks: what a loop asks and when. A task's loop asks its ticket once ten
+// Checks: what a loop asks and when. A task's loop asks its ticket once ten
 // minutes have passed and each MR not yet merged or closed at every run
 // (cardMR: what its room's card names); any other loop its command.
-func checks(dir string, lp loop.Loop, cardMR string) []loopCheck {
+func Checks(dir string, lp loop.Loop, cardMR string) []Check {
 	pace := lp.Pace().Milliseconds()
 	next := max(lp.Ran+pace, time.Now().UnixMilli()) // overdue: it is running
 	if len(lp.Cmd) < 3 || !slices.Contains([]string{"crew", "veche"}, strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe")) || lp.Cmd[1] != "task" {
-		return []loopCheck{{strings.Join(lp.Cmd, " "), next}}
+		return []Check{{strings.Join(lp.Cmd, " "), next}}
 	}
 	jira := next
 	if fi, err := os.Stat(filepath.Join(dir, "watch", lp.Name+".jira.json")); err == nil && pace > 0 {
@@ -168,11 +149,11 @@ func checks(dir string, lp loop.Loop, cardMR string) []loopCheck {
 			jira += (due - jira + pace - 1) / pace * pace
 		}
 	}
-	out := []loopCheck{{lp.Cmd[2], jira}}
-	mrs := mrURLs(append(slices.Clone(lp.Cmd[3:]), cardMR))
+	out := []Check{{lp.Cmd[2], jira}}
+	mrs := MRURLs(append(slices.Clone(lp.Cmd[3:]), cardMR))
 	for _, u := range mrs {
 		if part, _ := mrPart(u, mrs); !closedMR(dir, lp.Name+"."+part) {
-			out = append(out, loopCheck{u, next})
+			out = append(out, Check{u, next})
 		}
 	}
 	return out

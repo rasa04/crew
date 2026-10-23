@@ -2,7 +2,6 @@ package main
 
 import (
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,8 +11,8 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
-	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/store/storetest"
+	"github.com/rasa04/crew/internal/watcher"
 )
 
 // The commands of the help text, from a human's terminal, against a daemon.
@@ -68,23 +67,6 @@ func TestRunCommands(t *testing.T) {
 		if !strings.Contains(got, c.want) {
 			t.Errorf("crew %s: %q, want %q in it", strings.Join(c.args, " "), got, c.want)
 		}
-	}
-}
-
-// Only a host that cannot be dialed is offline; one that answers wrongly is an error to report.
-func TestFetchOfflineOnlyWhenTheDialFails(t *testing.T) {
-	l, _ := net.Listen("tcp", "127.0.0.1:0")
-	addr := l.Addr().String()
-	l.Close()
-	req, _ := http.NewRequest(http.MethodGet, "http://"+addr+"/x", nil)
-	if _, err := fetch(req, &struct{}{}, nil); err == nil || !loop.OfflineRe.MatchString(err.Error()) {
-		t.Fatalf("a refused dial: %v", err)
-	}
-	srv := httptest.NewTLSServer(http.NotFoundHandler()) // a certificate this client does not trust
-	defer srv.Close()
-	req, _ = http.NewRequest(http.MethodGet, srv.URL, nil)
-	if _, err := fetch(req, &struct{}{}, nil); err == nil || loop.OfflineRe.MatchString(err.Error()) {
-		t.Fatalf("a TLS failure taken for no connection: %v", err)
 	}
 }
 
@@ -151,7 +133,7 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	status := "К выполнению"
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/_edge/tenant_info":
 			w.Write([]byte(`{"cloudId":"c1"}`))
@@ -164,11 +146,9 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	watchHTTP.Transport = srv.Client().Transport
-	defer func() { watchHTTP.Transport = nil }()
-	api := jiraAPI
-	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
-	defer func() { jiraAPI = api }()
+	api := watcher.JiraAPI
+	watcher.JiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { watcher.JiraAPI = api }()
 	look := func() string {
 		t.Helper()
 		r, w, _ := os.Pipe()
@@ -209,5 +189,27 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 	status = "Открыт" // the card's todo changes, and is refused as before
 	if got := look(); !strings.Contains(got, refused) {
 		t.Fatalf("the same refusal after a fix went unsaid: %q", got)
+	}
+}
+
+func TestTaskMRsFromArgsDeduped(t *testing.T) {
+	t.Setenv("CREW_ROOM", "")
+	got, _ := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
+	if strings.Join(got, " ") != "https://g/x/-/merge_requests/1 https://g/y/-/merge_requests/2" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
+	for field, want := range map[string]bool{
+		"feature/SETTINGS-274 @ ea14afb2dca (без кеша)":           true,
+		"feature/SETTINGS-274":                                    true,
+		"стек: feature/SETTINGS-273 → master; SETTINGS-274 → 273": false,
+		"SETTINGS-274-m4 @ b6ec5936ff3":                           false,
+		"":                                                        false,
+	} {
+		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
+			t.Errorf("%q: %v", field, got)
+		}
 	}
 }

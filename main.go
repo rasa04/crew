@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ import (
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/watcher"
 )
 
 const usage = `crew — a chat where people, agents and loops work together.
@@ -352,7 +354,7 @@ func gitlabCmd(dir string, pos []string) error {
 	if len(pos) != 1 {
 		return errors.New("usage: crew gitlab MR_URL")
 	}
-	line, err := gitlabLine(dir, platform.Getenv("LOOP"), pos[0], true)
+	line, err := watcher.GitlabLine(dir, platform.Getenv("LOOP"), pos[0], true)
 	if err != nil {
 		return err
 	}
@@ -368,11 +370,11 @@ func jiraCmd(dir, cmd string, pos []string) error {
 	var err error
 	if cmd == "task" {
 		typed, fromCard := taskMRs(dir, pos[1:])
-		line, card, err = taskLine(dir, platform.Getenv("LOOP"), pos[0], typed, fromCard)
+		line, card, err = watcher.TaskLine(dir, platform.Getenv("LOOP"), pos[0], typed, fromCard)
 	} else if len(pos) != 1 {
 		return errors.New("usage: crew jira TICKET_URL")
 	} else {
-		line, card, err = jiraLine(dir, platform.Getenv("LOOP"), pos[0])
+		line, card, err = watcher.JiraLine(dir, platform.Getenv("LOOP"), pos[0])
 	}
 	// The card is marked whatever failed beside it: its watcher has kept
 	// what it saw and will not mark it again.
@@ -400,6 +402,25 @@ func jiraCmd(dir, cmd string, pos []string) error {
 	return nil
 }
 
+// taskMRs: the merge requests a task's loop watches — those it was started
+// with, and those its room's card names but the command does not; a new MR
+// in the card is watched from the next run.
+func taskMRs(dir string, args []string) (typed, card []string) {
+	typed = watcher.MRURLs(args)
+	if room := platform.Getenv("ROOM"); room != "" {
+		if c, err := dial(dir); err == nil {
+			if st, err := c.room(room, 1); err == nil {
+				for _, u := range watcher.MRURLs([]string{st.Card["mr"]}) {
+					if !slices.Contains(typed, u) {
+						card = append(card, u)
+					}
+				}
+			}
+		}
+	}
+	return typed, card
+}
+
 // prepushCmd is git's pre-push hook: crew prepush "$2" < refs. A frozen branch,
 // or one of a ticket in a release, is refused; CREW_FROZEN_OK=1 pushes it
 // anyway. A push of a task's branch takes its AI audit, build and e2e back.
@@ -407,8 +428,8 @@ func prepushCmd(dir string, pos []string) error {
 	if len(pos) != 1 {
 		return errors.New("usage: crew prepush REMOTE_URL < refs (from a pre-push hook)")
 	}
-	branches, _ := pushedBranches(os.Stdin)
-	why, err := prepush(pos[0], branches)
+	branches, _ := watcher.PushedBranches(os.Stdin)
+	why, err := watcher.Prepush(pos[0], branches)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
 	}
@@ -426,6 +447,89 @@ func prepushCmd(dir string, pos []string) error {
 		annulTrack(c, branches)
 	}
 	return nil
+}
+
+var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
+
+// inRelease names the pushed branches whose ticket is in a release or
+// shipped, by the card of the ticket's room: such a ticket's branches stay
+// as they ship, stand branches built from it too.
+func inRelease(c *client, branches []string) string {
+	var why []string
+	for _, b := range branches {
+		for _, key := range ticketKeyRe.FindAllString(b, -1) { // a stand branch names every ticket built into it
+			if st, err := c.room(key, 1); err == nil {
+				if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
+					why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
+				}
+			}
+		}
+	}
+	return strings.Join(why, "\n")
+}
+
+// annulTrack: a push of a task's own branch takes back its AI audit, build
+// and e2e, as they were for the code before it; its responsible tells the
+// room's people. A step is its owner's to set and anyone's to clear. A room
+// owns the branches its card's branch names, whatever key they carry
+// (SETTINGS-311's core branch may be feature/SETTINGS-310).
+// ponytail: cleared as the push starts, so a push git then refuses clears them too.
+func annulTrack(c *client, branches []string) {
+	var rooms []store.RoomInfo
+	if c.get("/api/rooms", &rooms) != nil {
+		return
+	}
+	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
+	for _, r := range rooms {
+		if r.Responsible != "" && r.Track["ai"]+r.Track["build"]+r.Track["e2e"] != "" { // the rest have nothing to take back
+			annulOne(c, r.Name, branches, names)
+		}
+	}
+}
+
+// annulOne takes back the track of room, when one of branches is its own.
+func annulOne(c *client, room string, branches []string, names map[string]string) {
+	st, err := c.room(room, 1)
+	if err != nil || st.Card["responsible"] == "" {
+		return
+	}
+	i := slices.IndexFunc(branches, func(b string) bool { return ownBranch(st.Card["branch"], b) })
+	if i < 0 {
+		return
+	}
+	b, key := branches[i], room
+	fields, gone := map[string]string{}, []string{}
+	for _, k := range []string{"ai", "build", "e2e"} {
+		if st.Card[k] != "" {
+			fields[k] = ""
+			gone = append(gone, names[k])
+		}
+	}
+	if len(fields) == 0 {
+		return
+	}
+	as := st.Card["responsible"]
+	if _, err := c.write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
+		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
+		return
+	}
+	var people []string
+	for _, m := range st.Members {
+		if m.Kind == "human" {
+			people = append(people, m.Name)
+		}
+	}
+	c.write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
+}
+
+// ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
+func ownBranch(field, branch string) bool {
+	for w := range strings.FieldsSeq(field) {
+		if strings.Trim(w, "():;,") == branch {
+			return true
+		}
+	}
+	return false
 }
 
 // askingCmd is a session's PermissionRequest hook: crew asking < the hook's

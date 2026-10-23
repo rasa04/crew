@@ -1,4 +1,4 @@
-package main
+package watcher
 
 import (
 	"net/http"
@@ -48,14 +48,14 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	api := jiraAPI
-	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
-	defer func() { jiraAPI = api }()
+	api := JiraAPI
+	JiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { JiraAPI = api }()
 	hit := func(p string) int { mu.Lock(); defer mu.Unlock(); return hits[p] }
 	dir := t.TempDir()
 	mrs := []string{srv.URL + "/g/p/-/merge_requests/7", srv.URL + "/g/p/-/merge_requests/8", "https://127.0.0.1:1/g/p/-/merge_requests/5"}
 
-	line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil)
+	line, card, err := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,26 +69,26 @@ func TestTaskLoopAsksEachAtItsPace(t *testing.T) {
 		t.Fatalf("now: %q", b)
 	}
 
-	if line, _, _ := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); line != "" || hit("/c1/3/issue/T-9") != 1 ||
+	if line, _, _ := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); line != "" || hit("/c1/3/issue/T-9") != 1 ||
 		hit("/api/v4/projects/g%2Fp/merge_requests/7") != 2 || hit("/api/v4/projects/g%2Fp/merge_requests/8") != 1 {
 		t.Fatalf("the next run asks the MR only, the merged one not at all: %q %v", line, hits)
 	}
 	t.Setenv("CREW_ASKED", "1")
-	if taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); hit("/c1/3/issue/T-9") != 2 {
+	if TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); hit("/c1/3/issue/T-9") != 2 {
 		t.Fatal("asked, the loop does not look at the ticket")
 	}
 
 	ran := time.Now().UnixMilli()
 	lp := loop.Loop{Name: "task-t-9", Cmd: []string{"/bin/crew", "task", srv.URL + "/browse/T-9", mrs[0]}, Every: 3 * time.Minute, Ran: ran}
-	got := checks(dir, lp, "[!8]("+mrs[1]+") влит")
-	if len(got) != 2 || got[1] != (loopCheck{mrs[0], ran + 180000}) || got[0].URL != srv.URL+"/browse/T-9" || got[0].Next != ran+720000 {
+	got := Checks(dir, lp, "[!8]("+mrs[1]+") влит")
+	if len(got) != 2 || got[1] != (Check{mrs[0], ran + 180000}) || got[0].URL != srv.URL+"/browse/T-9" || got[0].Next != ran+720000 {
 		t.Fatalf("the ticket at the first run ten minutes on, the open MR at the next run, the merged one not at all: %+v", got)
 	}
 
 	mu.Lock()
 	jiraDown, mr7 = true, `{"state":"merged","target_branch":"master"}`
 	mu.Unlock()
-	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); err != nil || line != "!7 · Влит в master" {
+	if line, _, err := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", mrs, nil); err != nil || line != "!7 · Влит в master" {
 		t.Fatalf("Jira down, the MRs still speak: %q %v", line, err)
 	}
 }
@@ -102,14 +102,6 @@ func TestMRsOfOneNumberKeepTheirOwnState(t *testing.T) {
 	}
 	if p, x := mrPart(a, []string{a}); p != "mr-12" || x != "!12 · " { // alone: the name its loop kept before
 		t.Fatalf("%q %q", p, x)
-	}
-}
-
-func TestTaskMRsFromArgsDeduped(t *testing.T) {
-	t.Setenv("CREW_ROOM", "")
-	got, _ := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
-	if strings.Join(got, " ") != "https://g/x/-/merge_requests/1 https://g/y/-/merge_requests/2" {
-		t.Fatalf("%q", got)
 	}
 }
 
@@ -135,19 +127,19 @@ func TestTaskLoopSaysAnMRItCannotRead(t *testing.T) {
 	defer srv.Close()
 	watchHTTP.Transport = srv.Client().Transport
 	defer func() { watchHTTP.Transport = nil }()
-	api := jiraAPI
-	jiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
-	defer func() { jiraAPI = api }()
+	api := JiraAPI
+	JiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
+	defer func() { JiraAPI = api }()
 	dir, mr := t.TempDir(), srv.URL+"/g/p/-/merge_requests/7"
 
-	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err != nil || line != "~ Тикет: «В работе»" {
+	if line, _, err := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err != nil || line != "~ Тикет: «В работе»" {
 		t.Fatalf("the ticket speaks, the MR's error goes with it: %q %v", line, err)
 	}
-	if line, _, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || err.Error() != "!7 · GitLab rejected the token (401)" || line != "" {
+	if line, _, err := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || err.Error() != "!7 · GitLab rejected the token (401)" || line != "" {
 		t.Fatalf("nothing else to say, the MR's error is the run's: %q %v", line, err)
 	}
 	t.Setenv("CREW_ASKED", "1") // the ticket looked at again, with nothing to say: its marks for the card still go
-	if line, card, err := taskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || line != "" || card == nil {
+	if line, card, err := TaskLine(dir, "task-t-9", srv.URL+"/browse/T-9", []string{mr}, nil); err == nil || line != "" || card == nil {
 		t.Fatalf("the ticket's marks went with the MR's error: %q %v %v", line, card, err)
 	}
 }
