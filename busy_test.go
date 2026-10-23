@@ -20,14 +20,18 @@ func TestBusyComesAndGoes(t *testing.T) {
 		t.Fatalf("busy = %v, want only a", got)
 	}
 	b.setContext("a", contextUse{10, 100})
-	p := filepath.Join(t.TempDir(), "busy.json")
+	dir := t.TempDir()
+	p, tr := filepath.Join(dir, "busy.json"), filepath.Join(dir, "a.jsonl")
+	os.WriteFile(tr, nil, 0o600)
+	b.setTranscript("a", tr)
+	b.setTranscript("gone", filepath.Join(dir, "gone.jsonl")) // deleted before the restart
 	if err := b.save(p); err != nil {
 		t.Fatal(err)
 	}
 	var back busyMap
 	back.load(p)
-	if _, ok := back.list()["a"]; !ok || back.contexts()["a"] != (contextUse{10, 100}) {
-		t.Fatalf("not kept over a restart: %v %v", back.list(), back.contexts())
+	if _, ok := back.list()["a"]; !ok || back.contexts()["a"] != (contextUse{10, 100}) || len(back.paths) != 1 || back.paths["a"] != tr {
+		t.Fatalf("not kept over a restart: %v %v %v", back.list(), back.contexts(), back.paths)
 	}
 	b.until["a"] = time.Now().Add(-time.Second).UnixMilli()
 	if got := b.list(); len(got) != 0 {

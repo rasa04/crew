@@ -77,6 +77,22 @@ func TestSpent(t *testing.T) {
 	}
 }
 
+// A resumed session's file starts with the replies of the one it resumed:
+// each counts once.
+func TestSpentResumedCountsOnce(t *testing.T) {
+	at := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano)
+	reply := func(id string, in int) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"%s","requestId":"r%s","message":{"id":"%s","usage":{"input_tokens":%d}}}`+"\n", at, id, id, in)
+	}
+	dir := t.TempDir()
+	first, resumed := filepath.Join(dir, "s1.jsonl"), filepath.Join(dir, "s2.jsonl")
+	os.WriteFile(first, []byte(reply("x", 10)), 0o600)
+	os.WriteFile(resumed, []byte(reply("x", 10)+reply("y", 5)), 0o600)
+	if v := spentIn([]spentFile{readSpent(first, spentFile{}), readSpent(resumed, spentFile{})}, 0, time.Now().UnixMilli()); v.In != 15 {
+		t.Fatalf("input %d, want 15", v.In)
+	}
+}
+
 func TestLedRoomsAndMoved(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")

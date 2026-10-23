@@ -53,8 +53,9 @@ type spentFile struct {
 }
 
 type spentReply struct {
-	at int64
-	u  tokenUsage
+	at  int64
+	u   tokenUsage
+	key string // message id | request id: a resumed session's file repeats the replies before it
 }
 
 var spentCache struct {
@@ -132,10 +133,12 @@ func countSpent(dirs []string, rooms map[string]led, known func(string) bool, b 
 }
 
 // spentIn sums what files say between from and to. Spans that overlap, an
-// agent's and those of the subagents it waits on, count once.
+// agent's and those of the subagents it waits on, count once; so does a
+// reply in two files, a session's and its resumed copy's.
 func spentIn(files []spentFile, from, to int64) spentView {
 	var v spentView
 	var spans [][2]int64
+	took := map[string]bool{} // of the replies in the window alone
 	for _, f := range files {
 		for _, sp := range f.spans {
 			if a, z := max(sp[0], from), min(sp[1], to); a < z {
@@ -143,7 +146,8 @@ func spentIn(files []spentFile, from, to int64) spentView {
 			}
 		}
 		for _, r := range f.took {
-			if r.at >= from && r.at <= to {
+			if r.at >= from && r.at <= to && !took[r.key] {
+				took[r.key] = true
 				v.In, v.Write, v.Read, v.Out = v.In+r.u.Input, v.Write+r.u.Write, v.Read+r.u.Read, v.Out+r.u.Out
 			}
 		}
@@ -208,7 +212,7 @@ func readSpent(path string, out spentFile) spentFile {
 		}
 		if key := rec.Message.ID + "|" + rec.RequestID; rec.Message.Usage != nil && !out.seen[key] {
 			out.seen[key] = true
-			out.took = append(out.took, spentReply{at, *rec.Message.Usage})
+			out.took = append(out.took, spentReply{at, *rec.Message.Usage, key})
 		}
 	}
 }
