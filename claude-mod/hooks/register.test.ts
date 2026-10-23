@@ -39,7 +39,7 @@ test('split keeps the unfinished line for the next chunk', () => {
 
 test('a prompt says who the events are from', () => {
   const text = frame(['08:01 [main4] app-1c → me: built'])
-  expect(text.startsWith('Crew: new events for you.')).toBe(true)
+  expect(text.startsWith('Crew events for you.')).toBe(true)
   expect(text.endsWith('- 08:01 [main4] app-1c → me: built')).toBe(true)
 })
 
@@ -322,7 +322,7 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
     { description: 'look around', model: 'haiku' },
   ])
   expect(ran).toContainEqual(['crew', 'person', 'sub-1', 'role=task'])
-  expect(speaks({ gender: 'she', display: 'Ева' })).toContain('your name is Ева')
+  expect(speaks({ gender: 'she', display: 'Ева' })).toContain('see you as Ева')
 })
 
 test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
