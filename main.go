@@ -66,9 +66,10 @@ Usage:
   crew on --for NAME [--room ROOM] [--pid PID] -- CMD ARGS
                                              run CMD per event, {} replaced by the line (wakes Codex: codex queue);
                                              it ends with process PID, the session it wakes
-  crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS
+  crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--timeout 10m] [--to a,b] -- CMD ARGS
                                              run CMD on a schedule as NAME; post its output to --to
-                                             (default: you) when it changes; stop when it matches RE
+                                             (default: you) when it changes; stop when it matches RE;
+                                             a run longer than --timeout (2h at most) is cut and fails
   crew loop stop NAME | crew loops         stop a loop | list this device's loops
   crew gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
                                              state, pipeline, failed jobs, threads, 🔒 when frozen
@@ -126,7 +127,7 @@ var flagsOf = map[string][]string{
 	"read": {"n"}, "send": {"file", "to", "thread"}, "ask": {"options", "replaces", "to"}, "task": {"id", "progress"},
 	"lease": {"note", "ttl", "wait"}, "tester": {"env"}, "busy": {"for", "off", "tokens", "transcript", "window"},
 	"share": {"hours"}, "watch": {"for", "room", "session"}, "on": {"for", "pid", "room"},
-	"loop": {"every", "max", "slowest", "to", "until"}, "gc": {"yes"},
+	"loop": {"every", "max", "slowest", "timeout", "to", "until"}, "gc": {"yes"},
 }
 
 // listFlags take several values, given once with commas or as many times.
@@ -827,14 +828,14 @@ func shareCmd(c *client, cmd string, pos []string, fl map[string]string) error {
 
 func loopCmd(c *client, as string, pos []string, fl map[string]string, tail []string) error {
 	if len(pos) != 2 || len(tail) == 0 {
-		return errors.New("usage: crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--to a,b] -- CMD ARGS")
+		return errors.New("usage: crew loop ROOM NAME --every 2m [--slowest 15m] [--until RE] [--max 24h] [--timeout 10m] [--to a,b] -- CMD ARGS")
 	}
 	lp := Loop{Room: pos[0], Name: pos[1], Until: fl["until"], To: list(fl["to"]), Cmd: tail}
 	if len(lp.To) == 0 && as != "" {
 		lp.To = []string{as}
 	}
 	var err error
-	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max, "slowest": &lp.Slowest} {
+	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max, "slowest": &lp.Slowest, "timeout": &lp.Timeout} {
 		if v := fl[k]; v != "" {
 			if *d, err = time.ParseDuration(v); err != nil {
 				return fmt.Errorf("--%s: %w", k, err)

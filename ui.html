@@ -2908,7 +2908,7 @@ function dock() {
 new ResizeObserver(dock).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
-const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?: until (.+?))?: ([\s\S]+)$/;
+const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?:, a run up to \S+)?(?: until (.+?))?: ([\s\S]+)$/;
 // A loop's tooltip: what it asks and when it asks next, its error first.
 let loopsSeen = {}; // the daemon's loops by name, as last fetched
 // urlKind: what a watched URL is, said before its label (urlLabel): a ticket or an MR.

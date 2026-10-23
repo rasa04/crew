@@ -214,6 +214,60 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	}
 }
 
+// A loop's own timeout cuts its run and is kept across a restart; a loop
+// that names none keeps the default.
+func TestLoopRunCutAtItsTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	s := openTest(t, t.TempDir())
+	_, room := s.Subscribe(Filter{Room: "r"}, 0)
+	ctx, down := context.WithCancel(t.Context())
+	l, err := startLoops(ctx, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.errFor = 0 // the cut run is said at once
+	if _, err := l.Start(Loop{Name: "slow", Room: "r", Every: time.Hour, Timeout: 100 * time.Millisecond, Cmd: []string{"sh", "-c", "sleep 5"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "plain", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "long", Room: "r", Every: time.Hour, Timeout: 3 * time.Hour, Cmd: []string{"true"}}); err == nil {
+		t.Fatal("a 3h timeout taken")
+	}
+	for deadline := time.After(3 * time.Second); ; {
+		select {
+		case v := <-room.ch:
+			var b msgBody
+			if json.Unmarshal(v.Body, &b); v.From != "slow" || v.Kind != "msg" {
+				continue
+			}
+			if !strings.HasSuffix(b.Text, ": ran longer than 100ms") {
+				t.Fatalf("the cut run said %q", b.Text)
+			}
+		case <-deadline:
+			t.Fatal("the run was not cut at its timeout")
+		}
+		break
+	}
+	down()
+	l.wait(5 * time.Second)
+	l, err = startLoops(t.Context(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { l.Stop("slow", "alice"); l.Stop("plain", "alice"); waitGone(t, l) }()
+	got := map[string]time.Duration{}
+	for _, lp := range l.List() {
+		got[lp.Name] = lp.Timeout
+	}
+	if got["slow"] != 100*time.Millisecond || got["plain"] != 10*time.Minute {
+		t.Fatalf("timeouts after a restart: %v", got)
+	}
+}
+
 func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")

@@ -27,9 +27,8 @@ import (
 const (
 	minEvery   = 10 * time.Second
 	defaultMax = 24 * time.Hour
-	// ponytail: one run gets 10 minutes; add a per-loop timeout when a loop
-	// runs something longer, like an agent.
-	runTimeout = 10 * time.Minute
+	runTimeout = 10 * time.Minute // a run's, unless its loop says otherwise
+	maxTimeout = 2 * time.Hour    // a loop that runs an agent; a hung run must not hold its loop for a day
 	maxOutput  = 4000
 )
 
@@ -45,6 +44,7 @@ type Loop struct {
 	// Slowest holds the backoff: a watch on what people change by hand
 	// (a ticket's status) looks at least this often.
 	Slowest time.Duration `json:"slowest,omitempty"`
+	Timeout time.Duration `json:"timeout,omitempty"` // how long one run may take
 	Ends    int64         `json:"ends,omitempty"`
 	Task    string        `json:"task,omitempty"`
 	Last    string        `json:"last,omitempty"`
@@ -168,6 +168,9 @@ func startLoops(ctx context.Context, s *Store) (*loops, error) {
 	defer l.mu.Unlock()
 	for _, lp := range saved {
 		lp.Every = max(lp.Every, minEvery) // a hand-edited file must not spin a loop
+		if lp.Timeout <= 0 {               // saved before loops had their own
+			lp.Timeout = runTimeout
+		}
 		re, err := compileUntil(lp.Until)
 		if err != nil {
 			log.Printf("loop %s: %v", lp.Name, err)
@@ -202,6 +205,12 @@ func (l *loops) Start(lp Loop) (Loop, error) {
 	}
 	if lp.Max <= 0 {
 		lp.Max = defaultMax
+	}
+	if lp.Timeout < 0 || lp.Timeout > maxTimeout {
+		return lp, fmt.Errorf("timeout is up to %s", maxTimeout)
+	}
+	if lp.Timeout == 0 {
+		lp.Timeout = runTimeout
 	}
 	re, err := compileUntil(lp.Until)
 	if err != nil {
@@ -402,7 +411,7 @@ func (l *loops) run(ctx context.Context, lr *loopRun, sb *sub) {
 
 // exec runs the command once: its stdout, or the reason it failed.
 func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
-	ctx, cancel := context.WithTimeout(l.runs, runTimeout)
+	ctx, cancel := context.WithTimeout(l.runs, lp.Timeout)
 	defer cancel()
 	defer context.AfterFunc(loop, func() {
 		if context.Cause(loop) != context.Canceled { // stopped; the daemon going down leaves the run to wait
@@ -427,7 +436,7 @@ func (l *loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 		err = nil
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return "ran longer than " + runTimeout.String(), true
+		return "ran longer than " + lp.Timeout.String(), true
 	}
 	if err != nil {
 		lines := strings.Split(strings.TrimSpace(errb.String()), "\n")
@@ -491,6 +500,9 @@ func describe(lp Loop) string {
 	s := "↻ every " + lp.Every.String()
 	if lp.Slowest > 0 {
 		s += ", at least every " + lp.Slowest.String()
+	}
+	if lp.Timeout != runTimeout {
+		s += ", a run up to " + lp.Timeout.String()
 	}
 	if lp.Until != "" {
 		s += " until " + lp.Until
