@@ -821,8 +821,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* Idle and empty, the box waits a size smaller; a focus springs it out to full size and it settles back softly.
    Its top margin takes what its padding gives, at the same pace, so the composer stays one height and the feed stays put. */
 #composer:not(:focus-within) .box:has(#text:empty) { margin: 8px min(12%, 80px) 0; padding-block: 2px; }
-#composer:focus-within .box { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
-  transition: border-color .15s, margin .6s var(--spring), padding .6s var(--spring); }
+#composer:focus-within .box { --spring: cubic-bezier(.3, 1.3, .5, 1); /* one smooth curve with a light overshoot: a linear() spring's knots read as steps */
+  transition: border-color .15s, margin .45s var(--spring), padding .45s var(--spring); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
 .clk { display: inline-grid; justify-items: end; }
@@ -3388,7 +3388,10 @@ function beforeCaret() {
 }
 // edited: a picture taken out of the text is no longer attached.
 function edited() {
-  if (!text.textContent && !text.querySelector('.blk')) text.replaceChildren(); // a leftover <br>: empty shows the placeholder
+  if (!text.textContent && !text.querySelector('.blk') && text.firstChild) { // a leftover <br>: empty shows the placeholder
+    text.replaceChildren();
+    if (document.activeElement === text) getSelection().collapse(text, 0); // the caret went with what it stood in
+  }
   attached = attached.filter(f => !f.n || text.querySelector(`.pic[data-n="${f.n}"]`));
   showAttached(); suggest(); ready();
 }
@@ -3797,6 +3800,14 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = edited;
+// A letter or a digit typed with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^[\p{L}\p{N}]$/u.test(e.key)) return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable]') || !text.offsetParent) return;
+  text.focus();
+  getSelection().selectAllChildren(text);
+  getSelection().collapseToEnd();
+});
 text.onkeydown = e => {
   if (e.key === 'Escape' && answering) { e.preventDefault(); answerIn(null); return; }
   const sug = $('#suggest');
