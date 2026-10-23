@@ -1081,3 +1081,99 @@ func TestLeaseLineWithAnOlderDevice(t *testing.T) {
 		t.Fatalf("a kind this build does not know broke pb's feed: %s", got)
 	}
 }
+
+// A waiter whose device is off for good is let pass by another device of its
+// person once its turn ends: the next is told, and at the next free nobody
+// waits on it. Two devices writing that pass fold it once, and another
+// person's pass for one of the person's waiters counts for nothing.
+func TestLeaseTurnLetPassByAnotherDevice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b, c := openTest(t, t.TempDir()), openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		for _, x := range []*Store{a, b, c} {
+			for _, y := range []*Store{a, b, c} {
+				if x != y {
+					x.devices[y.owner.pub] = true
+				}
+			}
+		}
+		a.Join("pa")
+		a.Join("pa2")
+		b.Join("pb")
+		push := func(from, to *Store) {
+			t.Helper()
+			if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		take := func(s *Store, n string) error {
+			_, err := tryPost(s, n, "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+			return err
+		}
+		heard := func(sb *sub) string {
+			select {
+			case v := <-sb.ch:
+				var m msgBody
+				json.Unmarshal(v.Body, &m)
+				return m.Text
+			default:
+				return ""
+			}
+		}
+		lineOf := func(s *Store) (names []string) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			q, _, _ := s.line("m4", s.now().UnixMilli())
+			for _, w := range q {
+				names = append(names, s.name(w.pub))
+			}
+			return names
+		}
+		mustPost(t, a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "take", TTL: 600})
+		push(a, b)
+		take(b, "pb")
+		push(b, a)
+		push(b, c) // b's last word: off from here on
+		take(a, "pa2")
+		_, sa := a.Subscribe(Filter{For: "pa2"}, a.Pos())
+		_, sp := a.Subscribe(Filter{For: "pa"}, a.Pos())
+		mustPost(t, a, "pa", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		push(a, c)
+		time.Sleep(turnTime + time.Second) // pb's turn passes; a and c each saw it begin and let it pass
+		if got := heard(sa); !strings.HasPrefix(got, "m4 is free (pb let its turn pass); your turn") {
+			t.Fatalf("after pb's turn pa2 heard %q", got)
+		}
+		push(c, a)
+		push(a, c)
+		if got := heard(sa); got != "" {
+			t.Fatalf("the second pass told pa2 again: %q", got)
+		}
+		for _, s := range []*Store{a, c} {
+			if got := lineOf(s); !slices.Equal(got, []string{"pa2"}) {
+				t.Fatalf("line %v", got)
+			}
+		}
+		if err := take(a, "pa2"); err != nil {
+			t.Fatal(err)
+		}
+		take(a, "pa")
+		mustPost(t, a, "pa2", "r", "lease", leaseBody{Res: "m4", Op: "release"})
+		if got := heard(sp); !strings.HasPrefix(got, "m4 is free (released by pa2); your turn") {
+			t.Fatalf("pa waits on pb: heard %q", got)
+		}
+		// A pass for pa from another person, or for a turn that ended before
+		// pa asked (it took the resource, then asked again), keeps its place.
+		for _, p := range []struct {
+			s    *Store
+			pass time.Duration
+		}{{openTest(t, t.TempDir()), time.Hour}, {c, time.Minute}} {
+			push(a, p.s)
+			p.s.mu.Lock()
+			p.s.append(p.s.room("r"), p.s.owner, "wait", waitBody{Of: "m4", For: a.idents["pa"].pub, Pass: p.s.now().Add(p.pass).UnixMilli()})
+			p.s.mu.Unlock()
+			push(p.s, a)
+			if got := lineOf(a); !slices.Equal(got, []string{"pa"}) {
+				t.Fatalf("a pass ending in %v moved the line: %v", p.pass, got)
+			}
+		}
+	})
+}

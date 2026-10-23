@@ -736,16 +736,16 @@ func (s *Store) apply(r *rec) {
 	case "wait":
 		var b waitBody
 		if json.Unmarshal(r.Body, &b) == nil {
-			room.inLine(b.Res, r, b, b.Pass != 0)
+			room.inLine(cmp.Or(b.Of, b.Res), r, b, b.Pass != 0)
 		}
 	}
 }
 
-// inLine keeps an entry that moves r's author in the line for res, dropping
-// those older than a wait lasts.
+// inLine keeps an entry that moves r's author, or the waiter it passes, in
+// the line for res, dropping those older than a wait lasts.
 func (room *Room) inLine(res string, r *rec, b waitBody, out bool) {
 	q := slices.DeleteFunc(room.lines[res], func(e lineEv) bool { return e.ts < r.TS-waitTTL })
-	room.lines[res] = append(q, lineEv{pub: r.Author, lamport: r.Lamport, ts: r.TS, room: room, out: out, pass: b.Pass})
+	room.lines[res] = append(q, lineEv{pub: cmp.Or(b.For, r.Author), by: r.Author, lamport: r.Lamport, ts: r.TS, room: room, out: out, pass: b.Pass})
 }
 
 func (s *Store) Owner() string {
@@ -1855,6 +1855,11 @@ func (s *Store) closesAskTo(r *rec, name string) bool {
 func (s *Store) sameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == s.owner.pub || s.devices[k] }
 	return a == b || (b != "" && s.kinds[a] == "human" && s.names[a] == s.names[b] && !s.other[a] && !s.other[b]) || mine(a) && mine(b)
+}
+
+// samePerson: two keys, a device's or an agent's, of the same human.
+func (s *Store) samePerson(a, b string) bool {
+	return s.sameHuman(cmp.Or(s.ownerOf[a], a), cmp.Or(s.ownerOf[b], b))
 }
 
 // mine: a key of this person, a device's or an agent's of theirs.

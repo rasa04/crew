@@ -118,17 +118,23 @@ const waitTTL = maxTTL * 1000
 
 // waitBody is a "wait" entry: its author is in line for Res, synced like a
 // lease so every device of the person folds one line. Pass, when set, is the
-// end of the turn it let pass: it is out. Builds before waits store the entry
-// and fold nothing from it.
+// end of the turn it let pass: it is out. For is the waiter whose turn another
+// device of its person lets pass; that pass names the resource in Of, not Res,
+// so builds that know only a waiter's own pass fold it into no line: read as
+// its writer's own, it would hold the line up a turn. Builds before waits
+// store the entry and fold nothing from it.
 type waitBody struct {
-	Res  string `json:"res"`
+	Res  string `json:"res,omitempty"`
 	Pass int64  `json:"pass,omitempty"`
+	For  string `json:"for,omitempty"`
+	Of   string `json:"of,omitempty"`
 }
 
 // lineEv is a room's entry that moves someone in a resource's line: a wait,
 // a turn let pass or a take.
 type lineEv struct {
-	pub     string
+	pub     string // whom it moves
+	by      string // who wrote it: pub, or another key of its person passing its turn
 	lamport uint64
 	ts      int64
 	room    *Room
@@ -169,13 +175,19 @@ func (s *Store) line(res string, now int64) (q []spot, passed int64, by string) 
 		evs = append(evs, room.lines[res]...)
 	}
 	slices.SortFunc(evs, func(a, b lineEv) int {
-		return cmp.Or(cmp.Compare(a.lamport, b.lamport), strings.Compare(a.pub, b.pub))
+		return cmp.Or(cmp.Compare(a.lamport, b.lamport), strings.Compare(a.by, b.by))
 	})
 	for _, e := range evs {
 		if e.ts < now-waitTTL {
 			continue
 		}
 		i := slices.IndexFunc(q, func(w spot) bool { return w.pub == e.pub })
+		// A pass another device wrote counts once, from the waiter's own
+		// person, and for a wait asked before the turn it ended: one asked
+		// after (it took the resource, then asked again) keeps its place.
+		if e.by != e.pub && (!e.out || i < 0 || q[i].ts+turnTime.Milliseconds() > e.pass || !s.samePerson(e.by, e.pub)) {
+			continue
+		}
 		switch {
 		case e.out:
 			if i >= 0 {
@@ -244,21 +256,29 @@ func (s *Store) local(pub string) *ident {
 	return nil
 }
 
-// settle does what this device owes the line for res: its own waiters whose
-// turn passed leave the line, its own whose turn it is hear that it is free,
-// its own holder whose lease ran out on someone waiting hears that, and a
-// timer waits for the next change. Others' devices do the same for theirs;
+// settle does what this device owes the line for res: the person's waiters
+// whose turn passed leave the line, its own whose turn it is hear that it is
+// free, its own holder whose lease ran out on someone waiting hears that, and
+// a timer waits for the next change. Others' devices do the same for theirs;
 // s.mu is held.
 func (s *Store) settle(res string) {
 	t := s.turnOf(res)
-	// ponytail: only a waiter's own device writes that it let its turn pass,
-	// so one on a device that is off holds the rest up a turn at every free
-	// until its wait lapses; any device writing it for them would end that.
+	was := s.told[res]
+	// A waiter's own device lets its turn pass, and so does any other of its
+	// person's that saw that turn begin: one whose device is off holds nobody
+	// up at the next free, and a device back from off passes nothing on the
+	// log it had. ponytail: each device that saw the turn writes the pass, an
+	// entry apiece folded as one; leave it to one device if the log minds.
 	for _, w := range t.line[:max(t.head, 0)] {
-		if id := s.local(w.pub); id != nil {
-			if _, err := s.append(w.room, id, "wait", waitBody{Res: res, Pass: w.end}); err != nil {
-				log.Printf("%s letting its turn on %s pass: %v", id.Name, res, err)
-			}
+		id, b := s.local(w.pub), waitBody{Res: res, Pass: w.end}
+		if id == nil && w.pub == was.pub && w.end == was.end && s.samePerson(s.owner.pub, w.pub) {
+			id, b = s.owner, waitBody{Of: res, Pass: w.end, For: w.pub}
+		}
+		if id == nil {
+			continue
+		}
+		if _, err := s.append(w.room, id, "wait", b); err != nil {
+			log.Printf("letting %s's turn on %s pass: %v", s.name(w.pub), res, err)
 		}
 	}
 	if old := s.waitT[res]; old != nil {
@@ -277,7 +297,7 @@ func (s *Store) settle(res string) {
 		return
 	}
 	w, l := t.line[t.head], t.last.l
-	was, now := s.told[res], told{pub: w.pub, end: t.end}
+	now := told{pub: w.pub, end: t.end}
 	if l != nil {
 		now.holder, now.since = l.holder, l.since
 	}
@@ -337,7 +357,7 @@ func (s *Store) queue(id *ident, roomName, res string) []string {
 func (s *Store) released(r *rec) {
 	var b waitBody
 	if (r.Kind == "lease" || r.Kind == "wait") && json.Unmarshal(r.Body, &b) == nil {
-		s.settle(b.Res)
+		s.settle(cmp.Or(b.Of, b.Res))
 	}
 }
 
