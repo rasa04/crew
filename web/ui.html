@@ -657,18 +657,27 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sSec > .sTree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .schPlane { position: absolute; left: var(--sx); top: var(--sy); transform-origin: 0 0; }
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
-.sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
+.sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid; border-radius: 10px; line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
+/* A node's look: a dark fill, a frame in its type's hue with a soft glow, its title and its badge tinted by it. */
+.sBox { --hue: var(--muted); border-color: color-mix(in srgb, var(--hue) 60%, transparent); background: color-mix(in srgb, var(--hue) 5%, var(--bg));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 12%, transparent), 0 0 22px -6px color-mix(in srgb, var(--hue) 45%, transparent); }
+.sBox.t-file, .sBox.t-package { --hue: var(--link); }
+.sBox.t-skill { --hue: var(--amber); }
+.sBox.t-config { --hue: var(--green); }
+.sBox.t-data { --hue: var(--violet); }
+.sBox.t-dir { --hue: var(--fg); }
+.sBox.t-agent { --hue: var(--accent); }
+.sBox.pick:not(.on):is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--hue) 12%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 40%, transparent), 0 0 26px -4px color-mix(in srgb, var(--hue) 60%, transparent); } /* pointed at: the glow brighter; picked, the accent's glass as everywhere */
+.sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; color: color-mix(in srgb, var(--hue) 28%, var(--fg)); }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
 /* A node's type is a badge on its top-left corner, as a warning is on its top-right; an agent's is its face, the box a pill, its edge in the accent. */
-.sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hue) 60%, transparent); background: var(--bg); color: var(--hue); }
 .sBox .ic svg { width: 10px; height: 10px; }
-.sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox.t-agent { border-radius: 999px; padding-inline: 14px; }
 /* An agent's faces, one or several, and a role's count: one row on the box's top-left corner, as its type badge
    stands there, a face 18px, each next one a third over the last, a «+N» pill of a face's height in line after them. */
 .sBox.t-agent .ic:has(.av, .cnt) { top: -11px; left: -7px; right: auto; width: auto; height: 18px; padding: 0; border: 0; border-radius: 0; background: none; }
-.sBox .ic .av { width: 18px; height: 18px; border-radius: 50%; font-size: calc(7px * var(--fs, 1)); box-shadow: 0 0 0 1.5px var(--panel); }
+.sBox .ic .av { width: 18px; height: 18px; border-radius: 50%; font-size: calc(7px * var(--fs, 1)); box-shadow: 0 0 0 1.5px var(--bg); }
 .sBox .faces { display: flex; align-items: center; }
 .sBox .faces > * + * { margin-left: -6px; }
 .sBox .faces .more, .sBox .ic .cnt { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--panel); box-shadow: 0 0 0 1.5px var(--panel); color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -3733,12 +3742,21 @@ function drawSection(sec, si) {
   };
   for (const id of byId.keys()) if (!hung.has(id)) depth(id, new Set());
   // Siblings stand on one level: each child of a parent at the deepest of them, those under it pushed down after it;
-  // only an edge that went down at first is kept going down, so a cycle settles.
+  // only an edge that went down at first is kept going down, so a cycle settles. A sibling below another sibling
+  // (reached from it) is no peer of it: it keeps its own, deeper level.
   const forward = layered.map(e => [String(e.from), String(e.to)]).filter(([f, t]) => level.get(t) > level.get(f));
+  const below = new Map(), under = id => { // all a node reaches down its edges
+    if (below.has(id)) return below.get(id);
+    const seen = new Set();
+    below.set(id, seen);
+    for (const c of downs.get(id) || []) if (!seen.has(c)) { seen.add(c); for (const x of under(c)) seen.add(x); }
+    return seen;
+  };
+  const peers = new Map([...downs].map(([p, kids]) => { const ks = [...new Set(kids)].filter(k => !hung.has(k)); return [p, ks.filter(k => !ks.some(s => s !== k && under(s).has(k)))]; }));
   for (let it = 0, moved = true; moved && it < 4 * byId.size; it++) {
     moved = false;
-    for (const kids of downs.values()) {
-      const ks = kids.filter(k => !hung.has(k)), m = Math.max(...ks.map(k => level.get(k)));
+    for (const ks of peers.values()) {
+      const m = Math.max(...ks.map(k => level.get(k)));
       for (const k of ks) if (level.get(k) < m) { level.set(k, m); moved = true; }
     }
     for (const [f, t] of forward) if (level.get(t) <= level.get(f)) { level.set(t, level.get(f) + 1); moved = true; }
