@@ -3859,6 +3859,8 @@ $('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on')?.dataset.
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
+// Crew is an app, not a page: no browser menu on a right click, but in what is typed, a link, or text picked to copy.
+document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable], a[href]') && !String(getSelection())) e.preventDefault(); });
 
 let timer, refreshErr = '', roomDue = false;
 // headButtons: the room's archive as it stands, each time the rooms come in:
