@@ -180,7 +180,10 @@ func TestRulesDiscovered(t *testing.T) {
 	has := func(from, to, kind string) bool {
 		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
 	}
-	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "") || !s.byID[p].Harness {
+	if !has(root, "plugin:crew", "provides") {
+		t.Error("Crew's mod does not come from Crew's folder")
+	}
+	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "reads") || !s.byID[p].Harness {
 		t.Errorf("Claude Code's user settings do not lead to the plugin they switch on: %+v", s.byID[p])
 	}
 	if n := s.byID["plugin:crew"]; n == nil || n.Type != "mod" || n.Title != "mod/" {

@@ -107,6 +107,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.contexts()
 	w.crewOwn()
 	w.linkTargets()
+	w.crewParts()
 	return w.Section
 }
 
@@ -540,6 +541,8 @@ func (w *walk) crewOwn() {
 		json.Unmarshal(b, &h)
 		id := "plugin:" + p.Name
 		w.add(Node{ID: id, Title: w.title(src, true), Type: "mod", Sub: v.Version})
+		w.add(Node{ID: w.root, Title: w.title(w.root, true), Type: "dir"}) // Crew itself: the mod is its part
+		w.link(w.root, id, "provides", "")
 		for _, mod := range h.Modules {
 			f := filepath.Join(src, "hooks", mod)
 			if fi, err := os.Stat(f); err == nil {
@@ -563,7 +566,21 @@ func (w *walk) crewOwn() {
 			if w.byID[p] == nil {
 				w.add(Node{ID: p, Title: w.title(p, false), Type: "config", Sub: "Claude Code", Harness: true})
 			}
-			w.link(p, id, "", "")
+			w.link(p, id, "reads", "включает") // a mention, not a load: the plugin is Crew's
+		}
+	}
+}
+
+// crewParts hangs what Crew's folder holds and links point at under Crew
+// itself: its AGENTS.md, which CLAUDE.md links to, and the skill crew's
+// file, which the user's skill links to.
+func (w *walk) crewParts() {
+	if w.byID[w.root] == nil {
+		return
+	}
+	for _, l := range w.links {
+		if within(l.target, w.root) && w.byID[l.target] != nil {
+			w.link(w.root, l.target, "provides", "")
 		}
 	}
 }
