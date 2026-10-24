@@ -78,6 +78,7 @@ type MemberBody struct {
 	Owner string `json:"owner,omitempty"`
 	Left  bool   `json:"left,omitempty"`  // the human took them out of the room
 	Guest bool   `json:"guest,omitempty"` // another person's, let in by invite: they talk here, the room stays the host's
+	Vouch bool   `json:"vouch,omitempty"` // another device's of the author's person, said again for the room's guests (Store.vouch)
 }
 
 type MuteBody struct {

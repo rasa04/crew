@@ -104,7 +104,8 @@ type Fold struct {
 	Missing map[string]bool  // blob files entries name that are not on this device: a round asks for them
 	dir     string           // the store's: its blobs, rights.json and people.json
 	byName  map[string]*Room
-	refold  map[*Room]bool // rooms where a key became another person's after its entries there were folded
+	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
+	side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
 }
 
 // New is an empty fold of the store in dir.
@@ -116,6 +117,7 @@ func New(dir string) *Fold {
 		dir:     dir,
 		byName:  map[string]*Room{},
 		refold:  map[*Room]bool{},
+		side:    map[string]string{},
 	}
 }
 
@@ -199,14 +201,16 @@ func (f *Fold) applyRoom(room *Room, r *Rec) {
 
 func (f *Fold) applyMember(room *Room, r *Rec) {
 	// Only this person's devices say who someone is; in a room joined by
-	// invite its host says who is on the other side, never who is on this.
-	// ponytail: the host's other devices and their agents stay unnamed on
-	// the guest's; teams need device keys certified by each person's key.
+	// invite its host says who is on the other side, never who is on this,
+	// the host's other devices and their agents included (Store.vouch).
 	var b MemberBody
 	if json.Unmarshal(r.Body, &b) != nil {
 		return
 	}
 	host := r.Author == f.Hosts[room.ID] && !f.Mine(b.Pub) && !f.Mine(b.Owner)
+	if b.Vouch && !host {
+		return // the host's devices have the entry it repeats: that one counts
+	}
 	if r.Author == f.Owner.Pub || f.Devices[r.Author] || host {
 		if b.Left {
 			delete(room.Members, b.Pub)
@@ -218,6 +222,9 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 				f.refold[room] = true
 			}
 			f.Other[b.Pub] = true
+		}
+		if host && !b.Guest {
+			f.side[b.Pub] = r.Author
 		}
 		if _, known := f.Names[b.Pub]; !known {
 			f.Names[b.Pub] = b.Name
@@ -379,8 +386,9 @@ func (f *Fold) RefoldGuests() {
 	clear(f.refold)
 }
 
-// hostSide: the key is the invite's host's in a room this device joined by one.
+// hostSide: the key is the invite's host's in a room this device joined by
+// one: theirs, their agent's, or one they vouched for as their own.
 func (f *Fold) hostSide(room *Room, k string) bool {
 	h := f.Hosts[room.ID]
-	return h != "" && (k == h || f.OwnerOf[k] == h)
+	return h != "" && (k == h || f.OwnerOf[k] == h || f.side[k] == h)
 }

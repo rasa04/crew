@@ -11,6 +11,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -85,6 +86,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		fresh    []*fold.Rec
 		firstErr error
 		dirty    = map[*fold.Room]bool{}
+		members  = map[*fold.Room]bool{}               // rooms where another device of this person's said who someone is
 		written  = map[string]bool{}                   // feeds written unsynced: each is synced once, below
 		held     map[*fold.Room]map[string]*fold.Lease // own leases before this batch, in every room: one may lose to another room's
 	)
@@ -109,6 +111,9 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 		if !s.place(r) {
 			dirty[r.Room] = true
+		}
+		if r.Kind == "member" && s.fold.Devices[r.Author] {
+			members[r.Room] = true
 		}
 	}
 	// A sync a feed, not one an entry: the lock is held through them, and
@@ -136,7 +141,52 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		s.released(r)
 	}
 	s.lostLeases(held)
+	for room := range members {
+		if err := s.vouch(room); err != nil {
+			log.Printf("room %s: %v", room.Name, err)
+		}
+	}
 	return len(fresh), firstErr
+}
+
+// vouch says again, under this device's key, what its person's other
+// devices said of who is in a room it let guests into: a guest takes only
+// this device's word on who is on its side. Each key's newest say once,
+// unless this device said it itself; a repeat is marked, so it never
+// outweighs a newer say on the host's own devices.
+func (s *Store) vouch(room *fold.Room) error {
+	me := s.fold.Owner.Pub
+	member := func(r *fold.Rec) (b fold.MemberBody, ok bool) {
+		ok = r.Kind == "member" && (r.Author == me || s.fold.Devices[r.Author]) && json.Unmarshal(r.Body, &b) == nil
+		return b, ok
+	}
+	guests, last, said := false, map[string]*fold.Rec{}, map[string]fold.MemberBody{}
+	for _, r := range room.Log {
+		b, ok := member(r)
+		if !ok {
+			continue
+		}
+		if !b.Vouch {
+			last[b.Pub] = r
+		}
+		if r.Author == me {
+			guests = guests || b.Guest
+			b.Vouch = false
+			said[b.Pub] = b
+		}
+	}
+	if !guests {
+		return nil
+	}
+	for _, r := range room.Log { // in the log's order: a human before their agents
+		if b, ok := member(r); ok && last[b.Pub] == r && r.Author != me && said[b.Pub] != b {
+			b.Vouch = true
+			if _, err := s.append(room, s.fold.Owner, "member", b); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) ingestLine(line []byte, via string) (*fold.Rec, error) {

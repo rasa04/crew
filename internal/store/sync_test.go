@@ -783,6 +783,76 @@ func TestGuestEntryBeforeAdmissionDoesNotCount(t *testing.T) {
 	}
 }
 
+// The device that let a guest in vouches there for its person's other
+// devices and their agents, once each: the guest names them, counts them the
+// host's, and never its own.
+func TestHostVouchesForItsOtherDevices(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	pc := pcOf(t, h)
+	t.Setenv("CREW_OWNER", "bob")
+	g, err := Open(t.TempDir(), Trust{Hosts: map[string]string{"r": h.fold.Owner.Pub}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	ga, _ := g.Join("ga")
+	g.Enter("ga", []string{"r"})
+	pc.Join("pcbot")
+	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "from the pc", To: []string{"all"}})
+	mustPost(t, pc, "pcbot", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "pc"}})
+	vouched := func() (n int) { // h's member entries of the pc's keys
+		for _, r := range h.fold.Room("r").Log {
+			var b fold.MemberBody
+			if r.Kind == "member" && r.Author == h.fold.Owner.Pub && json.Unmarshal(r.Body, &b) == nil && (b.Pub == pc.fold.Owner.Pub || b.Owner == pc.fold.Owner.Pub) {
+				n++
+			}
+		}
+		return n
+	}
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil || vouched() != 0 {
+		t.Fatalf("vouched %d with no guest in the room: %v", vouched(), err)
+	}
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", ga); err != nil || vouched() != 2 {
+		t.Fatalf("a guest let in: vouched %d, %v", vouched(), err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := g.RoomState("r", 10)
+	if !slices.Contains(st.Members, MemberView{Name: "Abdurasul", Kind: "human"}) || !slices.Contains(st.Members, MemberView{Name: "pcbot", Kind: "agent", Remote: true, Of: "Abdurasul"}) {
+		t.Fatalf("the guest's members: %+v", st.Members)
+	}
+	if !slices.ContainsFunc(st.Entries, func(v View) bool { return v.From == "Abdurasul" }) || st.Card["branch"] != "pc" {
+		t.Fatalf("the pc's words on the guest's: %+v, card %v", st.Entries, st.Card)
+	}
+	if g.Ours("Abdurasul") || g.Ours("pcbot") || slices.Contains(g.PersonNames(), "Abdurasul") {
+		t.Fatal("the host's other device counts as the guest's own")
+	}
+	for _, r := range g.fold.Room("r").Log {
+		if r.Kind == "msg" && r.Author == pc.fold.Owner.Pub && !g.match(Filter{For: "bob"}, r) {
+			t.Fatal("the host's words to all do not reach the guest: taken for the guest's own")
+		}
+	}
+	pc.Leave("r", "pcbot")
+	gone := func(s *Store) bool {
+		st, _ := s.RoomState("r", 1)
+		return !slices.ContainsFunc(st.Members, func(m MemberView) bool { return m.Name == "pcbot" })
+	}
+	if pc.Ingest(allLines(h), "h"); !gone(pc) { // h's repeat is dated after the leave it has not seen
+		t.Fatal("a repeat of an older say brought pcbot back on the pc")
+	}
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil || vouched() != 3 {
+		t.Fatalf("the agent left: vouched %d, %v", vouched(), err)
+	}
+	if h.mu.Lock(); h.vouch(h.fold.Room("r")) != nil || vouched() != 3 {
+		t.Fatalf("vouched again for what it said: %d", vouched())
+	}
+	h.mu.Unlock()
+	if g.Ingest(allLines(h), "h"); !gone(g) {
+		t.Fatal("pcbot left, still on the guest's")
+	}
+}
+
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := fold.NewRoom("r")
 	raw := make([]byte, 4*journal.MaxBody)

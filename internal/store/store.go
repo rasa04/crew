@@ -1067,7 +1067,7 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 			return err
 		}
 	}
-	return nil
+	return s.vouch(room)
 }
 
 // Hosted tells whether a room is another person's, joined by their invite.
