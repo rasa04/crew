@@ -3887,9 +3887,10 @@ function drawSection(sec, si) {
   const spread = (m, near, put, lane) => { for (const [id, ns] of m) {
     ns.sort((a, b) => across(near(a)) - across(near(b)));
     const step = Math.min(lr ? 8 : 12, (lr ? ht.get(id) : BOX) * .6 / Math.max(1, ns.length - 1));
-    ns.forEach((n, i) => { put[n] = lane(id) ?? across(id) + (i - (ns.length - 1) / 2) * step; });
+    ns.forEach((n, i) => { put[n] = lane(id, n) ?? across(id) + (i - (ns.length - 1) / 2) * step; });
   } };
-  spread(outs, n => chains[n][1], s0, id => !lr && stack.has(id) ? A(id) + BOX / 2 + 7 : null);
+  // A box with a column under it lets its lines out of its side, down a lane beside the column: the side nearer where each leads.
+  spread(outs, n => chains[n][1], s0, (id, n) => !lr && stack.has(id) ? A(id) + (across(chains[n][1]) < A(id) ? -1 : 1) * (BOX / 2 + 7) : null);
   spread(ins, n => chains[n].at(-2), s1, () => null);
   const curve = (x1, y1, x2, y2) => lr ? (t => `C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`)(Math.max(Math.abs(x2 - x1) / 2, 24)) : (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // level (or upright) at both ends; a way back loops out and in
   const svg = svgEl('svg', {width: w, height: H});
@@ -3915,9 +3916,9 @@ function drawSection(sec, si) {
         if (c[i] !== t) d += `H${x = colX(k) + BOX}`; // through the column, in its lane
       }
     } else {
-      const yb = top[k0] + ht.get(f), xr = A(f) + BOX / 2;
+      const yb = top[k0] + ht.get(f), side = Math.sign(s0[n] - A(f)) || 1;
       [x, y] = [s0[n], top[k0] + h[k0]];
-      d = (stack.has(f) ? `M${xr} ${yb - 12}H${x - 5}Q${x} ${yb - 12} ${x} ${yb - 7}` : `M${x} ${yb}`) + `V${y}`;
+      d = (stack.has(f) ? `M${A(f) + side * BOX / 2} ${yb - 12}H${x - 5 * side}Q${x} ${yb - 12} ${x} ${yb - 7}` : `M${x} ${yb}`) + `V${y}`;
       for (let i = 1; i < c.length; i++) {
         const k = level.get(c[i]), nx = c[i] === t ? s1[n] : A(c[i]);
         d += curve(x, y, nx, top[k]);
