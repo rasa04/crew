@@ -72,7 +72,6 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/wt-1/CLAUDE.md":                    "# core\n@AGENTS.md\n",
 		"proj/wt-1/AGENTS.md":                    "core rules",
 		"proj/puppet/AGENTS.md":                  "puppet",
-		"proj/solo/AGENTS.md":                    "solo",
 		"proj/boot/AGENTS.md":                    "boot",
 		"proj/boot/CLAUDE.md":                    "->proj/boot/AGENTS.md",
 		memory[1:] + "MEMORY.md":                 "m",
@@ -100,16 +99,9 @@ func TestRulesDiscovered(t *testing.T) {
 	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
 	l := Live{
 		Dir:      filepath.Join(home, "crewdata"),
-		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "max": "task", "orchestrator": "orchestrator"},
+		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "orchestrator": "orchestrator"},
 		Pipeline: [][]string{{"tester", "tester-2", "kim"}},
 		Known:    func(n string) bool { return n == "orchestrator" },
-		Rooms: []Room{
-			{Responsible: "kim", MR: "https://git.example/grp/core/-/merge_requests/5"},
-			{Responsible: "lee", Branch: "grp/wt-1 feature/X", Stand: "main4"},
-			{Responsible: "ann", Branch: "boot"},
-			{Responsible: "max", Branch: "solo"},
-			{Responsible: "zed", MR: "https://git.example/grp/core_api/-/merge_requests/7", Branch: "core-2"},
-		},
 	}
 	s := rules(root, []string{root}, home, l)
 	byTitle := map[string]*Node{}
@@ -131,13 +123,6 @@ func TestRulesDiscovered(t *testing.T) {
 			return e.From == f.ID && e.To == g.ID && e.Kind == kind && e.Label == label
 		}) {
 			t.Errorf("no %s edge %s → %s %q", cmp.Or(kind, "loads"), from, to, label)
-		}
-	}
-	users := func(title string, want ...string) {
-		t.Helper()
-		n := node(title)
-		if n.Users == nil || !slices.Equal(*n.Users, append([]string{}, want...)) {
-			t.Errorf("%s users %v, want %v", title, n.Users, want)
 		}
 	}
 
@@ -233,30 +218,18 @@ func TestRulesDiscovered(t *testing.T) {
 	if byTitle["~/beh/"] != nil {
 		t.Error("a repository a role names drawn as its agent's notes")
 	}
-	// The repositories' rules: copies once, imports, links, AGENTS.md alone.
-	if n := node("core/CLAUDE.md"); n.Sub != "и 1 копия" {
-		t.Errorf("core: %q", n.Sub)
+	// The projects' repositories' own rules are no part of the scheme: the agents working there read them.
+	for _, title := range []string{"core/CLAUDE.md", "core/AGENTS.md", "boot/AGENTS.md", "puppet/AGENTS.md", "wt-1/CLAUDE.md"} {
+		if byTitle[title] != nil {
+			t.Errorf("a repository's rules drawn: %s", title)
+		}
 	}
-	users("core/CLAUDE.md", "kim", "lee") // the repository's MR, a copy's name in a branch
-	edge("core/AGENTS.md", "core/CLAUDE.md", "import", "")
-	edge("task", "core/CLAUDE.md", "reads", "") // only the agents working there read it
-	edge("boot/AGENTS.md", "boot/CLAUDE.md", "symlink", "")
-	if byTitle["puppet/AGENTS.md"] != nil {
-		t.Error("a repository no agent works in drawn")
-	}
-	if n := node("solo/AGENTS.md"); n.Warn != "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
-		t.Errorf("solo: %q", n.Warn)
-	}
-	edge("task", "solo/AGENTS.md", "reads", "")
 	edge("~/proj/CLAUDE.md", ".claude/settings.json", "reads", "")
 	// The harnesses' own rules, found on their own paths.
 	for title, name := range map[string]string{"~/.claude/CLAUDE.md": "Claude Code", "~/.codex/AGENTS.md": "Codex", "~/.agents/AGENTS.md": "Beholder"} {
 		if n := node(title); !n.Harness || n.Sub != name {
 			t.Errorf("%s: harness %v %q", title, n.Harness, n.Sub)
 		}
-	}
-	if byTitle["wt-1/CLAUDE.md"] != nil {
-		t.Error("a copy drawn as a repository's own")
 	}
 	edge("~/proj/CLAUDE.md", "orchestrator", "", "")
 	edge("orchestrator", "~"+memory, "reads", "")
@@ -328,9 +301,9 @@ func TestCrewUpToDate(t *testing.T) {
 // The rules split into their groups, each a section; an edge across two groups is a link between them.
 func TestRulesGrouped(t *testing.T) {
 	home := resolved(t.TempDir())
-	root, work, data := filepath.Join(home, "crew"), filepath.Join(home, "work"), filepath.Join(home, ".crew")
+	root, data := filepath.Join(home, "crew"), filepath.Join(home, ".crew")
 	p := func(rel string) string { return filepath.Join(home, rel) }
-	tree(t, home, map[string]string{"crew/AGENTS.md": "a", "work/core/CLAUDE.md": "c", ".crew/journals/a.md": "j",
+	tree(t, home, map[string]string{"crew/AGENTS.md": "a", ".crew/journals/a.md": "j",
 		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m",
 		".claude/plugins/cache/skills/audit/SKILL.md": "s"})
 	s := newSection("rules", "Правила агентов", "", nil)
@@ -343,7 +316,6 @@ func TestRulesGrouped(t *testing.T) {
 		{ID: "loops:ctx", Type: "data"},
 		{ID: p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), Type: "file"},
 		{ID: "agent:x", Type: "agent"},
-		{ID: p("work/core/CLAUDE.md"), Type: "file"},
 		{ID: p(".claude/projects/-crew/memory"), Type: "data"},
 		{ID: p(".claude/plugins/cache/skills/audit/SKILL.md"), Type: "skill"},
 	} {
@@ -354,7 +326,7 @@ func TestRulesGrouped(t *testing.T) {
 	s.link("agent:x", p(".crew/journals"), "reads", "")
 	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
 	s.link(p("crew/AGENTS.md"), "plugin:crew", "", "")
-	secs, links := grouped(s, root, []string{work}, []string{p(".claude/plugins/cache/ctx")}, data)
+	secs, links := grouped(s, root, []string{p(".claude/plugins/cache/ctx")}, data)
 	got, tiers := map[string][]string{}, []string{}
 	for _, sec := range secs {
 		tiers = append(tiers, fmt.Sprint(sec.ID, ":", sec.Tier))
@@ -362,7 +334,7 @@ func TestRulesGrouped(t *testing.T) {
 			got[sec.ID] = append(got[sec.ID], strings.TrimPrefix(n.ID, home))
 		}
 	}
-	if want := "harnesses:1 crew-rules:2 agents:3 plugins:4 projects:0"; strings.Join(tiers, " ") != want { // the harnesses, Crew under them, the agents, the plugins under them; the projects where their links run shortest
+	if want := "harnesses:1 crew-rules:2 agents:3 plugins:4"; strings.Join(tiers, " ") != want { // the harnesses, Crew under them, the agents, the plugins under them
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
@@ -370,7 +342,6 @@ func TestRulesGrouped(t *testing.T) {
 		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"},                                                             // loops are Crew's, whatever command they run
 		"agents":     {"agent:x"},                                                                                                                    // what works, whoever brought its role
 		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md"},
-		"projects":   {"/work/core/CLAUDE.md"}, // a repository's own rules: no plugin's, Crew's or harness's
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("groups:\n got %v\nwant %v", got, want)

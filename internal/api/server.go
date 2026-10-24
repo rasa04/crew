@@ -840,8 +840,6 @@ func (d *Daemon) scheme(root, home string) scheme.Scheme {
 		if ri.Archived || ri.Responsible == "" {
 			continue
 		}
-		card := func(k string) string { return s.Card(ri.Name, k) }
-		l.Rooms = append(l.Rooms, scheme.Room{Responsible: ri.Responsible, MR: card("mr"), Branch: card("branch"), Stand: card("stand")})
 		if ri.Step == "" {
 			continue
 		}

@@ -3,7 +3,6 @@ package scheme
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"github.com/rasa04/crew/internal/flow"
 	"maps"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // walk gathers the rules section: rule files as reached, the files their
@@ -36,8 +34,9 @@ type skill struct{ path, sub string }
 
 // rules: the rule files Claude Code loads for a session under root (Crew's
 // folder, the orchestrator's), the roles' agents they stack into — its own
-// and its context plugins' — what those agents open by their texts, and the
-// rules of the repositories in projects, under the agents working there.
+// and its context plugins' — and what those agents open by their texts. The
+// projects' folders are where agents work: their repositories run a plugin's
+// git hook, and paths in them read short.
 func rules(root string, projects []string, home string, l Live) Section {
 	root, home = resolved(root), resolved(home)
 	w := &walk{
@@ -101,7 +100,6 @@ func rules(root string, projects []string, home string, l Live) Section {
 			}
 		}
 	}
-	w.repos()
 	w.contexts()
 	w.crewOwn()
 	w.linkTargets()
@@ -263,60 +261,6 @@ func (w *walk) dir(from, p, file string) *Node {
 	return n
 }
 
-// repos: the rules of the repositories right in the projects' folders,
-// under the agents whose tasks go there: only they read them; copies byte
-// for byte (worktrees) are one node.
-func (w *walk) repos() {
-	type group struct {
-		key  string
-		dirs []string
-	}
-	var groups []*group
-	var ents []string
-	for _, dir := range w.projects {
-		es, _ := os.ReadDir(dir)
-		for _, e := range es {
-			if e.IsDir() { // a linked directory is another's name
-				ents = append(ents, filepath.Join(dir, e.Name()))
-			}
-		}
-	}
-	for _, d := range ents {
-		c, a := filepath.Join(d, "CLAUDE.md"), filepath.Join(d, "AGENTS.md")
-		cb, cerr := os.ReadFile(c)
-		ab, aerr := os.ReadFile(a)
-		if cerr != nil && aerr != nil || w.targets[resolved(c)] || w.targets[resolved(a)] { // none, or a link's original, drawn already
-			continue
-		}
-		key := fmt.Sprint(cerr == nil, aerr == nil, "\x00", string(cb), "\x00", string(ab))
-		if i := slices.IndexFunc(groups, func(g *group) bool { return g.key == key }); i >= 0 {
-			groups[i].dirs = append(groups[i].dirs, d)
-		} else {
-			groups = append(groups, &group{key, []string{d}})
-		}
-	}
-	for _, g := range groups {
-		users := w.users(g.dirs)
-		if len(*users) == 0 { // no agent's work goes there: nobody reads them
-			continue
-		}
-		top := w.file(filepath.Join(g.dirs[0], "CLAUDE.md"), "file")
-		if top == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
-			top = w.file(filepath.Join(g.dirs[0], "AGENTS.md"), "file")
-		}
-		n := w.byID[top]
-		if k := len(g.dirs) - 1; k > 0 {
-			n.Sub = "и " + plural(k, "копия", "копии", "копий")
-		}
-		n.Users = users
-		for _, u := range *users {
-			if a := w.byID["agent:"+w.l.Roles[u]]; a != nil {
-				w.link(a.ID, top, "reads", "")
-			}
-		}
-	}
-}
-
 // linkTargets draws the files links point at above them; a file drawn
 // already (a rule file of root's) is its own.
 func (w *walk) linkTargets() {
@@ -355,30 +299,6 @@ func (w *walk) named(text string) []string {
 }
 
 var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
-
-// users: the responsible of the rooms whose card points into one of dirs:
-// its MR is that repository's (…/core/backend/-/merge_requests/1), or
-// its branch or stand names it (core_api/v3 feature/X).
-func (w *walk) users(dirs []string) *[]string {
-	out := []string{}
-	for _, r := range w.l.Rooms {
-		words := strings.FieldsFunc(r.Branch+" "+r.Stand, func(c rune) bool {
-			return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("_-.", c)
-		})
-		for _, m := range mrRe.FindAllStringSubmatch(r.MR, -1) {
-			words = append(words, m[1])
-		}
-		for _, d := range dirs {
-			if slices.Contains(words, filepath.Base(d)) && !slices.Contains(out, r.Responsible) {
-				out = append(out, r.Responsible)
-			}
-		}
-	}
-	slices.Sort(out)
-	return &out
-}
-
-var mrRe = regexp.MustCompile(`/([^/\s()\[\]]+)/-/merge_requests/\d+`)
 
 // harnesses: the rule files each harness on this device reads in every
 // session: Claude Code's managed policy and the user's, Codex's (its

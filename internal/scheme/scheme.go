@@ -75,21 +75,16 @@ type Edge struct {
 }
 
 // Live: what the scheme takes from Crew. Pipeline: the members of each
-// pipeline room not put away, its responsible first; Rooms: the rooms not
-// put away that have a responsible.
+// pipeline room not put away, its responsible first.
 type Live struct {
 	Dir      string // Crew's data
 	Roles    map[string]string
 	Pipeline [][]string
-	Rooms    []Room
 	Known    func(string) bool
 	Peers    peer.Config
 	States   []peer.State
 	UIAddr   string
 }
-
-// Room: a room's responsible and where its card says its work goes.
-type Room struct{ Responsible, MR, Branch, Stand string }
 
 // Root: the directories a card names, Crew's folder first and then the
 // projects' (auto:~/lab/crew,~/work), each under the home and existing;
@@ -133,7 +128,7 @@ func Build(root, home string, l Live) Scheme {
 	for agents := range pluginAgents(r, h) {
 		plugins = append(plugins, filepath.Dir(agents))
 	}
-	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), r, dirs[1:], plugins, l.Dir)
+	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), r, plugins, l.Dir)
 	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
 }
 
@@ -141,18 +136,17 @@ func Build(root, home string, l Live) Scheme {
 // installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
 // harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
 // is what they run), under them; then the agents — what works, whoever brought its role — and under them what the
-// Crew plugins bring as tools and framework: roles, skills, commands. The projects the agents' tasks go to, their
-// repositories' own rules, have no tier: the page puts them where their links run shortest. The edges across the
-// groups are the scheme's links.
+// Crew plugins bring as tools and framework: roles, skills, commands. The edges across the groups are the scheme's
+// links.
 var groups = []struct {
 	id, title string
 	tier      int
-}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 4}, {"projects", "Проекты", 0}}
+}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 4}}
 
-func grouped(s Section, root string, projects, plugins []string, data string) ([]Section, []*Link) {
+func grouped(s Section, root string, plugins []string, data string) ([]Section, []*Link) {
 	in := map[string]string{}
 	for _, n := range s.Nodes {
-		in[n.ID] = group(n, root, projects, plugins, data)
+		in[n.ID] = group(n, root, plugins, data)
 	}
 	secs := map[string]*Section{}
 	for _, g := range groups {
@@ -181,9 +175,9 @@ func grouped(s Section, root string, projects, plugins []string, data string) ([
 }
 
 // group: which of the rules' groups a node is in. The orchestrator is the harnesses', another agent the agents'; a path
-// of a Crew plugin's, the plugins'; of a project, the projects'; under Crew's folder or its data, Crew's; any other —
-// a plugin the harness has for every session among them — a harness's.
-func group(n *Node, root string, projects, plugins []string, data string) string {
+// of a Crew plugin's, the plugins'; under Crew's folder or its data, Crew's; any other — a plugin the harness has for
+// every session among them — a harness's.
+func group(n *Node, root string, plugins []string, data string) string {
 	kind, _, _ := strings.Cut(n.ID, ":")
 	switch {
 	case n.Harness || n.ID == "agent:orchestrator":
@@ -199,11 +193,6 @@ func group(n *Node, root string, projects, plugins []string, data string) string
 	for _, d := range plugins {
 		if within(p, resolved(d)) {
 			return "plugins"
-		}
-	}
-	for _, d := range projects {
-		if d = resolved(d); d != root && within(p, d) {
-			return "projects"
 		}
 	}
 	if within(p, root) || within(p, resolved(data)) {
