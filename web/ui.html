@@ -607,7 +607,8 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    at or picked told under it. Narrow, the column folds under the tabs. */
 #scheme { flex: none; display: flex; flex-direction: column; max-height: calc(100dvh - var(--head) - 250px); /* most of the height: the talk under it keeps a few messages and the box */ margin: calc(var(--head) + 8px) var(--gut) 0; container-type: inline-size; }
 .schGrid { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs side" "tree side" "info side"; gap: 6px 20px; }
-main.scheme #log { padding-top: 12px; }
+main.scheme #log { padding-top: 12px; -webkit-mask: linear-gradient(transparent, #000 28px); mask: linear-gradient(transparent, #000 28px); }
+main.scheme #feed::before { display: none; } /* under the tree, not the island: no band, the talk fades into the room */
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 @media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
