@@ -3588,11 +3588,15 @@ function show(st) {
 const deepScheme = new Map(); // room and file → the file posted before what the feed reads, or null
 let spot = ''; // the node picked: "Section › Node"
 let schemeData = null, schemeDirty = false; // the scheme drawn; a tree to draw once the panel shows, laid out by measure
+let schemeRoom = ''; // the scheme's room shown now: its talk is tucked as it opens
 let schemeAt = 0, schemeText = ''; // when a found scheme was asked last; what was drawn, as text
 async function renderScheme(st) {
   const box = $('#scheme'), name = st.card.scheme || '';
   box.hidden = !name;
   $('main').classList.toggle('scheme', !!name);
+  // A scheme's room opens with the talk tucked: the tree first; scrolling the talk or writing brings it back.
+  if (st.name !== schemeRoom) $('main').classList.toggle('panning', !!name);
+  schemeRoom = name ? st.name : '';
   if (!name) return;
   const auto = /^auto:(.+)$/.exec(name)?.[1];
   let f = null, key = st.name + '\n' + name;
