@@ -3665,13 +3665,28 @@ function drawTree(fresh) {
   let x = 0, y = 0, line = 0, W = 0;
   // Sections linked to one on the line stay on it, past the width: the groups that work together side by side.
   const tied = new Set((s.links || []).flatMap(l => [l.from.sec + '\n' + l.to.sec, l.to.sec + '\n' + l.from.sec]));
+  // A section whose links all go to one section standing already hangs under it, centred, where its neighbours leave
+  // room: the projects under the agents who work in them, not at the end of the line with every wire over the top.
+  const partners = id => new Set((s.links || []).flatMap(l => String(l.from.sec) === id ? [String(l.to.sec)] : String(l.to.sec) === id ? [String(l.from.sec)] : []));
+  const placed = new Map(), M = 44; // two frames' margins: where a frame would touch another, no room
   let on = [];
   secAt = parts.map((p, i) => {
-    const id = String(s.sections[i].id);
+    const id = String(s.sections[i].id), ps = partners(id), host = ps.size === 1 ? placed.get([...ps][0]) : null;
+    if (host) {
+      const hx = host.x + host.w / 2 - p.w / 2, hy = host.y + host.h + SECGAP;
+      if (hx >= 0 && ![...placed.values()].some(o => hx < o.x + o.w + M && o.x < hx + p.w + M && hy < o.y + o.h + M && o.y < hy + p.h + M)) {
+        Object.assign(p.el.style, {left: hx + 'px', top: hy + 'px'});
+        const at = {x: hx, y: hy, w: p.w, h: p.h, roots: p.roots};
+        placed.set(id, at);
+        [W, line] = [Math.max(W, hx + p.w), Math.max(line, hy + p.h - y)];
+        return at;
+      }
+    }
     if (x && x + p.w > target && !on.some(o => tied.has(o + '\n' + id))) [x, y, line, on] = [0, y + line + SECGAP, 0, []];
     on.push(id);
     Object.assign(p.el.style, {left: x + 'px', top: y + 'px'});
     const at = {x, y, w: p.w, h: p.h, roots: p.roots};
+    placed.set(id, at);
     [x, W, line] = [x + p.w + SECGAP, Math.max(W, x + p.w), Math.max(line, p.h)];
     return at;
   });
@@ -3973,7 +3988,7 @@ function drawSection(sec, si) {
 // out of the side facing it, level to its frame's edge, across the gap between the frames to the other frame's edge
 // at its box's height, and level into its side: the edges of one box share their way to its frame, those of one end
 // their way from the other, so a fan reads as one line, and the crossings stay in the gaps. Past a section between
-// them the way goes over the frames' tops; to a section on another line, out of the bottom and into the top.
+// them the way goes over the frames' tops; to a section under it, down a lane beside its own and into its box's top.
 const PORT = 16, BEND = 10; // a bus's lane in the gap, off the frame's edge; a corner's radius
 function drawLinks(links) {
   const plane = $('.schPlane'), si = new Map(schemeData.sections.map((x, i) => [String(x.id), i]));
@@ -3996,9 +4011,13 @@ function drawLinks(links) {
         const top = A.y - 16 - PORT;
         d = `M${x1} ${y1}H${p1 - s * r}Q${p1} ${y1} ${p1} ${y1 - r}V${top + r}Q${p1} ${top} ${p1 + s * r} ${top}H${p2 - s * r}Q${p2} ${top} ${p2} ${top + r}V${y2 - r}Q${p2} ${y2} ${p2 + s * r} ${y2}H${x2}`;
       }
-    } else {
-      const down = b.t > a.t, x1 = a.l + a.w / 2, y1 = down ? a.t + a.h : a.t, x2 = b.l + b.w / 2, y2 = down ? b.t : b.t + b.h, t = (down ? 1 : -1) * Math.max(Math.abs(y2 - y1) / 2, 40);
-      d = `M${x1} ${y1}C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`;
+    } else { // one under the other: out of the upper box's side to the lane beside its section, down the lane, over the
+      // lower section's top to above its box, down into it; the other way, the same way back
+      const down = A.y < B.y, U = down ? A : B, u = down ? a : b, l = down ? b : a, r = BEND;
+      const s = l.l + l.w / 2 < U.x + U.w / 2 ? -1 : 1, xs = s > 0 ? u.l + u.w : u.l, ys = u.t + u.h / 2, lane = edge(U, s) + s * PORT;
+      const yT = (down ? B : A).y - 16 - PORT, xl = l.l + l.w / 2, k = xl > lane ? 1 : -1;
+      d = down ? `M${xs} ${ys}H${lane - s * r}Q${lane} ${ys} ${lane} ${ys + r}V${yT - r}Q${lane} ${yT} ${lane + k * r} ${yT}H${xl - k * r}Q${xl} ${yT} ${xl} ${yT + r}V${l.t}`
+        : `M${xl} ${l.t}V${yT + r}Q${xl} ${yT} ${xl - k * r} ${yT}H${lane + k * r}Q${lane} ${yT} ${lane} ${yT - r}V${ys + r}Q${lane} ${ys} ${lane - s * r} ${ys}H${xs}`;
     }
     const kind = edgeKind(k), p = svgEl('path', {d, class: 'e x e-' + kind, ...kind === 'loads' || kind === 'part' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
     [p.dataset.f, p.dataset.t, p.dataset.fs, p.dataset.ts] = [String(k.from.id), String(k.to.id), fb.dataset.sec, tb.dataset.sec];

@@ -135,8 +135,9 @@ func Build(root, home string, l Live) Scheme {
 // The rules' groups, each a section of its own: the harnesses' own rules, settings and memory; Crew's folder, its
 // data, its mods and its loops (Crew runs them, a plugin's command is what they run); the agents, the orchestrator
 // among them — what works, whoever brought its role; what plugins bring as tools and framework — roles, skills,
-// commands — and the projects their tasks go to. The edges across them are the scheme's links.
-var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"agents", "Агенты"}, {"plugins", "Плагины Crew"}}
+// commands; and the projects the agents' tasks go to, their repositories' own rules. The edges across them are
+// the scheme's links.
+var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"agents", "Агенты"}, {"plugins", "Плагины Crew"}, {"projects", "Проекты"}}
 
 func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
 	in := map[string]string{}
@@ -213,7 +214,7 @@ func order(secs []Section, links []*Link) []Section {
 func abs(n int) int { return max(n, -n) }
 
 // group: which of the rules' groups a node is in. An agent is the agents'; a path of a plugin's (under a harness's
-// plugins/) or of a project, the plugins'; one under Crew's folder or its data, Crew's; any other, a harness's.
+// plugins/), the plugins'; of a project, the projects'; under Crew's folder or its data, Crew's; any other, a harness's.
 func group(n *Node, root string, projects []string, home, data string) string {
 	kind, _, _ := strings.Cut(n.ID, ":")
 	switch {
@@ -232,7 +233,7 @@ func group(n *Node, root string, projects []string, home, data string) string {
 	}
 	for _, d := range projects {
 		if d = resolved(d); d != root && within(p, d) {
-			return "plugins"
+			return "projects"
 		}
 	}
 	if within(p, root) || within(p, resolved(data)) {

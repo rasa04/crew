@@ -352,7 +352,8 @@ func TestRulesGrouped(t *testing.T) {
 		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
 		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"}, // loops are Crew's, whatever command they run
 		"agents":     {"agent:orchestrator", "agent:x"},                                  // what works, whoever brought its role
-		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "/work/core/CLAUDE.md"},
+		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md"},
+		"projects":   {"/work/core/CLAUDE.md"}, // a repository's own rules: no plugin's, Crew's or harness's
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("groups:\n got %v\nwant %v", got, want)
