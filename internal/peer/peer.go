@@ -1080,8 +1080,8 @@ func (n *Node) invited(token string, take bool) bool {
 // token is the password, the request's signature proves the device's key.
 // It answers with this device's name and the keys of its person's others.
 // ponytail: those others do not learn the new device: it joins each of them
-// too, until a device vouches for its person's others (BACKLOG, the host's
-// other devices).
+// too, until device keys are certified by their person's (BACKLOG, several
+// people in one Crew).
 func (n *Node) join(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	gone := func(w http.ResponseWriter) {
