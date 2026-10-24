@@ -27,6 +27,17 @@ func openFixture(t *testing.T) (*Store, string) {
 	dir := t.TempDir()
 	golden.CopyFixture(t, dir)
 	os.RemoveAll(filepath.Join(dir, "watch"))
+	s, err := Open(dir, trustOf(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	return s, dir
+}
+
+// trustOf: the keys a store's peers.json names, trusted as the daemon would.
+func trustOf(t testing.TB, dir string) Trust {
+	t.Helper()
 	var cfg struct {
 		Allow []string
 		Dial  []struct{ Pub, Room string }
@@ -46,12 +57,7 @@ func openFixture(t *testing.T) (*Store, string) {
 			trust.Devices = append(trust.Devices, p.Pub)
 		}
 	}
-	s, err := Open(dir, trust)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.Close() })
-	return s, dir
+	return trust
 }
 
 // The fixture as the store folds it: positions, feeds, every entry as
