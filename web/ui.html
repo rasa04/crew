@@ -602,12 +602,21 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
 #dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
-/* A room's scheme lies on the room itself, under the header's island, its messages below it: its sections as
-   tabs over the tree, the zoom and what the lines and glyphs mean in a quiet column on its right, the node pointed
-   at or picked told under it. Narrow, the column folds under the tabs. */
-#scheme { flex: none; display: flex; flex-direction: column; max-height: calc(100dvh - var(--head) - 250px); /* most of the height: the talk under it keeps a few messages and the box */ margin: calc(var(--head) + 8px) var(--gut) 0; container-type: inline-size; }
-.schGrid { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "tabs side" "tree side"; gap: 6px 20px; }
-main.scheme #log { padding-top: 12px; -webkit-mask: linear-gradient(transparent, #000 28px); mask: linear-gradient(transparent, #000 28px); }
+/* A room's scheme is its ground: from under the header's island to the window's foot, wall to wall, the talk lying
+   over its lower part. Its sections are tabs in the island; the zoom and what the lines and glyphs mean are a quiet
+   column at its top right; the node pointed at or picked is told just over the talk. No scrollbars: it is dragged,
+   wheeled and zoomed. */
+main.scheme { --talk: 40dvh; } /* the talk's height, over the scheme's foot */
+#scheme { position: absolute; inset: var(--head) 0 0; container-type: size; }
+.schGrid { position: absolute; inset: 0; }
+main.scheme #feed { flex: none; height: var(--talk); margin-top: auto; pointer-events: none; } /* the talk keeps the room's lower part; between its messages the scheme is pressed and dragged */
+main.scheme #log { padding-top: 12px; pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 28px); mask: linear-gradient(transparent, #000 28px); }
+main.scheme #log > li > *, main.scheme #feed button { pointer-events: auto; }
+main.scheme :is(.bubble, .sys .pill, .ev .card) { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); } /* translucent: the tree shows faintly through */
+main.scheme .bubble { background: color-mix(in srgb, var(--bubble) 85%, transparent); }
+main.scheme .msg.mine .bubble { background: color-mix(in srgb, var(--mine) 85%, transparent); }
+main.scheme .bubble.ask.need { background: color-mix(in srgb, var(--amber-bg) 88%, transparent); }
+main.scheme :is(.sys .pill, .ev .card) { background: color-mix(in srgb, var(--hover) 85%, transparent); }
 main.scheme #feed::before { display: none; } /* under the tree, not the island: no band, the talk fades into the room */
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
@@ -615,21 +624,28 @@ main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
-main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under the tree, over the feed */
-.schTabs { grid-area: tabs; display: flex; flex-wrap: wrap; gap: 2px 16px; }
-.schTabs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); }
+main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, over the scheme, clear of its column */
+@media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
+/* The scheme's sections in the island, after the room's name: compact tabs, the picked one underlined. */
+main.scheme .titles { margin-right: 0; flex: 0 1 auto; }
+.schTabs { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 18px; display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; }
+.schTabs::-webkit-scrollbar { display: none; }
+main:not(.scheme) .schTabs, main header.mode .schTabs { display: none; }
+.schTabs button { flex: none; padding: 2px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); white-space: nowrap; }
 .schTabs button:hover { background: none; color: var(--fg); }
 .schTabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
-.schSide { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.schSide { position: absolute; z-index: 1; top: 8px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
 .schZoom .icon { padding: 4px; }
 .schZoom .icon svg { width: 15px; height: 15px; }
 .schPct { min-width: 3.4em; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
 .schPct:hover { background: var(--hover); color: var(--fg); }
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
-.schCanvas { grid-area: tree; min-height: 0; overflow: auto; cursor: grab; /* no frame: where it is cut by its scroll, it fades into the room */
-  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
-  mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
+.schCanvas { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: 8px 0 var(--talk); scroll-padding: 8px 8px calc(var(--talk) + 84px); /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
+  --fade: linear-gradient(transparent, #000 14px, #000 calc(100% - var(--talk)), rgb(0 0 0 / .45) calc(100% - var(--talk) + 48px)); /* under the talk the tree is faint */
+  -webkit-mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
+  mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
+.schCanvas::-webkit-scrollbar { display: none; }
 .schCanvas.drag { cursor: grabbing; }
 .schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
 .schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -644,6 +660,12 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent:has(.av) .ic { top: -10px; left: -6px; width: 24px; height: 24px; border: 0; background: none; }
+.sBox .ic:has(> .faces) { width: auto; }
+.sBox .faces { display: flex; }
+.sBox .faces .av { box-shadow: 0 0 0 1.5px var(--panel); }
+.sBox .faces .av + .av { margin-left: -9px; }
+.sBox .ic:has(> .cnt) { width: auto; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox .cnt { color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
 .schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -664,18 +686,14 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
 /* Under the tree, the node pointed at or picked, told whole: two lines held for it, so the tree does not move as the pointer does. */
 /* What the node pointed at or picked is, over the tree's foot: nothing when none, so it takes no room and moves nothing. */
-.schInfo { grid-area: tree; align-self: end; z-index: 1; pointer-events: none; margin: 0 14px 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bg) 85%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.schInfo { position: absolute; z-index: 1; left: var(--gut); bottom: calc(var(--talk) + 8px); max-width: min(760px, 100% - 2 * var(--gut)); pointer-events: none; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--bg) 85%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .schInfo code { color: var(--fg); font: calc(12px * var(--fs, 1))/1.4 var(--mono); }
 .schInfo .w { color: var(--amber); }
 .schInfo:empty { display: none; }
 .schLegend { display: flex; flex-direction: column; gap: 3px; max-width: 190px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
-@container (max-width: 720px) { /* narrow, the column folds under the tabs, its lines one row */
-  .schGrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "tabs" "side" "tree"; }
-  .schSide { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
-  .schLegend { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; }
-}
+@container (max-width: 720px) { .schLegend { display: none; } } /* narrow, the column keeps the zoom alone */
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1292,13 +1310,13 @@ aside summary:hover { color: var(--fg); }
 <main>
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
-    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="headMode"></div>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div class="schTabs" hidden></div><div id="headMode"></div>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schGrid"><div class="schTabs" hidden></div><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><div class="schLegend"></div></div></div></div>
+  <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><div class="schLegend"></div></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -3690,9 +3708,11 @@ function drawTree(fresh) {
   const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
   for (const [id, n] of byId) {
     const t = String(n.title || id), g = TYPES[n.type];
-    const lead = n.type === 'agent' && n.crew ? avatar(String(n.crew)) : g ? glyph(g) : null; // an agent of the Crew wears its face, as in the rooms
+    const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
+    const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? el('b', 'cnt', String(roleNames(String(n.role)).length)) : g ? glyph(g) : null; // a role: how many of it are at work now
     const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
     [b.dataset.path, b.dataset.id, b.tabIndex, b.role] = [pathOf(n), id, 0, 'button'];
+    if (!faces.length && n.role) b.dataset.agents = n.role;
     b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
@@ -3781,8 +3801,12 @@ const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), c
 function schemeInfo(id) {
   const n = schemeData && (curSection().nodes || []).find(x => String(x.id) === id);
   if (!n) return $('.schInfo').replaceChildren();
-  $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
+  const who = Array.isArray(n.crew) ? n.crew.map(String) : n.crew == null && n.role ? roleNames(String(n.role)) : [];
+  const names = who.length ? who.slice(0, 8).map(shown).join(', ') + (who.length > 8 ? ' +' + (who.length - 8) : '') : '';
+  $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, names, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
 }
+// roleNames: the agents of a role at work in Crew now: the responsible of the rooms not put away whose person has that role.
+const roleNames = role => [...new Set(allRooms.filter(r => !r.archived && r.responsible && people[r.responsible]?.role === role).map(r => r.responsible))].sort();
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
   const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set();
@@ -3832,7 +3856,6 @@ $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pick
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
 $('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox')?.dataset.id || $('.schPlane .sBox.on')?.dataset.id);
 $('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on')?.dataset.id);
-new ResizeObserver(() => $('main').style.setProperty('--sch', $('#scheme').offsetHeight + 'px')).observe($('#scheme'));
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
@@ -3853,6 +3876,7 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
+  for (const b of document.querySelectorAll('.sBox[data-agents]')) b.querySelector('.cnt').textContent = roleNames(b.dataset.agents).length; // a scheme's count of a role, live
   if (room !== HOME && room !== SETTINGS) headButtons();
   if (room === HOME) renderHome();
 }
