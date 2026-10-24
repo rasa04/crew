@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -91,6 +92,45 @@ func TestASessionJoinsOnlyAsOrchestrator(t *testing.T) {
 	}
 	if err := join("eva2", me); err == nil {
 		t.Fatal("a session that left as the orchestrator still joins agents")
+	}
+}
+
+// A daemon restarted knows the orchestrator before its watch is back: its
+// agents' names still join. A session gone is not taken for it after a restart.
+func TestOrchestratorOutlivesARestart(t *testing.T) {
+	d, c := startTest(t)
+	join := func(name string, session int) error {
+		return c.Post("/api/join", map[string]any{"name": name, "session": session}, nil)
+	}
+	me := os.Getpid() // a live process stands for the session
+	if err := join("orchestrator", me); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	d2, err := Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d2.Close)
+	if err := join("eva", me); err != nil {
+		t.Fatalf("the orchestrator's agent after a restart: %v", err)
+	}
+	gone := exec.Command("true")
+	if err := gone.Run(); err != nil {
+		t.Fatal(err)
+	}
+	// What a session that joined as the orchestrator and ended left behind.
+	if err := platform.SaveJSON(filepath.Join(d.Dir, "orchestrator.json"), map[string]any{"session": gone.Process.Pid, "comm": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	d2.Close()
+	d3, err := Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d3.Close)
+	if err := join("tim", gone.Process.Pid); err == nil {
+		t.Fatal("a session gone before the restart joined an agent")
 	}
 }
 

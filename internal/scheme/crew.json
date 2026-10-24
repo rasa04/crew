@@ -147,6 +147,7 @@
 		"opens": [
 			"blobs",
 			"keys",
+			"orchestrator.json",
 			"order",
 			"rooms",
 			"waits.json"

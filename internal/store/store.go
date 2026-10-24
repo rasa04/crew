@@ -247,6 +247,7 @@ func Open(dir string, t Trust) (*Store, error) {
 	}
 	s.order = f
 	s.loadWaits() // it may write: a turn let pass
+	s.loadOrchestrator()
 	return s, nil
 }
 
@@ -383,6 +384,7 @@ func (s *Store) Unlisten(name string) error {
 	s.left[name] = true
 	if name == Orchestrator {
 		s.orch = 0
+		os.Remove(filepath.Join(s.dir, "orchestrator.json"))
 	}
 	for sb := range s.subs {
 		if sb.f.For == name {
@@ -398,11 +400,50 @@ func (s *Store) Unlisten(name string) error {
 // own session.
 const Orchestrator = "orchestrator"
 
-// Orchestrate: session joined as the orchestrator.
+// orchFile keeps the orchestrator's session across a restart of the daemon:
+// the names of its agents come from it before its watch is back.
+type orchFile struct {
+	Session int    `json:"session"`
+	Comm    string `json:"comm"` // the process's command: a pid used again by another is not it
+}
+
+// Orchestrate: session joined as the orchestrator; it is till it leaves or
+// its process ends.
 func (s *Store) Orchestrate(session int) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	again := s.orch == session
 	s.orch = session
+	s.mu.Unlock()
+	if again {
+		return
+	}
+	if _, comm, ok := platform.ParentOf(session); ok {
+		platform.SaveJSON(filepath.Join(s.dir, "orchestrator.json"), orchFile{session, comm})
+	}
+	s.untilExit(session)
+}
+
+// loadOrchestrator takes the session kept by Orchestrate, if its process
+// still runs.
+func (s *Store) loadOrchestrator() {
+	var o orchFile
+	if platform.LoadJSON(filepath.Join(s.dir, "orchestrator.json"), &o) != nil || o.Session <= 1 {
+		return
+	}
+	if _, comm, ok := platform.ParentOf(o.Session); ok && comm == o.Comm {
+		s.orch = o.Session
+		s.untilExit(o.Session)
+	}
+}
+
+func (s *Store) untilExit(session int) {
+	platform.OnExit(session, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.orch == session {
+			s.orch = 0
+		}
+	})
 }
 
 // Orchestrates: session joined as the orchestrator here, or listens for it
