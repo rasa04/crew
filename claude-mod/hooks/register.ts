@@ -169,26 +169,36 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
 }
 
 // helped: whether a loop waits on its own background work, or anything it
-// started still runs.
-async function helped($: EngineInterface, agentId: string): Promise<boolean> {
+// started still runs; for the session (no agentId), a helper it started
+// under no Crew name of its own.
+async function helped($: EngineInterface, m: Mod, agentId: string | undefined): Promise<boolean> {
   const list = await $.agent.list()
   const live = (x: { status: string }) => ['running', 'waiting', 'pending'].includes(x.status)
+  if (agentId === undefined) return list.some(x => x.parentId === undefined && live(x) && !named(m, x))
   const under = (id: string): boolean => list.some(x => x.parentId === id && (live(x) || under(x.id)))
   return list.find(x => x.id === agentId)?.status === 'waiting' || under(agentId)
 }
 
+// named: an agent working under a Crew name of this session.
+function named(m: Mod, a: { id: string; description: string }): boolean {
+  return m.watching.includes(m.names.get(a.id) ?? a.description)
+}
+
 // ownerOf: the loop a loop works for. A subagent's own helpers (the audit an
 // auditor started and waits on) work for it, so their steps show it at work;
-// the nearest loop up with a Crew name of this session, or the topmost.
+// the nearest loop up with a Crew name of this session. The session's own
+// helpers, under no Crew name, work for the session: undefined, not kept, as
+// a name may come to the agent later.
 async function ownerOf($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string | undefined> {
   if (agentId === undefined) return undefined
   if (!m.owners.has(agentId)) {
     const list = await $.agent.list()
     let a = list.find(x => x.id === agentId)
-    while (a?.parentId !== undefined && !m.watching.includes(m.names.get(a.id) ?? a.description)) {
+    while (a?.parentId !== undefined && !named(m, a)) {
       const up = a.parentId
       a = list.find(x => x.id === up)
     }
+    if (a !== undefined && !named(m, a)) return undefined
     m.owners.set(agentId, a?.id ?? agentId)
   }
   return m.owners.get(agentId)
@@ -215,12 +225,13 @@ async function report($: EngineInterface, m: Mod, step: string | undefined, on: 
   // A turn that ends on helpers still at work (an audit, a search it started
   // in the background) leaves it at work till they finish: a loop the mod
   // woke shows the mod neither its steps nor theirs, so it looks again.
-  if (!on && agentId !== undefined && await helped($, agentId)) {
+  if (!on && await helped($, m, agentId)) {
     on = true
-    if (!m.helping.has(agentId)) {
-      m.helping.add(agentId)
+    const key = agentId ?? ''
+    if (!m.helping.has(key)) {
+      m.helping.add(key)
       setTimeout(() => {
-        m.helping.delete(agentId)
+        m.helping.delete(key)
         void working($, m, agentId, false).catch(() => {})
       }, BEAT_MS)
     }

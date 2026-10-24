@@ -983,3 +983,50 @@ test('a successor past the mark soon after it took over is woken, not replaced a
   await until(() => expect(sent).toEqual(['ag-sub-1-2']))
   expect(spawned.length).toBe(1)
 })
+
+test('the session stays at work while a helper it started under no Crew name runs, and the helper\'s steps show it so', async ($, on) => {
+  quick(on)
+  const busy: string[][] = []
+  let kid = 'completed'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [
+    { id: 'ag1', description: 'tristan', type: 'crew-task', status: 'idle' },
+    { id: 'ag2', description: 'Retro: rooms', type: 'general-purpose', status: kid },
+  ] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('fs.exists', () => ({ value: true }))
+  on('turn.step', async function* (_$, e) {
+    yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }
+  })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tristan' })
+  const boss = () => busy.filter(argv => argv[1] === 'busy' && argv[2] === 'boss').map(argv => argv[3])
+  const end = (agentId?: string) => $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId, reason: 'answer' })
+  await end() // no helper yet: the session's turn ends, it is off
+  await until(() => expect(boss()).toContain('--off'))
+  busy.length = 0
+  kid = 'running'
+  for await (const c of $.turn.step({ turnId: 'u1', index: 1, model: 'm', effort: 'high', messageCount: 1, agentId: 'ag2' })) void c
+  await until(() => expect(boss()).toEqual(['--for'])) // the helper's step is the session's
+  await end() // the session's turn ends, its helper runs on
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(boss()).toEqual(['--for'])
+  expect(busy.filter(argv => argv[1] === 'busy' && argv[2] === 'tristan')).toEqual([]) // a Crew name's agent is no helper of the session
+  kid = 'completed'
+  await end('ag2')
+  await until(() => expect(boss()).toEqual(['--for', '--off']))
+})
