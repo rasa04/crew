@@ -46,7 +46,7 @@ func TestRulesDiscovered(t *testing.T) {
 	home := resolved(t.TempDir())
 	root := filepath.Join(home, "proj")
 	memory := "/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/"
-	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`.\n"
+	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`; Crew — `~/.claude/skills/crew/SKILL.md`.\n"
 	tester := "---\nname: crew-agent-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
 	tree(t, home, map[string]string{
 		"beh/.git/":                              "",
@@ -89,7 +89,8 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/mod/hooks/hooks.json":              `{"modules":["./register.ts"]}`,
 		"proj/mod/hooks/register.ts":             "export const register = () => {}",
 		".claude/settings.json":                  `{"enabledPlugins":{"crew@crew":true,"gone@m":true}}`,
-		".claude/skills/crew/SKILL.md":           "crew",
+		".claude/skills/crew":                    "->proj/skill",
+		"proj/skill/SKILL.md":                    "crew",
 		"ctx/.claude-plugin/plugin.json":         `{"name":"ctx","version":"2.0.0"}`,
 		"other/agents/crew-agent-x.md":           "x",
 	})
@@ -179,6 +180,12 @@ func TestRulesDiscovered(t *testing.T) {
 	// Crew's own plugin over its mod; the orchestrator runs Crew by the skill crew.
 	has := func(from, to, kind string) bool {
 		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
+	}
+	if byTitle["~/.claude/skills/crew/"] != nil {
+		t.Error("a skill's folder named in a text drawn as notes")
+	}
+	if n := node("~/proj/skill/crew"); n.Type != "skill" || !has(root, n.ID, "provides") || byTitle["skill/SKILL.md"] != nil {
+		t.Errorf("a linked skill: one box with where it lives, under Crew's folder: %+v", n)
 	}
 	if !has(root, "plugin:crew", "provides") {
 		t.Error("Crew's mod does not come from Crew's folder")

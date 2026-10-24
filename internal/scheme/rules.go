@@ -206,6 +206,9 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		if within(w.root, dir) || dir == w.home {
 			continue // the root or above it: no one dir of notes
 		}
+		if slices.ContainsFunc(slices.Collect(maps.Values(w.skills)), func(k skill) bool { return resolved(filepath.Dir(k.path)) == resolved(dir) }) {
+			continue // a skill's own folder, named in its text: no notes of the agent's
+		}
 		if n := w.dir(a.ID, dir, file); n != nil && !within(dir, w.root) {
 			warn(n, "правило вне репозитория")
 		}
@@ -329,8 +332,9 @@ func (w *walk) linkTargets() {
 	}
 	in := map[string]map[string]bool{}
 	drawn := func(p string) bool { return w.byID[p] != nil }
+	skill := func(l link) bool { n := w.byID[l.node]; return n != nil && n.Type == "skill" }
 	for _, l := range w.links {
-		if r := repo(l.target); r != "" && !drawn(l.target) {
+		if r := repo(l.target); r != "" && !drawn(l.target) && !skill(l) {
 			if in[r] == nil {
 				in[r] = map[string]bool{}
 			}
@@ -338,6 +342,13 @@ func (w *walk) linkTargets() {
 		}
 	}
 	for _, l := range w.links {
+		if skill(l) { // a skill is a name, not a file: it shows where it really lives, no box of its file
+			n := w.byID[l.node]
+			if !strings.Contains(n.Title, "/") {
+				n.Title = tilde(filepath.Dir(l.target), w.home) + "/" + n.Title
+			}
+			continue
+		}
 		src := l.target
 		if r := repo(src); !drawn(src) && len(in[r]) > 1 {
 			src = r
@@ -572,14 +583,18 @@ func (w *walk) crewOwn() {
 }
 
 // crewParts hangs what Crew's folder holds and links point at under Crew
-// itself: its AGENTS.md, which CLAUDE.md links to, and the skill crew's
-// file, which the user's skill links to.
+// itself: its AGENTS.md, which CLAUDE.md links to, and the skill crew, whose
+// folder the user's skills link to.
 func (w *walk) crewParts() {
 	if w.byID[w.root] == nil {
 		return
 	}
 	for _, l := range w.links {
-		if within(l.target, w.root) && w.byID[l.target] != nil {
+		switch n := w.byID[l.node]; {
+		case !within(l.target, w.root):
+		case n != nil && n.Type == "skill": // the skill itself, which lives here
+			w.link(w.root, l.node, "provides", "")
+		case w.byID[l.target] != nil:
 			w.link(w.root, l.target, "provides", "")
 		}
 	}
