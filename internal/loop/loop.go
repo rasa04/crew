@@ -7,10 +7,11 @@
 // Loops live on the device that started them; their room shows them as a
 // task.
 //
-// A watcher (crew gitlab, jira, task) run by a loop keeps what it saw beside
-// it, under watch/: a loop whose command is one says a line again when it
-// comes again (Watches), the page shows where things stand (NowPath), and a
-// host the watcher cannot reach holds the loop without a word (Offline).
+// A loop's command may watch something: it keeps what it saw where the loop
+// says (CREW_STATE), and a loop whose command does says a line again when it
+// comes again (Watches); the page shows where things stand (CREW_NOW) and what
+// it asks when (CREW_CHECKS); a host it cannot reach, said as its last error
+// (Offline), holds the loop without a word. A Crew plugin's commands are such.
 package loop
 
 import (
@@ -111,7 +112,7 @@ type Loops struct {
 	cut       context.CancelFunc
 }
 
-// Offline is a watcher's word that its host does not answer: the VPN is off,
+// Offline is a command's word that a host it asks does not answer: the VPN is off,
 // or the network is. That is no error to tell: the loop holds until the host is back.
 func Offline(host string) error { return fmt.Errorf("нет связи с %s", host) }
 
@@ -151,9 +152,9 @@ func Checks(dir string, lp Loop) []Check {
 	return out
 }
 
-// Watches tells a loop whose command is a watcher: it says only what changed,
-// so the same line twice is news twice: one keeps what it saw, or (crew
-// task, whose parts keep theirs) where things stand.
+// Watches tells a loop whose command watches: it says only what changed,
+// so the same line twice is news twice: one keeps what it saw (CREW_STATE),
+// or where things stand (CREW_NOW).
 func Watches(dir, loop string) bool {
 	_, err := os.Stat(filepath.Join(dir, "watch", loop+".json"))
 	_, now := os.Stat(NowPath(dir, loop))

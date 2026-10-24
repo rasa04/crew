@@ -1,7 +1,7 @@
 // Package flow is a development flow a Crew plugin brings: the steps of a
-// task's track, the pipeline rooms every task passes through, the steps a
-// push of a task's branch takes back. Crew has none of its own: with no
-// plugin there is no track.
+// task's track and how its status reads, the pipeline rooms every task
+// passes through, the outside services its commands reach. Crew has none of
+// its own: with no plugin there is no track.
 package flow
 
 import (
@@ -68,7 +68,6 @@ type Flow struct {
 	Says     map[string]map[string]Say `json:"says"` // step → state (or *) → how the status reads
 	Together []Together                `json:"together"`
 	Connect  []Connection              `json:"connections"`
-	Clears   []string                  `json:"clears,omitempty"` // ponytail: crew prepush's until the plugin's own hook takes it
 }
 
 // Load: the flows of the Crew plugins Claude Code has installed under its
@@ -92,7 +91,6 @@ func Load(config string) Flow {
 			maps.Copy(out.Says, f.Says)
 			out.Together = append(out.Together, f.Together...)
 			out.Connect = append(out.Connect, f.Connect...)
-			out.Clears = append(out.Clears, f.Clears...)
 		}
 	}
 	return out

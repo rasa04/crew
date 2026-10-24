@@ -3,7 +3,6 @@
 package cli
 
 import (
-	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/mcp"
 
 	"bytes"
@@ -18,7 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,7 +33,6 @@ import (
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
-	"github.com/rasa04/crew/internal/watcher"
 )
 
 const usage = `crew — a chat where people, agents and loops work together.
@@ -80,13 +77,10 @@ Usage:
                                              a run longer than --timeout (2h at most) is cut and fails
   crew loop stop NAME | crew loops         stop a loop | list this device's loops
   crew loop NAME -- CMD ARGS                give a running loop another command; its pace, what it said and saw stay
-  crew gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
-                                             state, pipeline, failed jobs, threads, 🔒 when frozen
-  crew jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
-                                             in a loop both keep where things stand in watch/LOOP.now (crew loops shows it)
-  crew task TICKET_URL [MR_URL...]          both for a task in one loop: its MRs every run, the ticket every 10 minutes or when
-                                             the loop is asked; in a loop, also the MRs its room's card names in mr
-  crew prepush REMOTE_URL < refs            for git's pre-push hook: refuses a branch whose MR has "аудит ок" or the deployer's ".", or whose ticket is in a release; a task's push clears its AI audit, build and e2e
+                                             CMD gets CREW_LOOP, CREW_ROOM, CREW_AS, CREW_LAST, CREW_ASKED (someone asked
+                                             for a look), and where to keep what it saw (CREW_STATE), where things stand
+                                             (CREW_NOW, crew loops shows it) and what it asks when (CREW_CHECKS);
+                                             "нет связи с HOST" as its last error holds the loop until HOST answers
   crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
   crew join NAME                            create an agent identity
   crew mcp                                  MCP server on stdio (Claude Code, Codex)
@@ -149,9 +143,6 @@ var commands = map[string]command{
 		}
 		return nil
 	}},
-	"gitlab":  {local: true, run: func(x call) error { return gitlabCmd(x.dir, x.pos) }},
-	"jira":    {local: true, run: func(x call) error { return jiraCmd(x.dir, x.name, x.pos) }},
-	"prepush": {local: true, run: func(x call) error { return prepushCmd(x.dir, x.pos) }},
 	"asking":  {local: true, run: func(x call) error { return askingCmd(x.dir) }},
 	"mcp":     {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
 	"gc":      {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
@@ -353,12 +344,6 @@ func Run(args []string) error {
 		}
 	}
 	x.dir = platform.Home()
-	// crew task TICKET_URL [MR_URL...] watches a task as crew jira does a
-	// ticket, with no daemon; crew task ROOM STATE is a write, below. One
-	// name, two commands: a case here, not a row of the table.
-	if x.name == "task" && len(x.pos) > 0 && strings.Contains(x.pos[0], "://") {
-		return jiraCmd(x.dir, x.name, x.pos)
-	}
 	if cmd.local {
 		return cmd.run(x)
 	}
@@ -408,190 +393,13 @@ func wrote(v store.View, err error) error {
 	return err
 }
 
-func gitlabCmd(dir string, pos []string) error {
-	if len(pos) != 1 {
-		return errors.New("usage: crew gitlab MR_URL")
-	}
-	line, err := watcher.GitlabLine(dir, platform.Getenv("LOOP"), pos[0], true)
-	if err != nil {
-		return err
-	}
-	fmt.Println(line)
-	return nil
-}
 
-// jiraCmd: crew jira TICKET_URL, or crew task TICKET_URL [MR_URL...]; in a
-// loop it also marks the card of the loop's room.
-func jiraCmd(dir, cmd string, pos []string) error {
-	var line string
-	var card map[string]string
-	var err error
-	if cmd == "task" {
-		typed, fromCard := taskMRs(dir, pos[1:])
-		line, card, err = watcher.TaskLine(dir, platform.Getenv("LOOP"), pos[0], typed, fromCard)
-	} else if len(pos) != 1 {
-		return errors.New("usage: crew jira TICKET_URL")
-	} else {
-		line, card, err = watcher.JiraLine(dir, platform.Getenv("LOOP"), pos[0])
-	}
-	// The card is marked whatever failed beside it: its watcher has kept
-	// what it saw and will not mark it again.
-	if room, as := platform.Getenv("ROOM"), platform.Getenv("AS"); room != "" && as != "" && len(card) > 0 {
-		p := filepath.Join(dir, "watch", platform.Getenv("LOOP")+".refused")
-		if merr := markCard(dir, as, room, card); merr == nil {
-			os.Remove(p) // fixed: the same refusal later is news again
-		} else if err == nil { // a failed run says its error alone: the next look marks again
-			// Said in the room, once: a loop keeps stderr for failed runs alone.
-			refused := "Карточка не обновилась: " + merr.Error()
-			if b, _ := os.ReadFile(p); string(b) != refused {
-				os.WriteFile(p, []byte(refused), 0o600)
-				if line == "" {
-					line = "~ " + refused
-				} else {
-					line += "\n" + refused
-				}
-			}
-		}
-	}
-	if err != nil {
-		return err
-	}
-	fmt.Println(line)
-	return nil
-}
 
-// taskMRs: the merge requests a task's loop watches — those it was started
-// with, and those its room's card names but the command does not; a new MR
-// in the card is watched from the next run.
-func taskMRs(dir string, args []string) (typed, card []string) {
-	typed = watcher.MRURLs(args)
-	if room := platform.Getenv("ROOM"); room != "" {
-		if c, err := client.Dial(dir); err == nil {
-			if st, err := c.Room(room, 1); err == nil {
-				for _, u := range watcher.MRURLs([]string{st.Card["mr"]}) {
-					if !slices.Contains(typed, u) {
-						card = append(card, u)
-					}
-				}
-			}
-		}
-	}
-	return typed, card
-}
 
-// prepushCmd is git's pre-push hook: crew prepush "$2" < refs. A frozen branch,
-// or one of a ticket in a release, is refused; CREW_FROZEN_OK=1 pushes it
-// anyway. A push of a task's branch takes its AI audit, build and e2e back.
-func prepushCmd(dir string, pos []string) error {
-	if len(pos) != 1 {
-		return errors.New("usage: crew prepush REMOTE_URL < refs (from a pre-push hook)")
-	}
-	branches, _ := watcher.PushedBranches(os.Stdin)
-	why, err := watcher.Prepush(pos[0], branches)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "crew: could not check whether the branch is frozen:", err)
-	}
-	c, err := client.Dial(dir)
-	if err == nil {
-		why = strings.TrimSpace(why + "\n" + inRelease(c, branches))
-	} else {
-		fmt.Fprintln(os.Stderr, "crew: could not check whether a ticket is in a release:", err)
-	}
-	if why != "" && platform.Getenv("FROZEN_OK") != "1" {
-		fmt.Fprintln(os.Stderr, "crew: push refused, the branch is frozen — a push now takes it off the release:\n"+why+"\nDo not ask to push it: it waits for the release. Push anyway only if the human says so unasked: CREW_FROZEN_OK=1 git push")
-		os.Exit(1)
-	}
-	if err == nil {
-		annulTrack(c, branches)
-	}
-	return nil
-}
 
-var ticketKeyRe = regexp.MustCompile(`[A-Z][A-Z0-9]+-\d+`)
 
-// inRelease names the pushed branches whose ticket is in a release or
-// shipped, by the card of the ticket's room: such a ticket's branches stay
-// as they ship, stand branches built from it too.
-func inRelease(c *client.Client, branches []string) string {
-	var why []string
-	for _, b := range branches {
-		for _, key := range ticketKeyRe.FindAllString(b, -1) { // a stand branch names every ticket built into it
-			if st, err := c.Room(key, 1); err == nil {
-				if ship := st.Card["ship"]; strings.HasPrefix(ship, "run") || strings.HasPrefix(ship, "ok") {
-					why = append(why, fmt.Sprintf("%s: %s в отгрузке (%s), его ветки и стендовые с ним не меняются", b, key, ship))
-				}
-			}
-		}
-	}
-	return strings.Join(why, "\n")
-}
 
-// annulTrack: a push of a task's own branch takes back its AI audit, build
-// and e2e, as they were for the code before it; its responsible tells the
-// room's people. A step is its owner's to set and anyone's to clear. A room
-// owns the branches its card's branch names, whatever key they carry
-// (SETTINGS-311's core branch may be feature/SETTINGS-310).
-// ponytail: cleared as the push starts, so a push git then refuses clears them too.
-func annulTrack(c *client.Client, branches []string) {
-	var rooms []store.RoomInfo
-	if c.Get("/api/rooms", &rooms) != nil {
-		return
-	}
-	f := flow.Load(flow.Config())
-	if len(f.Clears) == 0 { // no Crew plugin's flow takes anything back
-		return
-	}
-	for _, r := range rooms {
-		if r.Responsible != "" && slices.ContainsFunc(f.Clears, func(k string) bool { return r.Track[k] != "" }) { // the rest have nothing to take back
-			annulOne(c, r.Name, branches, f)
-		}
-	}
-}
 
-// annulOne takes back the track of room, when one of branches is its own.
-func annulOne(c *client.Client, room string, branches []string, f flow.Flow) {
-	st, err := c.Room(room, 1)
-	if err != nil || st.Card["responsible"] == "" {
-		return
-	}
-	i := slices.IndexFunc(branches, func(b string) bool { return ownBranch(st.Card["branch"], b) })
-	if i < 0 {
-		return
-	}
-	b, key := branches[i], room
-	fields, gone := map[string]string{}, []string{}
-	for _, k := range f.Clears {
-		if st.Card[k] != "" {
-			fields[k] = ""
-			gone = append(gone, f.Label(k, "ru"))
-		}
-	}
-	if len(fields) == 0 {
-		return
-	}
-	as := st.Card["responsible"]
-	if _, err := c.Write(as, key, "card", fold.CardBody{Fields: fields}); err != nil {
-		fmt.Fprintln(os.Stderr, "crew: could not take the track back:", err)
-		return
-	}
-	var people []string
-	for _, m := range st.Members {
-		if m.Kind == "human" {
-			people = append(people, m.Name)
-		}
-	}
-	c.Write(as, key, "msg", fold.MsgBody{Text: fmt.Sprintf("Новые коммиты в %s: %s сброшены, нужны заново.", b, strings.Join(gone, ", ")), To: people})
-}
-
-// ownBranch: whether a card's branch field ("feature/X-1 @ 1a2b3c (…)") is branch.
-func ownBranch(field, branch string) bool {
-	for w := range strings.FieldsSeq(field) {
-		if strings.Trim(w, "():;,") == branch {
-			return true
-		}
-	}
-	return false
-}
 
 // askingCmd is a session's PermissionRequest hook: crew asking < the hook's
 // input. The page says which agent waits on the prompt; the hook says nothing
@@ -1257,24 +1065,3 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 	}
 }
 
-// markCard sets the card fields that differ from what the room's card holds.
-func markCard(dir, as, room string, fields map[string]string) error {
-	c, err := client.Dial(dir)
-	if err != nil {
-		return err
-	}
-	st, err := c.Room(room, 1)
-	if err != nil {
-		return err
-	}
-	for k, v := range fields {
-		if st.Card[k] == v {
-			delete(fields, k)
-		}
-	}
-	if len(fields) == 0 {
-		return nil
-	}
-	_, err = c.Write(as, room, "card", fold.CardBody{Fields: fields})
-	return err
-}

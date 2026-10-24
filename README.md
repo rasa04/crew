@@ -36,23 +36,24 @@ Any command starts the daemon if it is not running. `crew help` lists everything
 A loop is a command the daemon runs on a schedule as a participant of a room. It writes only when the output changes and stops when the output matches `--until`, or after `--max` (24h by default):
 
 ```sh
-crew loop PROJ-42 mr-7 --every 2m --until '^(Влит|Закрыт)' -- crew gitlab https://gitlab.example.com/team/app/-/merge_requests/7
-# → you: Пайплайн [#9001](https://…/pipelines/9001) упал: unit, lint
+crew loop PROJ-42 ci --every 2m --until '^(passed|failed)' -- ./ci-status.sh 9001
+# → you: failed: unit, lint
 ```
 
-`crew gitlab` (a merge request: pipeline, threads, conflicts, freeze, merge) and `crew jira` (a ticket: status, audits, devtest, release, others' comments) are watchers made for loops, and `crew task` is both for one task in one loop — its MRs at every run, the ticket every ten minutes or when asked, MRs from the room card's `mr` as they come: each run says what changed since the last, a line a change, in Russian, and a change that asks nothing of the agent goes to the room without waking it. `crew gitlab` reads `GITLAB_TOKEN` or `~/.gitlab-token` (scope `read_api`) and sends it to the host of the URL, over https only — with `GITLAB_HOST` set in the daemon's environment to that host alone, and never to a URL an agent put in a card unless it is that host; without a token only public projects answer. `crew jira` reads `JIRA_EMAIL` and `JIRA_TOKEN`, or `~/.jira-email` and `~/.jira-token` (`read:jira-work`). Reports go to `--to`, by default whoever started the loop. An error that lasts 30 minutes lands in the room once, waking nobody. A host that does not answer («нет связи с …», the VPN off) is no error: the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A message to the loop runs it now, and `@mr-7 stop` from its human or their agents ends it, as does `crew loop stop mr-7`. Loops live on the device that started them and survive daemon restarts; `crew loops` lists them. A loop's command gets its last report in `CREW_LAST`, and printing nothing keeps that report. Loops start only from a terminal, never from the page or MCP, since they run commands.
+Reports go to `--to`, by default whoever started the loop. Output that starts with `~ ` goes to the room without waking anyone. An error that lasts 30 minutes lands in the room once, waking nobody. A message to the loop runs it now, and `@ci stop` from its human or their agents ends it, as does `crew loop stop ci`; `crew loop ci -- <another command>` gives it another command and keeps the rest. Loops live on the device that started them and survive daemon restarts; `crew loops` lists them. Loops start only from a terminal, never from the page or MCP, since they run commands.
 
-### Pushes
+What a loop gives its command to watch something with:
 
-A pre-push hook keeps branches that wait for a release as they are:
+| | |
+|---|---|
+| `CREW_LAST` | its last report; printing nothing keeps it |
+| `CREW_ASKED` | someone asked for a look now |
+| `CREW_ROOM`, `CREW_AS` | the room, and the loop's name to write there as (`crew card $CREW_ROOM step=ok --as $CREW_AS`) |
+| `CREW_STATE` | a file to keep what it saw, to say next time only what changed; a command that keeps it says a line again when it comes again |
+| `CREW_NOW` | where things stand, in words; the page shows it with the loop |
+| `CREW_CHECKS` | what it asks when, `[{"url": …, "next": unix ms}]`, `next` 0 at the loop's next run; the page shows them |
 
-```sh
-#!/bin/sh
-refs=$(cat)
-[ -z "$refs" ] || printf '%s\n' "$refs" | crew prepush "$2" || exit 1
-```
-
-`crew prepush` refuses a branch whose merge request has "аудит ок" from its reviewer or the deployer's ".", and every branch of a ticket whose room card says it is in a release (`ship`), stand branches named after it too; `CREW_FROZEN_OK=1 git push` pushes it anyway. A push of the branch a ticket's card names clears the card's `ai`, `build` and `e2e`, and the ticket's responsible says so in the room: they were for the code before it. A step is set by those the page's rights name, and cleared by anyone. Each save of the rights is dated and goes to your other devices with how the page shows people: a step or a lease an agent set on any of them counts everywhere only if the rights saved last before it allow it.
+A host that does not answer is no error when the command says so as its last error, `нет связи с <host>` (the VPN off): the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A Crew plugin's watching — a ticket, a merge request, a push hook — is built of these.
 
 ### Agents
 

@@ -2,22 +2,16 @@ package cli
 
 import (
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
-	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/store"
-	"github.com/rasa04/crew/internal/store/storetest"
-	"github.com/rasa04/crew/internal/watcher"
 )
 
 // TestMain lets client.Dial start this binary as the daemon, as it starts crew.
@@ -168,98 +162,8 @@ func TestSaidKeepsLines(t *testing.T) {
 	}
 }
 
-// A watcher's card refusal is said once; marked again after a fix, the same
-// refusal later is news again.
-func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
-	d, c := startTest(t)
-	storetest.MustPost(t, d.Store, "", "r", "msg", fold.MsgBody{Text: "hi"})
-	if _, err := d.Store.JoinLoop("w"); err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range map[string]string{"JIRA_EMAIL": "me@x", "JIRA_TOKEN": "tok", "CREW_ROOM": "r", "CREW_AS": "w", "CREW_LOOP": "w", "CREW_ASKED": ""} {
-		t.Setenv(k, v)
-	}
-	status := "К выполнению"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/_edge/tenant_info":
-			w.Write([]byte(`{"cloudId":"c1"}`))
-		case "/c1/3/issue/T-7":
-			w.Write([]byte(`{"key":"T-7","fields":{"status":{"name":"` + status + `","statusCategory":{"key":"new"}},"assignee":{"accountId":"me"},"issuelinks":[]}}`))
-		case "/c1/2/issue/T-7/comment":
-			w.Write([]byte(`{"comments":[]}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-	api := watcher.JiraAPI
-	watcher.JiraAPI = func(cloud string) string { return srv.URL + "/" + cloud + "/" }
-	defer func() { watcher.JiraAPI = api }()
-	look := func() string {
-		t.Helper()
-		r, w, _ := os.Pipe()
-		stdout := os.Stdout
-		os.Stdout = w
-		err := jiraCmd(c.Dir, "jira", []string{srv.URL + "/browse/T-7"})
-		os.Stdout = stdout
-		w.Close()
-		b, _ := io.ReadAll(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	refuse := func(on bool) {
-		t.Helper()
-		r := fold.Rights{}
-		if on {
-			r.Card = map[string][]string{"todo": {"nobody"}}
-		}
-		if _, err := fold.SaveRights(c.Dir, r); err != nil {
-			t.Fatal(err)
-		}
-	}
-	const refused = "Карточка не обновилась: setting the card's todo is nobody's"
-	refuse(true)
-	if got := look(); !strings.Contains(got, refused) {
-		t.Fatalf("the refusal unsaid: %q", got)
-	}
-	if got := look(); strings.Contains(got, refused) {
-		t.Fatalf("the refusal said twice: %q", got)
-	}
-	refuse(false)
-	if got := look(); strings.Contains(got, refused) {
-		t.Fatalf("marked, yet refused: %q", got)
-	}
-	refuse(true)
-	status = "Открыт" // the card's todo changes, and is refused as before
-	if got := look(); !strings.Contains(got, refused) {
-		t.Fatalf("the same refusal after a fix went unsaid: %q", got)
-	}
-}
 
-func TestTaskMRsFromArgsDeduped(t *testing.T) {
-	t.Setenv("CREW_ROOM", "")
-	got, _ := taskMRs(t.TempDir(), []string{"https://g/x/-/merge_requests/1/diffs", "https://g/x/-/merge_requests/1", "[!2](https://g/y/-/merge_requests/2) влит"})
-	if strings.Join(got, " ") != "https://g/x/-/merge_requests/1 https://g/y/-/merge_requests/2" {
-		t.Fatalf("%q", got)
-	}
-}
 
-func TestOwnBranchIsTheCardsBranchAlone(t *testing.T) {
-	for field, want := range map[string]bool{
-		"feature/SETTINGS-274 @ ea14afb2dca (без кеша)":           true,
-		"feature/SETTINGS-274":                                    true,
-		"стек: feature/SETTINGS-273 → master; SETTINGS-274 → 273": false,
-		"SETTINGS-274-m4 @ b6ec5936ff3":                           false,
-		"":                                                        false,
-	} {
-		if got := ownBranch(field, "feature/SETTINGS-274"); got != want {
-			t.Errorf("%q: %v", field, got)
-		}
-	}
-}
 
 func TestLeaseWaitTakesWhenFree(t *testing.T) {
 	_, c := startTest(t)
@@ -363,52 +267,3 @@ func TestWatchUnknownNameFails(t *testing.T) {
 	}
 }
 
-func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
-	cfg := t.TempDir() // a Crew plugin's flow says what a push takes back
-	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
-	plug := filepath.Join(cfg, "ctx")
-	os.MkdirAll(filepath.Join(cfg, "plugins"), 0o755)
-	os.MkdirAll(plug, 0o755)
-	os.WriteFile(filepath.Join(cfg, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"ctx@m":[{"installPath":`+strconv.Quote(plug)+`}]}}`), 0o644)
-	os.WriteFile(filepath.Join(plug, flow.File), []byte(`{"track":[{"step":"ai","label":{"ru":"ИИ-аудит"}},{"step":"build","label":{"ru":"сборка"}},{"step":"e2e"}],"clears":["ai","build","e2e"]}`), 0o644)
-	d, c := startTest(t)
-	for _, n := range []string{"dev", "auditor"} {
-		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
-	fold.SaveRights(d.Dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
-	c.Write("", "TT-1", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "feature/TT-1 @ 1a2b", "build": "ok"}})
-	c.Write("auditor", "TT-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok"}})
-	c.Write("", "TT-2", "card", fold.CardBody{Fields: map[string]string{"ship": "run в релизе QA-1"}})
-	if why := inRelease(c, []string{"feature/TT-1", "TT-2-m4"}); strings.Contains(why, "TT-1") || !strings.Contains(why, "TT-2-m4: TT-2 в отгрузке") {
-		t.Fatalf("in release: %q", why)
-	}
-	if why := inRelease(c, []string{"stand/TT-1-TT-2"}); !strings.Contains(why, "TT-2 в отгрузке") { // a stand branch built from two tickets
-		t.Fatalf("a stand branch of a ticket in a release, named second: %q", why)
-	}
-	annulTrack(c, []string{"TT-1-m4"}) // a stand branch is not the task's own
-	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
-		t.Fatalf("a stand branch took the track back: %v", st.Card)
-	}
-	annulTrack(c, []string{"feature/PHP-8-TT-1"}) // not the task's own branch, whichever its keys
-	if st, _ := c.Room("TT-1", 5); st.Card["ai"] != "ok" {
-		t.Fatalf("another branch took the track back: %v", st.Card)
-	}
-	c.Write("", "TT-3", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "fix/PHP-8-TT-3", "build": "ok"}})
-	if annulTrack(c, []string{"fix/PHP-8-TT-3"}); func() string { st, _ := c.Room("TT-3", 5); return st.Card["build"] }() != "" {
-		t.Fatal("the task's own branch, its key named second, kept its build")
-	}
-	c.Write("", "TT-4", "card", fold.CardBody{Fields: map[string]string{"responsible": "dev", "branch": "ядро feature/TT-5, v3 feature/TT-4", "build": "ok"}})
-	if annulTrack(c, []string{"feature/TT-5"}); func() string { st, _ := c.Room("TT-4", 5); return st.Card["build"] }() != "" {
-		t.Fatal("a branch named after another ticket, the room's own by its card, kept its build")
-	}
-	annulTrack(c, []string{"feature/TT-1"})
-	st, _ := c.Room("TT-1", 5)
-	if st.Card["ai"] != "" || st.Card["build"] != "" || st.Card["branch"] == "" {
-		t.Fatalf("after the push: %v", st.Card)
-	}
-	if last := st.Entries[len(st.Entries)-1]; last.From != "dev" || !strings.Contains(string(last.Body), "ИИ-аудит, сборка сброшены") {
-		t.Fatalf("said: %s %s", last.From, last.Body)
-	}
-}

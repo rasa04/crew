@@ -45,13 +45,11 @@
 		"path": "internal/cli",
 		"imports": [
 			"internal/api",
-			"internal/mcp",
-			"internal/watcher"
+			"internal/mcp"
 		],
 		"opens": [
 			"lock",
-			"ui.token",
-			"watch"
+			"ui.token"
 		]
 	},
 	{
@@ -82,8 +80,7 @@
 			"internal/loop",
 			"internal/mcp",
 			"internal/peer",
-			"internal/store",
-			"internal/watcher"
+			"internal/store"
 		]
 	},
 	{
@@ -128,8 +125,7 @@
 			"internal/mcp",
 			"internal/peer",
 			"internal/scheme",
-			"internal/store",
-			"internal/watcher"
+			"internal/store"
 		]
 	},
 	{
@@ -153,15 +149,6 @@
 			"order",
 			"rooms",
 			"waits.json"
-		]
-	},
-	{
-		"path": "internal/watcher",
-		"imports": [
-			"internal/loop"
-		],
-		"opens": [
-			"watch"
 		]
 	},
 	{
