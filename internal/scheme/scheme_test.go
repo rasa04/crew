@@ -183,6 +183,9 @@ func TestRulesDiscovered(t *testing.T) {
 	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "") || !s.byID[p].Harness {
 		t.Errorf("Claude Code's user settings do not lead to the plugin they switch on: %+v", s.byID[p])
 	}
+	if n := s.byID["plugin:crew"]; n == nil || n.Type != "mod" || n.Title != "mod/" {
+		t.Errorf("Crew's mod: %+v", n)
+	}
 	if !has("plugin:crew", filepath.Join(root, "mod", "hooks", "register.ts"), "provides") || !has("agent:orchestrator", filepath.Join(home, ".claude", "skills", "crew", "SKILL.md"), "calls") {
 		t.Errorf("Crew's own plugin or skill: %v", s.Edges)
 	}

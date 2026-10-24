@@ -520,8 +520,9 @@ func (w *walk) tools(id, name, home string) {
 	}
 }
 
-// crewOwn: Crew's own plugin, from its folder's marketplace, over the mod
-// it runs; and the skill crew, which the orchestrator runs Crew by.
+// crewOwn: Crew's mod for the harness — a plugin of Crew's folder's
+// marketplace, no Crew plugin — over its module; and the skill crew, which
+// the orchestrator runs Crew by.
 func (w *walk) crewOwn() {
 	var m struct {
 		Plugins []struct{ Name, Source string }
@@ -538,7 +539,7 @@ func (w *walk) crewOwn() {
 		b, _ = os.ReadFile(filepath.Join(src, "hooks", "hooks.json"))
 		json.Unmarshal(b, &h)
 		id := "plugin:" + p.Name
-		w.add(Node{ID: id, Title: p.Name, Type: "plugin", Sub: v.Version})
+		w.add(Node{ID: id, Title: w.title(src, true), Type: "mod", Sub: v.Version})
 		for _, mod := range h.Modules {
 			f := filepath.Join(src, "hooks", mod)
 			if fi, err := os.Stat(f); err == nil {
