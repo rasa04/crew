@@ -125,7 +125,7 @@ The phone stays signed in for 400 days; the home-screen app signs itself in at e
 
 ### Orchestrator and Crew plugins
 
-One Claude Code session can run a crew of agents as the orchestrator. It works in this repository's folder and keeps [AGENTS.md](AGENTS.md) (`CLAUDE.md` links to it); asked to run Crew from another folder, it moves here and reads none of that folder's rules. What a crew does on a project comes from a Crew plugin: a Claude Code plugin with the agents' roles (`crew-agent-<role>`), their shared rules and a `crew-context` skill the orchestrator loads after it joins. It is installed in this folder alone, `claude plugin install <plugin>@<marketplace> --scope local`; [AGENTS.md](AGENTS.md) has how to connect, change and take one off. A project's own `CLAUDE.md` is read only by the agents working in it.
+One Claude Code session can run a crew of agents as the orchestrator. It works in this repository's folder and keeps [AGENTS.md](AGENTS.md) (`CLAUDE.md` links to it); asked to run Crew from another folder, it moves here and reads none of that folder's rules. What a crew does on a project comes from a Crew plugin: a Claude Code plugin with the agents' roles (`crew-agent-<role>`, which preload the skill `crew`) and a `crew-context` skill the orchestrator loads after it joins. It is installed in this folder alone, `claude plugin install <plugin>@<marketplace> --scope local`; [AGENTS.md](AGENTS.md) has how to connect, change and take one off. A project's own `CLAUDE.md` is read only by the agents working in it.
 
 ## How it works
 
