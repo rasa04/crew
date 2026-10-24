@@ -1,7 +1,10 @@
 // node --test mods/beholder/index.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { split, frame, message } from './index.mjs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { split, frame, message, front, roleText, saved, apply } from './index.mjs'
 
 test('a line for one of several names goes to that name; for one name, to it', () => {
   assert.deepEqual(split('eva\t10:01 [r] kim → eva: hi', ['eva', 'tim']), ['eva', '10:01 [r] kim → eva: hi'])
@@ -20,4 +23,102 @@ test('a message is a frozen user message of the plugin', () => {
   assert.deepEqual(m.content, [{ type: 'text', text: 'hi' }])
   assert.equal(m.source.plugin, 'crew')
   assert.ok(Object.isFrozen(m) && m.id)
+})
+
+test('frontmatter skills, as a list or inline, and the body', () => {
+  assert.deepEqual(front('---\nname: a\nskills:\n  - crew\n  - "x"\n---\nbody\n'), { skills: ['crew', 'x'], body: 'body' })
+  assert.deepEqual(front('---\nskills: [a, b]\n---\nb'), { skills: ['a', 'b'], body: 'b' })
+  assert.deepEqual(front('no front'), { skills: [], body: 'no front' })
+})
+
+test("a role's rules: its file from an installed plugin, then the skills it preloads", () => {
+  const cfg = mkdtempSync(join(tmpdir(), 'crew-mod-'))
+  const plug = join(cfg, 'cache', 'ctx')
+  mkdirSync(join(plug, 'agents'), { recursive: true })
+  mkdirSync(join(cfg, 'plugins'), { recursive: true })
+  mkdirSync(join(cfg, 'skills', 'crew'), { recursive: true })
+  writeFileSync(join(cfg, 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'ctx@m': [{ installPath: plug }] } }))
+  writeFileSync(join(plug, 'agents', 'crew-agent-tester.md'), '---\nname: crew-agent-tester\nskills:\n  - crew\n---\nТестер.')
+  writeFileSync(join(cfg, 'skills', 'crew', 'SKILL.md'), '---\nname: crew\n---\nCrew rules.')
+  const t = roleText('tester', cfg)
+  assert.match(t, /Your role in Crew, tester/)
+  assert.match(t, /Тестер\./)
+  assert.match(t, /Skill crew:\n\nCrew rules\./)
+  assert.equal(roleText('nobody', cfg), null)
+})
+
+test('the names a session joined are kept and come back', () => {
+  const p = join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'st', 'crew.json')
+  const s = saved(p)
+  s.add('s1', 'orchestrator')
+  s.add('s1', 'eva')
+  s.add('s1', 'eva')
+  assert.deepEqual(saved(p).of('s1'), ['orchestrator', 'eva'])
+  assert.deepEqual(saved(p).of('s2'), [])
+  s.add('s2', 'tim')
+  s.drop(['eva', 'tim'])
+  assert.deepEqual(saved(p).of('s1'), ['orchestrator'])
+  assert.deepEqual(saved(p).of('s2'), [])
+})
+
+// apply against a stand-in Beholder and a stand-in crew: a join listens, an
+// event goes to the joining agent or wakes the resting subagent under the
+// name, a subagent's first step starts with its role, a leave lets go.
+test('events reach the owner or the subagent under the name; roles come first; a leave lets go', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-'))
+  const bin = join(tmp, 'crew')
+  writeFileSync(bin, `#!/bin/sh
+case "$1" in
+  watch) sleep 0.3; printf 'boss\\t09:00 [r] kim → boss: hi\\neva\\t09:01 [r] kim → eva: go\\n'; exec sleep 5 ;;
+  person) echo '{"role":"tester"}' ;;
+  busy) echo "$@" >> "${tmp}/busy" ;;
+esac
+`, { mode: 0o755 })
+  const plug = join(tmp, 'claude', 'ctx')
+  mkdirSync(join(plug, 'agents'), { recursive: true })
+  mkdirSync(join(tmp, 'claude', 'plugins'), { recursive: true })
+  writeFileSync(join(tmp, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'ctx@m': [{ installPath: plug }] } }))
+  writeFileSync(join(plug, 'agents', 'crew-agent-tester.md'), 'Тестер.')
+  const env = { DSH_HOME: process.env.DSH_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }
+  process.env.DSH_HOME = join(tmp, 'dsh')
+  process.env.CLAUDE_CONFIG_DIR = join(tmp, 'claude')
+  t.after(() => Object.assign(process.env, env))
+
+  const hooks = {}, steered = [], prompted = []
+  const live = new Map()
+  const children = [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }]
+  let dispose
+  const ctx = {
+    on: (ev, fn) => { hooks[ev] = fn },
+    effect: fn => { dispose = fn() },
+    logger: { warn() {} },
+    get: s => s === 'agents' ? { get: id => live.get(id) }
+      : s === 'subagents' ? { listChildren: async () => children, prompt: async r => { prompted.push(r); return { messageId: 'm' } } }
+      : undefined,
+  }
+  apply(ctx, { crewBin: bin })
+  t.after(() => dispose())
+  const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
+  const post = exec => hooks['tools/post-execute'](exec, { isError: false }, async () => ({ kind: 'accept' }))
+  await post({ name: 'mcp__crew__join', arguments: { name: 'boss' }, agent: boss })
+  await post({ name: 'mcp__crew__join', arguments: { name: 'eva' }, agent: boss }) // the orchestrator joins its subagent's name
+
+  for (let i = 0; i < 100 && prompted.length === 0; i++) await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(steered, ['Crew for boss:\n09:00 [r] kim → boss: hi'])
+  assert.equal(prompted[0].childSessionId, 'c1')
+  assert.equal(prompted[0].parentSessionId, 'boss')
+  assert.equal(prompted[0].content[0].text, 'Crew → eva (answer with send; nothing to do: one word):\n09:01 [r] kim → eva: go')
+
+  const eva = { id: 'c1', session: { header: { parentSession: 'boss' } } }
+  live.set('c1', eva)
+  const step = () => hooks['agent/pre-step']({ agent: eva }, async () => ({ kind: 'enter', messages: [message('task')] }))
+  const first = await step()
+  assert.match(first.messages[0].content[0].text, /^Your role in Crew, tester .*\n\nТестер\.$/s)
+  assert.equal(first.messages[1].content[0].text, 'task')
+  assert.equal((await step()).messages.length, 1) // once
+  for (let i = 0; i < 100 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
+  assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
+
+  await post({ name: 'mcp__crew__leave', arguments: {} })
+  assert.deepEqual(JSON.parse(readFileSync(join(tmp, 'dsh', 'storages', 'crew.json'), 'utf8')), {})
 })

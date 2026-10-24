@@ -1,20 +1,28 @@
-// Crew's mod for Beholder (its harness, DSH): what Crew says to the names an
-// agent joined reaches that agent, or the subagent working under the name, as
-// Crew's mod for Claude Code does there. A Cordis plugin loaded by its path
-// from the profile's cordis.patch.yml; no dependencies.
+// Crew's mod for Beholder (its harness, DSH), as Crew's mod for Claude Code is
+// there: what Crew says to the names an agent joined reaches that agent, or
+// the subagent working under the name (its description); a subagent under a
+// Crew name starts with its role's rules, from the Crew plugins installed for
+// Claude Code; a resting subagent wakes for its events; the page shows an
+// agent at work while it works; the names an agent joined come back with its
+// session after a restart, and go when it leaves Crew. A Cordis plugin loaded
+// by its path from the profile's cordis.patch.yml; no dependencies.
 //
-// ponytail: names live as long as the app; persisting them across a restart,
-// marking agents busy and choosing their model are the Claude Code mod's
-// extras, added here when Beholder runs Crew's agents.
-import { spawn } from 'node:child_process'
+// ponytail: no model or context window from the page (Beholder runs its own
+// models), no successor past a context mark, no skill rights; added when
+// Beholder's agents need them.
+import { spawn, execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, dirname } from 'node:path'
 
 export const name = 'crew'
 export const inject = ['agents']
 
 const SOURCE = Object.freeze({ kind: 'plugin', plugin: 'crew' })
 const GATHER_MS = 100 // lines that come together go together
+const BEAT_MS = 30_000 // how often a step at work says so; crew busy lasts 10 minutes
 
 // message: a user message of the plugin's, as Beholder's agents take it.
 export const message = text => Object.freeze({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: SOURCE })
@@ -32,12 +40,120 @@ export function frame(lines, name, toSubagent) {
   return [head, ...lines].join('\n')
 }
 
+// front: an agent file's or a skill's frontmatter skills and its body.
+export function front(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text)
+  if (!m) return { skills: [], body: text.trim() }
+  const skills = []
+  let list = false
+  for (const l of m[1].split(/\r?\n/)) {
+    const item = /^\s*-\s+(.+)$/.exec(l)
+    if (list && item) { skills.push(item[1].trim().replace(/^["']|["']$/g, '')); continue }
+    const kv = /^([\w-]+):\s*(.*)$/.exec(l)
+    if (!kv) continue
+    list = kv[1] === 'skills'
+    if (list && kv[2]) skills.push(...kv[2].replace(/^\[|\]$/g, '').split(',').map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean))
+  }
+  return { skills, body: m[2].trim() }
+}
+
+const read = p => { try { return readFileSync(p, 'utf8') } catch { return null } }
+
+// roleText: a Crew role's rules as its subagent starts with them — the role
+// file crew-agent-<role>.md of a plugin installed for Claude Code, then each
+// skill it preloads; null with no such role.
+export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')) {
+  let inst = {}
+  try { inst = JSON.parse(read(join(config, 'plugins', 'installed_plugins.json')) ?? '{}').plugins ?? {} } catch {}
+  const homes = Object.values(inst).flat().map(i => i.installPath).filter(Boolean)
+  const file = homes.map(h => join(h, 'agents', `crew-agent-${role}.md`)).find(existsSync)
+  if (!file) return null
+  const { skills, body } = front(read(file))
+  const parts = [`Your role in Crew, ${role} (${file}):\n\n${body}`]
+  for (const s of skills) {
+    const short = s.includes(':') ? s.split(':').pop() : s
+    const path = [join(config, 'skills', short, 'SKILL.md'), ...homes.map(h => join(h, 'skills', short, 'SKILL.md'))].find(existsSync)
+    if (path) parts.push(`Skill ${short}:\n\n${front(read(path)).body}`)
+  }
+  return parts.join('\n\n---\n\n')
+}
+
+// Saved: the names each session's agent joined, by session id, so they come back with it.
+export function saved(path) {
+  let all = {}
+  try { all = JSON.parse(read(path) ?? '{}') } catch {}
+  return {
+    of: id => all[id] ?? [],
+    add(id, name) {
+      if ((all[id] ??= []).includes(name)) return
+      all[id].push(name)
+      write()
+    },
+    // drop: names that left Crew, whichever session joined them.
+    drop(gone) {
+      for (const id of Object.keys(all)) {
+        all[id] = all[id].filter(n => !gone.includes(n))
+        if (all[id].length === 0) delete all[id]
+      }
+      write()
+    },
+  }
+  function write() {
+    try { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, JSON.stringify(all)) } catch {}
+  }
+}
+
 export function apply(ctx, config = {}) {
   const crew = config.crewBin || 'crew'
+  const home = process.env.DSH_HOME || join(homedir(), '.beholder')
+  const keep = saved(join(home, 'storages', 'crew.json'))
+  const roles = saved(join(home, 'storages', 'crew-roles.json')) // a subagent's id → the role it was given
   const names = new Map() // a Crew name → the agent that joined it
-  let watch = null
-  const pending = new Map() // name → lines gathered
-  let timer = null
+  const self = new Map() // an agent's id → the name it joined first: its own
+  const labels = new Map() // a subagent's id → its description
+  const beats = new Map() // a name → when it last said it was at work
+  const said = new Map() // a name → its last busy report: the next goes after it, so an --off never overtakes
+  const pending = new Map()
+  let watch = null, timer = null
+  const log = text => ctx.logger?.warn?.(`crew: ${text}`)
+  const busy = (n, on) => said.set(n, (said.get(n) ?? Promise.resolve()).then(() =>
+    new Promise(done => execFile(crew, ['busy', n, ...(on ? ['--for', '10m'] : ['--off'])], { timeout: 10_000 }, () => done()))))
+
+  const own = (agent, name) => {
+    names.set(name, agent)
+    if (!self.has(agent.id)) self.set(agent.id, name)
+  }
+
+  // label: a subagent's description, which is its Crew name when it works under one.
+  const label = async agent => {
+    if (labels.has(agent.id)) return labels.get(agent.id)
+    const parent = agent.session?.header?.parentSession, subs = ctx.get?.('subagents')
+    if (!parent || !subs) return undefined
+    try {
+      const kid = (await subs.listChildren(parent)).find(c => c.id === agent.id)
+      if (kid?.label !== undefined) labels.set(agent.id, kid.label) // a one-shot child is listed from its first step: a miss is asked again
+      return kid?.label
+    } catch {
+      return undefined
+    }
+  }
+  // nameOf: the Crew name an agent works under, if any.
+  const nameOf = async agent => self.get(agent.id) ?? (n => names.has(n) ? n : undefined)(await label(agent))
+  // roleOf: the role the page gave a name; none set, Crew's default agent; null when crew could not say.
+  const roleOf = who => new Promise(done => execFile(crew, ['person', who], { timeout: 10_000 }, (err, out) => {
+    try { done(err ? null : JSON.parse(out).role || 'default') } catch { done(null) }
+  }))
+
+  // child: owner's subagent working under the name, live or resting, if any.
+  const child = async (owner, who) => {
+    const subs = ctx.get?.('subagents')
+    if (!subs || owner.id === undefined) return null
+    try {
+      return (await subs.listChildren(owner.id)).find(c => c.kind === 'child' && c.label === who) ?? null
+    } catch {
+      return null
+    }
+  }
 
   const deliver = async () => {
     timer = null
@@ -46,25 +162,19 @@ export function apply(ctx, config = {}) {
     for (const [who, lines] of batch) {
       const owner = names.get(who)
       if (!owner) continue
-      const child = await subagent(owner, who)
-      const to = child ?? owner
+      let kid = self.get(owner.id) === who ? null : await child(owner, who)
+      const live = kid && ctx.get?.('agents')?.get(kid.id)
+      if (kid && !live && kid.mode !== 'continuable') kid = null // a one-shot child that ended takes nothing: its owner does
+      const text = frame(lines, who, !!kid)
       try {
-        to.steer(message(frame(lines, who, !!child))) // an idle agent starts a turn on it
+        if (live || !kid) (live ?? owner).steer(message(text)) // an idle agent starts a turn on it
+        else await ctx.get('subagents').prompt({ // a resting child wakes for it
+          requestId: randomUUID(), parentSessionId: owner.id, childSessionId: kid.id,
+          mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text }],
+        }, AbortSignal.timeout(30_000))
       } catch (e) {
-        ctx.logger?.warn?.(`crew: could not hand ${who} its events: ${e}`)
+        log(`could not hand ${who} its events: ${e}`)
       }
-    }
-  }
-
-  // subagent: the live child of owner whose description is the name, if any.
-  const subagent = async (owner, who) => {
-    const subs = ctx.get?.('subagents'), agents = ctx.get?.('agents')
-    if (!subs || !agents || owner.id === undefined) return null
-    try {
-      const kid = (await subs.listChildren(owner.id)).find(c => c.label === who && c.activity !== 'closed')
-      return kid ? agents.get(kid.id) ?? null : null
-    } catch {
-      return null
     }
   }
 
@@ -74,23 +184,78 @@ export function apply(ctx, config = {}) {
     if (names.size === 0) return
     const list = [...names.keys()]
     // --session: the app's process, the one crew mcp runs under, so a join again stays this app's.
-    watch = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
-    createInterface({ input: watch.stdout }).on('line', line => {
+    const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    watch = w
+    createInterface({ input: w.stdout }).on('line', line => {
       const [who, text] = split(line, list)
       if (!pending.has(who)) pending.set(who, [])
       pending.get(who).push(text)
       timer ??= setTimeout(deliver, GATHER_MS)
     })
-    watch.on('exit', code => { if (code) ctx.logger?.warn?.(`crew: crew watch ended with ${code}`) })
+    createInterface({ input: w.stderr }).on('line', line => log(line))
+    w.on('exit', code => {
+      if (watch !== w) return
+      watch = null
+      if (code) setTimeout(() => { if (!watch) listen() }, 5_000) // a blip: listen again
+    })
   }
 
-  // A join that went through: the name is the joining agent's from now on.
+  // A join that went through: the name is the joining agent's from now on, and after a restart.
   ctx.on('tools/post-execute', (exec, result, next) => {
-    if (exec.name === 'mcp__crew__join' && !result.isError && exec.agent && typeof exec.arguments?.name === 'string') {
-      names.set(exec.arguments.name, exec.agent)
+    const n = exec.arguments?.name
+    if (exec.name === 'mcp__crew__join' && !result.isError && exec.agent && typeof n === 'string') {
+      own(exec.agent, n)
+      keep.add(exec.agent.id, n)
+      listen()
+    }
+    // A leave: the names go, here and after a restart; none named, every one the app's crew mcp joined.
+    if (exec.name === 'mcp__crew__leave' && !result.isError) {
+      const given = exec.arguments?.names
+      const gone = Array.isArray(given) && given.length > 0 ? given : [...names.keys()]
+      for (const g of gone) names.delete(g)
+      for (const [id, g] of self) if (gone.includes(g)) self.delete(id)
+      keep.drop(gone)
       listen()
     }
     return next()
+  })
+  // A session back after a restart listens again as the names its agent joined.
+  ctx.on('agent/created', ({ agent }) => {
+    const back = keep.of(agent.id)
+    if (back.length === 0) return
+    for (const n of back) own(agent, n)
+    listen()
+  })
+  ctx.on('agent/disposed', ({ agent }) => {
+    labels.delete(agent.id)
+    let gone = false
+    for (const [n, a] of names) if (a === agent) { names.delete(n); gone = true }
+    self.delete(agent.id)
+    if (gone) listen()
+  })
+  // At work while it steps, not once it stops. A subagent under a Crew name
+  // gets its role's rules before its first step's messages, once: the step
+  // waits for them, which subagent/start (not awaited) could not promise.
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const d = await next()
+    const a = payload.agent, n = await nameOf(a)
+    if (!n) return d
+    if (Date.now() - (beats.get(n) ?? 0) >= BEAT_MS) {
+      beats.set(n, Date.now())
+      busy(n, true)
+    }
+    if (d.kind !== 'enter' || self.get(a.id) === n || roles.of(a.id).length > 0) return d
+    const role = await roleOf(n)
+    const text = role && roleText(role)
+    if (role) roles.add(a.id, role)
+    return text ? { ...d, messages: [message(text), ...d.messages] } : d
+  })
+  ctx.on('agent/turn-stopping', ({ agent }) => {
+    void nameOf(agent).then(n => {
+      if (!n) return
+      beats.delete(n)
+      busy(n, false)
+    })
   })
   ctx.effect(() => () => { watch?.kill(); clearTimeout(timer) })
 }
