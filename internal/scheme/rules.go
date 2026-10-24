@@ -21,6 +21,7 @@ const noClaude = "Claude Code этот файл не читает"
 type walk struct {
 	Section
 	root, home string
+	projects   []string
 	l          Live
 	links      []link
 	targets    map[string]bool // where links point
@@ -32,10 +33,11 @@ type link struct{ target, node string }
 
 type skill struct{ path, sub string }
 
-// rules: the rule files Claude Code loads for a session under root, the
-// roles' agents they stack into, what those agents open by their texts, and
-// the rules of the repositories under root.
-func rules(root, home string, l Live) Section {
+// rules: the rule files Claude Code loads for a session under root (Crew's
+// folder, the orchestrator's), the roles' agents they stack into — its own
+// and its context plugins' — what those agents open by their texts, and the
+// rules of the repositories in projects, under the agents working there.
+func rules(root string, projects []string, home string, l Live) Section {
 	root, home = resolved(root), resolved(home)
 	w := &walk{
 		Section: newSection("rules", "Правила агентов", "", map[string]string{
@@ -43,7 +45,7 @@ func rules(root, home string, l Live) Section {
 			"link":  "верхний — оригинал, нижний — симлинк на него",
 			"use":   "верхний открывает нижний по ходу работы",
 		}),
-		root: root, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
+		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
 	var claude []string // Claude Code's own: each loads under the project's
@@ -74,7 +76,7 @@ func rules(root, home string, l Live) Section {
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
-	for _, dir := range []string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")} {
+	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")}, pluginAgents(root, home)...) {
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
 			if p := filepath.Join(dir, e.Name()); filepath.Ext(p) == ".md" && !seen[resolved(p)] {
@@ -96,7 +98,7 @@ func rules(root, home string, l Live) Section {
 			}
 		}
 	}
-	w.repos(base)
+	w.repos()
 	w.linkTargets()
 	return w.Section
 }
@@ -248,20 +250,25 @@ func (w *walk) dir(from, p, file string) *Node {
 	return n
 }
 
-// repos: the rules of the repositories right under root, under the
-// project's; copies byte for byte (worktrees) are one node.
-func (w *walk) repos(base string) {
+// repos: the rules of the repositories right in the projects' folders,
+// under the agents whose tasks go there: only they read them; copies byte
+// for byte (worktrees) are one node.
+func (w *walk) repos() {
 	type group struct {
 		key  string
 		dirs []string
 	}
 	var groups []*group
-	ents, _ := os.ReadDir(w.root)
-	for _, e := range ents {
-		if !e.IsDir() { // a linked directory is another's name
-			continue
+	var ents []string
+	for _, dir := range w.projects {
+		es, _ := os.ReadDir(dir)
+		for _, e := range es {
+			if e.IsDir() { // a linked directory is another's name
+				ents = append(ents, filepath.Join(dir, e.Name()))
+			}
 		}
-		d := filepath.Join(w.root, e.Name())
+	}
+	for _, d := range ents {
 		c, a := filepath.Join(d, "CLAUDE.md"), filepath.Join(d, "AGENTS.md")
 		cb, cerr := os.ReadFile(c)
 		ab, aerr := os.ReadFile(a)
@@ -290,7 +297,11 @@ func (w *walk) repos(base string) {
 			n.Sub = "и " + plural(k, "копия", "копии", "копий")
 		}
 		n.Users = users
-		w.link(base, top, "", "")
+		for _, u := range *users {
+			if a := w.byID["agent:"+w.l.Roles[u]]; a != nil {
+				w.link(a.ID, top, "reads", "")
+			}
+		}
 	}
 }
 
@@ -392,6 +403,25 @@ func harnesses(home string) []struct{ path, name string } {
 	}
 }
 
+// pluginAgents: the agents folders of the plugins installed for root alone
+// (its project or local scope): a context plugin's roles.
+func pluginAgents(root, home string) []string {
+	var inst struct {
+		Plugins map[string][]struct{ Scope, ProjectPath, InstallPath string }
+	}
+	b, _ := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	json.Unmarshal(b, &inst)
+	var out []string
+	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
+		for _, i := range inst.Plugins[key] {
+			if i.Scope != "user" && resolved(i.ProjectPath) == root {
+				out = append(out, filepath.Join(i.InstallPath, "agents"))
+			}
+		}
+	}
+	return out
+}
+
 // installed: the skills a session under root finds: the project's, the
 // user's, and the plugins' Claude Code installed, the first of a name winning.
 func installed(root, home string) map[string]skill {
@@ -466,12 +496,15 @@ func front(text string) (skills []string, omit bool) {
 	return skills, omit
 }
 
-// title: a path under root as within it (backend/CLAUDE.md), the
-// root's own files and the rest from the home (~/acme/CLAUDE.md).
+// title: a path under root or a projects' folder as within it
+// (backend/CLAUDE.md), the root's own files and the rest from the home
+// (~/lab/crew/CLAUDE.md).
 func (w *walk) title(p string, dir bool) string {
 	t := tilde(p, w.home)
-	if rel, err := filepath.Rel(w.root, p); err == nil && within(p, w.root) && (dir || strings.ContainsRune(rel, filepath.Separator)) {
-		t = filepath.ToSlash(rel)
+	for _, d := range append([]string{w.root}, w.projects...) {
+		if rel, err := filepath.Rel(d, p); err == nil && within(p, d) && (dir || strings.ContainsRune(rel, filepath.Separator)) {
+			return filepath.ToSlash(rel) + map[bool]string{true: "/"}[dir]
+		}
 	}
 	if dir {
 		t += "/"

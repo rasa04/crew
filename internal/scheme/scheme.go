@@ -75,8 +75,22 @@ type Live struct {
 // Room: a room's responsible and where its card says its work goes.
 type Room struct{ Responsible, MR, Branch, Stand string }
 
-// Root: the directory a card names, under the home and existing.
-func Root(dir, home string) (string, error) {
+// Root: the directories a card names, Crew's folder first and then the
+// projects' (auto:~/lab/crew,~/work), each under the home and existing;
+// resolved, joined the same way.
+func Root(dirs, home string) (string, error) {
+	var out []string
+	for _, dir := range strings.Split(dirs, ",") {
+		root, err := rootDir(strings.TrimSpace(dir), home)
+		if err != nil {
+			return "", err
+		}
+		out = append(out, root)
+	}
+	return strings.Join(out, ","), nil
+}
+
+func rootDir(dir, home string) (string, error) {
 	if dir == "~" || strings.HasPrefix(dir, "~/") {
 		dir = home + dir[1:]
 	}
@@ -97,7 +111,8 @@ func Root(dir, home string) (string, error) {
 }
 
 func Build(root, home string, l Live) Scheme {
-	return Scheme{Title: tilde(root, home), Sections: []Section{rules(root, home, l), crew(l.Dir), devices(l)}}
+	dirs := strings.Split(root, ",")
+	return Scheme{Title: tilde(dirs[0], home), Sections: []Section{rules(dirs[0], dirs[1:], home, l), crew(l.Dir), devices(l)}}
 }
 
 func newSection(id, title, dir string, legend map[string]string) Section {

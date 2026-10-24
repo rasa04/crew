@@ -3,6 +3,7 @@ package scheme
 import (
 	"bytes"
 	"cmp"
+	"fmt"
 	"maps"
 	"os"
 	"os/exec"
@@ -73,7 +74,11 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/boot/AGENTS.md":                 "boot",
 		"proj/boot/CLAUDE.md":                 "->proj/boot/AGENTS.md",
 		memory[1:] + "MEMORY.md":              "m",
+		"plug/agents/crew-builder.md":         "---\nname: crew-builder\n---\nСборщик.\n",
+		"other/agents/crew-x.md":              "x",
 	})
+	ins := fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}],"o@m":[{"scope":"user","installPath":%q}]}}`, root, filepath.Join(home, "plug"), filepath.Join(home, "other"))
+	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
 	l := Live{
 		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "orchestrator": "orchestrator"},
 		Pipeline: [][]string{{"tester", "tester-2", "kim"}},
@@ -85,7 +90,7 @@ func TestRulesDiscovered(t *testing.T) {
 			{Responsible: "zed", MR: "https://git.example/grp/core_api/-/merge_requests/7", Branch: "core-2"},
 		},
 	}
-	s := rules(root, home, l)
+	s := rules(root, []string{root}, home, l)
 	byTitle := map[string]*Node{}
 	for _, n := range s.Nodes {
 		byTitle[n.Title] = n
@@ -129,6 +134,10 @@ func TestRulesDiscovered(t *testing.T) {
 	edge("shared", "crew-tester.md", "", "")
 	edge("crew-task.md", "task", "", "")
 	edge("crew-tester.md", "tester", "", "")
+	edge("crew-builder.md", "builder", "", "") // a context plugin's role, installed for root alone
+	if byTitle["x"] != nil || byTitle["crew-x.md"] != nil {
+		t.Error("a user plugin's agents drawn as roles")
+	}
 	if n := node("task"); n.Role != "task" || n.Crew != nil {
 		t.Errorf("task agents: role %q crew %v", n.Role, n.Crew)
 	}
@@ -155,7 +164,7 @@ func TestRulesDiscovered(t *testing.T) {
 	}
 	users("core/CLAUDE.md", "kim", "lee") // the repository's MR, a copy's name in a branch
 	edge("core/AGENTS.md", "core/CLAUDE.md", "import", "")
-	edge("~/proj/CLAUDE.md", "core/CLAUDE.md", "", "")
+	edge("task", "core/CLAUDE.md", "reads", "") // only the agents working there read it
 	edge("boot/AGENTS.md", "boot/CLAUDE.md", "symlink", "")
 	if byTitle["puppet/AGENTS.md"] != nil {
 		t.Error("a repository no agent works in drawn")
