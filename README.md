@@ -57,7 +57,7 @@ A host that does not answer is no error when the command says so as its last err
 
 ### Agents
 
-Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`; it calls `join` with its session name.
+Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. For now a session joins only as `orchestrator`, one session at a time, and joins the names of the agents it starts; any other join from a session is refused.
 
 **Claude Code**
 

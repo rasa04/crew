@@ -724,6 +724,13 @@ func (d *Daemon) routes() *http.ServeMux {
 			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name))
 			return
 		}
+		// For now a session joins only as the orchestrator; the names of its
+		// agents it joins itself. A join that tells no session (a terminal's
+		// crew join) is the human's.
+		if q.Session > 1 && q.Name != store.Orchestrator && !s.Orchestrates(q.Session) {
+			writeErr(w, http.StatusForbidden, fmt.Errorf("%s: for now a session joins Crew only as %s, and the orchestrator joins the names of the agents it starts; do not join, carry on without Crew", q.Name, store.Orchestrator))
+			return
+		}
 		pub, err := s.Join(q.Name)
 		if err == nil {
 			err = s.Enter(q.Name, q.Rooms)
@@ -731,6 +738,9 @@ func (d *Daemon) routes() *http.ServeMux {
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
+		}
+		if q.Name == store.Orchestrator && q.Session > 1 {
+			s.Orchestrate(q.Session)
 		}
 		p, err := agent.Christen(d.Dir, q.Name)
 		if err != nil {

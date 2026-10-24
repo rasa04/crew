@@ -53,6 +53,10 @@ func startTest(t *testing.T) (*api.Daemon, *client.Client) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The test's session orchestrates: for now the one way a session joins other names.
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getppid()}, nil); err != nil {
+		t.Fatal(err)
+	}
 	return d, c
 }
 
@@ -113,9 +117,11 @@ func TestMCPProtocol(t *testing.T) {
 // joined or not: its join is refused, and so is a write under it.
 func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 	d, c := startTest(t)
-	other := os.Getppid() + 1 // the other session
-	if err := c.Post("/api/join", map[string]any{"name": "tess", "session": other}, nil); err != nil {
-		t.Fatal(err)
+	other := os.Getppid() + 1 // the other session, the orchestrator now, which joins its agent tess
+	for _, n := range []string{"orchestrator", "tess"} {
+		if err := c.Post("/api/join", map[string]any{"name": n, "session": other}, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	go c.Watch(t.Context(), store.Filter{For: "tess", Session: other}, d.Store.Pos(), func(store.View) {})
 	for i := 0; !d.Store.HeldElsewhere("tess", os.Getppid()); i++ {

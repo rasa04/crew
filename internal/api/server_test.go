@@ -62,6 +62,38 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	}
 }
 
+// For now a session joins only as the orchestrator: any other name it joins
+// is refused, unless it is the orchestrator joining its agents. A terminal's
+// join, of no session, is the human's.
+func TestASessionJoinsOnlyAsOrchestrator(t *testing.T) {
+	d, c := startTest(t)
+	me := os.Getppid()
+	join := func(name string, session int) error {
+		return c.Post("/api/join", map[string]any{"name": name, "session": session}, nil)
+	}
+	if err := join("qwen", me); err == nil || !strings.Contains(err.Error(), "only as orchestrator") {
+		t.Fatalf("a session joined as another name: %v", err)
+	}
+	if err := join("orchestrator", me); err != nil {
+		t.Fatal(err)
+	}
+	if err := join("eva", me); err != nil {
+		t.Fatalf("the orchestrator joins its agent: %v", err)
+	}
+	if err := join("tim", me+1); err == nil {
+		t.Fatal("another session joined as an agent")
+	}
+	if err := join("bot", 0); err != nil {
+		t.Fatalf("a terminal's join: %v", err)
+	}
+	if err := d.Store.Unlisten("orchestrator"); err != nil {
+		t.Fatal(err)
+	}
+	if err := join("eva2", me); err == nil {
+		t.Fatal("a session that left as the orchestrator still joins agents")
+	}
+}
+
 // A name that left Crew stops listening at once, its watch is refused till
 // it joins again, and then another session may take it.
 func TestLeaveEndsWatchTillJoin(t *testing.T) {

@@ -185,6 +185,7 @@ type Store struct {
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
 	left    map[string]bool   // names whose session left Crew: no listener until they join again
+	orch    int               // the session that joined as the orchestrator, till it leaves
 
 	order *os.File // arrival order of entries, so positions survive a restart
 	fsync func(*os.File) error
@@ -380,6 +381,9 @@ func (s *Store) Unlisten(name string) error {
 		return fmt.Errorf("%s is no agent of this device", name)
 	}
 	s.left[name] = true
+	if name == Orchestrator {
+		s.orch = 0
+	}
 	for sb := range s.subs {
 		if sb.f.For == name {
 			close(sb.ch)
@@ -387,6 +391,34 @@ func (s *Store) Unlisten(name string) error {
 		}
 	}
 	return nil
+}
+
+// Orchestrator is, for now, the one name a session joins Crew under by
+// itself: the names of the agents it starts the orchestrator joins from its
+// own session.
+const Orchestrator = "orchestrator"
+
+// Orchestrate: session joined as the orchestrator.
+func (s *Store) Orchestrate(session int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.orch = session
+}
+
+// Orchestrates: session joined as the orchestrator here, or listens for it
+// (a daemon restarted since the join remembers no join).
+func (s *Store) Orchestrates(session int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if session == s.orch {
+		return true
+	}
+	for sb := range s.subs {
+		if sb.f.For == Orchestrator && sb.f.Session == session {
+			return true
+		}
+	}
+	return false
 }
 
 // Listeners: the names someone here listens for, sorted; empty, not nil:
