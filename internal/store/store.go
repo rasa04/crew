@@ -165,7 +165,8 @@ type Sub struct {
 // first: 1.9 GB at 1M (1.8 KB an entry, 1.3 KB as real ones run), 2 GB at
 // 1.1-1.5M, where Open takes 11 s (signature checks); page old entries out of
 // memory then. Linear still: a reply's short id walks its room (26 ms at 1M),
-// and Rooms counts every log again when the roster grows (0.2 s at 1M).
+// and Rooms reads every log on each call the page makes (2 ms today, 0.2 s at
+// 1M): keep a count per room then.
 type Store struct {
 	mu      sync.Mutex
 	dir     string
