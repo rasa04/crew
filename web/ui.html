@@ -3756,38 +3756,185 @@ async function elkGraph(s, groups, engine) {
     for (const ps of spot.values()) ps.forEach((p, i) => { const d = (i - (ps.length - 1) / 2) * (p.side === 'NORTH' ? 12 : 6); if (p.side === 'NORTH') p.x += d; else p.y += d; });
   }
   const graph = {id: 'root', layoutOptions: {...ELKOPT, 'elk.layered.spacing.nodeNodeBetweenLayers': GY}, edges: wires.map((w, i) => ({id: 'w' + i, sources: [w.src], targets: [w.dst]})),
-    children: groups.map(g => ({id: 'g' + g.si, layoutOptions: {'elk.padding': `[top=${16 + LABEL + 14},left=36,bottom=34,right=36]`, ...g.sec.tier ? {'elk.partitioning.partition': g.sec.tier} : {}},
+    children: groups.map(g => ({id: 'g' + g.si, layoutOptions: {'elk.padding': `[top=${16 + LABEL + 14},left=36,bottom=34,right=36]`, 'elk.spacing.nodeNode': 36, 'elk.layered.spacing.nodeNodeBetweenLayers': GY, 'elk.spacing.edgeNode': OFF, 'elk.spacing.edgeEdge': SPACE, ...g.sec.tier ? {'elk.partitioning.partition': g.sec.tier} : {}}, // boxes far enough apart for lines between them
       children: [...g.blocks].map(([r, b]) => (n => ({id: nid(g, r), width: BOX, height: b.h, ...n.ports.length ? {layoutOptions: {'elk.portConstraints': 'FIXED_POS'}, ports: n.ports.map(p => ({id: p.id, x: p.x, y: p.y, width: 0, height: 0, layoutOptions: {'elk.port.side': p.side}}))} : {}}))(nodes.get(nid(g, r))))}))};
   return {graph: await engine.layout(graph), groups, nodes, wires};
 }
 // placeGroups puts each group, its blocks and its lines where ELK laid them; gives back the groups' right and bottom.
 function placeGroups({graph, groups, nodes, wires}, svg) {
   let W = 0, H = 0;
+  const rects = new Map(); // a box by its section and id → where it stands, and the sides a line may leave it by
   for (const G of graph.children) {
     const g = groups.find(x => 'g' + x.si === G.id), wx = G.x + 22, wy = G.y + 16, w = G.width - 44, h = G.height - 38; // its frame (.sSec::before) is ELK's node
     Object.assign(g.wrap.style, {left: wx + 'px', top: wy + 'px', width: w + 'px', height: h + 'px'});
     Object.assign(g.tree.style, {width: w + 'px', height: h - LABEL + 'px'});
     secAt[g.si] = {x: wx, y: wy, w, h, roots: []};
-    const put = (id, x, y) => Object.assign(g.boxes.get(id).style, {left: x - wx + 'px', top: y - wy - LABEL + 'px'});
+    const put = (id, x, y, w, sides) => { // on whole pixels: the lines' grid is
+      [x, y] = [Math.round(x), Math.round(y)];
+      Object.assign(g.boxes.get(id).style, {left: x - wx + 'px', top: y - wy - LABEL + 'px'});
+      rects.set(g.si + '\u0001' + id, {l: x, t: y, w, h: g.ht.get(id), sides});
+    };
     for (const N of G.children || []) {
       const {r, b} = nodes.get(N.id), x = G.x + N.x, y = G.y + N.y;
-      put(r, x, y);
+      put(r, x, y, BOX, b.at.size ? 'tlr' : 'tblr'); // its column under it
       for (const [c, o] of b.at) { // the column's connector: down its parent's left, a rounded turn into the leaf's side
-        put(c, x + (g.alone(c) ? 0 : IND), y + o);
+        put(c, x + (g.alone(c) ? 0 : IND), y + o, g.alone(c) ? BOX : BOX - IND, 'tbr'); // its rail on its left
         const e = g.edges.find(e => String(e.from) === r && String(e.to) === c), yc = y + o + Math.min(g.ht.get(c) / 2, 16), xr = x + RAIL;
         line(svg, e, g.si, g.si, g.alone(c) ? `M${x + BOX / 2} ${y + g.ht.get(r)}V${y + o}` : `M${xr} ${y + g.ht.get(r)}V${yc - 5}Q${xr} ${yc} ${xr + 5} ${yc}H${x + IND}`);
       }
     }
     [W, H] = [Math.max(W, G.x + G.width), Math.max(H, G.y + G.height)];
   }
-  const laid = new Map((graph.edges || []).map(e => [e.id, e])), box = new Map(graph.children.map(G => [G.id, G])); // a line's points are its container's: a group's own, the group's
-  wires.forEach((w, i) => {
-    const e = laid.get('w' + i), o = box.get(e?.container) || {x: 0, y: 0};
-    const pts = (e?.sections || []).flatMap(c => [c.startPoint, ...c.bendPoints || [], c.endPoint]).map(p => [o.x + p.x, o.y + p.y]);
-    if (pts.length > 1) line(svg, w.e, w.f, w.t, poly(w.turned ? pts.reverse() : pts));
+  // The lines' ways are wireUp's; ELK's own, where it finds none. A line's points are its ELK container's: a group's
+  // own lines, the group's.
+  const laid = new Map((graph.edges || []).map(e => [e.id, e])), box = new Map(graph.children.map(G => [G.id, G]));
+  const ws = wires.map((w, i) => {
+    const e = laid.get('w' + i), o = box.get(e?.container) || {x: 0, y: 0}, pts = (e?.sections || []).flatMap(c => [c.startPoint, ...c.bendPoints || [], c.endPoint]).map(p => [o.x + p.x, o.y + p.y]);
+    return {...w, a: w.f + '\u0001' + w.from, b: w.t + '\u0001' + w.to, elk: w.turned ? pts.reverse() : pts, curve: -1};
   });
+  wireUp(ws, rects, graph.children.map(G => ({l: G.x, t: G.y, r: G.x + G.width, b: G.y + G.height, si: +G.id.slice(1)})));
+  for (const w of ws) if (w.pts.length > 1) line(svg, w.e, w.f, w.t, poly(w.pts));
   return [W, H];
 }
+// wireUp: each line's own way between its boxes where ELK put them — ELK's ways cross a group's border at ports of its
+// own placing, out of their way. The shortest way, level and upright, round every box (OFF clear of it): a turn costs
+// TURN of line, a crossing of a line laid before CROSSING, a stretch through a group neither end is in as long again,
+// one along a line laid before a quarter more (nudge sets them apart after). A line leaves its box from the middle of a
+// side it may use and comes into the other's the same way; within a group, down the way ELK laid it, into the top. The
+// shortest lines first, each by A* over the grid the boxes' sides and middles and the gaps round the groups make; then
+// all set apart (nudge).
+const OFF = 12, TURN = 40, CROSSING = 50; // dearer, lines go round a row of boxes to cross none
+function wireUp(ws, rects, frames) {
+  const R = [...rects.values()], uniq = a => [...new Set(a.map(Math.round))].sort((p, q) => p - q);
+  const xs = uniq([...R.flatMap(r => [r.l - OFF, r.l + r.w / 2, r.l + r.w + OFF]), ...frames.flatMap(f => [f.l - 20, f.r + 20])]);
+  const ys = uniq([...R.flatMap(r => [r.t - OFF, r.t + r.h / 2, r.t + r.h + OFF]), ...frames.flatMap(f => [f.t - 20, f.b + 20])]);
+  const nx = xs.length, N = nx * ys.length, X = new Map(xs.map((x, i) => [x, i])), Y = new Map(ys.map((y, i) => [y, i]));
+  const blocked = (x, y) => R.some(r => x > r.l - OFF + .5 && x < r.l + r.w + OFF - .5 && y > r.t - OFF + .5 && y < r.t + r.h + OFF - .5);
+  const inGroup = (x, y) => frames.find(f => x > f.l && x < f.r && y > f.t && y < f.b)?.si ?? -1;
+  // a node is clear of the boxes; a step right (down) from it runs clear, within a group or none; how many lines took it
+  const free = new Uint8Array(N), right = new Uint8Array(N), down = new Uint8Array(N), hIn = new Int16Array(N), vIn = new Int16Array(N), hUse = new Uint16Array(N), vUse = new Uint16Array(N);
+  for (let n = 0; n < N; n++) free[n] = !blocked(xs[n % nx], ys[n / nx | 0]);
+  for (let n = 0; n < N; n++) {
+    const i = n % nx, j = n / nx | 0;
+    if (i + 1 < nx && free[n] && free[n + 1] && !blocked((xs[i] + xs[i + 1]) / 2, ys[j])) [right[n], hIn[n]] = [1, inGroup((xs[i] + xs[i + 1]) / 2, ys[j])];
+    if (n + nx < N && free[n] && free[n + nx] && !blocked(xs[i], (ys[j] + ys[j + 1]) / 2)) [down[n], vIn[n]] = [1, inGroup(xs[i], (ys[j] + ys[j + 1]) / 2)];
+  }
+  const step = [1, nx, -1, -nx]; // right, down, left, up
+  const edge = (n, d) => d === 0 ? n : d === 1 ? n : d === 2 ? n - 1 : n - nx; // the step's edge, as hUse/vUse count it
+  const can = (n, d) => d === 0 ? right[n] : d === 1 ? down[n] : d === 2 ? n % nx > 0 && right[n - 1] : n >= nx && down[n - nx];
+  const across = (n, d) => d % 2 ? Math.max(hUse[n], n % nx ? hUse[n - 1] : 0) : Math.max(vUse[n], n >= nx ? vUse[n - nx] : 0); // lines running across at n
+  const ends = (key, out, only = 'tblr') => { // a box's ways out (in) by the sides only allows: its node off a side, the side's middle on the box, the way the line goes there
+    const r = rects.get(key);
+    if (!r) return [];
+    const cx = Math.round(r.l + r.w / 2), cy = Math.round(r.t + r.h / 2), t = Math.round(r.t - OFF), b = Math.round(r.t + r.h + OFF), l = Math.round(r.l - OFF), rr = Math.round(r.l + r.w + OFF);
+    return [['t', X.get(cx) + Y.get(t) * nx, [cx, r.t], 3], ['b', X.get(cx) + Y.get(b) * nx, [cx, r.t + r.h], 1], ['l', X.get(l) + Y.get(cy) * nx, [r.l, cy], 2], ['r', X.get(rr) + Y.get(cy) * nx, [r.l + r.w, cy], 0]]
+      .filter(([s, n]) => r.sides.includes(s) && only.includes(s) && free[n]).map(([, n, port, d]) => ({n, port, d: out ? d : (d + 2) % 4}));
+  };
+  const g = new Float64Array(N * 4), back = new Int32Array(N * 4), heap = [];
+  const push = (f, s) => { heap.push([f, s]); for (let i = heap.length - 1; i > 0;) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; for (let i = 0; ;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const at = n => [xs[n % nx], ys[n / nx | 0]], manh = (n, m) => Math.abs(xs[n % nx] - xs[m % nx]) + Math.abs(ys[n / nx | 0] - ys[m / nx | 0]);
+  const mid = w => (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.a)), far = w => (([a, b], [c, d]) => Math.abs(a - c) + Math.abs(b - d))(mid(w), (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.b)));
+  for (const w of [...ws].sort((p, q) => far(p) - far(q))) {
+    const own = w.f === w.t, pick = (a, b) => a.length ? a : b, from = pick(own ? ends(w.a, true, 'blr') : [], ends(w.a, true)), to = pick(own ? ends(w.b, false, 't') : [], ends(w.b, false)), h = n => Math.min(...to.map(e => manh(n, e.n)));
+    w.pts = w.elk;
+    if (!from.length || !to.length) continue;
+    g.fill(Infinity);
+    back.fill(-1);
+    heap.length = 0;
+    for (const e of from) { const s = e.n * 4 + e.d; g[s] = OFF; push(OFF + h(e.n), s); }
+    let best = Infinity, end = null, last = -1;
+    while (heap.length) {
+      const [f, s] = pop(), n = s >> 2, d = s & 3;
+      if (f >= best) break;
+      if (f > g[s] + h(n) + .001) continue; // laid cheaper since
+      for (const e of to) if (e.n === n && d !== (e.d + 2) % 4) { const c = g[s] + OFF + (d !== e.d ? TURN : 0); if (c < best) [best, end, last] = [c, e, s]; }
+      for (let nd = 0; nd < 4; nd++) {
+        if (nd === (d + 2) % 4 || !can(n, nd)) continue;
+        const m = n + step[nd], k = edge(n, nd), L = manh(n, m), use = nd % 2 ? vUse[k] : hUse[k], grp = nd % 2 ? vIn[k] : hIn[k];
+        const c = g[s] + L * (1 + use / 4 + (grp >= 0 && grp !== w.f && grp !== w.t ? 1 : 0)) + (nd === d ? CROSSING * across(n, d) : TURN);
+        if (c < g[m * 4 + nd]) { g[m * 4 + nd] = c; back[m * 4 + nd] = s; push(c + h(m), m * 4 + nd); }
+      }
+    }
+    if (last < 0) continue;
+    const chain = [];
+    for (let s = last; s >= 0; s = back[s]) chain.unshift(s);
+    const start = from.find(e => e.n * 4 + e.d === chain[0]);
+    for (let i = 1; i < chain.length; i++) { const n = chain[i - 1] >> 2, d = chain[i] & 3, k = edge(n, d); if (d % 2) vUse[k]++; else hUse[k]++; }
+    w.pts = tidy([start.port, ...chain.map(s => at(s >> 2)), end.port]);
+  }
+  nudge(ws);
+}
+// tidy: a way's points with no point twice and none in the middle of a straight run.
+const tidy = ps => ps.filter((p, k) => !k || Math.hypot(p[0] - ps[k - 1][0], p[1] - ps[k - 1][1]) > .5).filter((p, k, a) => !k || k === a.length - 1 || !(a[k - 1][0] === p[0] && p[0] === a[k + 1][0] || a[k - 1][1] === p[1] && p[1] === a[k + 1][1]));
+// nudge: wires never run over one another. Level or upright runs of wires that lie closer than SPACE and over each
+// other take tracks SPACE apart about where they ran, their ends moving along — along a box's side, a lane, a
+// corridor. Tracks go in the order of a metro map's lines: two wires sharing a run are followed, as first laid,
+// along their common way to where they part, and the one leaving to the left of their way takes the left track
+// (no parting ahead: behind, the other way round); so they cross nowhere along it. Again, till none lie closer.
+const SPACE = 6;
+function nudge(ws) {
+  for (const w of ws) w.nom = w.pts.map(p => [...p]);
+  // a wire's way from the point at `at` along its run k, onward (by index, d = 1 or -1), as [direction, length] steps
+  const steps = (P, k, o, at, d) => {
+    const start = [...P[k]], out = [];
+    start[1 - o] = at;
+    for (let i = d > 0 ? k + 1 : k, cur = start; i >= 0 && i < P.length; cur = P[i], i += d) {
+      const dx = P[i][0] - cur[0], dy = P[i][1] - cur[1], L = Math.hypot(dx, dy);
+      if (L > .01) out.push([[dx / L, dy / L], L]);
+    }
+    return out;
+  };
+  // where two ways part: how much more to the left of their common way the first leaves (0: they never part)
+  const part = (ma, mb, dir) => {
+    let i = 0, j = 0, ra = ma[0]?.[1] || 0, rb = mb[0]?.[1] || 0;
+    while (i < ma.length && j < mb.length) {
+      const [da, db] = [ma[i][0], mb[j][0]];
+      if (Math.abs(da[0] - db[0]) > .01 || Math.abs(da[1] - db[1]) > .01) return (da[0] - db[0]) * dir[1] - (da[1] - db[1]) * dir[0];
+      const m = Math.min(ra, rb);
+      [ra, rb, dir] = [ra - m, rb - m, da];
+      if (ra < .01) ra = ma[++i]?.[1] || 0;
+      if (rb < .01) rb = mb[++j]?.[1] || 0;
+    }
+    return 0;
+  };
+  const order = (p, q) => {
+    const A = p.w.nom, B = q.w.nom, o = p.o, al = 1 - o, ca = A[p.k][o], cb = B[q.k][o];
+    if (Math.abs(ca - cb) > .5) return ca - cb;
+    const t = (P, k) => (v => v.map(x => x / Math.hypot(...v)))([P[k + 1][0] - P[k][0], P[k + 1][1] - P[k][1]]), t0 = t(A, p.k), dB = t(B, q.k)[al] * t0[al] > 0 ? 1 : -1;
+    const [lo, hi] = [Math.max(Math.min(A[p.k][al], A[p.k + 1][al]), Math.min(B[q.k][al], B[q.k + 1][al])), Math.min(Math.max(A[p.k][al], A[p.k + 1][al]), Math.max(B[q.k][al], B[q.k + 1][al]))];
+    const [first, last] = t0[al] > 0 ? [lo, hi] : [hi, lo];
+    let left = part(steps(A, p.k, o, first, 1), steps(B, q.k, o, first, dB), t0);
+    if (!left) left = -part(steps(A, p.k, o, last, -1), steps(B, q.k, o, last, -dB), [-t0[0], -t0[1]]);
+    return left ? Math.sign(left) * (o ? -t0[0] : t0[1]) : p.i - q.i; // the left of the way, on the run's cross axis: +x going down, -y going right
+  };
+  for (let pass = 0; pass < 6; pass++) {
+    const segs = ws.flatMap((w, i) => w.pts.slice(1).flatMap((q, k) => {
+      const p = w.pts[k];
+      if (k === w.curve) return [];
+      return Math.abs(p[1] - q[1]) < .01 ? [{w, i, k, o: 1, c: p[1], a: Math.min(p[0], q[0]), b: Math.max(p[0], q[0])}] : Math.abs(p[0] - q[0]) < .01 ? [{w, i, k, o: 0, c: p[0], a: Math.min(p[1], q[1]), b: Math.max(p[1], q[1])}] : [];
+    }));
+    const up = segs.map((_, k) => k), root = k => up[k] === k ? k : (up[k] = root(up[k]));
+    for (let x = 0; x < segs.length; x++) for (let y = x + 1; y < segs.length; y++) {
+      const p = segs[x], q = segs[y];
+      if (p.w !== q.w && p.o === q.o && Math.abs(p.c - q.c) < SPACE - .01 && Math.min(p.b, q.b) - Math.max(p.a, q.a) > 1) up[root(x)] = root(y);
+    }
+    const groups = new Map();
+    segs.forEach((g, k) => (groups.get(root(k)) || groups.set(root(k), []).get(root(k))).push(g));
+    let moved = false;
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const middle = g.reduce((n, x) => n + x.c, 0) / g.length;
+      g.sort((p, q) => order(p, q) || p.i - q.i).forEach((x, n) => {
+        const c = middle + (n - (g.length - 1) / 2) * SPACE;
+        moved ||= Math.abs(x.w.pts[x.k][x.o] - c) > .01;
+        x.w.pts[x.k][x.o] = x.w.pts[x.k + 1][x.o] = c;
+      });
+    }
+    if (!moved) break;
+  }
+}
+
 // poly: through the points, level and upright, the corners rounded.
 const BEND = 10;
 const poly = ps => ps.map(([x, y], k) => {
