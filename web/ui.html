@@ -604,41 +604,57 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 /* A room's scheme: a glass sheet under the header's island, its messages below it; folded, its title alone.
    Sections are headings, groups cards in a grid, nodes rows; a part clicked is picked, in the open room's glass. */
-#scheme { flex: none; display: flex; flex-direction: column; max-height: 55vh; margin: calc(var(--head) + 8px) var(--gut) 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+#scheme { flex: none; display: flex; flex-direction: column; max-height: calc(100dvh - var(--head) - 250px); /* most of the height: the talk under it keeps a few messages and the box */ margin: calc(var(--head) + 8px) var(--gut) 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
 main.scheme #log { padding-top: 12px; }
+/* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
+main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
+@media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
+body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
+body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under the sheet, over the feed */
 .schHead { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; cursor: pointer; user-select: none; -webkit-user-select: none; }
 .schHead b { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .schHead .icon { padding: 4px; }
-.schHead svg { transition: transform .2s; }
-#scheme.shut .schHead svg { transform: rotate(-90deg); }
-#scheme.shut .schBody { display: none; }
-.schBody { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
-.schBody > .hint { margin: 0 4px 4px; }
-.sSec + .sSec { margin-top: 14px; }
-.sSec > .sHead { margin: 0 0 6px; padding: 4px 6px; border-radius: 7px; }
-.sHead h4 { margin: 0; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.sHead p { margin: 1px 0 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
-.sGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; align-items: start; }
-.sCard { padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--bg) 45%, transparent); }
-.sCard > .sHead { padding: 4px 8px; border-radius: 8px; }
-.sCard > .sHead h4 { color: var(--fg); text-transform: none; letter-spacing: 0; font-size: calc(13px * var(--fs, 1)); }
-.pick { --row: color-mix(in srgb, var(--fg) 6%, transparent); cursor: pointer; }
-.sNode { padding: 4px 8px; border-radius: 7px; font-size: calc(12.5px * var(--fs, 1)); line-height: 1.4; }
-.sTop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } /* the pills by the name, under it when they do not fit */
-.sName { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
-.sName code { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow-wrap: anywhere; }
-.sSub, .sNote, .sLink { color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
-.sPills { flex: 0 1 auto; margin-left: auto; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
-.sPill { font-size: calc(10.5px * var(--fs, 1)); line-height: 16px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.sPill.warn { color: var(--amber); background: var(--amber-bg); font-weight: 600; }
-.sLink[data-at] { cursor: pointer; }
-.sLink[data-at]:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
-.sWarn { display: none; color: var(--amber); font-size: calc(12px * var(--fs, 1)); }
-.pick.on .sWarn { display: block; } /* picked, a problem says itself whole */
-.sKids { margin: 0 0 2px 14px; padding-left: 4px; border-left: 1px solid var(--line); }
+.schFold svg { transition: transform .2s; }
+#scheme.shut .schFold svg { transform: rotate(-90deg); }
+#scheme.shut :is(.schBody, .schFit) { display: none; }
+.schBody { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; }
+/* Over the tree its sections, a tab each, and what its lines mean; narrow, they wrap. */
+.schBar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; }
+.schTabs { display: flex; flex-wrap: wrap; }
+/* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
+.schCanvas { flex: 0 1 auto; min-height: 0; overflow: auto; border-radius: 10px; }
+.schCanvas.fit { overflow-x: hidden; }
+.schSize { position: relative; }
+.schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.sBox { position: absolute; padding: 10px 13px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
+.sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
+.sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sBox:has(.w) code { padding-right: 18px; }
+.sBox .w { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); color: var(--amber); font-size: 10px; }
+#scheme .e { fill: none; stroke-width: 1.5; transition: opacity .12s, stroke-width .12s; }
+#scheme .e-loads { stroke: color-mix(in srgb, var(--muted) 75%, transparent); }
+#scheme .e-link { stroke: color-mix(in srgb, var(--accent) 80%, transparent); stroke-dasharray: 5 4; }
+#scheme .e-use { stroke: color-mix(in srgb, var(--muted) 50%, transparent); stroke-dasharray: .5 4; stroke-linecap: round; stroke-width: 2; }
+#scheme .mk-link { fill: color-mix(in srgb, var(--accent) 80%, transparent); }
+#scheme .mk-use { fill: color-mix(in srgb, var(--muted) 60%, transparent); }
+.schPlane .hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+/* A node picked: its edges lit, the rest a little dimmed. */
+.schPlane .e.hot { stroke-width: 2.4; }
+.schPlane :is(.e-loads, .e-use).hot { stroke: var(--fg); }
+.schPlane .e-link.hot { stroke: var(--accent); }
+.schPlane.picked .e:not(.hot) { opacity: .3; }
+.schPlane.picked .sBox:not(.on, .near) { opacity: .6; }
+.sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
+/* Under the tree, the node pointed at or picked, told whole: two lines held for it, so the tree does not move as the pointer does. */
+.schInfo { flex: none; height: 2.8em; margin-top: 8px; color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.schInfo code { color: var(--fg); font: calc(12px * var(--fs, 1))/1.4 var(--mono); }
+.schInfo .w { color: var(--amber); }
+.schLegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: auto; font-size: calc(11px * var(--fs, 1)); white-space: nowrap; }
+.schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1222,7 +1238,7 @@ aside summary:hover { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
   .node.run::after, .node.wait::after { animation: none; opacity: 0; }
-  .rooms li, .pick, .schHead svg { transition: none !important; }
+  .rooms li, .pick, .schFold svg, #scheme .e { transition: none !important; }
   .av.loop .turn, .av.loop .run { animation: none; }
   .av.face, .av.face * { animation: none !important; }
   #doing .row, #doing .row::before, #doing .act { animation: none !important; }
@@ -1261,7 +1277,8 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schHead"><b></b><button class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><div class="schBody"></div></div>
+  <div id="scheme" hidden><div class="schHead"><b></b><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button><button class="icon schFold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+    <div class="schBody"><div class="schBar"><div class="seg schTabs" hidden></div><div class="schLegend"></div></div><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1322,7 +1339,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом',
+  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'],
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1382,7 +1399,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this',
+  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', legend: ['loads', 'symlink, import', 'reads, calls'],
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -3512,10 +3529,12 @@ function show(st) {
 }
 
 // A room whose card names a scheme (scheme=architecture.scheme.json) draws it
-// over its messages: the newest file of that name posted there. A part clicked
-// is picked: the next message asks about it, its path on its first line.
+// over its messages: the newest file of that name posted there, a section a
+// tab, its nodes a tree from the top down. A node clicked is picked: the next
+// message asks about it, its path on its first line.
 const deepScheme = new Map(); // room and file → the file posted before what the feed reads, or null
-let spot = ''; // the part picked: "Section › Group › Node"
+let spot = ''; // the node picked: "Section › Node"
+let schemeData = null, schemeDirty = false; // the scheme drawn; a tree to draw once the panel shows, laid out by measure
 async function renderScheme(st) {
   const box = $('#scheme'), name = st.card.scheme || '';
   box.hidden = !name;
@@ -3529,7 +3548,7 @@ async function renderScheme(st) {
     f = await deepScheme.get(k);
   }
   const key = st.name + '\n' + (f?.sha || '');
-  if (box.dataset.key === key) return; // drawn already: the DOM stays as it is
+  if (box.dataset.key === key) { if (schemeDirty) drawTree(); return; } // drawn already: the DOM stays as it is
   box.dataset.key = key;
   box.classList.toggle('shut', !!(prefs.get('schemeShut') || {})[st.name]);
   schemeFold();
@@ -3537,76 +3556,173 @@ async function renderScheme(st) {
   let s = null;
   if (f) try { s = await (await fetch(BASE + '/api/blob/' + blobName(f))).json(); } catch {}
   if (box.dataset.key !== key) return; // another room or file meanwhile
-  if (!Array.isArray(s?.sections)) { // a file not on this device yet comes with a next event
+  schemeData = Array.isArray(s?.sections) && s.sections.length ? s : null;
+  if (!schemeData) { // a file not on this device yet comes with a next event
     if (f) box.dataset.key = '';
-    $('.schBody').replaceChildren(el('p', 'hint', T.noScheme));
+    $('.schTabs').hidden = true;
+    $('.schPlane').replaceChildren();
+    $('.schInfo').replaceChildren(el('span', 'hint', T.noScheme));
     return;
   }
   $('.schHead b').textContent = s.title || name;
-  const at = new Map(); // a node's id and title → its row: where a link leads
-  const pick = (cls, path, ...kids) => {
-    const n = el('div', cls + ' pick', ...kids);
-    [n.dataset.path, n.tabIndex, n.role] = [path.join(' › '), 0, 'button'];
-    return n;
-  };
-  const head = x => [el('h4', '', x.title || x.id), x.note ? el('p', '', x.note) : null];
-  const node = (n, path) => {
-    const p = [...path, n.title || n.id], to = n.link?.to;
-    const warn = n.warn ? el('span', 'sPill warn', '⚠') : null;
-    if (warn) warn.dataset.tip = n.warn;
-    const who = n.who ? el('span', 'sPill', n.who) : null;
-    if (who) who.dataset.tip = n.who; // cut short, it says itself whole on hover
-    const row = pick('sNode', p,
-      el('div', 'sTop', el('span', 'sName', el('code', '', n.title || n.id), n.sub ? el('span', 'sSub', n.sub) : null),
-        el('span', 'sPills', warn, n.size ? el('span', 'sPill', n.size) : null, who)),
-      n.note ? el('div', 'sNote', n.note) : null,
-      to ? el('div', 'sLink', '→ ' + to, n.link.kind ? ' · ' + n.link.kind : null) : null,
-      n.warn ? el('div', 'sWarn', '⚠ ' + n.warn) : null);
-    if (to) row.querySelector('.sLink').dataset.to = to;
-    for (const k of [n.id, n.title]) if (k && !at.has(k)) at.set(k, row);
-    return [row, n.children?.length ? el('div', 'sKids', ...n.children.flatMap(c => node(c, p))) : null];
-  };
-  $('.schBody').replaceChildren(...s.sections.map(sec => el('section', 'sSec', pick('sHead', [sec.title || sec.id], ...head(sec)),
-    el('div', 'sGrid', ...(sec.groups || []).map(g => el('div', 'sCard', pick('sHead', [sec.title || sec.id, g.title || g.id], ...head(g)),
-      ...(g.nodes || []).flatMap(n => node(n, [sec.title || sec.id, g.title || g.id]))))))));
-  for (const l of box.querySelectorAll('.sLink[data-to]')) if (at.has(l.dataset.to)) l.dataset.at = at.get(l.dataset.to).dataset.path; // leads somewhere on the scheme: clickable
-  pickSpot(spot);
+  drawTree(true);
 }
-// pickSpot picks a part of the scheme by its path, '' none; shown, it unfolds the scheme and scrolls to it.
+const secTitle = s => s.title || s.id;
+const curSection = () => (t => schemeData.sections.find(s => s.id === t) || schemeData.sections[0])((prefs.get('schemeTab') || {})[room]);
+function setTab(id) {
+  const all = prefs.get('schemeTab') || {};
+  all[room] = id;
+  prefs.set('schemeTab', all);
+  drawTree(true);
+}
+// drawTree lays the picked section out: levels by the longest way down from
+// the roots, each level's order by input, then sweeps that pull a node under
+// its parents and over its children; boxes are measured for their rows' heights.
+// ponytail: an edge over several levels runs straight down through the rows between, under their boxes; dummy nodes would route it round.
+const BOX = 188, GX = 36, GY = 68, PAD = 20; // loose: a tree with air scrolls sideways rather than squeezes
+function drawTree(fresh) {
+  const box = $('#scheme'), s = schemeData;
+  if (!s) return;
+  if (box.hidden || box.classList.contains('shut')) { schemeDirty = true; return; } // a folded panel measures nothing
+  schemeDirty = false;
+  const sec = curSection(), plane = $('.schPlane'), canvas = $('.schCanvas');
+  $('.schTabs').hidden = s.sections.length < 2;
+  $('.schTabs').replaceChildren(...s.sections.map(x => {
+    const b = el('button', x === sec ? 'on' : '', secTitle(x));
+    b.type = 'button';
+    b.onclick = () => { if (x !== sec) setTab(x.id); };
+    return b;
+  }));
+  const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
+  const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
+  const ups = new Map(), downs = new Map();
+  for (const e of edges) { (ups.get(String(e.to)) || ups.set(String(e.to), []).get(String(e.to))).push(String(e.from)); (downs.get(String(e.from)) || downs.set(String(e.from), []).get(String(e.from))).push(String(e.to)); }
+  const level = new Map();
+  const depth = (id, seen) => {
+    if (level.has(id)) return level.get(id);
+    if (seen.has(id)) return -1; // a cycle: cut here
+    seen.add(id);
+    const l = Math.max(0, ...(ups.get(id) || []).map(p => depth(p, seen) + 1));
+    seen.delete(id);
+    level.set(id, l);
+    return l;
+  };
+  const rows = [];
+  for (const id of byId.keys()) (rows[depth(id, new Set())] ??= []).push(id);
+  for (let i = 0; i < rows.length; i++) rows[i] ??= [];
+  const at = new Map(), place = () => rows.forEach(r => r.forEach((id, i) => at.set(id, i - (r.length - 1) / 2))); // a level centred: its middle at 0
+  place();
+  const bary = (id, ns) => ns.length ? ns.reduce((a, x) => a + at.get(x), 0) / ns.length : at.get(id);
+  for (let k = 0; k < 2; k++) for (const [list, near] of [[rows.slice(1), ups], [rows.slice(0, -1).reverse(), downs]]) for (const r of list) {
+    const b = new Map(r.map(id => [id, bary(id, near.get(id) || [])]));
+    r.sort((x, y) => b.get(x) - b.get(y));
+    place();
+  }
+  // Boxes first, all in the plane, to be measured; then where they stand.
+  const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
+  for (const [id, n] of byId) {
+    const b = el('div', 'sBox pick', el('code', '', n.title || id), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null);
+    [b.dataset.path, b.dataset.id, b.tabIndex, b.role] = [pathOf(n), id, 0, 'button'];
+    b.dataset.tip = [n.title || id, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
+    boxes.set(id, b);
+  }
+  for (const b of boxes.values()) b.style.width = BOX + 'px';
+  plane.replaceChildren(...boxes.values());
+  const w = Math.max(1, ...rows.map(r => r.length)) * (BOX + GX) - GX + 2 * PAD, top = [], h = [];
+  rows.forEach((r, i) => { h[i] = Math.max(0, ...r.map(id => boxes.get(id).offsetHeight)); top[i] = i ? top[i - 1] + h[i - 1] + GY : PAD; });
+  const H = (top.at(-1) || 0) + (h.at(-1) || 0) + PAD;
+  const X = id => w / 2 + at.get(id) * (BOX + GX); // a box's centre
+  for (const [id, b] of boxes) Object.assign(b.style, {left: X(id) - BOX / 2 + 'px', top: top[level.get(id)] + 'px'});
+  Object.assign(plane.style, {width: w + 'px', height: H + 'px'});
+  // Edges under the boxes: down from the parent, across in a lane of the gap over the child's row, down into it; one lane a parent, so buses do not merge.
+  const lanes = new Map(); // row → its parents, left to right
+  for (const e of edges) { const r = level.get(String(e.to)); lanes.set(r, [...new Set([...(lanes.get(r) || []), String(e.from)])]); }
+  for (const l of lanes.values()) l.sort((a, b) => X(a) - X(b));
+  const svg = svgEl('svg', {width: w, height: H});
+  svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
+  for (const e of edges) {
+    const f = String(e.from), t = String(e.to), r = level.get(t), l = lanes.get(r);
+    const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
+    const sx = X(f), sy = top[level.get(f)] + boxes.get(f).offsetHeight, tx = X(t), ty = top[r];
+    const ly = ty - GY + GY * (l.indexOf(f) + 1) / (l.length + 1);
+    const d = sx === tx ? `M${sx} ${sy}V${ty}` : `M${sx} ${sy}V${ly}H${tx}V${ty}`;
+    const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
+    [p.dataset.f, p.dataset.t] = [f, t];
+    svg.append(p);
+    const tip = [e.kind && e.kind !== 'loads' ? e.kind : '', e.label].filter(Boolean).join(' · ');
+    if (tip) { const hit = svgEl('path', {d, class: 'hit'}); hit.dataset.tip = tip; svg.append(hit); } // a line is thin: a wider one, unseen, takes the pointer
+  }
+  plane.prepend(svg);
+  schemeFit();
+  if (fresh) [canvas.scrollLeft, canvas.scrollTop] = [(canvas.scrollWidth - canvas.clientWidth) / 2, 0]; // the roots in sight
+  markSpot();
+}
+// schemeFit scales the tree to the panel's width, when asked to.
+function schemeFit() {
+  const c = $('.schCanvas'), p = $('.schPlane'), on = !!prefs.get('schemeFit');
+  const k = on ? Math.min(1, c.clientWidth / (p.offsetWidth || 1)) : 1;
+  p.style.transform = k < 1 ? `scale(${k})` : '';
+  Object.assign($('.schSize').style, {width: p.offsetWidth * k + 'px', height: p.offsetHeight * k + 'px'});
+  c.classList.toggle('fit', on);
+  tip($('.schFit'), on ? T.schemeFull : T.schemeFitW, on);
+}
+// schemeInfo tells a node in the line under the tree: the one pointed at, else the one picked, else the section.
+function schemeInfo(id) {
+  const n = schemeData && (curSection().nodes || []).find(x => String(x.id) === id);
+  if (!n) return $('.schInfo').replaceChildren(schemeData ? el('span', '', curSection().note || '') : '');
+  $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
+}
+// markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
+function markSpot() {
+  const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set();
+  plane.classList.toggle('picked', !!b);
+  for (const p of plane.querySelectorAll('path.e')) {
+    const hot = !!id && (p.dataset.f === id || p.dataset.t === id);
+    p.classList.toggle('hot', hot);
+    if (hot) near.add(p.dataset.f).add(p.dataset.t);
+  }
+  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x === b); x.classList.toggle('near', near.has(x.dataset.id)); }
+  schemeInfo(id);
+  return b;
+}
+// pickSpot picks a node by its path, '' none; shown, it opens its tab, unfolds the scheme and scrolls to it.
 function pickSpot(path, show) {
   spot = path;
-  const box = $('#scheme');
-  for (const x of box.querySelectorAll('.pick.on')) x.classList.remove('on');
-  const n = path ? [...box.querySelectorAll('.pick')].find(x => x.dataset.path === path) : null;
-  n?.classList.add('on');
   $('#spot').hidden = !path || SHARED;
   $('#spot .t').textContent = '📍 ' + path;
-  if (n && show) {
-    if (box.classList.contains('shut')) schemeFold(false);
-    n.scrollIntoView({block: 'nearest', behavior: still() ? 'auto' : 'smooth'});
+  if (show && path && schemeData) {
+    const sec = schemeData.sections.find(s => path.startsWith(secTitle(s) + ' › '));
+    if (sec && sec !== curSection()) setTab(sec.id);
+    if ($('#scheme').classList.contains('shut')) schemeFold(false);
   }
+  const b = markSpot();
+  if (b && show) b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: still() ? 'auto' : 'smooth'});
 }
 // schemeFold folds the scheme or unfolds it, kept per room; with no word, its button says how it stands.
 function schemeFold(shut) {
-  const box = $('#scheme'), b = $('.schHead button');
+  const box = $('#scheme'), b = $('.schFold');
   if (shut !== undefined) {
     box.classList.toggle('shut', shut);
     const all = prefs.get('schemeShut') || {};
     if (shut) all[room] = true; else delete all[room];
     prefs.set('schemeShut', all);
+    if (!shut && schemeDirty) drawTree(true);
   }
   tip(b, box.classList.contains('shut') ? T.schemeOpen : T.schemeFold);
   b.setAttribute('aria-expanded', String(!box.classList.contains('shut')));
 }
-$('.schHead').onclick = () => schemeFold(!$('#scheme').classList.contains('shut'));
-$('.schBody').onclick = e => {
-  const l = e.target.closest('.sLink');
-  if (l) { if (l.dataset.at) pickSpot(l.dataset.at, true); return; } // a link leads to its node, or nowhere
-  const n = e.target.closest('.pick');
-  if (n) pickSpot(n.dataset.path === spot ? '' : n.dataset.path); // picked again, let go
-};
-$('.schBody').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pick')) { e.preventDefault(); e.target.click(); } };
+$('.schHead').onclick = e => { if (!e.target.closest('.schFit')) schemeFold(!$('#scheme').classList.contains('shut')); };
+$('.schFit').onclick = () => { prefs.set('schemeFit', !prefs.get('schemeFit')); schemeFit(); };
+$('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pickSpot(b.dataset.path === spot ? '' : b.dataset.path); }; // an edge picks nothing; a node picked again lets go
+$('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
+$('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox')?.dataset.id || $('.schPlane .sBox.on')?.dataset.id);
+$('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on')?.dataset.id);
+$('.schLegend').replaceChildren(...[['loads', T.legend[0]], ['link', T.legend[1]], ['use', T.legend[2]]].map(([k, t]) => {
+  const s = svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k}));
+  return el('span', '', s, t);
+}));
 new ResizeObserver(() => $('main').style.setProperty('--sch', $('#scheme').offsetHeight + 'px')).observe($('#scheme'));
+new ResizeObserver(() => { if (schemeData && prefs.get('schemeFit')) schemeFit(); }).observe($('.schCanvas'));
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
