@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -49,8 +51,33 @@ func TestOnExitFiresWhenTheProcessEnds(t *testing.T) {
 }
 
 func TestParentOf(t *testing.T) {
+	if os.Getenv("CREW_TEST_SLEEP") != "" {
+		time.Sleep(5 * time.Second)
+		os.Exit(0)
+	}
 	ppid, name, ok := ParentOf(os.Getpid())
 	if !ok || ppid != os.Getppid() || name == "" {
 		t.Fatalf("ParentOf(self) = %d %q %v, want %d", ppid, name, ok, os.Getppid())
+	}
+	// A command in a folder with a space keeps its whole name (macOS gives the path): this test, copied there.
+	dir := filepath.Join(t.TempDir(), "Application Support")
+	os.Mkdir(dir, 0o700)
+	b, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "platform.test")
+	if err := os.WriteFile(exe, b, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p := exec.Command(exe, "-test.run=^TestParentOf$")
+	p.Env = append(os.Environ(), "CREW_TEST_SLEEP=1")
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer p.Process.Kill()
+	time.Sleep(200 * time.Millisecond)
+	if _, name, ok := ParentOf(p.Process.Pid); !ok || !strings.HasSuffix(name, "platform.test") || runtime.GOOS == "darwin" && !strings.Contains(name, "Application Support/") {
+		t.Fatalf("ParentOf of a command under a space: %q %v", name, ok)
 	}
 }

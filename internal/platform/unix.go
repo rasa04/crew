@@ -25,15 +25,17 @@ func OnOrphan(fn func()) {
 	}()
 }
 
-// ParentOf: process pid's parent and its command name, as ps tells them.
+// ParentOf: process pid's parent and its command name, as ps tells them; the
+// name whole, spaces and all ("…/Application Support/…").
 func ParentOf(pid int) (int, string, bool) {
 	out, err := exec.Command("ps", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid)).Output()
-	f := strings.Fields(string(out))
-	if err != nil || len(f) < 2 {
+	n, name, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	name = strings.TrimSpace(name)
+	if err != nil || name == "" {
 		return 0, "", false
 	}
-	ppid, err := strconv.Atoi(f[0])
-	return ppid, f[1], err == nil
+	ppid, err := strconv.Atoi(n)
+	return ppid, name, err == nil
 }
 
 // OnExit calls fn once process pid is gone.
