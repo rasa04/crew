@@ -88,6 +88,8 @@ Usage:
   crew mcp                                  MCP server on stdio (Claude Code, Codex)
   crew peer                                 this device's key, peers and their state
   crew peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
+  crew peer invite                          a code another device of yours joins by: once, within 15 minutes
+  crew peer join CODE                       join the device that gave CODE; its other devices count as yours too
   crew peer allow PUB | dial ADDR PUB | drop PUB
   crew gc [--yes]                           files no entry or avatar names, older than a day: their count and size; --yes deletes them
   crew stop                                 stop the daemon (the next command starts it)
@@ -1072,6 +1074,24 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		return pub, err
 	}
 	switch pos[0] {
+	case "invite":
+		var out struct{ Code string }
+		if err := c.Post("/api/peer/invite", nil, &out); err != nil {
+			return err
+		}
+		fmt.Printf("on your other device, within 15 minutes, once:\n  crew peer join %s\n", out.Code)
+		return nil
+	case "join":
+		code, err := arg(1)
+		if err != nil {
+			return err
+		}
+		var d peer.Dial
+		if err := c.Post("/api/peer/join", map[string]string{"code": code}, &d); err != nil {
+			return err
+		}
+		fmt.Printf("joined %s at %s; restarting the daemon\n", cmp.Or(d.Name, journal.Short(d.Pub)+"…"), d.Addr)
+		return restart(c, dir)
 	case "listen":
 		a, err := arg(1)
 		if err != nil {
@@ -1114,6 +1134,11 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		return err
 	}
 	fmt.Println("saved; restarting the daemon")
+	return restart(c, dir)
+}
+
+// restart stops the daemon and dials a new one, which reads peers.json.
+func restart(c *client.Client, dir string) error {
 	if err := c.Post("/api/stop", nil, nil); err != nil {
 		return err
 	}
@@ -1127,7 +1152,7 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	_, err = client.Dial(dir)
+	_, err := client.Dial(dir)
 	return err
 }
 

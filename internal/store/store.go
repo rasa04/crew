@@ -1081,6 +1081,19 @@ func (s *Store) Host(roomName, pub string) {
 	}
 }
 
+// AddDevice counts a key as another device of this person's from now on, as
+// peers.json does at a restart: rooms it wrote in already are judged again.
+func (s *Store) AddDevice(pub string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fold.Devices[pub] = true
+	for _, room := range s.fold.Rooms {
+		if _, wrote := room.Feeds[pub]; wrote {
+			s.fold.Rebuild(room)
+		}
+	}
+}
+
 // Enter makes a local agent a member of rooms, creating missing ones, so the
 // room-wide messages there reach it without it writing first.
 func (s *Store) Enter(name string, rooms []string) error {

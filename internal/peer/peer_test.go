@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -263,4 +264,88 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 // dropped or added.
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "peers.json", &Config{})
+}
+
+// listening starts a node, on a store of its own, that listens for its devices.
+func listening(t *testing.T, addr string) *Node {
+	t.Helper()
+	dir := t.TempDir()
+	if err := SaveConfig(dir, Config{Listen: addr}); err != nil {
+		t.Fatal(err)
+	}
+	n := New(storetest.Open(t, dir), dir)
+	if err := n.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.Close)
+	return n
+}
+
+// joiner: a device of its own that joins by a code.
+func joiner(t *testing.T) *Node {
+	dir := t.TempDir()
+	return New(storetest.Open(t, dir), dir)
+}
+
+// A device's code works once, and only within its time.
+func TestDeviceCodeWorksOnceInItsTime(t *testing.T) {
+	a := listening(t, "127.0.0.1:0")
+	code, err := a.InviteDevice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joiner(t).JoinDevice(code); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joiner(t).JoinDevice(code); err == nil || !strings.Contains(err.Error(), "used or ran out") {
+		t.Fatalf("the code again: %v", err)
+	}
+	if code, err = a.InviteDevice(); err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	a.now = func() time.Time { return time.Now().Add(deviceTTL + time.Second) }
+	a.mu.Unlock()
+	if _, err := joiner(t).JoinDevice(code); err == nil || !strings.Contains(err.Error(), "used or ran out") {
+		t.Fatalf("a code past its time: %v", err)
+	}
+}
+
+// A joining device takes only the key its code names: one answering with
+// another is refused, and nothing is saved.
+func TestDeviceJoinChecksTheInvitersKey(t *testing.T) {
+	code, err := listening(t, "127.0.0.1:0").InviteDevice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := decode(devicePrefix, code)
+	c.Pub = strings.Repeat("b", 64)
+	b := joiner(t)
+	if _, err := b.JoinDevice(encode(devicePrefix, c)); err == nil || !strings.Contains(err.Error(), "does not hold the key") {
+		t.Fatalf("join: %v", err)
+	}
+	if cfg, _ := LoadConfig(b.dir); len(cfg.Dial)+len(cfg.Allow) > 0 {
+		t.Fatalf("saved %+v", cfg)
+	}
+}
+
+// A device that does not listen gives no code, but the command to listen
+// with; one that listens on all gives its tailnet addresses alone.
+func TestDeviceInviteNeedsATailnetListener(t *testing.T) {
+	if _, err := joiner(t).InviteDevice(); err == nil || !strings.Contains(err.Error(), "run crew peer listen ") || !strings.Contains(err.Error(), ":7879 first") {
+		t.Fatalf("no listener: %v", err)
+	}
+	code, err := listening(t, ":0").InviteDevice()
+	if err != nil { // this machine is not on Tailscale
+		if !strings.Contains(err.Error(), "no tailnet address") {
+			t.Fatal(err)
+		}
+		return
+	}
+	c, _ := decode(devicePrefix, code)
+	for _, a := range c.Addrs {
+		if ap := netip.MustParseAddrPort(a); !tailscale(ap.Addr()) {
+			t.Errorf("%s in the code", a)
+		}
+	}
 }

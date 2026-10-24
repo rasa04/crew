@@ -4,12 +4,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -92,4 +95,69 @@ func TestCatchUpPushesEveryBatch(t *testing.T) {
 	t.Cleanup(a.Close)
 	want := fmt.Sprint(s.Heads())
 	storetest.Eventually(t, "the whole backlog on b", func() bool { return fmt.Sprint(b.Store.Heads()) == want })
+}
+
+// A device joins by one code: invite on a, join on b, and once b restarts,
+// as crew peer join does, they sync both ways. b counts a's other devices as
+// its own; a counts b as its own at once, its peers.json too.
+func TestDeviceJoinsByOneCode(t *testing.T) {
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	other := strings.Repeat("c", 64) // a's other device
+	start := func(owner string, cfg peer.Config) *Daemon {
+		dir, err := os.MkdirTemp("", "vd")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { os.RemoveAll(dir) })
+		if err := peer.SaveConfig(dir, cfg); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("CREW_OWNER", owner) // another login: only the join makes b's agents a's own
+		d, err := Start(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(d.Close)
+		return d
+	}
+	a := start("alice", peer.Config{Listen: "127.0.0.1:0", Allow: []string{other}})
+	b := start("rasa", peer.Config{})
+	ca, err := client.Dial(a.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cb, err := client.Dial(b.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var inv struct{ Code string }
+	if err := ca.Post("/api/peer/invite", nil, &inv); err != nil {
+		t.Fatal(err)
+	}
+	var pd peer.Dial
+	if err := cb.Post("/api/peer/join", map[string]string{"code": inv.Code}, &pd); err != nil || pd.Pub != a.Store.OwnerKey() {
+		t.Fatalf("join: %+v %v", pd, err)
+	}
+	cfg, err := peer.LoadConfig(b.Dir)
+	if devs := cfg.Trust().Devices; err != nil || len(devs) != 2 || !slices.Contains(devs, a.Store.OwnerKey()) || !slices.Contains(devs, other) {
+		t.Fatalf("b's devices: %v %v", devs, err)
+	}
+	if cfg, _ := peer.LoadConfig(a.Dir); !slices.Contains(cfg.Allow, b.Store.OwnerKey()) {
+		t.Fatalf("a's allow: %v", cfg.Allow)
+	}
+	b.Close()
+	if b, err = Start(b.Dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(b.Close)
+
+	storetest.MustPost(t, a.Store, "", "r1", "msg", fold.MsgBody{Text: "from a"})
+	storetest.Eventually(t, "a's message on b", func() bool { return strings.Contains(storetest.Texts(b.Store, "r1"), "from a") })
+	if _, err := b.Store.Join("bot"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, b.Store, "bot", "r1", "msg", fold.MsgBody{Text: "from b's bot"})
+	storetest.Eventually(t, "b's bot on a, a's own", func() bool {
+		return strings.Contains(storetest.Texts(a.Store, "r1"), "from b's bot") && a.Store.Ours("bot")
+	})
 }

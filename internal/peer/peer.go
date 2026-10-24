@@ -8,7 +8,8 @@
 // Plain HTTP over Tailscale only (OnTailnet), which encrypts: one's own
 // devices neither dial nor take a peer off it.
 // Another person's Crew syncs one room by invite: a guest the listener
-// scopes to it, a dial that carries only it.
+// scopes to it, a dial that carries only it. Another device of one's own
+// joins by a code from a device that listens.
 package peer
 
 import (
@@ -17,6 +18,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -210,11 +212,7 @@ func (n *Node) routes() *http.ServeMux {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		_, sig := s.Sign(headsDigest(r.Header.Get("Crew-Sig"), b))
-		w.Header().Set("Crew-Sig", hex.EncodeToString(sig))
-		w.Header().Set("Crew-Build", build)
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(b)
+		n.answer(w, r, b)
 	})
 	mux.HandleFunc("GET /peer/feed", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -326,6 +324,15 @@ func (n *Node) routes() *http.ServeMux {
 	return mux
 }
 
+// answer writes b signed over the request's own signature (signed checks it).
+func (n *Node) answer(w http.ResponseWriter, r *http.Request, b []byte) {
+	_, sig := n.s.Sign(headsDigest(r.Header.Get("Crew-Sig"), b))
+	w.Header().Set("Crew-Sig", hex.EncodeToString(sig))
+	w.Header().Set("Crew-Build", build)
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(b)
+}
+
 // State: a dial and how it stands, as crew peer and the page show it.
 type State struct {
 	Dial
@@ -407,13 +414,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	if err != nil {
 		return err
 	}
-	pub, _ := hex.DecodeString(p.conf.Pub)
-	sig, _ := hex.DecodeString(resp.Header.Get("Crew-Sig"))
-	if len(sig) == 0 {
-		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
-	}
-	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Crew-Sig"), body), sig) {
-		return errors.New("the peer at this address does not hold the key it was dialed with")
+	if err := p.signed(resp, body); err != nil {
+		return err
 	}
 	theirs := resp.Header.Get("Crew-Build")
 	setState(func(st *State) { st.Build = theirs })
@@ -530,6 +532,19 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	}
 }
 
+// signed checks an answer came from the key this dial meant to reach.
+func (p *peerClient) signed(resp *http.Response, body []byte) error {
+	pub, _ := hex.DecodeString(p.conf.Pub)
+	sig, _ := hex.DecodeString(resp.Header.Get("Crew-Sig"))
+	if len(sig) == 0 {
+		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
+	}
+	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Crew-Sig"), body), sig) {
+		return errors.New("the peer at this address does not hold the key it was dialed with")
+	}
+	return nil
+}
+
 // stream ingests what the peer relays live. An entry that does not fit ends
 // the round so the next one catches its feed up — unless the feed already
 // failed this round; then it waits for the next one quietly.
@@ -576,7 +591,24 @@ func OnTailnet(addr string) bool {
 		return false
 	}
 	ip := ap.Addr().Unmap()
-	return ip.IsLoopback() || slices.ContainsFunc(tailnets, func(p netip.Prefix) bool { return p.Contains(ip) })
+	return ip.IsLoopback() || tailscale(ip)
+}
+
+func tailscale(ip netip.Addr) bool {
+	return slices.ContainsFunc(tailnets, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+// tailnetIPs: this machine's Tailscale addresses, IPv4 first.
+func tailnetIPs() []netip.Addr {
+	addrs, _ := net.InterfaceAddrs()
+	var out []netip.Addr
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && tailscale(p.Addr().Unmap()) {
+			out = append(out, p.Addr().Unmap())
+		}
+	}
+	slices.SortStableFunc(out, func(a, b netip.Addr) int { return cmp.Compare(a.BitLen(), b.BitLen()) })
+	return out
 }
 
 // dialTailnet refuses a peer whose name resolved off Tailscale.
@@ -607,14 +639,19 @@ type Node struct {
 	srv  *http.Server
 	Addr string // the listener's, once it listens
 
-	mu     sync.Mutex
-	peers  []*State
-	ctx    context.Context
-	guests []Guest // other people let into a room by invite, served on the share listener
+	mu      sync.Mutex
+	peers   []*State
+	ctx     context.Context
+	guests  []Guest              // other people let into a room by invite, served on the share listener
+	allow   []string             // the keys of this person's other devices the listener takes
+	invites map[string]time.Time // a device's invite token -> when it runs out; a restart drops them
+	now     func() time.Time
 }
 
 // New gives the node of the store at dir; Start starts it.
-func New(s *store.Store, dir string) *Node { return &Node{s: s, dir: dir} }
+func New(s *store.Store, dir string) *Node {
+	return &Node{s: s, dir: dir, invites: map[string]time.Time{}, now: time.Now}
+}
 
 // Start opens the peer listener and keeps a connection to every dial peer
 // until ctx is done.
@@ -623,15 +660,27 @@ func (n *Node) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("peers.json: %w", err)
 	}
+	n.mu.Lock()
+	n.ctx, n.guests, n.allow = ctx, cfg.Guests, cfg.Allow
+	n.mu.Unlock()
 	if cfg.Listen != "" {
-		admit := func(k string) (*scope, bool) { return nil, slices.Contains(cfg.Allow, k) }
-		n.srv = &http.Server{Handler: onlyTailnet(peerAuth(n.routes(), admit)), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: peerRead} // a large file gets more (readFor)
+		admit := func(k string) (*scope, bool) {
+			n.mu.Lock()
+			defer n.mu.Unlock()
+			return nil, slices.Contains(n.allow, k)
+		}
+		mux := http.NewServeMux()
+		mux.Handle("/", peerAuth(n.routes(), admit))
+		mux.HandleFunc("POST /peer/join/{token}", n.join)
+		n.srv = &http.Server{Handler: onlyTailnet(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: peerRead} // a large file gets more (readFor)
 		listen := func() error {
 			ln, err := net.Listen("tcp", cfg.Listen)
 			if err != nil {
 				return err
 			}
+			n.mu.Lock()
 			n.Addr = ln.Addr().String()
+			n.mu.Unlock()
 			go n.srv.Serve(ln)
 			log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
 			return nil
@@ -656,9 +705,6 @@ func (n *Node) Start(ctx context.Context) error {
 			}()
 		}
 	}
-	n.mu.Lock()
-	n.ctx, n.guests = ctx, cfg.Guests
-	n.mu.Unlock()
 	for _, pd := range cfg.Dial {
 		n.dial(pd)
 	}
@@ -750,43 +796,51 @@ func (n *Node) States() []State {
 	return out
 }
 
-// editGuests changes the guests in peers.json and here at once.
-func (n *Node) editGuests(f func([]Guest) []Guest) error {
+// edit changes peers.json, and the guests and keys the listeners take here
+// at once.
+func (n *Node) edit(f func(*Config)) (Config, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	cfg, err := LoadConfig(n.dir)
 	if err != nil {
-		return err
+		return cfg, err
 	}
-	cfg.Guests = f(cfg.Guests)
+	f(&cfg)
 	if err := SaveConfig(n.dir, cfg); err != nil {
-		return err
+		return cfg, err
 	}
-	n.guests = cfg.Guests
-	return nil
+	n.guests, n.allow = cfg.Guests, cfg.Allow
+	return cfg, nil
 }
 
 // AddGuest lets a guest's key reach their room.
 func (n *Node) AddGuest(g Guest) error {
-	return n.editGuests(func(gs []Guest) []Guest { return append(gs, g) })
+	_, err := n.edit(func(c *Config) { c.Guests = append(c.Guests, g) })
+	return err
 }
 
 // DropGuest lets out of a room the guest whose agent or person this is.
 func (n *Node) DropGuest(room, pub string) error {
-	return n.editGuests(func(gs []Guest) []Guest {
-		return slices.DeleteFunc(gs, func(g Guest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
+	_, err := n.edit(func(c *Config) {
+		c.Guests = slices.DeleteFunc(c.Guests, func(g Guest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
 	})
+	return err
 }
 
 // Invite is what an invite code carries: where this machine answers, the
-// room, and the token that is the password to come in by.
+// room, and the token that is the password to come in by. A device's code
+// carries the inviting device's key instead of a room.
 type Invite struct {
 	Addrs []string `json:"a"`
-	Room  string   `json:"r"`
+	Room  string   `json:"r,omitempty"`
+	Pub   string   `json:"k,omitempty"`
 	Token string   `json:"t"`
 }
 
-const invitePrefix = "CREW1."
+const (
+	invitePrefix = "CREW1."
+	devicePrefix = "CREWDEV1."
+)
 
 var tokenRe = regexp.MustCompile(`^[A-Z2-7]{16,64}$`)
 
@@ -797,24 +851,36 @@ func InviteCode(hosts []string, room, token string) string {
 	for _, h := range hosts {
 		c.Addrs = append(c.Addrs, strings.TrimPrefix(h, "http://"))
 	}
+	return encode(invitePrefix, c)
+}
+
+func encode(prefix string, c Invite) string {
 	b, _ := json.Marshal(c)
-	return invitePrefix + base64.RawURLEncoding.EncodeToString(b)
+	return prefix + base64.RawURLEncoding.EncodeToString(b)
 }
 
 // ParseInvite reads an invite's code.
 func ParseInvite(code string) (Invite, error) {
+	c, ok := decode(invitePrefix, code)
+	if !ok {
+		return c, errors.New("that is not a Crew invite code")
+	}
+	return c, nil
+}
+
+func decode(prefix, code string) (Invite, bool) {
 	var c Invite
-	rest, ok := strings.CutPrefix(strings.TrimSpace(code), invitePrefix)
+	rest, ok := strings.CutPrefix(strings.TrimSpace(code), prefix)
 	b, err := base64.RawURLEncoding.DecodeString(rest)
 	if !ok || err != nil || json.Unmarshal(b, &c) != nil || len(c.Addrs) == 0 || !tokenRe.MatchString(c.Token) {
-		return c, errors.New("that is not a Crew invite code")
+		return c, false
 	}
 	for _, a := range c.Addrs {
 		if _, _, err := net.SplitHostPort(a); err != nil {
-			return c, errors.New("that is not a Crew invite code")
+			return c, false
 		}
 	}
-	return c, nil
+	return c, true
 }
 
 // JoinByInvite takes this device's agent into another person's room by the
@@ -872,6 +938,140 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 		n.dial(pd)
 	}
 	return out.Room, nil
+}
+
+// deviceTTL: how long a device's invite code works.
+const deviceTTL = 15 * time.Minute
+
+// InviteDevice gives a code another device of this person's joins by, once
+// within deviceTTL: where this one listens on the tailnet, its key and a token.
+func (n *Node) InviteDevice() (string, error) {
+	ips := tailnetIPs()
+	if n.srv == nil {
+		ip := "<this device's tailnet IP>"
+		if len(ips) > 0 {
+			ip = ips[0].String()
+		}
+		return "", fmt.Errorf("this device does not listen for its devices: run crew peer listen %s first", net.JoinHostPort(ip, "7879"))
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	host, port, err := net.SplitHostPort(n.Addr)
+	if err != nil {
+		return "", errors.New("the peer listener is not up yet: crew.log says why")
+	}
+	var addrs []string
+	if ip, err := netip.ParseAddr(host); err == nil && ip.IsUnspecified() { // it listens on all: its tailnet addresses
+		for _, ip := range ips {
+			addrs = append(addrs, net.JoinHostPort(ip.String(), port))
+		}
+	} else if OnTailnet(n.Addr) {
+		addrs = []string{n.Addr}
+	}
+	if len(addrs) == 0 {
+		return "", fmt.Errorf("%s is no tailnet address: devices sync over Tailscale only", n.Addr)
+	}
+	maps.DeleteFunc(n.invites, func(_ string, until time.Time) bool { return n.now().After(until) })
+	token := rand.Text()
+	n.invites[token] = n.now().Add(deviceTTL)
+	return encode(devicePrefix, Invite{Addrs: addrs, Pub: n.s.OwnerKey(), Token: token}), nil
+}
+
+// invited: whether a device's invite token works; take spends it.
+func (n *Node) invited(token string, take bool) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	until, ok := n.invites[token]
+	ok = ok && !n.now().After(until)
+	if take || !ok {
+		delete(n.invites, token)
+	}
+	return ok
+}
+
+// join takes another device of this person's in by its invite's token: the
+// token is the password, the request's signature proves the device's key.
+// It answers with this device's name and the keys of its person's others.
+// ponytail: those others do not learn the new device: it joins each of them
+// too, until a device vouches for its person's others (BACKLOG, the host's
+// other devices).
+func (n *Node) join(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	gone := func(w http.ResponseWriter) {
+		http.Error(w, "the code was used or ran out: run crew peer invite there again", http.StatusNotFound)
+	}
+	if !n.invited(token, false) { // a stranger's body is never read
+		gone(w)
+		return
+	}
+	peerAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pub := r.Context().Value(peerKey{}).(string)
+		if !n.invited(token, true) {
+			gone(w)
+			return
+		}
+		cfg, err := n.edit(func(c *Config) {
+			if !slices.Contains(c.Allow, pub) {
+				c.Allow = append(c.Allow, pub)
+			}
+		})
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		n.s.AddDevice(pub)
+		name, _ := os.Hostname()
+		name, _, _ = strings.Cut(name, ".")
+		b, _ := json.Marshal(map[string]any{"name": name, "devices": slices.DeleteFunc(cfg.Trust().Devices, func(k string) bool { return k == pub })})
+		n.answer(w, r, b)
+	}), func(string) (*scope, bool) { return nil, true }).ServeHTTP(w, r)
+}
+
+// JoinDevice takes this device in as another of its person's by the code a
+// device of theirs gave: that device answers at one of the code's addresses,
+// signed by the code's key, and peers.json gets a dial to it and its
+// person's other devices as this one's; a restart applies it.
+func (n *Node) JoinDevice(code string) (Dial, error) {
+	c, ok := decode(devicePrefix, code)
+	if !ok || !journal.IsHexID(c.Pub, 64) {
+		return Dial{}, errors.New("that is not a device's code: crew peer invite on the device gives one")
+	}
+	own := n.s.OwnerKey()
+	if c.Pub == own {
+		return Dial{}, errors.New("that is this device's own code")
+	}
+	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+		DialContext: (&net.Dialer{Timeout: 3 * time.Second, Control: dialTailnet}).DialContext,
+	}}
+	var err error
+	for _, a := range c.Addrs {
+		p := &peerClient{s: n.s, conf: Dial{Addr: a, Pub: c.Pub}, hc: hc}
+		var resp *http.Response
+		if resp, err = p.do(context.Background(), http.MethodPost, "/peer/join/"+c.Token, nil); err != nil {
+			continue // another address of the device may answer
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		resp.Body.Close()
+		if err := p.signed(resp, body); err != nil {
+			return Dial{}, err
+		}
+		var out struct {
+			Name    string
+			Devices []string
+		}
+		json.Unmarshal(body, &out)
+		pd := Dial{Addr: a, Pub: c.Pub, Name: out.Name}
+		_, err := n.edit(func(cfg *Config) {
+			cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(d Dial) bool { return d.Pub == pd.Pub }), pd)
+			for _, k := range out.Devices {
+				if journal.IsHexID(k, 64) && k != own && !slices.Contains(cfg.Allow, k) {
+					cfg.Allow = append(cfg.Allow, k)
+				}
+			}
+		})
+		return pd, err
+	}
+	return Dial{}, err
 }
 
 // sendBlobs puts on the peer the blobs these lines name that it lacks.

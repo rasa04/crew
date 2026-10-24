@@ -405,6 +405,19 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peers.States()})
 	})
+	// A device of this person's joins by a code another gives: the human's
+	// call, from a terminal (the CLI refuses agent shells).
+	mux.HandleFunc("POST /api/peer/invite", local("a device is invited from a terminal", func(w http.ResponseWriter, r *http.Request) {
+		code, err := d.peers.InviteDevice()
+		if err != nil {
+			writeErr(w, http.StatusConflict, err)
+			return
+		}
+		writeJSON(w, map[string]string{"code": code})
+	}))
+	mux.HandleFunc("POST /api/peer/join", local("a device joins from a terminal", takes(func(r *http.Request, q struct{ Code string }) (any, error) {
+		return d.peers.JoinDevice(q.Code)
+	})))
 	// Loops run commands, so only local tools start and stop them; the page
 	// stops a loop by writing "stop" to it.
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {

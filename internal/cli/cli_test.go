@@ -324,8 +324,10 @@ func TestAgentCannotEditPeers(t *testing.T) {
 	_, c := startTest(t)
 	t.Setenv("CREW_HOME", c.Dir)
 	t.Setenv("CLAUDECODE", "1")
-	if err := Run([]string{"peer", "allow", strings.Repeat("a", 64)}); err == nil {
-		t.Fatal("an agent shell added a peer")
+	for _, args := range [][]string{{"peer", "allow", strings.Repeat("a", 64)}, {"peer", "invite"}, {"peer", "join", "CREWDEV1.e30"}} {
+		if err := Run(args); err == nil || !strings.Contains(err.Error(), "the human's decision") {
+			t.Fatalf("an agent shell ran crew %s: %v", strings.Join(args, " "), err)
+		}
 	}
 }
 
