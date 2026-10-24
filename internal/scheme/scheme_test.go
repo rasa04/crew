@@ -353,9 +353,9 @@ func TestRulesGrouped(t *testing.T) {
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
-		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
-		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"}, // loops are Crew's, whatever command they run
-		"agents":     {"agent:orchestrator", "agent:x"},                                  // what works, whoever brought its role
+		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory"}, // the orchestrator works through its harness's session
+		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"},             // loops are Crew's, whatever command they run
+		"agents":     {"agent:x"},                                                                    // what works, whoever brought its role
 		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md"},
 		"projects":   {"/work/core/CLAUDE.md"}, // a repository's own rules: no plugin's, Crew's or harness's
 	}
@@ -371,7 +371,7 @@ func TestRulesGrouped(t *testing.T) {
 	for _, l := range links {
 		across = append(across, l.From.Sec+">"+l.To.Sec+" "+l.Kind)
 	}
-	if want := []string{"harnesses>crew-rules ", "plugins>agents ", "agents>crew-rules reads", "agents>harnesses reads"}; !reflect.DeepEqual(across, want) {
+	if want := []string{"harnesses>crew-rules ", "plugins>agents ", "agents>crew-rules reads"}; !reflect.DeepEqual(across, want) {
 		t.Errorf("links: %v, want %v", across, want)
 	}
 }

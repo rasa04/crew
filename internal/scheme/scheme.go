@@ -132,9 +132,10 @@ func Build(root, home string, l Live) Scheme {
 	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
 }
 
-// The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, at the top;
-// Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command is what they run), under
-// them; then side by side the agents, the orchestrator among them — what works, whoever brought its role — and
+// The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, and the
+// orchestrator, which works through its harness's session, at the top; Crew's folder, its data, its mods and its
+// loops (Crew runs them, a plugin's command is what they run), under them; then side by side the agents — what
+// works, whoever brought its role — and
 // what plugins bring as tools and framework: roles, skills, commands. The projects the agents' tasks go to, their
 // repositories' own rules, have no tier: the page puts them where their links run shortest. The edges across the
 // groups are the scheme's links.
@@ -174,12 +175,13 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 	return out, links
 }
 
-// group: which of the rules' groups a node is in. An agent is the agents'; a path of a plugin's (under a harness's
-// plugins/), the plugins'; of a project, the projects'; under Crew's folder or its data, Crew's; any other, a harness's.
+// group: which of the rules' groups a node is in. The orchestrator is the harnesses', another agent the agents'; a path
+// of a plugin's (under a harness's plugins/), the plugins'; of a project, the projects'; under Crew's folder or its
+// data, Crew's; any other, a harness's.
 func group(n *Node, root string, projects []string, home, data string) string {
 	kind, _, _ := strings.Cut(n.ID, ":")
 	switch {
-	case n.Harness:
+	case n.Harness || n.ID == "agent:orchestrator":
 		return "harnesses"
 	case n.Type == "agent":
 		return "agents"
