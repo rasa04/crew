@@ -231,7 +231,7 @@ var commands = map[string]command{
 		if len(x.pos) == 2 && x.pos[0] == "stop" && len(x.tail) == 0 {
 			return loopStop(x.c, x.as, x.pos[1])
 		}
-		if len(x.pos) == 1 && len(x.tail) > 0 && len(x.fl) == 0 {
+		if len(x.pos) == 1 && len(x.tail) > 0 && !slices.ContainsFunc([]string{"every", "max", "slowest", "timeout", "to", "until"}, func(k string) bool { return x.fl[k] != "" }) {
 			return loopRepoint(x.c, x.pos[0], x.tail)
 		}
 		return loopCmd(x.c, x.as, x.pos, x.fl, x.tail)
