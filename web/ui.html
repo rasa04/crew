@@ -3143,7 +3143,7 @@ function renderDoing() {
       r = el('div', 'row', actIcon(k), el('b', '', shown(n)), el('span', 'what'));
       [r.dataset.who, r.dataset.kind] = [n, k];
       r.onclick = e => e.detail < 2 && performance.now() - (r.droppedAt || 0) > 300 && foldRow(r); // a double click's second press puts it back, not folds it
-      draggable(r);
+      floating(r);
     }
     if (r.dataset.kind !== k) { // another kind of call: the same row, a new face, so the feed stays put
       r.querySelector('.act').replaceWith(actIcon(k));
@@ -3182,7 +3182,7 @@ function placeFree(r) {
   r.classList.toggle('free', !!at);
   [r.style.left, r.style.top] = at ? [Math.min(Math.max(at[0], 0), innerWidth - 60) + 'px', Math.min(Math.max(at[1], 0), innerHeight - 30) + 'px'] : ['', ''];
 }
-function draggable(r) {
+function floating(r) { // a doing row is carried anywhere; named apart from the rooms' draggable, which it once shadowed
   r.addEventListener('pointerdown', e => {
     if (e.button) return;
     const b = r.getBoundingClientRect(), [dx, dy, x0, y0] = [e.clientX - b.left, e.clientY - b.top, e.clientX, e.clientY];
