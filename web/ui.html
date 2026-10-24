@@ -697,9 +697,9 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #scheme .mk-link { fill: color-mix(in srgb, var(--accent) 80%, transparent); }
 #scheme .mk-use { fill: color-mix(in srgb, var(--muted) 60%, transparent); }
 /* A node picked: its edges lit, the rest a little dimmed. */
-.schPlane .e.hot { stroke-width: 2.4; }
-.schPlane :is(.e-loads, .e-use).hot { stroke: var(--fg); }
-.schPlane .e-link.hot { stroke: var(--accent); }
+.schPlane .e:is(.hot, .lit) { stroke-width: 2.4; }
+.schPlane :is(.e-loads, .e-use):is(.hot, .lit) { stroke: var(--fg); }
+.schPlane .e-link:is(.hot, .lit) { stroke: var(--accent); } /* hot: the picked node's lines; lit: the pointed one's */
 .schPlane.picked .e:not(.hot) { opacity: .12; }
 .schPlane.picked .sBox:not(.on, .near) { opacity: .5; }
 .sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
@@ -3772,6 +3772,10 @@ function drawSection(sec, si) {
     }
     for (const [f, t] of forward) if (level.get(t) <= level.get(f)) { level.set(t, level.get(f) + 1); moved = true; }
   }
+  for (const [id, l] of level) { // and once its children have settled, right over them again: the shortest lines
+    const kids = (downs.get(id) || []).filter(c => !hung.has(c));
+    if (!ups.has(id) && !harness(id) && kids.length && band >= 0) level.set(id, Math.max(l, Math.min(...kids.map(c => level.get(c))) - 1));
+  }
   const used = [...new Set(level.values())].sort((a, b) => a - b); // no level left empty
   for (const [id, l] of level) level.set(id, used.indexOf(l));
   const rows = used.map(() => []);
@@ -4076,7 +4080,7 @@ $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.
 $('.schPlane').onmouseover = e => { const b = e.target.closest('.sBox'); schemeTwins(b); schemeInfo(b || $('.schPlane .sBox.on')); };
 $('.schPlane').onmouseleave = () => { schemeTwins(null); schemeInfo($('.schPlane .sBox.on')); };
 // schemeTwins lights the other copies of a shared leaf pointed at, as the pointer lights the one under it.
-const schemeTwins = b => { for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
+const schemeTwins = b => { for (const p of $('.schPlane').querySelectorAll('path.lit')) p.classList.remove('lit'); if (b) for (const p of b.closest('.sSec').querySelectorAll('path.e')) if (p.dataset.f === b.dataset.id || p.dataset.t === b.dataset.id) p.classList.add('lit'); for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
