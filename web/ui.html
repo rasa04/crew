@@ -3798,12 +3798,14 @@ function placeGroups({graph, groups, nodes, wires}, svg) {
 }
 // wireUp: each line's own way between its boxes where ELK put them — ELK's ways cross a group's border at ports of its
 // own placing, out of their way. The shortest way, level and upright, round every box (OFF clear of it): a turn costs
-// TURN of line, a crossing of a line laid before CROSSING, a stretch through a group neither end is in as long again,
-// one along a line laid before a quarter more (nudge sets them apart after). A line leaves its box from the middle of a
-// side it may use and comes into the other's the same way; within a group, down the way ELK laid it, into the top. The
+// TURN of line, a crossing of a line laid before CROSSING, a stretch through a group neither end is in or out of the
+// box its two ends span as long again, one along a line laid before a quarter more (nudge sets them apart after). A line leaves its box anywhere along a side
+// it may use, clear of the corners, and comes into the other's the same way: its middle, unless off it the way is
+// shorter (SLIDE of the offset); by no side that turns its back on the other box; within a group, down the way ELK
+// laid it, into the top. The
 // shortest lines first, each by A* over the grid the boxes' sides and middles and the gaps round the groups make; then
 // all set apart (nudge).
-const OFF = 12, TURN = 40, CROSSING = 50; // dearer, lines go round a row of boxes to cross none
+const OFF = 12, TURN = 40, CROSSING = 50, SLIDE = .05; // CROSSING dearer, lines go round a row of boxes to cross none
 function wireUp(ws, rects, frames) {
   const R = [...rects.values()], uniq = a => [...new Set(a.map(Math.round))].sort((p, q) => p - q);
   const xs = uniq([...R.flatMap(r => [r.l - OFF, r.l + r.w / 2, r.l + r.w + OFF]), ...frames.flatMap(f => [f.l - 20, f.r + 20])]);
@@ -3823,12 +3825,14 @@ function wireUp(ws, rects, frames) {
   const edge = (n, d) => d === 0 ? n : d === 1 ? n : d === 2 ? n - 1 : n - nx; // the step's edge, as hUse/vUse count it
   const can = (n, d) => d === 0 ? right[n] : d === 1 ? down[n] : d === 2 ? n % nx > 0 && right[n - 1] : n >= nx && down[n - nx];
   const across = (n, d) => d % 2 ? Math.max(hUse[n], n % nx ? hUse[n - 1] : 0) : Math.max(vUse[n], n >= nx ? vUse[n - nx] : 0); // lines running across at n
-  const ends = (key, out, only = 'tblr') => { // a box's ways out (in) by the sides only allows: its node off a side, the side's middle on the box, the way the line goes there
+  const ends = (key, out, only = 'tblr') => { // a box's ways out (in) by the sides only allows: a node off a side, its point on the box, the way the line goes there, how far off the side's middle
     const r = rects.get(key);
     if (!r) return [];
-    const cx = Math.round(r.l + r.w / 2), cy = Math.round(r.t + r.h / 2), t = Math.round(r.t - OFF), b = Math.round(r.t + r.h + OFF), l = Math.round(r.l - OFF), rr = Math.round(r.l + r.w + OFF);
-    return [['t', X.get(cx) + Y.get(t) * nx, [cx, r.t], 3], ['b', X.get(cx) + Y.get(b) * nx, [cx, r.t + r.h], 1], ['l', X.get(l) + Y.get(cy) * nx, [r.l, cy], 2], ['r', X.get(rr) + Y.get(cy) * nx, [r.l + r.w, cy], 0]]
-      .filter(([s, n]) => r.sides.includes(s) && only.includes(s) && free[n]).map(([, n, port, d]) => ({n, port, d: out ? d : (d + 2) % 4}));
+    const cx = r.l + r.w / 2, cy = r.t + r.h / 2, t = Math.round(r.t - OFF), b = Math.round(r.t + r.h + OFF), l = Math.round(r.l - OFF), rr = Math.round(r.l + r.w + OFF);
+    const across = xs.filter(x => x >= r.l + OFF && x <= r.l + r.w - OFF), down = ys.filter(y => y >= r.t + 8 && y <= r.t + r.h - 8); // the grid's lines that meet a side clear of its corners
+    return [...across.flatMap(x => [['t', X.get(x) + Y.get(t) * nx, [x, r.t], 3, x - cx], ['b', X.get(x) + Y.get(b) * nx, [x, r.t + r.h], 1, x - cx]]),
+      ...down.flatMap(y => [['l', X.get(l) + Y.get(y) * nx, [r.l, y], 2, y - cy], ['r', X.get(rr) + Y.get(y) * nx, [r.l + r.w, y], 0, y - cy]])]
+      .filter(([s, n]) => r.sides.includes(s) && only.includes(s) && free[n]).map(([, n, port, d, o]) => ({n, port, d: out ? d : (d + 2) % 4, off: OFF + SLIDE * Math.abs(o)}));
   };
   const g = new Float64Array(N * 4), back = new Int32Array(N * 4), heap = [];
   const push = (f, s) => { heap.push([f, s]); for (let i = heap.length - 1; i > 0;) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -3836,30 +3840,37 @@ function wireUp(ws, rects, frames) {
   const at = n => [xs[n % nx], ys[n / nx | 0]], manh = (n, m) => Math.abs(xs[n % nx] - xs[m % nx]) + Math.abs(ys[n / nx | 0] - ys[m / nx | 0]);
   const mid = w => (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.a)), far = w => (([a, b], [c, d]) => Math.abs(a - c) + Math.abs(b - d))(mid(w), (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.b)));
   for (const w of [...ws].sort((p, q) => far(p) - far(q))) {
-    const own = w.f === w.t, pick = (a, b) => a.length ? a : b, from = pick(own ? ends(w.a, true, 'blr') : [], ends(w.a, true)), to = pick(own ? ends(w.b, false, 't') : [], ends(w.b, false)), h = n => Math.min(...to.map(e => manh(n, e.n)));
+    const A = rects.get(w.a), B = rects.get(w.b);
+    if (!A || !B) { w.pts = w.elk; continue; }
+    const facing = (r, o) => 'tblr'.split('').filter(s => !(s === 't' && o.t >= r.t + r.h || s === 'b' && o.t + o.h <= r.t || s === 'l' && o.l >= r.l + r.w || s === 'r' && o.l + o.w <= r.l)).join(''); // its sides but the one turned from o
+    const own = w.f === w.t, pick = (a, b) => a.length ? a : b, from = pick(own ? ends(w.a, true, 'blr') : [], pick(ends(w.a, true, facing(A, B)), ends(w.a, true))), to = pick(own ? ends(w.b, false, 't') : [], pick(ends(w.b, false, facing(B, A)), ends(w.b, false)));
+    const span = [Math.min(A.l, B.l) - 2 * OFF, Math.max(A.l + A.w, B.l + B.w) + 2 * OFF, Math.min(A.t, B.t) - 2 * OFF, Math.max(A.t + A.h, B.t + B.h) + 2 * OFF];
+    const out = (n, m) => { const [x1, y1] = at(n), [x2, y2] = at(m); return Math.max(x1, x2) > span[1] || Math.min(x1, x2) < span[0] || Math.max(y1, y2) > span[3] || Math.min(y1, y2) < span[2]; };
+    const goal = new Map(), h = n => { const [x, y] = at(n); return Math.max(0, B.l - OFF - x, x - B.l - B.w - OFF) + Math.max(0, B.t - OFF - y, y - B.t - B.h - OFF); }; // the way left, at least: to the ring round the box the ends lie on
+    for (const e of to) (goal.get(e.n) || goal.set(e.n, []).get(e.n)).push(e);
     w.pts = w.elk;
     if (!from.length || !to.length) continue;
     g.fill(Infinity);
     back.fill(-1);
     heap.length = 0;
-    for (const e of from) { const s = e.n * 4 + e.d; g[s] = OFF; push(OFF + h(e.n), s); }
+    for (const e of from) { const s = e.n * 4 + e.d; if (e.off < g[s]) { g[s] = e.off; back[s] = -1; push(e.off + h(e.n), s); } }
     let best = Infinity, end = null, last = -1;
     while (heap.length) {
       const [f, s] = pop(), n = s >> 2, d = s & 3;
       if (f >= best) break;
       if (f > g[s] + h(n) + .001) continue; // laid cheaper since
-      for (const e of to) if (e.n === n && d !== (e.d + 2) % 4) { const c = g[s] + OFF + (d !== e.d ? TURN : 0); if (c < best) [best, end, last] = [c, e, s]; }
+      for (const e of goal.get(n) || []) if (d !== (e.d + 2) % 4) { const c = g[s] + e.off + (d !== e.d ? TURN : 0); if (c < best) [best, end, last] = [c, e, s]; }
       for (let nd = 0; nd < 4; nd++) {
         if (nd === (d + 2) % 4 || !can(n, nd)) continue;
         const m = n + step[nd], k = edge(n, nd), L = manh(n, m), use = nd % 2 ? vUse[k] : hUse[k], grp = nd % 2 ? vIn[k] : hIn[k];
-        const c = g[s] + L * (1 + use / 4 + (grp >= 0 && grp !== w.f && grp !== w.t ? 1 : 0)) + (nd === d ? CROSSING * across(n, d) : TURN);
+        const c = g[s] + L * (1 + use / 4 + (grp >= 0 && grp !== w.f && grp !== w.t || out(n, m) ? 1 : 0)) + (nd === d ? CROSSING * across(n, d) : TURN);
         if (c < g[m * 4 + nd]) { g[m * 4 + nd] = c; back[m * 4 + nd] = s; push(c + h(m), m * 4 + nd); }
       }
     }
     if (last < 0) continue;
     const chain = [];
     for (let s = last; s >= 0; s = back[s]) chain.unshift(s);
-    const start = from.find(e => e.n * 4 + e.d === chain[0]);
+    const start = from.filter(e => e.n * 4 + e.d === chain[0]).sort((p, q) => p.off - q.off)[0];
     for (let i = 1; i < chain.length; i++) { const n = chain[i - 1] >> 2, d = chain[i] & 3, k = edge(n, d); if (d % 2) vUse[k]++; else hUse[k]++; }
     w.pts = tidy([start.port, ...chain.map(s => at(s >> 2)), end.port]);
   }
