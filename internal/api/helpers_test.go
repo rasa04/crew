@@ -19,6 +19,7 @@ import (
 // Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
+	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := Serve(platform.Home()); err != nil {
 			os.Exit(1)

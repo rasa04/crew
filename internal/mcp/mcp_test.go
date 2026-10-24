@@ -23,6 +23,7 @@ import (
 // TestMain lets client.Dial start this binary as the daemon, as it starts
 // crew.
 func TestMain(m *testing.M) {
+	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := api.Serve(platform.Home()); err != nil {
 			os.Exit(1)
