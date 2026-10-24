@@ -3716,14 +3716,15 @@ function groupBlocks(sec, si, outs) {
     const at = new Map((stack.get(id) || []).map(c => { y += alone(c) ? SG1 : SG; const o = y; y += ht.get(c); return [c, o]; }));
     blocks.set(id, {at, h: y});
   }
-  return {sec, si, wrap, tree, boxes, ht, hung, alone, blocks, edges};
+  return {sec, si, wrap, tree, boxes, ht, hung, alone, blocks, edges, agents: new Set(nodes.filter(n => n.type === 'agent').map(n => String(n.id)))};
 }
 // elkGraph: the groups as one graph for ELK, laid out. A group is a node, a partition by its tier: the harnesses on top,
 // Crew under them, the agents, the plugins; one of no tier (the projects) goes where its links lead. A block is a node
 // in its group; a line to a box hung in its column comes in at a port on the column's right, level with the box; one
 // to its top box, at its top from above, at its right from below; any other end, at the block itself. A link up the
 // tiers is handed over turned, to point down them (ELK lays a line against its layers out round all of it), and drawn
-// as it goes.
+// as it goes; so is a line into an agent within its group: an agent stands over the role that brings it, near what it
+// reads.
 const ELKOPT = {
   'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', 'elk.partitioning.activate': 'true',
   'elk.edgeRouting': 'ORTHOGONAL', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.layered.thoroughness': 40, // the orders tried for the fewest crossings: 7 by default
@@ -3742,7 +3743,10 @@ async function elkGraph(s, groups, engine) {
     n.ports.push(p);
     return p.id;
   };
-  for (const g of groups) for (const e of g.edges) if (g.hung.get(String(e.to)) !== String(e.from)) wires.push({e, f: g.si, t: g.si, from: String(e.from), to: String(e.to), src: end(g, String(e.from), false), dst: end(g, String(e.to), true)});
+  for (const g of groups) for (const e of g.edges) {
+    const from = String(e.from), to = String(e.to), turned = g.agents.has(to);
+    if (g.hung.get(to) !== from) wires.push({e, f: g.si, t: g.si, from, to, turned, src: end(g, turned ? to : from, false), dst: end(g, turned ? from : to, true)});
+  }
   for (const k of s.links || []) {
     const a = of.get(String(k.from.sec)), b = of.get(String(k.to.sec));
     if (!a || !b) continue;
