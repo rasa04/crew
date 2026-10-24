@@ -349,7 +349,7 @@ func TestRulesGrouped(t *testing.T) {
 			got[sec.ID] = append(got[sec.ID], strings.TrimPrefix(n.ID, home))
 		}
 	}
-	if want := "harnesses:1 crew-rules:2 agents:3 plugins:3 projects:4"; strings.Join(tiers, " ") != want { // the harnesses, Crew under them, the agents and the plugins side by side
+	if want := "harnesses:1 crew-rules:2 agents:3 plugins:3 projects:0"; strings.Join(tiers, " ") != want { // the harnesses, Crew under them, the agents and the plugins side by side; the projects where their links run shortest
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
