@@ -245,10 +245,10 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one.asked .time { display: none; } /* the line is short: the question says more than the time */
 .rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: a grey glass with a faint edge — about to open, not open. */
-.rooms li { transition: background-color .12s, box-shadow .12s; }
-.rooms li:hover, .rooms li.hov, .rooms li:has(> .name:focus-visible) { outline: none; background: var(--row); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); }
+.rooms li, .pick { transition: background-color .12s, box-shadow .12s; }
+.rooms li:hover, .rooms li.hov, .rooms li:has(> .name:focus-visible), .pick:is(:hover, :focus-visible) { outline: none; background: var(--row); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); }
 .rooms li > .name:focus-visible { outline: none; }
-.rooms li.on, .rooms li.on:hover { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, var(--side)), color-mix(in srgb, var(--accent) 8%, var(--side))); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 18px -6px color-mix(in srgb, var(--accent) 50%, transparent); } /* the open room: glass of the accent, its edge lit; a hover is the same glass, grey */
+.rooms li.on, .rooms li.on:hover, .pick.on { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, var(--side)), color-mix(in srgb, var(--accent) 8%, var(--side))); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 18px -6px color-mix(in srgb, var(--accent) 50%, transparent); } /* the open room: glass of the accent, its edge lit; a hover is the same glass, grey */
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rooms .mark { font-size: calc(11px * var(--fs, 1)); margin-left: 5px; }
 .rooms .name.topic { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
@@ -602,6 +602,50 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
 #dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
+/* A room's scheme: a glass sheet under the header's island, its messages below it; folded, its title alone.
+   Sections are headings, groups cards in a grid, nodes rows; a part clicked is picked, in the open room's glass. */
+#scheme { flex: none; display: flex; flex-direction: column; max-height: 55vh; margin: calc(var(--head) + 8px) var(--gut) 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
+main.scheme #log { padding-top: 12px; }
+main.scheme #dayPill { top: 8px; }
+main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under the sheet, over the feed */
+.schHead { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+.schHead b { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.schHead .icon { padding: 4px; }
+.schHead svg { transition: transform .2s; }
+#scheme.shut .schHead svg { transform: rotate(-90deg); }
+#scheme.shut .schBody { display: none; }
+.schBody { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
+.schBody > .hint { margin: 0 4px 4px; }
+.sSec + .sSec { margin-top: 14px; }
+.sSec > .sHead { margin: 0 0 6px; padding: 4px 6px; border-radius: 7px; }
+.sHead h4 { margin: 0; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.sHead p { margin: 1px 0 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
+.sGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 8px; align-items: start; }
+.sCard { padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--bg) 45%, transparent); }
+.sCard > .sHead { padding: 4px 8px; border-radius: 8px; }
+.sCard > .sHead h4 { color: var(--fg); text-transform: none; letter-spacing: 0; font-size: calc(13px * var(--fs, 1)); }
+.pick { --row: color-mix(in srgb, var(--fg) 6%, transparent); cursor: pointer; }
+.sNode { padding: 4px 8px; border-radius: 7px; font-size: calc(12.5px * var(--fs, 1)); line-height: 1.4; }
+.sTop { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; } /* the pills by the name, under it when they do not fit */
+.sName { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.sName code { font: calc(12px * var(--fs, 1))/1.4 var(--mono); overflow-wrap: anywhere; }
+.sSub, .sNote, .sLink { color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
+.sPills { flex: 0 1 auto; margin-left: auto; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; }
+.sPill { font-size: calc(10.5px * var(--fs, 1)); line-height: 16px; padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--fg) 8%, transparent); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sPill.warn { color: var(--amber); background: var(--amber-bg); font-weight: 600; }
+.sLink[data-at] { cursor: pointer; }
+.sLink[data-at]:hover { color: var(--fg); text-decoration: underline; text-underline-offset: 2px; }
+.sWarn { display: none; color: var(--amber); font-size: calc(12px * var(--fs, 1)); }
+.pick.on .sWarn { display: block; } /* picked, a problem says itself whole */
+.sKids { margin: 0 0 2px 14px; padding-left: 4px; border-left: 1px solid var(--line); }
+/* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
+#spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
+#spot .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#spot .icon.x { width: 24px; height: 24px; border-radius: 50%; }
+.spotLine { display: block; width: fit-content; max-width: 100%; margin: 0 0 4px; padding: 1px 8px; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text); font-size: calc(12px * var(--fs, 1)); text-align: left; overflow-wrap: anywhere; }
+.spotLine:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .msg { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
 .msg.cont { margin-top: 2px; }
 .msg > .av, .msg > .gap { width: 32px; height: 32px; font-size: calc(12px * var(--fs, 1)); flex: none; }
@@ -1178,7 +1222,7 @@ aside summary:hover { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
   .node.run::after, .node.wait::after { animation: none; opacity: 0; }
-  .rooms li { transition: none !important; }
+  .rooms li, .pick, .schHead svg { transition: none !important; }
   .av.loop .turn, .av.loop .run { animation: none; }
   .av.face, .av.face * { animation: none !important; }
   #doing .row, #doing .row::before, #doing .act { animation: none !important; }
@@ -1217,6 +1261,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
+  <div id="scheme" hidden><div class="schHead"><b></b><button class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div><div class="schBody"></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1226,6 +1271,7 @@ aside summary:hover { color: var(--fg); }
     <div id="pins" hidden></div>
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
+    <div id="spot" hidden><span class="t"></span><button class="icon x" type="button">×</button></div>
     <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
@@ -1257,7 +1303,7 @@ aside summary:hover { color: var(--fg); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('crew.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято'}, cleared: 'убрано',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', context: 'Контекст', contextNote: 'до автосжатия, по ролям; без выбора — как в файле роли', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
   profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
@@ -1276,6 +1322,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
+  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом',
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1316,7 +1363,7 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted'}, cleared: 'cleared',
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', context: 'Context', contextNote: 'before auto-compaction, by role; none picked: as the role\'s file says', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
   profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
@@ -1335,6 +1382,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
+  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this',
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -1616,6 +1664,7 @@ function wheel(name) {
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
 const STEPS = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod', 'accepted'];
 const PIPE = ['ai', 'build', 'e2e', 'audit', 'qa', 'ship']; // the order of pipeline rooms
+const piped = r => !!(r.step || r.scheme || r.pipeline); // listed with the pipeline: a step's room, a scheme's, one of Crew's own
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
 const stepOf = v => {
   const t = (v || '').trim(), [w, ...rest] = t.split(/\s+/);
@@ -1673,6 +1722,7 @@ const GLYPHS = {
   mute: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
+  scheme: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 // still: this human asked their system for less motion; what moves holds still.
@@ -2063,10 +2113,10 @@ function renderRooms(rooms, picked = false) {
   firstVisit = firstMe = false;
   prefs.set('seen', seen);
   prefs.set('seenMe', seenMe);
-  const at = r => (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step));
-  const pipe = rooms.filter(r => r.step && !r.archived).sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name)); // every task passes these, in this order
+  const at = r => r.step ? (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step)) : PIPE.length + 1;
+  const pipe = rooms.filter(r => piped(r) && !r.archived).sort((a, b) => at(a) - at(b) || (a.topic || a.name).localeCompare(b.topic || b.name)); // every task passes the steps, in this order; Crew's own rooms after them
   const hold = !picked && shownAt.size > 0 && matchMedia('(hover: hover)').matches && $('nav').matches(':hover'); // a touch screen's :hover sticks after a tap
-  const live = sortRooms(rooms.filter(r => !r.archived && !r.step), hold), away = rooms.filter(r => r.archived);
+  const live = sortRooms(rooms.filter(r => !r.archived && !piped(r)), hold), away = rooms.filter(r => r.archived);
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
   const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
@@ -2104,9 +2154,9 @@ function renderRooms(rooms, picked = false) {
     const lead = r.responsible ? avatar(r.responsible) : el('span', 'dot'); // a pipeline row and an epic's head put their own in its place
     lead.classList.add('lead');
     const li = el('li', r.name === room ? 'on' : '', lead,
-      el('span', 'name' + (r.topic ? ' topic' : ''), pin && !r.step ? el('span', 'pinned', glyph('pin')) : null, r.muted ? el('span', 'pinned muted', glyph('mute')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
+      el('span', 'name' + (r.topic ? ' topic' : ''), pin && !piped(r) ? el('span', 'pinned', glyph('pin')) : null, r.muted ? el('span', 'pinned muted', glyph('mute')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
       el('span', 'time' + (r.deaf ? ' deaf' : ''), el('span', 'at', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
-        el('span', 'roomActs', r.step ? null : roomBtn('pin', pin, pin ? T.unpin : T.pin, () => { // a pipeline room is on top already
+        el('span', 'roomActs', piped(r) ? null : roomBtn('pin', pin, pin ? T.unpin : T.pin, () => { // a pipeline room is on top already
           pinned = pin ? pinned.filter(n => n !== r.name) : [...pinned, r.name];
           prefs.set('pinned', pinned);
           renderRooms(allRooms, true);
@@ -2198,7 +2248,8 @@ function renderRooms(rooms, picked = false) {
   $('#pipeSec').hidden = !pipe.length;
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
-    li.firstChild.replaceWith(el('span', 'num lead', GLYPHS[r.step] ? glyph(r.step) : String(i + 1)));
+    const k = r.step || (r.scheme ? 'scheme' : '');
+    li.firstChild.replaceWith(el('span', 'num lead' + (k ? '' : ' dot'), GLYPHS[k] ? glyph(k) : k ? String(i + 1) : null)); // a room of no step, a dot
     li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
@@ -2494,7 +2545,8 @@ function renderFeed(st) {
         if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
         const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
-        const [body, rest] = mdFiles(b.text, b.files || []);
+        const asks = /^📍 (.+)\n?/.exec(b.text); // asked about a part of the scheme: its path a chip that shows it
+        const [body, rest] = mdFiles(asks ? b.text.slice(asks[0].length) : b.text, b.files || []);
         const text = el('div', 'text md', body);
         for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
         if (to.length) {
@@ -2505,6 +2557,12 @@ function renderFeed(st) {
             return taggable(mark, n);
           });
           (first && first.tagName === 'P' ? first : text).prepend(...marks);
+        }
+        if (asks) {
+          const c = el('button', 'spotLine', '📍 ' + asks[1]);
+          c.type = 'button';
+          c.onclick = () => pickSpot(asks[1], true);
+          text.prepend(c);
         }
         const files = filesOf(rest);
         const aside = kindOf[v.from] !== 'human' && (b.to || []).length > 0 && !forMe(b.to); // one agent to another: this human only overhears
@@ -3402,7 +3460,7 @@ async function loadRoom() {
   $('#homePage').hidden = !home;
   if (settings || home) {
     document.body.classList.add('noroom');
-    $('main header').hidden = $('#composer').hidden = $('#feed').hidden = true;
+    $('main header').hidden = $('#composer').hidden = $('#feed').hidden = $('#scheme').hidden = true;
     if (home) { $('#settingsPage').hidden = true; return; } // loadRooms draws it once the rooms are in, again on every event
     if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; await renderSettings(); }
     return;
@@ -3450,7 +3508,108 @@ function show(st) {
   renderInfo(st);
   renderDoing();
   renderSeen();
+  renderScheme(st).catch(e => { $('#err').textContent = e.message; });
 }
+
+// A room whose card names a scheme (scheme=architecture.scheme.json) draws it
+// over its messages: the newest file of that name posted there. A part clicked
+// is picked: the next message asks about it, its path on its first line.
+const deepScheme = new Map(); // room and file → the file posted before what the feed reads, or null
+let spot = ''; // the part picked: "Section › Group › Node"
+async function renderScheme(st) {
+  const box = $('#scheme'), name = st.card.scheme || '';
+  box.hidden = !name;
+  $('main').classList.toggle('scheme', !!name);
+  if (!name) return;
+  const find = es => es.findLast(v => v.kind === 'msg' && v.body.files?.some(f => f.name === name))?.body.files.findLast(f => f.name === name);
+  let f = find(st.entries);
+  if (!f && st.entries.length >= (roomLimit.get(st.name) || 300)) { // ponytail: posted before what the feed reads, it is looked for once, 5000 back; posted again, it is among the newest
+    const k = st.name + '\n' + name;
+    if (!deepScheme.has(k)) deepScheme.set(k, api(`/api/room?limit=5000&name=${encodeURIComponent(st.name)}`).then(x => find(x.entries) || null, () => null));
+    f = await deepScheme.get(k);
+  }
+  const key = st.name + '\n' + (f?.sha || '');
+  if (box.dataset.key === key) return; // drawn already: the DOM stays as it is
+  box.dataset.key = key;
+  box.classList.toggle('shut', !!(prefs.get('schemeShut') || {})[st.name]);
+  schemeFold();
+  $('.schHead b').textContent = name;
+  let s = null;
+  if (f) try { s = await (await fetch(BASE + '/api/blob/' + blobName(f))).json(); } catch {}
+  if (box.dataset.key !== key) return; // another room or file meanwhile
+  if (!Array.isArray(s?.sections)) { // a file not on this device yet comes with a next event
+    if (f) box.dataset.key = '';
+    $('.schBody').replaceChildren(el('p', 'hint', T.noScheme));
+    return;
+  }
+  $('.schHead b').textContent = s.title || name;
+  const at = new Map(); // a node's id and title → its row: where a link leads
+  const pick = (cls, path, ...kids) => {
+    const n = el('div', cls + ' pick', ...kids);
+    [n.dataset.path, n.tabIndex, n.role] = [path.join(' › '), 0, 'button'];
+    return n;
+  };
+  const head = x => [el('h4', '', x.title || x.id), x.note ? el('p', '', x.note) : null];
+  const node = (n, path) => {
+    const p = [...path, n.title || n.id], to = n.link?.to;
+    const warn = n.warn ? el('span', 'sPill warn', '⚠') : null;
+    if (warn) warn.dataset.tip = n.warn;
+    const who = n.who ? el('span', 'sPill', n.who) : null;
+    if (who) who.dataset.tip = n.who; // cut short, it says itself whole on hover
+    const row = pick('sNode', p,
+      el('div', 'sTop', el('span', 'sName', el('code', '', n.title || n.id), n.sub ? el('span', 'sSub', n.sub) : null),
+        el('span', 'sPills', warn, n.size ? el('span', 'sPill', n.size) : null, who)),
+      n.note ? el('div', 'sNote', n.note) : null,
+      to ? el('div', 'sLink', '→ ' + to, n.link.kind ? ' · ' + n.link.kind : null) : null,
+      n.warn ? el('div', 'sWarn', '⚠ ' + n.warn) : null);
+    if (to) row.querySelector('.sLink').dataset.to = to;
+    for (const k of [n.id, n.title]) if (k && !at.has(k)) at.set(k, row);
+    return [row, n.children?.length ? el('div', 'sKids', ...n.children.flatMap(c => node(c, p))) : null];
+  };
+  $('.schBody').replaceChildren(...s.sections.map(sec => el('section', 'sSec', pick('sHead', [sec.title || sec.id], ...head(sec)),
+    el('div', 'sGrid', ...(sec.groups || []).map(g => el('div', 'sCard', pick('sHead', [sec.title || sec.id, g.title || g.id], ...head(g)),
+      ...(g.nodes || []).flatMap(n => node(n, [sec.title || sec.id, g.title || g.id]))))))));
+  for (const l of box.querySelectorAll('.sLink[data-to]')) if (at.has(l.dataset.to)) l.dataset.at = at.get(l.dataset.to).dataset.path; // leads somewhere on the scheme: clickable
+  pickSpot(spot);
+}
+// pickSpot picks a part of the scheme by its path, '' none; shown, it unfolds the scheme and scrolls to it.
+function pickSpot(path, show) {
+  spot = path;
+  const box = $('#scheme');
+  for (const x of box.querySelectorAll('.pick.on')) x.classList.remove('on');
+  const n = path ? [...box.querySelectorAll('.pick')].find(x => x.dataset.path === path) : null;
+  n?.classList.add('on');
+  $('#spot').hidden = !path || SHARED;
+  $('#spot .t').textContent = '📍 ' + path;
+  if (n && show) {
+    if (box.classList.contains('shut')) schemeFold(false);
+    n.scrollIntoView({block: 'nearest', behavior: still() ? 'auto' : 'smooth'});
+  }
+}
+// schemeFold folds the scheme or unfolds it, kept per room; with no word, its button says how it stands.
+function schemeFold(shut) {
+  const box = $('#scheme'), b = $('.schHead button');
+  if (shut !== undefined) {
+    box.classList.toggle('shut', shut);
+    const all = prefs.get('schemeShut') || {};
+    if (shut) all[room] = true; else delete all[room];
+    prefs.set('schemeShut', all);
+  }
+  tip(b, box.classList.contains('shut') ? T.schemeOpen : T.schemeFold);
+  b.setAttribute('aria-expanded', String(!box.classList.contains('shut')));
+}
+$('.schHead').onclick = () => schemeFold(!$('#scheme').classList.contains('shut'));
+$('.schBody').onclick = e => {
+  const l = e.target.closest('.sLink');
+  if (l) { if (l.dataset.at) pickSpot(l.dataset.at, true); return; } // a link leads to its node, or nowhere
+  const n = e.target.closest('.pick');
+  if (n) pickSpot(n.dataset.path === spot ? '' : n.dataset.path); // picked again, let go
+};
+$('.schBody').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pick')) { e.preventDefault(); e.target.click(); } };
+new ResizeObserver(() => $('main').style.setProperty('--sch', $('#scheme').offsetHeight + 'px')).observe($('#scheme'));
+$('#spot button').onclick = () => pickSpot('');
+tip($('#spot button'), T.unspot);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
 
 let timer, refreshErr = '', roomDue = false;
 // headButtons: the room's archive as it stands, each time the rooms come in:
@@ -4151,11 +4310,12 @@ $('#composer').onsubmit = async e => {
     ready();
     return;
   }
+  if (spot) v = `📍 ${spot}\n${v}`; // about the part picked on the scheme
   const body = /^\s*>/m.test(v) ? quoting(v, text.querySelector('.q')?.dataset.id) : {text: v};
   const box = $('#composer .box'), bs = getComputedStyle(box), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
   const was = {rect: box.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before};
   if (await post('msg', files.length ? {...body, files} : body)) {
-    text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+    text.value = ''; attached = []; showAttached(); suggest(); pickSpot(''); $('#log').scrollTop = $('#log').scrollHeight;
     sent = was;
     setTimeout(() => { if (sent === was) { sent = null; if (!text.firstChild) text.blur(); } }, 1500); // no message to turn into: the box slides away
   }
@@ -4417,6 +4577,7 @@ function route() {
   unmode(); room = pathRoom(); document.body.classList.remove('info');
   if (room !== SETTINGS && room !== HOME) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
+  pickSpot(''); // nor a part of its scheme
   $('#err').textContent = ''; // an error belongs to the page it came on
   // A picked room comes at once, not after the debounce that gathers events.
   clearTimeout(timer);
