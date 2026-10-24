@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -132,20 +133,15 @@ func Build(root, home string, l Live) Scheme {
 }
 
 // The rules' groups, each a section of its own: the harnesses' own rules, settings and memory; Crew's folder, its
-// data, its orchestrator, its mods and its loops (Crew runs them, a plugin's command is what they run); what
-// plugins bring — their roles and agents, skills, commands — and the projects their tasks go to. The edges across
-// them are the scheme's links.
-var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"plugins", "Плагины Crew"}}
+// data, its mods and its loops (Crew runs them, a plugin's command is what they run); the agents, the orchestrator
+// among them — what works, whoever brought its role; what plugins bring as tools and framework — roles, skills,
+// commands — and the projects their tasks go to. The edges across them are the scheme's links.
+var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"agents", "Агенты"}, {"plugins", "Плагины Crew"}}
 
 func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
 	in := map[string]string{}
 	for _, n := range s.Nodes {
 		in[n.ID] = group(n, root, projects, home, data)
-	}
-	for _, e := range s.Edges { // a role's agent goes with the file of the role
-		if f := s.byID[e.From]; strings.HasPrefix(e.To, "agent:") && e.To != "agent:orchestrator" && f != nil && f.Type == "file" {
-			in[e.To] = in[e.From]
-		}
 	}
 	secs := map[string]*Section{}
 	for _, g := range groups {
@@ -169,19 +165,65 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 			out = append(out, *secs[g.id])
 		}
 	}
-	return out, links
+	return order(out, links), links
 }
 
-// group: which of the rules' groups a node is in. A path of a plugin's (under a harness's plugins/) or of a project
-// is the plugins'; one under Crew's folder or its data, Crew's; any other, a harness's.
+// order: the groups side by side so that neighbours share the most links, the fewest going over a group between
+// them; of orders as good, the nearest the groups' own.
+func order(secs []Section, links []*Link) []Section {
+	pair := func(a, b string) [2]string { return [2]string{min(a, b), max(a, b)} }
+	w := map[[2]string]int{}
+	for _, l := range links {
+		w[pair(l.From.Sec, l.To.Sec)]++
+	}
+	idx := make([]int, len(secs))
+	for i := range idx {
+		idx[i] = i
+	}
+	best, score := slices.Clone(idx), math.MinInt
+	var perm func(k int)
+	perm = func(k int) {
+		if k == len(idx) {
+			s := 0
+			for i := range idx {
+				if i > 0 {
+					s += 100 * w[pair(secs[idx[i-1]].ID, secs[idx[i]].ID)]
+				}
+				s -= abs(i - idx[i])
+			}
+			if s > score {
+				best, score = slices.Clone(idx), s
+			}
+			return
+		}
+		for i := k; i < len(idx); i++ {
+			idx[k], idx[i] = idx[i], idx[k]
+			perm(k + 1)
+			idx[k], idx[i] = idx[i], idx[k]
+		}
+	}
+	perm(0)
+	out := make([]Section, len(secs))
+	for i, j := range best {
+		out[i] = secs[j]
+	}
+	return out
+}
+
+func abs(n int) int { return max(n, -n) }
+
+// group: which of the rules' groups a node is in. An agent is the agents'; a path of a plugin's (under a harness's
+// plugins/) or of a project, the plugins'; one under Crew's folder or its data, Crew's; any other, a harness's.
 func group(n *Node, root string, projects []string, home, data string) string {
 	kind, _, _ := strings.Cut(n.ID, ":")
 	switch {
 	case n.Harness:
 		return "harnesses"
-	case n.ID == "agent:orchestrator" || n.Type == "mod" || kind == "loops":
+	case n.Type == "agent":
+		return "agents"
+	case n.Type == "mod" || kind == "loops":
 		return "crew-rules"
-	case slices.Contains([]string{"agent", "plugin", "cmd"}, kind):
+	case slices.Contains([]string{"plugin", "cmd"}, kind):
 		return "plugins"
 	}
 	p := resolved(n.ID)

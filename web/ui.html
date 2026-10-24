@@ -3792,7 +3792,7 @@ function drawSection(sec, si) {
   const rows = used.map(() => []);
   // A node with no line in its section (its lines run to other sections) takes no part in the order: nothing pulls it
   // near the others, and left where the packing put it, it spread its group wide. It stands after its row, below.
-  const lone = [...byId.keys()].filter(id => !hung.has(id) && !ups.has(id) && !downs.has(id));
+  const lone = lr ? [] : [...byId.keys()].filter(id => !hung.has(id) && !ups.has(id) && !downs.has(id)); // left to right, levels are columns: they keep their place
   for (const id of byId.keys()) if (!hung.has(id) && !lone.includes(id)) rows[level.get(id)].push(id);
   // An edge is a chain of points, a point in each level it crosses: its line runs in that point's slot, never under a box.
   const chains = layered.map((e, i) => {
@@ -3887,17 +3887,20 @@ function drawSection(sec, si) {
     for (const r of rows.slice(0, -1).reverse()) settle(r, id => median(id, down2.get(id)));
   }
   for (const r of rows) settle(r, id => median(id, both(id)));
-  for (const id of lone) { // right after the last of its row, as close as the gap allows; a row of none, at the left
-    const r = rows[level.get(id)], ends = r.map(x => at.get(x) + wide(x) / 2);
-    at.set(id, (ends.length ? Math.max(...ends) + (lr ? LGAP : GX) : Math.min(0, ...[...at].map(([x, v]) => v - wide(x) / 2))) + wide(id) / 2);
-    r.push(id);
-  }
+  // The lone stand in a column beside the tree, on the side their links go: to sections before this one on the
+  // left, after it on the right; each its own height, so their lines run level apart and short. None but them: one column.
+  const secAt0 = x => (schemeData?.sections || []).findIndex(q => String(q.id) === String(x));
+  const towards = id => (schemeData?.links || []).reduce((a, l) => a + [[l.from, l.to], [l.to, l.from]].reduce((b, [me, other]) => b + (String(me.sec) === String(sec.id) && String(me.id) === id0(id) ? (secAt0(other.sec) < si ? -1 : 1) : 0), 0), 0);
+  const placed = [...at].filter(([id]) => byId.has(id)), cols = [[], []], loneY = new Map();
+  for (const id of lone) cols[!placed.length || towards(id) >= 0 ? 1 : 0].push(id);
+  const L = placed.length ? Math.min(...placed.map(([id, x]) => x - wide(id) / 2)) : 0, R = placed.length ? Math.max(...placed.map(([id, x]) => x + wide(id) / 2)) : -GX - BOX;
+  cols.forEach((col, right) => { let y = PAD; for (const id of col) { at.set(id, right ? R + GX + BOX / 2 : L - GX - BOX / 2); loneY.set(id, y); y += ht.get(id) + SG; } });
   // Where each stands. Top-down: a row a level, its height its tallest block; X is a centre across. Left to right:
   // a column a level, BOX wide; Y is a centre down it, a block's middle.
   const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
   const top = [], h = [], A = id => at.get(id) - lo + PAD, colX = k => PAD + k * (BOX + CG);
   rows.forEach((r, i) => { h[i] = Math.max(0, ...r.filter(id => byId.has(id)).map(tall)); top[i] = i ? top[i - 1] + h[i - 1] + GY : PAD; });
-  const w = lr ? 2 * PAD + rows.length * (BOX + CG) - CG : hi - lo + 2 * PAD, H = lr ? hi - lo + 2 * PAD : (top.at(-1) || 0) + (h.at(-1) || 0) + PAD;
+  const w = lr ? 2 * PAD + rows.length * (BOX + CG) - CG : hi - lo + 2 * PAD, H = Math.max(lr ? hi - lo + 2 * PAD : (top.at(-1) || 0) + (h.at(-1) || 0) + PAD, ...[...loneY].map(([id, y]) => y + ht.get(id) + PAD));
   const left = id => lr ? colX(level.get(id)) : A(id) - BOX / 2, up = id => lr ? A(id) - tall(id) / 2 : top[level.get(id)]; // a box's corner
   for (const r of rows) for (const id of r.filter(id => byId.has(id))) {
     let y = up(id);
@@ -3905,6 +3908,7 @@ function drawSection(sec, si) {
     y += ht.get(id);
     for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: left(id) + ind(c) + 'px', top: (y += gap(c)) + 'px'}); y += ht.get(c); }
   }
+  for (const [id, y] of loneY) Object.assign(boxes.get(id).style, {left: A(id) - BOX / 2 + 'px', top: y + 'px'});
   Object.assign(tree.style, {width: w + 'px', height: H + 'px'});
   Object.assign(wrap.style, {width: w + 'px', height: H + LABEL + 'px'});
   // Edges under the boxes, smooth. Top-down: down from the box (or out of its side to a lane right of its column) to the

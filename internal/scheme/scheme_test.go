@@ -340,6 +340,7 @@ func TestRulesGrouped(t *testing.T) {
 	s.link(p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), "agent:x", "", "")
 	s.link("agent:x", p(".crew/journals"), "reads", "")
 	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
+	s.link(p("crew/AGENTS.md"), "plugin:crew", "", "")
 	secs, links := grouped(s, root, []string{work}, home, data)
 	got := map[string][]string{}
 	for _, sec := range secs {
@@ -349,20 +350,48 @@ func TestRulesGrouped(t *testing.T) {
 	}
 	want := map[string][]string{
 		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
-		"crew-rules": {"/crew/AGENTS.md", "agent:orchestrator", "plugin:crew", "/.crew/journals", "loops:ctx"}, // loops are Crew's, whatever command they run
-		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/work/core/CLAUDE.md"},
+		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"}, // loops are Crew's, whatever command they run
+		"agents":     {"agent:orchestrator", "agent:x"},                                  // what works, whoever brought its role
+		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "/work/core/CLAUDE.md"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("groups:\n got %v\nwant %v", got, want)
 	}
-	if len(secs[2].Edges) != 1 || secs[2].Edges[0].To != "agent:x" {
-		t.Errorf("the plugins' own edge: %v", secs[2].Edges)
+	for _, sec := range secs {
+		if sec.ID == "crew-rules" && (len(sec.Edges) != 1 || sec.Edges[0].To != "plugin:crew") {
+			t.Errorf("Crew's own edge: %v", sec.Edges)
+		}
 	}
 	var across []string
 	for _, l := range links {
 		across = append(across, l.From.Sec+">"+l.To.Sec+" "+l.Kind)
 	}
-	if want := []string{"harnesses>crew-rules ", "plugins>crew-rules reads", "crew-rules>harnesses reads"}; !reflect.DeepEqual(across, want) {
+	if want := []string{"harnesses>crew-rules ", "plugins>agents ", "agents>crew-rules reads", "agents>harnesses reads"}; !reflect.DeepEqual(across, want) {
 		t.Errorf("links: %v, want %v", across, want)
+	}
+}
+
+// Groups that share many links stand next to each other; of orders as good, the nearest the groups' own.
+func TestGroupsOrderedByLinks(t *testing.T) {
+	secs := []Section{{ID: "h"}, {ID: "c"}, {ID: "a"}, {ID: "p"}}
+	var links []*Link
+	for pair, n := range map[[2]string]int{{"a", "p"}: 8, {"c", "p"}: 6, {"a", "c"}: 6, {"a", "h"}: 5, {"c", "h"}: 2} {
+		for range n {
+			links = append(links, &Link{From: End{Sec: pair[0]}, To: End{Sec: pair[1]}})
+		}
+	}
+	var ids []string
+	for _, s := range order(secs, links) {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, " ") != "h a p c" {
+		t.Errorf("order %v, want h a p c: 19 of 27 links between neighbours", ids)
+	}
+	ids = nil
+	for _, s := range order(secs, nil) {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, " ") != "h c a p" {
+		t.Errorf("no links: %v, want the groups' own order", ids)
 	}
 }
