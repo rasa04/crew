@@ -100,6 +100,7 @@ type Mod = {
   // Subagents a fresh one took over from (afresh): never handed events again.
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
+  freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
 }
 
@@ -423,6 +424,11 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
 // ponytail: one mark for every role; a page setting beside the roles' windows when one role needs its own.
 const FRESH_AT = 150_000
 
+// FRESH_GAP_MS: a name starts afresh at most once in this time. A journal of
+// 100k+ bytes puts a successor near FRESH_AT at its start, and it would start
+// afresh again every few turns, writing its whole context anew each time.
+const FRESH_GAP_MS = 30 * 60_000
+
 // ROLE: an agent type of a role, crew-tester or its copy crew:crew-tester; the role its group.
 const ROLE = /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/
 
@@ -431,7 +437,9 @@ const ROLE = /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/
 // journal at every turn's end, so between turns the successor loses nothing.
 // Its model and its role's copy come from the agent.spawn hook below, as for
 // the orchestrator's spawns; its effort is its agent file's, a spawn takes
-// none. Only a role's agent: its rules say where its journal is. A context
+// none. ponytail: the page's effort reaches only the Agent tool's spawns; a
+// copy of each role with that effort (as copyRoles does for windows) when it
+// differs from the file's. Only a role's agent: its rules say where its journal is. A context
 // it cannot learn (a crew without `context`), or a spawn refused or failing,
 // and old is woken as before.
 async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[]): Promise<boolean> {
@@ -439,7 +447,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     const file = `${await sessionDir($)}/subagents/agent-${old}`
     const { exitCode, stdout } = await $.process.run(['crew', 'context', `${file}.jsonl`], { timeoutMs: ASK_MS })
     const tokens = exitCode === 0 ? Number(stdout.trim()) : 0
-    if (!(tokens >= FRESH_AT)) return false
+    if (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS) return false
     type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
     if (type === undefined || !ROLE.test(type)) return false
     const prompt = `You take over as ${name}: your predecessor under this name ran its context full. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}`
@@ -450,6 +458,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     const id = started.agentId ?? (started.deny === undefined ? (await under()).find(x => !had.includes(x)) : undefined)
     if (id === undefined) return false
     m.retired.add(old)
+    m.freshAt.set(name, Date.now())
     m.names.set(id, name)
     m.handed.set(id, { name, to: id })
     $.ui.toast(`${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
@@ -659,7 +668,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

@@ -896,7 +896,7 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
 // command), its events coming a moment apart; a spawn under a name, slower
 // than that, answers deny or a new agent, listed first: only its
 // predecessor's retirement keeps the older from being picked.
-type Sub = { type?: string; status?: AgentInfo['status']; context?: string; deny?: boolean; events: string[] }
+type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; events: string[] }
 function crowd(on: On, subs: Record<string, Sub>) {
   quick(on)
   const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string }[] = [], submitted: string[] = [], toasts: string[] = []
@@ -926,7 +926,7 @@ function crowd(on: On, subs: Record<string, Sub>) {
   on('process.run', (_$, e) => {
     if (e.argv[1] !== 'context') return { value: { exitCode: 0, stdout: '', stderr: '' } }
     const id = /agent-(ag-[\w-]+)\.jsonl$/.exec(e.argv[2])?.[1]
-    const context = id?.endsWith('-2') ? '80000' : Object.entries(subs).find(([n]) => `ag-${n}` === id)?.[1].context
+    const context = id?.endsWith('-2') ? Object.entries(subs).find(([n]) => `ag-${n}-2` === id)?.[1].successor ?? '80000' : Object.entries(subs).find(([n]) => `ag-${n}` === id)?.[1].context
     return { value: context === undefined ? { exitCode: 1, stdout: '', stderr: 'crew: unknown command "context"' } : { exitCode: 0, stdout: `${context}\n`, stderr: '' } }
   })
   on('process.spawn', spawnWatch(async function* (name) {
@@ -973,4 +973,13 @@ test('a subagent under the mark, at work past it, of a size unknown, of no role,
   await until(() => expect([...sent].sort()).toEqual(['ag-busy', 'ag-plain', 'ag-refused', 'ag-under', 'ag-unknown']))
   expect(spawned.map(s => s.description)).toEqual(['refused']) // a running step is never cut
   expect(submitted).toEqual([])
+})
+
+test('a successor past the mark soon after it took over is woken, not replaced again', async ($, on) => {
+  const events = ['09:00 [T-1] rasa → sub-1: go on', '09:01 [T-1] rasa → sub-1: and this']
+  const { sent, spawned } = crowd(on, { 'sub-1': { context: '150000', successor: '160000', events } }) // a thick journal: the successor starts near the mark
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(sent).toEqual(['ag-sub-1-2']))
+  expect(spawned.length).toBe(1)
 })
