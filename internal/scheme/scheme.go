@@ -140,14 +140,14 @@ func Build(root, home string, l Live) Scheme {
 // The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, what is
 // installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
 // harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
-// is what they run), under them; then side by side the agents — what works, whoever brought its role — and what the
+// is what they run), under them; then the agents — what works, whoever brought its role — and under them what the
 // Crew plugins bring as tools and framework: roles, skills, commands. The projects the agents' tasks go to, their
 // repositories' own rules, have no tier: the page puts them where their links run shortest. The edges across the
 // groups are the scheme's links.
 var groups = []struct {
 	id, title string
 	tier      int
-}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 3}, {"projects", "Проекты", 0}}
+}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 4}, {"projects", "Проекты", 0}}
 
 func grouped(s Section, root string, projects, plugins []string, data string) ([]Section, []*Link) {
 	in := map[string]string{}

@@ -356,6 +356,7 @@ func (d *Daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path
 	mux.HandleFunc("GET /-/settings", page)
 	mux.HandleFunc("GET /fonts/{file}", web.ServeFont)
+	mux.HandleFunc("GET /elk.js", web.ServeELK)
 	mux.HandleFunc("GET /sw.js", serveStatic("text/javascript; charset=utf-8", web.SW))
 	mux.HandleFunc("GET /icon.png", serveStatic("image/png", web.Icon))
 	// Notifications on a device: the page subscribes with the daemon's VAPID key.

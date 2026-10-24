@@ -136,6 +136,7 @@ One Claude Code session can run a crew of agents as the orchestrator. It works i
 - Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
 - State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.
 - A room's id is derived from its name, so devices that create `main4` apart end up in one room.
+- The architecture room's scheme is laid out by ELK (elkjs 0.9.3, Eclipse Public License 2.0: `web/elk/LICENSE.md`), built into the binary and loaded by the page with the first scheme.
 
 ## Develop
 
