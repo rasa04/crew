@@ -128,15 +128,20 @@ func rootDir(dir, home string) (string, error) {
 
 func Build(root, home string, l Live) Scheme {
 	dirs := strings.Split(root, ",")
-	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), resolved(dirs[0]), dirs[1:], resolved(home), l.Dir)
+	r, h := resolved(dirs[0]), resolved(home)
+	var plugins []string // the Crew plugins: installed for Crew's folder alone
+	for agents := range pluginAgents(r, h) {
+		plugins = append(plugins, filepath.Dir(agents))
+	}
+	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), r, dirs[1:], plugins, l.Dir)
 	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
 }
 
-// The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, and the
-// orchestrator, which works through its harness's session, at the top; Crew's folder, its data, its mods and its
-// loops (Crew runs them, a plugin's command is what they run), under them; then side by side the agents — what
-// works, whoever brought its role — and
-// what plugins bring as tools and framework: roles, skills, commands. The projects the agents' tasks go to, their
+// The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, what is
+// installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
+// harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
+// is what they run), under them; then side by side the agents — what works, whoever brought its role — and what the
+// Crew plugins bring as tools and framework: roles, skills, commands. The projects the agents' tasks go to, their
 // repositories' own rules, have no tier: the page puts them where their links run shortest. The edges across the
 // groups are the scheme's links.
 var groups = []struct {
@@ -144,10 +149,10 @@ var groups = []struct {
 	tier      int
 }{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 3}, {"projects", "Проекты", 0}}
 
-func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
+func grouped(s Section, root string, projects, plugins []string, data string) ([]Section, []*Link) {
 	in := map[string]string{}
 	for _, n := range s.Nodes {
-		in[n.ID] = group(n, root, projects, home, data)
+		in[n.ID] = group(n, root, projects, plugins, data)
 	}
 	secs := map[string]*Section{}
 	for _, g := range groups {
@@ -176,9 +181,9 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 }
 
 // group: which of the rules' groups a node is in. The orchestrator is the harnesses', another agent the agents'; a path
-// of a plugin's (under a harness's plugins/), the plugins'; of a project, the projects'; under Crew's folder or its
-// data, Crew's; any other, a harness's.
-func group(n *Node, root string, projects []string, home, data string) string {
+// of a Crew plugin's, the plugins'; of a project, the projects'; under Crew's folder or its data, Crew's; any other —
+// a plugin the harness has for every session among them — a harness's.
+func group(n *Node, root string, projects, plugins []string, data string) string {
 	kind, _, _ := strings.Cut(n.ID, ":")
 	switch {
 	case n.Harness || n.ID == "agent:orchestrator":
@@ -191,8 +196,10 @@ func group(n *Node, root string, projects []string, home, data string) string {
 		return "plugins"
 	}
 	p := resolved(n.ID)
-	if strings.Contains(filepath.ToSlash(n.ID), "/plugins/") && within(n.ID, home) {
-		return "plugins"
+	for _, d := range plugins {
+		if within(p, resolved(d)) {
+			return "plugins"
+		}
 	}
 	for _, d := range projects {
 		if d = resolved(d); d != root && within(p, d) {

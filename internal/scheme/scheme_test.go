@@ -328,7 +328,8 @@ func TestRulesGrouped(t *testing.T) {
 	root, work, data := filepath.Join(home, "crew"), filepath.Join(home, "work"), filepath.Join(home, ".crew")
 	p := func(rel string) string { return filepath.Join(home, rel) }
 	tree(t, home, map[string]string{"crew/AGENTS.md": "a", "work/core/CLAUDE.md": "c", ".crew/journals/a.md": "j",
-		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m"})
+		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m",
+		".claude/plugins/cache/skills/audit/SKILL.md": "s"})
 	s := newSection("rules", "Правила агентов", "", nil)
 	for _, n := range []Node{
 		{ID: p(".claude/CLAUDE.md"), Type: "file", Harness: true},
@@ -341,6 +342,7 @@ func TestRulesGrouped(t *testing.T) {
 		{ID: "agent:x", Type: "agent"},
 		{ID: p("work/core/CLAUDE.md"), Type: "file"},
 		{ID: p(".claude/projects/-crew/memory"), Type: "data"},
+		{ID: p(".claude/plugins/cache/skills/audit/SKILL.md"), Type: "skill"},
 	} {
 		s.add(n)
 	}
@@ -349,7 +351,7 @@ func TestRulesGrouped(t *testing.T) {
 	s.link("agent:x", p(".crew/journals"), "reads", "")
 	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
 	s.link(p("crew/AGENTS.md"), "plugin:crew", "", "")
-	secs, links := grouped(s, root, []string{work}, home, data)
+	secs, links := grouped(s, root, []string{work}, []string{p(".claude/plugins/cache/ctx")}, data)
 	got, tiers := map[string][]string{}, []string{}
 	for _, sec := range secs {
 		tiers = append(tiers, fmt.Sprint(sec.ID, ":", sec.Tier))
@@ -361,9 +363,9 @@ func TestRulesGrouped(t *testing.T) {
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
-		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory"}, // the orchestrator works through its harness's session
-		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"},             // loops are Crew's, whatever command they run
-		"agents":     {"agent:x"},                                                                    // what works, whoever brought its role
+		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory", "/.claude/plugins/cache/skills/audit/SKILL.md"}, // the orchestrator works through its harness's session; a plugin it has for every session is its
+		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx"},                                                             // loops are Crew's, whatever command they run
+		"agents":     {"agent:x"},                                                                                                                    // what works, whoever brought its role
 		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md"},
 		"projects":   {"/work/core/CLAUDE.md"}, // a repository's own rules: no plugin's, Crew's or harness's
 	}
