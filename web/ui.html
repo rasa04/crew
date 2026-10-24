@@ -607,7 +607,10 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    column at its top right; the node pointed at or picked is told just over the talk. No scrollbars: it is dragged,
    wheeled and zoomed. */
 main.scheme { --talk: 40dvh; } /* the talk's height, over the scheme's foot */
-#scheme { position: absolute; inset: var(--head) 0 0; container-type: size; }
+#scheme { position: absolute; inset: 0; container-type: size; }
+/* Its island is small, at the top left, as wide as what it says: the rest of the top is the scheme's. */
+main.scheme header { right: auto; max-width: calc(100% - 2 * var(--gut)); }
+main.scheme header .titles { margin-right: 14px; }
 .schGrid { position: absolute; inset: 0; }
 main.scheme #feed { flex: none; height: var(--talk); margin-top: auto; pointer-events: none; } /* the talk keeps the room's lower part; between its messages the scheme is pressed and dragged */
 main.scheme #log { padding-top: 12px; pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 28px); mask: linear-gradient(transparent, #000 28px); }
@@ -626,28 +629,25 @@ body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, over the scheme, clear of its column */
 @media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
-/* The scheme's sections in the island, after the room's name: compact tabs, the picked one underlined. */
-main.scheme .titles { margin-right: 0; flex: 0 1 auto; }
-.schTabs { flex: 0 1 auto; min-width: 0; margin: 0 auto 0 18px; display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; }
-.schTabs::-webkit-scrollbar { display: none; }
-main:not(.scheme) .schTabs, main header.mode .schTabs { display: none; }
-.schTabs button { flex: none; padding: 2px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); white-space: nowrap; }
-.schTabs button:hover { background: none; color: var(--fg); }
-.schTabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
-.schSide { position: absolute; z-index: 1; top: 8px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
 .schZoom .icon { padding: 4px; }
 .schZoom .icon svg { width: 15px; height: 15px; }
 .schPct { min-width: 3.4em; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
 .schPct:hover { background: var(--hover); color: var(--fg); }
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
-.schCanvas { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: 8px 0 var(--talk); scroll-padding: 8px 8px calc(var(--talk) + 84px); /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
+.schCanvas { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: calc(var(--head) + 76px) 240px var(--talk) 64px; scroll-padding: calc(var(--head) + 76px) 240px calc(var(--talk) + 84px) 64px; /* clear of the island's doings at the top, of the zoom and legend at the right */ /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
   --fade: linear-gradient(transparent, #000 14px, #000 calc(100% - var(--talk)), rgb(0 0 0 / .45) calc(100% - var(--talk) + 48px)); /* under the talk the tree is faint */
   -webkit-mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
   mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
 .schCanvas::-webkit-scrollbar { display: none; }
 .schCanvas.drag { cursor: grabbing; }
 .schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
+/* The sections side by side in one space, their tops in a line, each named over its tree, quietly. */
+.sSec, .sTree { position: absolute; top: 0; }
+.sTree { top: 30px; left: 0; }
+.sSecT { padding-left: 20px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.sSec > .sTree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
@@ -693,7 +693,7 @@ main:not(.scheme) .schTabs, main header.mode .schTabs { display: none; }
 .schLegend { display: flex; flex-direction: column; gap: 3px; max-width: 190px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
-@container (max-width: 720px) { .schLegend { display: none; } } /* narrow, the column keeps the zoom alone */
+@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { padding-inline: 32px 140px; scroll-padding-inline: 32px 140px; } } /* narrow, the column keeps the zoom alone */
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1310,7 +1310,7 @@ aside summary:hover { color: var(--fg); }
 <main>
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
-    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div class="schTabs" hidden></div><div id="headMode"></div>
+    <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="headMode"></div>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
@@ -3601,7 +3601,6 @@ async function renderScheme(st) {
   schemeData = Array.isArray(s?.sections) && s.sections.length ? s : null;
   if (!schemeData) { // a file not on this device yet comes with a next event
     if (f) box.dataset.key = '';
-    $('.schTabs').hidden = true;
     $('.schPlane').replaceChildren();
     $('.schInfo').replaceChildren(el('span', 'hint', T.noScheme));
     return;
@@ -3609,15 +3608,39 @@ async function renderScheme(st) {
   drawTree(true);
 }
 const secTitle = s => s.title || s.id;
-const curSection = () => (t => schemeData.sections.find(s => s.id === t) || schemeData.sections[0])((prefs.get('schemeTab') || {})[room]);
-function setTab(id) {
-  const all = prefs.get('schemeTab') || {};
-  all[room] = id;
-  prefs.set('schemeTab', all);
-  drawTree(true);
-}
 const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData'}; // a node's type → its glyph
-// drawTree lays the picked section out. A leaf of one parent hangs under it in
+// drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
+// zoom, fit and drag go over all of it. A section's own layout is drawSection's.
+const SECGAP = 140, LABEL = 30;
+let secAt = [], legendAt = -1; // the sections' places in the plane; the one whose words the legend speaks
+function drawTree(fresh) {
+  const box = $('#scheme'), s = schemeData;
+  if (!s) return;
+  if (box.hidden) { schemeDirty = true; return; } // a hidden one measures nothing
+  schemeDirty = false;
+  const plane = $('.schPlane'), canvas = $('.schCanvas');
+  plane.replaceChildren();
+  let x = 0, H = 0;
+  secAt = s.sections.map((sec, i) => {
+    const part = drawSection(sec, i);
+    part.el.style.left = x + 'px';
+    const at = {x, w: part.w, roots: part.roots};
+    x += part.w + SECGAP;
+    H = Math.max(H, part.h);
+    return at;
+  });
+  Object.assign(plane.style, {width: x - SECGAP + 'px', height: H + 'px'});
+  legendAt = -1;
+  schemeLegend();
+  zoomTo(zoom);
+  if (fresh) { // the top of the space, its left edge with the first section's title when its roots fit in sight from there, else the roots in the middle
+    const r = secAt[0].roots, cs = getComputedStyle(canvas), pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+    const mid = r.length ? (Math.min(...r) + Math.max(...r)) / 2 : secAt[0].w / 2, right = r.length ? Math.max(...r) + BOX / 2 : secAt[0].w;
+    [canvas.scrollLeft, canvas.scrollTop] = [pl + right * zoom <= canvas.clientWidth - pr ? 0 : Math.max(0, pl + mid * zoom - (canvas.clientWidth - pr + pl) / 2), 0];
+  }
+  markSpot();
+}
+// drawSection lays a section out in its own box of the plane. A leaf of one parent hangs under it in
 // a column, org-chart style; the rest go by levels, the longest way down from
 // the roots, an edge over several levels getting a point in each level between,
 // a narrow slot of its own. Each level's order by input, then sweeps that pull
@@ -3625,19 +3648,9 @@ const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill
 // as near the mean of its neighbours as its row lets it, and boxes are measured
 // for their rows' heights.
 const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
-function drawTree(fresh) {
-  const box = $('#scheme'), s = schemeData;
-  if (!s) return;
-  if (box.hidden) { schemeDirty = true; return; } // a hidden one measures nothing
-  schemeDirty = false;
-  const sec = curSection(), plane = $('.schPlane'), canvas = $('.schCanvas');
-  $('.schTabs').hidden = s.sections.length < 2;
-  $('.schTabs').replaceChildren(...s.sections.map(x => {
-    const b = el('button', x === sec ? 'on' : '', secTitle(x));
-    b.type = 'button';
-    b.onclick = () => { if (x !== sec) setTab(x.id); };
-    return b;
-  }));
+function drawSection(sec, si) {
+  const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree);
+  $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
   const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v);
@@ -3711,13 +3724,13 @@ function drawTree(fresh) {
     const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
     const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? el('b', 'cnt', String(roleNames(String(n.role)).length)) : g ? glyph(g) : null; // a role: how many of it are at work now
     const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
-    [b.dataset.path, b.dataset.id, b.tabIndex, b.role] = [pathOf(n), id, 0, 'button'];
+    [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id, si, 0, 'button'];
     if (!faces.length && n.role) b.dataset.agents = n.role;
     b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
-  plane.replaceChildren(...boxes.values());
+  tree.replaceChildren(...boxes.values());
   const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
   const tall = id => (stack.get(id) || []).reduce((a, c) => a + SG + ht.get(c), ht.get(id)); // a box and its column
   const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
@@ -3731,7 +3744,8 @@ function drawTree(fresh) {
     y += ht.get(id);
     for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: X(id) - BOX / 2 + IND + 'px', top: (y += SG) + 'px'}); y += ht.get(c); }
   }
-  Object.assign(plane.style, {width: w + 'px', height: H + 'px'});
+  Object.assign(tree.style, {width: w + 'px', height: H + 'px'});
+  Object.assign(wrap.style, {width: w + 'px', height: H + LABEL + 'px'});
   // Edges under the boxes, smooth: down from the box (or out of its side to a lane right of its column) to the bottom of
   // its row, a curve across the gap that leaves and enters upright, straight through a row in a point's slot, into
   // the child's top. A box's several ends spread along its edge, in the order of where they lead.
@@ -3746,7 +3760,7 @@ function drawTree(fresh) {
   spread(ins, n => chains[n].at(-2), tx, () => null);
   const curve = (x1, y1, x2, y2) => (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // upright at both ends; a way up loops out below and in above
   const svg = svgEl('svg', {width: w, height: H});
-  svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
+  if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
   const line = (e, d) => {
     const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
     const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
@@ -3771,14 +3785,22 @@ function drawTree(fresh) {
     const f = String(e.from), c = boxes.get(String(e.to)), x = X(f) - BOX / 2 + IND / 2, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
     line(e, `M${x} ${top[level.get(f)] + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
-  plane.prepend(svg);
-  // The legend: the kinds of line this tree has, in its section's words if it gives them, then its types.
-  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...sec.legend};
+  tree.prepend(svg);
+  return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(X)};
+}
+// schemeLegend: the kinds of line and the types the space has, the lines in the words of the section nearest the
+// view's middle, if it gives its own; called again as the space is moved.
+function schemeLegend() {
+  const c = $('.schCanvas'), s = schemeData;
+  if (!s || !secAt.length) return;
+  const cs = getComputedStyle(c), mid = (c.scrollLeft + (c.clientWidth + parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2 - $('.schSize').offsetLeft) / zoom; // the middle of what is in sight, clear of the column, in the plane
+  const near = secAt.reduce((b, a, i) => Math.abs(a.x + a.w / 2 - mid) < Math.abs(secAt[b].x + secAt[b].w / 2 - mid) ? i : b, 0);
+  if (near === legendAt) return;
+  legendAt = near;
+  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...s.sections[near].legend};
+  const edges = s.sections.flatMap(x => x.edges || []), nodes = s.sections.flatMap(x => x.nodes || []);
   $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
     ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
-  zoomTo(zoom);
-  if (fresh) [canvas.scrollLeft, canvas.scrollTop] = [(canvas.scrollWidth - canvas.clientWidth) / 2, 0]; // the roots in sight
-  markSpot();
 }
 // The tree's zoom, kept in this browser: − and + step it, its percent puts it back to 100%, fit sets it to the
 // panel's width; Ctrl/⌘ with the wheel or a pinch zooms about the pointer. The plane is scaled, its room with it.
@@ -3788,18 +3810,19 @@ function zoomTo(z, cx, cy) {
   const c = $('.schCanvas'), p = $('.schPlane');
   cx ??= c.clientWidth / 2;
   cy ??= c.clientHeight / 2;
-  const ax = (c.scrollLeft + cx) / zoom, ay = (c.scrollTop + cy) / zoom; // the point of the tree under (cx, cy) stays there
+  const cs = getComputedStyle(c), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop);
+  const ax = (c.scrollLeft + cx - pl) / zoom, ay = (c.scrollTop + cy - pt) / zoom; // the point of the tree under (cx, cy) stays there
   zoom = Math.min(ZMAX, z);
   prefs.set('schemeZoom', zoom);
   p.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
   Object.assign($('.schSize').style, {width: p.offsetWidth * zoom + 'px', height: p.offsetHeight * zoom + 'px'});
-  [c.scrollLeft, c.scrollTop] = [ax * zoom - cx, ay * zoom - cy];
+  [c.scrollLeft, c.scrollTop] = [ax * zoom + pl - cx, ay * zoom + pt - cy];
   $('.schPct').textContent = Math.round(zoom * 100) + '%';
 }
 const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), cx, cy); // fit may have gone below the range: further out stays, in comes back to it
-// schemeInfo tells a node in the line under the tree: the one pointed at, else the one picked, else the section.
-function schemeInfo(id) {
-  const n = schemeData && (curSection().nodes || []).find(x => String(x.id) === id);
+// schemeInfo tells a node by its box, over the talk: the one pointed at, else the one picked.
+function schemeInfo(b) {
+  const n = b && schemeData?.sections[b.dataset.sec]?.nodes?.find(x => String(x.id) === b.dataset.id);
   if (!n) return $('.schInfo').replaceChildren();
   const who = Array.isArray(n.crew) ? n.crew.map(String) : n.crew == null && n.role ? roleNames(String(n.role)) : [];
   const names = who.length ? who.slice(0, 8).map(shown).join(', ') + (who.length > 8 ? ' +' + (who.length - 8) : '') : '';
@@ -3809,37 +3832,38 @@ function schemeInfo(id) {
 const roleNames = role => [...new Set(allRooms.filter(r => !r.archived && r.responsible && people[r.responsible]?.role === role).map(r => r.responsible))].sort();
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
-  const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set();
+  const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set(), own = b?.closest('.sSec');
   plane.classList.toggle('picked', !!b);
   for (const p of plane.querySelectorAll('path.e')) {
-    const hot = !!id && (p.dataset.f === id || p.dataset.t === id);
+    const hot = !!id && p.closest('.sSec') === own && (p.dataset.f === id || p.dataset.t === id); // ids are a section's own
     p.classList.toggle('hot', hot);
     if (hot) near.add(p.dataset.f).add(p.dataset.t);
   }
-  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x === b); x.classList.toggle('near', near.has(x.dataset.id)); }
-  schemeInfo(id);
+  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x === b); x.classList.toggle('near', x.closest('.sSec') === own && near.has(x.dataset.id)); }
+  schemeInfo(b);
   return b;
 }
-// pickSpot picks a node by its path, '' none; shown, it opens its tab and scrolls to it.
+// pickSpot picks a node by its path, '' none; shown, the space is moved to it.
 function pickSpot(path, show) {
   spot = path;
   $('#spot').hidden = !path || SHARED;
   $('#spot .t').textContent = '📍 ' + path;
-  if (show && path && schemeData) {
-    const sec = schemeData.sections.find(s => path.startsWith(secTitle(s) + ' › '));
-    if (sec && sec !== curSection()) setTab(sec.id);
-  }
   const b = markSpot();
   if (b && show) b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: still() ? 'auto' : 'smooth'});
 }
 $('.schOut').onclick = () => zoomBy(1 / 1.25);
 $('.schIn').onclick = () => zoomBy(1.25);
 $('.schPct').onclick = () => zoomTo(1);
-$('.schFit').onclick = () => zoomTo($('.schCanvas').clientWidth / $('.schPlane').offsetWidth, 0, 0);
+$('.schFit').onclick = () => (c => { zoomTo((c.clientWidth - parseFloat(getComputedStyle(c).paddingLeft) - parseFloat(getComputedStyle(c).paddingRight)) / $('.schPlane').offsetWidth); c.scrollTo(0, 0); })($('.schCanvas')); // all of it, from its top
 [[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
-  c.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); } }, {passive: false}); // a plain wheel scrolls; a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
+  c.addEventListener('wheel', e => {
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
+    const f = $('#feed').getBoundingClientRect();
+    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { e.preventDefault(); log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); } // over the talk, between its messages too, the wheel scrolls the talk
+  }, {passive: false}); // above it, a plain wheel moves the space
+  c.addEventListener('scroll', () => requestAnimationFrame(schemeLegend), {passive: true}); // the legend speaks the words of the section in view
   let z0 = 1; // Safari pinches by gestures
   c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
   c.addEventListener('gesturechange', e => { e.preventDefault(); zoomTo(Math.max(Math.min(z0, ZMIN), z0 * e.scale), ...at(e)); });
@@ -3854,8 +3878,8 @@ $('.schFit').onclick = () => zoomTo($('.schCanvas').clientWidth / $('.schPlane')
 }
 $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pickSpot(b.dataset.path === spot ? '' : b.dataset.path); }; // an edge picks nothing; a node picked again lets go
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
-$('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox')?.dataset.id || $('.schPlane .sBox.on')?.dataset.id);
-$('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on')?.dataset.id);
+$('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox') || $('.schPlane .sBox.on'));
+$('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on'));
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
