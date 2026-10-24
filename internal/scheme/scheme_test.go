@@ -142,12 +142,14 @@ func TestRulesDiscovered(t *testing.T) {
 	edge("~/beh/AGENTS.md", "~/.claude/CLAUDE.md", "symlink", "")
 	edge("~/beh/AGENTS.md", "~/.codex/AGENTS.md", "symlink", "")
 	edge("~/.claude/CLAUDE.md", "~/proj/CLAUDE.md", "", "")
-	// Several of one repository's files linked to: the repository, once.
-	if n := node("rules/"); n.Type != "dir" {
-		t.Errorf("rules/ is a %s", n.Type)
+	// Each file links point at, over its link: no folder for a repository many of them live in.
+	edge("rules/CLAUDE.md", "~/proj/CLAUDE.md", "symlink", "")
+	edge("rules/agents/crew-agent-task.md", ".claude/agents/crew-agent-task.md", "symlink", "")
+	for _, n := range s.Nodes {
+		if n.Type == "dir" {
+			t.Errorf("a folder drawn: %s", n.Title)
+		}
 	}
-	edge("rules/", "~/proj/CLAUDE.md", "symlink", "")
-	edge("rules/", ".claude/agents/crew-agent-task.md", "symlink", "")
 	edge("~/proj/CLAUDE.md", "shared", "", "")
 	edge("shared", ".claude/agents/crew-agent-task.md", "", "")
 	edge("shared", ".claude/agents/crew-agent-tester.md", "", "")
@@ -185,11 +187,11 @@ func TestRulesDiscovered(t *testing.T) {
 	if byTitle["~/.claude/skills/crew/"] != nil {
 		t.Error("a skill's folder named in a text drawn as notes")
 	}
-	if n := node("~/proj/skill/crew"); n.Type != "skill" || !has(root, n.ID, "provides") || byTitle["skill/SKILL.md"] != nil {
-		t.Errorf("a linked skill: one box with where it lives, under Crew's folder: %+v", n)
+	if n := node("~/proj/skill/crew"); n.Type != "skill" || byTitle["skill/SKILL.md"] != nil {
+		t.Errorf("a linked skill: one box with where it lives: %+v", n)
 	}
-	if !has(root, "plugin:crew", "provides") {
-		t.Error("Crew's mod does not come from Crew's folder")
+	if s.byID[root] != nil {
+		t.Error("Crew's folder drawn: its group stands for it")
 	}
 	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "reads") || !s.byID[p].Harness {
 		t.Errorf("Claude Code's user settings do not lead to the plugin they switch on: %+v", s.byID[p])
@@ -244,8 +246,8 @@ func TestRulesDiscovered(t *testing.T) {
 			t.Errorf("%s: harness %v %q", title, n.Harness, n.Sub)
 		}
 	}
-	if byTitle["rules/CLAUDE.md"] != nil || byTitle["wt-1/CLAUDE.md"] != nil {
-		t.Error("a link's original or a copy drawn as a repository's own")
+	if byTitle["wt-1/CLAUDE.md"] != nil {
+		t.Error("a copy drawn as a repository's own")
 	}
 	edge("~/proj/CLAUDE.md", "orchestrator", "", "")
 	edge("orchestrator", "~"+memory, "reads", "")

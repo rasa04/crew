@@ -672,7 +672,6 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 :is(.sBox, .ty).t-skill { --hue: var(--amber); }
 :is(.sBox, .ty).t-config { --hue: var(--green); }
 :is(.sBox, .ty).t-data { --hue: var(--violet); }
-:is(.sBox, .ty).t-dir { --hue: var(--fg); }
 :is(.sBox, .ty).t-agent { --hue: var(--accent); }
 :is(.sBox, .ty).t-command { --hue: color-mix(in srgb, var(--red) 65%, var(--fg)); }
 :is(.sBox, .ty).t-mod { --hue: color-mix(in srgb, var(--violet) 55%, var(--link)); }
@@ -1409,7 +1408,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит'], types: {plugin: 'плагин Crew', mod: 'мод харнеса', command: 'команда', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит'], types: {plugin: 'плагин Crew', mod: 'мод харнеса', command: 'команда', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -1460,7 +1459,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings'], types: {plugin: 'Crew plugin', mod: 'harness mod', command: 'command', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings'], types: {plugin: 'Crew plugin', mod: 'harness mod', command: 'command', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -1792,7 +1791,7 @@ const GLYPHS = {
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   scheme: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
-  // A scheme's node by its type: a running agent, a file, its settings, a skill, a package of code, data; a directory is a folder.
+  // A scheme's node by its type: a running agent, a file, its settings, a skill, a package of code, data.
   tAgent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   tFile: '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>', // an instruction: a scroll of text
   tConfig: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -3646,7 +3645,7 @@ async function renderScheme(st) {
 }
 const secTitle = s => s.title || s.id;
 const edgeKind = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'})[e.kind] || 'loads'; // how an edge is drawn
-const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData', plugin: 'tPlugin', mod: 'tMod', command: 'tCommand'}; // a node's type → its glyph
+const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', package: 'tPackage', data: 'tData', plugin: 'tPlugin', mod: 'tMod', command: 'tCommand'}; // a node's type → its glyph
 // drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
 // zoom, fit and drag go over all of it. A section's own layout is drawSection's.
 const SECGAP = 140, LABEL = 30;

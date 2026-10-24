@@ -107,7 +107,6 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.contexts()
 	w.crewOwn()
 	w.linkTargets()
-	w.crewParts()
 	return w.Section
 }
 
@@ -318,29 +317,10 @@ func (w *walk) repos() {
 	}
 }
 
-// linkTargets draws what links point at above them: the file, or its
-// repository when several of its files are linked to; a file drawn already
-// (a rule file of root's) is its own, whatever its repository.
+// linkTargets draws the files links point at above them; a file drawn
+// already (a rule file of root's) is its own.
 func (w *walk) linkTargets() {
-	repo := func(p string) string {
-		for d := filepath.Dir(p); within(d, w.home) && d != w.home; d = filepath.Dir(d) {
-			if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-				return d
-			}
-		}
-		return ""
-	}
-	in := map[string]map[string]bool{}
-	drawn := func(p string) bool { return w.byID[p] != nil }
 	skill := func(l link) bool { n := w.byID[l.node]; return n != nil && n.Type == "skill" }
-	for _, l := range w.links {
-		if r := repo(l.target); r != "" && !drawn(l.target) && !skill(l) {
-			if in[r] == nil {
-				in[r] = map[string]bool{}
-			}
-			in[r][l.target] = true
-		}
-	}
 	for _, l := range w.links {
 		if skill(l) { // a skill is a name, not a file: it shows where it really lives, no box of its file
 			n := w.byID[l.node]
@@ -349,14 +329,10 @@ func (w *walk) linkTargets() {
 			}
 			continue
 		}
-		src := l.target
-		if r := repo(src); !drawn(src) && len(in[r]) > 1 {
-			src = r
-			w.add(Node{ID: r, Title: w.title(r, true), Type: "dir"})
-		} else if fi, err := os.Stat(src); err == nil {
-			w.add(Node{ID: src, Title: w.title(src, false), Type: "file", Size: kb(fi.Size())})
+		if fi, err := os.Stat(l.target); err == nil {
+			w.add(Node{ID: l.target, Title: w.title(l.target, false), Type: "file", Size: kb(fi.Size())})
 		}
-		w.link(src, l.node, "symlink", "")
+		w.link(l.target, l.node, "symlink", "")
 	}
 }
 
@@ -552,8 +528,6 @@ func (w *walk) crewOwn() {
 		json.Unmarshal(b, &h)
 		id := "plugin:" + p.Name
 		w.add(Node{ID: id, Title: w.title(src, true), Type: "mod", Sub: v.Version})
-		w.add(Node{ID: w.root, Title: w.title(w.root, true), Type: "dir"}) // Crew itself: the mod is its part
-		w.link(w.root, id, "provides", "")
 		for _, mod := range h.Modules {
 			f := filepath.Join(src, "hooks", mod)
 			if fi, err := os.Stat(f); err == nil {
@@ -578,24 +552,6 @@ func (w *walk) crewOwn() {
 				w.add(Node{ID: p, Title: w.title(p, false), Type: "config", Sub: "Claude Code", Harness: true})
 			}
 			w.link(p, id, "reads", "включает") // a mention, not a load: the plugin is Crew's
-		}
-	}
-}
-
-// crewParts hangs what Crew's folder holds and links point at under Crew
-// itself: its AGENTS.md, which CLAUDE.md links to, and the skill crew, whose
-// folder the user's skills link to.
-func (w *walk) crewParts() {
-	if w.byID[w.root] == nil {
-		return
-	}
-	for _, l := range w.links {
-		switch n := w.byID[l.node]; {
-		case !within(l.target, w.root):
-		case n != nil && n.Type == "skill": // the skill itself, which lives here
-			w.link(w.root, l.node, "provides", "")
-		case w.byID[l.target] != nil:
-			w.link(w.root, l.target, "provides", "")
 		}
 	}
 }
@@ -698,9 +654,6 @@ func front(text string) (skills []string, omit bool) {
 // (~/lab/crew/CLAUDE.md).
 func (w *walk) title(p string, dir bool) string {
 	t := tilde(p, w.home)
-	if dir && p == w.root { // root itself: by its own name, not "./"
-		return t + "/"
-	}
 	for _, d := range append([]string{w.root}, w.projects...) {
 		if rel, err := filepath.Rel(d, p); err == nil && within(p, d) && (dir || strings.ContainsRune(rel, filepath.Separator)) {
 			return filepath.ToSlash(rel) + map[bool]string{true: "/"}[dir]
