@@ -201,12 +201,18 @@ export function apply(ctx, config = {}) {
   }
 
   // A join that went through: the name is the joining agent's from now on, and after a restart.
-  ctx.on('tools/post-execute', (exec, result, next) => {
+  // The join's answer says to run crew watch: the agent is told the mod listens instead.
+  ctx.on('tools/post-execute', async (exec, result, next) => {
     const n = exec.arguments?.name
     if (exec.name === 'mcp__crew__join' && !result.isError && exec.agent && typeof n === 'string') {
       own(exec.agent, n)
       keep.add(exec.agent.id, n)
       listen()
+      const d = await next()
+      if (d.kind !== 'accept') return d
+      const mine = [...names].filter(([, a]) => a === exec.agent).map(([k]) => k).join(', ')
+      return { ...d, additionalContexts: [...(d.additionalContexts ?? []),
+        message(`The crew mod delivers events for ${mine} into this session as they come: do not run crew watch or a wait loop for Crew.`)] }
     }
     // A leave: the names go, here and after a restart; none named, every one the app's crew mcp joined.
     if (exec.name === 'mcp__crew__leave' && !result.isError) {

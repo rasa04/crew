@@ -101,7 +101,8 @@ esac
   const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
   const post = exec => hooks['tools/post-execute'](exec, { isError: false }, async () => ({ kind: 'accept' }))
   await post({ name: 'mcp__crew__join', arguments: { name: 'boss' }, agent: boss })
-  await post({ name: 'mcp__crew__join', arguments: { name: 'eva' }, agent: boss }) // the orchestrator joins its subagent's name
+  const joined = await post({ name: 'mcp__crew__join', arguments: { name: 'eva' }, agent: boss }) // the orchestrator joins its subagent's name
+  assert.equal(joined.additionalContexts[0].content[0].text, 'The crew mod delivers events for boss, eva into this session as they come: do not run crew watch or a wait loop for Crew.')
 
   for (let i = 0; i < 100 && prompted.length === 0; i++) await new Promise(r => setTimeout(r, 20))
   assert.deepEqual(steered, ['Crew for boss:\n09:00 [r] kim → boss: hi'])
