@@ -1742,8 +1742,9 @@ function where(tr) {
   if (i < 0) return null;
   const say = (k, s, steps = [k]) => {
     const v = x(k), w = FLOW.says[k]?.[s] || FLOW.says[k]?.['*'], count = (v.note.match(/^\d+\/\d+/) || [''])[0];
-    const text = w ? (w.words?.[lang] || w.words?.en || '').replace('{note}', v.note).replace('{count}', count).replace(/\s+/g, ' ').trim() : `${T.steps[k] || k} · ${T.states[s] || s}`;
-    return {k, text, cls: w?.tone || s, steps};
+    const words = w ? w.words?.[lang] || w.words?.en || '' : `${T.steps[k] || k} · ${T.states[s] || s}`, tidy = t => t.replace(/\s+/g, ' ').replace(/\s*·\s*$/, '').trim();
+    const text = tidy(words.replace('{note}', v.note.replace(/ \d\d:\d\d$/, '')).replace('{count}', count)); // a note's time of day is too fine for a status
+    return {k, text, group: tidy(words.replace(/\s*·?\s*\{(note|count)\}/g, '')), cls: w?.tone || s, steps}; // group: as rooms of one stand together, without a room's own note
   };
   const k = STEPS[i], g = FLOW.together.find(t => t.steps.includes(k));
   if (!g) return say(k, x(k).s);
@@ -1755,7 +1756,8 @@ function where(tr) {
   }
   const behind = g.steps.filter(m => !done(x(m)));
   if (behind.length === 1) return say(behind[0], x(behind[0]).s || 'wait', on);
-  return {k: g.steps[0], text: g.label?.[lang] || g.label?.en || g.steps.map(m => T.steps[m] || m).join(' + '), cls: on.some(m => x(m).s === 'run') ? 'run' : 'wait', steps: on};
+  const label = g.label?.[lang] || g.label?.en || g.steps.map(m => T.steps[m] || m).join(' + ');
+  return {k: g.steps[0], text: label, group: label, cls: on.some(m => x(m).s === 'run') ? 'run' : 'wait', steps: on};
 }
 // Each step's icon, drawn like the page's other icons (Lucide).
 const GLYPHS = {
@@ -1815,10 +1817,10 @@ const need = r => {
 };
 // chip: a room's one status. Its tooltip tells the steps it stands on and
 // what the agent waits on; a room with no track goes by that wait alone.
-const chip = r => {
+const chip = (r, grouped) => {
   const w = where(r.track);
   if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), r.wait) : null;
-  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), w.text));
+  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), grouped ? w.group : w.text)); // over a group, the status its rooms share
   c.dataset.tip = T.track;
   c.tipOf = () => el('div', '', ...w.steps.map(k => stepRow(k, stepOf(r.track[k]))), r.wait ? el('div', 'waitNow', glyph('wait'), `${T.waits}: ${r.wait}`) : '');
   return c;
@@ -2107,7 +2109,7 @@ const held = rs => [...rs].sort((a, b) => (shownAt.get(a.name) ?? 1e9) - (shownA
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
 const stepRank = r => (w => w ? STEPS.indexOf(w.k) : -1)(where(r.track));
-const stOf = r => (w => w ? w.cls + ' ' + w.text : '')(where(r.track)); // a room's status as it is said: rooms of one stand together
+const stOf = r => (w => w ? w.cls + ' ' + w.group : '')(where(r.track)); // a room's status as rooms of one stand together, without its own note
 const ORDERS = {
   time: (a, b) => (b.last || 0) - (a.last || 0),
   status: (a, b) => stepRank(a) - stepRank(b) || stOf(a).localeCompare(stOf(b)) || (b.last || 0) - (a.last || 0),
@@ -2251,7 +2253,7 @@ function renderRooms(rooms, picked = false) {
   const stKey = r => asked[r.name] ? 'need' : stOf(r);
   const stHead = r => {
     if (asked[r.name]) return el('span', 'stage', el('span', 'need', glyph('ask'), T.needsYou));
-    const c = chip(r);
+    const c = chip(r, true);
     [c.tipOf, c.dataset.tip] = [null, '']; // the steps it tells are one room's
     return c;
   };
