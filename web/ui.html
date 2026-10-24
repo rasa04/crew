@@ -661,7 +661,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sTree { top: 30px; left: 0; }
 .sSecT { padding-left: 20px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .sSec > .sTree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.schPlane { position: absolute; left: var(--sx); top: var(--sy); transform-origin: 0 0; }
+.schPlane { position: absolute; left: var(--sx); top: var(--sy); transform-origin: 0 0; will-change: transform; } /* a layer of its own: a pinch and a pan move its picture, not draw it again */
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid; border-radius: 10px; line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
 /* A node's look: a dark fill, a frame in its type's hue with a soft glow, its title and its badge tinted by it. */
@@ -983,6 +983,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #curtain { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); pointer-events: none; transition: opacity .32s ease-out; }
 #curtain i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--muted); animation: curtainSpin .8s linear infinite, curtainRing .3s .5s both; }
 body:not(.booting) #curtain { opacity: 0; }
+body:not(.booting) #curtain i { animation-play-state: paused; } /* gone, it stops: a spinner turning under opacity 0 took a share of every frame */
 @keyframes curtainSpin { to { rotate: 1turn; } }
 @keyframes curtainRing { from { opacity: 0; } }
 body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
@@ -3968,7 +3969,12 @@ let zoom = Math.min(ZMAX, Math.max(.1, +prefs.get('schemeZoom') || 1));
 const clear = c => (cs => ({l: parseFloat(cs.paddingLeft), t: parseFloat(cs.paddingTop), r: c.clientWidth - parseFloat(cs.paddingRight), b: c.clientHeight - parseFloat(cs.paddingBottom)}))(getComputedStyle(c));
 // origin: where the plane's corner is in the canvas's scroll, past the slack.
 const origin = () => (sz => [sz.offsetLeft + sz.firstChild.offsetLeft, sz.offsetTop + sz.firstChild.offsetTop])($('.schSize'));
+let pinchZ = 0, pinchT = [0, 0], zoomRest = 0; // the zoom the picture shows mid-pinch, 0 none; its shift
+// sharpen draws the plane's layer again at its scale: a layer keeps the raster it was made with, blurred once scaled up.
+// Its layer goes and comes back a frame later, at rest, so the next pinch starts on a layer that is there.
+const sharpen = p => { p.style.willChange = 'auto'; requestAnimationFrame(() => requestAnimationFrame(() => { p.style.willChange = ''; })); };
 function zoomTo(z, cx, cy) {
+  if (pinchZ) pinchRest(); // a step of the buttons mid-pinch goes from where the picture stands
   const c = $('.schCanvas'), p = $('.schPlane'), sz = $('.schSize');
   cx ??= c.clientWidth / 2;
   cy ??= c.clientHeight / 2;
@@ -3981,6 +3987,35 @@ function zoomTo(z, cx, cy) {
   [ox, oy] = origin();
   [c.scrollLeft, c.scrollTop] = [ax * zoom + ox - cx, ay * zoom + oy - cy];
   $('.schPct').textContent = Math.round(zoom * 100) + '%';
+  sharpen(p);
+}
+// A pinch moves only the plane's picture: a shift and a scale over the zoom laid out, nothing laid out, scrolled or
+// drawn till it rests, so a frame of it is the compositor's alone (the plane is a layer of its own, will-change).
+// At rest the zoom is laid out where the picture stood, and the plane drawn sharp at it.
+function pinch(k, cx, cy) {
+  const c = $('.schCanvas'), p = $('.schPlane'), [ox, oy] = origin(); // nothing changed the layout mid-pinch: a read costs nothing
+  const z = pinchZ || zoom, [tx, ty] = pinchZ ? pinchT : [0, 0];
+  const z1 = Math.min(ZMAX, Math.max(Math.min(z, ZMIN), z * k)); // fit may have gone below the range: further out stays, in comes back to it
+  const ax = (c.scrollLeft + cx - ox - tx) / z, ay = (c.scrollTop + cy - oy - ty) / z; // the tree's point under the pointer stays there
+  pinchT = [c.scrollLeft + cx - ox - ax * z1, c.scrollTop + cy - oy - ay * z1];
+  pinchZ = z1;
+  p.style.transform = `translate(${pinchT[0]}px, ${pinchT[1]}px) scale(${z1})`;
+  $('.schPct').textContent = Math.round(z1 * 100) + '%';
+  clearTimeout(zoomRest);
+  zoomRest = setTimeout(pinchRest, 150);
+}
+function pinchRest() {
+  clearTimeout(zoomRest);
+  const c = $('.schCanvas'), p = $('.schPlane'), sz = $('.schSize'), [ox, oy] = origin();
+  const vx = ox - c.scrollLeft + pinchT[0], vy = oy - c.scrollTop + pinchT[1]; // where the picture's corner stands in sight
+  zoom = pinchZ;
+  pinchZ = 0;
+  prefs.set('schemeZoom', zoom);
+  p.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
+  Object.assign(sz.style, {width: p.offsetWidth * zoom + 'px', height: p.offsetHeight * zoom + 'px'});
+  const [nx, ny] = origin();
+  [c.scrollLeft, c.scrollTop] = [nx - vx, ny - vy];
+  sharpen(p);
 }
 const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), cx, cy); // fit may have gone below the range: further out stays, in comes back to it
 // schemeInfo tells a node by its box, over the talk: the one pointed at, else the one picked.
@@ -4038,7 +4073,15 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
   // moving: the space is being moved, the talk steps back; it is back once the talk is scrolled or the box is written in.
-  const moving = () => $('main').classList.add('panning');
+  // Till the move rests the page is in a gesture: a box sliding under the still pointer tells nothing. Not CSS: a class
+  // that stilled the faces or the plane's pointer cost the gesture's first frame or two.
+  let restAt = 0;
+  const moving = () => {
+    $('main').classList.add('panning');
+    document.body.classList.add('gesture');
+    clearTimeout(restAt);
+    restAt = setTimeout(() => document.body.classList.remove('gesture'), 200);
+  };
   let backAt = -1e9;
   const back = () => { if ($('main').classList.contains('panning')) backAt = performance.now(); $('main').classList.remove('panning'); };
   // The wheel that brings the talk back only brings it back, and the talk grows before it scrolls: both at once shook it.
@@ -4048,14 +4091,21 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   $('#composer').addEventListener('input', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
   // ponytail: the scroll range is the clamp, hard at the slack's edge; a springy edge would need a transform of its own.
-  let px = 0, py = 0, frame = 0;
+  let px = 0, py = 0, frame = 0, zk = 1, zAt = [0, 0], zFrame = 0;
   const pan = (dx, dy) => {
     moving();
     [px, py] = [px + dx, py + dy];
     frame ||= requestAnimationFrame(() => { frame = 0; [c.scrollLeft, c.scrollTop] = [c.scrollLeft + px, c.scrollTop + py]; px = py = 0; });
   };
   c.addEventListener('wheel', e => {
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); moving(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
+    if (e.ctrlKey || e.metaKey) { // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most; a frame's worth is one zoom, as pan's is one move
+      e.preventDefault();
+      moving();
+      zk *= Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01);
+      zAt = at(e);
+      zFrame ||= requestAnimationFrame(() => { zFrame = 0; pinch(zk, ...zAt); zk = 1; });
+      return;
+    }
     const f = $('#feed').getBoundingClientRect(), top = f.top + ($('main').classList.contains('panning') ? f.height / 2 : 0); // tucked, the talk keeps its lower half
     e.preventDefault();
     if (e.clientY >= top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { if (tucked()) { e.preventDefault(); back(); return; } log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
@@ -4065,7 +4115,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   c.addEventListener('scroll', () => requestAnimationFrame(schemeLegend), {passive: true}); // the legend speaks the words of the section in view
   let z0 = 1; // Safari pinches by gestures
   c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
-  c.addEventListener('gesturechange', e => { e.preventDefault(); moving(); zoomTo(Math.max(Math.min(z0, ZMIN), z0 * e.scale), ...at(e)); });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); moving(); pinch(z0 * e.scale / (pinchZ || zoom), ...at(e)); });
   c.onpointerdown = e => { // the mouse drags the tree about by its empty ground
     if (e.pointerType !== 'mouse' || e.button || e.target.closest('.sBox')) return;
     let [lx, ly] = [e.clientX, e.clientY];
@@ -4077,7 +4127,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
 }
 $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pickSpot(b.dataset.path === spot ? '' : b.dataset.path); }; // an edge picks nothing; a node picked again lets go
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
-$('.schPlane').onmouseover = e => { const b = e.target.closest('.sBox'); schemeTwins(b); schemeInfo(b || $('.schPlane .sBox.on')); };
+$('.schPlane').onmouseover = e => { if (document.body.classList.contains('gesture')) return; const b = e.target.closest('.sBox'); schemeTwins(b); schemeInfo(b || $('.schPlane .sBox.on')); };
 $('.schPlane').onmouseleave = () => { schemeTwins(null); schemeInfo($('.schPlane .sBox.on')); };
 // schemeTwins lights the other copies of a shared leaf pointed at, as the pointer lights the one under it.
 const schemeTwins = b => { for (const p of $('.schPlane').querySelectorAll('path.lit')) p.classList.remove('lit'); if (b) for (const p of b.closest('.sSec').querySelectorAll('path.e')) if (p.dataset.f === b.dataset.id || p.dataset.t === b.dataset.id) p.classList.add('lit'); for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
