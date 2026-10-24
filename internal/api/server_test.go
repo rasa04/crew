@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -80,6 +81,9 @@ func TestLeaveEndsWatchTillJoin(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	if !slices.Contains(d.Store.Listeners(), "orchestrator") {
+		t.Fatal("a listening name is not listed")
+	}
 	if err := c.Post("/api/unlisten", map[string]any{"names": []string{"orchestrator"}}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -90,6 +94,9 @@ func TestLeaveEndsWatchTillJoin(t *testing.T) {
 	}
 	if d.Store.HeldElsewhere("orchestrator", me+1) {
 		t.Fatal("a name that left is still held")
+	}
+	if slices.Contains(d.Store.Listeners(), "orchestrator") {
+		t.Fatal("a name that left is still listed as listening")
 	}
 	if _, err := c.Watch(t.Context(), store.Filter{For: "orchestrator"}, d.Store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "left Crew") {
 		t.Fatalf("a watch after the leave: %v", err)

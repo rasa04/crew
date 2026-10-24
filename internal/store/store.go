@@ -389,6 +389,20 @@ func (s *Store) Unlisten(name string) error {
 	return nil
 }
 
+// Listeners: the names someone here listens for, sorted; empty, not nil:
+// the page reads no list as a share link's, which is not told.
+func (s *Store) Listeners() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	on := map[string]bool{}
+	for sb := range s.subs {
+		if sb.f.For != "" {
+			on[sb.f.For] = true
+		}
+	}
+	return append([]string{}, slices.Sorted(maps.Keys(on))...)
+}
+
 // Left: name left Crew here and has not joined since.
 func (s *Store) Left(name string) bool {
 	s.mu.Lock()

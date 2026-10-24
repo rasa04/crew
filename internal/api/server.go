@@ -657,7 +657,8 @@ func (d *Daemon) routes() *http.ServeMux {
 			d.push.look()
 		}
 		d.busy.ReadTranscripts()
-		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.busy.Asking()}) // a share link gets no doing: commands stay on this device
+		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.busy.Asking(),
+			"listening": s.Listeners()}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
 	})
 	// A session is about to show a permission prompt (its PermissionRequest
 	// hook runs crew asking): the agent it holds up waits on the human there.

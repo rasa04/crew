@@ -224,6 +224,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 /* Today's prompt-cache share on this machine. */
 #cache { margin-left: auto; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
 #cache.low { color: var(--amber); background: var(--amber-bg); }
+#noOrch { font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--amber); background: var(--amber-bg); cursor: default; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .reply { display: flex; gap: 6px; margin-top: 6px; }
 .reply input { flex: 1; min-width: 0; padding: 4px 8px; }
@@ -619,6 +620,7 @@ main.scheme.panning .schInfo { transform: translateY(var(--tuck)); }
 /* Its island is small, at the top left, as wide as what it says: the rest of the top is the scheme's. */
 main.scheme header { right: auto; max-width: calc(100% - 2 * var(--gut)); }
 main.scheme header .titles { margin-right: 14px; }
+main.scheme #sub { display: none; } /* the tree's room counts no one: it is the human's and the orchestrator's */
 .schGrid { position: absolute; inset: 0; }
 main.scheme #feed { flex: none; height: var(--talk); margin-top: auto; pointer-events: none; } /* the talk keeps the room's lower part; between its messages the scheme is pressed and dragged */
 main.scheme #log { padding-top: 12px; pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 28px) 0 0 / 100% calc(100% + var(--tuck)) no-repeat; mask: linear-gradient(transparent, #000 28px) 0 0 / 100% calc(100% + var(--tuck)) no-repeat; }
@@ -1324,7 +1326,7 @@ aside summary:hover { color: var(--fg); }
 <div id="curtain" aria-hidden="true"><i></i></div>
 <div id="navGrip" role="separator" aria-orientation="vertical"></div>
 <nav>
-  <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="cache" hidden></span></div>
+  <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="noOrch" data-t="noOrch" hidden></span><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
@@ -1431,6 +1433,7 @@ const T = RU ? {
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
   offline: 'Crew не отвечает, переподключаюсь…', devOff: 'не на связи',
+  noOrch: 'нет оркестратора', noOrchTitle: 'Ни одна сессия не вошла в Crew оркестратором: события агентов ждут, пока она не придёт',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
@@ -1481,10 +1484,12 @@ const T = RU ? {
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
   offline: 'Crew is not answering, reconnecting…', devOff: 'offline',
+  noOrch: 'no orchestrator', noOrchTitle: 'No session joined Crew as the orchestrator: agents\' events wait till one does',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
 document.documentElement.lang = RU ? 'ru' : 'en';
 document.querySelectorAll('[data-t]').forEach(e => { e.textContent = T[e.dataset.t]; });
+document.querySelector('#noOrch').title = T.noOrchTitle; // before $ is defined
 
 const $ = s => document.querySelector(s);
 // Addresses: / is Crew's own page, /settings the settings, /<name> a room;
@@ -3086,6 +3091,7 @@ async function showBusy() {
   doing = (b && b.doing) || {};
   seenBy = (b && b.seen) || {};
   asking = (b && b.asking) || {};
+  $('#noOrch').hidden = !b?.listening || b.listening.some(orch); // a share link is not told who listens
   renderDoing();
   renderNow();
   renderSeen();
