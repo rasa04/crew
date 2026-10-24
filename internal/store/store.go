@@ -158,8 +158,14 @@ type Sub struct {
 }
 
 // Store owns the feeds on disk and the state derived from them.
-// ponytail: one mutex and everything in memory; chat volume is megabytes a year.
-// Split the lock per room or page old entries out if a room ever reaches ~1e6 entries.
+// ponytail: one mutex, everything in memory. BenchmarkScale (M1 Max; a room of
+// 1M entries, 50 of 1000, a writer posting nonstop): the page's reads stay
+// under 20 ms p99 and a write waits for at most one other's fsync, p99 21 ms,
+// as at 9k entries; a lock per room would spare only that fsync. Memory breaks
+// first: 1.9 GB at 1M (1.8 KB an entry, 1.3 KB as real ones run), 2 GB at
+// 1.1-1.5M, where Open takes 11 s (signature checks); page old entries out of
+// memory then. Linear still: a reply's short id walks its room (26 ms at 1M),
+// and Rooms counts every log again when the roster grows (0.2 s at 1M).
 type Store struct {
 	mu      sync.Mutex
 	dir     string
