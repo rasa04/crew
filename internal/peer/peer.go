@@ -37,7 +37,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -127,21 +126,8 @@ func requestDigest(method, uri, ts string, body []byte) []byte {
 	return []byte(method + "\n" + uri + "\n" + ts + "\n" + hex.EncodeToString(sum[:]))
 }
 
-// A peer's signed headers go out as Crew-*, and as Veche-* too, their name
-// before, while the peer has not told its build (Crew-Build): one older than
-// the rename reads only those. A peer telling its build reads Crew-*, the
-// telling shipped after them. ponytail: drop Veche-* once every device tells.
-func setHeader(h http.Header, k, v string, veche bool) {
-	h.Set("Crew-"+k, v)
-	if veche {
-		h.Set("Veche-"+k, v)
-	}
-}
-
 // build: this binary's, told on every request to a peer and in the heads answer.
 var build = cmp.Or(platform.Version(), "devel")
-
-func header(h http.Header, k string) string { return cmp.Or(h.Get("Crew-"+k), h.Get("Veche-"+k)) }
 
 func headsDigest(reqSig string, body []byte) []byte {
 	sum := sha256.Sum256(body)
@@ -165,9 +151,9 @@ func scopeOf(r *http.Request) *scope { sc, _ := r.Context().Value(scopeKey{}).(*
 // window, with what the key may reach.
 func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		pubHex := header(r.Header, "Key")
-		ts := header(r.Header, "Time")
-		sig, _ := hex.DecodeString(header(r.Header, "Sig"))
+		pubHex := r.Header.Get("Crew-Key")
+		ts := r.Header.Get("Crew-Time")
+		sig, _ := hex.DecodeString(r.Header.Get("Crew-Sig"))
 		ms, _ := strconv.ParseInt(ts, 10, 64)
 		pub, _ := hex.DecodeString(pubHex)
 		sc, known := admit(pubHex)
@@ -224,8 +210,8 @@ func (n *Node) routes() *http.ServeMux {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		_, sig := s.Sign(headsDigest(header(r.Header, "Sig"), b))
-		setHeader(w.Header(), "Sig", hex.EncodeToString(sig), r.Header.Get("Crew-Build") == "")
+		_, sig := s.Sign(headsDigest(r.Header.Get("Crew-Sig"), b))
+		w.Header().Set("Crew-Sig", hex.EncodeToString(sig))
 		w.Header().Set("Crew-Build", build)
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(b)
@@ -354,7 +340,6 @@ type peerClient struct {
 	dir  string
 	conf Dial
 	hc   *http.Client
-	told atomic.Bool // the peer told its build: it reads Crew-* alone
 }
 
 func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
@@ -364,10 +349,9 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	}
 	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
 	pub, sig := p.s.Sign(requestDigest(method, req.URL.RequestURI(), ts, body))
-	veche := !p.told.Load()
-	setHeader(req.Header, "Key", pub, veche)
-	setHeader(req.Header, "Time", ts, veche)
-	setHeader(req.Header, "Sig", hex.EncodeToString(sig), veche)
+	req.Header.Set("Crew-Key", pub)
+	req.Header.Set("Crew-Time", ts)
+	req.Header.Set("Crew-Sig", hex.EncodeToString(sig))
 	req.Header.Set("Crew-Build", build)
 	resp, err := p.hc.Do(req)
 	if err != nil {
@@ -416,7 +400,6 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 
 	resp, err := p.do(ctx, http.MethodGet, "/peer/heads", nil)
 	if err != nil {
-		p.told.Store(false) // a peer set back to an old build reads Veche-* again
 		return err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, store.MaxPeerBody))
@@ -425,15 +408,14 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		return err
 	}
 	pub, _ := hex.DecodeString(p.conf.Pub)
-	sig, _ := hex.DecodeString(header(resp.Header, "Sig"))
+	sig, _ := hex.DecodeString(resp.Header.Get("Crew-Sig"))
 	if len(sig) == 0 {
 		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
 	}
-	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(header(resp.Request.Header, "Sig"), body), sig) {
+	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Crew-Sig"), body), sig) {
 		return errors.New("the peer at this address does not hold the key it was dialed with")
 	}
 	theirs := resp.Header.Get("Crew-Build")
-	p.told.Store(theirs != "")
 	setState(func(st *State) { st.Build = theirs })
 	var remote struct {
 		Pos     uint64
