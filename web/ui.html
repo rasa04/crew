@@ -607,7 +607,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    column at its top right; the node pointed at or picked is told just over the talk. No scrollbars: it is dragged,
    wheeled and zoomed. */
 @property --talk { syntax: '<length>'; inherits: true; initial-value: 0px; } /* a length, so it glides */
-main.scheme { --talk: 40dvh; transition: --talk .2s ease-out; } /* the talk's height, over the scheme's foot */
+main.scheme { --talk: 40dvh; transition: --talk .28s cubic-bezier(.2, .8, .2, 1); } /* the talk's height, over the scheme's foot */
 /* While the scheme is moved, the talk steps back: lower and dimmed, the box as it is; it stays so until the talk is scrolled or the box is written in. */
 main.scheme.panning { --talk: 20dvh; }
 main.scheme #log { transition: opacity .2s ease-out; }
@@ -3993,8 +3993,11 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
   // moving: the space is being moved, the talk steps back; it is back once the talk is scrolled or the box is written in.
   const moving = () => $('main').classList.add('panning');
-  const back = () => $('main').classList.remove('panning');
-  $('#log').addEventListener('wheel', back, {passive: true});
+  let backAt = -1e9;
+  const back = () => { if ($('main').classList.contains('panning')) backAt = performance.now(); $('main').classList.remove('panning'); };
+  // The wheel that brings the talk back only brings it back, and the talk grows before it scrolls: both at once shook it.
+  const tucked = () => $('main').classList.contains('panning') || performance.now() - backAt < 300;
+  $('#log').addEventListener('wheel', e => { if (tucked()) { e.preventDefault(); back(); } }, {passive: false});
   $('#composer').addEventListener('focusin', back);
   $('#composer').addEventListener('input', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
@@ -4009,7 +4012,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); moving(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
     const f = $('#feed').getBoundingClientRect();
     e.preventDefault();
-    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { back(); log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
+    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { if (tucked()) { e.preventDefault(); back(); return; } log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? c.clientHeight : 1; // lines and pages in pixels
     pan(e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k, e.shiftKey && !e.deltaX ? 0 : e.deltaY * k); // a mouse's wheel with Shift goes sideways
   }, {passive: false}); // above it, the wheel and a trackpad move the space, both ways at once
