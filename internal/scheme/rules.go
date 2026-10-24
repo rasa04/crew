@@ -16,8 +16,6 @@ import (
 	"unicode"
 )
 
-const noClaude = "Claude Code этот файл не читает"
-
 // walk gathers the rules section: rule files as reached, the files their
 // links point at, and the skills installed, by name.
 type walk struct {
@@ -67,8 +65,8 @@ func rules(root string, projects []string, home string, l Live) Section {
 		global = claude[len(claude)-1]
 	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
-	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); a != "" && project == "" {
-		warn(w.byID[a], noClaude)
+	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); project == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
+		project = a
 	}
 	for _, c := range claude {
 		w.link(c, project, "", "")
@@ -300,9 +298,8 @@ func (w *walk) repos() {
 			continue
 		}
 		top := w.file(filepath.Join(g.dirs[0], "CLAUDE.md"), "file")
-		if top == "" {
+		if top == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
 			top = w.file(filepath.Join(g.dirs[0], "AGENTS.md"), "file")
-			warn(w.byID[top], noClaude)
 		}
 		n := w.byID[top]
 		if k := len(g.dirs) - 1; k > 0 {

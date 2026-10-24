@@ -72,6 +72,7 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/wt-1/CLAUDE.md":                    "# core\n@AGENTS.md\n",
 		"proj/wt-1/AGENTS.md":                    "core rules",
 		"proj/puppet/AGENTS.md":                  "puppet",
+		"proj/solo/AGENTS.md":                    "solo",
 		"proj/boot/AGENTS.md":                    "boot",
 		"proj/boot/CLAUDE.md":                    "->proj/boot/AGENTS.md",
 		memory[1:] + "MEMORY.md":                 "m",
@@ -99,13 +100,14 @@ func TestRulesDiscovered(t *testing.T) {
 	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
 	l := Live{
 		Dir:      filepath.Join(home, "crewdata"),
-		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "orchestrator": "orchestrator"},
+		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "max": "task", "orchestrator": "orchestrator"},
 		Pipeline: [][]string{{"tester", "tester-2", "kim"}},
 		Known:    func(n string) bool { return n == "orchestrator" },
 		Rooms: []Room{
 			{Responsible: "kim", MR: "https://git.example/grp/core/-/merge_requests/5"},
 			{Responsible: "lee", Branch: "grp/wt-1 feature/X", Stand: "main4"},
 			{Responsible: "ann", Branch: "boot"},
+			{Responsible: "max", Branch: "solo"},
 			{Responsible: "zed", MR: "https://git.example/grp/core_api/-/merge_requests/7", Branch: "core-2"},
 		},
 	}
@@ -239,6 +241,10 @@ func TestRulesDiscovered(t *testing.T) {
 	if byTitle["puppet/AGENTS.md"] != nil {
 		t.Error("a repository no agent works in drawn")
 	}
+	if n := node("solo/AGENTS.md"); n.Warn != "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
+		t.Errorf("solo: %q", n.Warn)
+	}
+	edge("task", "solo/AGENTS.md", "reads", "")
 	edge("~/proj/CLAUDE.md", ".claude/settings.json", "reads", "")
 	// The harnesses' own rules, found on their own paths.
 	for title, name := range map[string]string{"~/.claude/CLAUDE.md": "Claude Code", "~/.codex/AGENTS.md": "Codex", "~/.agents/AGENTS.md": "Beholder"} {
@@ -375,5 +381,25 @@ func TestRulesGrouped(t *testing.T) {
 	}
 	if want := []string{"harnesses>crew-rules ", "plugins>agents ", "agents>crew-rules reads"}; !reflect.DeepEqual(across, want) {
 		t.Errorf("links: %v, want %v", across, want)
+	}
+}
+
+// With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's, and its settings with them.
+func TestRulesAgentsMdAlone(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	tree(t, home, map[string]string{".claude/CLAUDE.md": "h", "crew/AGENTS.md": "a", "crew/.claude/settings.json": "{}"})
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(string) bool { return false }})
+	has := func(from, to, kind string) bool {
+		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
+	}
+	agents := filepath.Join(root, "AGENTS.md")
+	if n := s.byID[agents]; n == nil || n.Warn != "" {
+		t.Fatalf("AGENTS.md: %+v", n)
+	}
+	if !has(filepath.Join(home, ".claude", "CLAUDE.md"), agents, "") || !has(agents, filepath.Join(root, ".claude", "settings.json"), "reads") {
+		t.Errorf("AGENTS.md not loaded as the folder's rules: %v", s.Edges)
 	}
 }
