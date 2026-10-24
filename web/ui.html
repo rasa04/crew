@@ -660,7 +660,7 @@ main:not(.scheme) .schTabs, main header.mode .schTabs { display: none; }
 .sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent:has(.av) .ic { top: -10px; left: -6px; width: 24px; height: 24px; border: 0; background: none; }
-.sBox .ic:has(> .faces) { width: auto; }
+.sBox.t-agent .ic:has(> .faces) { width: auto; top: -23px; } /* several faces stand over the box's edge, clear of its title */
 .sBox .faces { display: flex; }
 .sBox .faces .av { box-shadow: 0 0 0 1.5px var(--panel); }
 .sBox .faces .av + .av { margin-left: -9px; }
