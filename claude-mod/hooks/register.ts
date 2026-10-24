@@ -286,8 +286,8 @@ async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefin
   if (agentId === undefined) return [...await transcript($, m, `${await sessionDir($)}.jsonl`), ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
   if (type !== undefined && !m.windows.has(type)) {
-    const spec = await specOf($, m, type)
-    m.windows.set(type, spec === false ? 0 : spec?.autoCompactWindow as number | undefined) // 0: its window unknown, no ring
+    const role = ROLE.exec(type)?.[1], found = role === undefined ? undefined : await specOf($, m, role)
+    m.windows.set(type, found === false ? 0 : found?.spec.autoCompactWindow as number | undefined) // 0: its window unknown, no ring
   }
   const window = (type !== undefined ? m.windows.get(type) : undefined) ?? context.window
   return [...await transcript($, m, `${await sessionDir($)}/subagents/agent-${agentId}.jsonl`), '--window', String(window)]
@@ -302,11 +302,23 @@ async function transcript($: EngineInterface, m: Mod, path: string): Promise<str
   return []
 }
 
-// agentFile: an agent type's file, the project's or the user's.
-async function agentFile($: EngineInterface, type: string): Promise<string | undefined> {
-  for (const dir of [`${await $.session.root()}/.claude/agents`, `${await configDir($)}/agents`]) {
+// roleFile: a role's agent file and the type it is started as: the
+// project's or the user's (crew-agent-tester), else a plugin's installed for
+// the user or this folder (crew-team:crew-agent-tester).
+async function roleFile($: EngineInterface, role: string): Promise<{ text: string; type: string } | undefined> {
+  const base = `crew-agent-${role}`, root = await $.session.root(), cfg = await configDir($)
+  const dirs: [string, string][] = [[`${root}/.claude/agents`, base], [`${cfg}/agents`, base]]
+  try {
+    const inst = JSON.parse(String(await $.fs.read(`${cfg}/plugins/installed_plugins.json`))) as { plugins?: Record<string, { scope?: string; projectPath?: string; installPath?: string }[]> }
+    for (const [key, list] of Object.entries(inst.plugins ?? {})) {
+      for (const i of list) if (i.installPath !== undefined && (i.scope === 'user' || i.projectPath === root)) dirs.push([`${i.installPath}/agents`, `${key.split('@')[0]}:${base}`])
+    }
+  } catch {
+    // no plugins
+  }
+  for (const [dir, type] of dirs) {
     try {
-      return String(await $.fs.read(`${dir}/${type}.md`))
+      return { text: String(await $.fs.read(`${dir}/${base}.md`)), type }
     } catch {
       // no such file there
     }
@@ -359,15 +371,16 @@ export function agentSpec(text: string): Record<string, unknown> | undefined {
   return spec
 }
 
-// specOf: an agent type's file read as a spec, undefined with no file; false
-// for a file past what agentSpec reads, said once: the role runs on its file
-// as Claude Code reads it, with no copy and no window of the mod's.
-async function specOf($: EngineInterface, m: Mod, type: string): Promise<Record<string, unknown> | false | undefined> {
-  const text = await agentFile($, type)
-  if (text === undefined) return undefined
-  const spec = agentSpec(text)
-  if (spec === undefined) warn($, m, `spec ${type}`, `${type}: its file's frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew`)
-  return spec ?? false
+// specOf: a role's file read as a spec, with the type it is started as;
+// undefined with no file; false for a file past what agentSpec reads, said
+// once: the role runs on its file as Claude Code reads it, with no copy and
+// no window of the mod's.
+async function specOf($: EngineInterface, m: Mod, role: string): Promise<{ spec: Record<string, unknown>; type: string } | false | undefined> {
+  const file = await roleFile($, role)
+  if (file === undefined) return undefined
+  const spec = agentSpec(file.text)
+  if (spec === undefined) warn($, m, `spec ${file.type}`, `${file.type}: its file's frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew`)
+  return spec === undefined ? false : { spec, type: file.type }
 }
 
 // copyRoles registers, for a role the page gave its own window, a copy of the
@@ -379,13 +392,13 @@ async function specOf($: EngineInterface, m: Mod, type: string): Promise<Record<
 async function copyRoles($: EngineInterface, m: Mod) {
   const { context = {} } = await agentPrefs($, m)
   for (const [role, window] of Object.entries(context)) {
-    const type = `crew-${role}`, had = m.copies.get(type)
-    if (had?.window === window) continue
-    const spec = await specOf($, m, type)
-    if (!spec || typeof spec.description !== 'string' || (had === undefined && spec.autoCompactWindow === window)) continue
+    const found = await specOf($, m, role)
+    if (!found) continue
+    const { spec, type } = found, had = m.copies.get(type)
+    if (had?.window === window || typeof spec.description !== 'string' || (had === undefined && spec.autoCompactWindow === window)) continue
     try {
       const description = `${type} with the context window set in Crew: start ${type}, it runs this.`
-      const { agent } = await $.agent.register({ ...spec, name: type, description, autoCompactWindow: window } as AgentSpec)
+      const { agent } = await $.agent.register({ ...spec, name: `crew-agent-${role}`, description, autoCompactWindow: window } as AgentSpec)
       m.copies.set(type, { agent, window, ready: had?.ready ?? false })
       m.windows.set(agent, window)
     } catch {
@@ -452,8 +465,9 @@ const FRESH_AT = 150_000
 // afresh again every few turns, writing its whole context anew each time.
 const FRESH_GAP_MS = 30 * 60_000
 
-// ROLE: an agent type of a role, crew-tester or its copy crew:crew-tester; the role its group.
-const ROLE = /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/
+// ROLE: an agent type of a role, crew-agent-tester or a plugin's
+// crew-team:crew-agent-tester; the role its group.
+const ROLE = /^(?:[\w-]+:)?crew-agent-([a-z][a-z0-9-]*)$/
 
 // afresh hands lines to a new subagent of old's type under name, in its place,
 // when old is idle with its context past FRESH_AT: agents rewrite their
@@ -749,7 +763,7 @@ export const register: Register = on => {
   // tool takes model aliases alone, so the model, a full id, is set as the
   // spawn happens; the effort on the call. Its prompt gives its name on the
   // page and says whether it is a she or a he, as its face there. Its kind
-  // (crew-tester) is its role on the page (tester).
+  // (crew-agent-tester) is its role on the page (tester).
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
     if (typeof call.description !== 'string') return next(e)

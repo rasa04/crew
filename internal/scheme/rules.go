@@ -22,6 +22,7 @@ type walk struct {
 	Section
 	root, home string
 	projects   []string
+	plugins    map[string]string // a plugin's agents folder → the plugin
 	l          Live
 	links      []link
 	targets    map[string]bool // where links point
@@ -76,7 +77,8 @@ func rules(root string, projects []string, home string, l Live) Section {
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
-	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")}, pluginAgents(root, home)...) {
+	w.plugins = pluginAgents(root, home)
+	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")}, slices.Sorted(maps.Keys(w.plugins))...) {
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
 			if p := filepath.Join(dir, e.Name()); filepath.Ext(p) == ".md" && !seen[resolved(p)] {
@@ -144,13 +146,15 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 	if err != nil || id == "" {
 		return
 	}
-	w.byID[id].Title = filepath.Base(p)
+	if plugin := w.plugins[filepath.Dir(p)]; plugin != "" { // a plugin's copy in Claude Code's cache: told by the plugin
+		w.byID[id].Title = plugin + "/agents/" + filepath.Base(p)
+	}
 	preload, omit := front(string(b))
 	if omit { // omitClaudeMd: the role starts from its own text
 		base = ""
 	}
 	name := strings.TrimSuffix(filepath.Base(p), ".md")
-	role, crewRole := strings.CutPrefix(name, "crew-")
+	role, crewRole := strings.CutPrefix(name, "crew-agent-")
 	a := Node{ID: "agent:" + role, Title: role, Type: "agent"}
 	if crewRole {
 		if a.Crew = w.fixed(role); a.Crew == nil {
@@ -404,18 +408,18 @@ func harnesses(home string) []struct{ path, name string } {
 }
 
 // pluginAgents: the agents folders of the plugins installed for root alone
-// (its project or local scope): a context plugin's roles.
-func pluginAgents(root, home string) []string {
+// (its project or local scope), a context plugin's roles, each to its plugin.
+func pluginAgents(root, home string) map[string]string {
 	var inst struct {
 		Plugins map[string][]struct{ Scope, ProjectPath, InstallPath string }
 	}
 	b, _ := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
 	json.Unmarshal(b, &inst)
-	var out []string
-	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
-		for _, i := range inst.Plugins[key] {
+	out := map[string]string{}
+	for key, list := range inst.Plugins {
+		for _, i := range list {
 			if i.Scope != "user" && resolved(i.ProjectPath) == root {
-				out = append(out, filepath.Join(i.InstallPath, "agents"))
+				out[filepath.Join(i.InstallPath, "agents")], _, _ = strings.Cut(key, "@")
 			}
 		}
 	}

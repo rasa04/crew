@@ -243,7 +243,7 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
     sent.push({ to: (e as { to?: unknown }).to, message: (e as { message?: unknown }).message })
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
     await new Promise(resolve => setTimeout(resolve, 600))
@@ -277,7 +277,7 @@ test('an event that names the session itself reaches it, though a subagent took 
     sent.push((e as { to?: unknown }).to, (e as { message?: unknown }).message)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
     else {
@@ -306,7 +306,7 @@ test('a subagent handed its events shows as working, and so does the session at 
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('turn.step', async function* (_$, e) {
     yield { kind: 'tool', index: 0, id: `toolu_${e.index}`, name: 'Read' }
     yield { kind: 'input', index: 0, json: '{"file_path": ' }
@@ -358,10 +358,10 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
     return { value: { code: 0, signal: null } }
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-task' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-agent-task' })
   await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
-  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-task' })
-  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-task', model: 'haiku' })
+  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-agent-task' })
+  await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-agent-task', model: 'haiku' })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(called).toEqual([
     { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }) },
@@ -387,7 +387,7 @@ test('a crew subagent the session did not join over MCP still gets its kind as i
     ran.push(e.argv)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
-  await $.tool.call({ tool: 'Agent', description: 'khariton', prompt: 'go', subagent_type: 'crew-task' })
+  await $.tool.call({ tool: 'Agent', description: 'khariton', prompt: 'go', subagent_type: 'crew-agent-task' })
   await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
   expect(ran).toContainEqual(['crew', 'person', 'khariton', 'role=task'])
   expect(ran.filter(a => a[1] === 'person' && a[2] === 'look around')).toEqual([])
@@ -417,7 +417,7 @@ test('a subagent gone from the list is still reached by the id it started with',
   }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-task' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-agent-task' })
   await until(() => expect(sent).toEqual(['ag7']))
 })
 
@@ -465,7 +465,7 @@ test('a subagent known before its files are read stays the newest under its name
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   // The successor is listed at first, then idles out of the list.
-  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
@@ -495,13 +495,13 @@ test('a working subagent reports where its context is read from and against what
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, () => ({ result: { content: [{ type: 'text', text: 'sent' }] } }))
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', (_$, e) => {
-    if (e.path === '/w/proj/.claude/agents/crew-task.md') return { value: '---\nname: crew-task\nautoCompactWindow: 250000\n---\n' }
+    if (e.path === '/w/proj/.claude/agents/crew-agent-task.md') return { value: '---\nname: crew-agent-task\nautoCompactWindow: 250000\n---\n' }
     throw new Error('no such file')
   })
   on('fs.exists', () => ({ value: true }))
@@ -617,7 +617,7 @@ test('a name another session holds leaves the shared watch; the others stay in i
 })
 
 const EDITOR = `---
-name: crew-editor
+name: crew-agent-editor
 description: Пишет в Jira: комментарии, статусы — по заявкам
 effort: high
 autoCompactWindow: 300000
@@ -661,7 +661,7 @@ test('a role whose file the mod cannot read runs on its file, said once', async 
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
-  on('fs.read', () => ({ value: '---\nname: crew-editor\ndescription: >\n  edits\n---\nedit' }))
+  on('fs.read', () => ({ value: '---\nname: crew-agent-editor\ndescription: >\n  edits\n---\nedit' }))
   on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"context":{"editor":200000}}' : '', stderr: '' } }))
   on('agent.register', (_$, e) => {
     registered.push(e)
@@ -676,14 +676,14 @@ test('a role whose file the mod cannot read runs on its file, said once', async 
   await $.prompt.submit({ text: 'start' }) // looks at the page's windows again
   await until(() => statuses.length > 0)
   expect(registered).toEqual([])
-  expect(statuses).toEqual(['crew-editor: its file\'s frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew'])
+  expect(statuses).toEqual(['crew-agent-editor: its file\'s frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew'])
 })
 
 test('a transcript not where the mod looks gives no context ring, said once; the agent still shows at work', async ($, on) => {
   quick(on)
   const busy: string[][] = [], statuses: (string | undefined)[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
@@ -753,7 +753,7 @@ test('subagents\' files of a shape the mod does not know send their events to th
 
 test('a role the page gave its own window starts as a copy of its file with it, from the turn after the copy is made', async ($, on) => {
   const registered: unknown[] = [], spawned: string[] = [], ran: string[][] = []
-  const context = '{"editor":200000,"task":300000,"auditor":250000}'
+  const context = '{"editor":200000,"task":300000,"auditor":250000,"tester":220000}'
   on('command.register', () => ({ value: undefined }))
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
@@ -761,9 +761,12 @@ test('a role the page gave its own window starts as a copy of its file with it, 
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', (_$, e) => {
     const files: Record<string, string> = {
-      '/w/proj/.claude/agents/crew-editor.md': EDITOR,
-      '/w/proj/.claude/agents/crew-task.md': '---\nname: crew-task\ndescription: dev\nautoCompactWindow: 300000\n---\ngo',
-      '/cfg/agents/crew-auditor.md': '---\nname: crew-auditor\ndescription: audits\n---\naudit',
+      '/w/proj/.claude/agents/crew-agent-editor.md': EDITOR,
+      '/w/proj/.claude/agents/crew-agent-task.md': '---\nname: crew-agent-task\ndescription: dev\nautoCompactWindow: 300000\n---\ngo',
+      '/cfg/agents/crew-agent-auditor.md': '---\nname: crew-agent-auditor\ndescription: audits\n---\naudit',
+      '/cfg/plugins/installed_plugins.json': '{"plugins":{"ctx@m":[{"scope":"local","projectPath":"/w/proj","installPath":"/cache/ctx"}],"other@m":[{"scope":"local","projectPath":"/w/else","installPath":"/cache/other"}]}}',
+      '/cache/ctx/agents/crew-agent-tester.md': '---\nname: crew-agent-tester\ndescription: tests\n---\ntest',
+      '/cache/other/agents/crew-agent-editor.md': EDITOR,
     }
     if (files[e.path] === undefined) throw new Error('no such file')
     return { value: files[e.path] }
@@ -783,18 +786,20 @@ test('a role the page gave its own window starts as a copy of its file with it, 
   })
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
-  // The task's window is its file's: no copy. The auditor's file is the user's.
+  // The task's window is its file's: no copy. The auditor's file is the user's, the tester's its plugin's.
   expect(registered).toEqual([
-    { ...agentSpec(EDITOR), name: 'crew-editor', description: 'crew-editor with the context window set in Crew: start crew-editor, it runs this.', autoCompactWindow: 200000 },
-    { prompt: 'audit', description: 'crew-auditor with the context window set in Crew: start crew-auditor, it runs this.', name: 'crew-auditor', autoCompactWindow: 250000 },
+    { ...agentSpec(EDITOR), name: 'crew-agent-editor', description: 'crew-agent-editor with the context window set in Crew: start crew-agent-editor, it runs this.', autoCompactWindow: 200000 },
+    { prompt: 'audit', description: 'crew-agent-auditor with the context window set in Crew: start crew-agent-auditor, it runs this.', name: 'crew-agent-auditor', autoCompactWindow: 250000 },
+    { prompt: 'test', description: 'ctx:crew-agent-tester with the context window set in Crew: start ctx:crew-agent-tester, it runs this.', name: 'crew-agent-tester', autoCompactWindow: 220000 }, // a context plugin's, installed for this folder
   ])
-  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-editor' }) // before the first turn: the copy is not dispatched yet
+  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-agent-editor' }) // before the first turn: the copy is not dispatched yet
   await $.prompt.submit({ text: 'start' })
-  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-editor' })
-  await $.agent.spawn({ description: 'Тим', prompt: 'go', subagentType: 'crew-task' })
-  expect(spawned).toEqual(['crew-editor', 'crew:crew-editor', 'crew-task'])
+  await $.agent.spawn({ description: 'Ада', prompt: 'go', subagentType: 'crew-agent-editor' })
+  await $.agent.spawn({ description: 'Тим', prompt: 'go', subagentType: 'crew-agent-task' })
+  await $.agent.spawn({ description: 'Ира', prompt: 'go', subagentType: 'ctx:crew-agent-tester' })
+  expect(spawned).toEqual(['crew-agent-editor', 'crew:crew-agent-editor', 'crew-agent-task', 'crew:crew-agent-tester'])
   // The model may name the copy itself: its role is the role's.
-  await $.tool.call({ tool: 'Agent', description: 'Ада', prompt: 'go', subagent_type: 'crew:crew-editor' })
+  await $.tool.call({ tool: 'Agent', description: 'Ада', prompt: 'go', subagent_type: 'crew:crew-agent-editor' })
   await until(() => expect(ran).toContainEqual(['crew', 'person', 'Ада', 'role=editor']))
 })
 
@@ -803,7 +808,7 @@ test('an agent a subagent started and waits on shows the subagent at work, with 
   const busy: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('agent.list', () => ({ value: [
-    { id: 'ag1', description: 'auditor', type: 'crew-auditor', status: 'idle' },
+    { id: 'ag1', description: 'auditor', type: 'crew-agent-auditor', status: 'idle' },
     { id: 'ag2', description: 'audit !6824', type: 'firstaudit:firstaudit-auditor', status: 'running', parentId: 'ag1' },
     { id: 'ag3', description: 'look around', type: 'Explore', status: 'running' },
   ] }))
@@ -840,7 +845,7 @@ test('a subagent that ends its turn on helpers still at work stays at work', asy
   let kid = 'running'
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('agent.list', () => ({ value: [
-    { id: 'ag1', description: 'tristan', type: 'crew-task', status: 'idle' },
+    { id: 'ag1', description: 'tristan', type: 'crew-agent-task', status: 'idle' },
     { id: 'ag2', description: 'gohooks prod behaviour', type: 'Explore', status: kid, parentId: 'ag1' },
   ] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
@@ -891,7 +896,7 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
   expect(ran).toEqual(['cd ~/.claude/skills/stand-reload && cat SKILL.md', 'cd ~/.claude/skills/stand-reload-v2 && ./scripts/x'])
 })
 
-// crowd: subagents under Crew names, each a crew-task idle unless said, its transcript's
+// crowd: subagents under Crew names, each a crew-agent-task idle unless said, its transcript's
 // context as `crew context` prints it (no context: a crew without the
 // command), its events coming a moment apart; a spawn under a name, slower
 // than that, answers deny or a new agent, listed first: only its
@@ -900,7 +905,7 @@ type Sub = { type?: string; status?: AgentInfo['status']; context?: string; succ
 function crowd(on: On, subs: Record<string, Sub>) {
   quick(on)
   const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string }[] = [], submitted: string[] = [], toasts: string[] = []
-  const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-task', status: s.status ?? 'idle' }))
+  const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-agent-task', status: s.status ?? 'idle' }))
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to)
@@ -951,7 +956,7 @@ test('an idle subagent past the mark gets a successor with its events, and the s
   await until(() => expect(sent).toEqual(['ag-sub-1-2']))
   expect(spawned.length).toBe(1)
   expect(spawned[0].description).toBe('sub-1')
-  expect(spawned[0].subagentType).toBe('crew-task')
+  expect(spawned[0].subagentType).toBe('crew-agent-task')
   expect(spawned[0].prompt).toStartWith('You take over as sub-1: your predecessor under this name ran its context full. Read your journal first')
   expect(spawned[0].prompt).toContain(forSubagent([first], 'sub-1'))
   expect(submitted).toEqual([]) // the orchestrator knows nothing of it
@@ -990,7 +995,7 @@ test('the session stays at work while a helper it started under no Crew name run
   let kid = 'completed'
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('agent.list', () => ({ value: [
-    { id: 'ag1', description: 'tristan', type: 'crew-task', status: 'idle' },
+    { id: 'ag1', description: 'tristan', type: 'crew-agent-task', status: 'idle' },
     { id: 'ag2', description: 'Retro: rooms', type: 'general-purpose', status: kid },
   ] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))

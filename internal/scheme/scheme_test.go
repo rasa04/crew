@@ -46,8 +46,8 @@ func TestRulesDiscovered(t *testing.T) {
 	home := resolved(t.TempDir())
 	root := filepath.Join(home, "proj")
 	memory := "/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/"
-	task := "---\nname: crew-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`.\n"
-	tester := "---\nname: crew-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
+	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`.\n"
+	tester := "---\nname: crew-agent-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
 	tree(t, home, map[string]string{
 		"beh/.git/":                           "",
 		"beh/AGENTS.md":                       "общие",
@@ -58,8 +58,8 @@ func TestRulesDiscovered(t *testing.T) {
 		"notes/x.md":                          "x",
 		"proj/rules/.git/":                    "",
 		"proj/rules/CLAUDE.md":                "project",
-		"proj/rules/agents/crew-task.md":      task,
-		"proj/rules/agents/crew-tester.md":    tester,
+		"proj/rules/agents/crew-agent-task.md":      task,
+		"proj/rules/agents/crew-agent-tester.md":    tester,
 		"proj/CLAUDE.md":                      "->proj/rules/CLAUDE.md",
 		"proj/.claude/agents":                 "->proj/rules/agents",
 		"proj/.claude/settings.json":          "{}",
@@ -74,8 +74,8 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/boot/AGENTS.md":                 "boot",
 		"proj/boot/CLAUDE.md":                 "->proj/boot/AGENTS.md",
 		memory[1:] + "MEMORY.md":              "m",
-		"plug/agents/crew-builder.md":         "---\nname: crew-builder\n---\nСборщик.\n",
-		"other/agents/crew-x.md":              "x",
+		"plug/agents/crew-agent-builder.md":         "---\nname: crew-agent-builder\n---\nСборщик.\n",
+		"other/agents/crew-agent-x.md":              "x",
 	})
 	ins := fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}],"o@m":[{"scope":"user","installPath":%q}]}}`, root, filepath.Join(home, "plug"), filepath.Join(home, "other"))
 	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
@@ -128,14 +128,14 @@ func TestRulesDiscovered(t *testing.T) {
 		t.Errorf("rules/ is a %s", n.Type)
 	}
 	edge("rules/", "~/proj/CLAUDE.md", "symlink", "")
-	edge("rules/", "crew-task.md", "symlink", "")
+	edge("rules/", ".claude/agents/crew-agent-task.md", "symlink", "")
 	edge("~/proj/CLAUDE.md", "shared", "", "")
-	edge("shared", "crew-task.md", "", "")
-	edge("shared", "crew-tester.md", "", "")
-	edge("crew-task.md", "task", "", "")
-	edge("crew-tester.md", "tester", "", "")
-	edge("crew-builder.md", "builder", "", "") // a context plugin's role, installed for root alone
-	if byTitle["x"] != nil || byTitle["crew-x.md"] != nil {
+	edge("shared", ".claude/agents/crew-agent-task.md", "", "")
+	edge("shared", ".claude/agents/crew-agent-tester.md", "", "")
+	edge(".claude/agents/crew-agent-task.md", "task", "", "")
+	edge(".claude/agents/crew-agent-tester.md", "tester", "", "")
+	edge("ctx/agents/crew-agent-builder.md", "builder", "", "") // a context plugin's role, installed for root alone
+	if byTitle["x"] != nil || byTitle["crew-agent-x.md"] != nil {
 		t.Error("a user plugin's agents drawn as roles")
 	}
 	if n := node("task"); n.Role != "task" || n.Crew != nil {
