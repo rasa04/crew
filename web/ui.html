@@ -246,7 +246,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .rooms li.one.asked .pill { order: 2; }
 /* Hover and focus: a grey glass with a faint edge — about to open, not open. */
 .rooms li, .pick { transition: background-color .12s, box-shadow .12s; }
-.rooms li:hover, .rooms li.hov, .rooms li:has(> .name:focus-visible), .pick:is(:hover, :focus-visible) { outline: none; background: var(--row); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); }
+.rooms li:hover, .rooms li.hov, .rooms li:has(> .name:focus-visible), .pick:is(:hover, :focus-visible, .hov) { outline: none; background: var(--row); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 9%, transparent); }
 .rooms li > .name:focus-visible { outline: none; }
 .rooms li.on, .rooms li.on:hover, .pick.on { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 26%, var(--side)), color-mix(in srgb, var(--accent) 8%, var(--side))); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 6px 18px -6px color-mix(in srgb, var(--accent) 50%, transparent); } /* the open room: glass of the accent, its edge lit; a hover is the same glass, grey */
 .rooms .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -669,6 +669,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
 .schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sBox .many { position: absolute; right: 16px; top: -8px; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: calc(10px * var(--fs, 1)); line-height: 15px; font-variant-numeric: tabular-nums; } /* a shared leaf's copy: how many there are, on its top edge by where a warning stands */
 .sBox .w { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); color: var(--amber); font-size: 10px; }
 #scheme .e { fill: none; stroke-width: 1.5; transition: opacity .12s, stroke-width .12s; }
 #scheme .e-loads { stroke: color-mix(in srgb, var(--muted) 75%, transparent); }
@@ -1377,7 +1378,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', shared: n => `общий для ${n}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1437,7 +1438,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', shared: n => `shared by ${n}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -3656,8 +3657,22 @@ function drawSection(sec, si) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
   $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
-  const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
+  let edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v);
+  // A leaf of several parents is drawn once under each of them, a copy a parent: each hangs in its parent's column and
+  // no wire runs across the level for it. Its copies keep its id: picked or pointed at, they light up together.
+  const orig = new Map(), many = new Map(), id0 = k => orig.get(k) ?? k; // a copy's key → its node's id; a shared leaf → how many
+  { const ps = new Map(), kids = new Set(edges.map(e => String(e.from)));
+    for (const e of edges) add(ps, String(e.to), String(e.from));
+    for (const [c, from] of ps) {
+      const p = [...new Set(from)];
+      if (kids.has(c) || p.length < 2) continue;
+      many.set(c, p.length);
+      p.forEach((x, k) => { byId.set(c + '\u0001' + k, byId.get(c)); orig.set(c + '\u0001' + k, c); });
+      byId.delete(c);
+      edges = edges.map(e => String(e.to) === c ? {...e, to: c + '\u0001' + p.indexOf(String(e.from))} : e);
+    }
+  }
   const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
   const leaf = (c, p) => !downs.has(c) && ups.get(c)?.length === 1 && ups.get(c)[0] === p; // a leaf of this parent alone
@@ -3669,10 +3684,10 @@ function drawSection(sec, si) {
     const t = String(n.title || id), g = TYPES[n.type];
     const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
     const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
-    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
-    [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id, si, 0, 'button'];
+    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, many.has(id0(id)) ? el('span', 'many', '×' + many.get(id0(id))) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
+    [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id0(id), si, 0, 'button'];
     if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
-    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
+    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn, many.has(id0(id)) && T.shared(many.get(id0(id)))].filter(Boolean).join('\n');
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
@@ -3830,7 +3845,7 @@ function drawSection(sec, si) {
   const line = (e, d) => {
     const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
     const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
-    [p.dataset.f, p.dataset.t] = [String(e.from), String(e.to)];
+    [p.dataset.f, p.dataset.t] = [id0(String(e.from)), id0(String(e.to))];
     svg.append(p);
     const tip = [e.kind && e.kind !== 'loads' ? e.kind : '', e.label].filter(Boolean).join(' · ');
     if (tip) { const hit = svgEl('path', {d, class: 'hit'}); hit.dataset.tip = tip; svg.append(hit); } // a line is thin: a wider one, unseen, takes the pointer
@@ -3931,7 +3946,7 @@ function markSpot() {
     p.classList.toggle('hot', hot);
     if (hot) near.add(p.dataset.f).add(p.dataset.t);
   }
-  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x === b); x.classList.toggle('near', x.closest('.sSec') === own && near.has(x.dataset.id)); }
+  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x.closest('.sSec') === own && x.dataset.id === id); x.classList.toggle('near', x.closest('.sSec') === own && near.has(x.dataset.id)); } // a shared leaf: all its copies
   schemeInfo(b);
   return b;
 }
@@ -3985,8 +4000,10 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
 }
 $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pickSpot(b.dataset.path === spot ? '' : b.dataset.path); }; // an edge picks nothing; a node picked again lets go
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
-$('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox') || $('.schPlane .sBox.on'));
-$('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on'));
+$('.schPlane').onmouseover = e => { const b = e.target.closest('.sBox'); schemeTwins(b); schemeInfo(b || $('.schPlane .sBox.on')); };
+$('.schPlane').onmouseleave = () => { schemeTwins(null); schemeInfo($('.schPlane .sBox.on')); };
+// schemeTwins lights the other copies of a shared leaf pointed at, as the pointer lights the one under it.
+const schemeTwins = b => { for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
