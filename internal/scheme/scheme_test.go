@@ -342,11 +342,15 @@ func TestRulesGrouped(t *testing.T) {
 	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
 	s.link(p("crew/AGENTS.md"), "plugin:crew", "", "")
 	secs, links := grouped(s, root, []string{work}, home, data)
-	got := map[string][]string{}
+	got, tiers := map[string][]string{}, []string{}
 	for _, sec := range secs {
+		tiers = append(tiers, fmt.Sprint(sec.ID, ":", sec.Tier))
 		for _, n := range sec.Nodes {
 			got[sec.ID] = append(got[sec.ID], strings.TrimPrefix(n.ID, home))
 		}
+	}
+	if want := "harnesses:1 crew-rules:2 agents:3 plugins:3 projects:4"; strings.Join(tiers, " ") != want { // the harnesses, Crew under them, the agents and the plugins side by side
+		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
 		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
@@ -369,37 +373,5 @@ func TestRulesGrouped(t *testing.T) {
 	}
 	if want := []string{"harnesses>crew-rules ", "plugins>agents ", "agents>crew-rules reads", "agents>harnesses reads"}; !reflect.DeepEqual(across, want) {
 		t.Errorf("links: %v, want %v", across, want)
-	}
-}
-
-// Groups that share many links stand next to each other; of orders as good, the nearest the groups' own.
-func TestGroupsOrderedByLinks(t *testing.T) {
-	secs := []Section{{ID: "h"}, {ID: "c"}, {ID: "a"}, {ID: "p"}}
-	var links []*Link
-	for pair, n := range map[[2]string]int{{"a", "p"}: 8, {"c", "p"}: 6, {"a", "c"}: 6, {"a", "h"}: 5, {"c", "h"}: 2} {
-		for range n {
-			links = append(links, &Link{From: End{Sec: pair[0]}, To: End{Sec: pair[1]}})
-		}
-	}
-	var ids []string
-	for _, s := range order(secs, links) {
-		ids = append(ids, s.ID)
-	}
-	if strings.Join(ids, " ") != "h a p c" {
-		t.Errorf("order %v, want h a p c: 19 of 27 links between neighbours", ids)
-	}
-	ids = nil // a group linked to one alone hangs under it: the line is ordered without it, it comes last
-	for _, s := range order(append([]Section{{ID: "x"}}, secs...), append(links, &Link{From: End{Sec: "a"}, To: End{Sec: "x"}}, &Link{From: End{Sec: "a"}, To: End{Sec: "x"}})) {
-		ids = append(ids, s.ID)
-	}
-	if strings.Join(ids, " ") != "h a p c x" {
-		t.Errorf("with a group hung: %v, want h a p c x", ids)
-	}
-	ids = nil
-	for _, s := range order(secs, nil) {
-		ids = append(ids, s.ID)
-	}
-	if strings.Join(ids, " ") != "h c a p" {
-		t.Errorf("no links: %v, want the groups' own order", ids)
 	}
 }

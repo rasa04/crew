@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -47,6 +46,7 @@ type End struct {
 type Section struct {
 	ID     string            `json:"id"`
 	Title  string            `json:"title"`
+	Tier   int               `json:"tier,omitempty"` // a rules' group's level on the page, 1 the top; the sections of a tier side by side
 	Dir    string            `json:"dir,omitempty"`
 	Legend map[string]string `json:"legend,omitempty"`
 	Nodes  []*Node           `json:"nodes"`
@@ -132,12 +132,15 @@ func Build(root, home string, l Live) Scheme {
 	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
 }
 
-// The rules' groups, each a section of its own: the harnesses' own rules, settings and memory; Crew's folder, its
-// data, its mods and its loops (Crew runs them, a plugin's command is what they run); the agents, the orchestrator
-// among them — what works, whoever brought its role; what plugins bring as tools and framework — roles, skills,
-// commands; and the projects the agents' tasks go to, their repositories' own rules. The edges across them are
-// the scheme's links.
-var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"agents", "Агенты"}, {"plugins", "Плагины Crew"}, {"projects", "Проекты"}}
+// The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, at the top;
+// Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command is what they run), under
+// them; then side by side the agents, the orchestrator among them — what works, whoever brought its role — and
+// what plugins bring as tools and framework: roles, skills, commands; under those, the projects the agents' tasks
+// go to, their repositories' own rules. The edges across them are the scheme's links.
+var groups = []struct {
+	id, title string
+	tier      int
+}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 3}, {"projects", "Проекты", 4}}
 
 func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
 	in := map[string]string{}
@@ -147,6 +150,7 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 	secs := map[string]*Section{}
 	for _, g := range groups {
 		sec := newSection(g.id, g.title, "", s.Legend)
+		sec.Tier = g.tier
 		secs[g.id] = &sec
 	}
 	for _, n := range s.Nodes {
@@ -166,67 +170,8 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 			out = append(out, *secs[g.id])
 		}
 	}
-	return order(out, links), links
+	return out, links
 }
-
-// order: the groups side by side so that neighbours share the most links, the fewest going over a group between
-// them; of orders as good, the nearest the groups' own.
-// A group whose links all go to one other hangs under it on the page: it takes no place in the line, it comes last.
-func order(all []Section, links []*Link) []Section {
-	pair := func(a, b string) [2]string { return [2]string{min(a, b), max(a, b)} }
-	w, partners := map[[2]string]int{}, map[string]map[string]bool{}
-	for _, l := range links {
-		w[pair(l.From.Sec, l.To.Sec)]++
-		for _, e := range [][2]string{{l.From.Sec, l.To.Sec}, {l.To.Sec, l.From.Sec}} {
-			if partners[e[0]] == nil {
-				partners[e[0]] = map[string]bool{}
-			}
-			partners[e[0]][e[1]] = true
-		}
-	}
-	var secs, hung []Section
-	for _, s := range all {
-		if len(partners[s.ID]) == 1 {
-			hung = append(hung, s)
-		} else {
-			secs = append(secs, s)
-		}
-	}
-	idx := make([]int, len(secs))
-	for i := range idx {
-		idx[i] = i
-	}
-	best, score := slices.Clone(idx), math.MinInt
-	var perm func(k int)
-	perm = func(k int) {
-		if k == len(idx) {
-			s := 0
-			for i := range idx {
-				if i > 0 {
-					s += 100 * w[pair(secs[idx[i-1]].ID, secs[idx[i]].ID)]
-				}
-				s -= abs(i - idx[i])
-			}
-			if s > score {
-				best, score = slices.Clone(idx), s
-			}
-			return
-		}
-		for i := k; i < len(idx); i++ {
-			idx[k], idx[i] = idx[i], idx[k]
-			perm(k + 1)
-			idx[k], idx[i] = idx[i], idx[k]
-		}
-	}
-	perm(0)
-	out := make([]Section, len(secs))
-	for i, j := range best {
-		out[i] = secs[j]
-	}
-	return append(out, hung...)
-}
-
-func abs(n int) int { return max(n, -n) }
 
 // group: which of the rules' groups a node is in. An agent is the agents'; a path of a plugin's (under a harness's
 // plugins/), the plugins'; of a project, the projects'; under Crew's folder or its data, Crew's; any other, a harness's.
