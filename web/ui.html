@@ -3685,7 +3685,7 @@ function drawTree(fresh) {
 // a node or point under its parents and over its children; then each is moved
 // as near the mean of its neighbours as its row lets it, and boxes are measured
 // for their rows' heights.
-const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 20, SG = 12, RAIL = 6; // a column hangs IND in, SG apart, on a rail RAIL in: clear of the corner badges
+const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 20, SG = 12, RAIL = 6, SG1 = 22; // a column hangs IND in, SG apart, on a rail RAIL in: clear of the corner badges; a lone leaf straight under, SG1 down
 const LSLOT = 10, LGAP = 14, CG = 56; // left to right: a point's lane, the gap down a level's column, the gap between columns
 function drawSection(sec, si) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
@@ -3712,6 +3712,7 @@ function drawSection(sec, si) {
   const leaf = (c, p) => !downs.has(c) && ups.get(c)?.length === 1 && ups.get(c)[0] === p; // a leaf of this parent alone
   for (const [p, kids] of downs) for (const c of kids) if (leaf(c, p)) { add(stack, p, c); hung.add(c); } // a parent's leaves hang under it, its other children a level down
   const layered = edges.filter(e => !hung.has(String(e.to)));
+  const alone = c => hung.has(c) && stack.get(ups.get(c)[0]).length === 1, gap = c => alone(c) ? SG1 : SG, ind = c => alone(c) ? 0 : IND; // a parent's only leaf: no rail, an arrow straight down
   // Boxes first, all in the plane, to be measured: left to right, a box's height is its size across its level.
   const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
   for (const [id, n] of byId) {
@@ -3727,12 +3728,12 @@ function drawSection(sec, si) {
     [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id0(id), si, 0, 'button'];
     if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
     if (users) [b.dataset.users, b.dataset.of] = [users, agents ? 'agents' : '']; // no tip of its own: the line over the talk tells it
-    b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
+    b.style.width = (hung.has(id) && !alone(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
   tree.replaceChildren(...boxes.values());
   const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
-  const tall = id => (stack.get(id) || []).reduce((a, c) => a + SG + ht.get(c), ht.get(id)); // a box and its column
+  const tall = id => (stack.get(id) || []).reduce((a, c) => a + gap(c) + ht.get(c), ht.get(id)); // a box and its column
   const level = new Map();
   const depth = (id, seen) => {
     if (level.has(id)) return level.get(id);
@@ -3872,7 +3873,7 @@ function drawSection(sec, si) {
     let y = up(id);
     Object.assign(boxes.get(id).style, {left: left(id) + 'px', top: y + 'px'});
     y += ht.get(id);
-    for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: left(id) + IND + 'px', top: (y += SG) + 'px'}); y += ht.get(c); }
+    for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: left(id) + ind(c) + 'px', top: (y += gap(c)) + 'px'}); y += ht.get(c); }
   }
   Object.assign(tree.style, {width: w + 'px', height: H + 'px'});
   Object.assign(wrap.style, {width: w + 'px', height: H + LABEL + 'px'});
@@ -3930,7 +3931,7 @@ function drawSection(sec, si) {
   });
   for (const e of edges.filter(e => hung.has(String(e.to)))) { // a column's connector: down its parent's left, a rounded turn into the child's side
     const f = String(e.from), c = boxes.get(String(e.to)), x = left(f) + RAIL, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
-    line(e, `M${x} ${up(f) + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
+    line(e, alone(String(e.to)) ? `M${left(f) + BOX / 2} ${up(f) + ht.get(f)}V${c.offsetTop}` : `M${x} ${up(f) + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   tree.prepend(svg);
   return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2)};
