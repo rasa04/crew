@@ -1403,8 +1403,6 @@ const T = RU ? {
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
-  steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
-  stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
   chip: {accepted: 'принято', todo: 'к выполнению', work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
     ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт сборки', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
     build: {wait: 'ждёт сборки', run: 'собирается', ok: 'собрано · ждёт e2e', fail: 'сборка упала', part: 'сборка', skip: 'без сборки'},
@@ -1463,8 +1461,6 @@ const T = RU ? {
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
-  steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
-  stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
   chip: {accepted: 'accepted', todo: 'to do', work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
     ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · build next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
     build: {wait: 'build waits', run: 'building', ok: 'built · e2e next', fail: 'build failed', part: 'build', skip: 'no build'},
@@ -1741,8 +1737,9 @@ function wheel(name) {
 }
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
-const STEPS = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod', 'accepted'];
-const PIPE = ['ai', 'build', 'e2e', 'audit', 'qa', 'ship']; // the order of pipeline rooms
+// The track and the pipeline come from the Crew plugins' flow (loadFlow): Crew has none of its own.
+let STEPS = [], PIPE = [], STEP_ICONS = {}; // a task's steps in order; the pipeline rooms' steps in order; a step's glyph
+T.steps = {}; T.stepShort = {}; // their words, the flow's too
 const piped = r => !!(r.step || r.scheme || r.pipeline); // listed with the pipeline: a step's room, a scheme's, one of Crew's own
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
 const stepOf = v => {
@@ -1753,7 +1750,7 @@ const stepOf = v => {
 // waits for; the steps it stands on go to the tooltip.
 function where(tr) {
   if (!tr) return null;
-  const [todo, work, ai, build, e2e, audit, qa, ship, prod, accepted] = STEPS.map(k => stepOf(tr[k]));
+  const [todo, work, ai, build, e2e, audit, qa, ship, prod, accepted] = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod', 'accepted'].map(k => stepOf(tr[k])); // ponytail: chips of a flow with these steps; a flow's own chips when a second flow comes
   const done = x => x.s === 'ok' || x.s === 'skip', is = (k, text, cls, steps = [k]) => ({k, text, cls, steps});
   if (accepted.s || prod.s === 'ok') return is('accepted', T.chip.accepted, 'merged', [accepted.s ? 'accepted' : 'prod']);
   if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'due'); // the human's to accept: no alarm, a turn of theirs
@@ -1856,7 +1853,7 @@ const noteRow = (n, jira) => {
   if (jira) [key.href, key.target, key.rel] = [jira + '/browse/' + m[2], '_blank', 'noopener'];
   return el('span', 'note kv' + (m[1] ? '' : ' one'), m[1] ? el('span', 'side', m[1]) : null, key, el('span', 'st ' + toneOf(m[3]), m[3]));
 };
-const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
+const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(STEP_ICONS[k] || k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
 // a step pointed at tells itself there while the pointer is on it, a click
@@ -1878,7 +1875,7 @@ function showTrack(card) {
   const kids = [];
   if (reached >= 0) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
-      const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackHover || trackPick || furthest) ? ' cur' : ''), glyph(k));
+      const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackHover || trackPick || furthest) ? ' cur' : ''), glyph(STEP_ICONS[k] || k));
       b.type = 'button';
       b.setAttribute('aria-label', `${T.steps[k]}: ${x.s ? x.note || T.states[x.s] : '—'}`);
       b.onclick = e => { e.stopPropagation(); pickStep(k === trackPick ? '' : k); }; // its own node gives the furthest back
@@ -1891,7 +1888,7 @@ function showTrack(card) {
     const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), waits = waiting && !stepOn;
     const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
     said.title = waits ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
-    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
+    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told] || T.steps[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
     kids.push(rail, now);
     // Another step told comes in where the last one stood: rising a little out of a blur.
     if (box.told !== told && box.told && !still()) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});
@@ -2336,7 +2333,7 @@ function renderRooms(rooms, picked = false) {
   $('#pipeline').replaceChildren(...pipe.map((r, i) => {
     const li = item(r);
     const k = r.step || (r.scheme ? 'scheme' : '');
-    li.firstChild.replaceWith(el('span', 'num lead' + (k ? '' : ' dot'), GLYPHS[k] ? glyph(k) : k ? String(i + 1) : null)); // a room of no step, a dot
+    li.firstChild.replaceWith(el('span', 'num lead' + (k ? '' : ' dot'), GLYPHS[STEP_ICONS[k] || k] ? glyph(STEP_ICONS[k] || k) : k ? String(i + 1) : null)); // a room of no step, a dot
     li.classList.add('piped', 'one', ...asked[r.name] ? ['asked'] : []);
     return li;
   }));
@@ -4458,7 +4455,7 @@ async function renderHome() {
   };
   const rail = el('div', 'stepRail', ...STEPS.map(k => {
     const ts = at(k), b = el('button', [ts.length ? 'some' : 'none', homePick === k ? 'on' : ''].join(' '),
-      el('span', 'dot', glyph(k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k]));
+      el('span', 'dot', glyph(STEP_ICONS[k] || k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k] || T.steps[k]));
     b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / (STEPS.length - 1))); // red at the start, green midway, blue at the end
     b.type = 'button';
     b.setAttribute('aria-pressed', String(homePick === k));
@@ -4470,7 +4467,7 @@ async function renderHome() {
     r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible)), r.responsible), r.responsible) : el('span'), // the face says who and how; its tooltip, in words
     el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name);
   const steps = homePick ? [homePick] : STEPS.filter(k => at(k).length);
-  const groups = steps.map(k => [el('h4', 'subH', glyph(k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
+  const groups = steps.map(k => [el('h4', 'subH', glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
   // The questions: who asks, in which room, what, and its answers.
   // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
   const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
@@ -4581,6 +4578,18 @@ function testersBox(m) {
   const box = sheet('testers', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'srow', add, addBtn) : null);  return box;
 }
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
+// loadFlow: the track's steps, their words and glyphs, and the pipeline's order, from the Crew plugins.
+async function loadFlow() {
+  let f;
+  try { f = await api('/api/flow'); } catch { return; }
+  STEPS = f.track.map(x => x.step);
+  PIPE = f.pipeline.map(x => x.step);
+  STEP_ICONS = Object.fromEntries(f.track.map(x => [x.step, x.icon || x.step]));
+  const words = (x, m) => m?.[RU ? 'ru' : 'en'] || m?.en;
+  T.steps = Object.fromEntries(f.track.map(x => [x.step, words(x, x.label) || x.step]));
+  T.stepShort = Object.fromEntries(f.track.map(x => [x.step, words(x, x.short) || T.steps[x.step]]));
+  refresh();
+}
 async function loadPeople() {
   try { people = await api('/api/people'); } catch { return; }
   log.dataset.key = ''; // the feed draws its names and faces again
@@ -5103,7 +5112,7 @@ function renderSpent() {
   const rows = r && !r.step ? [
     v && (v.work || v.cost) && row(T.atWork + (lead ? ' · ' + shown(lead) : ''), T.workTip, span(v.work)),
     v && v.cost && row(T.tokens, T.tokTip, '≈ ' + kTok(v.cost), el('span', 'sub', T.tokParts(kTok(v.in), kTok(v.write), kTok(v.read), kTok(v.out)))),
-    w && r.moved && !r.track.prod && !r.track.accepted && row(`${T.onStep} «${T.stepShort[w.k]}»`, T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved)), span(Date.now() - r.moved),
+    w && r.moved && !r.track.prod && !r.track.accepted && row(`${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`, T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved)), span(Date.now() - r.moved),
       Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null),
   ].filter(Boolean) : [];
   $('#spentSec').hidden = !rows.length;
@@ -5134,6 +5143,7 @@ api('/api/whoami').then(w => {
   $('#me').textContent = w.name;
   refresh();
   loadPeople();
+  loadFlow();
   const es = new EventSource(BASE + '/api/watch');
   es.onmessage = e => {
     let v;

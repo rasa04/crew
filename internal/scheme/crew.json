@@ -19,6 +19,7 @@
 		"path": "internal/api",
 		"imports": [
 			"internal/agent",
+			"internal/flow",
 			"internal/scheme",
 			"internal/watcher",
 			"web"
@@ -62,6 +63,9 @@
 			"crew.sock",
 			"managed"
 		]
+	},
+	{
+		"path": "internal/flow"
 	},
 	{
 		"path": "internal/fold",

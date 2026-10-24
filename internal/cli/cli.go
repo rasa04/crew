@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/mcp"
 
 	"bytes"
@@ -532,16 +533,19 @@ func annulTrack(c *client.Client, branches []string) {
 	if c.Get("/api/rooms", &rooms) != nil {
 		return
 	}
-	names := map[string]string{"ai": "ИИ-аудит", "build": "сборка", "e2e": "e2e"}
+	f := flow.Load(flow.Config())
+	if len(f.Clears) == 0 { // no Crew plugin's flow takes anything back
+		return
+	}
 	for _, r := range rooms {
-		if r.Responsible != "" && r.Track["ai"]+r.Track["build"]+r.Track["e2e"] != "" { // the rest have nothing to take back
-			annulOne(c, r.Name, branches, names)
+		if r.Responsible != "" && slices.ContainsFunc(f.Clears, func(k string) bool { return r.Track[k] != "" }) { // the rest have nothing to take back
+			annulOne(c, r.Name, branches, f)
 		}
 	}
 }
 
 // annulOne takes back the track of room, when one of branches is its own.
-func annulOne(c *client.Client, room string, branches []string, names map[string]string) {
+func annulOne(c *client.Client, room string, branches []string, f flow.Flow) {
 	st, err := c.Room(room, 1)
 	if err != nil || st.Card["responsible"] == "" {
 		return
@@ -552,10 +556,10 @@ func annulOne(c *client.Client, room string, branches []string, names map[string
 	}
 	b, key := branches[i], room
 	fields, gone := map[string]string{}, []string{}
-	for _, k := range []string{"ai", "build", "e2e"} {
+	for _, k := range f.Clears {
 		if st.Card[k] != "" {
 			fields[k] = ""
-			gone = append(gone, names[k])
+			gone = append(gone, f.Label(k, "ru"))
 		}
 	}
 	if len(fields) == 0 {

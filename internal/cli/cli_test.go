@@ -6,12 +6,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
@@ -361,6 +363,13 @@ func TestWatchUnknownNameFails(t *testing.T) {
 }
 
 func TestPushOfATaskBranchTakesItsTrackBackAndARelease(t *testing.T) {
+	cfg := t.TempDir() // a Crew plugin's flow says what a push takes back
+	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	plug := filepath.Join(cfg, "ctx")
+	os.MkdirAll(filepath.Join(cfg, "plugins"), 0o755)
+	os.MkdirAll(plug, 0o755)
+	os.WriteFile(filepath.Join(cfg, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"ctx@m":[{"installPath":`+strconv.Quote(plug)+`}]}}`), 0o644)
+	os.WriteFile(filepath.Join(plug, flow.File), []byte(`{"track":[{"step":"ai","label":{"ru":"ИИ-аудит"}},{"step":"build","label":{"ru":"сборка"}},{"step":"e2e"}],"clears":["ai","build","e2e"]}`), 0o644)
 	d, c := startTest(t)
 	for _, n := range []string{"dev", "auditor"} {
 		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {

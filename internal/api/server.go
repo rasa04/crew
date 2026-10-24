@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/rasa04/crew/internal/flow"
 	"io"
 	"log"
 	"net"
@@ -123,6 +124,7 @@ func Start(dir string) (*Daemon, error) {
 		log.Printf("loops: %v", err)
 	}
 	go st.KeepWaits(ctx, 10*time.Second)
+	setUpPipeline(st, flow.Load(flow.Config()))
 	d.push = newPusher(dir, st)
 	go d.push.watch(ctx)
 	mux := d.routes()
@@ -577,6 +579,10 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, m)
 	})
+	// The flow the Crew plugins bring: the track's steps and words, the pipeline rooms.
+	mux.HandleFunc("GET /api/flow", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, flow.Load(flow.Config()))
+	})
 	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, fold.LoadRights(d.Dir))
@@ -925,6 +931,27 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		}
 		if rc.Flush() != nil {
 			return
+		}
+	}
+}
+
+// setUpPipeline makes the pipeline rooms the Crew plugins bring, as the
+// human: a room whose card has no step yet gets its step, topic, how and
+// responsible; one set up already is left as it is.
+func setUpPipeline(st *store.Store, f flow.Flow) {
+	for _, p := range f.Pipeline {
+		if p.Room == "" || p.Step == "" || st.Card(p.Room, "step") != "" {
+			continue
+		}
+		fields := map[string]string{"step": p.Step}
+		for k, v := range map[string]string{"topic": p.Topic, "how": p.How, "responsible": p.Responsible} {
+			if v != "" {
+				fields[k] = v
+			}
+		}
+		body, _ := json.Marshal(fold.CardBody{Fields: fields})
+		if _, err := st.Post(store.PostReq{Room: p.Room, Kind: "card", Body: body}); err != nil {
+			log.Printf("pipeline %s: %v", p.Room, err)
 		}
 	}
 }

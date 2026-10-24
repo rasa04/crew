@@ -23,7 +23,8 @@ A Crew plugin brings a project to Crew. It is a Claude Code plugin with:
 
 - `agents/crew-agent-<role>.md` — the roles the orchestrator starts its agents as: `default` for a task's developer, and the project's own (`builder`, `auditor`, `tester`…);
 - a skill of the rules every agent keeps, which the roles preload;
-- `skills/crew-context` — the orchestrator's order for that project: its pipeline rooms and their agents, how a task's room is opened and watched, its shared resources.
+- `skills/crew-context` — the orchestrator's order for that project: its pipeline rooms and their agents, how a task's room is opened and watched, its shared resources;
+- `crew-flow.json` — the flow: a task's track (its steps, their words and glyphs), the pipeline rooms Crew sets up (room, step, topic, how, responsible), and the steps a push of a task's branch takes back. Crew has no flow of its own: with no plugin there is no track.
 
 It is connected here, in this folder, and nowhere else: not for the user, not in another folder — only the orchestrator's session runs it.
 
