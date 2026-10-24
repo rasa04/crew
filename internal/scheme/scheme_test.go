@@ -208,7 +208,17 @@ func TestCrewUpToDate(t *testing.T) {
 		t.Fatal("crew.json is out of date: run go generate ./internal/scheme")
 	}
 	s := crew(t.TempDir())
-	if s.byID["internal/api"] == nil || !slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == "cmd/crew" && e.To == "internal/cli" }) {
+	edge := func(from, to string) bool {
+		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to })
+	}
+	if s.byID["internal/api"] == nil || !edge("cmd/crew", "internal/cli") {
 		t.Errorf("crew: %d nodes, %d edges", len(s.Nodes), len(s.Edges))
+	}
+	// Reduced: api reaches store through agent. A base stands apart, its importers its users.
+	if edge("internal/api", "internal/store") || !edge("internal/agent", "internal/store") {
+		t.Error("api → store kept, or agent → store lost")
+	}
+	if p := s.byID["internal/platform"]; p.Users == nil || !slices.Contains(*p.Users, "internal/store") || slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.To == p.ID || e.From == p.ID }) {
+		t.Errorf("platform: users %v", p.Users)
 	}
 }

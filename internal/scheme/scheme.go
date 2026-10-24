@@ -140,12 +140,16 @@ func crew(dir string) Section {
 	s := newSection("crew", "Устройство Crew", "lr", map[string]string{"loads": "левый пакет импортирует правый", "use": "левый открывает этот файл"})
 	var pkgs []struct {
 		Path    string
-		Imports []string
+		Imports []string // reduced; a base's are none
 		Opens   []string
+		Users   []string // a base's importers
 	}
 	json.Unmarshal(crewJSON, &pkgs)
 	for _, p := range pkgs {
-		s.add(Node{ID: p.Path, Title: p.Path, Type: "package"})
+		n := s.add(Node{ID: p.Path, Title: p.Path, Type: "package"})
+		if p.Users != nil {
+			n.Users = &p.Users
+		}
 	}
 	for _, p := range pkgs {
 		for _, i := range p.Imports {

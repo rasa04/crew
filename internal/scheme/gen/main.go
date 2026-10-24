@@ -24,6 +24,7 @@ type pkg struct {
 	Path    string   `json:"path"`
 	Imports []string `json:"imports,omitempty"`
 	Opens   []string `json:"opens,omitempty"` // names joined onto a dir: filepath.Join(dir, "peers.json")
+	Users   []string `json:"users,omitempty"` // a base's importers
 }
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]*$`)
@@ -77,9 +78,41 @@ func main() {
 		}
 	}
 	slices.SortFunc(pkgs, func(a, b pkg) int { return strings.Compare(a.Path, b.Path) })
+	reduce(pkgs)
 	b, _ := json.MarshalIndent(pkgs, "", "\t")
 	if err := os.WriteFile(os.Args[1], append(b, '\n'), 0o644); err != nil {
 		log.Fatal(err)
+	}
+}
+
+// reduce keeps the imports a reader follows. A base, imported directly by
+// at least half the other packages (platform), stands apart: no edges, its
+// importers its users. Of the rest an import goes when the package reaches
+// it through another of its imports anyway.
+func reduce(pkgs []pkg) {
+	users := map[string][]string{}
+	for _, p := range pkgs {
+		for _, i := range p.Imports {
+			users[i] = append(users[i], p.Path)
+		}
+	}
+	base := func(x string) bool { return 2*len(users[x]) >= len(pkgs)-1 }
+	imports := map[string][]string{}
+	for i, p := range pkgs {
+		if base(p.Path) {
+			pkgs[i].Imports, pkgs[i].Users = nil, users[p.Path]
+		}
+		pkgs[i].Imports = slices.DeleteFunc(pkgs[i].Imports, base)
+		imports[p.Path] = pkgs[i].Imports
+	}
+	var reaches func(from, to string) bool
+	reaches = func(from, to string) bool {
+		return slices.ContainsFunc(imports[from], func(x string) bool { return x == to || reaches(x, to) })
+	}
+	for i, p := range pkgs {
+		pkgs[i].Imports = slices.DeleteFunc(slices.Clone(p.Imports), func(c string) bool {
+			return slices.ContainsFunc(p.Imports, func(d string) bool { return d != c && reaches(d, c) })
+		})
 	}
 }
 

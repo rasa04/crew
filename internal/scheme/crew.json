@@ -8,8 +8,6 @@
 	{
 		"path": "internal/agent",
 		"imports": [
-			"internal/fold",
-			"internal/platform",
 			"internal/store"
 		],
 		"opens": [
@@ -21,13 +19,7 @@
 		"path": "internal/api",
 		"imports": [
 			"internal/agent",
-			"internal/blob",
-			"internal/fold",
-			"internal/loop",
-			"internal/peer",
-			"internal/platform",
 			"internal/scheme",
-			"internal/store",
 			"internal/watcher",
 			"web"
 		],
@@ -44,9 +36,6 @@
 	},
 	{
 		"path": "internal/blob",
-		"imports": [
-			"internal/platform"
-		],
 		"opens": [
 			"blobs"
 		]
@@ -54,18 +43,8 @@
 	{
 		"path": "internal/cli",
 		"imports": [
-			"internal/agent",
 			"internal/api",
-			"internal/blob",
-			"internal/client",
-			"internal/fold",
-			"internal/journal",
-			"internal/loop",
-			"internal/mcp",
-			"internal/peer",
-			"internal/platform",
-			"internal/store",
-			"internal/watcher"
+			"internal/mcp"
 		],
 		"opens": [
 			"lock",
@@ -76,10 +55,6 @@
 	{
 		"path": "internal/client",
 		"imports": [
-			"internal/blob",
-			"internal/fold",
-			"internal/journal",
-			"internal/platform",
 			"internal/store"
 		],
 		"opens": [
@@ -90,27 +65,28 @@
 	},
 	{
 		"path": "internal/fold",
-		"imports": [
-			"internal/blob",
-			"internal/journal",
-			"internal/platform"
-		],
 		"opens": [
 			"people.json",
 			"rights.json"
+		],
+		"users": [
+			"internal/agent",
+			"internal/api",
+			"internal/cli",
+			"internal/client",
+			"internal/loop",
+			"internal/mcp",
+			"internal/peer",
+			"internal/store",
+			"internal/watcher"
 		]
 	},
 	{
-		"path": "internal/journal",
-		"imports": [
-			"internal/platform"
-		]
+		"path": "internal/journal"
 	},
 	{
 		"path": "internal/loop",
 		"imports": [
-			"internal/fold",
-			"internal/platform",
 			"internal/store"
 		],
 		"opens": [
@@ -121,21 +97,12 @@
 	{
 		"path": "internal/mcp",
 		"imports": [
-			"internal/blob",
-			"internal/client",
-			"internal/fold",
-			"internal/journal",
-			"internal/platform",
-			"internal/store"
+			"internal/client"
 		]
 	},
 	{
 		"path": "internal/peer",
 		"imports": [
-			"internal/blob",
-			"internal/fold",
-			"internal/journal",
-			"internal/platform",
 			"internal/store"
 		],
 		"opens": [
@@ -143,13 +110,27 @@
 		]
 	},
 	{
-		"path": "internal/platform"
+		"path": "internal/platform",
+		"users": [
+			"internal/agent",
+			"internal/api",
+			"internal/blob",
+			"internal/cli",
+			"internal/client",
+			"internal/fold",
+			"internal/journal",
+			"internal/loop",
+			"internal/mcp",
+			"internal/peer",
+			"internal/scheme",
+			"internal/store",
+			"internal/watcher"
+		]
 	},
 	{
 		"path": "internal/scheme",
 		"imports": [
-			"internal/peer",
-			"internal/platform"
+			"internal/peer"
 		],
 		"opens": [
 			"rooms"
@@ -159,9 +140,7 @@
 		"path": "internal/store",
 		"imports": [
 			"internal/blob",
-			"internal/fold",
-			"internal/journal",
-			"internal/platform"
+			"internal/journal"
 		],
 		"opens": [
 			"blobs",
@@ -174,9 +153,7 @@
 	{
 		"path": "internal/watcher",
 		"imports": [
-			"internal/fold",
-			"internal/loop",
-			"internal/platform"
+			"internal/loop"
 		],
 		"opens": [
 			"watch"
