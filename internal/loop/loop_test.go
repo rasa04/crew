@@ -566,7 +566,8 @@ func TestLoopToolsAndRepoint(t *testing.T) {
 	if got := nextText(t, sb); got != StatePath(dir, "ci")+" "+NowPath(dir, "ci") {
 		t.Fatalf("paths: %q", got)
 	}
-	if c := Checks(dir, lp); len(c) != 1 || c[0].URL != "u1" || c[0].Next < time.Now().UnixMilli() {
+	before := time.Now().UnixMilli()
+	if c := Checks(dir, lp); len(c) != 1 || c[0].URL != "u1" || c[0].Next < before {
 		t.Fatalf("checks: %+v", c)
 	}
 	got, err := l.Repoint("ci", []string{"echo", "new"}, dir)
