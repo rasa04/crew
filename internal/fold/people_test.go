@@ -26,15 +26,15 @@ func TestSetPerson(t *testing.T) {
 	if _, err := SetPerson(dir, "rasa", &pic, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := SetPerson(dir, "rasa", nil, &name, nil, nil); m["rasa"] != (Person{Avatar: pic, Display: name}) {
+	if m, _ := SetPerson(dir, "rasa", nil, &name, nil, nil); m["rasa"] != (Person{Avatar: pic, Display: name, At: m["rasa"].At}) {
 		t.Errorf("display kept the avatar: %+v", m["rasa"])
 	}
 	if m := LoadPeople(dir); m["rasa"].Display != name {
 		t.Errorf("not kept: %+v", m)
 	}
 	empty := ""
-	if m, _ := SetPerson(dir, "rasa", &empty, &empty, nil, nil); len(m) != 0 {
-		t.Errorf("both off leaves nobody: %+v", m)
+	if m, _ := SetPerson(dir, "rasa", &empty, &empty, nil, nil); len(m) != 1 || m["rasa"] != (Person{At: m["rasa"].At}) || m["rasa"].At == 0 {
+		t.Errorf("both off leaves when it went, for the other devices: %+v", m)
 	}
 }
 

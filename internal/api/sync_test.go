@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -95,6 +96,42 @@ func TestCatchUpPushesEveryBatch(t *testing.T) {
 	t.Cleanup(a.Close)
 	want := fmt.Sprint(s.Heads())
 	storetest.Eventually(t, "the whole backlog on b", func() bool { return fmt.Sprint(b.Store.Heads()) == want })
+}
+
+// How the page shows people rides the sync between one's devices: a display
+// name and a picture set on a show on b after a round, and a later edit on b
+// wins back on a.
+func TestPeopleGoBetweenDevices(t *testing.T) {
+	a, b, _, _ := pair(t)
+	round := func() { // a dials b again: a round trades people as it starts
+		a.Close()
+		var err error
+		if a, err = Start(a.Dir); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(a.Close)
+	}
+	pic, err := blob.Attach(a.Dir, []string{writeTemp(t, "face.png", "face pixels")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, name, later := blob.File(pic[0].Sha, pic[0].Name), "Ева", "Евангелина"
+	if _, err := fold.SetPerson(a.Dir, "eva", &file, &name, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	round()
+	storetest.Eventually(t, "eva's look on b", func() bool {
+		p := fold.LoadPeople(b.Dir)["eva"]
+		return p.Display == name && p.Avatar == file && blob.Has(b.Dir, file)
+	})
+	if _, err := fold.SetPerson(b.Dir, "eva", nil, &later, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	round()
+	storetest.Eventually(t, "b's later edit on a", func() bool {
+		p := fold.LoadPeople(a.Dir)["eva"]
+		return p.Display == later && p.Avatar == file
+	})
 }
 
 // A device joins by one code: invite on a, join on b, and once b restarts,

@@ -711,7 +711,9 @@ func personCmd(c *client.Client, pos []string) error {
 		if err := c.Get("/api/people", &m); err != nil {
 			return err
 		}
-		return json.NewEncoder(os.Stdout).Encode(m[pos[0]])
+		p := m[pos[0]]
+		p.At = 0 // when it changed is the devices' to trade by
+		return json.NewEncoder(os.Stdout).Encode(p)
 	}
 	q, err := kv(pos[1:], "avatar", "display", "gender", "role")
 	if err != nil {

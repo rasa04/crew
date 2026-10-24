@@ -2,17 +2,20 @@ package fold
 
 // How the page shows a name: a picture in place of its drawn face, a display
 // name in place of the handle people tag, and an agent's gender and role.
-// Kept per device, beside its other settings.
-// ponytail: not synced; another device shows the handle and the drawn face
-// until set there, until people ride the peer sync.
+// Kept beside the device's other settings, and traded with the person's
+// other devices as they sync: per name, the record edited last wins.
+// ponytail: the whole file each minute, by the devices' clocks; trade what
+// changed, by a Lamport clock, if people grow to hundreds or clocks drift.
 
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/platform"
@@ -23,6 +26,7 @@ type Person struct {
 	Display string `json:"display,omitempty"` // shown instead of the handle; @handle still tags
 	Gender  string `json:"gender,omitempty"`  // an agent's: "she" or "he", how its face is drawn and how it speaks of itself in Russian
 	Role    string `json:"role,omitempty"`    // an agent's specialization, the kind of agent it runs as (tester, builder…)
+	At      int64  `json:"at,omitempty"`      // ms, its last edit: of a name's records on two devices the later wins (MergePeople)
 }
 
 var (
@@ -41,59 +45,92 @@ func LoadPeople(dir string) map[string]Person {
 var peopleMu sync.Mutex // the page, the terminal and an agent's join can save at once
 
 // EditPeople changes people.json by f, one change at a time: the file as
-// it is goes in, and goes back unless f fails.
+// it is goes in, and goes back unless f fails. What f changed is dated after
+// the record it replaces, a person taken off too: the other devices take it.
 func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
 	m := LoadPeople(dir)
+	was := maps.Clone(m)
 	if err := f(m); err != nil {
 		return m, err
+	}
+	now := time.Now().UnixMilli()
+	for name, p := range m {
+		old := was[name]
+		if p.At = old.At; p != old {
+			p.At = max(now, old.At+1) // after the record it replaces, whatever the clocks
+			m[name] = p
+		} else if p == (Person{}) {
+			delete(m, name) // never set
+		}
 	}
 	return m, platform.SaveJSON(PeoplePath(dir), m)
 }
 
 // SetPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
 func SetPerson(dir, name string, avatar, display, gender, role *string) (map[string]Person, error) {
+	return EditPeople(dir, func(m map[string]Person) error {
+		if name == "" {
+			return errors.New("whose: a name")
+		}
+		p := m[name]
+		if avatar != nil {
+			if *avatar != "" && (!blob.Re.MatchString(*avatar) || !picFileRe.MatchString(*avatar) || !blob.Has(dir, *avatar)) {
+				return fmt.Errorf("%q is not a picture uploaded here (png, jpeg, gif, webp)", *avatar)
+			}
+			p.Avatar = *avatar
+		}
+		if display != nil {
+			p.Display = strings.TrimSpace(*display)
+			if len([]rune(p.Display)) > 40 {
+				return errors.New("a display name of 40 characters at most")
+			}
+			for k, o := range m { // the page shows display names alone: two alike pass for one
+				if k != name && p.Display != "" && (strings.EqualFold(o.Display, p.Display) || strings.EqualFold(k, p.Display)) {
+					return fmt.Errorf("%q is shown for %s already", p.Display, k)
+				}
+			}
+		}
+		if gender != nil {
+			if *gender != "" && *gender != "she" && *gender != "he" {
+				return errors.New(`gender: "she" or "he"`)
+			}
+			p.Gender = *gender
+		}
+		if role != nil {
+			if *role != "" && !roleRe.MatchString(*role) {
+				return errors.New("role: a word in lower case, like tester")
+			}
+			p.Role = *role
+		}
+		m[name] = p
+		return nil
+	})
+}
+
+// MergePeople takes in another device's people: per name the record edited
+// later wins, and a record of a name this device has none of, whatever its
+// date. A record SetPerson would refuse stays out.
+func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
 	m := LoadPeople(dir)
-	if name == "" {
-		return m, errors.New("whose: a name")
-	}
-	p := m[name]
-	if avatar != nil {
-		if *avatar != "" && (!blob.Re.MatchString(*avatar) || !picFileRe.MatchString(*avatar) || !blob.Has(dir, *avatar)) {
-			return m, fmt.Errorf("%q is not a picture uploaded here (png, jpeg, gif, webp)", *avatar)
-		}
-		p.Avatar = *avatar
-	}
-	if display != nil {
-		p.Display = strings.TrimSpace(*display)
-		if len([]rune(p.Display)) > 40 {
-			return m, errors.New("a display name of 40 characters at most")
-		}
-		for k, o := range m { // the page shows display names alone: two alike pass for one
-			if k != name && p.Display != "" && (strings.EqualFold(o.Display, p.Display) || strings.EqualFold(k, p.Display)) {
-				return m, fmt.Errorf("%q is shown for %s already", p.Display, k)
-			}
+	took := false
+	for name, p := range theirs {
+		if cur, ok := m[name]; (!ok || p.At > cur.At) && NameRe.MatchString(name) && p.valid() {
+			m[name], took = p, true
 		}
 	}
-	if gender != nil {
-		if *gender != "" && *gender != "she" && *gender != "he" {
-			return m, errors.New(`gender: "she" or "he"`)
-		}
-		p.Gender = *gender
-	}
-	if role != nil {
-		if *role != "" && !roleRe.MatchString(*role) {
-			return m, errors.New("role: a word in lower case, like tester")
-		}
-		p.Role = *role
-	}
-	if p == (Person{}) {
-		delete(m, name)
-	} else {
-		m[name] = p
+	if !took {
+		return m, nil
 	}
 	return m, platform.SaveJSON(PeoplePath(dir), m)
+}
+
+// valid: what SetPerson takes, but for the picture being on this device.
+func (p Person) valid() bool {
+	return p != (Person{}) && (p.Avatar == "" || blob.Re.MatchString(p.Avatar) && picFileRe.MatchString(p.Avatar)) &&
+		len([]rune(p.Display)) <= 40 && (p.Gender == "" || p.Gender == "she" || p.Gender == "he") &&
+		(p.Role == "" || roleRe.MatchString(p.Role))
 }

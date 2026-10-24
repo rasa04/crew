@@ -42,7 +42,7 @@ func TestAgentsComeOutEven(t *testing.T) {
 		t.Error("a role that is no word was taken")
 	}
 	h, p, err := NewAgent(dir, func(string) bool { return false })
-	if err != nil || h != latin(p.Display) || fold.LoadPeople(dir)[h] != p || !fold.NameRe.MatchString(h) {
+	if err != nil || h != latin(p.Display) || fold.LoadPeople(dir)[h].Display != p.Display || !fold.NameRe.MatchString(h) {
 		t.Errorf("a new agent: %q %+v %v", h, p, err)
 	}
 	if h, p, _ := NewAgent(dir, func(h string) bool { return !strings.Contains(h, "-") }); h != latin(p.Display)+"-2" { // a participant holds the plain one

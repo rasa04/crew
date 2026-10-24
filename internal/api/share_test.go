@@ -189,6 +189,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	storetest.MustPost(t, a.Store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
 	storetest.MustPost(t, a.Store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
 	storetest.MustPost(t, b.Store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
+	alices, bobs := "Алиса", "Боб"
+	fold.SetPerson(a.Dir, "alice", nil, &alices, nil, nil)
+	fold.SetPerson(b.Dir, "bob", nil, &bobs, nil, nil)
 	_, codes, err := a.share("r1", 0, false, true)
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
@@ -217,6 +220,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	}
 	if a.Store.Ours("bob") || a.Store.Ours("bobbot") || b.Store.Ours("alice") {
 		t.Fatal("the other person counts as one's own")
+	}
+	if _, ok := fold.LoadPeople(b.Dir)["alice"]; ok || fold.LoadPeople(a.Dir)["bob"].Display != "" {
+		t.Fatal("people.json crossed to the other person's Crew")
 	}
 	if st, _ := a.Store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
 		t.Fatalf("alice's page does not say whose bobbot is: %+v", st.Members)

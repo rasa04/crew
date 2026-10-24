@@ -56,6 +56,9 @@ const (
 
 var listenRetry = 10 * time.Second
 
+// peopleEvery: how often a device trades people.json with one it dials.
+var peopleEvery = time.Minute
+
 // A peer's request is read within peerRead; a known key's large body gets
 // time by its size, down to a poor link's pace, so the largest file arrives
 // over a slow mobile link too.
@@ -249,6 +252,32 @@ func (n *Node) routes() *http.ServeMux {
 			return
 		}
 		w.Write([]byte("{}"))
+	})
+	// A device of this person's trades people.json: this one takes its newer
+	// records, and answers with its own and the pictures it lacks.
+	mux.HandleFunc("POST /peer/people", func(w http.ResponseWriter, r *http.Request) {
+		if scopeOf(r) != nil { // another person's Crew: how this one shows people stays here
+			http.Error(w, "people go between one's own devices", http.StatusForbidden)
+			return
+		}
+		var theirs map[string]fold.Person
+		if err := json.NewDecoder(r.Body).Decode(&theirs); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		m, err := fold.MergePeople(n.dir, theirs)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		var missing []string
+		for _, p := range m {
+			if p.Avatar != "" && !blob.Has(n.dir, p.Avatar) {
+				missing = append(missing, p.Avatar)
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"people": m, "missing": missing})
+		n.answer(w, r, b)
 	})
 	mux.HandleFunc("POST /peer/push", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -507,10 +536,21 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	if len(bad) > 0 {
 		retry = time.After(5 * time.Minute)
 	}
+	var people <-chan time.Time // traded now and every peopleEvery, with one's own devices only
+	if p.conf.Room == "" {
+		people = time.After(0)
+	}
+	logged := "" // a trade that fails the same way, an older peer's, is logged once
 	for {
 		select {
 		case <-retry:
 			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
+		case <-people:
+			people = time.After(peopleEvery)
+			if err := p.people(ctx); err != nil && ctx.Err() == nil && err.Error() != logged {
+				logged = err.Error()
+				log.Printf("peer %s: people: %v", p.conf.Addr, err)
+			}
 		case v, ok := <-sb.C:
 			if !ok {
 				return errors.New("fell behind; resyncing")
@@ -530,6 +570,41 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			return ctx.Err()
 		}
 	}
+}
+
+// people trades people.json with a device of this person's: each takes the
+// other's newer records, and the pictures they name follow, fetched before
+// the records as files are before their entries.
+func (p *peerClient) people(ctx context.Context) error {
+	b, _ := json.Marshal(fold.LoadPeople(p.dir))
+	resp, err := p.do(ctx, http.MethodPost, "/peer/people", b)
+	if err != nil {
+		return err
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, store.MaxPeerBody))
+	resp.Body.Close()
+	if err != nil {
+		return err
+	}
+	if err := p.signed(resp, body); err != nil {
+		return err
+	}
+	var out struct {
+		People  map[string]fold.Person
+		Missing []string // pictures the peer lacks
+	}
+	if err := json.Unmarshal(body, &out); err != nil {
+		return err
+	}
+	var pics []string
+	for _, q := range out.People {
+		pics = append(pics, q.Avatar)
+	}
+	p.fetchFiles(ctx, pics)
+	if _, err := fold.MergePeople(p.dir, out.People); err != nil {
+		return err
+	}
+	return p.sendFiles(ctx, out.Missing)
 }
 
 // signed checks an answer came from the key this dial meant to reach.
@@ -1088,7 +1163,7 @@ func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
 func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 	dir := p.dir
 	for _, b := range files {
-		if !blob.Has(dir, b) {
+		if !blob.Re.MatchString(b) || !blob.Has(dir, b) {
 			continue // never reached this device: the peer fetches it elsewhere
 		}
 		if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
@@ -1124,7 +1199,7 @@ func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
 func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
 	dir := p.dir
 	for _, b := range files {
-		if blob.Has(dir, b) {
+		if !blob.Re.MatchString(b) || blob.Has(dir, b) {
 			continue
 		}
 		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
