@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -310,5 +311,57 @@ func TestCrewUpToDate(t *testing.T) {
 	}
 	if p := s.byID["internal/platform"]; p.Users == nil || !slices.Contains(*p.Users, "internal/store") || slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.To == p.ID || e.From == p.ID }) {
 		t.Errorf("platform: users %v", p.Users)
+	}
+}
+
+// The rules split into their groups, each a section; an edge across two groups is a link between them.
+func TestRulesGrouped(t *testing.T) {
+	home := resolved(t.TempDir())
+	root, work, data := filepath.Join(home, "crew"), filepath.Join(home, "work"), filepath.Join(home, ".crew")
+	p := func(rel string) string { return filepath.Join(home, rel) }
+	tree(t, home, map[string]string{"crew/AGENTS.md": "a", "work/core/CLAUDE.md": "c", ".crew/journals/a.md": "j",
+		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m"})
+	s := newSection("rules", "Правила агентов", "", nil)
+	for _, n := range []Node{
+		{ID: p(".claude/CLAUDE.md"), Type: "file", Harness: true},
+		{ID: p("crew/AGENTS.md"), Type: "file"},
+		{ID: "agent:orchestrator", Type: "agent"},
+		{ID: "plugin:crew", Type: "mod"},
+		{ID: p(".crew/journals"), Type: "data"},
+		{ID: p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), Type: "file"},
+		{ID: "agent:x", Type: "agent"},
+		{ID: p("work/core/CLAUDE.md"), Type: "file"},
+		{ID: p(".claude/projects/-crew/memory"), Type: "data"},
+	} {
+		s.add(n)
+	}
+	s.link(p(".claude/CLAUDE.md"), p("crew/AGENTS.md"), "", "")
+	s.link(p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), "agent:x", "", "")
+	s.link("agent:x", p(".crew/journals"), "reads", "")
+	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
+	secs, links := grouped(s, root, []string{work}, home, data)
+	got := map[string][]string{}
+	for _, sec := range secs {
+		for _, n := range sec.Nodes {
+			got[sec.ID] = append(got[sec.ID], strings.TrimPrefix(n.ID, home))
+		}
+	}
+	want := map[string][]string{
+		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
+		"crew-rules": {"/crew/AGENTS.md", "agent:orchestrator", "plugin:crew", "/.crew/journals"},
+		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/work/core/CLAUDE.md"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("groups:\n got %v\nwant %v", got, want)
+	}
+	if len(secs[2].Edges) != 1 || secs[2].Edges[0].To != "agent:x" {
+		t.Errorf("the plugins' own edge: %v", secs[2].Edges)
+	}
+	var across []string
+	for _, l := range links {
+		across = append(across, l.From.Sec+">"+l.To.Sec+" "+l.Kind)
+	}
+	if want := []string{"harnesses>crew-rules ", "plugins>crew-rules reads", "crew-rules>harnesses reads"}; !reflect.DeepEqual(across, want) {
+		t.Errorf("links: %v, want %v", across, want)
 	}
 }

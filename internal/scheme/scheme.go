@@ -26,6 +26,21 @@ import (
 type Scheme struct {
 	Title    string    `json:"title"`
 	Sections []Section `json:"sections"`
+	Links    []*Link   `json:"links,omitempty"` // edges whose ends lie in two sections: how the rules' groups work together
+}
+
+// Link: an edge from a node of one section to a node of another.
+type Link struct {
+	From  End    `json:"from"`
+	To    End    `json:"to"`
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+}
+
+// End: a node by its section and its id there.
+type End struct {
+	Sec string `json:"sec"`
+	ID  string `json:"id"`
 }
 
 type Section struct {
@@ -112,7 +127,75 @@ func rootDir(dir, home string) (string, error) {
 
 func Build(root, home string, l Live) Scheme {
 	dirs := strings.Split(root, ",")
-	return Scheme{Title: tilde(dirs[0], home), Sections: []Section{rules(dirs[0], dirs[1:], home, l), crew(l.Dir), devices(l)}}
+	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), resolved(dirs[0]), dirs[1:], resolved(home), l.Dir)
+	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
+}
+
+// The rules' groups, each a section of its own: the harnesses' own rules, settings and memory; Crew's folder, its
+// data, its orchestrator and its mods; what plugins bring — their roles and agents, skills, commands, loops — and
+// the projects their tasks go to. The edges across them are the scheme's links.
+var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"plugins", "Плагины Crew"}}
+
+func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
+	in := map[string]string{}
+	for _, n := range s.Nodes {
+		in[n.ID] = group(n, root, projects, home, data)
+	}
+	for _, e := range s.Edges { // a role's agent goes with the file of the role
+		if f := s.byID[e.From]; strings.HasPrefix(e.To, "agent:") && e.To != "agent:orchestrator" && f != nil && f.Type == "file" {
+			in[e.To] = in[e.From]
+		}
+	}
+	secs := map[string]*Section{}
+	for _, g := range groups {
+		sec := newSection(g.id, g.title, "", s.Legend)
+		secs[g.id] = &sec
+	}
+	for _, n := range s.Nodes {
+		secs[in[n.ID]].add(*n)
+	}
+	var links []*Link
+	for _, e := range s.Edges {
+		if a, b := in[e.From], in[e.To]; a == b {
+			secs[a].Edges = append(secs[a].Edges, e)
+		} else {
+			links = append(links, &Link{End{a, e.From}, End{b, e.To}, e.Kind, e.Label})
+		}
+	}
+	var out []Section
+	for _, g := range groups {
+		if len(secs[g.id].Nodes) > 0 {
+			out = append(out, *secs[g.id])
+		}
+	}
+	return out, links
+}
+
+// group: which of the rules' groups a node is in. A path of a plugin's (under a harness's plugins/) or of a project
+// is the plugins'; one under Crew's folder or its data, Crew's; any other, a harness's.
+func group(n *Node, root string, projects []string, home, data string) string {
+	kind, _, _ := strings.Cut(n.ID, ":")
+	switch {
+	case n.Harness:
+		return "harnesses"
+	case n.ID == "agent:orchestrator" || n.Type == "mod":
+		return "crew-rules"
+	case slices.Contains([]string{"agent", "plugin", "cmd", "loops"}, kind):
+		return "plugins"
+	}
+	p := resolved(n.ID)
+	if strings.Contains(filepath.ToSlash(n.ID), "/plugins/") && within(n.ID, home) {
+		return "plugins"
+	}
+	for _, d := range projects {
+		if d = resolved(d); d != root && within(p, d) {
+			return "plugins"
+		}
+	}
+	if within(p, root) || within(p, resolved(data)) {
+		return "crew-rules"
+	}
+	return "harnesses"
 }
 
 func newSection(id, title, dir string, legend map[string]string) Section {

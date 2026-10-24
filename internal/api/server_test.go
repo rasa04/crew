@@ -547,7 +547,7 @@ func TestSchemeFound(t *testing.T) {
 	for _, sec := range s.Sections {
 		ids = append(ids, sec.ID)
 	}
-	if strings.Join(ids, " ") != "rules crew devices" || len(s.Sections[0].Nodes) == 0 || s.Sections[0].Nodes[0].Title != "~/proj/CLAUDE.md" {
+	if strings.Join(ids, " ") != "crew-rules crew devices" || len(s.Sections[0].Nodes) == 0 || s.Sections[0].Nodes[0].Title != "~/proj/CLAUDE.md" { // the rules' groups that have nodes: here only Crew's folder
 		t.Fatalf("sections %v, rules %+v", ids, s.Sections[0].Nodes)
 	}
 	if err := c.Get("/api/scheme?root="+url.QueryEscape(t.TempDir()), &s); err == nil {

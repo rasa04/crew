@@ -658,6 +658,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .schSize { position: relative; margin: 0 auto; padding: var(--sy) var(--sx); box-sizing: content-box; } /* a tree narrower than the panel stands in its middle; the slack is its own padding, not the canvas's, which the canvas's height could not hold */
 /* The sections side by side in one space, their tops in a line, each named over its tree, quietly. */
 .sSec, .sTree { position: absolute; top: 0; }
+.sSec::before { content: ''; position: absolute; inset: -16px -22px -22px; border: 1px solid color-mix(in srgb, var(--line) 85%, transparent); border-radius: 18px; background: color-mix(in srgb, var(--fg) 2%, transparent); pointer-events: none; } /* a group: its title and its tree in one frame; the links between groups run in the gaps */
 .sTree { top: 30px; left: 0; }
 .sSecT { padding-left: 20px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .sSec > .sTree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -3642,6 +3643,7 @@ async function renderScheme(st) {
   drawTree(fresh);
 }
 const secTitle = s => s.title || s.id;
+const edgeKind = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'})[e.kind] || 'loads'; // how an edge is drawn
 const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData', plugin: 'tPlugin', mod: 'tMod', command: 'tCommand'}; // a node's type → its glyph
 // drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
 // zoom, fit and drag go over all of it. A section's own layout is drawSection's.
@@ -3659,14 +3661,21 @@ function drawTree(fresh) {
   const parts = s.sections.map((sec, i) => drawSection(sec, i)), v = clear(canvas);
   const target = Math.max(...parts.map(p => p.w), Math.sqrt(parts.reduce((a, p) => a + p.w * p.h, 0) * Math.max(.5, (v.r - v.l) / Math.max(1, v.b - v.t))));
   let x = 0, y = 0, line = 0, W = 0;
-  secAt = parts.map(p => {
-    if (x && x + p.w > target) [x, y, line] = [0, y + line + SECGAP, 0];
+  // Sections linked to one on the line stay on it, past the width: the groups that work together side by side.
+  const tied = new Set((s.links || []).flatMap(l => [l.from.sec + '\n' + l.to.sec, l.to.sec + '\n' + l.from.sec]));
+  let on = [];
+  secAt = parts.map((p, i) => {
+    const id = String(s.sections[i].id);
+    if (x && x + p.w > target && !on.some(o => tied.has(o + '\n' + id))) [x, y, line, on] = [0, y + line + SECGAP, 0, []];
+    on.push(id);
     Object.assign(p.el.style, {left: x + 'px', top: y + 'px'});
     const at = {x, y, w: p.w, h: p.h, roots: p.roots};
     [x, W, line] = [x + p.w + SECGAP, Math.max(W, x + p.w), Math.max(line, p.h)];
     return at;
   });
   Object.assign(plane.style, {width: W + 'px', height: y + line + 'px'});
+  parts.forEach(p => Object.assign(p.el.style, {width: p.w + 'px', height: p.h + 'px'})); // a section's frame goes round all of it
+  drawLinks(s.links || []);
   legendAt = -1;
   schemeLegend();
   zoomTo(zoom);
@@ -3909,9 +3918,9 @@ function drawSection(sec, si) {
   if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('')
     + '<marker id="mk-chain" viewBox="0 0 18 10" refX="9" refY="-4" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="10" orient="0" overflow="visible"><rect class="mk-bg" x="0" y="0.5" width="18" height="9" rx="4.5"/><path class="mk-chain" d="M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5"/></marker>'; // a link's line starts with a chain: the original is where it begins
   const line = (e, d) => {
-    const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'}[e.kind] || 'loads';
+    const kind = edgeKind(e);
     const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' || kind === 'part' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
-    [p.dataset.f, p.dataset.t] = [id0(String(e.from)), id0(String(e.to))];
+    [p.dataset.f, p.dataset.t, p.dataset.fs, p.dataset.ts] = [id0(String(e.from)), id0(String(e.to)), si, si];
     svg.append(p);
   };
   layered.forEach((e, n) => {
@@ -3946,6 +3955,32 @@ function drawSection(sec, si) {
   tree.prepend(svg);
   return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2)};
 }
+// drawLinks: how the sections work together — an edge from a box of one to a box of another, over the plane under
+// the boxes, out of the side that faces the other end and into its side, level at both; one under the other
+// (a section on a line below), out of the bottom and into the top.
+function drawLinks(links) {
+  const plane = $('.schPlane'), si = new Map(schemeData.sections.map((x, i) => [String(x.id), i]));
+  const box = e => plane.querySelector(`.sBox[data-sec="${si.get(String(e.sec))}"][data-id="${CSS.escape(String(e.id))}"]`);
+  const at = b => (s => ({l: s.x + b.offsetLeft, t: s.y + LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight}))(secAt[+b.dataset.sec]);
+  const svg = svgEl('svg', {width: 1, height: 1});
+  for (const k of links) {
+    const fb = box(k.from), tb = box(k.to);
+    if (!fb || !tb) continue;
+    const a = at(fb), b = at(tb), side = b.l > a.l + a.w ? 1 : b.l + b.w < a.l ? -1 : 0;
+    let d;
+    if (side) {
+      const x1 = side > 0 ? a.l + a.w : a.l, y1 = a.t + a.h / 2, x2 = side > 0 ? b.l : b.l + b.w, y2 = b.t + b.h / 2, t = side * Math.max(Math.abs(x2 - x1) / 2, 40);
+      d = `M${x1} ${y1}C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`;
+    } else {
+      const down = b.t > a.t, x1 = a.l + a.w / 2, y1 = down ? a.t + a.h : a.t, x2 = b.l + b.w / 2, y2 = down ? b.t : b.t + b.h, t = (down ? 1 : -1) * Math.max(Math.abs(y2 - y1) / 2, 40);
+      d = `M${x1} ${y1}C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`;
+    }
+    const kind = edgeKind(k), p = svgEl('path', {d, class: 'e x e-' + kind, ...kind === 'loads' || kind === 'part' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
+    [p.dataset.f, p.dataset.t, p.dataset.fs, p.dataset.ts] = [String(k.from.id), String(k.to.id), fb.dataset.sec, tb.dataset.sec];
+    svg.append(p);
+  }
+  plane.prepend(svg);
+}
 // schemeLegend: the kinds of line and the types the space has, the lines in the words of the section nearest the
 // view's middle, if it gives its own; called again as the space is moved.
 function schemeLegend() {
@@ -3956,8 +3991,8 @@ function schemeLegend() {
   const near = secAt.reduce((b, a, i) => far(a) < far(secAt[b]) ? i : b, 0);
   if (near === legendAt) return;
   legendAt = near;
-  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], part: T.legend[3], ...s.sections[near].legend};
-  const edges = s.sections.flatMap(x => x.edges || []), nodes = s.sections.flatMap(x => x.nodes || []);
+  const kindOf = edgeKind, words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], part: T.legend[3], ...s.sections[near].legend};
+  const edges = [...s.sections.flatMap(x => x.edges || []), ...s.links || []], nodes = s.sections.flatMap(x => x.nodes || []);
   $('.schLegend').replaceChildren(...['loads', 'link', 'use', 'part'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', k === 'link' ? svgEl('svg', {viewBox: '0 0 34 10', class: 'chain', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 5H33', class: 'e e-' + k}), svgEl('g', {transform: 'translate(8 0)'}, svgEl('rect', {class: 'mk-bg', x: 0, y: .5, width: 18, height: 9, rx: 4.5}), svgEl('path', {class: 'mk-chain', d: 'M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5'}))) : svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
     ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty t-' + k, glyph(TYPES[k]), T.types[k])));
 }
@@ -4041,14 +4076,15 @@ const whoList = ns => ns.length ? ns.slice(0, 8).map(shown).join(', ') + (ns.len
 const usersN = users => users.split(',').reduce((a, x) => a + (x.startsWith('r:') ? roleNames(x.slice(2)).length : +x), 0);
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
-  const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set(), own = b?.closest('.sSec');
+  const plane = $('.schPlane'), all = [...plane.querySelectorAll('.sBox')], tail = ' › ' + spot.split(' › ').pop();
+  const b = spot ? all.find(x => x.dataset.path === spot) || all.find(x => x.dataset.path.endsWith(tail)) : null, key = b && b.dataset.sec + ':' + b.dataset.id, near = new Set(); // a spot asked about before its section got a new name: found by its node
   plane.classList.toggle('picked', !!b);
-  for (const p of plane.querySelectorAll('path.e')) {
-    const hot = !!id && p.closest('.sSec') === own && (p.dataset.f === id || p.dataset.t === id); // ids are a section's own
+  for (const p of plane.querySelectorAll('path.e')) { // ids are a section's own: an end is its section and its id, a link's ends in two
+    const f = p.dataset.fs + ':' + p.dataset.f, t = p.dataset.ts + ':' + p.dataset.t, hot = !!key && (f === key || t === key);
     p.classList.toggle('hot', hot);
-    if (hot) near.add(p.dataset.f).add(p.dataset.t);
+    if (hot) near.add(f).add(t);
   }
-  for (const x of plane.querySelectorAll('.sBox')) { x.classList.toggle('on', x.closest('.sSec') === own && x.dataset.id === id); x.classList.toggle('near', x.closest('.sSec') === own && near.has(x.dataset.id)); } // a shared leaf: all its copies
+  for (const x of plane.querySelectorAll('.sBox')) { const k = x.dataset.sec + ':' + x.dataset.id; x.classList.toggle('on', k === key); x.classList.toggle('near', near.has(k)); } // a shared leaf: all its copies
   schemeInfo(b);
   return b;
 }
@@ -4130,7 +4166,7 @@ $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.
 $('.schPlane').onmouseover = e => { if (document.body.classList.contains('gesture')) return; const b = e.target.closest('.sBox'); schemeTwins(b); schemeInfo(b || $('.schPlane .sBox.on')); };
 $('.schPlane').onmouseleave = () => { schemeTwins(null); schemeInfo($('.schPlane .sBox.on')); };
 // schemeTwins lights the other copies of a shared leaf pointed at, as the pointer lights the one under it.
-const schemeTwins = b => { for (const p of $('.schPlane').querySelectorAll('path.lit')) p.classList.remove('lit'); if (b) for (const p of b.closest('.sSec').querySelectorAll('path.e')) if (p.dataset.f === b.dataset.id || p.dataset.t === b.dataset.id) p.classList.add('lit'); for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
+const schemeTwins = b => { for (const p of $('.schPlane').querySelectorAll('path.lit')) p.classList.remove('lit'); if (b) for (const p of $('.schPlane').querySelectorAll('path.e')) if (p.dataset.fs === b.dataset.sec && p.dataset.f === b.dataset.id || p.dataset.ts === b.dataset.sec && p.dataset.t === b.dataset.id) p.classList.add('lit'); for (const x of $('.schPlane').querySelectorAll('.sBox.hov')) x.classList.remove('hov'); if (b) for (const x of b.closest('.sSec').querySelectorAll('.sBox')) if (x !== b && x.dataset.id === b.dataset.id) x.classList.add('hov'); };
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
