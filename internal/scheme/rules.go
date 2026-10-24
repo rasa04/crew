@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"unicode"
@@ -45,17 +46,31 @@ func rules(root, home string, l Live) Section {
 		root: root, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
-	global := w.file(filepath.Join(home, ".claude", "CLAUDE.md"), "file")
-	w.file(filepath.Join(home, ".codex", "AGENTS.md"), "file")
+	var claude []string // Claude Code's own: each loads under the project's
+	for _, h := range harnesses(home) {
+		if id := w.file(h.path, "file"); id != "" {
+			n := w.byID[id]
+			n.Harness, n.Sub = true, h.name
+			if h.name == "Claude Code" {
+				claude = append(claude, id)
+			}
+		}
+	}
+	global := ""
+	if len(claude) > 0 {
+		global = claude[len(claude)-1]
+	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
 	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); a != "" && project == "" {
 		warn(w.byID[a], noClaude)
 	}
-	for _, f := range []string{"settings.json", "settings.local.json"} {
-		w.file(filepath.Join(root, ".claude", f), "config")
+	for _, c := range claude {
+		w.link(c, project, "", "")
 	}
-	w.link(global, project, "", "")
 	base := cmp.Or(project, global)
+	for _, f := range []string{"settings.json", "settings.local.json"} { // Claude Code reads them for every session under root
+		w.link(base, w.file(filepath.Join(root, ".claude", f), "config"), "reads", "")
+	}
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
@@ -261,6 +276,10 @@ func (w *walk) repos(base string) {
 		}
 	}
 	for _, g := range groups {
+		users := w.users(g.dirs)
+		if len(*users) == 0 { // no agent's work goes there: nobody reads them
+			continue
+		}
 		top := w.file(filepath.Join(g.dirs[0], "CLAUDE.md"), "file")
 		if top == "" {
 			top = w.file(filepath.Join(g.dirs[0], "AGENTS.md"), "file")
@@ -270,7 +289,7 @@ func (w *walk) repos(base string) {
 		if k := len(g.dirs) - 1; k > 0 {
 			n.Sub = "и " + plural(k, "копия", "копии", "копий")
 		}
-		n.Users = w.users(g.dirs)
+		n.Users = users
 		w.link(base, top, "", "")
 	}
 }
@@ -350,6 +369,28 @@ func (w *walk) users(dirs []string) *[]string {
 }
 
 var mrRe = regexp.MustCompile(`/([^/\s()\[\]]+)/-/merge_requests/\d+`)
+
+// harnesses: the rule files each harness on this device reads in every
+// session: Claude Code's managed policy and the user's, Codex's (its
+// override first), Beholder's; on macOS, Linux and Windows alike.
+func harnesses(home string) []struct{ path, name string } {
+	claude := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude"))
+	codex := cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))
+	codexMD := filepath.Join(codex, "AGENTS.override.md")
+	if _, err := os.Stat(codexMD); err != nil {
+		codexMD = filepath.Join(codex, "AGENTS.md")
+	}
+	policy := map[string]string{
+		"darwin":  "/Library/Application Support/ClaudeCode/CLAUDE.md",
+		"linux":   "/etc/claude-code/CLAUDE.md",
+		"windows": filepath.Join(cmp.Or(os.Getenv("ProgramFiles"), `C:\Program Files`), "ClaudeCode", "CLAUDE.md"),
+	}[runtime.GOOS]
+	return []struct{ path, name string }{
+		{policy, "Claude Code"}, {filepath.Join(claude, "CLAUDE.md"), "Claude Code"},
+		{codexMD, "Codex"},
+		{filepath.Join(home, ".agents", "AGENTS.md"), "Beholder"},
+	}
+}
 
 // installed: the skills a session under root finds: the project's, the
 // user's, and the plugins' Claude Code installed, the first of a name winning.

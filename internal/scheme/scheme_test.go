@@ -40,6 +40,8 @@ func tree(t *testing.T, dir string, files map[string]string) {
 }
 
 func TestRulesDiscovered(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
 	home := resolved(t.TempDir())
 	root := filepath.Join(home, "proj")
 	memory := "/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/"
@@ -50,6 +52,7 @@ func TestRulesDiscovered(t *testing.T) {
 		"beh/AGENTS.md":                       "общие",
 		".claude/CLAUDE.md":                   "->beh/AGENTS.md",
 		".codex/AGENTS.md":                    "->beh/AGENTS.md",
+		".agents/AGENTS.md":                   "->beh/AGENTS.md",
 		".claude/skills/deploy/SKILL.md":      "deploy",
 		"notes/x.md":                          "x",
 		"proj/rules/.git/":                    "",
@@ -78,6 +81,7 @@ func TestRulesDiscovered(t *testing.T) {
 		Rooms: []Room{
 			{Responsible: "kim", MR: "https://git.example/grp/core/-/merge_requests/5"},
 			{Responsible: "lee", Branch: "grp/wt-1 feature/X", Stand: "main4"},
+			{Responsible: "ann", Branch: "boot"},
 			{Responsible: "zed", MR: "https://git.example/grp/core_api/-/merge_requests/7", Branch: "core-2"},
 		},
 	}
@@ -153,10 +157,16 @@ func TestRulesDiscovered(t *testing.T) {
 	edge("core/AGENTS.md", "core/CLAUDE.md", "import", "")
 	edge("~/proj/CLAUDE.md", "core/CLAUDE.md", "", "")
 	edge("boot/AGENTS.md", "boot/CLAUDE.md", "symlink", "")
-	if n := node("puppet/AGENTS.md"); n.Warn != noClaude {
-		t.Errorf("puppet: %q", n.Warn)
+	if byTitle["puppet/AGENTS.md"] != nil {
+		t.Error("a repository no agent works in drawn")
 	}
-	users("puppet/AGENTS.md")
+	edge("~/proj/CLAUDE.md", ".claude/settings.json", "reads", "")
+	// The harnesses' own rules, found on their own paths.
+	for title, name := range map[string]string{"~/.claude/CLAUDE.md": "Claude Code", "~/.codex/AGENTS.md": "Codex", "~/.agents/AGENTS.md": "Beholder"} {
+		if n := node(title); !n.Harness || n.Sub != name {
+			t.Errorf("%s: harness %v %q", title, n.Harness, n.Sub)
+		}
+	}
 	if byTitle["rules/CLAUDE.md"] != nil || byTitle["wt-1/CLAUDE.md"] != nil {
 		t.Error("a link's original or a copy drawn as a repository's own")
 	}

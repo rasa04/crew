@@ -39,15 +39,16 @@ type Section struct {
 }
 
 type Node struct {
-	ID    string    `json:"id"`
-	Title string    `json:"title"`
-	Type  string    `json:"type,omitempty"`
-	Sub   string    `json:"sub,omitempty"`
-	Size  string    `json:"size,omitempty"`
-	Warn  string    `json:"warn,omitempty"`
-	Crew  []string  `json:"crew,omitempty"`
-	Role  string    `json:"role,omitempty"`
-	Users *[]string `json:"users,omitempty"` // a repository's rules: the agents whose tasks go there; none is an empty list
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Type    string    `json:"type,omitempty"`
+	Sub     string    `json:"sub,omitempty"`
+	Size    string    `json:"size,omitempty"`
+	Warn    string    `json:"warn,omitempty"`
+	Crew    []string  `json:"crew,omitempty"`
+	Role    string    `json:"role,omitempty"`
+	Users   *[]string `json:"users,omitempty"`   // a repository's rules: the agents whose tasks go there; none is an empty list
+	Harness bool      `json:"harness,omitempty"` // a harness's own rules, read in every session: they head the scheme
 }
 
 type Edge struct {

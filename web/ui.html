@@ -665,12 +665,12 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 /* A node's look: a dark fill, a frame in its type's hue with a soft glow, its title and its badge tinted by it. */
 .sBox { --hue: var(--muted); border-color: color-mix(in srgb, var(--hue) 60%, transparent); background: color-mix(in srgb, var(--hue) 5%, var(--bg));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 16%, transparent), 0 0 0 4px color-mix(in srgb, var(--hue) 7%, transparent), 0 0 0 8px color-mix(in srgb, var(--hue) 3%, transparent); } /* the glow in rings, not a blur: a blurred shadow on every box dropped frames as a fast pan drew new ground */
-.sBox.t-file, .sBox.t-package { --hue: var(--link); }
-.sBox.t-skill { --hue: var(--amber); }
-.sBox.t-config { --hue: var(--green); }
-.sBox.t-data { --hue: var(--violet); }
-.sBox.t-dir { --hue: var(--fg); }
-.sBox.t-agent { --hue: var(--accent); }
+:is(.sBox, .ty).t-file, :is(.sBox, .ty).t-package { --hue: var(--link); }
+:is(.sBox, .ty).t-skill { --hue: var(--amber); }
+:is(.sBox, .ty).t-config { --hue: var(--green); }
+:is(.sBox, .ty).t-data { --hue: var(--violet); }
+:is(.sBox, .ty).t-dir { --hue: var(--fg); }
+:is(.sBox, .ty).t-agent { --hue: var(--accent); }
 .sBox.pick:not(.on):is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--hue) 12%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 40%, transparent), 0 0 26px -4px color-mix(in srgb, var(--hue) 60%, transparent); } /* pointed at: the glow brighter; picked, the accent's glass as everywhere */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; color: color-mix(in srgb, var(--hue) 28%, var(--fg)); }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
@@ -686,7 +686,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sBox .faces > * + * { margin-left: -6px; }
 .sBox .faces .more, .sBox .ic .cnt { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--panel); box-shadow: 0 0 0 1.5px var(--panel); color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
-.schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
+.schLegend .ty svg { width: 12px; height: 12px; margin: 0; color: var(--hue); } /* a type's glyph in its colour, as on its boxes */
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sBox .many { position: absolute; right: 16px; top: -8px; padding: 0 5px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: calc(10px * var(--fs, 1)); line-height: 15px; font-variant-numeric: tabular-nums; } /* a shared leaf's copy: how many there are, on its top edge by where a warning stands */
 .sBox .w { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); color: var(--amber); font-size: 10px; }
@@ -696,7 +696,6 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #scheme .e-use { stroke: color-mix(in srgb, var(--muted) 50%, transparent); stroke-dasharray: .5 4; stroke-linecap: round; stroke-width: 2; }
 #scheme .mk-link { fill: color-mix(in srgb, var(--accent) 80%, transparent); }
 #scheme .mk-use { fill: color-mix(in srgb, var(--muted) 60%, transparent); }
-.schPlane .hit { fill: none; stroke: transparent; stroke-width: 10; pointer-events: stroke; }
 /* A node picked: its edges lit, the rest a little dimmed. */
 .schPlane .e.hot { stroke-width: 2.4; }
 .schPlane :is(.e-loads, .e-use).hot { stroke: var(--fg); }
@@ -3697,14 +3696,14 @@ function drawSection(sec, si) {
   // no wire runs across the level for it. Its copies keep its id: picked or pointed at, they light up together.
   const orig = new Map(), many = new Map(), id0 = k => orig.get(k) ?? k; // a copy's key → its node's id; a shared leaf → how many
   { const ps = new Map(), kids = new Set(edges.map(e => String(e.from)));
-    for (const e of edges) add(ps, String(e.to), String(e.from));
+    for (const e of edges) if (e.kind !== 'symlink' && e.kind !== 'import') add(ps, String(e.to), String(e.from)); // a link's original or an import is no user of it: the leaf is drawn once, under both
     for (const [c, from] of ps) {
       const p = [...new Set(from)];
       if (kids.has(c) || p.length < 2) continue;
       many.set(c, p);
       p.forEach((x, k) => { byId.set(c + '\u0001' + k, byId.get(c)); orig.set(c + '\u0001' + k, c); });
       byId.delete(c);
-      edges = edges.map(e => String(e.to) === c ? {...e, to: c + '\u0001' + p.indexOf(String(e.from))} : e);
+      edges = edges.map(e => String(e.to) === c ? {...e, to: c + '\u0001' + Math.max(0, p.indexOf(String(e.from)))} : e);
     }
   }
   const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
@@ -3757,6 +3756,14 @@ function drawSection(sec, si) {
     return seen;
   };
   const peers = new Map([...downs].map(([p, kids]) => { const ks = [...new Set(kids)].filter(k => !hung.has(k)); return [p, ks.filter(k => !ks.some(s => s !== k && under(s).has(k)))]; }));
+  // A root that is not a harness's own nor over one stands below the harnesses' band and right over its highest child: a project's
+  // file by the project's; what it pushes down, the loop after it settles.
+  const harness = id => byId.get(id)?.harness || [...under(id)].some(x => byId.get(x)?.harness); // a harness's own, or over one
+  const band = Math.max(-1, ...[...level].filter(([id]) => harness(id)).map(([, l]) => l));
+  for (const [id, l] of level) {
+    const kids = (downs.get(id) || []).filter(c => !hung.has(c));
+    if (!ups.has(id) && !harness(id) && kids.length && band >= 0) level.set(id, Math.max(l, band + 1, Math.min(...kids.map(c => level.get(c))) - 1));
+  }
   for (let it = 0, moved = true; moved && it < 4 * byId.size; it++) {
     moved = false;
     for (const ks of peers.values()) {
@@ -3901,8 +3908,6 @@ function drawSection(sec, si) {
     const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
     [p.dataset.f, p.dataset.t] = [id0(String(e.from)), id0(String(e.to))];
     svg.append(p);
-    const tip = [e.kind && e.kind !== 'loads' ? e.kind : '', e.label].filter(Boolean).join(' · ');
-    if (tip) { const hit = svgEl('path', {d, class: 'hit'}); hit.dataset.tip = tip; svg.append(hit); } // a line is thin: a wider one, unseen, takes the pointer
   };
   layered.forEach((e, n) => {
     const c = chains[n], f = c[0], t = c.at(-1), k0 = level.get(f);
@@ -3949,7 +3954,7 @@ function schemeLegend() {
   const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...s.sections[near].legend};
   const edges = s.sections.flatMap(x => x.edges || []), nodes = s.sections.flatMap(x => x.nodes || []);
   $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
-    ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
+    ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty t-' + k, glyph(TYPES[k]), T.types[k])));
 }
 // The tree's zoom, kept in this browser: − and + step it, its percent puts it back to 100%, fit sets it to the
 // panel's width; Ctrl/⌘ with the wheel or a pinch zooms about the pointer. The plane is scaled, its room with it.
