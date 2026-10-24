@@ -47,7 +47,7 @@ func TestRulesDiscovered(t *testing.T) {
 	home := resolved(t.TempDir())
 	root := filepath.Join(home, "proj")
 	memory := "/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/"
-	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`; Crew — `~/.claude/skills/crew/SKILL.md`.\n"
+	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`; Crew — `~/.claude/skills/crew/SKILL.md`; правила — как в `~/beh`.\n"
 	tester := "---\nname: crew-agent-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
 	tree(t, home, map[string]string{
 		"beh/.git/":                              "",
@@ -229,6 +229,9 @@ func TestRulesDiscovered(t *testing.T) {
 	edge("task", "~/notes/", "reads", "x.md")
 	if n := node("~/notes/"); n.Warn != "правило вне репозитория" {
 		t.Errorf("notes: %q", n.Warn)
+	}
+	if byTitle["~/beh/"] != nil {
+		t.Error("a repository a role names drawn as its agent's notes")
 	}
 	// The repositories' rules: copies once, imports, links, AGENTS.md alone.
 	if n := node("core/CLAUDE.md"); n.Sub != "и 1 копия" {

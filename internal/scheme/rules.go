@@ -203,6 +203,9 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		if within(w.root, dir) || dir == w.home {
 			continue // the root or above it: no one dir of notes
 		}
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil || slices.ContainsFunc(w.projects, func(p string) bool { p = resolved(p); return p != w.root && within(dir, p) }) {
+			continue // a repository, or in a projects' folder (not Crew's): where an agent works, its rules drawn with the projects, no notes
+		}
 		if slices.ContainsFunc(slices.Collect(maps.Values(w.skills)), func(k skill) bool { return resolved(filepath.Dir(k.path)) == resolved(dir) }) {
 			continue // a skill's own folder, named in its text: no notes of the agent's
 		}
