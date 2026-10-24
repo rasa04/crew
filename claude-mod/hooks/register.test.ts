@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, forSubagent, frame, mayRun, speaks, split } from './register'
+import { agentSpec, forSubagent, frame, mayRun, speaks, split, tight } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -67,8 +67,8 @@ test('split keeps the unfinished line for the next chunk', () => {
 
 test('a prompt says who the events are from', () => {
   const text = frame(['08:01 [main4] app-1c → me: built'])
-  expect(text.startsWith('Crew events for you.')).toBe(true)
-  expect(text.endsWith('- 08:01 [main4] app-1c → me: built')).toBe(true)
+  expect(text.startsWith('Crew:')).toBe(true)
+  expect(text.endsWith('\n08:01 [main4] app-1c → me: built')).toBe(true)
 })
 
 test('joining starts the watch and every printed event becomes a prompt', async ($, on) => {
@@ -87,7 +87,7 @@ test('joining starts the watch and every printed event becomes a prompt', async 
   })
   const ran = await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
   expect(ran.context?.at(-1)).toContain('do not start a Monitor')
-  await until(() => expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'])]))
+  await until(() => expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'], [], undefined, 'w-1')]))
 })
 
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
@@ -141,7 +141,7 @@ test('a resumed session listens again as the names it joined, its own first', as
   })
   await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
   await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']])) // one process for the names it joined
-  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'])])) // its own, not a subagent's
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: back?'], [], undefined, 'boss')])) // its own, not a subagent's
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-2' })
   await until(() => expect(JSON.parse(files['/cfg/projects/-w-proj/s1/crew.json'])).toEqual({ self: 'boss', names: ['sub-1', 'boss', 'sub-2'] }))
   id = 's2' // a /clear: the watches go on under a new id, and joining again saves them there
@@ -207,7 +207,7 @@ test('a subagent joining first does not take the session\'s own name', async ($,
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'builder', agentId: 'ag1' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
-  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'])]))
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: you there?'], [], undefined, 'boss')]))
 })
 
 test('an event for several names of the session comes once, for its agents, and a late copy goes to the name it was late for', async ($, on) => {
@@ -229,7 +229,7 @@ test('an event for several names of the session comes once, for its agents, and 
   for (const name of ['boss', 'a-1', 'b-2']) await $.tool.call({ tool: 'mcp__crew__join', name })
   await until(() => expect(submitted).toEqual([
     frame(['16:22 [T-1] rasa → all: check it'], ['a-1']),
-    frame(['16:23 [ops] rasa → boss: and you']),
+    frame(['16:23 [ops] rasa → boss: and you'], [], undefined, 'boss'),
     frame(['16:22 [T-1] rasa → all: check it'], ['b-2']),
   ]))
 })
@@ -295,10 +295,10 @@ test('an event that names the session itself reaches it, though a subagent took 
   await $.tool.call({ tool: 'mcp__crew__join', name: 'a-1' })
   await until(() => {
     expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
-    expect(submitted).toEqual([frame([both])])
+    expect(submitted).toEqual([frame([both], [], undefined, 'boss')])
   })
   await new Promise(resolve => setTimeout(resolve, 40)) // the late copy comes 30 ms after the first, and would prompt 10 ms on: none may
-  expect(submitted).toEqual([frame([both])])
+  expect(submitted).toEqual([frame([both], [], undefined, 'boss')])
 })
 
 test('a subagent handed its events shows as working, and so does the session at its steps', async ($, on) => {
@@ -577,7 +577,7 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
   expect(runs).toBe(1)
   await clock.advance(5_000)
   await clock.advance(100) // the gathering
-  expect(submitted.join('\n')).toContain('rasa → w-1: back')
+  expect(submitted.join('\n')).toContain('[r1] rasa: back') // the reader's own name is not said again
   expect(runs).toBe(2)
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
@@ -611,7 +611,7 @@ test('a name another session holds leaves the shared watch; the others stay in i
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'held' })
-  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'])]))
+  await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'], [], undefined, 'boss')]))
   const again = await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })
@@ -1029,4 +1029,13 @@ test('the session stays at work while a helper it started under no Crew name run
   kid = 'completed'
   await end('ag2')
   await until(() => expect(boss()).toEqual(['--for', '--off']))
+})
+
+test('an event line drops its reader as the only addressee and folds what it answers', () => {
+  expect(tight('16:49 [architecture] rasa → orchestrator: hi', 'orchestrator')).toBe('16:49 [architecture] rasa: hi')
+  expect(tight('16:49 [architecture] rasa → orchestrator, bot: hi', 'orchestrator')).toBe('16:49 [architecture] rasa → orchestrator, bot: hi') // others too: said as is
+  expect(tight('16:49 [r] rasa → orchestrator: > orchestrator: ⏎ > чтение транскриптов для «×N». ⏎ а точно ли стоит? (re #1918c299)', 'orchestrator'))
+    .toBe('16:49 [r] rasa: ↩ orchestrator «чтение транскриптов для «×N».» а точно ли стоит? (re #1918c299)')
+  const long = '> bot: ⏎ > ' + 'слово '.repeat(30) + '⏎ ok'
+  expect(tight(long)).toMatch(/^↩ bot «.{59}…» ok$/)
 })
