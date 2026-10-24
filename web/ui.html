@@ -634,18 +634,16 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
 .schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sBox { position: absolute; padding: 9px 11px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
-.sBox:has(> .ic) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; align-content: start; }
-.sBox:has(> .ic) > :not(.ic) { grid-column: 2; }
+.sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
-/* A node's type before its title: a glyph, or an agent's face; an agent is a pill, its edge in the accent. */
-.sBox .ic { grid-row: span 2; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
-.sBox .ic svg { width: 14px; height: 14px; }
-.sBox .ic .av { width: 20px; height: 20px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
-.sBox.t-agent { border-radius: 999px; padding-inline: 16px 18px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.sBox.t-agent .ic { color: var(--accent-text); }
-.sBox.t-agent:has(.av) .ic { width: 20px; height: 20px; margin-top: -1px; }
+/* A node's type is a badge on its top-left corner, as a warning is on its top-right; an agent's is its face, the box a pill, its edge in the accent. */
+.sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.sBox .ic svg { width: 10px; height: 10px; }
+.sBox .ic .av { width: 22px; height: 22px; border-radius: 50%; font-size: calc(8px * var(--fs, 1)); }
+.sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox.t-agent:has(.av) .ic { top: -10px; left: -6px; width: 24px; height: 24px; border: 0; background: none; }
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
 .schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3606,7 +3604,7 @@ const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill
 // a node or point under its parents and over its children; then each is moved
 // as near the mean of its neighbours as its row lets it, and boxes are measured
 // for their rows' heights.
-const BOX = 156, SLOT = 20, GX = 24, GY = 60, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
+const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
 function drawTree(fresh) {
   const box = $('#scheme'), s = schemeData;
   if (!s) return;
