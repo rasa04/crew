@@ -3657,11 +3657,21 @@ function drawTree(fresh) {
   schemeDirty = false;
   const plane = $('.schPlane'), canvas = $('.schCanvas');
   plane.replaceChildren();
-  const parts = s.sections.map((sec, i) => drawSection(sec, i)), v = clear(canvas), ids = s.sections.map(x => String(x.id));
-  const si = new Map(ids.map((id, i) => [id, i]));
-  const rel = parts.map(p => [...p.el.querySelectorAll('.sBox')].map(b => ({b, id: b.dataset.id, l: b.offsetLeft, t: LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight}))); // its boxes from its corner
+  const v = clear(canvas), ids = s.sections.map(x => String(x.id)), si = new Map(ids.map((id, i) => [id, i]));
   const links = (s.links || []).map(k => ({k, f: si.get(String(k.from.sec)), t: si.get(String(k.to.sec))})).filter(x => x.f !== undefined && x.t !== undefined);
-  const pos = place(s.sections, parts, rel, links, v);
+  // Twice: laid out on their own and placed; then each section again, its boxes pulled to where their links lead in
+  // that placing, and placed again. The one that wires best is drawn.
+  const lay = pull => {
+    const parts = s.sections.map((sec, i) => drawSection(sec, i, pull?.[i]));
+    const rel = parts.map(p => [...p.el.querySelectorAll('.sBox')].map(b => ({b, id: b.dataset.id, l: b.offsetLeft, t: LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, ends: b.dataset.ends, lone: b.dataset.lone}))); // its boxes from its corner
+    const pos = place(s.sections, parts, rel, links, v), ws = wires(links, pos, rel);
+    return {parts, rel, pos, sc: crossings(ws) * CROSS + ws.reduce((a, w) => a + w.len, 0)};
+  };
+  const first = lay(), mine = [...plane.children];
+  mine.forEach(e => e.remove());
+  let {parts, rel, pos, sc} = lay(pulls(links, first));
+  if (first.sc < sc) { plane.replaceChildren(...mine); ({parts, rel, pos} = first); }
+  colEnds(links, pos, rel);
   let W = 0, bottom = 0;
   parts.forEach((p, i) => { // a section's frame goes round all of it
     Object.assign(p.el.style, {left: pos[i].x + 'px', top: pos[i].y + 'px', width: p.w + 'px', height: p.h + 'px'});
@@ -3680,6 +3690,41 @@ function drawTree(fresh) {
   }
   markSpot();
 }
+// colEnds: who of a column of the lone stands at its foot, and who at its head — where a box's links may leave straight
+// out of the frame. Each box tried there, the rest stacked on in their order, wired and counted; the best stays.
+function colEnds(links, pos, rel) {
+  const score = () => { const ws = wires(links, pos, rel); return crossings(ws) * CROSS + ws.reduce((a, w) => a + w.len, 0); };
+  let best = score();
+  for (const qs of rel) for (const side of ['l', 'r']) {
+    const col = qs.filter(q => q.lone === side).sort((a, b) => a.t - b.t);
+    if (col.length < 2) continue;
+    const top = col[0].t, foot = col.at(-1).t + col.at(-1).h;
+    let keep = col.map(q => q.t);
+    const tries = col.flatMap(q => [[...col.filter(o => o !== q), q], [q, ...col.filter(o => o !== q)]]);
+    for (const [k, order] of tries.entries()) {
+      if (k % 2) order.reduce((y, q) => (q.t = y) + q.h + SG, top); // to the head: stacked down from the top
+      else order.reduceRight((y, q) => (q.t = y - q.h) - SG, foot); // to the foot: stacked up from the bottom
+      const sc = score();
+      if (sc < best) [best, keep] = [sc, col.map(q => q.t)];
+    }
+    col.forEach((q, i) => { q.t = keep[i]; q.b.style.top = q.t - LABEL + 'px'; });
+  }
+}
+// pulls: per section, its boxes' links' other ends in a layout, as the mean of where they stand: across from the
+// section's middle, down from its tree's top.
+function pulls(links, {rel, pos}) {
+  const out = pos.map(() => new Map());
+  for (const {k, f, t} of links) for (const [me, i, other, j] of [[k.from, f, k.to, t], [k.to, t, k.from, f]]) {
+    const q = rel[j].find(q => q.id === String(other.id)), P = pos[i], O = pos[j];
+    if (!q || !P || !O) continue;
+    const m = out[i], id = String(me.id), p = m.get(id) || m.set(id, {x: 0, y: 0, n: 0}).get(id);
+    p.x += O.x + q.l + q.w / 2 - (P.x + P.w / 2);
+    p.y += O.y + q.t + q.h / 2 - (P.y + LABEL);
+    p.n++;
+  }
+  for (const m of out) for (const p of m.values()) [p.x, p.y] = [p.x / p.n, p.y / p.n];
+  return out;
+}
 // drawSection lays a section out in its own box of the plane. A leaf of one parent hangs under it in
 // a column, org-chart style; the rest go by levels, the longest way down from
 // the roots, an edge over several levels getting a point in each level between,
@@ -3689,7 +3734,7 @@ function drawTree(fresh) {
 // for their rows' heights.
 const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 20, SG = 12, RAIL = 6, SG1 = 22; // a column hangs IND in, SG apart, on a rail RAIL in: clear of the corner badges; a lone leaf straight under, SG1 down
 const LSLOT = 10, LGAP = 14, CG = 56; // left to right: a point's lane, the gap down a level's column, the gap between columns
-function drawSection(sec, si) {
+function drawSection(sec, si, pull) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
   $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
@@ -3728,6 +3773,7 @@ function drawSection(sec, si) {
     const ps = named ? null : many.get(id0(id)), users = ps?.map(x => (q => q.crew != null ? [].concat(q.crew).length : q.role ? 'r:' + q.role : 1)(byId.get(x))).join(','), agents = !!ps?.every(x => byId.get(x).type === 'agent');
     const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
     [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id0(id), si, 0, 'button'];
+    b.dataset.ends = (ups.has(id) ? 't' : '') + (downs.has(id) ? 'b' : ''); // its own lines come into its top, leave its bottom
     if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
     if (users) [b.dataset.users, b.dataset.of] = [users, agents ? 'agents' : '']; // no tip of its own: the line over the talk tells it
     b.style.width = (hung.has(id) && !alone(id) ? BOX - IND : BOX) + 'px';
@@ -3799,6 +3845,10 @@ function drawSection(sec, si) {
   });
   const up2 = new Map(), down2 = new Map();
   for (const c of chains) for (let i = 1; i < c.length; i++) { add(up2, c[i], c[i - 1]); add(down2, c[i - 1], c[i]); }
+  // Pulled: a level's boxes start in the order of where their links (and their columns') lead across; the ordering
+  // below keeps it where the section's own lines do not ask otherwise.
+  const pullX = id => { const ps = [id, ...stack.get(id) || []].map(x => pull?.get(id0(x))).filter(Boolean); return ps.length ? ps.reduce((a, p) => a + p.x, 0) / ps.length : null; };
+  if (pull) rows.forEach((r, k) => { const by = r.filter(id => pullX(id) != null).sort((a, b) => pullX(a) - pullX(b)); rows[k] = r.map(id => pullX(id) != null ? by.shift() : id); });
   // Across a level: a box's width top-down, its block's height (the box and its hung column) left to right; a point's slot or lane; the gap.
   const wide = id => byId.has(id) ? lr ? tall(id) : BOX : lr ? LSLOT : SLOT;
   const sep = (a, b) => (wide(a) + wide(b)) / 2 + (byId.has(a) && byId.has(b) ? lr ? LGAP : GX : lr ? 6 : 8);
@@ -3879,12 +3929,13 @@ function drawSection(sec, si) {
     for (const r of rows.slice(0, -1).reverse()) settle(r, id => median(id, down2.get(id)));
   }
   for (const r of rows) settle(r, id => median(id, both(id)));
-  // The lone stand in a column beside the tree, on the side their links go: to sections before this one on the
-  // left, after it on the right; each its own height, so their lines run level apart and short. None but them: one column.
+  // The lone stand in a column beside the tree, on the side their links go: pulled, the side of where they lead; else
+  // to sections before this one on the left, after it on the right. None but them: one column.
   const secAt0 = x => (schemeData?.sections || []).findIndex(q => String(q.id) === String(x));
   const towards = id => (schemeData?.links || []).reduce((a, l) => a + [[l.from, l.to], [l.to, l.from]].reduce((b, [me, other]) => b + (String(me.sec) === String(sec.id) && String(me.id) === id0(id) ? (secAt0(other.sec) < si ? -1 : 1) : 0), 0), 0);
+  const side = id => (p => p ? Math.sign(p.x) : Math.sign(towards(id)))(pull?.get(id0(id))); // -1 left, 1 right, 0 no link out
   const placed = [...at].filter(([id]) => byId.has(id)), cols = [[], []];
-  for (const id of lone) cols[!placed.length || towards(id) >= 0 ? 1 : 0].push(id);
+  for (const id of lone) cols[!placed.length || side(id) >= 0 ? 1 : 0].push(id);
   const L = placed.length ? Math.min(...placed.map(([id, x]) => x - wide(id) / 2)) : 0, R = placed.length ? Math.max(...placed.map(([id, x]) => x + wide(id) / 2)) : -GX - BOX;
   cols.forEach((col, right) => { for (const id of col) at.set(id, right ? R + GX + BOX / 2 : L - GX - BOX / 2); });
   // Where each stands. Top-down: a row a level, its height its tallest block; X is a centre across. Left to right:
@@ -3900,16 +3951,25 @@ function drawSection(sec, si) {
     y += ht.get(id);
     for (const c of stack.get(id) || []) { corner.set(c, [left(id) + ind(c), y += gap(c)]); y += ht.get(c); }
   }
-  // The lone go down their column from the top, past the heights where a box of the tree lets its links out on the
-  // column's side: no lone box stands across another's way out.
+  // The lone go down their column in the order of how high their links lead, each as near that height as the tree's
+  // height lets it (unpulled, from the top), SG apart; past the heights where a box of the tree lets its links out on
+  // the column's side: no lone box stands across another's way out.
+  const deep = Math.max((top.at(-1) || 0) + (h.at(-1) || 0), PAD);
   cols.forEach((col, right) => {
-    const ways = [...corner].filter(([id]) => towards(id) * (right ? 1 : -1) > 0).map(([id, [, y]]) => y + ht.get(id) / 2).sort((a, b) => a - b);
+    const ways = [...corner].filter(([id]) => side(id) === (right ? 1 : -1)).map(([id, [, y]]) => y + ht.get(id) / 2).sort((a, b) => a - b);
+    const want = id => pull?.get(id0(id))?.y ?? 0;
+    col.sort((a, b) => want(a) - want(b));
+    const ys = [];
+    col.forEach((id, i) => { ys[i] = Math.max(want(id) - ht.get(id) / 2, i ? ys[i - 1] + ht.get(col[i - 1]) + SG : PAD); });
+    for (let i = col.length - 1, end = Math.max(deep, PAD + col.reduce((a, id) => a + ht.get(id) + SG, -SG)); i >= 0; i--) end = (ys[i] = Math.min(ys[i], end - ht.get(col[i]))) - SG; // none below the tree for a pull further down
     let y = PAD;
-    for (const id of col) {
+    col.forEach((id, i) => {
+      y = Math.max(y, ys[i]);
       for (const w of ways) if (w > y - 6 && w < y + ht.get(id) + 6) y = w + 6;
       corner.set(id, [A(id) - BOX / 2, y]);
+      boxes.get(id).dataset.lone = right ? 'r' : 'l';
       y += ht.get(id) + SG;
-    }
+    });
   });
   const w = lr ? 2 * PAD + rows.length * (BOX + CG) - CG : hi - lo + 2 * PAD, H = Math.max(lr ? hi - lo + 2 * PAD : (top.at(-1) || 0) + (h.at(-1) || 0) + PAD, ...lone.map(id => corner.get(id)[1] + ht.get(id) + PAD));
   for (const [id, [x, y]] of corner) Object.assign(boxes.get(id).style, {left: x + 'px', top: y + 'px'});
@@ -3978,10 +4038,11 @@ function drawSection(sec, si) {
 // by tier — a line a tier, the tiers in order, each line centred on the widest — the groups of a tier in the order that
 // wires best; a linked group of no tier in the place that wires best beside, over or under one standing, clear of the
 // others; then the rest packed under all, as the view's proportions ask. Each try is wired as drawn and counted.
+const CROSS = 400; // a crossing as long a wire: outweighing any length, it kept a group off the one it wires most to
 function place(secs, parts, rel, links, v) {
   const n = parts.length, M = 44, at = (i, x, y) => ({x, y, w: parts[i].w, h: parts[i].h, roots: parts[i].roots, gaps: parts[i].gaps}); // M: two frames' margins
   const score = pos => { const ws = wires(links, pos, rel); return [crossings(ws), ws.reduce((a, w) => a + w.len, 0)]; };
-  const CROSS = 400, less = (a, b) => a[0] * CROSS + a[1] < b[0] * CROSS + b[1]; // a crossing outweighing any length keeps a group off the one it wires most to
+  const less = (a, b) => a[0] * CROSS + a[1] < b[0] * CROSS + b[1];
   const tiers = [...new Set(secs.map(x => x.tier).filter(Boolean))].sort((a, b) => a - b).map(t => secs.map((_, i) => i).filter(i => secs[i].tier === t));
   const width = l => l.reduce((a, i) => a + parts[i].w, 0) + SECGAP * Math.max(0, l.length - 1), widest = Math.max(0, ...tiers.map(width));
   const perms = l => l.length < 2 || l.length > 5 ? [l] : l.flatMap((x, k) => perms([...l.slice(0, k), ...l.slice(k + 1)]).map(r => [x, ...r]));
@@ -4034,9 +4095,10 @@ function crossings(ws) {
 // straight when nothing of its section stands between, else up or down to the nearest free gap between rows and along
 // it, never behind a box it is no line of — and comes into the other box the same way. Between the frames, sections
 // side by side meet across the gap between them, past a section between over the frames' tops; sections one over the
-// other meet in the corridor over the lower one, each end down its own lane, pushed past any frame on its way, of the
-// ends' sides the shortest way, off a box's side its links to a section beside take. A box's links are laid out of it
-// one way, an end's into it one way, and then set apart (nudge).
+// other meet in the corridor over the lower one, each end down its own lane, pushed past any frame on its way — or
+// straight out of its frame's bottom (top) where nothing of its section stands under (over) its box — of the ends'
+// ways the shortest, off a box's side its links to a section beside take. A box's links are laid out of it one way,
+// an end's into it one way, and then set apart (nudge).
 // Points (an S-curve as its two ends) to count by, the path to draw.
 const PORT = 26, BEND = 10; // a lane off a frame's side, room for its tracks; a corner's radius
 const frameOf = S => ({l: S.x - 22, r: S.x + S.w + 22, t: S.y - 16, b: S.y + S.h + 22}); // as .sSec::before draws it
@@ -4059,7 +4121,7 @@ function wires(links, pos, rel) {
     return null;
   };
   const straight = (i, q, s) => { const r = abs(i, q), F = frameOf(pos[i]), y = r.t + r.h / 2; return [[s > 0 ? r.l + r.w : r.l, y], [(s > 0 ? F.r : F.l) + s * PORT, y]]; };
-  const frames = pos.filter(Boolean).map(frameOf), mid = r => r.l + r.w / 2;
+  const frames = pos.filter(Boolean).map(frameOf), frameAt = pos.map(S => S && frameOf(S)), mid = r => r.l + r.w / 2;
   const len = ps => ps.reduce((n, p, k) => k ? n + Math.hypot(p[0] - ps[k - 1][0], p[1] - ps[k - 1][1]) : 0, 0);
   const manh = ps => ps.reduce((n, p, k) => k ? n + Math.abs(p[0] - ps[k - 1][0]) + Math.abs(p[1] - ps[k - 1][1]) : 0, 0);
   // A box's sides that its links to a section beside take: a link up or down keeps off them, or crosses every one.
@@ -4075,16 +4137,21 @@ function wires(links, pos, rel) {
       else [pts, curve] = [[...src, ...dst], src.length - 1];
     } else { // one over the other
       const cy = Math.max(A.y, B.y) - 16 - PORT;
-      const legs = (i, q) => [1, -1].map(s => {
+      const vert = (i, q, j) => { // straight down out of its frame to the corridor, or up: none of its section's boxes nor its own lines that way
+        const r = abs(i, q), x = mid(r), down = pos[i].y < pos[j].y, y0 = down ? r.t + r.h : r.t, F = frameAt[i];
+        if (q.ends?.includes(down ? 'b' : 't') || (down ? cy < F.b : cy > F.t) || !free(i, x, y0, x, cy, q)) return null;
+        return frameAt.some((G, k) => G && k !== i && G.l < x && x < G.r && Math.min(y0, cy) < G.b && Math.max(y0, cy) > G.t) ? null : Object.assign([[x, y0], [x, cy]], {taken: false});
+      };
+      const legs = (i, q, j) => [...[1, -1].map(s => {
         const o = out(i, q, s);
         if (!o) return null;
         const [px, py] = o.at(-1), y1 = Math.min(py, cy), y2 = Math.max(py, cy);
         let x = px;
         for (const F of frames.filter(F => F.t < y2 && F.b > y1).sort((a, b) => s > 0 ? a.l - b.l : b.r - a.r)) if (x > F.l - PORT && x < F.r + PORT) x = s > 0 ? F.r + PORT : F.l - PORT;
         return Object.assign([...o, [x, py], [x, cy]], {taken: beside.has(`${i}\n${q.id}\n${s}`)});
-      }).filter(Boolean);
+      }), vert(i, q, j)].filter(Boolean);
       const cost = (o, i) => manh([...o, ...[...i].reverse()]) + 2000 * (o.taken + i.taken); // a side taken costs more than any detour
-      const way = legs(f, qf).flatMap(o => legs(t, qt).map(i => [o, i])).sort((a, b) => cost(...a) - cost(...b)).map(([o, i]) => [...o, ...[...i].reverse()])[0];
+      const way = legs(f, qf, t).flatMap(o => legs(t, qt, f).map(i => [o, i])).sort((a, b) => cost(...a) - cost(...b)).map(([o, i]) => [...o, ...[...i].reverse()])[0];
       const a = abs(f, qf), b = abs(t, qt), down = A.y < B.y;
       pts = way ? tidy(way) : [[mid(a), down ? a.t + a.h : a.t], [mid(b), down ? b.t : b.t + b.h]];
     }
