@@ -695,6 +695,8 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #scheme .e-link { stroke: color-mix(in srgb, var(--accent) 80%, transparent); stroke-dasharray: 5 4; }
 #scheme .e-use { stroke: color-mix(in srgb, var(--muted) 50%, transparent); stroke-dasharray: .5 4; stroke-linecap: round; stroke-width: 2; }
 #scheme .mk-link { fill: color-mix(in srgb, var(--accent) 80%, transparent); }
+#scheme .mk-bg { fill: var(--bg); }
+#scheme .mk-chain { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linecap: round; }
 #scheme .mk-use { fill: color-mix(in srgb, var(--muted) 60%, transparent); }
 /* A node picked: its edges lit, the rest a little dimmed. */
 .schPlane .e:is(.hot, .lit) { stroke-width: 2.4; }
@@ -712,6 +714,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .schLegend { display: flex; flex-direction: column; gap: 3px; max-width: 190px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
+.schLegend svg.chain { width: 34px; height: 10px; overflow: visible; }
 @container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } } /* narrow, the column keeps the zoom alone */
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
@@ -3906,10 +3909,11 @@ function drawSection(sec, si) {
   spread(ins, n => chains[n].at(-2), s1, () => null);
   const curve = (x1, y1, x2, y2) => lr ? (t => `C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`)(Math.max(Math.abs(x2 - x1) / 2, 24)) : (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // level (or upright) at both ends; a way back loops out and in
   const svg = svgEl('svg', {width: w, height: H});
-  if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
+  if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('')
+    + '<marker id="mk-chain" viewBox="0 0 18 10" refX="9" refY="-4" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="10" orient="0" overflow="visible"><rect class="mk-bg" x="0" y="0.5" width="18" height="9" rx="4.5"/><path class="mk-chain" d="M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5"/></marker>'; // a link's line starts with a chain: the original is where it begins
   const line = (e, d) => {
     const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
-    const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
+    const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
     [p.dataset.f, p.dataset.t] = [id0(String(e.from)), id0(String(e.to))];
     svg.append(p);
   };
@@ -3957,7 +3961,7 @@ function schemeLegend() {
   legendAt = near;
   const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...s.sections[near].legend};
   const edges = s.sections.flatMap(x => x.edges || []), nodes = s.sections.flatMap(x => x.nodes || []);
-  $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
+  $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', k === 'link' ? svgEl('svg', {viewBox: '0 0 34 10', class: 'chain', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 5H33', class: 'e e-' + k}), svgEl('g', {transform: 'translate(8 0)'}, svgEl('rect', {class: 'mk-bg', x: 0, y: .5, width: 18, height: 9, rx: 4.5}), svgEl('path', {class: 'mk-chain', d: 'M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5'}))) : svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
     ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty t-' + k, glyph(TYPES[k]), T.types[k])));
 }
 // The tree's zoom, kept in this browser: − and + step it, its percent puts it back to 100%, fit sets it to the
