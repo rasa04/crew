@@ -122,6 +122,7 @@ func (s *Store) commit(room *fold.Room, e journal.Entry, id string, line []byte,
 		return nil, err
 	}
 	r := &fold.Rec{Line: journal.Line{Entry: e, ID: id, Raw: line[:len(line)-1]}, Pos: uint64(len(s.all)) + 1, Room: room, Via: via}
+	r.Share()
 	s.lamport = max(s.lamport, e.Lamport)
 	s.all = append(s.all, r)
 	room.Feeds[e.Author] = fold.FeedHead{Head: journal.Head{Seq: e.Seq, ID: id}, Recs: append(room.Feeds[e.Author].Recs, r)}

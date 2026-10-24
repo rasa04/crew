@@ -11,6 +11,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unsafe"
 
 	"github.com/rasa04/crew/internal/fold"
 )
@@ -731,6 +732,25 @@ func TestRoomsCountWhatIsForTheHuman(t *testing.T) {
 	r := s.Rooms()[0]
 	if r.Entries != 4 || r.ForMe != 1 {
 		t.Fatalf("entries %d, for the human %d", r.Entries, r.ForMe)
+	}
+}
+
+// An entry's body is a slice of its stored line, written here, taken from a
+// peer or read at start: the store holds it once.
+func TestBodySharesItsLine(t *testing.T) {
+	dir := t.TempDir()
+	s, peer := openTest(t, dir), openTest(t, t.TempDir())
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := peer.Ingest(allLines(s), "s"); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []*Store{s, peer, openTest(t, dir)} {
+		for _, r := range s.all {
+			body, raw := uintptr(unsafe.Pointer(unsafe.SliceData(r.Body))), uintptr(unsafe.Pointer(unsafe.SliceData(r.Raw)))
+			if body < raw || body+uintptr(len(r.Body)) > raw+uintptr(len(r.Raw)) {
+				t.Fatalf("store %d: the body of %s is a copy", i, r.Kind)
+			}
+		}
 	}
 }
 

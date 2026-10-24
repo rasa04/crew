@@ -56,6 +56,14 @@ type Line struct {
 	Raw []byte
 }
 
+// Share points l's body into its stored line, which holds the same bytes:
+// apart, the two took an entry's memory twice.
+func (l *Line) Share() {
+	if i := bytes.LastIndex(l.Raw, l.Body); len(l.Body) > 0 && i >= 0 {
+		l.Body = l.Raw[i : i+len(l.Body) : i+len(l.Body)]
+	}
+}
+
 // Head is where a feed stands: its last seq and id, and whether it is
 // damaged, which blocks writes to it.
 type Head struct {
@@ -158,6 +166,7 @@ func ReadFeed(path, roomID string) ([]Line, Head, error) {
 			return out, head, fmt.Errorf("byte %d: %w", off, err)
 		}
 		l.Raw = b[:len(b)-1]
+		l.Share()
 		out = append(out, l)
 		head = Head{Seq: l.Seq, ID: l.ID}
 		off += int64(len(b))
