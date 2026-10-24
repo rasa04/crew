@@ -671,6 +671,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 :is(.sBox, .ty).t-data { --hue: var(--violet); }
 :is(.sBox, .ty).t-dir { --hue: var(--fg); }
 :is(.sBox, .ty).t-agent { --hue: var(--accent); }
+:is(.sBox, .ty).t-plugin { --hue: color-mix(in srgb, var(--link) 45%, var(--green)); }
 .sBox.pick:not(.on):is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--hue) 12%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 40%, transparent), 0 0 26px -4px color-mix(in srgb, var(--hue) 60%, transparent); } /* pointed at: the glow brighter; picked, the accent's glass as everywhere */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; color: color-mix(in srgb, var(--hue) 28%, var(--fg)); }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
@@ -693,6 +694,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #scheme .e { fill: none; stroke-width: 1.5; transition: opacity .12s, stroke-width .12s; }
 #scheme .e-loads { stroke: color-mix(in srgb, var(--muted) 75%, transparent); }
 #scheme .e-link { stroke: color-mix(in srgb, var(--accent) 80%, transparent); stroke-dasharray: 5 4; }
+#scheme .e-part { stroke: color-mix(in srgb, color-mix(in srgb, var(--link) 45%, var(--green)) 70%, transparent); stroke-width: 1.2; } /* a Crew plugin to what it brings */
 #scheme .e-use { stroke: color-mix(in srgb, var(--muted) 50%, transparent); stroke-dasharray: .5 4; stroke-linecap: round; stroke-width: 2; }
 #scheme .mk-link { fill: color-mix(in srgb, var(--accent) 80%, transparent); }
 #scheme .mk-bg { fill: var(--bg); }
@@ -1399,7 +1401,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1459,7 +1461,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -1806,6 +1808,7 @@ const GLYPHS = {
   tConfig: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
   tSkill: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
   tPackage: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  tPlugin: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/>', // a Crew plugin: a piece put in
   tData: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
@@ -3645,7 +3648,7 @@ async function renderScheme(st) {
   drawTree(fresh);
 }
 const secTitle = s => s.title || s.id;
-const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData'}; // a node's type → its glyph
+const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData', plugin: 'tPlugin'}; // a node's type → its glyph
 // drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
 // zoom, fit and drag go over all of it. A section's own layout is drawSection's.
 const SECGAP = 140, LABEL = 30;
@@ -3699,7 +3702,7 @@ function drawSection(sec, si) {
   // no wire runs across the level for it. Its copies keep its id: picked or pointed at, they light up together.
   const orig = new Map(), many = new Map(), id0 = k => orig.get(k) ?? k; // a copy's key → its node's id; a shared leaf → how many
   { const ps = new Map(), kids = new Set(edges.map(e => String(e.from)));
-    for (const e of edges) if (e.kind !== 'symlink' && e.kind !== 'import') add(ps, String(e.to), String(e.from)); // a link's original or an import is no user of it: the leaf is drawn once, under both
+    for (const e of edges) if (!['symlink', 'import', 'provides'].includes(e.kind)) add(ps, String(e.to), String(e.from)); // a link's original, an import or a plugin bringing it is no user of it: the leaf is drawn once, under both
     for (const [c, from] of ps) {
       const p = [...new Set(from)];
       if (kids.has(c) || p.length < 2) continue;
@@ -3912,8 +3915,8 @@ function drawSection(sec, si) {
   if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('')
     + '<marker id="mk-chain" viewBox="0 0 18 10" refX="9" refY="-4" markerUnits="userSpaceOnUse" markerWidth="18" markerHeight="10" orient="0" overflow="visible"><rect class="mk-bg" x="0" y="0.5" width="18" height="9" rx="4.5"/><path class="mk-chain" d="M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5"/></marker>'; // a link's line starts with a chain: the original is where it begins
   const line = (e, d) => {
-    const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
-    const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
+    const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'}[e.kind] || 'loads';
+    const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' || kind === 'part' ? {} : {'marker-end': `url(#mk-${kind})`, ...kind === 'link' ? {'marker-start': 'url(#mk-chain)'} : {}}});
     [p.dataset.f, p.dataset.t] = [id0(String(e.from)), id0(String(e.to))];
     svg.append(p);
   };
@@ -3959,9 +3962,9 @@ function schemeLegend() {
   const near = secAt.reduce((b, a, i) => far(a) < far(secAt[b]) ? i : b, 0);
   if (near === legendAt) return;
   legendAt = near;
-  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...s.sections[near].legend};
+  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], part: T.legend[3], ...s.sections[near].legend};
   const edges = s.sections.flatMap(x => x.edges || []), nodes = s.sections.flatMap(x => x.nodes || []);
-  $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', k === 'link' ? svgEl('svg', {viewBox: '0 0 34 10', class: 'chain', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 5H33', class: 'e e-' + k}), svgEl('g', {transform: 'translate(8 0)'}, svgEl('rect', {class: 'mk-bg', x: 0, y: .5, width: 18, height: 9, rx: 4.5}), svgEl('path', {class: 'mk-chain', d: 'M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5'}))) : svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
+  $('.schLegend').replaceChildren(...['loads', 'link', 'use', 'part'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', k === 'link' ? svgEl('svg', {viewBox: '0 0 34 10', class: 'chain', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 5H33', class: 'e e-' + k}), svgEl('g', {transform: 'translate(8 0)'}, svgEl('rect', {class: 'mk-bg', x: 0, y: .5, width: 18, height: 9, rx: 4.5}), svgEl('path', {class: 'mk-chain', d: 'M7 2H5a3 3 0 0 0 0 6h2M11 2h2a3 3 0 0 1 0 6h-2M6.5 5h5'}))) : svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
     ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty t-' + k, glyph(TYPES[k]), T.types[k])));
 }
 // The tree's zoom, kept in this browser: − and + step it, its percent puts it back to 100%, fit sets it to the

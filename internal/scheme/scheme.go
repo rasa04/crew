@@ -207,6 +207,10 @@ func devices(l Live) Section {
 		s.link("self", p.Pub, "calls", "dial · "+state)
 	}
 	for _, k := range l.Peers.Allow {
+		if s.byID[k] != nil { // dialed and let in: one way between the two, not a loop
+			s.link("self", k, "calls", "allow")
+			continue
+		}
 		s.add(Node{ID: k, Title: k[:min(8, len(k))] + "…", Type: "package"})
 		s.link(k, "self", "calls", "allow")
 	}

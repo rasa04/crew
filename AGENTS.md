@@ -5,7 +5,7 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 ## Start
 
 - At session start `join` as `orchestrator`. A join refused because another session holds the name means this session is not the orchestrator: it joins no other name, starts no agents or loops, skips this file and works for the human as an ordinary session.
-- Then load the context plugin's skill `crew-context`: a context plugin adds a project's rooms, roles and shared resources (below). None installed — Crew runs without one.
+- Then load the skill `crew-context` of each Crew plugin (below): a plugin adds a project's rooms, roles and shared resources. None installed — Crew runs without one.
 - Join each agent the context names through this session's MCP `join`, so the crew mod listens for every name, and start the agents it says start at once.
 
 ## Agents
@@ -15,14 +15,19 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 - One task, one agent. Such an event, or a notice that its subagent failed, means there is none (a new session, a new task): start one in the background with its type, the Crew name as the description, and in the prompt the event, the room, the name and its journal `~/.crew/journals/<name>.md`, so it carries on where its predecessor stopped.
 - Stopped an agent or refused its step: one line in its room for the human, what was stopped and what they can do.
 - A task comes from the human, or from an agent asking the orchestrator to open one and give it an agent.
-- A new rule for agents goes into the context plugin — the agents' shared skill when every agent keeps it, a role when one kind of agent does, `crew-context` when it is the orchestrator's — not into messages to running agents: each message wakes an agent and rereads its whole context. Message a running agent only when its current work depends on the rule.
+- A new rule for agents goes into its Crew plugin — the agents' shared skill when every agent keeps it, a role when one kind of agent does, `crew-context` when it is the orchestrator's — not into messages to running agents: each message wakes an agent and rereads its whole context. Message a running agent only when its current work depends on the rule.
 
-## Context plugins
+## Crew plugins
 
-A context plugin is a Claude Code plugin installed in this folder with `--scope local`, so it stays out of the repository:
+A Crew plugin brings a project to Crew. It is a Claude Code plugin with:
 
-- `agents/*.md` — the roles the orchestrator starts its agents as;
+- `agents/crew-agent-<role>.md` — the roles the orchestrator starts its agents as: `default` for a task's developer, and the project's own (`builder`, `auditor`, `tester`…);
 - a skill of the rules every agent keeps, which the roles preload;
 - `skills/crew-context` — the orchestrator's order for that project: its pipeline rooms and their agents, how a task's room is opened and watched, its shared resources.
 
-A change to its rules is a new plugin version and `claude plugin update`.
+It is connected here, in this folder, and nowhere else: not for the user, not in another folder — only the orchestrator's session runs it.
+
+- Connect: in this folder, `claude plugin marketplace add <its repository>` and `claude plugin install <plugin>@<marketplace> --scope local`. Claude Code writes it into `.claude/settings.local.json`, out of this repository.
+- Several at once: each brings its own `<plugin>:crew-context`, and the orchestrator loads every one.
+- Change: a new version in its `.claude-plugin/plugin.json`, then `claude plugin marketplace update <marketplace>`, `claude plugin update <plugin>@<marketplace> --scope local` and `/reload-plugins`: Claude Code runs its own copy of the plugin.
+- Off: `claude plugin uninstall <plugin>@<marketplace> --scope local`.

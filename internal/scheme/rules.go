@@ -45,6 +45,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 			"loads": "верхний — в контексте всего, что ниже по ветке, с самого старта",
 			"link":  "верхний — оригинал, нижний — симлинк на него",
 			"use":   "верхний открывает нижний по ходу работы",
+			"part":  "плагин Crew приносит роль или скилл",
 		}),
 		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
@@ -101,6 +102,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 		}
 	}
 	w.repos()
+	w.contexts()
 	w.linkTargets()
 	return w.Section
 }
@@ -404,6 +406,24 @@ func harnesses(home string) []struct{ path, name string } {
 		{policy, "Claude Code"}, {filepath.Join(claude, "CLAUDE.md"), "Claude Code"},
 		{codexMD, "Codex"},
 		{filepath.Join(home, ".agents", "AGENTS.md"), "Beholder"},
+	}
+}
+
+// contexts: each Crew plugin — a plugin installed for root alone — over
+// the roles and skills it brings.
+func (w *walk) contexts() {
+	for dir, name := range w.plugins {
+		home := filepath.Dir(dir)
+		id := "plugin:" + name
+		var v struct{ Version string }
+		b, _ := os.ReadFile(filepath.Join(home, ".claude-plugin", "plugin.json"))
+		json.Unmarshal(b, &v)
+		for _, n := range w.Nodes {
+			if n.ID != id && within(n.ID, home) {
+				w.add(Node{ID: id, Title: name, Type: "plugin", Sub: v.Version})
+				w.link(id, n.ID, "provides", "")
+			}
+		}
 	}
 }
 

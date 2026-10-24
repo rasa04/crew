@@ -49,33 +49,35 @@ func TestRulesDiscovered(t *testing.T) {
 	task := "---\nname: crew-agent-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`.\n"
 	tester := "---\nname: crew-agent-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
 	tree(t, home, map[string]string{
-		"beh/.git/":                           "",
-		"beh/AGENTS.md":                       "общие",
-		".claude/CLAUDE.md":                   "->beh/AGENTS.md",
-		".codex/AGENTS.md":                    "->beh/AGENTS.md",
-		".agents/AGENTS.md":                   "->beh/AGENTS.md",
-		".claude/skills/deploy/SKILL.md":      "deploy",
-		"notes/x.md":                          "x",
-		"proj/rules/.git/":                    "",
-		"proj/rules/CLAUDE.md":                "project",
-		"proj/rules/agents/crew-agent-task.md":      task,
-		"proj/rules/agents/crew-agent-tester.md":    tester,
-		"proj/CLAUDE.md":                      "->proj/rules/CLAUDE.md",
-		"proj/.claude/agents":                 "->proj/rules/agents",
-		"proj/.claude/settings.json":          "{}",
-		"proj/.claude/skills/shared/SKILL.md": "Журнал — `~/proj/.claude/journals/<имя>.md`.",
-		"proj/.claude/journals/a.md":          "a",
-		"proj/.claude/journals/b.md":          strings.Repeat("b", 17<<10),
-		"proj/core/CLAUDE.md":                 "# core\n@AGENTS.md\n",
-		"proj/core/AGENTS.md":                 "core rules",
-		"proj/wt-1/CLAUDE.md":                 "# core\n@AGENTS.md\n",
-		"proj/wt-1/AGENTS.md":                 "core rules",
-		"proj/puppet/AGENTS.md":               "puppet",
-		"proj/boot/AGENTS.md":                 "boot",
-		"proj/boot/CLAUDE.md":                 "->proj/boot/AGENTS.md",
-		memory[1:] + "MEMORY.md":              "m",
-		"plug/agents/crew-agent-builder.md":         "---\nname: crew-agent-builder\n---\nСборщик.\n",
-		"other/agents/crew-agent-x.md":              "x",
+		"beh/.git/":                              "",
+		"beh/AGENTS.md":                          "общие",
+		".claude/CLAUDE.md":                      "->beh/AGENTS.md",
+		".codex/AGENTS.md":                       "->beh/AGENTS.md",
+		".agents/AGENTS.md":                      "->beh/AGENTS.md",
+		".claude/skills/deploy/SKILL.md":         "deploy",
+		"notes/x.md":                             "x",
+		"proj/rules/.git/":                       "",
+		"proj/rules/CLAUDE.md":                   "project",
+		"proj/rules/agents/crew-agent-task.md":   task,
+		"proj/rules/agents/crew-agent-tester.md": tester,
+		"proj/CLAUDE.md":                         "->proj/rules/CLAUDE.md",
+		"proj/.claude/agents":                    "->proj/rules/agents",
+		"proj/.claude/settings.json":             "{}",
+		"proj/.claude/skills/shared/SKILL.md":    "Журнал — `~/proj/.claude/journals/<имя>.md`.",
+		"proj/.claude/journals/a.md":             "a",
+		"proj/.claude/journals/b.md":             strings.Repeat("b", 17<<10),
+		"proj/core/CLAUDE.md":                    "# core\n@AGENTS.md\n",
+		"proj/core/AGENTS.md":                    "core rules",
+		"proj/wt-1/CLAUDE.md":                    "# core\n@AGENTS.md\n",
+		"proj/wt-1/AGENTS.md":                    "core rules",
+		"proj/puppet/AGENTS.md":                  "puppet",
+		"proj/boot/AGENTS.md":                    "boot",
+		"proj/boot/CLAUDE.md":                    "->proj/boot/AGENTS.md",
+		memory[1:] + "MEMORY.md":                 "m",
+		"plug/agents/crew-agent-builder.md":      "---\nname: crew-agent-builder\nskills: [ctxskill]\n---\nСборщик.\n",
+		"plug/skills/ctxskill/SKILL.md":          "ctx",
+		"plug/.claude-plugin/plugin.json":        `{"name":"ctx","version":"2.0.0"}`,
+		"other/agents/crew-agent-x.md":           "x",
 	})
 	ins := fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}],"o@m":[{"scope":"user","installPath":%q}]}}`, root, filepath.Join(home, "plug"), filepath.Join(home, "other"))
 	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
@@ -135,6 +137,12 @@ func TestRulesDiscovered(t *testing.T) {
 	edge(".claude/agents/crew-agent-task.md", "task", "", "")
 	edge(".claude/agents/crew-agent-tester.md", "tester", "", "")
 	edge("ctx/agents/crew-agent-builder.md", "builder", "", "") // a context plugin's role, installed for root alone
+	// The Crew plugin over what it brings.
+	edge("ctx", "ctx/agents/crew-agent-builder.md", "provides", "")
+	edge("ctx", "ctxskill", "provides", "")
+	if n := node("ctx"); n.Type != "plugin" || n.Sub != "2.0.0" {
+		t.Errorf("plugin: %q %q", n.Type, n.Sub)
+	}
 	if byTitle["x"] != nil || byTitle["crew-agent-x.md"] != nil {
 		t.Error("a user plugin's agents drawn as roles")
 	}
@@ -204,11 +212,15 @@ func TestDevices(t *testing.T) {
 	ago := time.Now().Add(-73 * time.Hour).UnixMilli()
 	s := devices(Live{
 		Dir:    t.TempDir(),
-		Peers:  peer.Config{Allow: []string{"abcdef0123456789"}},
+		Peers:  peer.Config{Allow: []string{"abcdef0123456789", "p1"}},
 		States: []peer.State{{Dial: peer.Dial{Addr: "100.1.1.1:7879", Pub: "p1", Name: "ПК"}, Connected: true, Build: "v1"}, {Dial: peer.Dial{Addr: "100.1.1.2:7879", Pub: "p2"}, LastSync: ago}},
 	})
 	if len(s.Nodes) != 4 || s.byID["p1"].Sub != "100.1.1.1:7879 · v1" || s.byID["p2"].Warn != "нет связи 3 дн." || s.byID["abcdef0123456789"].Title != "abcdef01…" {
 		t.Errorf("devices: %+v", s.Nodes)
+	}
+	// Dialed and let in: one edge with both, no way back.
+	if slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == "p1" }) || !slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.To == "p1" && e.Label == "dial · на связи, allow" }) {
+		t.Errorf("edges: %+v", s.Edges)
 	}
 }
 
