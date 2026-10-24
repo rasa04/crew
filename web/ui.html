@@ -606,7 +606,13 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    over its lower part. Its sections are tabs in the island; the zoom and what the lines and glyphs mean are a quiet
    column at its top right; the node pointed at or picked is told just over the talk. No scrollbars: it is dragged,
    wheeled and zoomed. */
-main.scheme { --talk: 40dvh; } /* the talk's height, over the scheme's foot */
+@property --talk { syntax: '<length>'; inherits: true; initial-value: 0px; } /* a length, so it glides */
+main.scheme { --talk: 40dvh; transition: --talk .2s ease-out; } /* the talk's height, over the scheme's foot */
+/* While the scheme is moved, the talk steps back: lower and dimmed, the box as it is; it comes back when the moving stops or the pointer comes to it. */
+main.scheme.panning { --talk: 20dvh; }
+main.scheme #log { transition: opacity .2s ease-out; }
+main.scheme.panning #log { opacity: .3; }
+@media (prefers-reduced-motion: reduce) { main.scheme, main.scheme #log { transition: none; } }
 #scheme { position: absolute; inset: 0; container-type: size; }
 /* Its island is small, at the top left, as wide as what it says: the rest of the top is the scheme's. */
 main.scheme header { right: auto; max-width: calc(100% - 2 * var(--gut)); }
@@ -1378,7 +1384,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', shared: n => `общий для ${n}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1438,7 +1444,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', shared: n => `shared by ${n}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -3667,7 +3673,7 @@ function drawSection(sec, si) {
     for (const [c, from] of ps) {
       const p = [...new Set(from)];
       if (kids.has(c) || p.length < 2) continue;
-      many.set(c, p.length);
+      many.set(c, p);
       p.forEach((x, k) => { byId.set(c + '\u0001' + k, byId.get(c)); orig.set(c + '\u0001' + k, c); });
       byId.delete(c);
       edges = edges.map(e => String(e.to) === c ? {...e, to: c + '\u0001' + p.indexOf(String(e.from))} : e);
@@ -3684,10 +3690,16 @@ function drawSection(sec, si) {
     const t = String(n.title || id), g = TYPES[n.type];
     const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
     const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
-    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, many.has(id0(id)) ? el('span', 'many', '×' + many.get(id0(id))) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
+    // How many use a node: the names the scheme gives (who really read it), on any node; else a shared leaf's copy
+    // counts its parents: an agent node of a role its agents at work, of named agents their number, any other one;
+    // kept up to date with the rooms.
+    const named = Array.isArray(n.users) ? n.users.map(String) : null;
+    const ps = named ? null : many.get(id0(id)), users = ps?.map(x => (q => q.crew != null ? [].concat(q.crew).length : q.role ? 'r:' + q.role : 1)(byId.get(x))).join(','), agents = !!ps?.every(x => byId.get(x).type === 'agent');
+    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
     [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id0(id), si, 0, 'button'];
     if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
-    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn, many.has(id0(id)) && T.shared(many.get(id0(id)))].filter(Boolean).join('\n');
+    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn, named && `×${named.length}: ${whoList(named)}`].filter(Boolean).join('\n');
+    if (users) [b.dataset.users, b.dataset.base, b.dataset.of] = [users, b.dataset.tip, agents ? 'agents' : ''], sharedTip(b);
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
@@ -3747,23 +3759,27 @@ function drawSection(sec, si) {
     for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if ((s[i][0] - s[j][0]) * (s[i][1] - s[j][1]) < 0) n++;
     return n;
   };
-  const crossAll = () => { index(); return rows.slice(0, -1).reduce((a, _, k) => a + crossK(k), 0); };
+  // The order's cost: crossings, then how far the lines run across (a place a level's index, the level centred), short wires straight.
+  const xK = id => pos.get(id) - (rows[level.get(id)].length - 1) / 2;
+  const lenK = k => rows[k].reduce((a, u) => a + near(u, k + 1, down2).reduce((b, v) => b + Math.abs(xK(u) - xK(v)), 0), 0);
+  const costK = ks => ks.filter(k => k >= 0 && k < rows.length - 1).reduce(([c, l], k) => [c + crossK(k), l + lenK(k)], [0, 0]);
+  const cost = () => { index(); return costK(rows.map((_, k) => k)); };
+  const less = (a, b) => a[0] < b[0] || a[0] === b[0] && a[1] < b[1] - 1e-9;
   const sweep = (k, from, m) => { // level k by the medians of its neighbours in level from; one with none keeps its place
     const r = rows[k], key = id => { const ps = near(id, from, m).map(x => pos.get(x)).sort((a, b) => a - b), h = ps.length >> 1; return ps.length ? ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2 : -1; };
     const keys = new Map(r.map(id => [id, key(id)])), moving = r.filter(id => keys.get(id) >= 0).sort((a, b) => keys.get(a) - keys.get(b));
     rows[k] = r.map(id => keys.get(id) >= 0 ? moving.shift() : id);
     rows[k].forEach((id, i) => pos.set(id, i));
   };
-  const transpose = () => { // swap neighbours in a level while the lines on both its sides cross less
+  const transpose = () => { // swap neighbours in a level while the lines on both its sides cross less, or as few and run shorter
     for (let pass = 0, better = true; better && pass < 20; pass++) {
       better = false;
       rows.forEach((r, k) => {
-        const local = () => (k ? crossK(k - 1) : 0) + (k < rows.length - 1 ? crossK(k) : 0);
         for (let i = 0; i + 1 < r.length; i++) {
-          const was = local();
+          const was = costK([k - 1, k]);
           [r[i], r[i + 1]] = [r[i + 1], r[i]];
           pos.set(r[i], i).set(r[i + 1], i + 1);
-          if (local() < was) better = true;
+          if (less(costK([k - 1, k]), was)) better = true;
           else { [r[i], r[i + 1]] = [r[i + 1], r[i]]; pos.set(r[i], i).set(r[i + 1], i + 1); }
         }
       });
@@ -3772,16 +3788,16 @@ function drawSection(sec, si) {
   let best = null;
   for (const flip of [false, true]) {
     if (flip) rows.forEach(r => r.reverse());
-    let low = crossAll(), keep = rows.map(r => [...r]);
-    for (let it = 0; it < 8 && low; it++) {
+    let low = cost(), keep = rows.map(r => [...r]);
+    for (let it = 0; it < 8; it++) {
       for (let k = 1; k < rows.length; k++) sweep(k, k - 1, up2);
       transpose();
       for (let k = rows.length - 2; k >= 0; k--) sweep(k, k + 1, down2);
       transpose();
-      const c = crossAll();
-      if (c < low) [low, keep] = [c, rows.map(r => [...r])];
+      const c = cost();
+      if (less(c, low)) [low, keep] = [c, rows.map(r => [...r])];
     }
-    if (!best || low < best.low) best = {low, keep};
+    if (!best || less(low, best.low)) best = {low, keep};
   }
   best.keep.forEach((r, k) => { rows[k] = r; });
   index();
@@ -3924,8 +3940,8 @@ const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), c
 function schemeInfo(b) {
   const n = b && schemeData?.sections[b.dataset.sec]?.nodes?.find(x => String(x.id) === b.dataset.id);
   if (!n) return $('.schInfo').replaceChildren();
-  const who = Array.isArray(n.crew) ? n.crew.map(String) : n.crew == null && n.role ? roleNames(String(n.role)) : [];
-  const names = who.length ? who.slice(0, 8).map(shown).join(', ') + (who.length > 8 ? ' +' + (who.length - 8) : '') : '';
+  const who = Array.isArray(n.users) ? n.users.map(String) : Array.isArray(n.crew) ? n.crew.map(String) : n.crew == null && n.role ? roleNames(String(n.role)) : [];
+  const names = Array.isArray(n.users) || who.length ? whoList(who) : '';
   $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, names, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
 }
 // roleNames: the agents of a role at work in Crew now: the responsible of the rooms not put away whose person has that role.
@@ -3937,6 +3953,11 @@ const roleNames = role => {
 // A role's node tells who of it is at work: up to three faces, then how many more; its sub line starts with how many in all.
 const roleBadge = names => names.length ? el('span', 'faces', ...names.slice(0, 3).map(x => avatar(x)), names.length > 3 ? el('b', 'more', '+' + (names.length - 3)) : null) : el('b', 'cnt', '0');
 const roleSub = (k, sub) => [T.nowN(k), sub].filter(Boolean).join(' · ');
+// whoList: names as people see them, the first eight and how many more; none, «никто».
+const whoList = ns => ns.length ? ns.slice(0, 8).map(shown).join(', ') + (ns.length > 8 ? ' +' + (ns.length - 8) : '') : T.nobody;
+// usersN: how many use a shared leaf, from its parents' parts: "r:<role>" its agents at work now, a number as it is.
+const usersN = users => users.split(',').reduce((a, x) => a + (x.startsWith('r:') ? roleNames(x.slice(2)).length : +x), 0);
+const sharedTip = b => { b.dataset.tip = b.dataset.base + '\n' + T.shared(usersN(b.dataset.users), !!b.dataset.of); };
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
   const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set(), own = b?.closest('.sSec');
@@ -3970,15 +3991,22 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
 [[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
+  // moving: the space is being moved; a second without it, or the pointer on the talk or the box, and the talk is back.
+  let still = 0;
+  const moving = () => { $('main').classList.add('panning'); clearTimeout(still); still = setTimeout(back, 1000); };
+  const back = () => { clearTimeout(still); $('main').classList.remove('panning'); };
+  $('#log').addEventListener('pointerover', back);
+  $('#composer').addEventListener('pointerover', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
   // ponytail: the scroll range is the clamp, hard at the slack's edge; a springy edge would need a transform of its own.
   let px = 0, py = 0, frame = 0;
   const pan = (dx, dy) => {
+    moving();
     [px, py] = [px + dx, py + dy];
     frame ||= requestAnimationFrame(() => { frame = 0; [c.scrollLeft, c.scrollTop] = [c.scrollLeft + px, c.scrollTop + py]; px = py = 0; });
   };
   c.addEventListener('wheel', e => {
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); moving(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
     const f = $('#feed').getBoundingClientRect();
     e.preventDefault();
     if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
@@ -3988,7 +4016,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   c.addEventListener('scroll', () => requestAnimationFrame(schemeLegend), {passive: true}); // the legend speaks the words of the section in view
   let z0 = 1; // Safari pinches by gestures
   c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
-  c.addEventListener('gesturechange', e => { e.preventDefault(); zoomTo(Math.max(Math.min(z0, ZMIN), z0 * e.scale), ...at(e)); });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); moving(); zoomTo(Math.max(Math.min(z0, ZMIN), z0 * e.scale), ...at(e)); });
   c.onpointerdown = e => { // the mouse drags the tree about by its empty ground
     if (e.pointerType !== 'mouse' || e.button || e.target.closest('.sBox')) return;
     let [lx, ly] = [e.clientX, e.clientY];
@@ -4026,6 +4054,7 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
+  for (const b of document.querySelectorAll('.sBox[data-users]')) { b.querySelector('.many').textContent = '×' + usersN(b.dataset.users); sharedTip(b); } // a shared leaf's users, live
   for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
     const names = roleNames(b.dataset.agents);
     b.querySelector('.ic').replaceChildren(roleBadge(names));
@@ -4773,6 +4802,7 @@ let stick = true; // the reader is at the newest: the feed keeps them there as i
 let lastTop = 0; // where the feed stood at its last scroll
 let dayOff;
 log.onscroll = () => {
+  if (logKept) { logKept = false; lastTop = log.scrollTop; return; } // the page kept the talk's newest in place: no reader's scroll
   // Scrolled back at all, nothing pulls the reader down. Only back: a picture
   // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
   stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
@@ -4792,8 +4822,9 @@ log.onscroll = () => {
   dayOff = setTimeout(() => pill.classList.remove('on'), 1200);
 };
 const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
+let logH = log.clientHeight, logKept = false; // the talk's height as last seen: a scheme's talk, shrinking or growing, keeps its newest where it stood
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
-new ResizeObserver(toEnd).observe(log, {box: 'border-box'}); // the window resized; not its padding, which dock() moves to the end itself
+new ResizeObserver(() => { const d = log.clientHeight - logH; logH = log.clientHeight; if (stick) toEnd(); else if (d && $('main').classList.contains('scheme')) { logKept = true; log.scrollTop -= d; } }).observe(log, {box: 'border-box'}); // the window resized, or a scheme's talk; not its padding, which dock() moves to the end itself
 $('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
 // The island's modes: an invite, a read-only link, putting the room away —
 // shown in the header itself in place of the room's name, the island growing
