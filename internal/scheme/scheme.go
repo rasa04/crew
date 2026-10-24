@@ -135,18 +135,30 @@ func Build(root, home string, l Live) Scheme {
 // The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, what is
 // installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
 // harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
-// is what they run), under them; then the agents — what works, whoever brought its role — and under them what the
-// Crew plugins bring as tools and framework: roles, skills, commands. The edges across the groups are the scheme's
-// links.
+// is what they run) and the default agent, a task's developer, under them; then what the Crew plugins bring as tools
+// and framework: roles, skills, commands, and the agents of their own roles. The edges across the groups are the
+// scheme's links.
 var groups = []struct {
 	id, title string
 	tier      int
-}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"agents", "Агенты", 3}, {"plugins", "Плагины Crew", 4}}
+}{{"harnesses", "Харнесы", 1}, {"crew-rules", "Crew", 2}, {"plugins", "Плагины Crew", 3}}
 
 func grouped(s Section, root string, plugins []string, data string) ([]Section, []*Link) {
 	in := map[string]string{}
 	for _, n := range s.Nodes {
 		in[n.ID] = group(n, root, plugins, data)
+	}
+	for _, n := range s.Nodes { // an agent of a role of its own stands with the file that brings the role: a plugin's, the plugin's
+		if in[n.ID] != "" {
+			continue
+		}
+		in[n.ID] = "crew-rules"
+		for _, e := range s.Edges {
+			if f := s.byID[e.From]; e.To == n.ID && f != nil && f.Type == "file" {
+				in[n.ID] = in[e.From]
+				break
+			}
+		}
 	}
 	secs := map[string]*Section{}
 	for _, g := range groups {
@@ -174,7 +186,8 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 	return out, links
 }
 
-// group: which of the rules' groups a node is in. The orchestrator is the harnesses', another agent the agents'; a path
+// group: which of the rules' groups a node is in. The orchestrator is the harnesses', the default agent Crew's, another
+// agent its role's ("": grouped finds it); a path
 // of a Crew plugin's, the plugins'; under Crew's folder or its data, Crew's; any other — a plugin the harness has for
 // every session among them — a harness's.
 func group(n *Node, root string, plugins []string, data string) string {
@@ -182,8 +195,10 @@ func group(n *Node, root string, plugins []string, data string) string {
 	switch {
 	case n.Harness || n.ID == "agent:orchestrator":
 		return "harnesses"
+	case n.ID == "agent:default":
+		return "crew-rules" // a task's developer: Crew starts it, whatever plugin brings its role
 	case n.Type == "agent":
-		return "agents"
+		return ""
 	case n.Type == "mod" || kind == "loops":
 		return "crew-rules"
 	case slices.Contains([]string{"plugin", "cmd"}, kind):
