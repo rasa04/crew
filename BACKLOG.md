@@ -2,13 +2,8 @@
 
 What Crew does not do yet, easiest first. A ceiling in the code is marked `ponytail:` at its line, with what lifts it.
 
-## Medium: half a day to a day
-
-1. The `Veche-*` sync headers go to a device that does not tell its build (`setHeader` in `internal/peer/peer.go`): drop them once every device runs a build that tells it.
-
 ## Hard: days, or a design first
 
-2. Fresh context for agents: an agent past a threshold of its context, between steps, starts again from its journal and its room's card. Re-reading long contexts is most of the usage.
 3. The host's other devices show unnamed on a guest's side (`internal/fold/room.go:203`): either the inviting device vouches for the host's other devices in ordinary member entries, or devices' keys get certificates signed by their person (item 6).
 4. A write synced from another device is not checked against rights (`internal/fold/rights.go:9`): rights would go into the log as an entry the human signs, so every device judges a write by the rights in force at its place. Not needed while all agents write from one device.
 5. One mutex, everything in memory (`internal/store/store.go:161`): fine for megabytes a year; split by room near a million entries in one.
