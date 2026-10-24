@@ -638,6 +638,7 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .sBox:has(> .ic) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; align-content: start; }
 .sBox:has(> .ic) > :not(.ic) { grid-column: 2; }
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
+.sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
 /* A node's type before its title: a glyph, or an agent's face; an agent is a pill, its edge in the accent. */
 .sBox .ic { grid-row: span 2; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
 .sBox .ic svg { width: 14px; height: 14px; }
@@ -3689,7 +3690,7 @@ function drawTree(fresh) {
   for (const [id, n] of byId) {
     const t = String(n.title || id), g = TYPES[n.type];
     const lead = n.type === 'agent' && n.crew ? avatar(String(n.crew)) : g ? glyph(g) : null; // an agent of the Crew wears its face, as in the rooms
-    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...t.split(/(?<=\/)/).flatMap((x, i) => i ? [el('wbr'), x] : [x])), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
+    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
     [b.dataset.path, b.dataset.id, b.tabIndex, b.role] = [pathOf(n), id, 0, 'button'];
     b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
@@ -4088,6 +4089,13 @@ function rosterRows() {
 // skill; set here only. A table: a rule a row, a role a column, a check where
 // the role may; no check is anyone. A name that is no role rides along under
 // the rule's label, kept as it is.
+// schTitle: a node's title, its folder small over its name; a path breaks after a slash. A title ending in a
+// slash (a folder) stays whole.
+function schTitle(t) {
+  const cut = t.lastIndexOf('/', t.length - 2) + 1, wrap = x => x.split(/(?<=\/)/).flatMap((y, i) => i ? [el('wbr'), y] : [y]);
+  return cut ? [el('span', 'dir', ...wrap(t.slice(0, cut))), ...wrap(t.slice(cut))] : wrap(t);
+}
+
 function rightsBox(got) {
   const r = {card: {...got.card}, lease: {...got.lease}, skill: {...got.skill}};
   const save = async () => { const back = await post0('/api/rights', r); if (back) box.replaceWith(rightsBox(back)); };
