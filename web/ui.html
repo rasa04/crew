@@ -3685,7 +3685,7 @@ function drawTree(fresh) {
 // a node or point under its parents and over its children; then each is moved
 // as near the mean of its neighbours as its row lets it, and boxes are measured
 // for their rows' heights.
-const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
+const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 20, SG = 12, RAIL = 6; // a column hangs IND in, SG apart, on a rail RAIL in: clear of the corner badges
 const LSLOT = 10, LGAP = 14, CG = 56; // left to right: a point's lane, the gap down a level's column, the gap between columns
 function drawSection(sec, si) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
@@ -3710,7 +3710,7 @@ function drawSection(sec, si) {
   const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
   const leaf = (c, p) => !downs.has(c) && ups.get(c)?.length === 1 && ups.get(c)[0] === p; // a leaf of this parent alone
-  for (const [p, kids] of downs) if (kids.every(c => leaf(c, p))) for (const c of kids) { add(stack, p, c); hung.add(c); } // a parent's leaves hang only when all its children are such
+  for (const [p, kids] of downs) for (const c of kids) if (leaf(c, p)) { add(stack, p, c); hung.add(c); } // a parent's leaves hang under it, its other children a level down
   const layered = edges.filter(e => !hung.has(String(e.to)));
   // Boxes first, all in the plane, to be measured: left to right, a box's height is its size across its level.
   const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
@@ -3726,8 +3726,7 @@ function drawSection(sec, si) {
     const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
     [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id0(id), si, 0, 'button'];
     if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
-    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn, named && `×${named.length}: ${whoList(named)}`].filter(Boolean).join('\n');
-    if (users) [b.dataset.users, b.dataset.base, b.dataset.of] = [users, b.dataset.tip, agents ? 'agents' : ''], sharedTip(b);
+    if (users) [b.dataset.users, b.dataset.of] = [users, agents ? 'agents' : '']; // no tip of its own: the line over the talk tells it
     b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
@@ -3929,7 +3928,7 @@ function drawSection(sec, si) {
     line(e, d);
   });
   for (const e of edges.filter(e => hung.has(String(e.to)))) { // a column's connector: down its parent's left, a rounded turn into the child's side
-    const f = String(e.from), c = boxes.get(String(e.to)), x = left(f) + IND / 2, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
+    const f = String(e.from), c = boxes.get(String(e.to)), x = left(f) + RAIL, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
     line(e, `M${x} ${up(f) + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   tree.prepend(svg);
@@ -3979,7 +3978,7 @@ function schemeInfo(b) {
   if (!n) return $('.schInfo').replaceChildren();
   const who = Array.isArray(n.users) ? n.users.map(String) : Array.isArray(n.crew) ? n.crew.map(String) : n.crew == null && n.role ? roleNames(String(n.role)) : [];
   const names = Array.isArray(n.users) || who.length ? whoList(who) : '';
-  $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, names, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
+  $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, names, b.dataset.users && T.shared(usersN(b.dataset.users), !!b.dataset.of), n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
 }
 // roleNames: the agents of a role at work in Crew now: the responsible of the rooms not put away whose person has that role.
 const roleNames = role => {
@@ -3994,7 +3993,6 @@ const roleSub = (k, sub) => [T.nowN(k), sub].filter(Boolean).join(' · ');
 const whoList = ns => ns.length ? ns.slice(0, 8).map(shown).join(', ') + (ns.length > 8 ? ' +' + (ns.length - 8) : '') : T.nobody;
 // usersN: how many use a shared leaf, from its parents' parts: "r:<role>" its agents at work now, a number as it is.
 const usersN = users => users.split(',').reduce((a, x) => a + (x.startsWith('r:') ? roleNames(x.slice(2)).length : +x), 0);
-const sharedTip = b => { b.dataset.tip = b.dataset.base + '\n' + T.shared(usersN(b.dataset.users), !!b.dataset.of); };
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
   const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set(), own = b?.closest('.sSec');
@@ -4094,7 +4092,7 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
-  for (const b of document.querySelectorAll('.sBox[data-users]')) { b.querySelector('.many').textContent = '×' + usersN(b.dataset.users); sharedTip(b); } // a shared leaf's users, live
+  for (const b of document.querySelectorAll('.sBox[data-users]')) { b.querySelector('.many').textContent = '×' + usersN(b.dataset.users); } // a shared leaf's users, live
   for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
     const names = roleNames(b.dataset.agents);
     b.querySelector('.ic').replaceChildren(roleBadge(names));
