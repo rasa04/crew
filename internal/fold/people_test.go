@@ -60,5 +60,5 @@ func TestBadSettingsFileIsKeptAside(t *testing.T) {
 // no field renamed, dropped or added.
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "people.json", &map[string]Person{})
-	golden.RoundTrip(t, "rights.json", &Rights{})
+	golden.RoundTrip(t, "rights.json", &rightsFile{})
 }

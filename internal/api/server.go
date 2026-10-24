@@ -569,7 +569,7 @@ func (d *Daemon) routes() *http.ServeMux {
 		if !fromUI(r) {
 			return nil, status{http.StatusForbidden, errors.New("rights are set on the page, by the human")}
 		}
-		if err := fold.SaveRights(d.Dir, q); err != nil {
+		if err := s.SaveRights(q); err != nil {
 			return nil, err
 		}
 		return fold.LoadRights(d.Dir), nil

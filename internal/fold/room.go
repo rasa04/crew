@@ -106,6 +106,9 @@ type Fold struct {
 	byName  map[string]*Room
 	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
 	side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
+	judged  uint64            // settingsGen as rights and people were read (judging)
+	rights  []RightsVersion
+	people  map[string]Person
 }
 
 // New is an empty fold of the store in dir.
@@ -131,7 +134,8 @@ func (f *Fold) Room(name string) *Room {
 }
 
 // Apply folds one entry into the room's derived state. It must give the same
-// result for the same log order, so every rule here depends only on entries.
+// result for the same log order, so every rule here depends only on entries,
+// and on the rights and roles every device of the person trades.
 func (f *Fold) Apply(r *Rec) {
 	room := r.Room
 	for _, file := range blob.Of(r.Raw) { // whoever wrote it: a guest's check and a round go by the room's files
@@ -298,6 +302,11 @@ func (f *Fold) applyCard(room *Room, r *Rec) {
 	var b CardBody
 	if json.Unmarshal(r.Body, &b) == nil {
 		for k, v := range b.Fields {
+			if v != "" && f.voids(r, func(rs Rights) []string { return rs.Card[k] }) {
+				return // the whole write, as Prepare refuses it
+			}
+		}
+		for k, v := range b.Fields {
 			if cur, ok := room.Card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.Lamport, cur.Author) {
 				room.Card[k] = Card{Val: v, Lamport: r.Lamport, Author: r.Author}
 			}
@@ -331,7 +340,7 @@ func (f *Fold) applyLease(room *Room, r *Rec) {
 	// Expiry is judged by the entry's own timestamp, so replay ignores the
 	// current clock. A take that lands on someone else's live lease loses.
 	var b LeaseBody
-	if json.Unmarshal(r.Body, &b) != nil {
+	if json.Unmarshal(r.Body, &b) != nil || b.Op == "take" && f.voids(r, func(rs Rights) []string { return rs.Lease[b.Res] }) {
 		return
 	}
 	l := room.Leases[b.Res]

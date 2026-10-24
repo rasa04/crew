@@ -192,6 +192,8 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	alices, bobs := "Алиса", "Боб"
 	fold.SetPerson(a.Dir, "alice", nil, &alices, nil, nil)
 	fold.SetPerson(b.Dir, "bob", nil, &bobs, nil, nil)
+	a.Store.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
+	b.Store.SaveRights(fold.Rights{Card: map[string][]string{"e2e": {"tester"}}})
 	_, codes, err := a.share("r1", 0, false, true)
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
@@ -223,6 +225,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	}
 	if _, ok := fold.LoadPeople(b.Dir)["alice"]; ok || fold.LoadPeople(a.Dir)["bob"].Display != "" {
 		t.Fatal("people.json crossed to the other person's Crew")
+	}
+	if len(fold.RightsVersions(a.Dir)) != 1 || len(fold.RightsVersions(b.Dir)) != 1 {
+		t.Fatal("rights crossed to the other person's Crew")
 	}
 	if st, _ := a.Store.RoomState("r1", 1); !slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bobbot" && m.Of == "bob" }) {
 		t.Fatalf("alice's page does not say whose bobbot is: %+v", st.Members)

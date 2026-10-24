@@ -213,7 +213,7 @@ func TestCardRefusalSaidAgainAfterAFix(t *testing.T) {
 		if on {
 			r.Card = map[string][]string{"todo": {"nobody"}}
 		}
-		if err := fold.SaveRights(c.Dir, r); err != nil {
+		if _, err := fold.SaveRights(c.Dir, r); err != nil {
 			t.Fatal(err)
 		}
 	}

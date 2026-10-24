@@ -253,19 +253,26 @@ func (n *Node) routes() *http.ServeMux {
 		}
 		w.Write([]byte("{}"))
 	})
-	// A device of this person's trades people.json: this one takes its newer
-	// records, and answers with its own and the pictures it lacks.
+	// A device of this person's trades people.json and the versions of
+	// rights: this one takes its newer records and the versions it lacks, and
+	// answers with its own and the pictures it lacks.
 	mux.HandleFunc("POST /peer/people", func(w http.ResponseWriter, r *http.Request) {
-		if scopeOf(r) != nil { // another person's Crew: how this one shows people stays here
+		if scopeOf(r) != nil { // another person's Crew: how this one shows people, and its rights, stay here
 			http.Error(w, "people go between one's own devices", http.StatusForbidden)
 			return
 		}
-		var theirs map[string]fold.Person
+		var theirs struct {
+			People map[string]fold.Person
+			Rights []fold.RightsVersion
+		}
 		if err := json.NewDecoder(r.Body).Decode(&theirs); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		m, err := fold.MergePeople(n.dir, theirs)
+		m, err := fold.MergePeople(n.dir, theirs.People)
+		if err == nil {
+			err = s.MergeRights(theirs.Rights)
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -276,7 +283,7 @@ func (n *Node) routes() *http.ServeMux {
 				missing = append(missing, p.Avatar)
 			}
 		}
-		b, _ := json.Marshal(map[string]any{"people": m, "missing": missing})
+		b, _ := json.Marshal(map[string]any{"people": m, "missing": missing, "rights": fold.RightsVersions(n.dir)})
 		n.answer(w, r, b)
 	})
 	mux.HandleFunc("POST /peer/push", func(w http.ResponseWriter, r *http.Request) {
@@ -572,11 +579,12 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	}
 }
 
-// people trades people.json with a device of this person's: each takes the
-// other's newer records, and the pictures they name follow, fetched before
-// the records as files are before their entries.
+// people trades people.json and the versions of rights with a device of
+// this person's: each takes the other's newer records and the versions it
+// lacks, and the pictures the records name follow, fetched before the records
+// as files are before their entries.
 func (p *peerClient) people(ctx context.Context) error {
-	b, _ := json.Marshal(fold.LoadPeople(p.dir))
+	b, _ := json.Marshal(map[string]any{"people": fold.LoadPeople(p.dir), "rights": fold.RightsVersions(p.dir)})
 	resp, err := p.do(ctx, http.MethodPost, "/peer/people", b)
 	if err != nil {
 		return err
@@ -592,6 +600,7 @@ func (p *peerClient) people(ctx context.Context) error {
 	var out struct {
 		People  map[string]fold.Person
 		Missing []string // pictures the peer lacks
+		Rights  []fold.RightsVersion
 	}
 	if err := json.Unmarshal(body, &out); err != nil {
 		return err
@@ -602,6 +611,9 @@ func (p *peerClient) people(ctx context.Context) error {
 	}
 	p.fetchFiles(ctx, pics)
 	if _, err := fold.MergePeople(p.dir, out.People); err != nil {
+		return err
+	}
+	if err := p.s.MergeRights(out.Rights); err != nil {
 		return err
 	}
 	return p.sendFiles(ctx, out.Missing)

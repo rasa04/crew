@@ -260,20 +260,21 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 	}
 }
 
-// A guest's key asking the host for its people is refused: people.json goes
-// between one's own devices.
+// A guest's key asking the host for its people is refused: people.json and
+// rights go between one's own devices.
 func TestGuestGetsNoPeople(t *testing.T) {
 	aDir, bDir := t.TempDir(), t.TempDir()
 	a := storetest.Open(t, aDir) // a guest
 	b := storetest.Open(t, bDir) // its host
 	eva := "Ева"
 	fold.SetPerson(bDir, "eva", nil, &eva, nil, nil)
+	b.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
 	n := New(b, bDir)
 	n.guests = []Guest{{Pub: a.OwnerKey(), Room: "r1"}}
 	srv := httptest.NewServer(n.GuestHandler())
 	defer srv.Close()
 	p := &peerClient{s: a, dir: aDir, conf: Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()}, hc: &http.Client{}}
-	if err := p.people(t.Context()); err == nil || len(fold.LoadPeople(aDir)) != 0 {
+	if err := p.people(t.Context()); err == nil || len(fold.LoadPeople(aDir)) != 0 || len(fold.RightsVersions(aDir)) != 0 {
 		t.Fatalf("a guest got the host's people: %v", err)
 	}
 }

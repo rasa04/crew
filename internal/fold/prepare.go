@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -225,13 +226,14 @@ func (f *Fold) prepareCard(w write) (any, error) {
 			return nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
 		}
 	}
-	r, role := LoadRights(f.dir), LoadPeople(f.dir)[w.id.Name].Role // read once, not per field, under the store's lock
 	for k, v := range b.Fields {
 		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 		}
-		if who := r.Card[k]; v != "" && w.id.Kind != "human" && !Allowed(who, w.id.Name, role) { // clearing a step is anyone's: it only takes it back
-			return nil, Refusal("setting the card's "+k, who)
+		if v != "" { // clearing a step is anyone's: it only takes it back
+			if err := f.refuse(w, "setting the card's "+k, func(r Rights) []string { return r.Card[k] }); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return b, nil
@@ -273,8 +275,8 @@ func (f *Fold) prepareLease(w write) (any, error) {
 	l, where := f.ActiveLease(b.Res, w.now)
 	switch b.Op {
 	case "take":
-		if who := LoadRights(f.dir).Lease[b.Res]; w.id.Kind != "human" && !Allowed(who, w.id.Name, LoadPeople(f.dir)[w.id.Name].Role) {
-			return nil, Refusal("taking "+b.Res, who)
+		if err := f.refuse(w, "taking "+b.Res, func(r Rights) []string { return r.Lease[b.Res] }); err != nil {
+			return nil, err
 		}
 		if b.TTL == 0 {
 			b.TTL = DefaultTTL
@@ -330,6 +332,12 @@ func (f *Fold) prepareMute(w write) (any, error) {
 		return nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", w.name)
 	}
 	return b, nil
+}
+
+// refuse: why w may not do what, by the rules rule picks from the rights
+// saved last and from those in force now, which every device folds it by.
+func (f *Fold) refuse(w write, what string, rule func(Rights) []string) error {
+	return f.forbids(w.id.Kind, w.id.Name, what, rule, math.MaxInt64, w.now)
 }
 
 // tagged: the names a text tags. Lines in quotes and code are someone else's

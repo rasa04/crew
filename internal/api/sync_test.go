@@ -100,7 +100,7 @@ func TestCatchUpPushesEveryBatch(t *testing.T) {
 
 // How the page shows people rides the sync between one's devices: a display
 // name and a picture set on a show on b after a round, and a later edit on b
-// wins back on a.
+// wins back on a. So do rights: each device ends with every version saved.
 func TestPeopleGoBetweenDevices(t *testing.T) {
 	a, b, _, _ := pair(t)
 	round := func() { // a dials b again: a round trades people as it starts
@@ -119,18 +119,29 @@ func TestPeopleGoBetweenDevices(t *testing.T) {
 	if _, err := fold.SetPerson(a.Dir, "eva", &file, &name, nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Store.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}}); err != nil {
+		t.Fatal(err)
+	}
 	round()
 	storetest.Eventually(t, "eva's look on b", func() bool {
 		p := fold.LoadPeople(b.Dir)["eva"]
 		return p.Display == name && p.Avatar == file && blob.Has(b.Dir, file)
 	})
+	storetest.Eventually(t, "a's rights on b", func() bool { return len(fold.LoadRights(b.Dir).Card["ai"]) == 1 })
 	if _, err := fold.SetPerson(b.Dir, "eva", nil, &later, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Store.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor", "qa"}}}); err != nil {
 		t.Fatal(err)
 	}
 	round()
 	storetest.Eventually(t, "b's later edit on a", func() bool {
 		p := fold.LoadPeople(a.Dir)["eva"]
 		return p.Display == later && p.Avatar == file
+	})
+	storetest.Eventually(t, "the same rights on both", func() bool {
+		va := fold.RightsVersions(a.Dir)
+		return len(va) == 2 && fmt.Sprint(va) == fmt.Sprint(fold.RightsVersions(b.Dir)) && len(fold.LoadRights(a.Dir).Card["ai"]) == 2
 	})
 }
 

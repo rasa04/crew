@@ -65,7 +65,7 @@ func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person,
 			delete(m, name) // never set
 		}
 	}
-	return m, platform.SaveJSON(PeoplePath(dir), m)
+	return m, saveSettings(PeoplePath(dir), m)
 }
 
 // SetPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
@@ -125,7 +125,7 @@ func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error
 	if !took {
 		return m, nil
 	}
-	return m, platform.SaveJSON(PeoplePath(dir), m)
+	return m, saveSettings(PeoplePath(dir), m)
 }
 
 // valid: what SetPerson takes, but for the picture being on this device.

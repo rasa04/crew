@@ -1101,6 +1101,42 @@ func (s *Store) AddDevice(pub string) {
 	}
 }
 
+// SaveRights saves the page's rights as their newest version.
+func (s *Store) SaveRights(r fold.Rights) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, err := fold.SaveRights(s.dir, r)
+	if err == nil {
+		s.refold(at)
+	}
+	return err
+}
+
+// MergeRights takes in the versions of rights another device of this
+// person's has; one dated ahead of this clock waits, as an entry would.
+func (s *Store) MergeRights(theirs []fold.RightsVersion) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ahead := s.now().Add(entrySkew).UnixMilli()
+	from, err := fold.MergeRights(s.dir, slices.DeleteFunc(theirs, func(v fold.RightsVersion) bool { return v.At > ahead }))
+	if from != 0 {
+		s.refold(from)
+	}
+	return err
+}
+
+// refold folds again the rooms where rights dated at may judge an entry
+// otherwise: those with a card or lease entry from then on.
+// ponytail: a holder here whose take this voids is not told; tell it as
+// lostLeases does if one goes on using what it lost.
+func (s *Store) refold(at int64) {
+	for _, room := range s.fold.Rooms {
+		if slices.ContainsFunc(room.Log, func(r *fold.Rec) bool { return r.TS >= at && (r.Kind == "card" || r.Kind == "lease") }) {
+			s.fold.Rebuild(room)
+		}
+	}
+}
+
 // Enter makes a local agent a member of rooms, creating missing ones, so the
 // room-wide messages there reach it without it writing first.
 func (s *Store) Enter(name string, rooms []string) error {

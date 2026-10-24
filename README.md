@@ -52,7 +52,7 @@ refs=$(cat)
 [ -z "$refs" ] || printf '%s\n' "$refs" | crew prepush "$2" || exit 1
 ```
 
-`crew prepush` refuses a branch whose merge request has "аудит ок" from its reviewer or the deployer's ".", and every branch of a ticket whose room card says it is in a release (`ship`), stand branches named after it too; `CREW_FROZEN_OK=1 git push` pushes it anyway. A push of the branch a ticket's card names clears the card's `ai`, `build` and `e2e`, and the ticket's responsible says so in the room: they were for the code before it. A step is set by those the page's rights name, and cleared by anyone.
+`crew prepush` refuses a branch whose merge request has "аудит ок" from its reviewer or the deployer's ".", and every branch of a ticket whose room card says it is in a release (`ship`), stand branches named after it too; `CREW_FROZEN_OK=1 git push` pushes it anyway. A push of the branch a ticket's card names clears the card's `ai`, `build` and `e2e`, and the ticket's responsible says so in the room: they were for the code before it. A step is set by those the page's rights name, and cleared by anyone. Each save of the rights is dated and goes to your other devices with how the page shows people: a step or a lease an agent set on any of them counts everywhere only if the rights saved last before it allow it.
 
 ### Agents
 

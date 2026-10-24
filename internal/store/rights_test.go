@@ -3,6 +3,7 @@ package store
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rasa04/crew/internal/fold"
 )
@@ -14,7 +15,7 @@ func TestRights(t *testing.T) {
 	for _, n := range []string{"settings-1", "auditor", "tester-2", "builder"} {
 		s.Join(n)
 	}
-	if err := fold.SaveRights(dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}, "e2e": {"tester*"}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
+	if _, err := fold.SaveRights(dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}, "e2e": {"tester*"}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
 		t.Fatal(err)
 	}
 	card := func(as, k string) error {
@@ -50,5 +51,75 @@ func TestRights(t *testing.T) {
 	}
 	if _, err := tryPost(s, "settings-1", "e2e", "lease", fold.LeaseBody{Op: "take", Res: "e2e-user"}); err != nil {
 		t.Errorf("a resource no rule names: %v", err)
+	}
+}
+
+// What an agent on another device had no right to, written there before the
+// rights came, is not set here, where the rights in force at its time forbid
+// it: the whole card write, and the take. The human's write is set, and so is
+// the agent's from before the rights were saved; once the rights reach the
+// other device, it folds the same.
+func TestRightsJudgeWhatAnotherDeviceWrote(t *testing.T) {
+	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	a.fold.Devices[b.fold.Owner.Pub] = true
+	b.Join("settings-1")
+	b.now = func() time.Time { return time.Now().Add(-time.Minute) }
+	mustPost(t, b, "settings-1", "T-0", "card", fold.CardBody{Fields: map[string]string{"ai": "early"}})
+	if err := a.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
+		t.Fatal(err)
+	}
+	b.now = func() time.Time { return time.Now().Add(time.Second) }
+	mustPost(t, b, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "ok", "branch": "x"}})
+	mustPost(t, b, "settings-1", "builds", "lease", fold.LeaseBody{Op: "take", Res: "main4"})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	leases := func(s *Store) int { st, _ := s.RoomState("builds", 1); return len(st.Leases) }
+	if a.Card("T-1", "ai") != "" || a.Card("T-1", "branch") != "" || leases(a) != 0 {
+		t.Fatalf("set without the right: ai %q, branch %q, leases %d", a.Card("T-1", "ai"), a.Card("T-1", "branch"), leases(a))
+	}
+	if a.Card("T-0", "ai") != "early" {
+		t.Error("a write from before the rights was judged by them")
+	}
+	mustPost(t, b, "", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "by the human"}})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if a.Card("T-1", "ai") != "by the human" {
+		t.Errorf("the human's write from another device: %q", a.Card("T-1", "ai"))
+	}
+	if err := b.MergeRights(fold.RightsVersions(a.dir)); err != nil {
+		t.Fatal(err)
+	}
+	if b.Card("T-1", "branch") != "" || b.Card("T-1", "ai") != "by the human" || b.Card("T-0", "ai") != "early" || leases(b) != 0 {
+		t.Errorf("b folds otherwise: branch %q, ai %q, %q, leases %d", b.Card("T-1", "branch"), b.Card("T-1", "ai"), b.Card("T-0", "ai"), leases(b))
+	}
+}
+
+// Rights saved on another device and arriving later judge from their date
+// on: what came before them stays set, what came after is undone, and the
+// next write is refused.
+func TestRightsArrivingLaterJudgeFromTheirDate(t *testing.T) {
+	a := openTest(t, t.TempDir())
+	a.Join("settings-1")
+	a.Join("pa")
+	t0 := time.Now().Add(-time.Hour)
+	a.now = func() time.Time { return t0 }
+	mustPost(t, a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "before"}})
+	mustPost(t, a, "pa", "builds", "lease", fold.LeaseBody{Op: "take", Res: "m5", TTL: fold.MaxTTL})
+	a.now = func() time.Time { return t0.Add(2 * time.Minute) }
+	mustPost(t, a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "after"}})
+	mustPost(t, a, "settings-1", "builds", "lease", fold.LeaseBody{Op: "take", Res: "main4", TTL: fold.MaxTTL})
+	a.now = time.Now
+	v := fold.RightsVersion{Rights: fold.Rights{Card: map[string][]string{"ai": {"auditor"}}, Lease: map[string][]string{"main4": {"builder"}, "m5": {"builder"}}}, At: t0.Add(time.Minute).UnixMilli()}
+	if err := a.MergeRights([]fold.RightsVersion{v}); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := a.RoomState("builds", 1)
+	if a.Card("T-1", "ai") != "before" || len(st.Leases) != 1 || st.Leases[0].Res != "m5" {
+		t.Fatalf("ai %q, leases %+v", a.Card("T-1", "ai"), st.Leases)
+	}
+	if _, err := tryPost(a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "now"}}); err == nil || !strings.Contains(err.Error(), "@auditor") {
+		t.Errorf("a write after them: %v", err)
 	}
 }

@@ -209,6 +209,33 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	}
 }
 
+// Rights saved on the page read back as saved, the newest version's rules
+// alone; a local tool cannot save them.
+func TestRightsFromThePage(t *testing.T) {
+	d, c := startTest(t)
+	token, _ := uiToken(d.Dir)
+	want := `{"card":{"ai":["auditor"]},"lease":{"main4":["builder","eva"]}}`
+	for range 2 { // the second save is a second version
+		req, _ := http.NewRequest("POST", "http://"+d.uiAddr+"/api/rights", strings.NewReader(want))
+		req.AddCookie(&http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("the page's save: %d", resp.StatusCode)
+		}
+	}
+	var got fold.Rights
+	if err := c.Get("/api/rights", &got); err != nil || golden.JSONLine(got) != want || len(fold.RightsVersions(d.Dir)) != 2 {
+		t.Fatalf("read back %s: %v", golden.JSONLine(got), err)
+	}
+	if err := c.Post("/api/rights", fold.Rights{}, nil); err == nil {
+		t.Fatal("a local tool saved rights")
+	}
+}
+
 func TestShareLinkReadsOneRoomOnly(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
