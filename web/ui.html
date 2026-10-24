@@ -3709,7 +3709,7 @@ function drawSection(sec, si) {
   const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
   const leaf = (c, p) => !downs.has(c) && ups.get(c)?.length === 1 && ups.get(c)[0] === p; // a leaf of this parent alone
-  for (const [p, kids] of downs) for (const c of kids) if (leaf(c, p)) { add(stack, p, c); hung.add(c); } // a parent's leaves hang under it, its other children a level down
+  for (const [p, kids] of downs) for (const c of kids) if (leaf(c, p) && !byId.get(c).harness) { add(stack, p, c); hung.add(c); } // a parent's leaves hang under it, its other children a level down; a harness's own stands level with the others, a peer
   const layered = edges.filter(e => !hung.has(String(e.to)));
   const alone = c => hung.has(c) && stack.get(ups.get(c)[0]).length === 1, gap = c => alone(c) ? SG1 : SG, ind = c => alone(c) ? 0 : IND; // a parent's only leaf: no rail, an arrow straight down
   // Boxes first, all in the plane, to be measured: left to right, a box's height is its size across its level.
@@ -3898,7 +3898,7 @@ function drawSection(sec, si) {
     ns.forEach((n, i) => { put[n] = lane(id, n) ?? across(id) + (i - (ns.length - 1) / 2) * step; });
   } };
   // A box with a column under it lets its lines out of its side, down a lane beside the column: the side nearer where each leads.
-  spread(outs, n => chains[n][1], s0, (id, n) => !lr && stack.has(id) ? A(id) + (across(chains[n][1]) < A(id) ? -1 : 1) * (BOX / 2 + 7) : null);
+  spread(outs, n => chains[n][1], s0, (id, n) => !lr && stack.has(id) ? A(id) + (across(chains[n][1]) < A(id) ? -1 : 1) * (BOX / 2 + 7) : across(id)); // a box's lines leave from one point, its middle
   spread(ins, n => chains[n].at(-2), s1, () => null);
   const curve = (x1, y1, x2, y2) => lr ? (t => `C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`)(Math.max(Math.abs(x2 - x1) / 2, 24)) : (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // level (or upright) at both ends; a way back loops out and in
   const svg = svgEl('svg', {width: w, height: H});
