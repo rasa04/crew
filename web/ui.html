@@ -619,22 +619,35 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .schHead .icon { padding: 4px; }
 .schFold svg { transition: transform .2s; }
 #scheme.shut .schFold svg { transform: rotate(-90deg); }
-#scheme.shut :is(.schBody, .schFit) { display: none; }
+#scheme.shut :is(.schBody, .schZoom) { display: none; }
+.schZoom { display: flex; align-items: center; gap: 2px; }
+.schPct { min-width: 3.4em; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+.schPct:hover { background: var(--hover); color: var(--fg); }
 .schBody { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; }
 /* Over the tree its sections, a tab each, and what its lines mean; narrow, they wrap. */
 .schBar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; }
 .schTabs { display: flex; flex-wrap: wrap; }
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
-.schCanvas { flex: 0 1 auto; min-height: 0; overflow: auto; border-radius: 10px; }
-.schCanvas.fit { overflow-x: hidden; }
-.schSize { position: relative; }
+.schCanvas { flex: 0 1 auto; min-height: 0; overflow: auto; border-radius: 10px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.schCanvas.drag { cursor: grabbing; }
+.schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
 .schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.sBox { position: absolute; padding: 10px 13px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
+.sBox { position: absolute; padding: 9px 11px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
+.sBox:has(> .ic) { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 5px; align-content: start; }
+.sBox:has(> .ic) > :not(.ic) { grid-column: 2; }
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
+/* A node's type before its title: a glyph, or an agent's face; an agent is a pill, its edge in the accent. */
+.sBox .ic { grid-row: span 2; display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; color: var(--muted); }
+.sBox .ic svg { width: 14px; height: 14px; }
+.sBox .ic .av { width: 20px; height: 20px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
+.sBox.t-agent { border-radius: 999px; padding-inline: 16px 18px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox.t-agent .ic { color: var(--accent-text); }
+.sBox.t-agent:has(.av) .ic { width: 20px; height: 20px; margin-top: -1px; }
+.schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
+.schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sBox:has(.w) code { padding-right: 18px; }
-.sBox .w { position: absolute; top: 9px; right: 9px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); color: var(--amber); font-size: 10px; }
+.sBox .w { position: absolute; top: -8px; right: -8px; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); background: var(--amber-bg); color: var(--amber); font-size: 10px; }
 #scheme .e { fill: none; stroke-width: 1.5; transition: opacity .12s, stroke-width .12s; }
 #scheme .e-loads { stroke: color-mix(in srgb, var(--muted) 75%, transparent); }
 #scheme .e-link { stroke: color-mix(in srgb, var(--accent) 80%, transparent); stroke-dasharray: 5 4; }
@@ -646,8 +659,8 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .schPlane .e.hot { stroke-width: 2.4; }
 .schPlane :is(.e-loads, .e-use).hot { stroke: var(--fg); }
 .schPlane .e-link.hot { stroke: var(--accent); }
-.schPlane.picked .e:not(.hot) { opacity: .3; }
-.schPlane.picked .sBox:not(.on, .near) { opacity: .6; }
+.schPlane.picked .e:not(.hot) { opacity: .12; }
+.schPlane.picked .sBox:not(.on, .near) { opacity: .5; }
 .sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
 /* Under the tree, the node pointed at or picked, told whole: two lines held for it, so the tree does not move as the pointer does. */
 .schInfo { flex: none; height: 2.8em; margin-top: 8px; color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1277,7 +1290,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schHead"><b></b><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button><button class="icon schFold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+  <div id="scheme" hidden><div class="schHead"><b></b><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><button class="icon schFold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
     <div class="schBody"><div class="schBar"><div class="seg schTabs" hidden></div><div class="schLegend"></div></div><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
@@ -1339,7 +1352,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'],
+  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1399,7 +1412,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', legend: ['loads', 'symlink, import', 'reads, calls'],
+  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -1740,6 +1753,13 @@ const GLYPHS = {
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
   scheme: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  // A scheme's node by its type: a running agent, a file, its settings, a skill, a package of code, data; a directory is a folder.
+  tAgent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  tFile: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  tConfig: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  tSkill: '<path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"/>',
+  tPackage: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+  tData: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
   pin: '<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>',
 };
 // still: this human asked their system for less motion; what moves holds still.
@@ -3575,11 +3595,15 @@ function setTab(id) {
   prefs.set('schemeTab', all);
   drawTree(true);
 }
-// drawTree lays the picked section out: levels by the longest way down from
-// the roots, each level's order by input, then sweeps that pull a node under
-// its parents and over its children; boxes are measured for their rows' heights.
-// ponytail: an edge over several levels runs straight down through the rows between, under their boxes; dummy nodes would route it round.
-const BOX = 188, GX = 36, GY = 68, PAD = 20; // loose: a tree with air scrolls sideways rather than squeezes
+const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData'}; // a node's type → its glyph
+// drawTree lays the picked section out. A leaf of one parent hangs under it in
+// a column, org-chart style; the rest go by levels, the longest way down from
+// the roots, an edge over several levels getting a point in each level between,
+// a narrow slot of its own. Each level's order by input, then sweeps that pull
+// a node or point under its parents and over its children; then each is moved
+// as near the mean of its neighbours as its row lets it, and boxes are measured
+// for their rows' heights.
+const BOX = 156, SLOT = 20, GX = 24, GY = 60, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
 function drawTree(fresh) {
   const box = $('#scheme'), s = schemeData;
   if (!s) return;
@@ -3595,8 +3619,11 @@ function drawTree(fresh) {
   }));
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
   const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
-  const ups = new Map(), downs = new Map();
-  for (const e of edges) { (ups.get(String(e.to)) || ups.set(String(e.to), []).get(String(e.to))).push(String(e.from)); (downs.get(String(e.from)) || downs.set(String(e.from), []).get(String(e.from))).push(String(e.to)); }
+  const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v);
+  const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
+  for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
+  for (const id of byId.keys()) if (!downs.has(id) && ups.get(id)?.length === 1) { add(stack, ups.get(id)[0], id); hung.add(id); }
+  const layered = edges.filter(e => !hung.has(String(e.to)));
   const level = new Map();
   const depth = (id, seen) => {
     if (level.has(id)) return level.get(id);
@@ -3608,64 +3635,147 @@ function drawTree(fresh) {
     return l;
   };
   const rows = [];
-  for (const id of byId.keys()) (rows[depth(id, new Set())] ??= []).push(id);
+  for (const id of byId.keys()) if (!hung.has(id)) (rows[depth(id, new Set())] ??= []).push(id);
   for (let i = 0; i < rows.length; i++) rows[i] ??= [];
-  const at = new Map(), place = () => rows.forEach(r => r.forEach((id, i) => at.set(id, i - (r.length - 1) / 2))); // a level centred: its middle at 0
+  // An edge is a chain of points, a point in each level it crosses: its line runs in that point's slot, never under a box.
+  const chains = layered.map((e, i) => {
+    const f = String(e.from), t = String(e.to), c = [f];
+    for (let k = level.get(f) + 1; k < level.get(t); k++) {
+      const d = '\0' + i + ':' + k;
+      level.set(d, k);
+      rows[k].push(d);
+      c.push(d);
+    }
+    return [...c, t];
+  });
+  const up2 = new Map(), down2 = new Map();
+  for (const c of chains) for (let i = 1; i < c.length; i++) { add(up2, c[i], c[i - 1]); add(down2, c[i - 1], c[i]); }
+  const wide = id => byId.has(id) ? BOX : SLOT, sep = (a, b) => (wide(a) + wide(b)) / 2 + (byId.has(a) && byId.has(b) ? GX : 8);
+  const at = new Map(), place = () => rows.forEach(r => { // centres packed, a level centred on 0
+    let x = 0;
+    r.forEach((id, i) => { if (i) x += sep(r[i - 1], id); at.set(id, x); });
+    r.forEach(id => at.set(id, at.get(id) - x / 2));
+  });
   place();
-  const bary = (id, ns) => ns.length ? ns.reduce((a, x) => a + at.get(x), 0) / ns.length : at.get(id);
-  for (let k = 0; k < 2; k++) for (const [list, near] of [[rows.slice(1), ups], [rows.slice(0, -1).reverse(), downs]]) for (const r of list) {
-    const b = new Map(r.map(id => [id, bary(id, near.get(id) || [])]));
+  const mean = (id, ns) => ns?.length ? ns.reduce((a, x) => a + at.get(x), 0) / ns.length : at.get(id);
+  for (let k = 0; k < 3; k++) for (const [list, near] of [[rows.slice(1), up2], [rows.slice(0, -1).reverse(), down2]]) for (const r of list) {
+    const b = new Map(r.map(id => [id, mean(id, near.get(id))]));
     r.sort((x, y) => b.get(x) - b.get(y));
     place();
   }
+  // Compaction: a row's centres as near what each wants as their order and spacing let them: the least squares
+  // under "each at least its spacing right of the one before", pooling neighbours that would cross (isotonic regression).
+  const settle = (r, want) => {
+    const pools = [];
+    let off = 0;
+    r.forEach((id, i) => {
+      if (i) off += sep(r[i - 1], id);
+      pools.push([want(id) - off, 1]);
+      while (pools.length > 1 && pools.at(-2)[0] / pools.at(-2)[1] > pools.at(-1)[0] / pools.at(-1)[1]) { const [v, n] = pools.pop(); pools.at(-1)[0] += v; pools.at(-1)[1] += n; }
+    });
+    let i = 0;
+    off = 0;
+    for (const [v, n] of pools) for (let j = 0; j < n; j++, i++) { if (i) off += sep(r[i - 1], r[i]); at.set(r[i], v / n + off); }
+  };
+  const both = id => [...up2.get(id) || [], ...down2.get(id) || []];
+  for (let k = 0; k < 4; k++) {
+    for (const r of rows.slice(1)) settle(r, id => mean(id, up2.get(id)));
+    for (const r of rows.slice(0, -1).reverse()) settle(r, id => mean(id, down2.get(id)));
+  }
+  for (const r of rows) settle(r, id => mean(id, both(id)));
   // Boxes first, all in the plane, to be measured; then where they stand.
   const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
   for (const [id, n] of byId) {
-    const b = el('div', 'sBox pick', el('code', '', n.title || id), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null);
+    const t = String(n.title || id), g = TYPES[n.type];
+    const lead = n.type === 'agent' && n.crew ? avatar(String(n.crew)) : g ? glyph(g) : null; // an agent of the Crew wears its face, as in the rooms
+    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...t.split(/(?<=\/)/).flatMap((x, i) => i ? [el('wbr'), x] : [x])), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
     [b.dataset.path, b.dataset.id, b.tabIndex, b.role] = [pathOf(n), id, 0, 'button'];
-    b.dataset.tip = [n.title || id, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
+    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
+    b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
     boxes.set(id, b);
   }
-  for (const b of boxes.values()) b.style.width = BOX + 'px';
   plane.replaceChildren(...boxes.values());
-  const w = Math.max(1, ...rows.map(r => r.length)) * (BOX + GX) - GX + 2 * PAD, top = [], h = [];
-  rows.forEach((r, i) => { h[i] = Math.max(0, ...r.map(id => boxes.get(id).offsetHeight)); top[i] = i ? top[i - 1] + h[i - 1] + GY : PAD; });
+  const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
+  const tall = id => (stack.get(id) || []).reduce((a, c) => a + SG + ht.get(c), ht.get(id)); // a box and its column
+  const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
+  const w = hi - lo + 2 * PAD, top = [], h = [];
+  rows.forEach((r, i) => { h[i] = Math.max(0, ...r.filter(id => byId.has(id)).map(tall)); top[i] = i ? top[i - 1] + h[i - 1] + GY : PAD; });
   const H = (top.at(-1) || 0) + (h.at(-1) || 0) + PAD;
-  const X = id => w / 2 + at.get(id) * (BOX + GX); // a box's centre
-  for (const [id, b] of boxes) Object.assign(b.style, {left: X(id) - BOX / 2 + 'px', top: top[level.get(id)] + 'px'});
+  const X = id => at.get(id) - lo + PAD; // a box's or a point's centre
+  for (const r of rows) for (const id of r.filter(id => byId.has(id))) {
+    let y = top[level.get(id)];
+    Object.assign(boxes.get(id).style, {left: X(id) - BOX / 2 + 'px', top: y + 'px'});
+    y += ht.get(id);
+    for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: X(id) - BOX / 2 + IND + 'px', top: (y += SG) + 'px'}); y += ht.get(c); }
+  }
   Object.assign(plane.style, {width: w + 'px', height: H + 'px'});
-  // Edges under the boxes: down from the parent, across in a lane of the gap over the child's row, down into it; one lane a parent, so buses do not merge.
-  const lanes = new Map(); // row → its parents, left to right
-  for (const e of edges) { const r = level.get(String(e.to)); lanes.set(r, [...new Set([...(lanes.get(r) || []), String(e.from)])]); }
-  for (const l of lanes.values()) l.sort((a, b) => X(a) - X(b));
+  // Edges under the boxes, smooth: down from the box (or out of its side to a lane right of its column) to the bottom of
+  // its row, a curve across the gap that leaves and enters upright, straight through a row in a point's slot, into
+  // the child's top. A box's several ends spread along its edge, in the order of where they lead.
+  const outs = new Map(), ins = new Map(), sx = [], tx = [];
+  chains.forEach((c, n) => { add(outs, c[0], n); add(ins, c.at(-1), n); });
+  const spread = (m, near, put, lane) => { for (const [id, ns] of m) {
+    ns.sort((a, b) => X(near(a)) - X(near(b)));
+    const step = Math.min(12, BOX * .6 / Math.max(1, ns.length - 1));
+    ns.forEach((n, i) => { put[n] = lane(id) ?? X(id) + (i - (ns.length - 1) / 2) * step; });
+  } };
+  spread(outs, n => chains[n][1], sx, id => stack.has(id) ? X(id) + BOX / 2 + 7 : null);
+  spread(ins, n => chains[n].at(-2), tx, () => null);
+  const curve = (x1, y1, x2, y2) => (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // upright at both ends; a way up loops out below and in above
   const svg = svgEl('svg', {width: w, height: H});
   svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
-  for (const e of edges) {
-    const f = String(e.from), t = String(e.to), r = level.get(t), l = lanes.get(r);
+  const line = (e, d) => {
     const kind = {symlink: 'link', import: 'link', reads: 'use', calls: 'use'}[e.kind] || 'loads';
-    const sx = X(f), sy = top[level.get(f)] + boxes.get(f).offsetHeight, tx = X(t), ty = top[r];
-    const ly = ty - GY + GY * (l.indexOf(f) + 1) / (l.length + 1);
-    const d = sx === tx ? `M${sx} ${sy}V${ty}` : `M${sx} ${sy}V${ly}H${tx}V${ty}`;
     const p = svgEl('path', {d, class: 'e e-' + kind, ...kind === 'loads' ? {} : {'marker-end': `url(#mk-${kind})`}});
-    [p.dataset.f, p.dataset.t] = [f, t];
+    [p.dataset.f, p.dataset.t] = [String(e.from), String(e.to)];
     svg.append(p);
     const tip = [e.kind && e.kind !== 'loads' ? e.kind : '', e.label].filter(Boolean).join(' · ');
     if (tip) { const hit = svgEl('path', {d, class: 'hit'}); hit.dataset.tip = tip; svg.append(hit); } // a line is thin: a wider one, unseen, takes the pointer
+  };
+  layered.forEach((e, n) => {
+    const c = chains[n], f = c[0], t = c.at(-1), k0 = level.get(f);
+    const yb = top[k0] + ht.get(f), xr = X(f) + BOX / 2;
+    let x = sx[n], y = top[k0] + h[k0], d = (stack.has(f) ? `M${xr} ${yb - 12}H${x - 5}Q${x} ${yb - 12} ${x} ${yb - 7}` : `M${x} ${yb}`) + `V${y}`;
+    for (let i = 1; i < c.length; i++) {
+      const k = level.get(c[i]), nx = c[i] === t ? tx[n] : X(c[i]);
+      d += curve(x, y, nx, top[k]);
+      [x, y] = [nx, top[k]];
+      if (c[i] !== t) d += `V${y = top[k] + h[k]}`; // through the row, in its slot
+    }
+    line(e, d);
+  });
+  for (const e of edges.filter(e => hung.has(String(e.to)))) { // a column's connector: down its parent's left, a rounded turn into the child's side
+    const f = String(e.from), c = boxes.get(String(e.to)), x = X(f) - BOX / 2 + IND / 2, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
+    line(e, `M${x} ${top[level.get(f)] + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   plane.prepend(svg);
-  schemeFit();
+  // The legend: the lines, then the types of this tree, if all of it fits one line.
+  const lg = $('.schLegend'), kinds = Object.keys(TYPES).filter(k => nodes.some(n => n.type === k));
+  lg.querySelectorAll('.ty').forEach(x => x.remove());
+  const one = lg.offsetHeight;
+  lg.append(...kinds.map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
+  if (lg.offsetHeight > one + 1) lg.querySelectorAll('.ty').forEach(x => x.remove());
+  zoomTo(zoom);
   if (fresh) [canvas.scrollLeft, canvas.scrollTop] = [(canvas.scrollWidth - canvas.clientWidth) / 2, 0]; // the roots in sight
   markSpot();
 }
-// schemeFit scales the tree to the panel's width, when asked to.
-function schemeFit() {
-  const c = $('.schCanvas'), p = $('.schPlane'), on = !!prefs.get('schemeFit');
-  const k = on ? Math.min(1, c.clientWidth / (p.offsetWidth || 1)) : 1;
-  p.style.transform = k < 1 ? `scale(${k})` : '';
-  Object.assign($('.schSize').style, {width: p.offsetWidth * k + 'px', height: p.offsetHeight * k + 'px'});
-  c.classList.toggle('fit', on);
-  tip($('.schFit'), on ? T.schemeFull : T.schemeFitW, on);
+// The tree's zoom, kept in this browser: − and + step it, its percent puts it back to 100%, fit sets it to the
+// panel's width; Ctrl/⌘ with the wheel or a pinch zooms about the pointer. The plane is scaled, its room with it.
+const ZMIN = .4, ZMAX = 2;
+let zoom = Math.min(ZMAX, Math.max(.1, +prefs.get('schemeZoom') || 1));
+function zoomTo(z, cx, cy) {
+  const c = $('.schCanvas'), p = $('.schPlane');
+  cx ??= c.clientWidth / 2;
+  cy ??= c.clientHeight / 2;
+  const ax = (c.scrollLeft + cx) / zoom, ay = (c.scrollTop + cy) / zoom; // the point of the tree under (cx, cy) stays there
+  zoom = Math.min(ZMAX, z);
+  prefs.set('schemeZoom', zoom);
+  p.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
+  Object.assign($('.schSize').style, {width: p.offsetWidth * zoom + 'px', height: p.offsetHeight * zoom + 'px'});
+  [c.scrollLeft, c.scrollTop] = [ax * zoom - cx, ay * zoom - cy];
+  $('.schPct').textContent = Math.round(zoom * 100) + '%';
 }
+const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), cx, cy); // fit may have gone below the range: further out stays, in comes back to it
 // schemeInfo tells a node in the line under the tree: the one pointed at, else the one picked, else the section.
 function schemeInfo(id) {
   const n = schemeData && (curSection().nodes || []).find(x => String(x.id) === id);
@@ -3711,8 +3821,27 @@ function schemeFold(shut) {
   tip(b, box.classList.contains('shut') ? T.schemeOpen : T.schemeFold);
   b.setAttribute('aria-expanded', String(!box.classList.contains('shut')));
 }
-$('.schHead').onclick = e => { if (!e.target.closest('.schFit')) schemeFold(!$('#scheme').classList.contains('shut')); };
-$('.schFit').onclick = () => { prefs.set('schemeFit', !prefs.get('schemeFit')); schemeFit(); };
+$('.schHead').onclick = e => { if (!e.target.closest('.schZoom')) schemeFold(!$('#scheme').classList.contains('shut')); };
+$('.schOut').onclick = () => zoomBy(1 / 1.25);
+$('.schIn').onclick = () => zoomBy(1.25);
+$('.schPct').onclick = () => zoomTo(1);
+$('.schFit').onclick = () => zoomTo($('.schCanvas').clientWidth / $('.schPlane').offsetWidth, 0, 0);
+[[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
+{
+  const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
+  c.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); } }, {passive: false}); // a plain wheel scrolls; a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
+  let z0 = 1; // Safari pinches by gestures
+  c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); zoomTo(Math.max(Math.min(z0, ZMIN), z0 * e.scale), ...at(e)); });
+  c.onpointerdown = e => { // the mouse drags the tree about by its empty ground
+    if (e.pointerType !== 'mouse' || e.button || e.target.closest('.sBox')) return;
+    const x0 = e.clientX + c.scrollLeft, y0 = e.clientY + c.scrollTop;
+    try { c.setPointerCapture(e.pointerId); } catch {}
+    c.classList.add('drag');
+    c.onpointermove = m => { [c.scrollLeft, c.scrollTop] = [x0 - m.clientX, y0 - m.clientY]; };
+    c.onpointerup = c.onpointercancel = () => { c.onpointermove = c.onpointerup = c.onpointercancel = null; c.classList.remove('drag'); };
+  };
+}
 $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pickSpot(b.dataset.path === spot ? '' : b.dataset.path); }; // an edge picks nothing; a node picked again lets go
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
 $('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox')?.dataset.id || $('.schPlane .sBox.on')?.dataset.id);
@@ -3722,7 +3851,6 @@ $('.schLegend').replaceChildren(...[['loads', T.legend[0]], ['link', T.legend[1]
   return el('span', '', s, t);
 }));
 new ResizeObserver(() => $('main').style.setProperty('--sch', $('#scheme').offsetHeight + 'px')).observe($('#scheme'));
-new ResizeObserver(() => { if (schemeData && prefs.get('schemeFit')) schemeFit(); }).observe($('.schCanvas'));
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e.defaultPrevented) pickSpot(''); });
