@@ -3580,39 +3580,54 @@ function show(st) {
   renderScheme(st).catch(e => { $('#err').textContent = e.message; });
 }
 
-// A room whose card names a scheme (scheme=architecture.scheme.json) draws it
-// over its messages: the newest file of that name posted there, a section a
-// tab, its nodes a tree from the top down. A node clicked is picked: the next
-// message asks about it, its path on its first line.
+// A room whose card names a scheme draws it over its messages: scheme=auto:DIR
+// the one Crew finds under DIR itself, asked again as the room refreshes at
+// most every 30 s; scheme=architecture.scheme.json the newest file of that
+// name posted there. A section a tab, its nodes a tree from the top down. A
+// node clicked is picked: the next message asks about it, its path on its
+// first line.
 const deepScheme = new Map(); // room and file → the file posted before what the feed reads, or null
 let spot = ''; // the node picked: "Section › Node"
 let schemeData = null, schemeDirty = false; // the scheme drawn; a tree to draw once the panel shows, laid out by measure
+let schemeAt = 0, schemeText = ''; // when a found scheme was asked last; what was drawn, as text
 async function renderScheme(st) {
   const box = $('#scheme'), name = st.card.scheme || '';
   box.hidden = !name;
   $('main').classList.toggle('scheme', !!name);
   if (!name) return;
-  const find = es => es.findLast(v => v.kind === 'msg' && v.body.files?.some(f => f.name === name))?.body.files.findLast(f => f.name === name);
-  let f = find(st.entries);
-  if (!f && st.entries.length >= (roomLimit.get(st.name) || 300)) { // ponytail: posted before what the feed reads, it is looked for once, 5000 back; posted again, it is among the newest
-    const k = st.name + '\n' + name;
-    if (!deepScheme.has(k)) deepScheme.set(k, api(`/api/room?limit=5000&name=${encodeURIComponent(st.name)}`).then(x => find(x.entries) || null, () => null));
-    f = await deepScheme.get(k);
+  const auto = /^auto:(.+)$/.exec(name)?.[1];
+  let f = null, key = st.name + '\n' + name;
+  if (!auto) {
+    const find = es => es.findLast(v => v.kind === 'msg' && v.body.files?.some(f => f.name === name))?.body.files.findLast(f => f.name === name);
+    f = find(st.entries);
+    if (!f && st.entries.length >= (roomLimit.get(st.name) || 300)) { // ponytail: posted before what the feed reads, it is looked for once, 5000 back; posted again, it is among the newest
+      const k = st.name + '\n' + name;
+      if (!deepScheme.has(k)) deepScheme.set(k, api(`/api/room?limit=5000&name=${encodeURIComponent(st.name)}`).then(x => find(x.entries) || null, () => null));
+      f = await deepScheme.get(k);
+    }
+    key = st.name + '\n' + (f?.sha || '');
   }
-  const key = st.name + '\n' + (f?.sha || '');
-  if (box.dataset.key === key) { if (schemeDirty) drawTree(); return; } // drawn already: the DOM stays as it is
+  const again = auto && Date.now() - schemeAt > 30000;
+  if (box.dataset.key === key && !again) { if (schemeDirty) drawTree(); return; } // drawn already: the DOM stays as it is
+  const fresh = box.dataset.key !== key;
   box.dataset.key = key;
-  let s = null;
-  if (f) try { s = await (await fetch(BASE + '/api/blob/' + blobName(f))).json(); } catch {}
+  let s = null, err = '';
+  if (auto) {
+    schemeAt = Date.now();
+    try { s = await api('/api/scheme?root=' + encodeURIComponent(auto)); } catch (e) { err = e.message; }
+  } else if (f) try { s = await (await fetch(BASE + '/api/blob/' + blobName(f))).json(); } catch {}
   if (box.dataset.key !== key) return; // another room or file meanwhile
+  const text = JSON.stringify(s);
+  if (!fresh && text === schemeText) { if (schemeDirty) drawTree(); return; } // found again the same: the view stays as it is
+  schemeText = text;
   schemeData = Array.isArray(s?.sections) && s.sections.length ? s : null;
-  if (!schemeData) { // a file not on this device yet comes with a next event
+  if (!schemeData) { // a file not on this device yet comes with a next event; a found one is asked again in 30 s
     if (f) box.dataset.key = '';
     $('.schPlane').replaceChildren();
-    $('.schInfo').replaceChildren(el('span', 'hint', T.noScheme));
+    $('.schInfo').replaceChildren(el('span', 'hint', err || T.noScheme));
     return;
   }
-  drawTree(true);
+  drawTree(fresh);
 }
 const secTitle = s => s.title || s.id;
 const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', dir: 'folder', package: 'tPackage', data: 'tData'}; // a node's type → its glyph

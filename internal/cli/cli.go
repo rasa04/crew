@@ -5,6 +5,7 @@ package cli
 import (
 	"github.com/rasa04/crew/internal/mcp"
 
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -92,6 +93,8 @@ Usage:
   crew peer invite                          a code another device of yours joins by: once, within 15 minutes
   crew peer join CODE                       join the device that gave CODE; its other devices count as yours too
   crew peer allow PUB | dial ADDR PUB | drop PUB
+  crew scheme [--root DIR]                  what a card's scheme=auto:DIR draws, as JSON: the rules agents under DIR load and use,
+                                             Crew's packages, the devices; DIR defaults to the current one
   crew gc [--yes]                           files no entry or avatar names, older than a day: their count and size; --yes deletes them
   crew stop                                 stop the daemon (the next command starts it)
   crew serve                                run the daemon (other commands start it)
@@ -199,6 +202,20 @@ var commands = map[string]command{
 			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(r)
+	}},
+	"scheme": {flags: []string{"root"}, run: func(x call) error {
+		root := x.fl["root"]
+		if !strings.HasPrefix(root, "~") { // the daemon's own directory is not this shell's
+			root, _ = filepath.Abs(root)
+		}
+		var raw json.RawMessage
+		if err := x.c.Get("/api/scheme?root="+url.QueryEscape(root), &raw); err != nil {
+			return err
+		}
+		var b bytes.Buffer
+		json.Indent(&b, raw, "", "  ")
+		fmt.Println(b.String())
+		return nil
 	}},
 	"agents":    {run: func(x call) error { return agentsCmd(x.c, x.pos) }},
 	"busy":      {flags: []string{"for", "off", "tokens", "transcript", "window"}, run: func(x call) error { return busyCmd(x.c, x.pos, x.fl) }},

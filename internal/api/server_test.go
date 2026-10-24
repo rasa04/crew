@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/scheme"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -400,4 +402,28 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "push.json", &pushFile{})
 	golden.RoundTrip(t, "shares.json", &[]Share{})
+}
+
+// A card's scheme=auto:DIR: the page and crew scheme get its three sections;
+// a root outside the home is refused.
+func TestSchemeFound(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	os.MkdirAll(filepath.Join(home, "proj"), 0o755)
+	os.WriteFile(filepath.Join(home, "proj", "CLAUDE.md"), []byte("rules"), 0o644)
+	_, c := startTest(t)
+	var s scheme.Scheme
+	if err := c.Get("/api/scheme?root="+url.QueryEscape("~/proj"), &s); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, sec := range s.Sections {
+		ids = append(ids, sec.ID)
+	}
+	if strings.Join(ids, " ") != "rules crew devices" || len(s.Sections[0].Nodes) == 0 || s.Sections[0].Nodes[0].Title != "~/proj/CLAUDE.md" {
+		t.Fatalf("sections %v, rules %+v", ids, s.Sections[0].Nodes)
+	}
+	if err := c.Get("/api/scheme?root="+url.QueryEscape(t.TempDir()), &s); err == nil {
+		t.Fatal("a root outside the home")
+	}
 }

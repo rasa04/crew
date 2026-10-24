@@ -1,0 +1,288 @@
+// Package scheme draws what a room's card scheme=auto:DIR shows, found
+// afresh each time and written by nobody: the rules agents under DIR load
+// and use, Crew's own packages, and the devices it syncs.
+package scheme
+
+//go:generate go run ./gen crew.json
+
+import (
+	"cmp"
+	_ "embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/rasa04/crew/internal/peer"
+	"github.com/rasa04/crew/internal/platform"
+)
+
+// The scheme as the page draws it.
+type Scheme struct {
+	Title    string    `json:"title"`
+	Sections []Section `json:"sections"`
+}
+
+type Section struct {
+	ID     string            `json:"id"`
+	Title  string            `json:"title"`
+	Dir    string            `json:"dir,omitempty"`
+	Legend map[string]string `json:"legend,omitempty"`
+	Nodes  []*Node           `json:"nodes"`
+	Edges  []*Edge           `json:"edges"`
+	byID   map[string]*Node
+}
+
+type Node struct {
+	ID    string    `json:"id"`
+	Title string    `json:"title"`
+	Type  string    `json:"type,omitempty"`
+	Sub   string    `json:"sub,omitempty"`
+	Size  string    `json:"size,omitempty"`
+	Warn  string    `json:"warn,omitempty"`
+	Crew  []string  `json:"crew,omitempty"`
+	Role  string    `json:"role,omitempty"`
+	Users *[]string `json:"users,omitempty"` // a repository's rules: the agents whose tasks go there; none is an empty list
+}
+
+type Edge struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Kind  string `json:"kind,omitempty"`
+	Label string `json:"label,omitempty"`
+}
+
+// Live: what the scheme takes from Crew. Pipeline: the members of each
+// pipeline room not put away, its responsible first; Rooms: the rooms not
+// put away that have a responsible.
+type Live struct {
+	Dir      string // Crew's data
+	Roles    map[string]string
+	Pipeline [][]string
+	Rooms    []Room
+	Known    func(string) bool
+	Peers    peer.Config
+	States   []peer.State
+	UIAddr   string
+}
+
+// Room: a room's responsible and where its card says its work goes.
+type Room struct{ Responsible, MR, Branch, Stand string }
+
+// Root: the directory a card names, under the home and existing.
+func Root(dir, home string) (string, error) {
+	if dir == "~" || strings.HasPrefix(dir, "~/") {
+		dir = home + dir[1:]
+	}
+	root, err := filepath.EvalSymlinks(dir)
+	if err == nil && !filepath.IsAbs(root) {
+		err = errors.New("a full path")
+	}
+	if err != nil {
+		return "", fmt.Errorf("scheme root %q: %w", dir, err)
+	}
+	if h, _ := filepath.EvalSymlinks(home); !within(root, h) {
+		return "", fmt.Errorf("scheme root %q: not under the home", dir)
+	}
+	if fi, err := os.Stat(root); err != nil || !fi.IsDir() {
+		return "", fmt.Errorf("scheme root %q: not a directory", dir)
+	}
+	return root, nil
+}
+
+func Build(root, home string, l Live) Scheme {
+	return Scheme{Title: tilde(root, home), Sections: []Section{rules(root, home, l), crew(l.Dir), devices(l)}}
+}
+
+func newSection(id, title, dir string, legend map[string]string) Section {
+	return Section{ID: id, Title: title, Dir: dir, Legend: legend, Nodes: []*Node{}, Edges: []*Edge{}, byID: map[string]*Node{}}
+}
+
+// add puts n in once; the node by its id either way.
+func (s *Section) add(n Node) *Node {
+	if old := s.byID[n.ID]; old != nil {
+		return old
+	}
+	p := &n
+	s.byID[n.ID] = p
+	s.Nodes = append(s.Nodes, p)
+	return p
+}
+
+// link draws an edge once; a label it brings again joins the edge's.
+func (s *Section) link(from, to, kind, label string) {
+	if from == "" || to == "" || from == to {
+		return
+	}
+	for _, e := range s.Edges {
+		if e.From == from && e.To == to && e.Kind == kind {
+			if label != "" && !slices.Contains(strings.Split(e.Label, ", "), label) {
+				e.Label = strings.TrimPrefix(e.Label+", "+label, ", ")
+			}
+			return
+		}
+	}
+	s.Edges = append(s.Edges, &Edge{from, to, kind, label})
+}
+
+//go:embed crew.json
+var crewJSON []byte
+
+// crew: Crew's packages, their imports of each other, and the files of its
+// data each joins onto that directory, those of them there: JSON files and
+// directories.
+func crew(dir string) Section {
+	s := newSection("crew", "Устройство Crew", "lr", map[string]string{"loads": "левый пакет импортирует правый", "use": "левый открывает этот файл"})
+	var pkgs []struct {
+		Path    string
+		Imports []string
+		Opens   []string
+	}
+	json.Unmarshal(crewJSON, &pkgs)
+	for _, p := range pkgs {
+		s.add(Node{ID: p.Path, Title: p.Path, Type: "package"})
+	}
+	for _, p := range pkgs {
+		for _, i := range p.Imports {
+			s.link(p.Path, i, "", "")
+		}
+		for _, f := range p.Opens {
+			path := filepath.Join(dir, f)
+			fi, err := os.Stat(path)
+			if err != nil || !fi.IsDir() && filepath.Ext(f) != ".json" {
+				continue
+			}
+			n := Node{ID: path, Title: f, Type: "config", Size: kb(fi.Size())}
+			if fi.IsDir() {
+				st := dirStat(path, true)
+				n.Title, n.Type, n.Size = n.Title+"/", "data", st.size()
+			}
+			s.add(n)
+			s.link(p.Path, path, "reads", "")
+		}
+	}
+	return s
+}
+
+// devices: this one, the devices it dials and lets in, and the hosts a
+// proxy serves its page at (CREW_UI_HOSTS).
+func devices(l Live) Section {
+	s := newSection("devices", "Устройства", "lr", map[string]string{"use": "левый ходит к правому"})
+	host, _ := os.Hostname()
+	s.add(Node{ID: "self", Title: strings.TrimSuffix(host, ".local"), Type: "package", Sub: join(l.Peers.Listen, platform.Version())})
+	now := time.Now()
+	for _, p := range l.States {
+		n := s.add(Node{ID: p.Pub, Title: cmp.Or(p.Name, p.Addr), Type: "package", Sub: join(p.Addr, p.Build)})
+		state := "нет связи"
+		if p.Connected {
+			state = "на связи"
+		} else if at := lastSeen(l.Dir, p); !at.IsZero() && now.Sub(at) > 24*time.Hour {
+			n.Warn = fmt.Sprintf("нет связи %d дн.", int(now.Sub(at).Hours()/24))
+		}
+		s.link("self", p.Pub, "calls", "dial · "+state)
+	}
+	for _, k := range l.Peers.Allow {
+		s.add(Node{ID: k, Title: k[:min(8, len(k))] + "…", Type: "package"})
+		s.link(k, "self", "calls", "allow")
+	}
+	for h := range strings.SplitSeq(platform.Getenv("UI_HOSTS"), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			s.add(Node{ID: "https://" + h, Title: h, Type: "config"})
+			s.link("https://"+h, "self", "calls", l.UIAddr)
+		}
+	}
+	return s
+}
+
+// lastSeen: the peer's last sync since the daemon started, or else the last
+// write of its own feeds here.
+// ponytail: a feed's mtime is when its last entry came, not when the peer was last up.
+func lastSeen(dir string, p peer.State) time.Time {
+	if p.LastSync > 0 {
+		return time.UnixMilli(p.LastSync)
+	}
+	var at time.Time
+	feeds, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", p.Pub+".jsonl"))
+	for _, f := range feeds {
+		if fi, err := os.Stat(f); err == nil && fi.ModTime().After(at) {
+			at = fi.ModTime()
+		}
+	}
+	return at
+}
+
+// stat: a directory's files, their bytes, and those over 16 KB.
+type stat struct {
+	n, big int
+	bytes  int64
+}
+
+func (st stat) size() string {
+	return plural(st.n, "файл", "файла", "файлов") + ", " + kb(st.bytes)
+}
+
+// dirStat counts the files right in dir, or all under it when deep.
+func dirStat(dir string, deep bool) stat {
+	var st stat
+	filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if e.IsDir() {
+			if !deep && p != dir {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() {
+			st.n, st.bytes = st.n+1, st.bytes+fi.Size()
+			if fi.Size() > 16<<10 {
+				st.big++
+			}
+		}
+		return nil
+	})
+	return st
+}
+
+// kb: 5,2 КБ; 1,2 МБ past a megabyte.
+func kb(n int64) string {
+	v, u := float64(n)/1024, "КБ"
+	if n >= 1<<20 {
+		v, u = v/1024, "МБ"
+	}
+	return strings.Replace(fmt.Sprintf("%.1f %s", v, u), ".", ",", 1)
+}
+
+// plural: n and its word in Russian: 1 файл, 3 файла, 5 файлов.
+func plural(n int, one, few, many string) string {
+	w := many
+	if n%10 == 1 && n%100 != 11 {
+		w = one
+	} else if n%10 >= 2 && n%10 <= 4 && (n%100 < 12 || n%100 > 14) {
+		w = few
+	}
+	return fmt.Sprintf("%d %s", n, w)
+}
+
+// tilde: a path as the home's: ~/acme.
+func tilde(p, home string) string {
+	if within(p, home) {
+		return "~" + filepath.ToSlash(p[len(home):])
+	}
+	return filepath.ToSlash(p)
+}
+
+// within: p is dir or under it.
+func within(p, dir string) bool {
+	return dir != "" && (p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator)))
+}
+
+func join(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
+}

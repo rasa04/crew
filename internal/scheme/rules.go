@@ -1,0 +1,460 @@
+package scheme
+
+import (
+	"cmp"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+const noClaude = "Claude Code этот файл не читает"
+
+// walk gathers the rules section: rule files as reached, the files their
+// links point at, and the skills installed, by name.
+type walk struct {
+	Section
+	root, home string
+	l          Live
+	links      []link
+	targets    map[string]bool // where links point
+	skills     map[string]skill
+	pathRe     *regexp.Regexp
+}
+
+type link struct{ target, node string }
+
+type skill struct{ path, sub string }
+
+// rules: the rule files Claude Code loads for a session under root, the
+// roles' agents they stack into, what those agents open by their texts, and
+// the rules of the repositories under root.
+func rules(root, home string, l Live) Section {
+	root, home = resolved(root), resolved(home)
+	w := &walk{
+		Section: newSection("rules", "Правила агентов", "", map[string]string{
+			"loads": "верхний — в контексте всего, что ниже по ветке, с самого старта",
+			"link":  "верхний — оригинал, нижний — симлинк на него",
+			"use":   "верхний открывает нижний по ходу работы",
+		}),
+		root: root, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
+		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
+	}
+	global := w.file(filepath.Join(home, ".claude", "CLAUDE.md"), "file")
+	w.file(filepath.Join(home, ".codex", "AGENTS.md"), "file")
+	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
+	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); a != "" && project == "" {
+		warn(w.byID[a], noClaude)
+	}
+	for _, f := range []string{"settings.json", "settings.local.json"} {
+		w.file(filepath.Join(root, ".claude", f), "config")
+	}
+	w.link(global, project, "", "")
+	base := cmp.Or(project, global)
+
+	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
+	seen := map[string]bool{}
+	for _, dir := range []string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")} {
+		ents, _ := os.ReadDir(dir)
+		for _, e := range ents {
+			if p := filepath.Join(dir, e.Name()); filepath.Ext(p) == ".md" && !seen[resolved(p)] {
+				seen[resolved(p)] = true
+				w.role(p, base, taken)
+			}
+		}
+	}
+	if l.Known != nil && l.Known("orchestrator") {
+		const o = "agent:orchestrator"
+		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}})
+		w.link(base, o, "", "")
+		w.dir(o, filepath.Join(home, ".claude", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
+		if b, err := os.ReadFile(project); err == nil {
+			for _, n := range w.named(string(b)) {
+				if !taken[n] {
+					w.link(o, w.skill(n), "calls", "")
+				}
+			}
+		}
+	}
+	w.repos(base)
+	w.linkTargets()
+	return w.Section
+}
+
+// file: a rule file's node, with the files it imports; "" if there is none.
+func (w *walk) file(p, typ string) string {
+	p = filepath.Clean(p)
+	if w.byID[p] != nil {
+		return p
+	}
+	fi, err := os.Stat(p)
+	if err != nil || fi.IsDir() {
+		return ""
+	}
+	w.add(Node{ID: p, Title: w.title(p, false), Type: typ, Size: kb(fi.Size())})
+	if r := resolved(p); r != p {
+		w.targets[r] = true
+		w.links = append(w.links, link{r, p})
+	}
+	if filepath.Ext(p) != ".md" {
+		return p
+	}
+	b, _ := os.ReadFile(p)
+	for line := range strings.Lines(string(b)) { // @path lines: Claude Code reads that file in with this one
+		f := strings.Fields(line)
+		if len(f) == 0 || len(f[0]) < 2 || f[0][0] != '@' {
+			continue
+		}
+		imp := w.expand(f[0][1:])
+		if !filepath.IsAbs(imp) {
+			imp = filepath.Join(filepath.Dir(p), imp)
+		}
+		w.link(w.file(imp, "file"), p, "import", "")
+	}
+	return p
+}
+
+// role: a role file under the rules it stacks on and its preloaded skills,
+// its agent under it, and what its texts send that agent to open.
+func (w *walk) role(p, base string, taken map[string]bool) {
+	b, err := os.ReadFile(p)
+	id := w.file(p, "file")
+	if err != nil || id == "" {
+		return
+	}
+	w.byID[id].Title = filepath.Base(p)
+	preload, omit := front(string(b))
+	if omit { // omitClaudeMd: the role starts from its own text
+		base = ""
+	}
+	name := strings.TrimSuffix(filepath.Base(p), ".md")
+	role, crewRole := strings.CutPrefix(name, "crew-")
+	a := Node{ID: "agent:" + role, Title: role, Type: "agent"}
+	if crewRole {
+		if a.Crew = w.fixed(role); a.Crew == nil {
+			a.Role = role
+		}
+	}
+	w.add(a)
+	w.link(id, a.ID, "", "")
+	text := string(b)
+	under := base
+	for _, sk := range preload {
+		taken[sk] = true
+		s, ok := w.skills[sk]
+		if !ok {
+			warn(w.byID[id], "скилл "+sk+" не найден")
+			continue
+		}
+		sid := w.skill(sk)
+		w.link(base, sid, "", "")
+		w.link(sid, id, "", "")
+		under = ""
+		sb, _ := os.ReadFile(s.path)
+		text += "\n" + string(sb)
+	}
+	w.link(under, id, "", "")
+	for _, n := range w.named(text) {
+		if !slices.Contains(preload, n) {
+			taken[n] = true
+			w.link(a.ID, w.skill(n), "calls", "")
+		}
+	}
+	for _, m := range w.pathRe.FindAllStringSubmatch(text, -1) {
+		ref := filepath.Clean(w.home + strings.TrimRight(m[1], ".:"))
+		dir, file := ref, ""
+		if fi, err := os.Stat(ref); err != nil {
+			continue
+		} else if !fi.IsDir() {
+			if filepath.Ext(ref) != ".md" {
+				continue
+			}
+			dir, file = filepath.Dir(ref), filepath.Base(ref)
+		}
+		if within(w.root, dir) || dir == w.home {
+			continue // the root or above it: no one dir of notes
+		}
+		if n := w.dir(a.ID, dir, file); n != nil && !within(dir, w.root) {
+			warn(n, "правило вне репозитория")
+		}
+	}
+}
+
+// fixed: a role's agents when they are a set — the members of that role in
+// the pipeline rooms its agents are responsible of; nil for any other role.
+func (w *walk) fixed(role string) []string {
+	var out []string
+	for _, m := range w.l.Pipeline {
+		if len(m) == 0 || w.l.Roles[m[0]] != role {
+			continue
+		}
+		for _, n := range m {
+			if w.l.Roles[n] == role && !slices.Contains(out, n) {
+				out = append(out, n)
+			}
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// skill: an installed skill's node by its name.
+func (w *walk) skill(name string) string {
+	s, ok := w.skills[name]
+	if !ok {
+		return ""
+	}
+	id := w.file(s.path, "skill")
+	if n := w.byID[id]; n != nil && n.Title != name {
+		n.Title, n.Sub = name, s.sub
+	}
+	return id
+}
+
+// dir: a directory an agent opens files in, with its files' count and size.
+func (w *walk) dir(from, p, file string) *Node {
+	if fi, err := os.Stat(p); err != nil || !fi.IsDir() {
+		return nil
+	}
+	n := w.byID[p]
+	if n == nil {
+		st := dirStat(p, false)
+		n = w.add(Node{ID: p, Title: w.title(p, true), Type: "data", Size: st.size()})
+		if st.big > 0 {
+			warn(n, plural(st.big, "файл", "файла", "файлов")+" больше 16 КБ")
+		}
+	}
+	w.link(from, p, "reads", file)
+	return n
+}
+
+// repos: the rules of the repositories right under root, under the
+// project's; copies byte for byte (worktrees) are one node.
+func (w *walk) repos(base string) {
+	type group struct {
+		key  string
+		dirs []string
+	}
+	var groups []*group
+	ents, _ := os.ReadDir(w.root)
+	for _, e := range ents {
+		if !e.IsDir() { // a linked directory is another's name
+			continue
+		}
+		d := filepath.Join(w.root, e.Name())
+		c, a := filepath.Join(d, "CLAUDE.md"), filepath.Join(d, "AGENTS.md")
+		cb, cerr := os.ReadFile(c)
+		ab, aerr := os.ReadFile(a)
+		if cerr != nil && aerr != nil || w.targets[resolved(c)] || w.targets[resolved(a)] { // none, or a link's original, drawn already
+			continue
+		}
+		key := fmt.Sprint(cerr == nil, aerr == nil, "\x00", string(cb), "\x00", string(ab))
+		if i := slices.IndexFunc(groups, func(g *group) bool { return g.key == key }); i >= 0 {
+			groups[i].dirs = append(groups[i].dirs, d)
+		} else {
+			groups = append(groups, &group{key, []string{d}})
+		}
+	}
+	for _, g := range groups {
+		top := w.file(filepath.Join(g.dirs[0], "CLAUDE.md"), "file")
+		if top == "" {
+			top = w.file(filepath.Join(g.dirs[0], "AGENTS.md"), "file")
+			warn(w.byID[top], noClaude)
+		}
+		n := w.byID[top]
+		if k := len(g.dirs) - 1; k > 0 {
+			n.Sub = "и " + plural(k, "копия", "копии", "копий")
+		}
+		n.Users = w.users(g.dirs)
+		w.link(base, top, "", "")
+	}
+}
+
+// linkTargets draws what links point at above them: the file, or its
+// repository when several of its files are linked to.
+func (w *walk) linkTargets() {
+	repo := func(p string) string {
+		for d := filepath.Dir(p); within(d, w.home) && d != w.home; d = filepath.Dir(d) {
+			if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+				return d
+			}
+		}
+		return ""
+	}
+	in := map[string]map[string]bool{}
+	for _, l := range w.links {
+		if r := repo(l.target); r != "" {
+			if in[r] == nil {
+				in[r] = map[string]bool{}
+			}
+			in[r][l.target] = true
+		}
+	}
+	for _, l := range w.links {
+		src := l.target
+		if r := repo(src); len(in[r]) > 1 {
+			src = r
+			w.add(Node{ID: r, Title: w.title(r, true), Type: "dir"})
+		} else if fi, err := os.Stat(src); err == nil {
+			w.add(Node{ID: src, Title: w.title(src, false), Type: "file", Size: kb(fi.Size())})
+		}
+		w.link(src, l.node, "symlink", "")
+	}
+}
+
+// named: the installed skills a text names in backquotes on a line that
+// speaks of a skill: «скиллом `stand-reload`».
+// ponytail: a skill named on a line without the word is missed; a word list if it bites.
+func (w *walk) named(text string) []string {
+	var out []string
+	for line := range strings.Lines(text) {
+		if low := strings.ToLower(line); !strings.Contains(low, "skill") && !strings.Contains(low, "скилл") {
+			continue
+		}
+		for _, m := range tickRe.FindAllStringSubmatch(line, -1) {
+			if _, ok := w.skills[m[1]]; ok && !slices.Contains(out, m[1]) {
+				out = append(out, m[1])
+			}
+		}
+	}
+	return out
+}
+
+var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
+
+// users: the responsible of the rooms whose card points into one of dirs:
+// its MR is that repository's (…/core/backend/-/merge_requests/1), or
+// its branch or stand names it (core_api/v3 feature/X).
+func (w *walk) users(dirs []string) *[]string {
+	out := []string{}
+	for _, r := range w.l.Rooms {
+		words := strings.FieldsFunc(r.Branch+" "+r.Stand, func(c rune) bool {
+			return !unicode.IsLetter(c) && !unicode.IsDigit(c) && !strings.ContainsRune("_-.", c)
+		})
+		for _, m := range mrRe.FindAllStringSubmatch(r.MR, -1) {
+			words = append(words, m[1])
+		}
+		for _, d := range dirs {
+			if slices.Contains(words, filepath.Base(d)) && !slices.Contains(out, r.Responsible) {
+				out = append(out, r.Responsible)
+			}
+		}
+	}
+	slices.Sort(out)
+	return &out
+}
+
+var mrRe = regexp.MustCompile(`/([^/\s()\[\]]+)/-/merge_requests/\d+`)
+
+// installed: the skills a session under root finds: the project's, the
+// user's, and the plugins' Claude Code installed, the first of a name winning.
+func installed(root, home string) map[string]skill {
+	out := map[string]skill{}
+	put := func(name, path, sub string) {
+		if _, ok := out[name]; !ok {
+			if _, err := os.Stat(path); err == nil {
+				out[name] = skill{path, sub}
+			}
+		}
+	}
+	for _, d := range []string{filepath.Join(root, ".claude", "skills"), filepath.Join(home, ".claude", "skills")} {
+		ents, _ := os.ReadDir(d)
+		for _, e := range ents {
+			p := filepath.Join(d, e.Name())
+			put(e.Name(), filepath.Join(p, "SKILL.md"), "")
+		}
+	}
+	var inst struct {
+		Plugins map[string][]struct{ InstallPath string }
+	}
+	b, _ := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	json.Unmarshal(b, &inst)
+	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
+		plugin, market, _ := strings.Cut(key, "@")
+		for _, i := range inst.Plugins[key] {
+			at := resolved(i.InstallPath) // a cache: where it is linked from says nothing
+			put(plugin, filepath.Join(at, "SKILL.md"), market)
+			subs, _ := filepath.Glob(filepath.Join(at, "skills", "*", "SKILL.md"))
+			for _, s := range subs {
+				put(filepath.Base(filepath.Dir(s)), s, market)
+			}
+		}
+	}
+	return out
+}
+
+// front: a role's frontmatter: the skills it preloads and omitClaudeMd.
+func front(text string) (skills []string, omit bool) {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	head, ok := strings.CutPrefix(text, "---\n")
+	if ok {
+		head, _, ok = strings.Cut(head, "\n---")
+	}
+	if !ok {
+		return nil, false
+	}
+	list := false
+	for line := range strings.Lines(head) {
+		line = strings.TrimRight(line, "\n")
+		if item, ok := strings.CutPrefix(strings.TrimSpace(line), "- "); list && ok {
+			skills = append(skills, strings.Trim(item, `"' `))
+			continue
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || strings.HasPrefix(line, " ") {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		list = k == "skills"
+		if k == "omitClaudeMd" {
+			omit = v == "true"
+		}
+		if list {
+			for s := range strings.SplitSeq(strings.Trim(v, "[]"), ",") {
+				if s = strings.Trim(strings.TrimSpace(s), `"'`); s != "" {
+					skills = append(skills, s)
+				}
+			}
+		}
+	}
+	return skills, omit
+}
+
+// title: a path under root as within it (backend/CLAUDE.md), the
+// root's own files and the rest from the home (~/acme/CLAUDE.md).
+func (w *walk) title(p string, dir bool) string {
+	t := tilde(p, w.home)
+	if rel, err := filepath.Rel(w.root, p); err == nil && within(p, w.root) && (dir || strings.ContainsRune(rel, filepath.Separator)) {
+		t = filepath.ToSlash(rel)
+	}
+	if dir {
+		t += "/"
+	}
+	return t
+}
+
+func (w *walk) expand(p string) string {
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		return w.home + p[1:]
+	}
+	return p
+}
+
+// resolved: p with its links resolved, or p.
+func resolved(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return r
+	}
+	return p
+}
+
+func warn(n *Node, w string) {
+	if n != nil && !strings.Contains(n.Warn, w) {
+		n.Warn = strings.TrimPrefix(n.Warn+"; "+w, "; ")
+	}
+}

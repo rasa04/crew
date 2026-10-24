@@ -32,6 +32,7 @@ import (
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/scheme"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/watcher"
 	"github.com/rasa04/crew/web"
@@ -70,6 +71,11 @@ type Daemon struct {
 	loops *loop.Loops
 	busy  agent.Busy
 	push  *pusher
+
+	schemeMu   sync.Mutex // the last scheme built, kept a little: it walks the disk
+	schemeRoot string
+	schemeAt   time.Time
+	schemeOut  scheme.Scheme
 }
 
 func Start(dir string) (*Daemon, error) {
@@ -504,6 +510,16 @@ func (d *Daemon) routes() *http.ServeMux {
 		writeJSON(w, ref)
 	})
 	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, d.Dir) })
+	// A room's card scheme=auto:DIR: the page draws what is found under DIR now.
+	mux.HandleFunc("GET /api/scheme", func(w http.ResponseWriter, r *http.Request) {
+		home, _ := os.UserHomeDir()
+		root, err := scheme.Root(r.URL.Query().Get("root"), home)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, d.scheme(root, home))
+	})
 	// The human takes an agent or a finished loop out of a room.
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
 		pub := s.PubOf(q.Name)
@@ -752,6 +768,42 @@ func (d *Daemon) routes() *http.ServeMux {
 		})
 	})
 	return mux
+}
+
+// scheme: root's, built at most every ten seconds.
+func (d *Daemon) scheme(root, home string) scheme.Scheme {
+	d.schemeMu.Lock()
+	defer d.schemeMu.Unlock()
+	if d.schemeRoot == root && time.Since(d.schemeAt) < 10*time.Second {
+		return d.schemeOut
+	}
+	s := d.Store
+	l := scheme.Live{Dir: d.Dir, Roles: map[string]string{}, Known: s.Known, States: d.peers.States(), UIAddr: d.uiAddr}
+	for n, p := range fold.LoadPeople(d.Dir) {
+		if p.Role != "" {
+			l.Roles[n] = p.Role
+		}
+	}
+	for _, ri := range s.Rooms() {
+		if ri.Archived || ri.Responsible == "" {
+			continue
+		}
+		card := func(k string) string { return s.Card(ri.Name, k) }
+		l.Rooms = append(l.Rooms, scheme.Room{Responsible: ri.Responsible, MR: card("mr"), Branch: card("branch"), Stand: card("stand")})
+		if ri.Step == "" {
+			continue
+		}
+		m := []string{ri.Responsible}
+		if st, err := s.RoomState(ri.Name, 1); err == nil {
+			for _, mv := range st.Members {
+				m = append(m, mv.Name)
+			}
+		}
+		l.Pipeline = append(l.Pipeline, m)
+	}
+	l.Peers, _ = peer.LoadConfig(d.Dir)
+	d.schemeRoot, d.schemeAt, d.schemeOut = root, time.Now(), scheme.Build(root, home, l)
+	return d.schemeOut
 }
 
 // withNow adds to a room's tasks where what their loops watch stands, as

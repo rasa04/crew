@@ -1,0 +1,214 @@
+package scheme
+
+import (
+	"bytes"
+	"cmp"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rasa04/crew/internal/peer"
+)
+
+// tree writes files (a "->" value is a symlink to that path) under dir.
+func tree(t *testing.T, dir string, files map[string]string) {
+	t.Helper()
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		v := files[name]
+		var err error
+		if to, ok := strings.CutPrefix(v, "->"); ok {
+			err = os.Symlink(filepath.Join(dir, to), p)
+		} else if strings.HasSuffix(name, "/") {
+			err = os.MkdirAll(p, 0o755)
+		} else {
+			err = os.WriteFile(p, []byte(v), 0o644)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestRulesDiscovered(t *testing.T) {
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "proj")
+	memory := "/.claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/"
+	task := "---\nname: crew-task\nskills: [shared]\n---\nВ задаче — скиллом `deploy`; память: `~/notes/x.md`.\n"
+	tester := "---\nname: crew-tester\nomitClaudeMd: true\nskills:\n  - shared\n---\nТестер.\n"
+	tree(t, home, map[string]string{
+		"beh/.git/":                           "",
+		"beh/AGENTS.md":                       "общие",
+		".claude/CLAUDE.md":                   "->beh/AGENTS.md",
+		".codex/AGENTS.md":                    "->beh/AGENTS.md",
+		".claude/skills/deploy/SKILL.md":      "deploy",
+		"notes/x.md":                          "x",
+		"proj/rules/.git/":                    "",
+		"proj/rules/CLAUDE.md":                "project",
+		"proj/rules/agents/crew-task.md":      task,
+		"proj/rules/agents/crew-tester.md":    tester,
+		"proj/CLAUDE.md":                      "->proj/rules/CLAUDE.md",
+		"proj/.claude/agents":                 "->proj/rules/agents",
+		"proj/.claude/settings.json":          "{}",
+		"proj/.claude/skills/shared/SKILL.md": "Журнал — `~/proj/.claude/journals/<имя>.md`.",
+		"proj/.claude/journals/a.md":          "a",
+		"proj/.claude/journals/b.md":          strings.Repeat("b", 17<<10),
+		"proj/core/CLAUDE.md":                 "# core\n@AGENTS.md\n",
+		"proj/core/AGENTS.md":                 "core rules",
+		"proj/wt-1/CLAUDE.md":                 "# core\n@AGENTS.md\n",
+		"proj/wt-1/AGENTS.md":                 "core rules",
+		"proj/puppet/AGENTS.md":               "puppet",
+		"proj/boot/AGENTS.md":                 "boot",
+		"proj/boot/CLAUDE.md":                 "->proj/boot/AGENTS.md",
+		memory[1:] + "MEMORY.md":              "m",
+	})
+	l := Live{
+		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "orchestrator": "orchestrator"},
+		Pipeline: [][]string{{"tester", "tester-2", "kim"}},
+		Known:    func(n string) bool { return n == "orchestrator" },
+		Rooms: []Room{
+			{Responsible: "kim", MR: "https://git.example/grp/core/-/merge_requests/5"},
+			{Responsible: "lee", Branch: "grp/wt-1 feature/X", Stand: "main4"},
+			{Responsible: "zed", MR: "https://git.example/grp/core_api/-/merge_requests/7", Branch: "core-2"},
+		},
+	}
+	s := rules(root, home, l)
+	byTitle := map[string]*Node{}
+	for _, n := range s.Nodes {
+		byTitle[n.Title] = n
+	}
+	node := func(title string) *Node {
+		t.Helper()
+		n := byTitle[title]
+		if n == nil {
+			t.Fatalf("no node %q among %v", title, slices.Sorted(maps.Keys(byTitle)))
+		}
+		return n
+	}
+	edge := func(from, to, kind, label string) {
+		t.Helper()
+		f, g := node(from), node(to)
+		if !slices.ContainsFunc(s.Edges, func(e *Edge) bool {
+			return e.From == f.ID && e.To == g.ID && e.Kind == kind && e.Label == label
+		}) {
+			t.Errorf("no %s edge %s → %s %q", cmp.Or(kind, "loads"), from, to, label)
+		}
+	}
+	users := func(title string, want ...string) {
+		t.Helper()
+		n := node(title)
+		if n.Users == nil || !slices.Equal(*n.Users, append([]string{}, want...)) {
+			t.Errorf("%s users %v, want %v", title, n.Users, want)
+		}
+	}
+
+	edge("~/beh/AGENTS.md", "~/.claude/CLAUDE.md", "symlink", "")
+	edge("~/beh/AGENTS.md", "~/.codex/AGENTS.md", "symlink", "")
+	edge("~/.claude/CLAUDE.md", "~/proj/CLAUDE.md", "", "")
+	// Several of one repository's files linked to: the repository, once.
+	if n := node("rules/"); n.Type != "dir" {
+		t.Errorf("rules/ is a %s", n.Type)
+	}
+	edge("rules/", "~/proj/CLAUDE.md", "symlink", "")
+	edge("rules/", "crew-task.md", "symlink", "")
+	edge("~/proj/CLAUDE.md", "shared", "", "")
+	edge("shared", "crew-task.md", "", "")
+	edge("shared", "crew-tester.md", "", "")
+	edge("crew-task.md", "task", "", "")
+	edge("crew-tester.md", "tester", "", "")
+	if n := node("task"); n.Role != "task" || n.Crew != nil {
+		t.Errorf("task agents: role %q crew %v", n.Role, n.Crew)
+	}
+	if n := node("tester"); !slices.Equal(n.Crew, []string{"tester", "tester-2"}) {
+		t.Errorf("testers: %v", n.Crew)
+	}
+	edge("task", "deploy", "calls", "")
+	if node("deploy").Users != nil || node(".claude/journals/").Users != nil {
+		t.Error("users on a skill or a journal")
+	}
+	// What the texts send agents to open: the dir of a placeholder path, a note's dir.
+	edge("task", ".claude/journals/", "reads", "")
+	edge("tester", ".claude/journals/", "reads", "")
+	if n := node(".claude/journals/"); n.Size != "2 файла, 17,0 КБ" || n.Warn != "1 файл больше 16 КБ" {
+		t.Errorf("journals: %q, %q", n.Size, n.Warn)
+	}
+	edge("task", "~/notes/", "reads", "x.md")
+	if n := node("~/notes/"); n.Warn != "правило вне репозитория" {
+		t.Errorf("notes: %q", n.Warn)
+	}
+	// The repositories' rules: copies once, imports, links, AGENTS.md alone.
+	if n := node("core/CLAUDE.md"); n.Sub != "и 1 копия" {
+		t.Errorf("core: %q", n.Sub)
+	}
+	users("core/CLAUDE.md", "kim", "lee") // the repository's MR, a copy's name in a branch
+	edge("core/AGENTS.md", "core/CLAUDE.md", "import", "")
+	edge("~/proj/CLAUDE.md", "core/CLAUDE.md", "", "")
+	edge("boot/AGENTS.md", "boot/CLAUDE.md", "symlink", "")
+	if n := node("puppet/AGENTS.md"); n.Warn != noClaude {
+		t.Errorf("puppet: %q", n.Warn)
+	}
+	users("puppet/AGENTS.md")
+	if byTitle["rules/CLAUDE.md"] != nil || byTitle["wt-1/CLAUDE.md"] != nil {
+		t.Error("a link's original or a copy drawn as a repository's own")
+	}
+	edge("~/proj/CLAUDE.md", "orchestrator", "", "")
+	edge("orchestrator", "~"+memory, "reads", "")
+}
+
+func TestFront(t *testing.T) {
+	for in, want := range map[string][]string{
+		"---\nskills: [a, \"b\"]\n---\n":                      {"a", "b"},
+		"---\r\nskills:\r\n  - a\r\n  - b\r\nx: 1\r\n---\r\n": {"a", "b"},
+		"---\nskills: a\ndescription: skills: no\n---\n":      {"a"},
+		"no frontmatter": nil,
+	} {
+		if got, _ := front(in); !slices.Equal(got, want) {
+			t.Errorf("front(%q) = %v, want %v", in, got, want)
+		}
+	}
+	if _, omit := front("---\nomitClaudeMd: true\n---\n"); !omit {
+		t.Error("omitClaudeMd missed")
+	}
+}
+
+func TestDevices(t *testing.T) {
+	t.Setenv("CREW_UI_HOSTS", "")
+	ago := time.Now().Add(-73 * time.Hour).UnixMilli()
+	s := devices(Live{
+		Dir:    t.TempDir(),
+		Peers:  peer.Config{Allow: []string{"abcdef0123456789"}},
+		States: []peer.State{{Dial: peer.Dial{Addr: "100.1.1.1:7879", Pub: "p1", Name: "ПК"}, Connected: true, Build: "v1"}, {Dial: peer.Dial{Addr: "100.1.1.2:7879", Pub: "p2"}, LastSync: ago}},
+	})
+	if len(s.Nodes) != 4 || s.byID["p1"].Sub != "100.1.1.1:7879 · v1" || s.byID["p2"].Warn != "нет связи 3 дн." || s.byID["abcdef0123456789"].Title != "abcdef01…" {
+		t.Errorf("devices: %+v", s.Nodes)
+	}
+}
+
+// The embedded package graph is what the generator writes now: go generate
+// ./internal/scheme after an import or a data file changes.
+func TestCrewUpToDate(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "crew.json")
+	if b, err := exec.Command("go", "run", "./gen", out).CombinedOutput(); err != nil {
+		t.Fatalf("gen: %v\n%s", err, b)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(b, crewJSON) {
+		t.Fatal("crew.json is out of date: run go generate ./internal/scheme")
+	}
+	s := crew(t.TempDir())
+	if s.byID["internal/api"] == nil || !slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == "cmd/crew" && e.To == "internal/cli" }) {
+		t.Errorf("crew: %d nodes, %d edges", len(s.Nodes), len(s.Edges))
+	}
+}

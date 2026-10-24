@@ -1,0 +1,188 @@
+[
+	{
+		"path": "cmd/crew",
+		"imports": [
+			"internal/cli"
+		]
+	},
+	{
+		"path": "internal/agent",
+		"imports": [
+			"internal/fold",
+			"internal/platform",
+			"internal/store"
+		],
+		"opens": [
+			"agents.json",
+			"testers.json"
+		]
+	},
+	{
+		"path": "internal/api",
+		"imports": [
+			"internal/agent",
+			"internal/blob",
+			"internal/fold",
+			"internal/loop",
+			"internal/peer",
+			"internal/platform",
+			"internal/scheme",
+			"internal/store",
+			"internal/watcher",
+			"web"
+		],
+		"opens": [
+			"busy.json",
+			"crew.log",
+			"crew.sock",
+			"lock",
+			"managed",
+			"push.json",
+			"shares.json",
+			"ui.token"
+		]
+	},
+	{
+		"path": "internal/blob",
+		"imports": [
+			"internal/platform"
+		],
+		"opens": [
+			"blobs"
+		]
+	},
+	{
+		"path": "internal/cli",
+		"imports": [
+			"internal/agent",
+			"internal/api",
+			"internal/blob",
+			"internal/client",
+			"internal/fold",
+			"internal/journal",
+			"internal/loop",
+			"internal/mcp",
+			"internal/peer",
+			"internal/platform",
+			"internal/store",
+			"internal/watcher"
+		],
+		"opens": [
+			"lock",
+			"ui.token",
+			"watch"
+		]
+	},
+	{
+		"path": "internal/client",
+		"imports": [
+			"internal/blob",
+			"internal/fold",
+			"internal/journal",
+			"internal/platform",
+			"internal/store"
+		],
+		"opens": [
+			"crew.log",
+			"crew.sock",
+			"managed"
+		]
+	},
+	{
+		"path": "internal/fold",
+		"imports": [
+			"internal/blob",
+			"internal/journal",
+			"internal/platform"
+		],
+		"opens": [
+			"people.json",
+			"rights.json"
+		]
+	},
+	{
+		"path": "internal/journal",
+		"imports": [
+			"internal/platform"
+		]
+	},
+	{
+		"path": "internal/loop",
+		"imports": [
+			"internal/fold",
+			"internal/platform",
+			"internal/store"
+		],
+		"opens": [
+			"loops.json",
+			"watch"
+		]
+	},
+	{
+		"path": "internal/mcp",
+		"imports": [
+			"internal/blob",
+			"internal/client",
+			"internal/fold",
+			"internal/journal",
+			"internal/platform",
+			"internal/store"
+		]
+	},
+	{
+		"path": "internal/peer",
+		"imports": [
+			"internal/blob",
+			"internal/fold",
+			"internal/journal",
+			"internal/platform",
+			"internal/store"
+		],
+		"opens": [
+			"peers.json"
+		]
+	},
+	{
+		"path": "internal/platform"
+	},
+	{
+		"path": "internal/scheme",
+		"imports": [
+			"internal/peer",
+			"internal/platform"
+		],
+		"opens": [
+			"rooms"
+		]
+	},
+	{
+		"path": "internal/store",
+		"imports": [
+			"internal/blob",
+			"internal/fold",
+			"internal/journal",
+			"internal/platform"
+		],
+		"opens": [
+			"blobs",
+			"keys",
+			"order",
+			"rooms",
+			"waits.json"
+		]
+	},
+	{
+		"path": "internal/watcher",
+		"imports": [
+			"internal/fold",
+			"internal/loop",
+			"internal/platform"
+		],
+		"opens": [
+			"watch"
+		]
+	},
+	{
+		"path": "web"
+	}
+]
