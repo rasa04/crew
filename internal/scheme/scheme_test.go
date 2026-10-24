@@ -74,15 +74,27 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/boot/AGENTS.md":                    "boot",
 		"proj/boot/CLAUDE.md":                    "->proj/boot/AGENTS.md",
 		memory[1:] + "MEMORY.md":                 "m",
-		"plug/agents/crew-agent-builder.md":      "---\nname: crew-agent-builder\nskills: [ctxskill]\n---\nСборщик.\n",
-		"plug/skills/ctxskill/SKILL.md":          "ctx",
+		"ctx/agents/crew-agent-builder.md":       "---\nname: crew-agent-builder\nskills: [ctxskill]\n---\nСборщик.\n",
+		"ctx/skills/ctxskill/SKILL.md":           "ctx",
 		"proj/.claude/settings.local.json":       `{"enabledPlugins":{"ctx@m":true}}`,
-		"plug/.claude-plugin/plugin.json":        `{"name":"ctx","version":"2.0.0"}`,
+		"ctx/crew-flow.json":                     `{"track":[{"step":"a"},{"step":"b"}],"pipeline":[{"room":"r","step":"a"}]}`,
+		"ctx/cmd/ctxcmd/main.go":                 "package main",
+		"ctx/hooks/pre-push":                     "#!/bin/sh\nctxcmd prepush",
+		"ctx/hooks/hooks.json":                   "{}",
+		"proj/core/.git/hooks/pre-push":          "->ctx/hooks/pre-push",
+		"crewdata/loops.json":                    `[{"cmd":["/bin/ctxcmd","task"]},{"cmd":["/bin/other"]}]`,
+		"proj/.claude-plugin/marketplace.json":   `{"plugins":[{"name":"crew","source":"./mod"}]}`,
+		"proj/mod/.claude-plugin/plugin.json":    `{"version":"0.9.0"}`,
+		"proj/mod/hooks/hooks.json":              `{"modules":["./register.ts"]}`,
+		"proj/mod/hooks/register.ts":             "export const register = () => {}",
+		".claude/skills/crew/SKILL.md":           "crew",
+		"ctx/.claude-plugin/plugin.json":         `{"name":"ctx","version":"2.0.0"}`,
 		"other/agents/crew-agent-x.md":           "x",
 	})
-	ins := fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}],"o@m":[{"scope":"user","installPath":%q}]}}`, root, filepath.Join(home, "plug"), filepath.Join(home, "other"))
+	ins := fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}],"o@m":[{"scope":"user","installPath":%q}]}}`, root, filepath.Join(home, "ctx"), filepath.Join(home, "other"))
 	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": ins})
 	l := Live{
+		Dir:      filepath.Join(home, "crewdata"),
 		Roles:    map[string]string{"tester": "tester", "tester-2": "tester", "kim": "task", "orchestrator": "orchestrator"},
 		Pipeline: [][]string{{"tester", "tester-2", "kim"}},
 		Known:    func(n string) bool { return n == "orchestrator" },
@@ -142,6 +154,33 @@ func TestRulesDiscovered(t *testing.T) {
 	edge("ctx", "ctx/agents/crew-agent-builder.md", "provides", "")
 	edge("ctx", "ctxskill", "provides", "")
 	edge(".claude/settings.local.json", "ctx", "", "") // the settings that switch it on
+	// What else it brings: its flow, its command and the loops on it, its git hook and where it runs.
+	edge("ctx", "ctx/crew-flow.json", "provides", "")
+	if n := node("ctx/crew-flow.json"); n.Sub != "2 шага · 1 пайплайн-комната" {
+		t.Errorf("flow: %q", n.Sub)
+	}
+	edge("ctx", "ctxcmd", "provides", "")
+	if n := node("ctxcmd"); n.Type != "command" || n.Warn != "не установлена" {
+		t.Errorf("command: %+v", n)
+	}
+	edge("лупы", "ctxcmd", "calls", "")
+	if n := node("лупы"); n.Sub != "1 луп" {
+		t.Errorf("loops: %q", n.Sub)
+	}
+	edge("ctx/hooks/pre-push", "ctxcmd", "calls", "")
+	if n := node("ctx/hooks/pre-push"); n.Sub != "core" {
+		t.Errorf("hook: %q", n.Sub)
+	}
+	if byTitle["ctx/hooks/hooks.json"] != nil {
+		t.Error("Claude Code's hooks.json drawn as a git hook")
+	}
+	// Crew's own plugin over its mod; the orchestrator runs Crew by the skill crew.
+	has := func(from, to, kind string) bool {
+		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
+	}
+	if !has("plugin:crew", filepath.Join(root, "mod", "hooks", "register.ts"), "provides") || !has("agent:orchestrator", filepath.Join(home, ".claude", "skills", "crew", "SKILL.md"), "calls") {
+		t.Errorf("Crew's own plugin or skill: %v", s.Edges)
+	}
 	if n := node("ctx"); n.Type != "plugin" || n.Sub != "2.0.0" {
 		t.Errorf("plugin: %q %q", n.Type, n.Sub)
 	}

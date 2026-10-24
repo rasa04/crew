@@ -19,7 +19,6 @@
 		"path": "internal/api",
 		"imports": [
 			"internal/agent",
-			"internal/flow",
 			"internal/loop",
 			"internal/scheme",
 			"web"
@@ -131,9 +130,11 @@
 	{
 		"path": "internal/scheme",
 		"imports": [
+			"internal/flow",
 			"internal/peer"
 		],
 		"opens": [
+			"loops.json",
 			"rooms"
 		]
 	},

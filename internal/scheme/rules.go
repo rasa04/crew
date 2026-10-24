@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"github.com/rasa04/crew/internal/flow"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -103,6 +105,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	}
 	w.repos()
 	w.contexts()
+	w.crewOwn()
 	w.linkTargets()
 	return w.Section
 }
@@ -427,6 +430,7 @@ func (w *walk) contexts() {
 		if w.byID[id] == nil {
 			continue
 		}
+		w.tools(id, name, home)
 		for _, f := range []string{"settings.json", "settings.local.json"} { // the settings that switch it on
 			var set struct{ EnabledPlugins map[string]bool }
 			p := filepath.Join(w.root, ".claude", f)
@@ -438,6 +442,105 @@ func (w *walk) contexts() {
 				}
 			}
 		}
+	}
+}
+
+// tools: what a Crew plugin brings besides roles and skills, under it: its
+// flow, its commands (installed or not), its git hooks (in which
+// repositories) and the loops that run its commands.
+func (w *walk) tools(id, name, home string) {
+	if b, err := os.ReadFile(filepath.Join(home, flow.File)); err == nil {
+		var f flow.Flow
+		json.Unmarshal(b, &f)
+		p := filepath.Join(home, flow.File)
+		w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
+		w.link(id, p, "provides", "")
+	}
+	var loops []struct{ Cmd []string }
+	b, _ := os.ReadFile(filepath.Join(w.l.Dir, "loops.json"))
+	json.Unmarshal(b, &loops)
+	cmds, _ := os.ReadDir(filepath.Join(home, "cmd"))
+	for _, c := range cmds {
+		if !c.IsDir() {
+			continue
+		}
+		cid := "cmd:" + c.Name()
+		n := w.add(Node{ID: cid, Title: c.Name(), Type: "command"})
+		if bin, err := exec.LookPath(c.Name()); err == nil {
+			n.Sub = tilde(bin, w.home)
+		} else {
+			warn(n, "не установлена")
+		}
+		w.link(id, cid, "provides", "")
+		k := 0
+		for _, lp := range loops {
+			if len(lp.Cmd) > 0 && strings.TrimSuffix(filepath.Base(lp.Cmd[0]), ".exe") == c.Name() {
+				k++
+			}
+		}
+		if k > 0 {
+			w.add(Node{ID: "loops:" + c.Name(), Title: "лупы", Type: "data", Sub: plural(k, "луп", "лупа", "лупов")})
+			w.link("loops:"+c.Name(), cid, "calls", "")
+		}
+	}
+	hooks, _ := os.ReadDir(filepath.Join(home, "hooks"))
+	for _, h := range hooks {
+		if h.IsDir() || filepath.Ext(h.Name()) != "" { // hooks.json and a mod's modules are Claude Code's, not git's
+			continue
+		}
+		p := filepath.Join(home, "hooks", h.Name())
+		text, _ := os.ReadFile(p)
+		var in []string // the repositories whose git runs it: their hook links to this plugin's
+		for _, d := range w.projects {
+			ents, _ := os.ReadDir(d)
+			for _, e := range ents {
+				if t := resolved(filepath.Join(d, e.Name(), ".git", "hooks", h.Name())); strings.HasSuffix(filepath.ToSlash(t), "/"+name+"/hooks/"+h.Name()) {
+					in = append(in, e.Name())
+				}
+			}
+		}
+		n := w.add(Node{ID: p, Title: name + "/hooks/" + h.Name(), Type: "command", Sub: strings.Join(in, ", ")})
+		if len(in) == 0 {
+			warn(n, "ни в одном репозитории")
+		}
+		w.link(id, p, "provides", "")
+		for _, c := range cmds {
+			if c.IsDir() && strings.Contains(string(text), c.Name()) {
+				w.link(p, "cmd:"+c.Name(), "calls", "")
+			}
+		}
+	}
+}
+
+// crewOwn: Crew's own plugin, from its folder's marketplace, over the mod
+// it runs; and the skill crew, which the orchestrator runs Crew by.
+func (w *walk) crewOwn() {
+	var m struct {
+		Plugins []struct{ Name, Source string }
+	}
+	if b, err := os.ReadFile(filepath.Join(w.root, ".claude-plugin", "marketplace.json")); err != nil || json.Unmarshal(b, &m) != nil {
+		return
+	}
+	for _, p := range m.Plugins {
+		src := filepath.Join(w.root, p.Source)
+		var v struct{ Version string }
+		var h struct{ Modules []string }
+		b, _ := os.ReadFile(filepath.Join(src, ".claude-plugin", "plugin.json"))
+		json.Unmarshal(b, &v)
+		b, _ = os.ReadFile(filepath.Join(src, "hooks", "hooks.json"))
+		json.Unmarshal(b, &h)
+		id := "plugin:" + p.Name
+		w.add(Node{ID: id, Title: p.Name, Type: "plugin", Sub: v.Version})
+		for _, mod := range h.Modules {
+			f := filepath.Join(src, "hooks", mod)
+			if fi, err := os.Stat(f); err == nil {
+				w.add(Node{ID: f, Title: w.title(f, false), Type: "command", Size: kb(fi.Size())})
+				w.link(id, f, "provides", "")
+			}
+		}
+	}
+	if s := w.skill("crew"); s != "" && w.byID["agent:orchestrator"] != nil {
+		w.link("agent:orchestrator", s, "calls", "")
 	}
 }
 
