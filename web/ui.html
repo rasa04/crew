@@ -3975,14 +3975,14 @@ function drawSection(sec, si) {
   // gaps: where a link may run across the section free of its boxes — over the first row, between rows, under the last
   return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2), gaps: lr ? [] : [PAD / 2, ...top.slice(1).map(t => t - GY / 2), H - PAD / 2]};
 }
-// place: where each section stands: the fewest wires crossing between them first, of those the shortest. The rules' groups
+// place: where each section stands: the wires shortest, a crossing weighed as CROSS of wire. The rules' groups
 // by tier — a line a tier, the tiers in order, each line centred on the widest — the groups of a tier in the order that
 // wires best; a linked group of no tier in the place that wires best beside, over or under one standing, clear of the
 // others; then the rest packed under all, as the view's proportions ask. Each try is wired as drawn and counted.
 function place(secs, parts, rel, links, v) {
   const n = parts.length, M = 44, at = (i, x, y) => ({x, y, w: parts[i].w, h: parts[i].h, roots: parts[i].roots, gaps: parts[i].gaps}); // M: two frames' margins
   const score = pos => { const ws = wires(links, pos, rel); return [crossings(ws), ws.reduce((a, w) => a + w.len, 0)]; };
-  const less = (a, b) => a[0] < b[0] || a[0] === b[0] && a[1] < b[1]; // a crossing outweighs any length
+  const CROSS = 400, less = (a, b) => a[0] * CROSS + a[1] < b[0] * CROSS + b[1]; // a crossing outweighing any length keeps a group off the one it wires most to
   const tiers = [...new Set(secs.map(x => x.tier).filter(Boolean))].sort((a, b) => a - b).map(t => secs.map((_, i) => i).filter(i => secs[i].tier === t));
   const width = l => l.reduce((a, i) => a + parts[i].w, 0) + SECGAP * Math.max(0, l.length - 1), widest = Math.max(0, ...tiers.map(width));
   const perms = l => l.length < 2 || l.length > 5 ? [l] : l.flatMap((x, k) => perms([...l.slice(0, k), ...l.slice(k + 1)]).map(r => [x, ...r]));
