@@ -629,26 +629,27 @@ body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, over the scheme, clear of its column */
 @media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
-.schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; border-radius: 10px; background: color-mix(in srgb, var(--bg) 55%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; filter: drop-shadow(0 0 3px var(--bg)) drop-shadow(0 0 1px var(--bg)); } /* no backing: a halo of the room keeps it legible over the tree */
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
 .schZoom .icon { padding: 4px; }
 .schZoom .icon svg { width: 15px; height: 15px; }
 .schPct { min-width: 3.4em; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
 .schPct:hover { background: var(--hover); color: var(--fg); }
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
-.schCanvas { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: calc(var(--head) + 76px) 240px var(--talk) 64px; scroll-padding: calc(var(--head) + 76px) 240px calc(var(--talk) + 84px) 64px; /* clear of the island's doings at the top, of the zoom and legend at the right */ /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
+.schCanvas { --pt: calc(var(--head) + 76px); --pr: 240px; --pl: 64px; --sx: max(240px, 33cqw); --sy: max(240px, 33cqh); /* the clear area: off the island's doings at the top, the zoom and legend at the right, the talk below; and around all of it an equal slack to move the space past its edges */
+  position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: var(--pt) var(--pr) var(--talk) var(--pl); scroll-padding: var(--pt) var(--pr) calc(var(--talk) + 84px) var(--pl); /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
   --fade: linear-gradient(transparent, #000 14px, #000 calc(100% - var(--talk)), rgb(0 0 0 / .45) calc(100% - var(--talk) + 48px)); /* under the talk the tree is faint */
   -webkit-mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
   mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
 .schCanvas::-webkit-scrollbar { display: none; }
 .schCanvas.drag { cursor: grabbing; }
-.schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
+.schSize { position: relative; margin: 0 auto; padding: var(--sy) var(--sx); box-sizing: content-box; } /* a tree narrower than the panel stands in its middle; the slack is its own padding, not the canvas's, which the canvas's height could not hold */
 /* The sections side by side in one space, their tops in a line, each named over its tree, quietly. */
 .sSec, .sTree { position: absolute; top: 0; }
 .sTree { top: 30px; left: 0; }
 .sSecT { padding-left: 20px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 .sSec > .sTree > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.schPlane { position: absolute; left: var(--sx); top: var(--sy); transform-origin: 0 0; }
 .schPlane > svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); --row: color-mix(in srgb, var(--fg) 7%, var(--panel)); line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; }
@@ -660,11 +661,12 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent:has(.av) .ic { top: -10px; left: -6px; width: 24px; height: 24px; border: 0; background: none; }
-.sBox.t-agent .ic:has(> .faces) { width: auto; top: -23px; } /* several faces stand over the box's edge, clear of its title */
+.sBox.t-agent .ic:has(> :is(.faces, .cnt)) { top: -10px; left: auto; right: calc(100% - 18px); width: auto; } /* several faces, or a role's count, at a single face's height, its right edge where a face's is, growing to the left, clear of the title */
 .sBox .faces { display: flex; }
 .sBox .faces .av { box-shadow: 0 0 0 1.5px var(--panel); }
 .sBox .faces .av + .av { margin-left: -9px; }
-.sBox .ic:has(> .cnt) { width: auto; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.sBox .faces .more { display: grid; place-items: center; min-width: 22px; height: 22px; margin-left: -6px; padding: 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--panel); box-shadow: 0 0 0 1.5px var(--panel); color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sBox .ic:has(> .cnt) { width: auto; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox .cnt { color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
 .schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
@@ -693,7 +695,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .schLegend { display: flex; flex-direction: column; gap: 3px; max-width: 190px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
-@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { padding-inline: 32px 140px; scroll-padding-inline: 32px 140px; } } /* narrow, the column keeps the zoom alone */
+@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } } /* narrow, the column keeps the zoom alone */
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1377,7 +1379,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1437,7 +1439,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -3620,23 +3622,26 @@ function drawTree(fresh) {
   schemeDirty = false;
   const plane = $('.schPlane'), canvas = $('.schCanvas');
   plane.replaceChildren();
-  let x = 0, H = 0;
-  secAt = s.sections.map((sec, i) => {
-    const part = drawSection(sec, i);
-    part.el.style.left = x + 'px';
-    const at = {x, w: part.w, roots: part.roots};
-    x += part.w + SECGAP;
-    H = Math.max(H, part.h);
+  // Sections go side by side, tops in a line, while the line stays about as wide as the view's proportions ask for
+  // their area; then a next line under it: the space fills evenly, no wide empty band beside a short section.
+  const parts = s.sections.map((sec, i) => drawSection(sec, i)), v = clear(canvas);
+  const target = Math.max(...parts.map(p => p.w), Math.sqrt(parts.reduce((a, p) => a + p.w * p.h, 0) * Math.max(.5, (v.r - v.l) / Math.max(1, v.b - v.t))));
+  let x = 0, y = 0, line = 0, W = 0;
+  secAt = parts.map(p => {
+    if (x && x + p.w > target) [x, y, line] = [0, y + line + SECGAP, 0];
+    Object.assign(p.el.style, {left: x + 'px', top: y + 'px'});
+    const at = {x, y, w: p.w, h: p.h, roots: p.roots};
+    [x, W, line] = [x + p.w + SECGAP, Math.max(W, x + p.w), Math.max(line, p.h)];
     return at;
   });
-  Object.assign(plane.style, {width: x - SECGAP + 'px', height: H + 'px'});
+  Object.assign(plane.style, {width: W + 'px', height: y + line + 'px'});
   legendAt = -1;
   schemeLegend();
   zoomTo(zoom);
-  if (fresh) { // the top of the space, its left edge with the first section's title when its roots fit in sight from there, else the roots in the middle
-    const r = secAt[0].roots, cs = getComputedStyle(canvas), pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+  if (fresh) { // the top of the space in the clear area, its left edge with the first section's title when its roots fit in sight from there, else the roots in its middle; never the slack
+    const r = secAt[0].roots, v = clear(canvas), [ox, oy] = origin();
     const mid = r.length ? (Math.min(...r) + Math.max(...r)) / 2 : secAt[0].w / 2, right = r.length ? Math.max(...r) + BOX / 2 : secAt[0].w;
-    [canvas.scrollLeft, canvas.scrollTop] = [pl + right * zoom <= canvas.clientWidth - pr ? 0 : Math.max(0, pl + mid * zoom - (canvas.clientWidth - pr + pl) / 2), 0];
+    [canvas.scrollLeft, canvas.scrollTop] = [ox - (v.l + right * zoom <= v.r ? v.l : (v.l + v.r) / 2 - mid * zoom), oy - v.t];
   }
   markSpot();
 }
@@ -3648,16 +3653,34 @@ function drawTree(fresh) {
 // as near the mean of its neighbours as its row lets it, and boxes are measured
 // for their rows' heights.
 const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 12, SG = 8; // a column hangs IND in, SG apart
+const LSLOT = 10, LGAP = 14, CG = 56; // left to right: a point's lane, the gap down a level's column, the gap between columns
 function drawSection(sec, si) {
-  const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree);
+  const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
   $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
   const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v);
   const ups = new Map(), downs = new Map(), stack = new Map(), hung = new Set();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
-  for (const id of byId.keys()) if (!downs.has(id) && ups.get(id)?.length === 1) { add(stack, ups.get(id)[0], id); hung.add(id); }
+  const leaf = (c, p) => !downs.has(c) && ups.get(c)?.length === 1 && ups.get(c)[0] === p; // a leaf of this parent alone
+  for (const [p, kids] of downs) if (kids.every(c => leaf(c, p))) for (const c of kids) { add(stack, p, c); hung.add(c); } // a parent's leaves hang only when all its children are such
   const layered = edges.filter(e => !hung.has(String(e.to)));
+  // Boxes first, all in the plane, to be measured: left to right, a box's height is its size across its level.
+  const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
+  for (const [id, n] of byId) {
+    const t = String(n.title || id), g = TYPES[n.type];
+    const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
+    const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
+    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
+    [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id, si, 0, 'button'];
+    if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
+    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
+    b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
+    boxes.set(id, b);
+  }
+  tree.replaceChildren(...boxes.values());
+  const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
+  const tall = id => (stack.get(id) || []).reduce((a, c) => a + SG + ht.get(c), ht.get(id)); // a box and its column
   const level = new Map();
   const depth = (id, seen) => {
     if (level.has(id)) return level.get(id);
@@ -3668,9 +3691,22 @@ function drawSection(sec, si) {
     level.set(id, l);
     return l;
   };
-  const rows = [];
-  for (const id of byId.keys()) if (!hung.has(id)) (rows[depth(id, new Set())] ??= []).push(id);
-  for (let i = 0; i < rows.length; i++) rows[i] ??= [];
+  for (const id of byId.keys()) if (!hung.has(id)) depth(id, new Set());
+  // Siblings stand on one level: each child of a parent at the deepest of them, those under it pushed down after it;
+  // only an edge that went down at first is kept going down, so a cycle settles.
+  const forward = layered.map(e => [String(e.from), String(e.to)]).filter(([f, t]) => level.get(t) > level.get(f));
+  for (let it = 0, moved = true; moved && it < 4 * byId.size; it++) {
+    moved = false;
+    for (const kids of downs.values()) {
+      const ks = kids.filter(k => !hung.has(k)), m = Math.max(...ks.map(k => level.get(k)));
+      for (const k of ks) if (level.get(k) < m) { level.set(k, m); moved = true; }
+    }
+    for (const [f, t] of forward) if (level.get(t) <= level.get(f)) { level.set(t, level.get(f) + 1); moved = true; }
+  }
+  const used = [...new Set(level.values())].sort((a, b) => a - b); // no level left empty
+  for (const [id, l] of level) level.set(id, used.indexOf(l));
+  const rows = used.map(() => []);
+  for (const id of byId.keys()) if (!hung.has(id)) rows[level.get(id)].push(id);
   // An edge is a chain of points, a point in each level it crosses: its line runs in that point's slot, never under a box.
   const chains = layered.map((e, i) => {
     const f = String(e.from), t = String(e.to), c = [f];
@@ -3684,7 +3720,9 @@ function drawSection(sec, si) {
   });
   const up2 = new Map(), down2 = new Map();
   for (const c of chains) for (let i = 1; i < c.length; i++) { add(up2, c[i], c[i - 1]); add(down2, c[i - 1], c[i]); }
-  const wide = id => byId.has(id) ? BOX : SLOT, sep = (a, b) => (wide(a) + wide(b)) / 2 + (byId.has(a) && byId.has(b) ? GX : 8);
+  // Across a level: a box's width top-down, its block's height (the box and its hung column) left to right; a point's slot or lane; the gap.
+  const wide = id => byId.has(id) ? lr ? tall(id) : BOX : lr ? LSLOT : SLOT;
+  const sep = (a, b) => (wide(a) + wide(b)) / 2 + (byId.has(a) && byId.has(b) ? lr ? LGAP : GX : lr ? 6 : 8);
   const at = new Map(), place = () => rows.forEach(r => { // centres packed, a level centred on 0
     let x = 0;
     r.forEach((id, i) => { if (i) x += sep(r[i - 1], id); at.set(id, x); });
@@ -3717,48 +3755,37 @@ function drawSection(sec, si) {
     for (const r of rows.slice(0, -1).reverse()) settle(r, id => mean(id, down2.get(id)));
   }
   for (const r of rows) settle(r, id => mean(id, both(id)));
-  // Boxes first, all in the plane, to be measured; then where they stand.
-  const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
-  for (const [id, n] of byId) {
-    const t = String(n.title || id), g = TYPES[n.type];
-    const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
-    const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? el('b', 'cnt', String(roleNames(String(n.role)).length)) : g ? glyph(g) : null; // a role: how many of it are at work now
-    const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null); // a path breaks after a slash
-    [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [pathOf(n), id, si, 0, 'button'];
-    if (!faces.length && n.role) b.dataset.agents = n.role;
-    b.dataset.tip = [t, n.sub, [n.size, n.who].filter(Boolean).join(' · '), n.note, n.warn && '⚠ ' + n.warn].filter(Boolean).join('\n');
-    b.style.width = (hung.has(id) ? BOX - IND : BOX) + 'px';
-    boxes.set(id, b);
-  }
-  tree.replaceChildren(...boxes.values());
-  const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
-  const tall = id => (stack.get(id) || []).reduce((a, c) => a + SG + ht.get(c), ht.get(id)); // a box and its column
+  // Where each stands. Top-down: a row a level, its height its tallest block; X is a centre across. Left to right:
+  // a column a level, BOX wide; Y is a centre down it, a block's middle.
   const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
-  const w = hi - lo + 2 * PAD, top = [], h = [];
+  const top = [], h = [], A = id => at.get(id) - lo + PAD, colX = k => PAD + k * (BOX + CG);
   rows.forEach((r, i) => { h[i] = Math.max(0, ...r.filter(id => byId.has(id)).map(tall)); top[i] = i ? top[i - 1] + h[i - 1] + GY : PAD; });
-  const H = (top.at(-1) || 0) + (h.at(-1) || 0) + PAD;
-  const X = id => at.get(id) - lo + PAD; // a box's or a point's centre
+  const w = lr ? 2 * PAD + rows.length * (BOX + CG) - CG : hi - lo + 2 * PAD, H = lr ? hi - lo + 2 * PAD : (top.at(-1) || 0) + (h.at(-1) || 0) + PAD;
+  const left = id => lr ? colX(level.get(id)) : A(id) - BOX / 2, up = id => lr ? A(id) - tall(id) / 2 : top[level.get(id)]; // a box's corner
   for (const r of rows) for (const id of r.filter(id => byId.has(id))) {
-    let y = top[level.get(id)];
-    Object.assign(boxes.get(id).style, {left: X(id) - BOX / 2 + 'px', top: y + 'px'});
+    let y = up(id);
+    Object.assign(boxes.get(id).style, {left: left(id) + 'px', top: y + 'px'});
     y += ht.get(id);
-    for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: X(id) - BOX / 2 + IND + 'px', top: (y += SG) + 'px'}); y += ht.get(c); }
+    for (const c of stack.get(id) || []) { Object.assign(boxes.get(c).style, {left: left(id) + IND + 'px', top: (y += SG) + 'px'}); y += ht.get(c); }
   }
   Object.assign(tree.style, {width: w + 'px', height: H + 'px'});
   Object.assign(wrap.style, {width: w + 'px', height: H + LABEL + 'px'});
-  // Edges under the boxes, smooth: down from the box (or out of its side to a lane right of its column) to the bottom of
-  // its row, a curve across the gap that leaves and enters upright, straight through a row in a point's slot, into
-  // the child's top. A box's several ends spread along its edge, in the order of where they lead.
-  const outs = new Map(), ins = new Map(), sx = [], tx = [];
+  // Edges under the boxes, smooth. Top-down: down from the box (or out of its side to a lane right of its column) to the
+  // bottom of its row, a curve across the gap that leaves and enters upright, straight through a row in a point's slot,
+  // into the child's top. Left to right: out of the box's right side, a curve across the gap between columns that leaves
+  // and enters level, straight through a column in a point's lane, into the child's left side. A box's several ends
+  // spread along its edge, in the order of where they lead.
+  const outs = new Map(), ins = new Map(), s0 = [], s1 = [];
   chains.forEach((c, n) => { add(outs, c[0], n); add(ins, c.at(-1), n); });
+  const across = id => lr ? (byId.has(id) ? up(id) + ht.get(id) / 2 : A(id)) : A(id); // where a line meets a box or point, across the levels
   const spread = (m, near, put, lane) => { for (const [id, ns] of m) {
-    ns.sort((a, b) => X(near(a)) - X(near(b)));
-    const step = Math.min(12, BOX * .6 / Math.max(1, ns.length - 1));
-    ns.forEach((n, i) => { put[n] = lane(id) ?? X(id) + (i - (ns.length - 1) / 2) * step; });
+    ns.sort((a, b) => across(near(a)) - across(near(b)));
+    const step = Math.min(lr ? 8 : 12, (lr ? ht.get(id) : BOX) * .6 / Math.max(1, ns.length - 1));
+    ns.forEach((n, i) => { put[n] = lane(id) ?? across(id) + (i - (ns.length - 1) / 2) * step; });
   } };
-  spread(outs, n => chains[n][1], sx, id => stack.has(id) ? X(id) + BOX / 2 + 7 : null);
-  spread(ins, n => chains[n].at(-2), tx, () => null);
-  const curve = (x1, y1, x2, y2) => (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // upright at both ends; a way up loops out below and in above
+  spread(outs, n => chains[n][1], s0, id => !lr && stack.has(id) ? A(id) + BOX / 2 + 7 : null);
+  spread(ins, n => chains[n].at(-2), s1, () => null);
+  const curve = (x1, y1, x2, y2) => lr ? (t => `C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`)(Math.max(Math.abs(x2 - x1) / 2, 24)) : (t => `C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`)(Math.max(Math.abs(y2 - y1) / 2, 24)); // level (or upright) at both ends; a way back loops out and in
   const svg = svgEl('svg', {width: w, height: H});
   if (!si) svg.innerHTML = ['link', 'use'].map(k => `<marker id="mk-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto"><path class="mk-${k}" d="M0 0 8 4 0 8z"/></marker>`).join('');
   const line = (e, d) => {
@@ -3771,30 +3798,44 @@ function drawSection(sec, si) {
   };
   layered.forEach((e, n) => {
     const c = chains[n], f = c[0], t = c.at(-1), k0 = level.get(f);
-    const yb = top[k0] + ht.get(f), xr = X(f) + BOX / 2;
-    let x = sx[n], y = top[k0] + h[k0], d = (stack.has(f) ? `M${xr} ${yb - 12}H${x - 5}Q${x} ${yb - 12} ${x} ${yb - 7}` : `M${x} ${yb}`) + `V${y}`;
-    for (let i = 1; i < c.length; i++) {
-      const k = level.get(c[i]), nx = c[i] === t ? tx[n] : X(c[i]);
-      d += curve(x, y, nx, top[k]);
-      [x, y] = [nx, top[k]];
-      if (c[i] !== t) d += `V${y = top[k] + h[k]}`; // through the row, in its slot
+    let x, y, d;
+    if (lr) {
+      [x, y] = [colX(k0) + BOX, s0[n]];
+      d = `M${x} ${y}`;
+      for (let i = 1; i < c.length; i++) {
+        const k = level.get(c[i]), ny = c[i] === t ? s1[n] : A(c[i]);
+        d += curve(x, y, colX(k), ny);
+        [x, y] = [colX(k), ny];
+        if (c[i] !== t) d += `H${x = colX(k) + BOX}`; // through the column, in its lane
+      }
+    } else {
+      const yb = top[k0] + ht.get(f), xr = A(f) + BOX / 2;
+      [x, y] = [s0[n], top[k0] + h[k0]];
+      d = (stack.has(f) ? `M${xr} ${yb - 12}H${x - 5}Q${x} ${yb - 12} ${x} ${yb - 7}` : `M${x} ${yb}`) + `V${y}`;
+      for (let i = 1; i < c.length; i++) {
+        const k = level.get(c[i]), nx = c[i] === t ? s1[n] : A(c[i]);
+        d += curve(x, y, nx, top[k]);
+        [x, y] = [nx, top[k]];
+        if (c[i] !== t) d += `V${y = top[k] + h[k]}`; // through the row, in its slot
+      }
     }
     line(e, d);
   });
   for (const e of edges.filter(e => hung.has(String(e.to)))) { // a column's connector: down its parent's left, a rounded turn into the child's side
-    const f = String(e.from), c = boxes.get(String(e.to)), x = X(f) - BOX / 2 + IND / 2, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
-    line(e, `M${x} ${top[level.get(f)] + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
+    const f = String(e.from), c = boxes.get(String(e.to)), x = left(f) + IND / 2, y = c.offsetTop + Math.min(ht.get(String(e.to)) / 2, 16);
+    line(e, `M${x} ${up(f) + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   tree.prepend(svg);
-  return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(X)};
+  return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2)};
 }
 // schemeLegend: the kinds of line and the types the space has, the lines in the words of the section nearest the
 // view's middle, if it gives its own; called again as the space is moved.
 function schemeLegend() {
   const c = $('.schCanvas'), s = schemeData;
   if (!s || !secAt.length) return;
-  const cs = getComputedStyle(c), mid = (c.scrollLeft + (c.clientWidth + parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2 - $('.schSize').offsetLeft) / zoom; // the middle of what is in sight, clear of the column, in the plane
-  const near = secAt.reduce((b, a, i) => Math.abs(a.x + a.w / 2 - mid) < Math.abs(secAt[b].x + secAt[b].w / 2 - mid) ? i : b, 0);
+  const v = clear(c), [ox, oy] = origin(), mx = (c.scrollLeft + (v.l + v.r) / 2 - ox) / zoom, my = (c.scrollTop + (v.t + v.b) / 2 - oy) / zoom; // the middle of what is in sight, clear of the column, in the plane
+  const far = a => Math.hypot(Math.max(a.x - mx, 0, mx - a.x - a.w), Math.max(a.y - my, 0, my - a.y - a.h)); // 0 within it
+  const near = secAt.reduce((b, a, i) => far(a) < far(secAt[b]) ? i : b, 0);
   if (near === legendAt) return;
   legendAt = near;
   const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...s.sections[near].legend};
@@ -3806,17 +3847,22 @@ function schemeLegend() {
 // panel's width; Ctrl/⌘ with the wheel or a pinch zooms about the pointer. The plane is scaled, its room with it.
 const ZMIN = .4, ZMAX = 2;
 let zoom = Math.min(ZMAX, Math.max(.1, +prefs.get('schemeZoom') || 1));
+// clear: the part of the canvas in sight and clear of the island, the column and the talk, as its edges from the canvas's.
+const clear = c => (cs => ({l: parseFloat(cs.paddingLeft), t: parseFloat(cs.paddingTop), r: c.clientWidth - parseFloat(cs.paddingRight), b: c.clientHeight - parseFloat(cs.paddingBottom)}))(getComputedStyle(c));
+// origin: where the plane's corner is in the canvas's scroll, past the slack.
+const origin = () => (sz => [sz.offsetLeft + sz.firstChild.offsetLeft, sz.offsetTop + sz.firstChild.offsetTop])($('.schSize'));
 function zoomTo(z, cx, cy) {
-  const c = $('.schCanvas'), p = $('.schPlane');
+  const c = $('.schCanvas'), p = $('.schPlane'), sz = $('.schSize');
   cx ??= c.clientWidth / 2;
   cy ??= c.clientHeight / 2;
-  const cs = getComputedStyle(c), pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop);
-  const ax = (c.scrollLeft + cx - pl) / zoom, ay = (c.scrollTop + cy - pt) / zoom; // the point of the tree under (cx, cy) stays there
+  let [ox, oy] = origin();
+  const ax = (c.scrollLeft + cx - ox) / zoom, ay = (c.scrollTop + cy - oy) / zoom; // the point of the tree under (cx, cy) stays there
   zoom = Math.min(ZMAX, z);
   prefs.set('schemeZoom', zoom);
   p.style.transform = zoom === 1 ? '' : `scale(${zoom})`;
-  Object.assign($('.schSize').style, {width: p.offsetWidth * zoom + 'px', height: p.offsetHeight * zoom + 'px'});
-  [c.scrollLeft, c.scrollTop] = [ax * zoom + pl - cx, ay * zoom + pt - cy];
+  Object.assign(sz.style, {width: p.offsetWidth * zoom + 'px', height: p.offsetHeight * zoom + 'px'});
+  [ox, oy] = origin();
+  [c.scrollLeft, c.scrollTop] = [ax * zoom + ox - cx, ay * zoom + oy - cy];
   $('.schPct').textContent = Math.round(zoom * 100) + '%';
 }
 const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), cx, cy); // fit may have gone below the range: further out stays, in comes back to it
@@ -3829,7 +3875,14 @@ function schemeInfo(b) {
   $('.schInfo').replaceChildren(el('code', '', n.title || n.id), ...[n.sub, names, n.size, n.who, n.note].filter(Boolean).map(x => ' · ' + x), ...n.warn ? [el('span', 'w', ' ⚠ ' + n.warn)] : []);
 }
 // roleNames: the agents of a role at work in Crew now: the responsible of the rooms not put away whose person has that role.
-const roleNames = role => [...new Set(allRooms.filter(r => !r.archived && r.responsible && people[r.responsible]?.role === role).map(r => r.responsible))].sort();
+const roleNames = role => {
+  const last = new Map(); // the most recently active first
+  for (const r of allRooms) if (!r.archived && r.responsible && people[r.responsible]?.role === role) last.set(r.responsible, Math.max(last.get(r.responsible) || 0, r.last || 0));
+  return [...last.keys()].sort((a, b) => last.get(b) - last.get(a));
+};
+// A role's node tells who of it is at work: up to three faces, then how many more; its sub line starts with how many in all.
+const roleBadge = names => names.length ? el('span', 'faces', ...names.slice(0, 3).map(x => avatar(x)), names.length > 3 ? el('b', 'more', '+' + (names.length - 3)) : null) : el('b', 'cnt', '0');
+const roleSub = (k, sub) => [T.nowN(k), sub].filter(Boolean).join(' · ');
 // markSpot lights the node picked and its edges, the rest a little dimmed; it gives back the node's box.
 function markSpot() {
   const plane = $('.schPlane'), b = spot ? [...plane.querySelectorAll('.sBox')].find(x => x.dataset.path === spot) : null, id = b?.dataset.id, near = new Set(), own = b?.closest('.sSec');
@@ -3854,7 +3907,12 @@ function pickSpot(path, show) {
 $('.schOut').onclick = () => zoomBy(1 / 1.25);
 $('.schIn').onclick = () => zoomBy(1.25);
 $('.schPct').onclick = () => zoomTo(1);
-$('.schFit').onclick = () => (c => { zoomTo((c.clientWidth - parseFloat(getComputedStyle(c).paddingLeft) - parseFloat(getComputedStyle(c).paddingRight)) / $('.schPlane').offsetWidth); c.scrollTo(0, 0); })($('.schCanvas')); // all of it, from its top
+$('.schFit').onclick = () => { // all of the space, not its slack, in the clear area: its middle across, its top at the top
+  const c = $('.schCanvas'), p = $('.schPlane'), v = clear(c);
+  zoomTo(Math.min((v.r - v.l) / p.offsetWidth, (v.b - v.t - 16) / p.offsetHeight));
+  const [ox, oy] = origin();
+  [c.scrollLeft, c.scrollTop] = [ox + p.offsetWidth * zoom / 2 - (v.l + v.r) / 2, oy - v.t];
+};
 [[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
@@ -3902,7 +3960,11 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
-  for (const b of document.querySelectorAll('.sBox[data-agents]')) b.querySelector('.cnt').textContent = roleNames(b.dataset.agents).length; // a scheme's count of a role, live
+  for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
+    const names = roleNames(b.dataset.agents);
+    b.querySelector('.ic').replaceChildren(roleBadge(names));
+    b.querySelector('small').textContent = roleSub(names.length, b.dataset.sub);
+  }
   if (room !== HOME && room !== SETTINGS) headButtons();
   if (room === HOME) renderHome();
 }
