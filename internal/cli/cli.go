@@ -79,6 +79,7 @@ Usage:
                                              (default: you) when it changes; stop when it matches RE;
                                              a run longer than --timeout (2h at most) is cut and fails
   crew loop stop NAME | crew loops         stop a loop | list this device's loops
+  crew loop NAME -- CMD ARGS                give a running loop another command; its pace, what it said and saw stay
   crew gitlab MR_URL                        what changed on a merge request since the last look, a line a change, in Russian:
                                              state, pipeline, failed jobs, threads, 🔒 when frozen
   crew jira TICKET_URL                      the same for a ticket: status, its audit and devtest, others' newest comment;
@@ -229,6 +230,9 @@ var commands = map[string]command{
 	"loop": {flags: []string{"every", "max", "slowest", "timeout", "to", "until"}, write: true, run: func(x call) error {
 		if len(x.pos) == 2 && x.pos[0] == "stop" && len(x.tail) == 0 {
 			return loopStop(x.c, x.as, x.pos[1])
+		}
+		if len(x.pos) == 1 && len(x.tail) > 0 && len(x.fl) == 0 {
+			return loopRepoint(x.c, x.pos[0], x.tail)
 		}
 		return loopCmd(x.c, x.as, x.pos, x.fl, x.tail)
 	}},
@@ -1000,6 +1004,29 @@ func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, ta
 		return err
 	}
 	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
+	return nil
+}
+
+// loopRepoint: crew loop NAME -- CMD gives a running loop another command,
+// pinned to this shell's PATH and directory as a new loop's is; the rest of
+// it stays.
+func loopRepoint(c *client.Client, name string, cmd []string) error {
+	var err error
+	if cmd[0], err = exec.LookPath(cmd[0]); err != nil {
+		return err
+	}
+	if cmd[0], err = filepath.Abs(cmd[0]); err != nil {
+		return err
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	var lp loop.Loop
+	if err := c.Post("/api/loop/cmd", map[string]any{"name": name, "cmd": cmd, "dir": dir}, &lp); err != nil {
+		return err
+	}
+	fmt.Printf("loop %s now runs %s\n", lp.Name, strings.Join(lp.Cmd, " "))
 	return nil
 }
 

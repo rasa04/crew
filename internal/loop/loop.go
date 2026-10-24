@@ -117,8 +117,39 @@ func Offline(host string) error { return fmt.Errorf("нет связи с %s", h
 
 var OfflineRe = regexp.MustCompile(`нет связи с (\S+)$`)
 
-// NowPath: where a loop's watcher keeps where things stand.
+// NowPath: where a loop's command keeps where things stand, in words for
+// people (CREW_NOW); the page shows it for the loop.
 func NowPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".now") }
+
+// StatePath: where a loop's command keeps what it saw (CREW_STATE), to say
+// next time only what changed; files beside it named <loop>.<part>.json are its too.
+func StatePath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".json") }
+
+// ChecksPath: where a loop's command says what it asks and when
+// (CREW_CHECKS): [{"url": …, "next": unix ms}], next 0 at the loop's own
+// next run. With none, the loop asks its command.
+func ChecksPath(dir, loop string) string { return filepath.Join(dir, "watch", loop+".checks.json") }
+
+// Check: one thing a loop asks, and when it asks it next (unix ms).
+type Check struct {
+	URL  string `json:"url"`
+	Next int64  `json:"next"`
+}
+
+// Checks: what a loop asks and when, as its command says, or its command.
+func Checks(dir string, lp Loop) []Check {
+	next := max(lp.Ran+lp.Pace().Milliseconds(), time.Now().UnixMilli()) // overdue: it is running
+	var out []Check
+	if b, err := os.ReadFile(ChecksPath(dir, lp.Name)); err != nil || json.Unmarshal(b, &out) != nil || len(out) == 0 {
+		return []Check{{strings.Join(lp.Cmd, " "), next}}
+	}
+	for i := range out {
+		if out[i].Next < next {
+			out[i].Next = next
+		}
+	}
+	return out
+}
 
 // Watches tells a loop whose command is a watcher: it says only what changed,
 // so the same line twice is news twice: one keeps what it saw, or (crew
@@ -265,6 +296,23 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	return lp, nil
 }
 
+// Repoint gives a running loop another command; the rest of it — its
+// pace, what it said and saw, when it ends — stays, and nobody hears of it.
+func (l *Loops) Repoint(name string, cmd []string, dir string) (Loop, error) {
+	if len(cmd) == 0 {
+		return Loop{}, errors.New("a loop needs a command")
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	lr := l.m[name]
+	if lr == nil {
+		return Loop{}, fmt.Errorf("no loop %s here", name)
+	}
+	lr.Cmd, lr.Dir = cmd, dir
+	l.save()
+	return lr.Loop, nil
+}
+
 // Stop asks a loop to end; it reports in its room once it has.
 func (l *Loops) Stop(name, by string) error {
 	l.mu.Lock()
@@ -356,7 +404,10 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			wait = 0
 			continue
 		}
-		out, failed := l.exec(ctx, lr.Loop, asked)
+		l.mu.Lock()
+		cur := lr.Loop // Repoint may change its command meanwhile
+		l.mu.Unlock()
+		out, failed := l.exec(ctx, cur, asked)
 		asked = false
 		// Stopped, the run was cut and says nothing; the daemon going down let
 		// it end, and its report is said (the watcher has kept what it saw),
@@ -443,7 +494,8 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
 	// Whoever started the daemon, crew in the command writes as the loop, never as the human.
-	cmd.Env = append(os.Environ(), "CREW_LOOP="+lp.Name, "CREW_ROOM="+lp.Room, "CREW_LAST="+lp.Last, "CREW_AGENT=1", "CREW_AS="+lp.Name)
+	cmd.Env = append(os.Environ(), "CREW_LOOP="+lp.Name, "CREW_ROOM="+lp.Room, "CREW_LAST="+lp.Last, "CREW_AGENT=1", "CREW_AS="+lp.Name,
+		"CREW_STATE="+StatePath(l.dir, lp.Name), "CREW_NOW="+NowPath(l.dir, lp.Name), "CREW_CHECKS="+ChecksPath(l.dir, lp.Name))
 	if asked {
 		cmd.Env = append(cmd.Env, "CREW_ASKED=1")
 	}

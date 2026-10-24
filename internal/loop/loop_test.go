@@ -543,3 +543,37 @@ func TestClipKeepsTheReport(t *testing.T) {
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "loops.json", &[]Loop{})
 }
+
+// A loop's command gets where to keep what it saw, where things stand and
+// what it asks; repointed, the loop runs the new command and keeps the rest.
+func TestLoopToolsAndRepoint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	l, err := Open(t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+	write := `echo "$CREW_STATE $CREW_NOW" && echo '[{"url":"u1","next":0}]' > "$CREW_CHECKS"`
+	lp, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", write}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := nextText(t, sb); got != StatePath(dir, "ci")+" "+NowPath(dir, "ci") {
+		t.Fatalf("paths: %q", got)
+	}
+	if c := Checks(dir, lp); len(c) != 1 || c[0].URL != "u1" || c[0].Next < time.Now().UnixMilli() {
+		t.Fatalf("checks: %+v", c)
+	}
+	got, err := l.Repoint("ci", []string{"echo", "new"}, dir)
+	if err != nil || got.Cmd[0] != "echo" || got.Task != lp.Task || got.Ends != lp.Ends {
+		t.Fatalf("repointed: %+v %v", got, err)
+	}
+	if _, err := l.Repoint("nope", []string{"true"}, dir); err == nil {
+		t.Error("no such loop repointed")
+	}
+}

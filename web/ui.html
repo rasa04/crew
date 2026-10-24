@@ -1403,14 +1403,6 @@ const T = RU ? {
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
-  chip: {accepted: 'принято', todo: 'к выполнению', work: {wait: 'ждёт начала', run: 'в работе', ok: 'сделано · ждёт ИИ-аудита', fail: 'застряла', part: 'в работе', skip: 'в работе'},
-    ai: {wait: 'ИИ-аудит', run: 'ИИ-аудит', ok: 'ИИ ок · ждёт сборки', fail: 'находки ИИ', part: 'ИИ-аудит', skip: 'без ИИ'},
-    build: {wait: 'ждёт сборки', run: 'собирается', ok: 'собрано · ждёт e2e', fail: 'сборка упала', part: 'сборка', skip: 'без сборки'},
-    e2e: {wait: 'ждёт e2e', run: 'e2e идёт', ok: 'e2e готово · ждёт аудитов', fail: 'e2e упал', skip: 'без e2e'}, both: 'аудит и QA',
-    audit: {wait: 'на аудите', run: 'аудит идёт', fail: 'аудит не ок', part: 'аудит'},
-    qa: {wait: 'ждёт QA', run: 'у QA', fail: 'баги QA', part: 'QA'},
-    ship: {wait: 'к отгрузке', run: 'в отгрузке', ok: 'отгружено'}, prod: {run: 'отгружено', wait: 'пора принять', ok: 'принято'},
-    part: 'не всё'},
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в crew».',
@@ -1461,14 +1453,6 @@ const T = RU ? {
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
-  chip: {accepted: 'accepted', todo: 'to do', work: {wait: 'not started', run: 'at work', ok: 'done · AI audit next', fail: 'stuck', part: 'at work', skip: 'at work'},
-    ai: {wait: 'AI audit', run: 'AI audit', ok: 'AI ok · build next', fail: 'AI findings', part: 'AI audit', skip: 'no AI'},
-    build: {wait: 'build waits', run: 'building', ok: 'built · e2e next', fail: 'build failed', part: 'build', skip: 'no build'},
-    e2e: {wait: 'e2e waits', run: 'e2e running', ok: 'e2e done · audits next', fail: 'e2e failed', skip: 'no e2e'}, both: 'audit and QA',
-    audit: {wait: 'in audit', run: 'auditing', fail: 'audit failed', part: 'audit'},
-    qa: {wait: 'QA waits', run: 'in QA', fail: 'QA bugs', part: 'QA'},
-    ship: {wait: 'ready to ship', run: 'shipping', ok: 'shipped'}, prod: {run: 'shipped', wait: 'time to accept', ok: 'accepted'},
-    part: 'partial'},
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Crew.',
@@ -1738,7 +1722,7 @@ function wheel(name) {
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
 // The track and the pipeline come from the Crew plugins' flow (loadFlow): Crew has none of its own.
-let STEPS = [], PIPE = [], STEP_ICONS = {}; // a task's steps in order; the pipeline rooms' steps in order; a step's glyph
+let STEPS = [], PIPE = [], STEP_ICONS = {}, FLOW = {says: {}, together: []}; // a task's steps in order; the pipeline rooms' steps in order; a step's glyph; the flow
 T.steps = {}; T.stepShort = {}; // their words, the flow's too
 const piped = r => !!(r.step || r.scheme || r.pipeline); // listed with the pipeline: a step's room, a scheme's, one of Crew's own
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
@@ -1746,34 +1730,30 @@ const stepOf = v => {
   const t = (v || '').trim(), [w, ...rest] = t.split(/\s+/);
   return STATES.includes(w) ? {s: w, note: rest.join(' ')} : {s: t ? 'run' : '', note: t}; // a bare note is a step under way
 };
-// where: where a task stands, one status — the phase it is in and what it
-// waits for; the steps it stands on go to the tooltip.
+// where: where a task stands, one status: its furthest step and what the flow says of it in that state. Steps that run
+// side by side say as one: a failed one tells, the one behind tells, both done is the next step waiting. The steps it
+// stands on go to the tooltip.
 function where(tr) {
-  if (!tr) return null;
-  const [todo, work, ai, build, e2e, audit, qa, ship, prod, accepted] = ['todo', 'work', 'ai', 'build', 'e2e', 'audit', 'qa', 'ship', 'prod', 'accepted'].map(k => stepOf(tr[k])); // ponytail: chips of a flow with these steps; a flow's own chips when a second flow comes
-  const done = x => x.s === 'ok' || x.s === 'skip', is = (k, text, cls, steps = [k]) => ({k, text, cls, steps});
-  if (accepted.s || prod.s === 'ok') return is('accepted', T.chip.accepted, 'merged', [accepted.s ? 'accepted' : 'prod']);
-  if (prod.s === 'wait') return is('prod', T.chip.prod.wait, 'due'); // the human's to accept: no alarm, a turn of theirs
-  if (prod.s) return is('ship', T.chip.prod.run + (prod.note ? ' · ' + prod.note.replace(/ \d\d:\d\d$/, '') : ''), 'ok', ['prod']);
-  if (ship.s) return is('ship', T.chip.ship[ship.s] || T.chip.ship.run, ship.s === 'wait' ? 'wait' : 'ok');
-  if (audit.s || qa.s) { // the human's audit and QA run side by side: the one behind tells
-    const steps = ['audit', 'qa'].filter(k => tr[k]);
-    if (audit.s === 'fail') return is('audit', T.chip.audit.fail, 'fail', steps);
-    if (qa.s === 'fail') return is('qa', T.chip.qa.fail, 'fail', steps);
-    if (done(audit) && done(qa)) return is('ship', T.chip.ship.wait, 'wait', steps);
-    if (done(audit)) return is('qa', T.chip.qa[qa.s] || T.chip.qa.wait, qa.s || 'wait', steps);
-    if (done(qa)) return is('audit', T.chip.audit[audit.s] || T.chip.audit.wait, audit.s || 'wait', steps);
-    return is('audit', T.chip.both, [audit.s, qa.s].includes('run') ? 'run' : 'wait', steps);
+  if (!tr || !STEPS.length) return null;
+  const x = k => stepOf(tr[k]), done = v => v.s === 'ok' || v.s === 'skip', lang = RU ? 'ru' : 'en';
+  const i = STEPS.reduce((n, k, j) => x(k).s ? j : n, -1);
+  if (i < 0) return null;
+  const say = (k, s, steps = [k]) => {
+    const v = x(k), w = FLOW.says[k]?.[s] || FLOW.says[k]?.['*'], count = (v.note.match(/^\d+\/\d+/) || [''])[0];
+    const text = w ? (w.words?.[lang] || w.words?.en || '').replace('{note}', v.note).replace('{count}', count).replace(/\s+/g, ' ').trim() : `${T.steps[k] || k} · ${T.states[s] || s}`;
+    return {k, text, cls: w?.tone || s, steps};
+  };
+  const k = STEPS[i], g = FLOW.together.find(t => t.steps.includes(k));
+  if (!g) return say(k, x(k).s);
+  const on = g.steps.filter(m => tr[m]), fail = on.find(m => x(m).s === 'fail');
+  if (fail) return say(fail, 'fail', on);
+  if (g.steps.every(m => done(x(m)))) {
+    const next = STEPS[Math.max(...g.steps.map(m => STEPS.indexOf(m))) + 1];
+    return next ? say(next, 'wait', on) : say(k, x(k).s, on);
   }
-  if (e2e.s) {
-    const n = (e2e.note.match(/^\d+\/\d+/) || [])[0];
-    return is('e2e', e2e.s === 'part' ? ['e2e', n, '· ' + T.chip.part].filter(Boolean).join(' ') : T.chip.e2e[e2e.s] + (e2e.s === 'run' && n ? ' ' + n : ''), e2e.s);
-  }
-  if (build.s) return is('build', T.chip.build[build.s], build.s);
-  if (ai.s) return is('ai', T.chip.ai[ai.s], ai.s);
-  if (work.s) return is('work', T.chip.work[work.s], work.s);
-  if (todo.s) return is('todo', T.chip.todo, 'wait');
-  return null;
+  const behind = g.steps.filter(m => !done(x(m)));
+  if (behind.length === 1) return say(behind[0], x(behind[0]).s || 'wait', on);
+  return {k: g.steps[0], text: g.label?.[lang] || g.label?.en || g.steps.map(m => T.steps[m] || m).join(' + '), cls: on.some(m => x(m).s === 'run') ? 'run' : 'wait', steps: on};
 }
 // Each step's icon, drawn like the page's other icons (Lucide).
 const GLYPHS = {
@@ -4423,8 +4403,8 @@ async function pushRow() {
     } catch (e) { $('#err').textContent = e.message; return false; }
   }));
 }
-const connBox = c => sheet('', ...[['GitLab', c.gitlab, '~/.gitlab-token'], ['Jira', c.jira, '~/.jira-token, ~/.jira-email']].map(([name, ok, f]) =>
-  srow(name, ok ? null : T.tokenNone(f), el('span', 'conn' + (ok ? ' ok' : ''), ok ? T.tokenOk : T.tokenMissing))));
+// The outside services the Crew plugins' commands reach, as their flow names them: whether their tokens are there.
+const connBox = cs => sheet('', ...cs.map(c => srow(c.name, c.ready ? null : T.tokenNone(c.files), el('span', 'conn' + (c.ready ? ' ok' : ''), c.ready ? T.tokenOk : T.tokenMissing))));
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
 const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
@@ -4545,7 +4525,7 @@ async function renderSettings() {
     sec(T.roster, T.gendersNote, sheet('', ...rosterRows())),
     sec(T.testers, T.testersNote, testersBox(testers || {})),
     sec(T.rights, T.rightsNote, rightsBox(rts || {})),
-    sec(T.connections, null, connBox(conn || {}))));
+    conn?.length ? sec(T.connections, null, connBox(conn)) : null));
 }
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
@@ -4582,6 +4562,7 @@ function testersBox(m) {
 async function loadFlow() {
   let f;
   try { f = await api('/api/flow'); } catch { return; }
+  FLOW = f;
   STEPS = f.track.map(x => x.step);
   PIPE = f.pipeline.map(x => x.step);
   STEP_ICONS = Object.fromEntries(f.track.map(x => [x.step, x.icon || x.step]));

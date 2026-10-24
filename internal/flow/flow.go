@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // File: where a plugin keeps its flow, at its root.
@@ -34,10 +35,40 @@ type Pipe struct {
 	Responsible string `json:"responsible,omitempty"`
 }
 
+// Say: how a task's status reads when its furthest step is in a state:
+// words by language ({note} the step's note, {count} its n/m), and its tone
+// (ok, run, wait, fail, due, merged); a tone left out is the state's.
+type Say struct {
+	Words map[string]string `json:"words"`
+	Tone  string            `json:"tone,omitempty"`
+}
+
+// Together: steps that run side by side; the one behind tells, and both done
+// is the next step waiting.
+type Together struct {
+	Steps []string          `json:"steps"`
+	Label map[string]string `json:"label,omitempty"` // both under way
+}
+
+// Secret: a token a connection needs, from the environment or a file in the home.
+type Secret struct {
+	Env  string `json:"env,omitempty"`
+	File string `json:"file,omitempty"`
+}
+
+// Connection: an outside service the plugin's commands reach, and the tokens it needs.
+type Connection struct {
+	Name    string   `json:"name"`
+	Secrets []Secret `json:"secrets"`
+}
+
 type Flow struct {
-	Track    []Step   `json:"track"`
-	Pipeline []Pipe   `json:"pipeline"`
-	Clears   []string `json:"clears"` // the steps a push of a task's branch takes back: they were for the code before it
+	Track    []Step                    `json:"track"`
+	Pipeline []Pipe                    `json:"pipeline"`
+	Says     map[string]map[string]Say `json:"says"` // step → state (or *) → how the status reads
+	Together []Together                `json:"together"`
+	Connect  []Connection              `json:"connections"`
+	Clears   []string                  `json:"clears,omitempty"` // ponytail: crew prepush's until the plugin's own hook takes it
 }
 
 // Load: the flows of the Crew plugins Claude Code has installed under its
@@ -48,7 +79,7 @@ func Load(config string) Flow {
 	}
 	b, _ := os.ReadFile(filepath.Join(config, "plugins", "installed_plugins.json"))
 	json.Unmarshal(b, &inst)
-	out, seen := Flow{Track: []Step{}, Pipeline: []Pipe{}, Clears: []string{}}, map[string]bool{}
+	out, seen := Flow{Track: []Step{}, Pipeline: []Pipe{}, Says: map[string]map[string]Say{}, Together: []Together{}, Connect: []Connection{}}, map[string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		for _, i := range inst.Plugins[key] {
 			var f Flow
@@ -58,6 +89,9 @@ func Load(config string) Flow {
 			seen[i.InstallPath] = true
 			out.Track = append(out.Track, f.Track...)
 			out.Pipeline = append(out.Pipeline, f.Pipeline...)
+			maps.Copy(out.Says, f.Says)
+			out.Together = append(out.Together, f.Together...)
+			out.Connect = append(out.Connect, f.Connect...)
 			out.Clears = append(out.Clears, f.Clears...)
 		}
 	}
@@ -70,6 +104,24 @@ func read(p string) []byte { b, _ := os.ReadFile(p); return b }
 func Config() string {
 	home, _ := os.UserHomeDir()
 	return cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude"))
+}
+
+// Ready: whether every token the connection needs is there, in the
+// environment or in its file under home.
+func (c Connection) Ready(home string) bool {
+	for _, s := range c.Secrets {
+		v := ""
+		if s.Env != "" {
+			v = os.Getenv(s.Env)
+		}
+		if v == "" && s.File != "" {
+			v = string(read(filepath.Join(home, s.File)))
+		}
+		if strings.TrimSpace(v) == "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Label: a step's words in lang, else in English, else its name.

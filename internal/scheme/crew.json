@@ -20,8 +20,8 @@
 		"imports": [
 			"internal/agent",
 			"internal/flow",
+			"internal/loop",
 			"internal/scheme",
-			"internal/watcher",
 			"web"
 		],
 		"opens": [
@@ -45,7 +45,8 @@
 		"path": "internal/cli",
 		"imports": [
 			"internal/api",
-			"internal/mcp"
+			"internal/mcp",
+			"internal/watcher"
 		],
 		"opens": [
 			"lock",

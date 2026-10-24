@@ -35,7 +35,6 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/scheme"
 	"github.com/rasa04/crew/internal/store"
-	"github.com/rasa04/crew/internal/watcher"
 	"github.com/rasa04/crew/web"
 )
 
@@ -431,18 +430,25 @@ func (d *Daemon) routes() *http.ServeMux {
 	mux.HandleFunc("GET /api/loops", func(w http.ResponseWriter, r *http.Request) {
 		type view struct {
 			loop.Loop
-			Now    string          `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
-			Checks []watcher.Check `json:"checks"`
+			Now    string       `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
+			Checks []loop.Check `json:"checks"`
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
 			b, _ := os.ReadFile(loop.NowPath(d.Dir, lp.Name))
-			out = append(out, view{lp, string(b), watcher.Checks(d.Dir, lp, s.Card(lp.Room, "mr"))})
+			out = append(out, view{lp, string(b), loop.Checks(d.Dir, lp)})
 		}
 		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/loop", local("loops start from a terminal", takes(func(r *http.Request, lp loop.Loop) (any, error) {
 		return d.loops.Start(lp)
+	})))
+	mux.HandleFunc("POST /api/loop/cmd", local("loops change from a terminal", takes(func(r *http.Request, q struct {
+		Name string
+		Cmd  []string
+		Dir  string
+	}) (any, error) {
+		return d.loops.Repoint(q.Name, q.Cmd, q.Dir)
 	})))
 	mux.HandleFunc("POST /api/loop/stop", local("write stop to the loop instead", takes(func(r *http.Request, q struct{ Name, By string }) (any, error) {
 		if err := d.loops.Stop(q.Name, cmp.Or(q.By, s.Owner())); err != nil {
@@ -596,10 +602,25 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		return fold.LoadRights(d.Dir), nil
 	}))
-	// What the daemon can reach outside: whether the tokens are there, never the tokens.
+	// What the Crew plugins' commands reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
-		_, jiraErr := watcher.JiraAuth()
-		writeJSON(w, map[string]bool{"gitlab": watcher.GitlabToken() != "", "jira": jiraErr == nil})
+		type conn struct {
+			Name  string `json:"name"`
+			Ready bool   `json:"ready"`
+			Files string `json:"files"` // where its tokens go
+		}
+		home, _ := os.UserHomeDir()
+		out := []conn{}
+		for _, c := range flow.Load(flow.Config()).Connect {
+			var files []string
+			for _, s := range c.Secrets {
+				if s.File != "" {
+					files = append(files, "~/"+s.File)
+				}
+			}
+			out = append(out, conn{c.Name, c.Ready(home), strings.Join(files, ", ")})
+		}
+		writeJSON(w, out)
 	})
 	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
 	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
