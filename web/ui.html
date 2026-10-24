@@ -705,10 +705,12 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 #scheme .mk-bg { fill: var(--bg); }
 #scheme .mk-chain { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-linecap: round; }
 #scheme .mk-use { fill: color-mix(in srgb, var(--muted) 60%, transparent); }
-/* A node picked: its edges lit, the rest a little dimmed. */
-.schPlane .e:is(.hot, .lit) { stroke-width: 2.4; }
-.schPlane :is(.e-loads, .e-use):is(.hot, .lit) { stroke: var(--fg); }
-.schPlane .e-link:is(.hot, .lit) { stroke: var(--accent); } /* hot: the picked node's lines; lit: the pointed one's */
+/* A node picked: its edges lit, the rest a little dimmed. Under #scheme as the lines' own look is, or that look wins. */
+#scheme .e:is(.hot, .lit) { stroke-width: 2.4; }
+#scheme .e-use:is(.hot, .lit) { stroke-width: 3; } /* dots: a little bigger to be seen lit */
+#scheme :is(.e-loads, .e-use):is(.hot, .lit) { stroke: var(--fg); }
+#scheme .e-part:is(.hot, .lit) { stroke: color-mix(in srgb, var(--link) 45%, var(--green)); }
+#scheme .e-link:is(.hot, .lit) { stroke: var(--accent); } /* hot: the picked node's lines; lit: the pointed one's */
 .schPlane.picked .e:not(.hot) { opacity: .12; }
 .schPlane.picked .sBox:not(.on, .near) { opacity: .5; }
 .sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
@@ -3788,7 +3790,10 @@ function drawSection(sec, si) {
   const used = [...new Set(level.values())].sort((a, b) => a - b); // no level left empty
   for (const [id, l] of level) level.set(id, used.indexOf(l));
   const rows = used.map(() => []);
-  for (const id of byId.keys()) if (!hung.has(id)) rows[level.get(id)].push(id);
+  // A node with no line in its section (its lines run to other sections) takes no part in the order: nothing pulls it
+  // near the others, and left where the packing put it, it spread its group wide. It stands after its row, below.
+  const lone = [...byId.keys()].filter(id => !hung.has(id) && !ups.has(id) && !downs.has(id));
+  for (const id of byId.keys()) if (!hung.has(id) && !lone.includes(id)) rows[level.get(id)].push(id);
   // An edge is a chain of points, a point in each level it crosses: its line runs in that point's slot, never under a box.
   const chains = layered.map((e, i) => {
     const f = String(e.from), t = String(e.to), c = [f];
@@ -3882,6 +3887,11 @@ function drawSection(sec, si) {
     for (const r of rows.slice(0, -1).reverse()) settle(r, id => median(id, down2.get(id)));
   }
   for (const r of rows) settle(r, id => median(id, both(id)));
+  for (const id of lone) { // right after the last of its row, as close as the gap allows; a row of none, at the left
+    const r = rows[level.get(id)], ends = r.map(x => at.get(x) + wide(x) / 2);
+    at.set(id, (ends.length ? Math.max(...ends) + (lr ? LGAP : GX) : Math.min(0, ...[...at].map(([x, v]) => v - wide(x) / 2))) + wide(id) / 2);
+    r.push(id);
+  }
   // Where each stands. Top-down: a row a level, its height its tallest block; X is a centre across. Left to right:
   // a column a level, BOX wide; Y is a centre down it, a block's middle.
   const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
