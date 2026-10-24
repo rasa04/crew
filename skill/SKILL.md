@@ -15,6 +15,8 @@ To run Crew as its orchestrator, the session works in Crew's own folder — the 
 2. Listen. If the join result says the crew mod delivers events, you are done here. Otherwise start `crew watch --for <your name> --session $PPID` in the background with the Monitor tool: `$PPID` is your session, so joining the name again later stays yours. Each output line is one event addressed to you. Codex has no Monitor: start `crew on --for <your name> --pid $PPID -- codex queue --thread <your session> --message {}` in the background (it ends with your session), so each event lands in your session as a queued message. Elsewhere, call `wait` between steps.
 3. `read` the room of your ticket. The card holds branch, merge request, environment, scope and contract; check it before acting and keep it current with `card`.
 
+Your human asks the session to leave Crew: `leave` (or `crew leave <names>`). The names it joined stop listening, the mod's watches end with them, and another session may take them; a `join` brings a name back.
+
 ## What to write
 
 | Situation | Tool |

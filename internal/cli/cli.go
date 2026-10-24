@@ -83,6 +83,7 @@ Usage:
                                              "нет связи с HOST" as its last error holds the loop until HOST answers
   crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
   crew join NAME                            create an agent identity
+  crew leave NAME[,NAME...]                 its watches here end, and start again only after it joins
   crew mcp                                  MCP server on stdio (Claude Code, Codex)
   crew peer                                 this device's key, peers and their state
   crew peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
@@ -162,6 +163,7 @@ var commands = map[string]command{
 		return platform.OpenURL("http://" + api.UIAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	}},
 	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
+	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
 	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
 	"read":  {flags: []string{"n"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
 	"send":  {flags: []string{"file", "to", "thread"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
@@ -430,6 +432,13 @@ func joinCmd(c *client.Client, pos []string) error {
 	return nil
 }
 
+func leaveCmd(c *client.Client, pos []string) error {
+	if err := need("leave", pos, 1); err != nil {
+		return err
+	}
+	return c.Post("/api/unlisten", map[string][]string{"names": list(pos[0])}, nil)
+}
+
 func roomsCmd(c *client.Client) error {
 	var rooms []store.RoomInfo
 	if err := c.Get("/api/rooms", &rooms); err != nil {
@@ -661,13 +670,17 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
 	if len(names) < 2 {
-		return watchCmd(c, store.Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) })
+		if err := watchCmd(c, store.Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) }); !left(err) {
+			return err
+		}
+		return nil
 	}
 	// Several names in one process (a session's agents): each line goes
 	// out after its name and a tab; a name refused says so on stderr, after
 	// its name too, and the others go on.
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	gone := 0
 	for _, n := range names {
 		wg.Go(func() {
 			err := watchCmd(c, store.Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
@@ -677,11 +690,24 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 			})
 			mu.Lock()
 			defer mu.Unlock()
+			if left(err) {
+				gone++
+			}
 			fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
 		})
 	}
 	wg.Wait()
+	if gone == len(names) {
+		return nil
+	}
 	return errors.New("not listening for any of " + forWhom)
+}
+
+// left: the watch was refused as its name left Crew. It ends done, not
+// failed, so whatever runs it does not start it again.
+func left(err error) bool {
+	var e *client.APIError
+	return errors.As(err, &e) && e.Code == http.StatusGone
 }
 
 // onCmd runs the command after "--" per event, {} replaced by the event's line.

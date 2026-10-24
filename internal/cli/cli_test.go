@@ -253,6 +253,33 @@ func TestPeerEditRestartsDaemon(t *testing.T) {
 	}
 }
 
+// A watch whose name left Crew ends done, so a mod or a Monitor does not
+// start it again.
+func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
+	_, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	for _, n := range []string{"eva", "bob"} {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := leaveCmd(c, []string{"eva,bob"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, names := range []string{"eva", "eva,bob"} {
+		done := make(chan error, 1)
+		go func() { done <- watchFor(c, "", map[string]string{"for": names}) }()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatalf("%s: %v", names, err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: the watch of names that left still listens", names)
+		}
+	}
+}
+
 func TestWatchUnknownNameFails(t *testing.T) {
 	_, c := startTest(t)
 	done := make(chan error, 1)

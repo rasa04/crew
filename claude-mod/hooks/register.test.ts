@@ -616,6 +616,31 @@ test('a name another session holds leaves the shared watch; the others stay in i
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })
 
+test('leaving drops the names saved for the session, every one when none is named', async ($, on) => {
+  quick(on)
+  const files: Record<string, string> = {}
+  const saved = () => JSON.parse(files['/cfg/projects/-w-proj/s1/crew.json'])
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__leave' }, () => ({ result: { content: [{ type: 'text', text: 'Left.' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.write', (_$, e) => {
+    files[e.path] = e.text
+    return { value: undefined }
+  })
+  on('process.spawn', spawnWatch(async function* () {
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(saved()).toEqual({ self: 'boss', names: ['boss', 'sub-1'] }))
+  await $.tool.call({ tool: 'mcp__crew__leave', names: ['sub-1'] })
+  await until(() => expect(saved()).toEqual({ self: 'boss', names: ['boss'] }))
+  await $.tool.call({ tool: 'mcp__crew__leave' })
+  await until(() => expect(saved()).toEqual({ names: [] }))
+})
+
 const EDITOR = `---
 name: crew-agent-editor
 description: Пишет в Jira: комментарии, статусы — по заявкам

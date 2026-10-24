@@ -626,7 +626,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
 }
 
 // REFUSED: what `crew watch` says of a name that is not this session's to watch.
-const REFUSED = /taken by another session|unknown recipient/
+const REFUSED = /taken by another session|unknown recipient|left Crew/
 
 // watchNames runs one `crew watch` for names: with several, each line comes
 // after its name and a tab. A watch that fails (a daemon restarting longer
@@ -848,4 +848,17 @@ export const register: Register = on => {
       ],
     }
   }).catch(($, e, next) => next(e)) // a failure here must never cost the model its join
+
+  // Leaving: the daemon ends the names' watches and refuses them again; the
+  // names saved for the session go, so a reload does not listen again.
+  on('tool.call', { tool: 'mcp__crew__leave' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny !== undefined || ran.isError === true) return ran
+    const given = (e as { names?: unknown }).names
+    const names = Array.isArray(given) && given.length > 0 ? given.filter(n => typeof n === 'string') : [...m.watching]
+    for (const n of names) stopListening($, m, n, 'left Crew')
+    if (m.self !== undefined && names.includes(m.self)) m.self = undefined
+    void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching }))).catch(() => {})
+    return ran
+  }).catch(($, e, next) => next(e))
 }

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -56,6 +58,52 @@ func TestJoinRefusesAnotherSessionsName(t *testing.T) {
 	// A second session's watch is refused as its join is: two must not act on one name's events.
 	if _, err := c.Watch(ctx, store.Filter{For: "orchestrator", Session: me + 1}, d.Store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "another session") {
 		t.Fatalf("another session's watch: %v", err)
+	}
+}
+
+// A name that left Crew stops listening at once, its watch is refused till
+// it joins again, and then another session may take it.
+func TestLeaveEndsWatchTillJoin(t *testing.T) {
+	d, c := startTest(t)
+	me := os.Getppid()
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() {
+		_, err := c.Watch(t.Context(), store.Filter{For: "orchestrator", Session: me}, d.Store.Pos(), func(store.View) {})
+		ended <- err
+	}()
+	for i := 0; !d.Store.HeldElsewhere("orchestrator", me+1); i++ {
+		if i > 100 {
+			t.Fatal("the watch never listened")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := c.Post("/api/unlisten", map[string]any{"names": []string{"orchestrator"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watch outlived its leave")
+	}
+	if d.Store.HeldElsewhere("orchestrator", me+1) {
+		t.Fatal("a name that left is still held")
+	}
+	if _, err := c.Watch(t.Context(), store.Filter{For: "orchestrator"}, d.Store.Pos(), func(store.View) {}); err == nil || !strings.Contains(err.Error(), "left Crew") {
+		t.Fatalf("a watch after the leave: %v", err)
+	}
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me + 1}, nil); err != nil {
+		t.Fatalf("another session takes the name that left: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := c.Watch(ctx, store.Filter{For: "orchestrator"}, d.Store.Pos(), func(store.View) {}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("a watch after joining again: %v", err)
+	}
+	if err := c.Post("/api/unlisten", map[string]any{"names": []string{"nobody"}}, nil); err == nil {
+		t.Fatal("left as a name never joined")
 	}
 }
 

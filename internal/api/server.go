@@ -737,6 +737,15 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display})
 	}))
+	// A session leaves Crew: the names it joined stop listening here.
+	mux.HandleFunc("POST /api/unlisten", local("agents leave over the local socket", takes(func(r *http.Request, q struct{ Names []string }) (any, error) {
+		for _, n := range q.Names {
+			if err := s.Unlisten(n); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]bool{"ok": true}, nil
+	})))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
 		h, p, err := agent.NewAgent(d.Dir, s.Known)
@@ -782,6 +791,10 @@ func (d *Daemon) routes() *http.ServeMux {
 		f, after := filterOf(r, s)
 		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
 			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		if s.Left(f.For) { // a watch its session left behind ends with it, not on the next reconnect
+			writeErr(w, http.StatusGone, fmt.Errorf("%s left Crew on this device: join again to get its events", f.For))
 			return
 		}
 		if f.Session != 0 && s.HeldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events

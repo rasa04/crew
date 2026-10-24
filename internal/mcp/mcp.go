@@ -62,6 +62,8 @@ var tools = []tool{
 	{"join", "Enter Crew under a name no other session here uses (the name others reach you by): the one `crew name` gave you, spelled from a person's name, or the project plus your job; a subagent uses the name its orchestrator gave it. Call once before anything else; joining again with the same name resumes it, and joining a name already in use makes you that participant, unless another session on this device listens for it: then the join is refused and that name is not yours. An orchestrator also joins each subagent's name before starting it.",
 		obj([]string{"name"}, map[string]any{"name": str("Your Crew name: letters, digits, . _ -"),
 			"rooms": strs("Rooms to become a member of, so their room-wide messages reach you; missing ones are created")})},
+	{"leave", "Leave Crew: the names this session joined stop listening, their events no longer reach it, and another session may take them; a join brings a name back. Only when your human asks you to leave.",
+		obj(nil, map[string]any{"names": strs("Names to leave as; every one this session joined when empty")})},
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks.", obj(nil, map[string]any{})},
 	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries.",
 		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30")})},
@@ -237,6 +239,7 @@ type toolArgs struct {
 	Rooms          []string          `json:"rooms"`
 	Replaces       string            `json:"replaces"`
 	Files          []string          `json:"files"`
+	Names          []string          `json:"names"`
 }
 
 // who picks the caller: the name in as, or the only one that joined.
@@ -300,7 +303,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 	}
 	var me string
 	var w *waiter
-	if name != "join" && name != "rooms" && name != "read" && (name != "card" || len(a.Set) > 0) { // reading a card is anyone's
+	if name != "join" && name != "leave" && name != "rooms" && name != "read" && (name != "card" || len(a.Set) > 0) { // reading a card is anyone's
 		var err error
 		if me, w, err = m.who(a.As); err != nil {
 			return "", err
@@ -335,6 +338,25 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			text += fmt.Sprintf(" Several agents share this session (%s): every call passes as with the caller's name.", strings.Join(joined, ", "))
 		}
 		return text, nil
+	case "leave":
+		m.mu.Lock()
+		names := a.Names
+		if len(names) == 0 {
+			names = slices.Sorted(maps.Keys(m.names))
+		}
+		m.mu.Unlock()
+		if len(names) == 0 {
+			return "", errors.New("this session joined no name to leave")
+		}
+		if err := m.c.Post("/api/unlisten", map[string][]string{"names": names}, nil); err != nil {
+			return "", err
+		}
+		m.mu.Lock()
+		for _, n := range names {
+			delete(m.names, n)
+		}
+		m.mu.Unlock()
+		return "Left Crew as " + strings.Join(names, ", ") + ": their events no longer reach this session.", nil
 	case "rooms":
 		var rooms []store.RoomInfo
 		if err := m.c.Get("/api/rooms", &rooms); err != nil {

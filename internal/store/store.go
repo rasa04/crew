@@ -184,6 +184,7 @@ type Store struct {
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
+	left    map[string]bool   // names whose session left Crew: no listener until they join again
 
 	order *os.File // arrival order of entries, so positions survive a restart
 	fsync func(*os.File) error
@@ -220,6 +221,7 @@ func Open(dir string, t Trust) (*Store, error) {
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
 		heardAt: map[string]int64{},
+		left:    map[string]bool{},
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -361,9 +363,37 @@ func (s *Store) Pos() uint64 {
 func (s *Store) Join(name string) (string, error) {
 	pub, err := s.join(name, "agent")
 	if err == nil {
+		s.mu.Lock()
+		delete(s.left, name)
+		s.mu.Unlock()
 		s.Heard(Filter{For: name}, s.Resume(name))
 	}
 	return pub, err
+}
+
+// Unlisten: name's session left Crew. Its listeners here end and no new one
+// starts until name joins again, so another session may take the name.
+func (s *Store) Unlisten(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id := s.fold.Idents[name]; id == nil || id.Kind != "agent" {
+		return fmt.Errorf("%s is no agent of this device", name)
+	}
+	s.left[name] = true
+	for sb := range s.subs {
+		if sb.f.For == name {
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+	return nil
+}
+
+// Left: name left Crew here and has not joined since.
+func (s *Store) Left(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.left[name]
 }
 
 // JoinLoop creates (or returns) a loop's identity, as Join an agent's.
