@@ -657,17 +657,15 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 /* A node's type is a badge on its top-left corner, as a warning is on its top-right; an agent's is its face, the box a pill, its edge in the accent. */
 .sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
 .sBox .ic svg { width: 10px; height: 10px; }
-.sBox .ic .av { width: 22px; height: 22px; border-radius: 50%; font-size: calc(8px * var(--fs, 1)); }
 .sBox.t-agent { border-radius: 999px; padding-inline: 14px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .sBox.t-agent .ic { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.sBox.t-agent:has(.av) .ic { top: -10px; left: -6px; width: 24px; height: 24px; border: 0; background: none; }
-.sBox.t-agent .ic:has(> :is(.faces, .cnt)) { top: -10px; left: auto; right: calc(100% - 18px); width: auto; } /* several faces, or a role's count, at a single face's height, its right edge where a face's is, growing to the left, clear of the title */
-.sBox .faces { display: flex; }
-.sBox .faces .av { box-shadow: 0 0 0 1.5px var(--panel); }
-.sBox .faces .av + .av { margin-left: -9px; }
-.sBox .faces .more { display: grid; place-items: center; min-width: 22px; height: 22px; margin-left: -6px; padding: 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--panel); box-shadow: 0 0 0 1.5px var(--panel); color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
-.sBox .ic:has(> .cnt) { width: auto; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.sBox .cnt { color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* An agent's faces, one or several, and a role's count: one row on the box's top-left corner, as its type badge
+   stands there, a face 18px, each next one a third over the last, a «+N» pill of a face's height in line after them. */
+.sBox.t-agent .ic:has(.av, .cnt) { top: -11px; left: -7px; right: auto; width: auto; height: 18px; padding: 0; border: 0; border-radius: 0; background: none; }
+.sBox .ic .av { width: 18px; height: 18px; border-radius: 50%; font-size: calc(7px * var(--fs, 1)); box-shadow: 0 0 0 1.5px var(--panel); }
+.sBox .faces { display: flex; align-items: center; }
+.sBox .faces > * + * { margin-left: -6px; }
+.sBox .faces .more, .sBox .ic .cnt { display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--panel); box-shadow: 0 0 0 1.5px var(--panel); color: var(--accent-text); font-size: calc(10px * var(--fs, 1)); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 .schLegend .ty { display: inline-flex; align-items: center; gap: 4px; }
 .schLegend .ty svg { width: 12px; height: 12px; margin: 0; }
 .sBox small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3723,38 +3721,79 @@ function drawSection(sec, si) {
   // Across a level: a box's width top-down, its block's height (the box and its hung column) left to right; a point's slot or lane; the gap.
   const wide = id => byId.has(id) ? lr ? tall(id) : BOX : lr ? LSLOT : SLOT;
   const sep = (a, b) => (wide(a) + wide(b)) / 2 + (byId.has(a) && byId.has(b) ? lr ? LGAP : GX : lr ? 6 : 8);
-  const at = new Map(), place = () => rows.forEach(r => { // centres packed, a level centred on 0
-    let x = 0;
-    r.forEach((id, i) => { if (i) x += sep(r[i - 1], id); at.set(id, x); });
-    r.forEach(id => at.set(id, at.get(id) - x / 2));
-  });
-  place();
-  const mean = (id, ns) => ns?.length ? ns.reduce((a, x) => a + at.get(x), 0) / ns.length : at.get(id);
-  for (let k = 0; k < 3; k++) for (const [list, near] of [[rows.slice(1), up2], [rows.slice(0, -1).reverse(), down2]]) for (const r of list) {
-    const b = new Map(r.map(id => [id, mean(id, near.get(id))]));
-    r.sort((x, y) => b.get(x) - b.get(y));
-    place();
+  // Ordering (Sugiyama): crossings counted between neighbouring levels, a hung column as its parent; sweeps down and
+  // up that sort each level by the median place of its neighbours in the level before, then transposes: neighbours
+  // swapped while that crosses fewer lines. From the input order and from its reverse; the order with fewest crossings kept.
+  const pos = new Map(), index = () => rows.forEach(r => r.forEach((id, i) => pos.set(id, i)));
+  const near = (id, k, m) => (m.get(id) || []).filter(x => level.get(x) === k); // its neighbours in level k
+  const crossK = k => { // lines crossing between level k and the next
+    const s = rows[k].flatMap(u => near(u, k + 1, down2).map(v => [pos.get(u), pos.get(v)]));
+    let n = 0;
+    for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if ((s[i][0] - s[j][0]) * (s[i][1] - s[j][1]) < 0) n++;
+    return n;
+  };
+  const crossAll = () => { index(); return rows.slice(0, -1).reduce((a, _, k) => a + crossK(k), 0); };
+  const sweep = (k, from, m) => { // level k by the medians of its neighbours in level from; one with none keeps its place
+    const r = rows[k], key = id => { const ps = near(id, from, m).map(x => pos.get(x)).sort((a, b) => a - b), h = ps.length >> 1; return ps.length ? ps.length % 2 ? ps[h] : (ps[h - 1] + ps[h]) / 2 : -1; };
+    const keys = new Map(r.map(id => [id, key(id)])), moving = r.filter(id => keys.get(id) >= 0).sort((a, b) => keys.get(a) - keys.get(b));
+    rows[k] = r.map(id => keys.get(id) >= 0 ? moving.shift() : id);
+    rows[k].forEach((id, i) => pos.set(id, i));
+  };
+  const transpose = () => { // swap neighbours in a level while the lines on both its sides cross less
+    for (let pass = 0, better = true; better && pass < 20; pass++) {
+      better = false;
+      rows.forEach((r, k) => {
+        const local = () => (k ? crossK(k - 1) : 0) + (k < rows.length - 1 ? crossK(k) : 0);
+        for (let i = 0; i + 1 < r.length; i++) {
+          const was = local();
+          [r[i], r[i + 1]] = [r[i + 1], r[i]];
+          pos.set(r[i], i).set(r[i + 1], i + 1);
+          if (local() < was) better = true;
+          else { [r[i], r[i + 1]] = [r[i + 1], r[i]]; pos.set(r[i], i).set(r[i + 1], i + 1); }
+        }
+      });
+    }
+  };
+  let best = null;
+  for (const flip of [false, true]) {
+    if (flip) rows.forEach(r => r.reverse());
+    let low = crossAll(), keep = rows.map(r => [...r]);
+    for (let it = 0; it < 8 && low; it++) {
+      for (let k = 1; k < rows.length; k++) sweep(k, k - 1, up2);
+      transpose();
+      for (let k = rows.length - 2; k >= 0; k--) sweep(k, k + 1, down2);
+      transpose();
+      const c = crossAll();
+      if (c < low) [low, keep] = [c, rows.map(r => [...r])];
+    }
+    if (!best || low < best.low) best = {low, keep};
   }
-  // Compaction: a row's centres as near what each wants as their order and spacing let them: the least squares
-  // under "each at least its spacing right of the one before", pooling neighbours that would cross (isotonic regression).
+  best.keep.forEach((r, k) => { rows[k] = r; });
+  index();
+  // Places: each as near the median of its neighbours as its level lets it, a point of a long edge weighing more, so
+  // the edge runs straight; a level's centres the least squares under "each at least its spacing right of the one
+  // before", pooling neighbours that would cross (isotonic regression): side by side as close as the gaps allow.
+  const at = new Map();
+  rows.forEach(r => { let x = 0; r.forEach((id, i) => { if (i) x += sep(r[i - 1], id); at.set(id, x); }); r.forEach(id => at.set(id, at.get(id) - x / 2)); }); // packed, a level centred on 0
+  const median = (id, ns) => { const xs = (ns || []).map(x => at.get(x)).sort((a, b) => a - b), h = xs.length >> 1; return xs.length ? xs.length % 2 ? xs[h] : (xs[h - 1] + xs[h]) / 2 : at.get(id); };
   const settle = (r, want) => {
-    const pools = [];
+    const pools = [], weigh = id => byId.has(id) ? 1 : 4;
     let off = 0;
     r.forEach((id, i) => {
       if (i) off += sep(r[i - 1], id);
-      pools.push([want(id) - off, 1]);
-      while (pools.length > 1 && pools.at(-2)[0] / pools.at(-2)[1] > pools.at(-1)[0] / pools.at(-1)[1]) { const [v, n] = pools.pop(); pools.at(-1)[0] += v; pools.at(-1)[1] += n; }
+      pools.push([(want(id) - off) * weigh(id), weigh(id), 1]);
+      while (pools.length > 1 && pools.at(-2)[0] / pools.at(-2)[1] > pools.at(-1)[0] / pools.at(-1)[1]) { const [v, w, n] = pools.pop(); pools.at(-1)[0] += v; pools.at(-1)[1] += w; pools.at(-1)[2] += n; }
     });
     let i = 0;
     off = 0;
-    for (const [v, n] of pools) for (let j = 0; j < n; j++, i++) { if (i) off += sep(r[i - 1], r[i]); at.set(r[i], v / n + off); }
+    for (const [v, w, n] of pools) for (let j = 0; j < n; j++, i++) { if (i) off += sep(r[i - 1], r[i]); at.set(r[i], v / w + off); }
   };
   const both = id => [...up2.get(id) || [], ...down2.get(id) || []];
   for (let k = 0; k < 4; k++) {
-    for (const r of rows.slice(1)) settle(r, id => mean(id, up2.get(id)));
-    for (const r of rows.slice(0, -1).reverse()) settle(r, id => mean(id, down2.get(id)));
+    for (const r of rows.slice(1)) settle(r, id => median(id, up2.get(id)));
+    for (const r of rows.slice(0, -1).reverse()) settle(r, id => median(id, down2.get(id)));
   }
-  for (const r of rows) settle(r, id => mean(id, both(id)));
+  for (const r of rows) settle(r, id => median(id, both(id)));
   // Where each stands. Top-down: a row a level, its height its tallest block; X is a centre across. Left to right:
   // a column a level, BOX wide; Y is a centre down it, a block's middle.
   const lo = Math.min(...[...at].map(([id, x]) => x - wide(id) / 2)), hi = Math.max(...[...at].map(([id, x]) => x + wide(id) / 2));
