@@ -313,6 +313,13 @@ func (f *Fold) prepareLease(w write) (any, error) {
 	return b, nil
 }
 
+// PipelineRoom: a room the pipeline keeps — a step's, a scheme's, or one its card
+// puts there: a frame of its own for one job, never archived, unlike a task's
+// room, which comes and goes.
+func PipelineRoom(r *Room) bool {
+	return r.Card["step"].Val != "" || r.Card["scheme"].Val != "" || r.Card["pipeline"].Val != ""
+}
+
 // prepareMute checks both mute and archive: w.kind tells which.
 func (f *Fold) prepareMute(w write) (any, error) {
 	var b MuteBody
@@ -328,8 +335,8 @@ func (f *Fold) prepareMute(w write) (any, error) {
 		}
 		return nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
 	}
-	if w.kind == "archive" && b.On && w.room.Card["step"].Val != "" {
-		return nil, fmt.Errorf("%s is a pipeline room (its card's step): it stays; clear the step to archive it", w.name)
+	if w.kind == "archive" && b.On && PipelineRoom(w.room) {
+		return nil, fmt.Errorf("%s is a pipeline room (its card's step, scheme or pipeline): it stays; clear that field to archive it", w.name)
 	}
 	return b, nil
 }

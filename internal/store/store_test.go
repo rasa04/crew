@@ -1110,6 +1110,15 @@ func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 	}
 	mustPost(t, s, "", "PROJ-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "part 5/7 нет кейсов 3 и 6", "audit": "ok kabramov", "branch": "feature/PROJ-1"}})
 	mustPost(t, s, "", "arch", "card", fold.CardBody{Fields: map[string]string{"scheme": "architecture.scheme.json", "pipeline": "crew"}})
+	mustPost(t, s, "", "devices", "card", fold.CardBody{Fields: map[string]string{"pipeline": "crew"}})
+	for _, room := range []string{"arch", "devices"} { // a scheme's room, one the card puts in the pipeline: they stay too
+		if _, err := tryPost(s, "", room, "archive", fold.MuteBody{On: true}); err == nil {
+			t.Fatalf("%s, a pipeline room, was archived", room)
+		}
+	}
+	if _, err := tryPost(s, "", "PROJ-1", "archive", fold.MuteBody{On: true}); err != nil {
+		t.Fatalf("a task's room is archived: %v", err)
+	}
 	for _, r := range s.Rooms() {
 		switch r.Name {
 		case "builds":

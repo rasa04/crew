@@ -3892,7 +3892,7 @@ let timer, refreshErr = '', roomDue = false;
 function headButtons() {
   const here = allRooms.find(r => r.name === room);
   tip($('#archiveBtn'), here && here.archived ? T.unarchive : T.archive, here && here.archived);
-  $('#archiveBtn').hidden = !!(here && here.step); // a pipeline room stays
+  $('#archiveBtn').hidden = !!(here && (here.step || here.scheme || here.pipeline)); // a pipeline room stays
   $('#inviteBtn').hidden = $('#shareBtn').hidden = !!(here && here.host); // another person's room: links to it are theirs
 }
 async function loadRooms() {
