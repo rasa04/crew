@@ -76,6 +76,7 @@ func TestRulesDiscovered(t *testing.T) {
 		memory[1:] + "MEMORY.md":                 "m",
 		"plug/agents/crew-agent-builder.md":      "---\nname: crew-agent-builder\nskills: [ctxskill]\n---\nСборщик.\n",
 		"plug/skills/ctxskill/SKILL.md":          "ctx",
+		"proj/.claude/settings.local.json":       `{"enabledPlugins":{"ctx@m":true}}`,
 		"plug/.claude-plugin/plugin.json":        `{"name":"ctx","version":"2.0.0"}`,
 		"other/agents/crew-agent-x.md":           "x",
 	})
@@ -140,6 +141,7 @@ func TestRulesDiscovered(t *testing.T) {
 	// The Crew plugin over what it brings.
 	edge("ctx", "ctx/agents/crew-agent-builder.md", "provides", "")
 	edge("ctx", "ctxskill", "provides", "")
+	edge(".claude/settings.local.json", "ctx", "", "") // the settings that switch it on
 	if n := node("ctx"); n.Type != "plugin" || n.Sub != "2.0.0" {
 		t.Errorf("plugin: %q %q", n.Type, n.Sub)
 	}

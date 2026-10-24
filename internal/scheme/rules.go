@@ -424,6 +424,20 @@ func (w *walk) contexts() {
 				w.link(id, n.ID, "provides", "")
 			}
 		}
+		if w.byID[id] == nil {
+			continue
+		}
+		for _, f := range []string{"settings.json", "settings.local.json"} { // the settings that switch it on
+			var set struct{ EnabledPlugins map[string]bool }
+			p := filepath.Join(w.root, ".claude", f)
+			b, _ := os.ReadFile(p)
+			json.Unmarshal(b, &set)
+			for key, on := range set.EnabledPlugins {
+				if on && strings.HasPrefix(key, name+"@") && w.byID[p] != nil {
+					w.link(p, id, "", "")
+				}
+			}
+		}
 	}
 }
 
