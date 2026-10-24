@@ -608,7 +608,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    wheeled and zoomed. */
 @property --talk { syntax: '<length>'; inherits: true; initial-value: 0px; } /* a length, so it glides */
 main.scheme { --talk: 40dvh; transition: --talk .2s ease-out; } /* the talk's height, over the scheme's foot */
-/* While the scheme is moved, the talk steps back: lower and dimmed, the box as it is; it comes back when the moving stops or the pointer comes to it. */
+/* While the scheme is moved, the talk steps back: lower and dimmed, the box as it is; it stays so until the talk is scrolled or the box is written in. */
 main.scheme.panning { --talk: 20dvh; }
 main.scheme #log { transition: opacity .2s ease-out; }
 main.scheme.panning #log { opacity: .3; }
@@ -3991,12 +3991,12 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
 [[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
-  // moving: the space is being moved; a second without it, or the pointer on the talk or the box, and the talk is back.
-  let still = 0;
-  const moving = () => { $('main').classList.add('panning'); clearTimeout(still); still = setTimeout(back, 1000); };
-  const back = () => { clearTimeout(still); $('main').classList.remove('panning'); };
-  $('#log').addEventListener('pointerover', back);
-  $('#composer').addEventListener('pointerover', back);
+  // moving: the space is being moved, the talk steps back; it is back once the talk is scrolled or the box is written in.
+  const moving = () => $('main').classList.add('panning');
+  const back = () => $('main').classList.remove('panning');
+  $('#log').addEventListener('wheel', back, {passive: true});
+  $('#composer').addEventListener('focusin', back);
+  $('#composer').addEventListener('input', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
   // ponytail: the scroll range is the clamp, hard at the slack's edge; a springy edge would need a transform of its own.
   let px = 0, py = 0, frame = 0;
@@ -4009,7 +4009,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); moving(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
     const f = $('#feed').getBoundingClientRect();
     e.preventDefault();
-    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
+    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { back(); log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? c.clientHeight : 1; // lines and pages in pixels
     pan(e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k, e.shiftKey && !e.deltaX ? 0 : e.deltaY * k); // a mouse's wheel with Shift goes sideways
   }, {passive: false}); // above it, the wheel and a trackpad move the space, both ways at once
