@@ -602,10 +602,11 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
 #dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
-/* A room's scheme: a glass sheet under the header's island, its messages below it; folded, its title alone.
-   Sections are headings, groups cards in a grid, nodes rows; a part clicked is picked, in the open room's glass. */
-#scheme { flex: none; display: flex; flex-direction: column; max-height: calc(100dvh - var(--head) - 250px); /* most of the height: the talk under it keeps a few messages and the box */ margin: calc(var(--head) + 8px) var(--gut) 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
-  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
+/* A room's scheme lies on the room itself, under the header's island, its messages below it: its sections as
+   tabs over the tree, the zoom and what the lines and glyphs mean in a quiet column on its right, the node pointed
+   at or picked told under it. Narrow, the column folds under the tabs. */
+#scheme { flex: none; display: flex; flex-direction: column; max-height: calc(100dvh - var(--head) - 250px); /* most of the height: the talk under it keeps a few messages and the box */ margin: calc(var(--head) + 8px) var(--gut) 0; container-type: inline-size; }
+.schGrid { flex: 0 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "tabs side" "tree side" "info side"; gap: 6px 20px; }
 main.scheme #log { padding-top: 12px; }
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
@@ -613,22 +614,21 @@ main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
-main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under the sheet, over the feed */
-.schHead { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 16px; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.schHead b { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.schHead .icon { padding: 4px; }
-.schFold svg { transition: transform .2s; }
-#scheme.shut .schFold svg { transform: rotate(-90deg); }
-#scheme.shut :is(.schBody, .schZoom) { display: none; }
-.schZoom { display: flex; align-items: center; gap: 2px; }
-.schPct { min-width: 3.4em; padding: 3px 6px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under the tree, over the feed */
+.schTabs { grid-area: tabs; display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.schTabs button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); }
+.schTabs button:hover { background: none; color: var(--fg); }
+.schTabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+.schSide { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding-top: 2px; }
+.schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
+.schZoom .icon { padding: 4px; }
+.schZoom .icon svg { width: 15px; height: 15px; }
+.schPct { min-width: 3.4em; padding: 3px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
 .schPct:hover { background: var(--hover); color: var(--fg); }
-.schBody { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; }
-/* Over the tree its sections, a tab each, and what its lines mean; narrow, they wrap. */
-.schBar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; }
-.schTabs { display: flex; flex-wrap: wrap; }
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
-.schCanvas { flex: 0 1 auto; min-height: 0; overflow: auto; border-radius: 10px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.schCanvas { grid-area: tree; min-height: 0; overflow: auto; cursor: grab; /* no frame: where it is cut by its scroll, it fades into the room */
+  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
+  mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 14px), transparent), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
 .schCanvas.drag { cursor: grabbing; }
 .schSize { position: relative; margin: 0 auto; } /* a tree narrower than the panel stands in its middle */
 .schPlane { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -663,11 +663,16 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .schPlane.picked .sBox:not(.on, .near) { opacity: .5; }
 .sBox { transition: background-color .12s, box-shadow .12s, opacity .12s; }
 /* Under the tree, the node pointed at or picked, told whole: two lines held for it, so the tree does not move as the pointer does. */
-.schInfo { flex: none; height: 2.8em; margin-top: 8px; color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.schInfo { grid-area: info; height: 2.8em; color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .schInfo code { color: var(--fg); font: calc(12px * var(--fs, 1))/1.4 var(--mono); }
 .schInfo .w { color: var(--amber); }
-.schLegend { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-left: auto; font-size: calc(11px * var(--fs, 1)); white-space: nowrap; }
+.schLegend { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); white-space: nowrap; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
+@container (max-width: 720px) { /* narrow, the column folds under the tabs, its lines one row */
+  .schGrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "tabs" "side" "tree" "info"; }
+  .schSide { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+  .schLegend { flex-direction: row; flex-wrap: wrap; gap: 2px 12px; }
+}
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1251,7 +1256,7 @@ aside summary:hover { color: var(--fg); }
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
   .node.run::after, .node.wait::after { animation: none; opacity: 0; }
-  .rooms li, .pick, .schFold svg, #scheme .e { transition: none !important; }
+  .rooms li, .pick, #scheme .e { transition: none !important; }
   .av.loop .turn, .av.loop .run { animation: none; }
   .av.face, .av.face * { animation: none !important; }
   #doing .row, #doing .row::before, #doing .act { animation: none !important; }
@@ -1290,8 +1295,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schHead"><b></b><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><button class="icon schFold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
-    <div class="schBody"><div class="schBar"><div class="seg schTabs" hidden></div><div class="schLegend"></div></div><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div></div></div>
+  <div id="scheme" hidden><div class="schGrid"><div class="schTabs" hidden></div><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><div class="schLegend"></div></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1352,7 +1356,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', schemeFold: 'Свернуть схему', schemeOpen: 'Развернуть схему', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает'], types: {agent: 'агент', file: 'файл', config: 'настройки', skill: 'скилл', dir: 'папка', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   steps: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка на стенде', e2e: 'e2e', audit: 'Аудит', qa: 'Тесты QA', ship: 'Отгрузка', prod: 'Приёмка на проде', accepted: 'Принято'},
   stepShort: {todo: 'К выполнению', work: 'Работа', ai: 'ИИ-аудит', build: 'Сборка', e2e: 'e2e', audit: 'Аудит', qa: 'QA', ship: 'Отгрузка', prod: 'Приёмка', accepted: 'Принято'},
@@ -1412,7 +1416,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', schemeFold: 'Fold the scheme', schemeOpen: 'Unfold the scheme', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls'], types: {agent: 'agent', file: 'file', config: 'settings', skill: 'skill', dir: 'folder', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   steps: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build on a stand', e2e: 'e2e', audit: 'Audit', qa: 'QA tests', ship: 'Shipping', prod: 'Settling on production', accepted: 'Accepted'},
   stepShort: {todo: 'To do', work: 'Work', ai: 'AI audit', build: 'Build', e2e: 'e2e', audit: 'Audit', qa: 'QA', ship: 'Shipping', prod: 'Settling', accepted: 'Accepted'},
@@ -3570,9 +3574,6 @@ async function renderScheme(st) {
   const key = st.name + '\n' + (f?.sha || '');
   if (box.dataset.key === key) { if (schemeDirty) drawTree(); return; } // drawn already: the DOM stays as it is
   box.dataset.key = key;
-  box.classList.toggle('shut', !!(prefs.get('schemeShut') || {})[st.name]);
-  schemeFold();
-  $('.schHead b').textContent = name;
   let s = null;
   if (f) try { s = await (await fetch(BASE + '/api/blob/' + blobName(f))).json(); } catch {}
   if (box.dataset.key !== key) return; // another room or file meanwhile
@@ -3584,7 +3585,6 @@ async function renderScheme(st) {
     $('.schInfo').replaceChildren(el('span', 'hint', T.noScheme));
     return;
   }
-  $('.schHead b').textContent = s.title || name;
   drawTree(true);
 }
 const secTitle = s => s.title || s.id;
@@ -3607,7 +3607,7 @@ const BOX = 156, SLOT = 20, GX = 24, GY = 60, PAD = 20, IND = 12, SG = 8; // a c
 function drawTree(fresh) {
   const box = $('#scheme'), s = schemeData;
   if (!s) return;
-  if (box.hidden || box.classList.contains('shut')) { schemeDirty = true; return; } // a folded panel measures nothing
+  if (box.hidden) { schemeDirty = true; return; } // a hidden one measures nothing
   schemeDirty = false;
   const sec = curSection(), plane = $('.schPlane'), canvas = $('.schCanvas');
   $('.schTabs').hidden = s.sections.length < 2;
@@ -3749,12 +3749,9 @@ function drawTree(fresh) {
     line(e, `M${x} ${top[level.get(f)] + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   plane.prepend(svg);
-  // The legend: the lines, then the types of this tree, if all of it fits one line.
-  const lg = $('.schLegend'), kinds = Object.keys(TYPES).filter(k => nodes.some(n => n.type === k));
-  lg.querySelectorAll('.ty').forEach(x => x.remove());
-  const one = lg.offsetHeight;
-  lg.append(...kinds.map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
-  if (lg.offsetHeight > one + 1) lg.querySelectorAll('.ty').forEach(x => x.remove());
+  // The legend: the lines, then the types of this tree.
+  $('.schLegend').querySelectorAll('.ty').forEach(x => x.remove());
+  $('.schLegend').append(...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
   zoomTo(zoom);
   if (fresh) [canvas.scrollLeft, canvas.scrollTop] = [(canvas.scrollWidth - canvas.clientWidth) / 2, 0]; // the roots in sight
   markSpot();
@@ -3795,7 +3792,7 @@ function markSpot() {
   schemeInfo(id);
   return b;
 }
-// pickSpot picks a node by its path, '' none; shown, it opens its tab, unfolds the scheme and scrolls to it.
+// pickSpot picks a node by its path, '' none; shown, it opens its tab and scrolls to it.
 function pickSpot(path, show) {
   spot = path;
   $('#spot').hidden = !path || SHARED;
@@ -3803,25 +3800,10 @@ function pickSpot(path, show) {
   if (show && path && schemeData) {
     const sec = schemeData.sections.find(s => path.startsWith(secTitle(s) + ' › '));
     if (sec && sec !== curSection()) setTab(sec.id);
-    if ($('#scheme').classList.contains('shut')) schemeFold(false);
   }
   const b = markSpot();
   if (b && show) b.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: still() ? 'auto' : 'smooth'});
 }
-// schemeFold folds the scheme or unfolds it, kept per room; with no word, its button says how it stands.
-function schemeFold(shut) {
-  const box = $('#scheme'), b = $('.schFold');
-  if (shut !== undefined) {
-    box.classList.toggle('shut', shut);
-    const all = prefs.get('schemeShut') || {};
-    if (shut) all[room] = true; else delete all[room];
-    prefs.set('schemeShut', all);
-    if (!shut && schemeDirty) drawTree(true);
-  }
-  tip(b, box.classList.contains('shut') ? T.schemeOpen : T.schemeFold);
-  b.setAttribute('aria-expanded', String(!box.classList.contains('shut')));
-}
-$('.schHead').onclick = e => { if (!e.target.closest('.schZoom')) schemeFold(!$('#scheme').classList.contains('shut')); };
 $('.schOut').onclick = () => zoomBy(1 / 1.25);
 $('.schIn').onclick = () => zoomBy(1.25);
 $('.schPct').onclick = () => zoomTo(1);
