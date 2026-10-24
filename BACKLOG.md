@@ -4,7 +4,6 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 
 ## Hard: days, or a design first
 
-3. The host's other devices show unnamed on a guest's side (`internal/fold/room.go:203`): either the inviting device vouches for the host's other devices in ordinary member entries, or devices' keys get certificates signed by their person (item 6).
 4. A write synced from another device is not checked against rights (`internal/fold/rights.go:9`): rights would go into the log as an entry the human signs, so every device judges a write by the rights in force at its place. Not needed while all agents write from one device.
 6. A person is a human name, and people are not synced (`internal/fold/roster.go:62`, `internal/fold/people.go:6`): several people in one Crew need certificates of their devices' keys.
 
