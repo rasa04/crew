@@ -606,22 +606,25 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    over its lower part. Its sections are tabs in the island; the zoom and what the lines and glyphs mean are a quiet
    column at its top right; the node pointed at or picked is told just over the talk. No scrollbars: it is dragged,
    wheeled and zoomed. */
-@property --talk { syntax: '<length>'; inherits: true; initial-value: 0px; } /* a length, so it glides */
-main.scheme { --talk: 40dvh; transition: --talk .28s cubic-bezier(.2, .8, .2, 1); } /* the talk's height, over the scheme's foot */
-/* While the scheme is moved, the talk steps back: lower and dimmed, the box as it is; it stays so until the talk is scrolled or the box is written in. */
-main.scheme.panning { --talk: 20dvh; }
-main.scheme #log { transition: opacity .2s ease-out; }
-main.scheme.panning #log { opacity: .3; }
-@media (prefers-reduced-motion: reduce) { main.scheme, main.scheme #log { transition: none; } }
+main.scheme { --talk: 40dvh; --tuck: calc(var(--talk) / 2); } /* the talk's height, over the scheme's foot; tucked, it keeps its lower half */
+/* While the scheme is moved, the talk steps back: its upper half gone, the rest dimmed, the box as it is; it stays so until the talk is scrolled or the box is written in.
+   Only a clip and masks glide, nothing is laid out again: a height gliding under the tree lays the tree out each frame of the move. */
+main.scheme #log { clip-path: inset(0 0 0 0); transition: opacity .2s ease-out, clip-path .28s cubic-bezier(.2, .8, .2, 1), -webkit-mask-position .28s cubic-bezier(.2, .8, .2, 1), mask-position .28s cubic-bezier(.2, .8, .2, 1); }
+main.scheme.panning #log { opacity: .3; clip-path: inset(var(--tuck) 0 0 0); -webkit-mask-position: 0 var(--tuck); mask-position: 0 var(--tuck); } /* the clip lets the pointer through to the tree as well */
+main.scheme.panning .schCanvas { -webkit-mask-position: 0 0, 0 0, 0 0; mask-position: 0 0, 0 0, 0 0; }
+main.scheme .schInfo { transition: transform .28s cubic-bezier(.2, .8, .2, 1); }
+main.scheme.panning .schInfo { transform: translateY(var(--tuck)); }
+@media (prefers-reduced-motion: reduce) { main.scheme :is(#log, .schCanvas, .schInfo) { transition: none; } }
 #scheme { position: absolute; inset: 0; container-type: size; }
 /* Its island is small, at the top left, as wide as what it says: the rest of the top is the scheme's. */
 main.scheme header { right: auto; max-width: calc(100% - 2 * var(--gut)); }
 main.scheme header .titles { margin-right: 14px; }
 .schGrid { position: absolute; inset: 0; }
 main.scheme #feed { flex: none; height: var(--talk); margin-top: auto; pointer-events: none; } /* the talk keeps the room's lower part; between its messages the scheme is pressed and dragged */
-main.scheme #log { padding-top: 12px; pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 28px); mask: linear-gradient(transparent, #000 28px); }
+main.scheme #log { padding-top: 12px; pointer-events: none; -webkit-mask: linear-gradient(transparent, #000 28px) 0 0 / 100% calc(100% + var(--tuck)) no-repeat; mask: linear-gradient(transparent, #000 28px) 0 0 / 100% calc(100% + var(--tuck)) no-repeat; }
 main.scheme #log > li > *, main.scheme #feed button { pointer-events: auto; }
 main.scheme :is(.bubble, .sys .pill, .ev .card) { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); } /* translucent: the tree shows faintly through */
+main.scheme.panning :is(.bubble, .sys .pill, .ev .card) { -webkit-backdrop-filter: none; backdrop-filter: none; } /* stepped back and dimmed: no blur to redo each frame of the move */
 main.scheme .bubble { background: color-mix(in srgb, var(--bubble) 85%, transparent); }
 main.scheme .msg.mine .bubble { background: color-mix(in srgb, var(--mine) 85%, transparent); }
 main.scheme .bubble.ask.need { background: color-mix(in srgb, var(--amber-bg) 88%, transparent); }
@@ -644,7 +647,8 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 /* The tree: boxes over one SVG of edges, in a plane that scrolls both ways, or is scaled to the panel's width. */
 .schCanvas { --pt: calc(var(--head) + 76px); --pr: 240px; --pl: 64px; --sx: max(240px, 33cqw); --sy: max(240px, 33cqh); /* the clear area: off the island's doings at the top, the zoom and legend at the right, the talk below; and around all of it an equal slack to move the space past its edges */
   position: absolute; inset: 0; overflow: auto; scrollbar-width: none; padding: var(--pt) var(--pr) var(--talk) var(--pl); scroll-padding: var(--pt) var(--pr) calc(var(--talk) + 84px) var(--pl); /* a node shown stands over the talk and the line telling it */ cursor: grab; /* room under the talk to scroll the tree's foot above it; no frame: where it is cut, it fades into the room */
-  --fade: linear-gradient(transparent, #000 14px, #000 calc(100% - var(--talk)), rgb(0 0 0 / .45) calc(100% - var(--talk) + 48px)); /* under the talk the tree is faint */
+  --fade: linear-gradient(transparent, #000 14px), linear-gradient(#000 calc(100% - var(--talk)), rgb(0 0 0 / .45) calc(100% - var(--talk) + 48px)) 0 calc(-1 * var(--tuck)) / 100% calc(100% + var(--tuck)) no-repeat; /* under the talk the tree is faint; the faint edge stands a tuck lower when the talk is tucked */
+  transition: -webkit-mask-position .28s cubic-bezier(.2, .8, .2, 1), mask-position .28s cubic-bezier(.2, .8, .2, 1);
   -webkit-mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); -webkit-mask-composite: source-in;
   mask: var(--fade), linear-gradient(to right, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-composite: intersect; user-select: none; -webkit-user-select: none; }
 .schCanvas::-webkit-scrollbar { display: none; }
@@ -660,7 +664,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sBox { position: absolute; padding: 6px 9px 7px; border: 1px solid; border-radius: 10px; line-height: 1.35; cursor: pointer; } /* opaque: the edges run under it */
 /* A node's look: a dark fill, a frame in its type's hue with a soft glow, its title and its badge tinted by it. */
 .sBox { --hue: var(--muted); border-color: color-mix(in srgb, var(--hue) 60%, transparent); background: color-mix(in srgb, var(--hue) 5%, var(--bg));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 12%, transparent), 0 0 22px -6px color-mix(in srgb, var(--hue) 45%, transparent); }
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 16%, transparent), 0 0 0 4px color-mix(in srgb, var(--hue) 7%, transparent), 0 0 0 8px color-mix(in srgb, var(--hue) 3%, transparent); } /* the glow in rings, not a blur: a blurred shadow on every box dropped frames as a fast pan drew new ground */
 .sBox.t-file, .sBox.t-package { --hue: var(--link); }
 .sBox.t-skill { --hue: var(--amber); }
 .sBox.t-config { --hue: var(--green); }
@@ -4043,9 +4047,9 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   };
   c.addEventListener('wheel', e => {
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); moving(); zoomBy(Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * .01), ...at(e)); return; } // a pinch comes as Ctrl and the wheel, a mouse's notch a step at most
-    const f = $('#feed').getBoundingClientRect();
+    const f = $('#feed').getBoundingClientRect(), top = f.top + ($('main').classList.contains('panning') ? f.height / 2 : 0); // tucked, the talk keeps its lower half
     e.preventDefault();
-    if (e.clientY >= f.top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { if (tucked()) { e.preventDefault(); back(); return; } log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
+    if (e.clientY >= top && e.clientY <= f.bottom && e.clientX >= f.left && e.clientX <= f.right) { if (tucked()) { e.preventDefault(); back(); return; } log.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? log.clientHeight : 1); return; } // over the talk, between its messages too, the wheel scrolls the talk
     const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? c.clientHeight : 1; // lines and pages in pixels
     pan(e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k, e.shiftKey && !e.deltaX ? 0 : e.deltaY * k); // a mouse's wheel with Shift goes sideways
   }, {passive: false}); // above it, the wheel and a trackpad move the space, both ways at once
