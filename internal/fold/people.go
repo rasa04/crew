@@ -39,6 +39,12 @@ func PeoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 func LoadPeople(dir string) map[string]Person {
 	m := map[string]Person{}
 	platform.LoadJSON(PeoplePath(dir), &m)
+	for n, p := range m {
+		if p.Role == "task" { // the developer's role was task before the roles became crew-agent-<role>
+			p.Role = "default"
+			m[n] = p
+		}
+	}
 	return m
 }
 

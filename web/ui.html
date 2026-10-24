@@ -1415,7 +1415,7 @@ const T = RU ? {
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в crew».',
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
-  roles: {task: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
+  roles: {default: 'разработчик', dev: 'разработчик', tester: 'тестер', auditor: 'аудитор', builder: 'сборщик', orchestrator: 'оркестратор'},
   human: 'человек', agent: 'агент', loop: 'луп', senior: g => g === 'she' ? 'старшая' : 'старший', you: 'ты', listening: 'слушает', deaf: 'не слушает', remote: 'другое устройство', agentOf: n => `агент ${n}`,
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
@@ -1475,7 +1475,7 @@ const T = RU ? {
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Crew.',
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
-  roles: {task: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
+  roles: {default: 'developer', dev: 'developer', tester: 'tester', auditor: 'auditor', builder: 'builder', orchestrator: 'orchestrator'},
   human: 'human', agent: 'agent', loop: 'loop', senior: () => 'lead', you: 'you', listening: 'listening', deaf: 'not listening', remote: 'another device', agentOf: n => `${n}'s agent`,
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
@@ -3718,7 +3718,7 @@ function drawSection(sec, si) {
   // Boxes first, all in the plane, to be measured: left to right, a box's height is its size across its level.
   const boxes = new Map(), pathOf = n => secTitle(sec) + ' › ' + (n.title || n.id);
   for (const [id, n] of byId) {
-    const t = String(n.title || id), g = TYPES[n.type];
+    const t = n.type === 'agent' && T.roles[n.title] || String(n.title || id), g = TYPES[n.type]; // an agent of a role by the role's name
     const faces = n.crew == null ? [] : [].concat(n.crew).map(String); // an agent of the Crew wears its face, as in the rooms; several, their faces overlapped
     const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
     // How many use a node: the names the scheme gives (who really read it), on any node; else a shared leaf's copy
@@ -3765,7 +3765,7 @@ function drawSection(sec, si) {
   const band = Math.max(-1, ...[...level].filter(([id]) => harness(id)).map(([, l]) => l));
   for (const [id, l] of level) {
     const kids = (downs.get(id) || []).filter(c => !hung.has(c));
-    if (!ups.has(id) && !harness(id) && kids.length && band >= 0) level.set(id, Math.max(l, band + 1, Math.min(...kids.map(c => level.get(c))) - 1));
+    if (!ups.has(id) && !harness(id) && band >= 0) level.set(id, Math.max(l, band + 1, kids.length ? Math.min(...kids.map(c => level.get(c))) - 1 : 0)); // with no lines at all, still under the band
   }
   for (let it = 0, moved = true; moved && it < 4 * byId.size; it++) {
     moved = false;
@@ -4289,7 +4289,7 @@ function seg(label, now, options, pick) {
 const sheet = (cls, ...rows) => el('div', 'sheet' + (cls ? ' ' + cls : ''), ...rows);
 const srow = (label, note, ...right) => el('div', 'srow', el('div', 'lbl', label, note ? el('small', '', note) : null), ...right);
 const agName = n => el('span', 'agName', avatar(n, 'agent'), el('span', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null));
-const ROLE_ORDER = ['builder', 'auditor', 'tester', 'task'];
+const ROLE_ORDER = ['builder', 'auditor', 'tester', 'default'];
 const roleRank = n => (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(people[n] && people[n].role));
 const themeRow = () => srow(T.theme, null, seg(T.theme, prefs.get('theme') || '', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
   prefs.set('theme', v || null);
