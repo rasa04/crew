@@ -494,7 +494,7 @@ func (w *walk) tools(id, name, home string) {
 		}
 		if k > 0 {
 			w.add(Node{ID: "loops:" + c.Name(), Title: "лупы", Type: "data", Sub: plural(k, "луп", "лупа", "лупов")})
-			w.link("loops:"+c.Name(), cid, "calls", "")
+			w.link(cid, "loops:"+c.Name(), "calls", "") // the plugin's command works in Crew's loops: Crew runs them, the plugin only turns to them
 		}
 	}
 	hooks, _ := os.ReadDir(filepath.Join(home, "hooks"))

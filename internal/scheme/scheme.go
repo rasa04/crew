@@ -132,8 +132,9 @@ func Build(root, home string, l Live) Scheme {
 }
 
 // The rules' groups, each a section of its own: the harnesses' own rules, settings and memory; Crew's folder, its
-// data, its orchestrator and its mods; what plugins bring — their roles and agents, skills, commands, loops — and
-// the projects their tasks go to. The edges across them are the scheme's links.
+// data, its orchestrator, its mods and its loops (Crew runs them, a plugin's command is what they run); what
+// plugins bring — their roles and agents, skills, commands — and the projects their tasks go to. The edges across
+// them are the scheme's links.
 var groups = []struct{ id, title string }{{"harnesses", "Харнесы"}, {"crew-rules", "Crew"}, {"plugins", "Плагины Crew"}}
 
 func grouped(s Section, root string, projects []string, home, data string) ([]Section, []*Link) {
@@ -178,9 +179,9 @@ func group(n *Node, root string, projects []string, home, data string) string {
 	switch {
 	case n.Harness:
 		return "harnesses"
-	case n.ID == "agent:orchestrator" || n.Type == "mod":
+	case n.ID == "agent:orchestrator" || n.Type == "mod" || kind == "loops":
 		return "crew-rules"
-	case slices.Contains([]string{"agent", "plugin", "cmd", "loops"}, kind):
+	case slices.Contains([]string{"agent", "plugin", "cmd"}, kind):
 		return "plugins"
 	}
 	p := resolved(n.ID)

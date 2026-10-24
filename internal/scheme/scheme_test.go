@@ -167,7 +167,7 @@ func TestRulesDiscovered(t *testing.T) {
 	if n := node("ctxcmd"); n.Type != "command" || n.Warn != "не установлена" {
 		t.Errorf("command: %+v", n)
 	}
-	edge("лупы", "ctxcmd", "calls", "")
+	edge("ctxcmd", "лупы", "calls", "") // the plugin turns to Crew's loops, not they to it
 	if n := node("лупы"); n.Sub != "1 луп" {
 		t.Errorf("loops: %q", n.Sub)
 	}
@@ -328,6 +328,7 @@ func TestRulesGrouped(t *testing.T) {
 		{ID: "agent:orchestrator", Type: "agent"},
 		{ID: "plugin:crew", Type: "mod"},
 		{ID: p(".crew/journals"), Type: "data"},
+		{ID: "loops:ctx", Type: "data"},
 		{ID: p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), Type: "file"},
 		{ID: "agent:x", Type: "agent"},
 		{ID: p("work/core/CLAUDE.md"), Type: "file"},
@@ -348,7 +349,7 @@ func TestRulesGrouped(t *testing.T) {
 	}
 	want := map[string][]string{
 		"harnesses":  {"/.claude/CLAUDE.md", "/.claude/projects/-crew/memory"},
-		"crew-rules": {"/crew/AGENTS.md", "agent:orchestrator", "plugin:crew", "/.crew/journals"},
+		"crew-rules": {"/crew/AGENTS.md", "agent:orchestrator", "plugin:crew", "/.crew/journals", "loops:ctx"}, // loops are Crew's, whatever command they run
 		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/work/core/CLAUDE.md"},
 	}
 	if !reflect.DeepEqual(got, want) {

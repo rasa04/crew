@@ -3955,22 +3955,33 @@ function drawSection(sec, si) {
   tree.prepend(svg);
   return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2)};
 }
-// drawLinks: how the sections work together — an edge from a box of one to a box of another, over the plane under
-// the boxes, out of the side that faces the other end and into its side, level at both; one under the other
-// (a section on a line below), out of the bottom and into the top.
+// drawLinks: how the sections work together, on buses. An edge from a box of one section to a box of another goes
+// out of the side facing it, level to its frame's edge, across the gap between the frames to the other frame's edge
+// at its box's height, and level into its side: the edges of one box share their way to its frame, those of one end
+// their way from the other, so a fan reads as one line, and the crossings stay in the gaps. Past a section between
+// them the way goes over the frames' tops; to a section on another line, out of the bottom and into the top.
+const PORT = 16, BEND = 10; // a bus's lane in the gap, off the frame's edge; a corner's radius
 function drawLinks(links) {
   const plane = $('.schPlane'), si = new Map(schemeData.sections.map((x, i) => [String(x.id), i]));
   const box = e => plane.querySelector(`.sBox[data-sec="${si.get(String(e.sec))}"][data-id="${CSS.escape(String(e.id))}"]`);
   const at = b => (s => ({l: s.x + b.offsetLeft, t: s.y + LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight}))(secAt[+b.dataset.sec]);
+  const edge = (s, side) => side > 0 ? s.x + s.w + 22 : s.x - 22; // a frame's side, as .sSec::before draws it
   const svg = svgEl('svg', {width: 1, height: 1});
   for (const k of links) {
     const fb = box(k.from), tb = box(k.to);
     if (!fb || !tb) continue;
-    const a = at(fb), b = at(tb), side = b.l > a.l + a.w ? 1 : b.l + b.w < a.l ? -1 : 0;
+    const A = secAt[+fb.dataset.sec], B = secAt[+tb.dataset.sec], a = at(fb), b = at(tb);
     let d;
-    if (side) {
-      const x1 = side > 0 ? a.l + a.w : a.l, y1 = a.t + a.h / 2, x2 = side > 0 ? b.l : b.l + b.w, y2 = b.t + b.h / 2, t = side * Math.max(Math.abs(x2 - x1) / 2, 40);
-      d = `M${x1} ${y1}C${x1 + t} ${y1} ${x2 - t} ${y2} ${x2} ${y2}`;
+    if (A.y === B.y) {
+      const s = B.x > A.x ? 1 : -1, x1 = s > 0 ? a.l + a.w : a.l, y1 = a.t + a.h / 2, x2 = s > 0 ? b.l : b.l + b.w, y2 = b.t + b.h / 2;
+      const p1 = edge(A, s) + s * PORT, p2 = edge(B, -s) - s * PORT, r = BEND;
+      if (!secAt.some(o => o.y === A.y && (o.x - A.x) * s > 0 && (B.x - o.x) * s > 0)) { // next to each other: across the gap
+        const m = (p1 + p2) / 2;
+        d = `M${x1} ${y1}H${p1}C${m} ${y1} ${m} ${y2} ${p2} ${y2}H${x2}`;
+      } else { // a section between: up its gap, over the tops, down the other's
+        const top = A.y - 16 - PORT;
+        d = `M${x1} ${y1}H${p1 - s * r}Q${p1} ${y1} ${p1} ${y1 - r}V${top + r}Q${p1} ${top} ${p1 + s * r} ${top}H${p2 - s * r}Q${p2} ${top} ${p2} ${top + r}V${y2 - r}Q${p2} ${y2} ${p2 + s * r} ${y2}H${x2}`;
+      }
     } else {
       const down = b.t > a.t, x1 = a.l + a.w / 2, y1 = down ? a.t + a.h : a.t, x2 = b.l + b.w / 2, y2 = down ? b.t : b.t + b.h, t = (down ? 1 : -1) * Math.max(Math.abs(y2 - y1) / 2, 40);
       d = `M${x1} ${y1}C${x1} ${y1 + t} ${x2} ${y2 - t} ${x2} ${y2}`;
