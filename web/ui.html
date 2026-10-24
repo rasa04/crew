@@ -668,7 +668,8 @@ main.scheme #doing { top: calc(var(--head) + 16px + var(--sch, 0px)); } /* under
 .schInfo { grid-area: info; height: 2.8em; color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .schInfo code { color: var(--fg); font: calc(12px * var(--fs, 1))/1.4 var(--mono); }
 .schInfo .w { color: var(--amber); }
-.schLegend { display: flex; flex-direction: column; gap: 3px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); white-space: nowrap; } /* small and quiet: a line or a glyph and its word, one a line */
+.schLegend { display: flex; flex-direction: column; gap: 3px; max-width: 190px; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
+.schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
 @container (max-width: 720px) { /* narrow, the column folds under the tabs, its lines one row */
   .schGrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; grid-template-areas: "tabs" "side" "tree" "info"; }
@@ -3751,9 +3752,10 @@ function drawTree(fresh) {
     line(e, `M${x} ${top[level.get(f)] + ht.get(f)}V${y - 5}Q${x} ${y} ${x + 5} ${y}H${c.offsetLeft}`);
   }
   plane.prepend(svg);
-  // The legend: the lines, then the types of this tree.
-  $('.schLegend').querySelectorAll('.ty').forEach(x => x.remove());
-  $('.schLegend').append(...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
+  // The legend: the kinds of line this tree has, in its section's words if it gives them, then its types.
+  const kindOf = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use'})[e.kind] || 'loads', words = {loads: T.legend[0], link: T.legend[1], use: T.legend[2], ...sec.legend};
+  $('.schLegend').replaceChildren(...['loads', 'link', 'use'].filter(k => edges.some(e => kindOf(e) === k)).map(k => el('span', '', svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k})), words[k])),
+    ...Object.keys(TYPES).filter(k => nodes.some(n => n.type === k)).map(k => el('span', 'ty', glyph(TYPES[k]), T.types[k])));
   zoomTo(zoom);
   if (fresh) [canvas.scrollLeft, canvas.scrollTop] = [(canvas.scrollWidth - canvas.clientWidth) / 2, 0]; // the roots in sight
   markSpot();
@@ -3830,10 +3832,6 @@ $('.schPlane').onclick = e => { const b = e.target.closest('.sBox'); if (b) pick
 $('.schPlane').onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.sBox')) { e.preventDefault(); e.target.click(); } };
 $('.schPlane').onmouseover = e => schemeInfo(e.target.closest('.sBox')?.dataset.id || $('.schPlane .sBox.on')?.dataset.id);
 $('.schPlane').onmouseleave = () => schemeInfo($('.schPlane .sBox.on')?.dataset.id);
-$('.schLegend').replaceChildren(...[['loads', T.legend[0]], ['link', T.legend[1]], ['use', T.legend[2]]].map(([k, t]) => {
-  const s = svgEl('svg', {viewBox: '0 0 22 8', 'aria-hidden': 'true'}, svgEl('path', {d: 'M1 4H21', class: 'e e-' + k}));
-  return el('span', '', s, t);
-}));
 new ResizeObserver(() => $('main').style.setProperty('--sch', $('#scheme').offsetHeight + 'px')).observe($('#scheme'));
 $('#spot button').onclick = () => pickSpot('');
 tip($('#spot button'), T.unspot);
