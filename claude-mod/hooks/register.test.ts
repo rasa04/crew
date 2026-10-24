@@ -1,4 +1,4 @@
-import type { On } from 'claude-code'
+import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
 import { agentSpec, forSubagent, frame, mayRun, speaks, split } from './register'
@@ -889,4 +889,88 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
   await $.tool.call({ tool: 'Bash', command: 'cd ~/.claude/skills/stand-reload-v2 && ./scripts/x' }) // another skill's name, not this one
   expect((cd as { deny?: string }).deny).toContain('@builder')
   expect(ran).toEqual(['cd ~/.claude/skills/stand-reload && cat SKILL.md', 'cd ~/.claude/skills/stand-reload-v2 && ./scripts/x'])
+})
+
+// crowd: subagents under Crew names, each a crew-task idle unless said, its transcript's
+// context as `crew context` prints it (no context: a crew without the
+// command), its events coming a moment apart; a spawn under a name, slower
+// than that, answers deny or a new agent, listed first: only its
+// predecessor's retirement keeps the older from being picked.
+type Sub = { type?: string; status?: AgentInfo['status']; context?: string; deny?: boolean; events: string[] }
+function crowd(on: On, subs: Record<string, Sub>) {
+  quick(on)
+  const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string }[] = [], submitted: string[] = [], toasts: string[] = []
+  const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-task', status: s.status ?? 'idle' }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: list }))
+  on('agent.spawn', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, 200)) // past the next event: its flush waits for this one
+    const type = e.subagentType ?? String((e as Record<string, unknown>).subagent_type) // a plugin's spawn reaches a test's hook as the Agent tool's input
+    spawned.push({ description: e.description, prompt: e.prompt, subagentType: type })
+    if (subs[e.description]?.deny) return { deny: 'refused' }
+    list.unshift({ id: `ag-${e.description}-2`, description: e.description, type, status: 'idle' })
+    return { model: 'inherit', agentId: `ag-${e.description}-2` }
+  })
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.exists', () => ({ value: true }))
+  on('ui.toast', (_$, e) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  on('process.run', (_$, e) => {
+    if (e.argv[1] !== 'context') return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    const id = /agent-(ag-[\w-]+)\.jsonl$/.exec(e.argv[2])?.[1]
+    const context = id?.endsWith('-2') ? '80000' : Object.entries(subs).find(([n]) => `ag-${n}` === id)?.[1].context
+    return { value: context === undefined ? { exitCode: 1, stdout: '', stderr: 'crew: unknown command "context"' } : { exitCode: 0, stdout: `${context}\n`, stderr: '' } }
+  })
+  on('process.spawn', spawnWatch(async function* (name) {
+    for (const l of subs[name]?.events ?? []) {
+      await new Promise(resolve => setTimeout(resolve, 150))
+      yield { stream: 'stdout', text: `${l}\n` }
+    }
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  on('prompt.submit', (_$, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  return { sent, spawned, submitted, toasts }
+}
+
+test('an idle subagent past the mark gets a successor with its events, and the successor gets the next', async ($, on) => {
+  const first = '09:00 [T-1] rasa → sub-1: go on', next = '09:01 [T-1] rasa → sub-1: and this'
+  const { sent, spawned, submitted, toasts } = crowd(on, { 'sub-1': { context: '150000', events: [first, next] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(sent).toEqual(['ag-sub-1-2']))
+  expect(spawned.length).toBe(1)
+  expect(spawned[0].description).toBe('sub-1')
+  expect(spawned[0].subagentType).toBe('crew-task')
+  expect(spawned[0].prompt).toStartWith('You take over as sub-1: your predecessor under this name ran its context full. Read your journal first')
+  expect(spawned[0].prompt).toContain(forSubagent([first], 'sub-1'))
+  expect(submitted).toEqual([]) // the orchestrator knows nothing of it
+  expect(toasts).toContain('sub-1 starts afresh from its journal: its context was 150k')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag-sub-1-2</task-id>' })).drop).toBe('sub-1 answered in Crew')
+})
+
+test('a subagent under the mark, at work past it, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {
+  const subs: Record<string, Sub> = {
+    under: { context: '149999', events: ['09:00 [T-1] rasa → under: go'] },
+    busy: { status: 'running', context: '200000', events: ['09:00 [T-2] rasa → busy: go'] },
+    unknown: { events: ['09:00 [T-3] rasa → unknown: go'] },
+    refused: { context: '200000', deny: true, events: ['09:00 [T-4] rasa → refused: go'] },
+    plain: { type: 'general-purpose', context: '200000', events: ['09:00 [T-5] rasa → plain: go'] }, // no rules to find its journal by
+  }
+  const { sent, spawned, submitted } = crowd(on, subs)
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  for (const name of Object.keys(subs)) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await until(() => expect([...sent].sort()).toEqual(['ag-busy', 'ag-plain', 'ag-refused', 'ag-under', 'ag-unknown']))
+  expect(spawned.map(s => s.description)).toEqual(['refused']) // a running step is never cut
+  expect(submitted).toEqual([])
 })

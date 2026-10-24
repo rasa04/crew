@@ -93,6 +93,7 @@ func TestLastContextReadsTheLastResponse(t *testing.T) {
 {"type":"user","message":{"content":"next"}}
 {"type":"assistant","message":{"usage":{"input_tokens":2,"cache_creation_input_tokens":300,"cache_read_input_tokens":120000}}}
 {"type":"user","message":{"content":"tool result, no usage"}}
+{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
 `), 0o600)
 	if got := LastContext(p); got != 120302 {
 		t.Fatalf("LastContext = %d, want 120302", got)

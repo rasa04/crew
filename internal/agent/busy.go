@@ -475,7 +475,9 @@ func (b *Busy) Contexts() map[string]ContextUse {
 
 // LastContext reads a Claude Code transcript from its end: the input tokens
 // of the last model response, cached or not, are the context it answered
-// over. Only the tail is read, so a long transcript costs the same.
+// over. Only the tail is read, so a long transcript costs the same. A reply
+// Claude Code wrote itself (a limit hit, <synthetic>) counts no tokens and
+// is passed over.
 func LastContext(path string) int64 {
 	lines := bytes.Split(tailOf(path, 512<<10), []byte{'\n'})
 	for i := len(lines) - 1; i >= 0; i-- {
@@ -488,8 +490,9 @@ func LastContext(path string) int64 {
 			} `json:"message"`
 		}
 		if json.Unmarshal(lines[i], &r) == nil && r.Message.Usage != nil {
-			u := r.Message.Usage
-			return u.Input + u.Write + u.Read
+			if u := r.Message.Usage; u.Input+u.Write+u.Read > 0 {
+				return u.Input + u.Write + u.Read
+			}
 		}
 	}
 	return 0

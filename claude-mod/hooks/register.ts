@@ -97,6 +97,10 @@ type Mod = {
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
   warned: Set<string> // what the status line said the mod goes without (warn)
+  // Subagents a fresh one took over from (afresh): never handed events again.
+  // Kept in memory: after a reload the newest under the name is the successor anyway.
+  retired: Set<string>
+  flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
 }
 
 // warn says in the status line, once a load of the module, what the mod goes
@@ -238,13 +242,14 @@ async function knownContext($: EngineInterface, m: Mod, name: string) {
 }
 
 // subagent: the one working as name, the newest the main loop started under
-// that description, and what SendMessage calls it. One idle for long drops
-// out of the list, yet a send by its id still wakes it: the id is remembered
-// from its start and its work, or read from its file.
+// that description and no successor took over from (afresh), and what
+// SendMessage calls it. One idle for long drops out of the list, yet a send
+// by its id still wakes it: the id is remembered from its start and its work,
+// or read from its file.
 async function subagent($: EngineInterface, m: Mod, name: string): Promise<{ id: string; to: string } | undefined> {
-  const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name)).at(-1)
+  const a = (await $.agent.list()).filter(x => x.parentId === undefined && (x.description === name || x.name === name) && !m.retired.has(x.id)).at(-1)
   if (a !== undefined) return { id: a.id, to: a.name ?? a.id }
-  const remembered = () => [...m.names].filter(([, n]) => n === name).at(-1)?.[0]
+  const remembered = () => [...m.names].filter(([id, n]) => n === name && !m.retired.has(id)).at(-1)?.[0]
   const id = remembered() ?? ((await readSubagents($, m)) ? remembered() : undefined)
   return id === undefined ? undefined : { id, to: id }
 }
@@ -394,7 +399,9 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const s = await subagent($, m, name)
     if (s === undefined) return false
     // At work on the orchestrator's task, its result is the orchestrator's: only a run this mod wakes answers in Crew.
-    const busy = ['running', 'waiting', 'pending'].includes(String((await $.agent.list()).find(x => x.id === s.id)?.status)) // waiting on its own background work, or not started yet: still on the task
+    const a = (await $.agent.list()).find(x => x.id === s.id)
+    const busy = ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
+    if (!busy && await afresh($, m, name, s.id, a?.type, lines)) return true
     m.sending = true
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
@@ -407,6 +414,49 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     return false
   } finally {
     m.sending = false
+  }
+}
+
+// FRESH_AT: an idle subagent's context past this, and its next events start a
+// successor from its journal instead of waking it (afresh).
+// Each call of a turn re-reads the whole context; a successor starts at ~80k (prompt, tools, skills 45-68k, journal 7k, room tail 4k, measured), so 150k halves each call's read: replayed over 53 crew agents' transcripts it saves ~13% of input (120k ~15%, 200k ~7%), ~8% with a 100k successor where 120k falls to ~4%, and is half the roles' 300k windows.
+// ponytail: one mark for every role; a page setting beside the roles' windows when one role needs its own.
+const FRESH_AT = 150_000
+
+// ROLE: an agent type of a role, crew-tester or its copy crew:crew-tester; the role its group.
+const ROLE = /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/
+
+// afresh hands lines to a new subagent of old's type under name, in its place,
+// when old is idle with its context past FRESH_AT: agents rewrite their
+// journal at every turn's end, so between turns the successor loses nothing.
+// Its model and its role's copy come from the agent.spawn hook below, as for
+// the orchestrator's spawns; its effort is its agent file's, a spawn takes
+// none. Only a role's agent: its rules say where its journal is. A context
+// it cannot learn (a crew without `context`), or a spawn refused or failing,
+// and old is woken as before.
+async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[]): Promise<boolean> {
+  try {
+    const file = `${await sessionDir($)}/subagents/agent-${old}`
+    const { exitCode, stdout } = await $.process.run(['crew', 'context', `${file}.jsonl`], { timeoutMs: ASK_MS })
+    const tokens = exitCode === 0 ? Number(stdout.trim()) : 0
+    if (!(tokens >= FRESH_AT)) return false
+    type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
+    if (type === undefined || !ROLE.test(type)) return false
+    const prompt = `You take over as ${name}: your predecessor under this name ran its context full. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}`
+    const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
+    const had = await under()
+    const started = await $.agent.spawn({ description: name, prompt, subagentType: type })
+    // An answer that names no agent (a hook's own, which started none; a test's engine): the one that appeared under name, if any.
+    const id = started.agentId ?? (started.deny === undefined ? (await under()).find(x => !had.includes(x)) : undefined)
+    if (id === undefined) return false
+    m.retired.add(old)
+    m.names.set(id, name)
+    m.handed.set(id, { name, to: id })
+    $.ui.toast(`${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
+    void working($, m, id, true).catch(() => {})
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -471,7 +521,9 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
     if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) continue
     m.pending.set(line, (m.pending.get(line) ?? new Set()).add(name))
   }
-  m.gathering ??= $.clock.after(GATHER_MS, () => void flush($, m))
+  m.gathering ??= $.clock.after(GATHER_MS, () => {
+    m.flushed = m.flushed.then(() => flush($, m)).catch(() => {})
+  })
 }
 
 // flush hands gathered events to their subagents; the orchestrator gets its
@@ -607,7 +659,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -670,7 +722,7 @@ export const register: Register = on => {
     const call = e as { description?: unknown; effort?: unknown; prompt?: unknown; subagent_type?: unknown }
     if (typeof call.description !== 'string') return next(e)
     // Its role goes whoever listens for it: a session that joined it with `crew join` and reads `crew watch` starts it too.
-    const role = typeof call.subagent_type === 'string' ? /^(?:[\w-]+:)?crew-([a-z][a-z0-9-]*)$/.exec(call.subagent_type)?.[1] : undefined
+    const role = typeof call.subagent_type === 'string' ? ROLE.exec(call.subagent_type)?.[1] : undefined
     if (role !== undefined) {
       // Taken at once, as the spawn goes on; given back if the daemon refuses
       // it (an agent at work, a role set on the page). A daemon restarting is

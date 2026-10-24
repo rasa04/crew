@@ -60,6 +60,7 @@ Usage:
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
+  crew context TRANSCRIPT                   how full a Claude Code transcript's context is: its last reply's input tokens, 0 unknown
   crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you
   crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
@@ -149,6 +150,14 @@ var commands = map[string]command{
 	"asking":  {local: true, run: func(x call) error { return askingCmd(x.dir) }},
 	"mcp":     {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
 	"gc":      {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
+	// The mod asks before it wakes an idle subagent: one past its fresh-start mark starts anew from its journal.
+	"context": {local: true, run: func(x call) error {
+		if err := need(x.name, x.pos, 1); err != nil {
+			return err
+		}
+		fmt.Println(agent.LastContext(x.pos[0]))
+		return nil
+	}},
 	"ui": {run: func(x call) error {
 		token, err := os.ReadFile(filepath.Join(x.dir, "ui.token"))
 		if err != nil {
