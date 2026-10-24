@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": ["SendMessage"]
+  },
+  "env": {
+    "MCP_TOOL_TIMEOUT": "60000"
+  }
+}
