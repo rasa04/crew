@@ -82,6 +82,7 @@ func TestRulesDiscovered(t *testing.T) {
 		"ctx/hooks/pre-push":                     "#!/bin/sh\nctxcmd prepush",
 		"ctx/hooks/hooks.json":                   "{}",
 		"proj/core/.git/hooks/pre-push":          "->ctx/hooks/pre-push",
+		"proj/boot/.git/hooks/pre-push":          "#!/bin/sh\nctxcmd prepush", // a copy of the plugin's hook
 		"crewdata/loops.json":                    `[{"cmd":["/bin/ctxcmd","task"]},{"cmd":["/bin/other"]}]`,
 		"proj/.claude-plugin/marketplace.json":   `{"plugins":[{"name":"crew","source":"./mod"}]}`,
 		"proj/mod/.claude-plugin/plugin.json":    `{"version":"0.9.0"}`,
@@ -169,7 +170,7 @@ func TestRulesDiscovered(t *testing.T) {
 		t.Errorf("loops: %q", n.Sub)
 	}
 	edge("ctx/hooks/pre-push", "ctxcmd", "calls", "")
-	if n := node("ctx/hooks/pre-push"); n.Sub != "core" {
+	if n := node("ctx/hooks/pre-push"); n.Sub != "boot, core" {
 		t.Errorf("hook: %q", n.Sub)
 	}
 	if byTitle["ctx/hooks/hooks.json"] != nil {

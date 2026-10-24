@@ -492,16 +492,22 @@ func (w *walk) tools(id, name, home string) {
 		}
 		p := filepath.Join(home, "hooks", h.Name())
 		text, _ := os.ReadFile(p)
-		var in []string // the repositories whose git runs it: their hook links to this plugin's
+		var in []string // the repositories whose git runs it: their hook is this plugin's, linked or copied
 		for _, d := range w.projects {
 			ents, _ := os.ReadDir(d)
 			for _, e := range ents {
-				if t := resolved(filepath.Join(d, e.Name(), ".git", "hooks", h.Name())); strings.HasSuffix(filepath.ToSlash(t), "/"+name+"/hooks/"+h.Name()) {
+				hp := filepath.Join(d, e.Name(), ".git", "hooks", h.Name())
+				b, _ := os.ReadFile(hp) // a link to the plugin's file, or a copy of it
+				if strings.HasSuffix(filepath.ToSlash(resolved(hp)), "/"+name+"/hooks/"+h.Name()) || len(b) > 0 && string(b) == string(text) {
 					in = append(in, e.Name())
 				}
 			}
 		}
-		n := w.add(Node{ID: p, Title: name + "/hooks/" + h.Name(), Type: "command", Sub: strings.Join(in, ", ")})
+		where := strings.Join(in, ", ")
+		if len(in) > 3 {
+			where = plural(len(in), "репозиторий", "репозитория", "репозиториев")
+		}
+		n := w.add(Node{ID: p, Title: name + "/hooks/" + h.Name(), Type: "command", Sub: where})
 		if len(in) == 0 {
 			warn(n, "ни в одном репозитории")
 		}

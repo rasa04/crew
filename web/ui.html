@@ -3684,7 +3684,7 @@ function drawSection(sec, si) {
     for (const e of edges) if (!['symlink', 'import', 'provides'].includes(e.kind)) add(ps, String(e.to), String(e.from)); // a link's original, an import or a plugin bringing it is no user of it: the leaf is drawn once, under both
     for (const [c, from] of ps) {
       const p = [...new Set(from)];
-      if (kids.has(c) || p.length < 2) continue;
+      if (kids.has(c) || p.length < 2 || !p.every(x => byId.get(x)?.type === 'agent')) continue; // copies only under agents: ×N is how many agents use it
       many.set(c, p);
       p.forEach((x, k) => { byId.set(c + '\u0001' + k, byId.get(c)); orig.set(c + '\u0001' + k, c); });
       byId.delete(c);
