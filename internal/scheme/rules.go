@@ -315,7 +315,8 @@ func (w *walk) repos() {
 }
 
 // linkTargets draws what links point at above them: the file, or its
-// repository when several of its files are linked to.
+// repository when several of its files are linked to; a file drawn already
+// (a rule file of root's) is its own, whatever its repository.
 func (w *walk) linkTargets() {
 	repo := func(p string) string {
 		for d := filepath.Dir(p); within(d, w.home) && d != w.home; d = filepath.Dir(d) {
@@ -326,8 +327,9 @@ func (w *walk) linkTargets() {
 		return ""
 	}
 	in := map[string]map[string]bool{}
+	drawn := func(p string) bool { return w.byID[p] != nil }
 	for _, l := range w.links {
-		if r := repo(l.target); r != "" {
+		if r := repo(l.target); r != "" && !drawn(l.target) {
 			if in[r] == nil {
 				in[r] = map[string]bool{}
 			}
@@ -336,7 +338,7 @@ func (w *walk) linkTargets() {
 	}
 	for _, l := range w.links {
 		src := l.target
-		if r := repo(src); len(in[r]) > 1 {
+		if r := repo(src); !drawn(src) && len(in[r]) > 1 {
 			src = r
 			w.add(Node{ID: r, Title: w.title(r, true), Type: "dir"})
 		} else if fi, err := os.Stat(src); err == nil {
@@ -542,6 +544,21 @@ func (w *walk) crewOwn() {
 	if s := w.skill("crew"); s != "" && w.byID["agent:orchestrator"] != nil {
 		w.link("agent:orchestrator", s, "calls", "")
 	}
+	// Claude Code's user settings, read in every session, lead to the
+	// plugins drawn here that they switch on: they stand with the harnesses.
+	p := filepath.Join(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(w.home, ".claude")), "settings.json")
+	var set struct{ EnabledPlugins map[string]bool }
+	b, _ := os.ReadFile(p)
+	json.Unmarshal(b, &set)
+	for key, on := range set.EnabledPlugins {
+		name, _, _ := strings.Cut(key, "@")
+		if id := "plugin:" + name; on && w.byID[id] != nil {
+			if w.byID[p] == nil {
+				w.add(Node{ID: p, Title: w.title(p, false), Type: "config", Sub: "Claude Code", Harness: true})
+			}
+			w.link(p, id, "", "")
+		}
+	}
 }
 
 // pluginAgents: the agents folders of the plugins installed for root alone
@@ -642,6 +659,9 @@ func front(text string) (skills []string, omit bool) {
 // (~/lab/crew/CLAUDE.md).
 func (w *walk) title(p string, dir bool) string {
 	t := tilde(p, w.home)
+	if dir && p == w.root { // root itself: by its own name, not "./"
+		return t + "/"
+	}
 	for _, d := range append([]string{w.root}, w.projects...) {
 		if rel, err := filepath.Rel(d, p); err == nil && within(p, d) && (dir || strings.ContainsRune(rel, filepath.Separator)) {
 			return filepath.ToSlash(rel) + map[bool]string{true: "/"}[dir]

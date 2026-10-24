@@ -87,6 +87,7 @@ func TestRulesDiscovered(t *testing.T) {
 		"proj/mod/.claude-plugin/plugin.json":    `{"version":"0.9.0"}`,
 		"proj/mod/hooks/hooks.json":              `{"modules":["./register.ts"]}`,
 		"proj/mod/hooks/register.ts":             "export const register = () => {}",
+		".claude/settings.json":                  `{"enabledPlugins":{"crew@crew":true,"gone@m":true}}`,
 		".claude/skills/crew/SKILL.md":           "crew",
 		"ctx/.claude-plugin/plugin.json":         `{"name":"ctx","version":"2.0.0"}`,
 		"other/agents/crew-agent-x.md":           "x",
@@ -177,6 +178,9 @@ func TestRulesDiscovered(t *testing.T) {
 	// Crew's own plugin over its mod; the orchestrator runs Crew by the skill crew.
 	has := func(from, to, kind string) bool {
 		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
+	}
+	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "") || !s.byID[p].Harness {
+		t.Errorf("Claude Code's user settings do not lead to the plugin they switch on: %+v", s.byID[p])
 	}
 	if !has("plugin:crew", filepath.Join(root, "mod", "hooks", "register.ts"), "provides") || !has("agent:orchestrator", filepath.Join(home, ".claude", "skills", "crew", "SKILL.md"), "calls") {
 		t.Errorf("Crew's own plugin or skill: %v", s.Edges)
