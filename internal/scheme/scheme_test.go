@@ -388,6 +388,13 @@ func TestGroupsOrderedByLinks(t *testing.T) {
 	if strings.Join(ids, " ") != "h a p c" {
 		t.Errorf("order %v, want h a p c: 19 of 27 links between neighbours", ids)
 	}
+	ids = nil // a group linked to one alone hangs under it: the line is ordered without it, it comes last
+	for _, s := range order(append([]Section{{ID: "x"}}, secs...), append(links, &Link{From: End{Sec: "a"}, To: End{Sec: "x"}}, &Link{From: End{Sec: "a"}, To: End{Sec: "x"}})) {
+		ids = append(ids, s.ID)
+	}
+	if strings.Join(ids, " ") != "h a p c x" {
+		t.Errorf("with a group hung: %v, want h a p c x", ids)
+	}
 	ids = nil
 	for _, s := range order(secs, nil) {
 		ids = append(ids, s.ID)

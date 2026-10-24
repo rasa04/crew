@@ -171,11 +171,26 @@ func grouped(s Section, root string, projects []string, home, data string) ([]Se
 
 // order: the groups side by side so that neighbours share the most links, the fewest going over a group between
 // them; of orders as good, the nearest the groups' own.
-func order(secs []Section, links []*Link) []Section {
+// A group whose links all go to one other hangs under it on the page: it takes no place in the line, it comes last.
+func order(all []Section, links []*Link) []Section {
 	pair := func(a, b string) [2]string { return [2]string{min(a, b), max(a, b)} }
-	w := map[[2]string]int{}
+	w, partners := map[[2]string]int{}, map[string]map[string]bool{}
 	for _, l := range links {
 		w[pair(l.From.Sec, l.To.Sec)]++
+		for _, e := range [][2]string{{l.From.Sec, l.To.Sec}, {l.To.Sec, l.From.Sec}} {
+			if partners[e[0]] == nil {
+				partners[e[0]] = map[string]bool{}
+			}
+			partners[e[0]][e[1]] = true
+		}
+	}
+	var secs, hung []Section
+	for _, s := range all {
+		if len(partners[s.ID]) == 1 {
+			hung = append(hung, s)
+		} else {
+			secs = append(secs, s)
+		}
 	}
 	idx := make([]int, len(secs))
 	for i := range idx {
@@ -208,7 +223,7 @@ func order(secs []Section, links []*Link) []Section {
 	for i, j := range best {
 		out[i] = secs[j]
 	}
-	return out
+	return append(out, hung...)
 }
 
 func abs(n int) int { return max(n, -n) }
