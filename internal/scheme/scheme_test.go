@@ -305,7 +305,8 @@ func TestRulesGrouped(t *testing.T) {
 	p := func(rel string) string { return filepath.Join(home, rel) }
 	tree(t, home, map[string]string{"crew/AGENTS.md": "a", ".crew/journals/a.md": "j",
 		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/plugins/cache/ctx/agents/crew-agent-default.md": "d", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m",
-		".claude/plugins/cache/skills/audit/SKILL.md": "s", ".claude-cli/projects/-work/memory/MEMORY.md": "w"})
+		".claude/plugins/cache/skills/audit/SKILL.md": "s", ".claude-cli/projects/-work/memory/MEMORY.md": "w",
+		".crew/memory/crew/a.md": "c", ".crew/memory/ctx/b.md": "p"})
 	s := newSection("rules", "Правила агентов", "", nil)
 	for _, n := range []Node{
 		{ID: p(".claude/CLAUDE.md"), Type: "file", Harness: true},
@@ -321,6 +322,9 @@ func TestRulesGrouped(t *testing.T) {
 		{ID: p(".claude/projects/-crew/memory"), Type: "data"},
 		{ID: p(".claude/plugins/cache/skills/audit/SKILL.md"), Type: "skill"},
 		{ID: p(".claude-cli/projects/-work/memory"), Type: "data"},
+		{ID: "plugin:ctx", Type: "plugin"},
+		{ID: p(".crew/memory/crew"), Type: "data"},
+		{ID: p(".crew/memory/ctx"), Type: "data"},
 	} {
 		s.add(n)
 	}
@@ -343,9 +347,9 @@ func TestRulesGrouped(t *testing.T) {
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
-		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory", "/.claude/plugins/cache/skills/audit/SKILL.md"}, // the orchestrator works through its harness's session; a plugin it has for every session is its
-		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx", "agent:default", "/.claude-cli/projects/-work/memory"},      // loops are Crew\'s, whatever command they run; the default agent too, whatever plugin brings its role; the memory agents read, the orchestrator\'s staying the harness\'s
-		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/.claude/plugins/cache/ctx/agents/crew-agent-default.md"},    // an agent of a role of its own stands with the plugin that brings it
+		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory", "/.claude/plugins/cache/skills/audit/SKILL.md"},                                 // the orchestrator works through its harness's session; a plugin it has for every session is its
+		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx", "agent:default", "/.claude-cli/projects/-work/memory", "/.crew/memory/crew"},                // loops are Crew's, whatever command they run; the default agent too, whatever plugin brings its role; the memory agents read, the orchestrator's staying the harness's
+		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/.claude/plugins/cache/ctx/agents/crew-agent-default.md", "plugin:ctx", "/.crew/memory/ctx"}, // an agent of a role of its own stands with the plugin that brings it
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("groups:\n got %v\nwant %v", got, want)

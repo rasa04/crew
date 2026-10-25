@@ -135,7 +135,8 @@ func Build(root, home string, l Live) Scheme {
 // The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, what is
 // installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
 // harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
-// is what they run), the default agent, a task's developer, and the memory the agents read, under them; then what the Crew plugins bring as tools
+// is what they run), the default agent, a task's developer, and the memory the agents read, under them — but the
+// memory Crew keeps for a plugin's agents stands with the plugin; then what the Crew plugins bring as tools
 // and framework: roles, skills, commands, and the agents of their own roles. The edges across the groups are the
 // scheme's links.
 var groups = []struct {
@@ -147,6 +148,14 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 	in := map[string]string{}
 	for _, n := range s.Nodes {
 		in[n.ID] = group(n, root, plugins, data)
+	}
+	for _, n := range s.Nodes { // the memory Crew keeps for a plugin's agents (memory/<plugin>/ in its data) stands with the plugin
+		rel, err := filepath.Rel(resolved(data), resolved(n.ID))
+		if part := strings.Split(filepath.ToSlash(rel), "/"); err == nil && len(part) > 1 && part[0] == "memory" {
+			if p := s.byID["plugin:"+part[1]]; p != nil && p.Type == "plugin" {
+				in[n.ID] = "plugins"
+			}
+		}
 	}
 	for _, n := range s.Nodes { // a harness's memory the agents read is Crew's: the harnesses keep the orchestrator's alone
 		if n.Type != "data" || in[n.ID] != "harnesses" {
