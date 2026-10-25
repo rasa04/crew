@@ -3661,8 +3661,13 @@ function drawTree(fresh) {
   schemeDirty = false;
   const seq = ++drawSeq, plane = $('.schPlane'), canvas = $('.schCanvas');
   plane.replaceChildren();
-  const ends = (s.links || []).flatMap(k => [k.from, k.to]), linked = new Set(ends.map(x => String(x.sec)));
-  const groups = s.sections.flatMap((sec, i) => sec.tier || linked.has(String(sec.id)) ? [groupBlocks(sec, i, new Set(ends.filter(x => String(x.sec) === String(sec.id)).map(x => String(x.id))))] : []);
+  const across = new Map(), linked = new Set(); // a box → the boxes of other groups its lines go to
+  for (const k of s.links || []) for (const [a, b] of [[k.from, k.to], [k.to, k.from]]) {
+    const key = String(a.sec) + '\u0001' + String(a.id);
+    linked.add(String(a.sec));
+    (across.get(key) || across.set(key, new Set()).get(key)).add(String(b.sec) + '\u0001' + String(b.id));
+  }
+  const groups = s.sections.flatMap((sec, i) => sec.tier || linked.has(String(sec.id)) ? [groupBlocks(sec, i, id => across.get(String(sec.id) + '\u0001' + id))] : []);
   const parts = s.sections.map((sec, i) => groups.some(g => g.si === i) ? null : drawSection(sec, i));
   plane.style.visibility = 'hidden';
   (groups.length ? elk().then(e => elkGraph(s, groups, e)) : Promise.resolve(null)).then(laid => {
@@ -3696,10 +3701,11 @@ function drawTree(fresh) {
     .finally(() => { if (seq === drawSeq) plane.style.visibility = ''; });
 }
 // groupBlocks puts a rule group's boxes in the plane, to be measured. A parent and its leaves (children of it alone,
-// with none of their own and no link to another group: out, outs) are one block: the leaves hang under it in a column,
+// with none of their own and no link to another group: out) are one block: the leaves hang under it in a column,
 // org-chart style; a harness's own stands apart, a peer. An agent stands over the role that brings it alone: the role
-// first in its column.
-function groupBlocks(sec, si, outs) {
+// first in its column. Boxes no line of the group ties, whose lines all go to the same boxes of other groups, stand
+// in one column too, with no rail: a bundle, its lines side by side.
+function groupBlocks(sec, si, out) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree);
   $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
@@ -3707,9 +3713,13 @@ function groupBlocks(sec, si, outs) {
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v), ups = new Map(), downs = new Map(), stack = new Map(), hung = new Map();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
   for (const [r, kids] of downs) if (kids.length === 1 && byId.get(kids[0]).type === 'agent' && !byId.get(r).harness) { add(stack, kids[0], r); hung.set(r, kids[0]); }
-  for (const [p, kids] of downs) for (const c of new Set(kids)) if (!downs.has(c) && !stack.has(c) && ups.get(c).length === 1 && !byId.get(c).harness && !outs.has(c)) { add(stack, p, c); hung.set(c, p); }
-  const alone = c => stack.get(hung.get(c)).length === 1; // a parent's only leaf: no rail, an arrow straight down
-  const boxes = new Map([...byId].map(([id, n]) => [id, schBox(sec, si, n, id, hung.has(id) && !alone(id) ? BOX - IND : BOX)]));
+  for (const [p, kids] of downs) for (const c of new Set(kids)) if (!downs.has(c) && !stack.has(c) && ups.get(c).length === 1 && !byId.get(c).harness && !out(c)) { add(stack, p, c); hung.set(c, p); }
+  const lone = new Map(), bundled = new Set();
+  for (const id of byId.keys()) if (out(id) && !ups.has(id) && !downs.has(id)) add(lone, [...out(id)].sort().join('\n'), id);
+  for (const ids of lone.values()) for (const c of ids.slice(1)) { add(stack, ids[0], c); hung.set(c, ids[0]); bundled.add(c); }
+  const alone = c => !bundled.has(c) && stack.get(hung.get(c)).length === 1; // a parent's only leaf: no rail, an arrow straight down
+  const flush = c => alone(c) || bundled.has(c); // the column's full width
+  const boxes = new Map([...byId].map(([id, n]) => [id, schBox(sec, si, n, id, hung.has(id) && !flush(id) ? BOX - IND : BOX)]));
   tree.replaceChildren(...boxes.values());
   const ht = new Map([...boxes].map(([id, b]) => [id, b.offsetHeight]));
   const blocks = new Map(); // a block by its top box: its leaves' offsets down it, its height
@@ -3719,7 +3729,7 @@ function groupBlocks(sec, si, outs) {
     blocks.set(id, {at, h: y});
   }
   const of = type => new Set(nodes.filter(n => n.type === type).map(n => String(n.id)));
-  return {sec, si, wrap, tree, boxes, ht, hung, alone, blocks, edges, agents: of('agent'), plugins: of('plugin')};
+  return {sec, si, wrap, tree, boxes, ht, hung, alone, flush, bundled, blocks, edges, agents: of('agent')};
 }
 // elkGraph lays the groups out with ELK in two steps, a group's own lines first. Each group alone, by its own lines:
 // a block (a box and the leaves hung in its column) a node, its boxes as near each other as they go; a line to a group
@@ -3728,8 +3738,7 @@ function groupBlocks(sec, si, outs) {
 // top, Crew under them, the plugins under it. A line to a box hung in a column comes in at a port on the column's
 // right, level with the box; one to its top box, at its top from above, at its right from below; any other end, at
 // the block itself. A link up the tiers is handed over turned, to point down them, and drawn as it goes; so is a line
-// into an agent within its group: an agent stands over the role that brings it, near what it reads. A Crew plugin
-// stands over the agents it brings through their roles: lines of ELK's alone.
+// into an agent within its group: an agent stands near what reaches it from above, over the role that brings it.
 const INNER = {
   'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.thoroughness': 40, // the orders tried for the fewest crossings: 7 by default
@@ -3751,11 +3760,6 @@ async function elkGraph(s, groups, engine) {
     const from = String(e.from), to = String(e.to), turned = g.agents.has(to);
     if (g.hung.get(to) !== from && g.hung.get(from) !== to) wires.push({e, f: g.si, t: g.si, from, to, turned, src: end(g, turned ? to : from, false), dst: end(g, turned ? from : to, true)});
   }
-  const over = []; // a plugin over its agents: ELK's own lines, drawn none
-  for (const g of groups) for (const p of g.plugins) {
-    const roles = new Set(g.edges.filter(e => String(e.from) === p).map(e => String(e.to)));
-    for (const e of g.edges) if (roles.has(String(e.from)) && g.agents.has(String(e.to))) over.push([end(g, p, false), end(g, String(e.to), true)]);
-  }
   for (const k of s.links || []) {
     const a = of.get(String(k.from.sec)), b = of.get(String(k.to.sec));
     if (!a || !b) continue;
@@ -3768,7 +3772,7 @@ async function elkGraph(s, groups, engine) {
     for (const p of n.ports) (spot.get(p.side + p.x + ',' + p.y) || spot.set(p.side + p.x + ',' + p.y, []).get(p.side + p.x + ',' + p.y)).push(p);
     for (const ps of spot.values()) ps.forEach((p, i) => { const d = (i - (ps.length - 1) / 2) * (p.side === 'NORTH' ? 12 : 6); if (p.side === 'NORTH') p.x += d; else p.y += d; });
   }
-  const pad = {t: 16 + LABEL + 14, l: 36, b: 34, r: 36}, mine = (g, id) => id.startsWith(g.si + '\u0001'), ends = [...wires.map(w => [w.src, w.dst]), ...over];
+  const pad = {t: 16 + LABEL + 14, l: 36, b: 34, r: 36}, mine = (g, id) => id.startsWith(g.si + '\u0001'), ends = wires.map(w => [w.src, w.dst]);
   const inside = await Promise.all(groups.map(async g => {
     const top = 'g' + g.si + '^', foot = 'g' + g.si + '_', edges = [], ties = new Set();
     for (const [a, b] of ends) {
@@ -3802,15 +3806,12 @@ function placeGroups({graph, groups, nodes, wires}, svg) {
       Object.assign(g.boxes.get(id).style, {left: x - wx + 'px', top: y - wy - LABEL + 'px'});
       rects.set(g.si + '\u0001' + id, {l: x, t: y, w, h: g.ht.get(id), sides});
     };
-    for (const N of G.children || []) { // a plugin in its group's middle, where nothing stands there: the lines are laid after
-      const {r, b} = nodes.get(N.id), mid = (G.width - BOX) / 2;
-      if (g.plugins.has(r) && !G.children.some(M => M !== N && M.x < mid + BOX + 2 * OFF && mid < M.x + M.width + 2 * OFF && M.y < N.y + N.height + 2 * OFF && N.y < M.y + M.height + 2 * OFF)) N.x = mid;
-    }
     for (const N of G.children || []) {
       const {r, b} = nodes.get(N.id), x = G.x + N.x, y = G.y + N.y;
       put(r, x, y, BOX, b.at.size ? 'tlr' : 'tblr'); // its column under it
       for (const [c, o] of b.at) { // the column's connector: down its parent's left, a rounded turn into the leaf's side
-        put(c, x + (g.alone(c) ? 0 : IND), y + o, g.alone(c) ? BOX : BOX - IND, g.alone(c) ? 'blr' : 'tbr'); // its rail on its left; a parent's only leaf, a line down its middle
+        put(c, x + (g.flush(c) ? 0 : IND), y + o, g.flush(c) ? BOX : BOX - IND, g.bundled.has(c) ? 'lr' : g.alone(c) ? 'blr' : 'tbr'); // its rail on its left; a parent's only leaf, a line down its middle; a bundle's, none
+        if (g.bundled.has(c)) continue;
         const e = g.edges.find(e => String(e.from) === r && String(e.to) === c || String(e.from) === c && String(e.to) === r), yc = y + o + Math.min(g.ht.get(c) / 2, 16), xr = x + RAIL;
         line(svg, e, g.si, g.si, g.alone(c) ? `M${x + BOX / 2} ${y + g.ht.get(r)}V${y + o}` : `M${xr} ${y + g.ht.get(r)}V${yc - 5}Q${xr} ${yc} ${xr + 5} ${yc}H${x + IND}`);
       }
@@ -3916,7 +3917,8 @@ function wireUp(ws, rects, frames) {
   for (const w of order) lay(w);
   set();
   // Two lines from one box (or into one) that still cross — one ran along the other, left it and came back to it,
-  // which no order of their tracks undoes: the one laid later is laid again, sharing no step with the other.
+  // which no order of their tracks undoes: the one laid later is laid again, sharing no step with the other — unless
+  // that way is half as long again: a detour round the scheme is worse than the crossing.
   const runs = P => P.slice(1).map((q, i) => [P[i], q]).filter(([p, q]) => p[0] !== q[0] || p[1] !== q[1]), within = (v, a, b) => v >= Math.min(a, b) && v <= Math.max(a, b);
   const cross = (P, Q) => runs(P).some(([p, q]) => runs(Q).some(([u, v]) => { // a level run meets an upright one, touching counts: a step nudge left lands on the other
     const [h, w] = p[1] === q[1] ? [[p, q], [u, v]] : [[u, v], [p, q]];
@@ -3926,7 +3928,13 @@ function wireUp(ws, rects, frames) {
     const again = new Map();
     order.forEach((u, i) => order.slice(i + 1).forEach(w => { if (kinOf(u, w) && cross(u.pts, w.pts)) (again.get(w) || again.set(w, new Set(w.apart)).get(w)).add(u); }));
     if (!again.size) break;
-    for (const [w, apart] of again) { unlay(w); lay(w, w.apart = apart); }
+    const long = P => P.slice(1).reduce((a, q, i) => a + Math.abs(q[0] - P[i][0]) + Math.abs(q[1] - P[i][1]), 0);
+    for (const [w, apart] of again) {
+      const was = {grid: w.grid, took: w.took};
+      unlay(w);
+      lay(w, w.apart = apart);
+      if (long(w.grid) > 1.5 * long(was.grid)) { unlay(w); Object.assign(w, was); unlay(Object.assign({}, w, {took: []})); for (const [k, v] of w.took) { if (v) { vUse[k]++; (vBy[k] ||= []).push(w); } else { hUse[k]++; (hBy[k] ||= []).push(w); } } }
+    }
     set();
   }
 }

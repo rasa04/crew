@@ -44,7 +44,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 			"loads": "верхний — в контексте всего, что ниже по ветке, с самого старта",
 			"link":  "верхний — оригинал, нижний — симлинк на него",
 			"use":   "верхний открывает нижний по ходу работы",
-			"part":  "плагин Crew приносит роль или скилл",
+			"part":  "плагин Crew приносит агента, скилл или инструмент",
 		}),
 		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
@@ -375,7 +375,7 @@ func harnesses(home string) []struct{ path, name string } {
 }
 
 // contexts: each Crew plugin — a plugin installed for root alone — over
-// the roles and skills it brings.
+// what it brings: a role's agent (the role stands with it), a skill.
 func (w *walk) contexts() {
 	for dir, name := range w.plugins {
 		home := filepath.Dir(dir)
@@ -386,7 +386,13 @@ func (w *walk) contexts() {
 		for _, n := range w.Nodes {
 			if n.ID != id && within(n.ID, home) {
 				w.add(Node{ID: id, Title: name, Type: "plugin", Sub: v.Version})
-				w.link(id, n.ID, "provides", "")
+				to := n.ID
+				for _, e := range w.Edges {
+					if a := w.byID[e.To]; e.From == n.ID && e.Kind == "" && a != nil && a.Type == "agent" {
+						to = e.To
+					}
+				}
+				w.link(id, to, "provides", "")
 			}
 		}
 		if w.byID[id] == nil {
@@ -417,14 +423,13 @@ func (w *walk) tools(id, name, home string) {
 		p := filepath.Join(home, flow.File)
 		w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
 		w.link(id, p, "provides", "")
-		for _, rel := range f.Agent { // what it adds to Crew's agent: in its context from the start, and what that opens
+		for _, rel := range f.Agent { // what it adds to Crew's agent: in its context from the start, and what that opens; the plugin's by its group
 			md := filepath.Join(home, rel)
 			b, err := os.ReadFile(md)
 			if err != nil || w.byID["agent:default"] == nil {
 				continue
 			}
 			w.add(Node{ID: md, Title: name + "/" + rel, Type: "file", Size: kb(int64(len(b)))})
-			w.link(id, md, "provides", "")
 			w.link(md, "agent:default", "", "")
 			w.opens("agent:default", string(b), func(n string) bool { // into its role
 				return slices.ContainsFunc(w.Edges, func(e *Edge) bool {
