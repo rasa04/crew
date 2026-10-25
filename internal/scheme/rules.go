@@ -21,8 +21,8 @@ type walk struct {
 	Section
 	root, home string
 	projects   []string
-	plugins    map[string]string // a plugin's agents folder → the plugin
-	claude     []string          // Claude Code's own rules: the orchestrator's session gets them
+	plugins    map[string]string   // a plugin's agents folder → the plugin
+	own        map[string][]string // each harness's own rules, by its name: the orchestrator's session gets its harness's
 	l          Live
 	links      []link
 	targets    map[string]bool // where links point
@@ -50,21 +50,19 @@ func rules(root string, projects []string, home string, l Live) Section {
 			"use":      "верхний открывает нижний по ходу работы",
 			"part":     "верхний приносит своё: агента, скилл, команду, файл",
 		}),
-		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
+		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
 	for _, h := range harnesses(home) {
 		if id := w.file(h.path, "file"); id != "" {
 			n := w.byID[id]
 			n.Harness, n.Sub = true, h.name
-			if h.name == "Claude Code" {
-				w.claude = append(w.claude, id)
-			}
+			w.own[h.name] = append(w.own[h.name], id)
 		}
 	}
 	global := ""
-	if len(w.claude) > 0 {
-		global = w.claude[len(w.claude)-1]
+	if c := w.own["Claude Code"]; len(c) > 0 {
+		global = c[len(c)-1]
 	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
 	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); project == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
@@ -87,9 +85,14 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.inherit()
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
-		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}, role: global}) // its md is its harness's own, in its box
+		own := w.own[orchestratorHarness(l.Dir)]
+		md := ""
+		if len(own) > 0 { // its md is its harness's own, the user's over a policy's, in its box
+			md = own[len(own)-1]
+		}
+		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}, role: md})
 		w.link(base, o, "", "")
-		for _, c := range w.claude { // its harness's own rules
+		for _, c := range own {
 			w.link(c, o, "", "")
 		}
 		w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
@@ -352,6 +355,21 @@ func (w *walk) named(text string) []string {
 }
 
 var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
+
+// orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps;
+// Claude Code when nothing says.
+func orchestratorHarness(data string) string {
+	var o struct{ Comm string }
+	b, _ := os.ReadFile(filepath.Join(data, "orchestrator.json"))
+	json.Unmarshal(b, &o)
+	switch c := strings.ToLower(filepath.Base(o.Comm)); {
+	case strings.Contains(c, "codex"):
+		return "Codex"
+	case strings.Contains(c, "beholder"):
+		return "Beholder"
+	}
+	return "Claude Code"
+}
 
 // harnesses: the rule files each harness on this device reads in every
 // session: Claude Code's managed policy and the user's, Codex's (its

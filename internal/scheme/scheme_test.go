@@ -436,6 +436,29 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 	}
 }
 
+// The orchestrator's box holds the md of the harness its session runs in: Codex's when Crew saw it start from codex,
+// Claude Code's when nothing says.
+func TestRulesOrchestratorHarness(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	tree(t, home, map[string]string{".claude/CLAUDE.md": "c", ".codex/AGENTS.md": "x", "crew/AGENTS.md": "a", ".crew/orchestrator.json": `{"session":7,"comm":"/opt/homebrew/bin/codex"}`})
+	l := Live{Dir: filepath.Join(home, ".crew"), Known: func(n string) bool { return n == "orchestrator" }}
+	codex, claude := filepath.Join(home, ".codex", "AGENTS.md"), filepath.Join(home, ".claude", "CLAUDE.md")
+	s := rules(root, nil, home, l)
+	into := func(from string) bool {
+		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == "agent:orchestrator" })
+	}
+	if o := s.byID["agent:orchestrator"]; o == nil || o.role != codex || !into(codex) || into(claude) {
+		t.Errorf("an orchestrator in Codex: %+v", o)
+	}
+	os.Remove(filepath.Join(home, ".crew", "orchestrator.json"))
+	if o := rules(root, nil, home, l).byID["agent:orchestrator"]; o == nil || o.role != claude {
+		t.Errorf("no session known, not Claude Code's: %+v", o)
+	}
+}
+
 // With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's.
 func TestRulesAgentsMdAlone(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
