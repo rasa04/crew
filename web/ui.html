@@ -3828,14 +3828,15 @@ function placeGroups({graph, groups, nodes, wires}, svg) {
 }
 // wireUp: each line's own way between its boxes where ELK put them — ELK's ways cross a group's border at ports of its
 // own placing, out of their way. The shortest way, level and upright, round every box (OFF clear of it): a turn costs
-// TURN of line, a crossing of a line laid before CROSSING, a stretch through a group neither end is in or out of the
+// TURN of line, a crossing of a line laid before CROSSING — KIN, of one that shares a box with it, so lines from one
+// box or into one never cross: they run side by side and nudge orders them —, a stretch through a group neither end is in or out of the
 // box its two ends span as long again, one along a line laid before a quarter more (nudge sets them apart after). A line leaves its box anywhere along a side
 // it may use, clear of the corners, and comes into the other's the same way: its middle, unless off it the way is
 // shorter (SLIDE of the offset); by no side that turns its back on the other box; within a group, down the way ELK
 // laid it, into the top. The
 // shortest lines first, each by A* over the grid the boxes' sides and middles and the gaps round the groups make; then
 // all set apart (nudge).
-const OFF = 12, TURN = 40, CROSSING = 50, SLIDE = .05; // CROSSING dearer, lines go round a row of boxes to cross none
+const OFF = 12, TURN = 40, CROSSING = 50, KIN = 2000, SLIDE = .05; // CROSSING dearer, lines go round a row of boxes to cross none
 function wireUp(ws, rects, frames) {
   const R = [...rects.values()], uniq = a => [...new Set(a.map(Math.round))].sort((p, q) => p - q);
   const xs = uniq([...R.flatMap(r => [r.l - OFF, r.l + r.w / 2, r.l + r.w + OFF]), ...frames.flatMap(f => [f.l - 20, f.r + 20])]);
@@ -3845,6 +3846,7 @@ function wireUp(ws, rects, frames) {
   const inGroup = (x, y) => frames.find(f => x > f.l && x < f.r && y > f.t && y < f.b)?.si ?? -1;
   // a node is clear of the boxes; a step right (down) from it runs clear, within a group or none; how many lines took it
   const free = new Uint8Array(N), right = new Uint8Array(N), down = new Uint8Array(N), hIn = new Int16Array(N), vIn = new Int16Array(N), hUse = new Uint16Array(N), vUse = new Uint16Array(N);
+  const hBy = [], vBy = []; // the lines that took a step, by its edge
   for (let n = 0; n < N; n++) free[n] = !blocked(xs[n % nx], ys[n / nx | 0]);
   for (let n = 0; n < N; n++) {
     const i = n % nx, j = n / nx | 0;
@@ -3855,6 +3857,8 @@ function wireUp(ws, rects, frames) {
   const edge = (n, d) => d === 0 ? n : d === 1 ? n : d === 2 ? n - 1 : n - nx; // the step's edge, as hUse/vUse count it
   const can = (n, d) => d === 0 ? right[n] : d === 1 ? down[n] : d === 2 ? n % nx > 0 && right[n - 1] : n >= nx && down[n - nx];
   const across = (n, d) => d % 2 ? Math.max(hUse[n], n % nx ? hUse[n - 1] : 0) : Math.max(vUse[n], n >= nx ? vUse[n - nx] : 0); // lines running across at n
+  const kinOf = (u, w) => u.a === w.a || u.a === w.b || u.b === w.a || u.b === w.b; // they share a box
+  const kin = (n, d, w) => (d % 2 ? [hBy[n], n % nx ? hBy[n - 1] : null] : [vBy[n], n >= nx ? vBy[n - nx] : null]).some(by => by?.some(u => kinOf(u, w))); // one of them shares a box with w
   const ends = (key, out, only = 'tblr') => { // a box's ways out (in) by the sides only allows: a node off a side, its point on the box, the way the line goes there, how far off the side's middle
     const r = rects.get(key);
     if (!r) return [];
@@ -3869,17 +3873,18 @@ function wireUp(ws, rects, frames) {
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; for (let i = 0; ;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
   const at = n => [xs[n % nx], ys[n / nx | 0]], manh = (n, m) => Math.abs(xs[n % nx] - xs[m % nx]) + Math.abs(ys[n / nx | 0] - ys[m / nx | 0]);
   const mid = w => (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.a)), far = w => (([a, b], [c, d]) => Math.abs(a - c) + Math.abs(b - d))(mid(w), (r => r ? [r.l + r.w / 2, r.t + r.h / 2] : [0, 0])(rects.get(w.b)));
-  for (const w of [...ws].sort((p, q) => far(p) - far(q))) {
+  const lay = (w, apart) => { // apart: the lines w shares no step with
     const A = rects.get(w.a), B = rects.get(w.b);
-    if (!A || !B) { w.pts = w.elk; continue; }
+    w.grid = w.elk;
+    w.took = [];
+    if (!A || !B) return;
     const facing = (r, o) => 'tblr'.split('').filter(s => !(s === 't' && o.t >= r.t + r.h || s === 'b' && o.t + o.h <= r.t || s === 'l' && o.l >= r.l + r.w || s === 'r' && o.l + o.w <= r.l)).join(''); // its sides but the one turned from o
     const own = w.f === w.t, pick = (a, b) => a.length ? a : b, from = pick(own ? ends(w.a, true, 'blr') : [], pick(ends(w.a, true, facing(A, B)), ends(w.a, true))), to = pick(own ? ends(w.b, false, 't') : [], pick(ends(w.b, false, facing(B, A)), ends(w.b, false)));
     const span = [Math.min(A.l, B.l) - 2 * OFF, Math.max(A.l + A.w, B.l + B.w) + 2 * OFF, Math.min(A.t, B.t) - 2 * OFF, Math.max(A.t + A.h, B.t + B.h) + 2 * OFF];
     const out = (n, m) => { const [x1, y1] = at(n), [x2, y2] = at(m); return Math.max(x1, x2) > span[1] || Math.min(x1, x2) < span[0] || Math.max(y1, y2) > span[3] || Math.min(y1, y2) < span[2]; };
     const goal = new Map(), h = n => { const [x, y] = at(n); return Math.max(0, B.l - OFF - x, x - B.l - B.w - OFF) + Math.max(0, B.t - OFF - y, y - B.t - B.h - OFF); }; // the way left, at least: to the ring round the box the ends lie on
     for (const e of to) (goal.get(e.n) || goal.set(e.n, []).get(e.n)).push(e);
-    w.pts = w.elk;
-    if (!from.length || !to.length) continue;
+    if (!from.length || !to.length) return;
     g.fill(Infinity);
     back.fill(-1);
     heap.length = 0;
@@ -3893,18 +3898,37 @@ function wireUp(ws, rects, frames) {
       for (let nd = 0; nd < 4; nd++) {
         if (nd === (d + 2) % 4 || !can(n, nd)) continue;
         const m = n + step[nd], k = edge(n, nd), L = manh(n, m), use = nd % 2 ? vUse[k] : hUse[k], grp = nd % 2 ? vIn[k] : hIn[k];
-        const c = g[s] + L * (1 + use / 4 + (grp >= 0 && grp !== w.f && grp !== w.t || out(n, m) ? 1 : 0)) + (nd === d ? CROSSING * across(n, d) : TURN);
+        if (apart && (nd % 2 ? vBy[k] : hBy[k])?.some(u => apart.has(u))) continue;
+        const c = g[s] + L * (1 + use / 4 + (grp >= 0 && grp !== w.f && grp !== w.t || out(n, m) ? 1 : 0)) + (nd === d ? CROSSING * across(n, d) + (kin(n, d, w) ? KIN : 0) : TURN);
         if (c < g[m * 4 + nd]) { g[m * 4 + nd] = c; back[m * 4 + nd] = s; push(c + h(m), m * 4 + nd); }
       }
     }
-    if (last < 0) continue;
+    if (last < 0) return apart && lay(w); // no way clear of them: one alongside
     const chain = [];
     for (let s = last; s >= 0; s = back[s]) chain.unshift(s);
     const start = from.filter(e => e.n * 4 + e.d === chain[0]).sort((p, q) => p.off - q.off)[0];
-    for (let i = 1; i < chain.length; i++) { const n = chain[i - 1] >> 2, d = chain[i] & 3, k = edge(n, d); if (d % 2) vUse[k]++; else hUse[k]++; }
-    w.pts = tidy([start.port, ...chain.map(s => at(s >> 2)), end.port]);
+    for (let i = 1; i < chain.length; i++) { const n = chain[i - 1] >> 2, d = chain[i] & 3, k = edge(n, d); w.took.push([k, d % 2]); if (d % 2) { vUse[k]++; (vBy[k] ||= []).push(w); } else { hUse[k]++; (hBy[k] ||= []).push(w); } }
+    w.grid = tidy([start.port, ...chain.map(s => at(s >> 2)), end.port]);
+  };
+  const unlay = w => { for (const [k, v] of w.took) { if (v) { vUse[k]--; vBy[k].splice(vBy[k].indexOf(w), 1); } else { hUse[k]--; hBy[k].splice(hBy[k].indexOf(w), 1); } } };
+  const set = () => { for (const w of ws) w.pts = w.grid.map(p => [...p]); nudge(ws); };
+  const order = [...ws].sort((p, q) => far(p) - far(q));
+  for (const w of order) lay(w);
+  set();
+  // Two lines from one box (or into one) that still cross — one ran along the other, left it and came back to it,
+  // which no order of their tracks undoes: the one laid later is laid again, sharing no step with the other.
+  const runs = P => P.slice(1).map((q, i) => [P[i], q]).filter(([p, q]) => p[0] !== q[0] || p[1] !== q[1]), within = (v, a, b) => v >= Math.min(a, b) && v <= Math.max(a, b);
+  const cross = (P, Q) => runs(P).some(([p, q]) => runs(Q).some(([u, v]) => { // a level run meets an upright one, touching counts: a step nudge left lands on the other
+    const [h, w] = p[1] === q[1] ? [[p, q], [u, v]] : [[u, v], [p, q]];
+    return h[0][1] === h[1][1] && w[0][0] === w[1][0] && within(w[0][0], h[0][0], h[1][0]) && within(h[0][1], w[0][1], w[1][1]);
+  }));
+  for (let round = 0; round < 3; round++) {
+    const again = new Map();
+    order.forEach((u, i) => order.slice(i + 1).forEach(w => { if (kinOf(u, w) && cross(u.pts, w.pts)) (again.get(w) || again.set(w, new Set(w.apart)).get(w)).add(u); }));
+    if (!again.size) break;
+    for (const [w, apart] of again) { unlay(w); lay(w, w.apart = apart); }
+    set();
   }
-  nudge(ws);
 }
 // tidy: a way's points with no point twice and none in the middle of a straight run.
 const tidy = ps => ps.filter((p, k) => !k || Math.hypot(p[0] - ps[k - 1][0], p[1] - ps[k - 1][1]) > .5).filter((p, k, a) => !k || k === a.length - 1 || !(a[k - 1][0] === p[0] && p[0] === a[k + 1][0] || a[k - 1][1] === p[1] && p[1] === a[k + 1][1]));
