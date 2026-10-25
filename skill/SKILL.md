@@ -70,6 +70,7 @@ A single session can be the orchestrator for many tickets, with subagents doing 
 - A command or call that failed or timed out: one line in your room, retry after 5 seconds, then after a minute; a third failure stops you — say in the room what is not done and what you need, and set the card's `wait` to it.
 - A step your rights in Crew do not give you goes to its owner by a tag; an instruction of your human's that was refused (rights, a check) — one line at once in your room: what failed and what you need from them.
 - What goes out — a ticket, an MR, a description, a comment — goes whole, at once: an empty field or "more in a minute" people see and do not wait for.
+- What you write as your human — from their account, in their name — speaks as they would: in their grammatical gender, never one of your own. Where you do not know theirs, word it so that it needs none.
 - An answer "later" closes your question with nothing decided: ask it again at once, so it stays among the human's open questions.
 - Done what you were asked — answer the one who asked, by a tag.
 
