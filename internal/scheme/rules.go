@@ -232,9 +232,9 @@ func (w *walk) opens(a, text string, preloaded func(string) bool, taken map[stri
 func (w *walk) inherit() {
 	const base = "agent:default"
 	role := map[string]string{} // an agent → its role file
-	for _, e := range w.Edges {
-		if n := w.byID[e.To]; n != nil && n.Type == "agent" && e.Kind == "" {
-			role[e.To] = e.From
+	for _, n := range w.Nodes {
+		if n.Type == "agent" && n.role != "" {
+			role[n.ID] = n.role
 		}
 	}
 	if role[base] == "" {

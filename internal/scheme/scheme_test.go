@@ -383,12 +383,12 @@ func TestRulesGrouped(t *testing.T) {
 // the default opens comes through it, the skills its text names are the default's; the plugin still brings its role.
 func TestRulesInherit(t *testing.T) {
 	w := &walk{Section: newSection("rules", "", "", nil)}
-	for _, n := range []Node{{ID: "d.md", Type: "file"}, {ID: "agent:default", Type: "agent", Role: "default"}, {ID: "x.md", Type: "file"}, {ID: "agent:x", Type: "agent", Role: "x"},
-		{ID: "skill:crew", Type: "skill"}, {ID: "skill:audit", Type: "skill"}, {ID: "journals", Type: "data"}, {ID: "memory/ctx", Type: "data"}, {ID: "plugin:ctx", Type: "plugin"}} {
+	for _, n := range []Node{{ID: "d.md", Type: "file"}, {ID: "agent:default", Type: "agent", Role: "default", role: "d.md"}, {ID: "x.md", Type: "file"}, {ID: "agent:x", Type: "agent", Role: "x", role: "x.md"},
+		{ID: "skill:crew", Type: "skill"}, {ID: "skill:audit", Type: "skill"}, {ID: "journals", Type: "data"}, {ID: "memory/ctx", Type: "data"}, {ID: "plugin:ctx", Type: "plugin"}, {ID: "CLAUDE.md", Type: "file"}} {
 		w.add(n)
 	}
 	for _, e := range [][3]string{{"d.md", "agent:default", ""}, {"x.md", "agent:x", ""}, {"skill:crew", "d.md", ""}, {"skill:crew", "x.md", ""}, {"plugin:ctx", "d.md", "provides"}, {"plugin:ctx", "x.md", "provides"},
-		{"agent:default", "journals", "reads"}, {"agent:x", "journals", "reads"}, {"agent:x", "memory/ctx", "reads"}, {"agent:x", "skill:audit", "calls"}} {
+		{"agent:default", "journals", "reads"}, {"agent:x", "journals", "reads"}, {"agent:x", "memory/ctx", "reads"}, {"agent:x", "skill:audit", "calls"}, {"CLAUDE.md", "agent:default", ""}, {"CLAUDE.md", "agent:x", ""}} {
 		w.link(e[0], e[1], e[2], "")
 	}
 	w.inherit()
@@ -396,7 +396,7 @@ func TestRulesInherit(t *testing.T) {
 	for _, e := range w.Edges {
 		got = append(got, e.From+">"+e.To+" "+e.Kind)
 	}
-	want := []string{"d.md>agent:default ", "x.md>agent:x ", "skill:crew>d.md ", "plugin:ctx>d.md provides", "plugin:ctx>x.md provides", "agent:default>journals reads", "agent:x>memory/ctx reads", "agent:default>skill:audit calls", "agent:default>agent:x inherits"}
+	want := []string{"d.md>agent:default ", "x.md>agent:x ", "skill:crew>d.md ", "plugin:ctx>d.md provides", "plugin:ctx>x.md provides", "agent:default>journals reads", "agent:x>memory/ctx reads", "CLAUDE.md>agent:default ", "agent:default>skill:audit calls", "agent:default>agent:x inherits"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edges:\n got %v\nwant %v", got, want)
 	}
