@@ -638,7 +638,7 @@ main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
-main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, over the scheme, clear of its column */
+main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and over it where they meet, over the scheme, clear of its column */
 @media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
 .schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; filter: drop-shadow(0 0 3px var(--bg)) drop-shadow(0 0 1px var(--bg)); } /* no backing: a halo of the room keeps it legible over the tree */
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
@@ -1031,7 +1031,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
-#doing { position: absolute; top: calc(var(--head) + 8px); left: var(--gut); right: var(--gut); z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
+#doing { position: absolute; top: calc(var(--head) + 8px); left: var(--gut); right: var(--gut); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
 #doing .row { pointer-events: auto; }
 /* A row floats like a drop of glass: it rises in from a blur and springs, bobs
    and gives a little as it hangs there, and colour runs round its rim; each in
