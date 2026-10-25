@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/mcp"
 
 	"bytes"
@@ -50,6 +51,7 @@ Usage:
                                              exit 1 if someone else holds it; --wait until it frees
   crew release ROOM [RES]
   crew name                                 a new agent's handle and name: a person's name, the handle spelled from it
+  crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
   crew tester [NAME [login=… password=… account=… note=…]]
@@ -144,9 +146,15 @@ var commands = map[string]command{
 		}
 		return nil
 	}},
-	"asking":  {local: true, run: func(x call) error { return askingCmd(x.dir) }},
-	"mcp":     {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
-	"gc":      {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
+	"asking": {local: true, run: func(x call) error { return askingCmd(x.dir) }},
+	"mcp":    {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
+	"gc":     {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
+	"rules": {local: true, run: func(call) error {
+		for _, p := range flow.Load(flow.Config()).Agent {
+			fmt.Println(p)
+		}
+		return nil
+	}},
 	// The mod asks before it wakes an idle subagent: one past its fresh-start mark starts anew from its journal.
 	"context": {local: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 1); err != nil {
@@ -394,14 +402,6 @@ func wrote(v store.View, err error) error {
 	}
 	return err
 }
-
-
-
-
-
-
-
-
 
 // askingCmd is a session's PermissionRequest hook: crew asking < the hook's
 // input. The page says which agent waits on the prompt; the hook says nothing
@@ -1090,4 +1090,3 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 		c = c.Redial()
 	}
 }
-

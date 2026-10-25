@@ -182,10 +182,16 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		text += "\n" + string(sb)
 	}
 	w.link(under, id, "", "")
+	w.opens(a.ID, text, preload, taken)
+}
+
+// opens: what an agent's text sends it to — the skills it names but has
+// preloaded (taken: named by a role), and the notes it opens.
+func (w *walk) opens(a, text string, preload []string, taken map[string]bool) {
 	for _, n := range w.named(text) {
 		if !slices.Contains(preload, n) {
 			taken[n] = true
-			w.link(a.ID, w.skill(n), "calls", "")
+			w.link(a, w.skill(n), "calls", "")
 		}
 	}
 	for _, m := range w.pathRe.FindAllStringSubmatch(text, -1) {
@@ -208,7 +214,7 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		if slices.ContainsFunc(slices.Collect(maps.Values(w.skills)), func(k skill) bool { return resolved(filepath.Dir(k.path)) == resolved(dir) }) {
 			continue // a skill's own folder, named in its text: no notes of the agent's
 		}
-		if n := w.dir(a.ID, dir, file); n != nil && !within(dir, w.root) {
+		if n := w.dir(a, dir, file); n != nil && !within(dir, w.root) {
 			warn(n, "правило вне репозитория")
 		}
 	}
@@ -411,6 +417,17 @@ func (w *walk) tools(id, name, home string) {
 		p := filepath.Join(home, flow.File)
 		w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
 		w.link(id, p, "provides", "")
+		for _, rel := range f.Agent { // what it adds to Crew's agent: in its context from the start, and what that opens
+			md := filepath.Join(home, rel)
+			b, err := os.ReadFile(md)
+			if err != nil || w.byID["agent:default"] == nil {
+				continue
+			}
+			w.add(Node{ID: md, Title: name + "/" + rel, Type: "file", Size: kb(int64(len(b)))})
+			w.link(id, md, "provides", "")
+			w.link(md, "agent:default", "", "")
+			w.opens("agent:default", string(b), nil, map[string]bool{})
+		}
 	}
 	var loops []struct{ Cmd []string }
 	b, _ := os.ReadFile(filepath.Join(w.l.Dir, "loops.json"))

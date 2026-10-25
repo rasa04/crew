@@ -391,6 +391,37 @@ func TestRulesInherit(t *testing.T) {
 	}
 }
 
+// A Crew plugin's rules for Crew's agent, named in its flow, are in the agent's context from the start: the plugin
+// brings them, and what they send the agent to is the agent's. A file the flow names and the plugin lacks is drawn none.
+func TestRulesPluginAddsToAgent(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	tree(t, home, map[string]string{
+		"crew/AGENTS.md": "a",
+		"crew/.claude/agents/crew-agent-default.md": "---\nname: crew-agent-default\n---\nАгент.\n",
+		"ctx/agents/crew-agent-x.md":                "x",
+		"ctx/crew-flow.json":                        `{"agent":["rules/dev.md","rules/gone.md"]}`,
+		"ctx/rules/dev.md":                          "Тикеты — скиллом `deploy`; заметки — `~/notes/x.md`.",
+		".claude/skills/deploy/SKILL.md":            "deploy",
+		"notes/x.md":                                "x",
+	})
+	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}]}}`, root, filepath.Join(home, "ctx"))})
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew")})
+	var got []string
+	for _, e := range s.Edges {
+		if f, g := s.byID[e.From], s.byID[e.To]; f.Type == "plugin" && g.Type == "file" || e.From == "agent:default" || e.To == "agent:default" {
+			got = append(got, f.Title+" > "+g.Title+" "+e.Kind)
+		}
+	}
+	slices.Sort(got)
+	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/agents/crew-agent-x.md provides", "ctx > ctx/rules/dev.md provides", "ctx/rules/dev.md > default ", "default > deploy calls", "default > x ", "default > ~/notes/ reads"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("edges:\n got %q\nwant %q", got, want)
+	}
+}
+
 // With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's, and its settings with them.
 func TestRulesAgentsMdAlone(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")

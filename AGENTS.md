@@ -15,17 +15,17 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 - One task, one agent. Such an event, or a notice that its subagent failed, means there is none (a new session, a new task): start one in the background with its type, the Crew name as the description, and in the prompt the event, the room, the name and its journal `~/.crew/journals/<name>.md`, so it carries on where its predecessor stopped.
 - Stopped an agent or refused its step: one line in its room for the human, what was stopped and what they can do.
 - A task comes from the human, or from an agent asking the orchestrator to open one and give it an agent.
-- A new rule for agents goes into its Crew plugin — a role when one kind of agent keeps it, `crew-context` when it is the orchestrator's; one every agent of any Crew keeps goes into the skill `crew` — not into messages to running agents: each message wakes an agent and rereads its whole context. Message a running agent only when its current work depends on the rule.
+- A new rule for agents goes into its Crew plugin — a role when one kind of agent keeps it, a file of its flow's `agent` when a task's developer keeps it, `crew-context` when it is the orchestrator's; one every agent of any Crew keeps goes into the skill `crew` — not into messages to running agents: each message wakes an agent and rereads its whole context. Message a running agent only when its current work depends on the rule.
 
 ## Crew plugins
 
 A Crew plugin brings a project to Crew. It is a Claude Code plugin with:
 
-- `agents/crew-agent-<role>.md` — the roles the orchestrator starts its agents as: `default` for a task's developer, and the project's own (`builder`, `auditor`, `tester`…), each Crew's ordinary agent with the plugin's own on top: its job, its pipelines and bounds;
+- `agents/crew-agent-<role>.md` — the project's own roles the orchestrator starts its agents as (`builder`, `auditor`, `tester`…), each Crew's ordinary agent with the plugin's own on top: its job, its pipelines and bounds. A task's developer is Crew's ordinary agent itself, `crew-agent-default` in this folder's `.claude/agents/`;
 - the roles preload Crew's skill `crew`: the rules every agent of any Crew keeps are there, not in the plugin;
 - `skills/crew-context` — the orchestrator's order for that project: its pipeline rooms and their agents, how a task's room is opened and watched, its shared resources;
 - its own commands, if it watches something — a ticket, a merge request, a push: built on Crew's tools (a loop's `CREW_STATE`, `CREW_NOW`, `CREW_CHECKS`, `crew card`, the daemon's socket), never on Crew's insides. Crew gives the tools; a plugin sets the conditions;
-- `crew-flow.json` — the flow: a task's track (its steps, their words and glyphs), how its status reads by step and state (`says`, steps side by side in `together`), the pipeline rooms Crew sets up (room, step, topic, how, responsible), and the outside services its commands reach with the tokens they need (`connections`). Crew has no flow of its own: with no plugin there is no track.
+- `crew-flow.json` — the flow: a task's track (its steps, their words and glyphs), how its status reads by step and state (`says`, steps side by side in `together`), the pipeline rooms Crew sets up (room, step, topic, how, responsible), the outside services its commands reach with the tokens they need (`connections`), and the plugin's md files Crew's ordinary agent reads on top of its role (`agent`; `crew rules` prints them). Crew has no flow of its own: with no plugin there is no track.
 
 Its agents' memory — the notes its roles send them to read — is Crew's to keep, in `~/.crew/memory/<plugin>/`, for its own agents alone; Crew's own agents (the default one) keep theirs in `~/.crew/memory/crew/`. The two never merge, and neither is a harness's memory, which is the orchestrator's alone.
 
