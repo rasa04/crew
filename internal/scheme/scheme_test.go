@@ -391,8 +391,8 @@ func TestRulesInherit(t *testing.T) {
 	}
 }
 
-// A Crew plugin's rules for Crew's agent, named in its flow, are in the agent's context from the start, and what they
-// send the agent to is the agent's; the plugin brings its agents, its files stand in its group. A file the flow names
+// A Crew plugin's rules for Crew's agent stand under the flow that names them, and through it are in the agent's context
+// from the start; what they send the agent to is the agent's. The plugin brings its agents. A file the flow names
 // and the plugin lacks is drawn none.
 func TestRulesPluginAddsToAgent(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -413,12 +413,12 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew")})
 	var got []string
 	for _, e := range s.Edges {
-		if f, g := s.byID[e.From], s.byID[e.To]; f.Type == "plugin" || e.From == "agent:default" || e.To == "agent:default" {
+		if f, g := s.byID[e.From], s.byID[e.To]; f.Type == "plugin" || f.Type == "config" || e.From == "agent:default" || e.To == "agent:default" {
 			got = append(got, f.Title+" > "+g.Title+" "+e.Kind)
 		}
 	}
 	slices.Sort(got)
-	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/rules/dev.md > default ", "default > deploy calls", "default > x ", "default > ~/notes/ reads"}
+	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/crew-flow.json > ctx/rules/dev.md ", "ctx/crew-flow.json > default ", "default > deploy calls", "default > x ", "default > ~/notes/ reads"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edges:\n got %q\nwant %q", got, want)
 	}
