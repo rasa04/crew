@@ -21,7 +21,7 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 
 A Crew plugin brings a project to Crew. It is a Claude Code plugin with:
 
-- `agents/crew-agent-<role>.md` — the roles the orchestrator starts its agents as: `default` for a task's developer, and the project's own (`builder`, `auditor`, `tester`…);
+- `agents/crew-agent-<role>.md` — the roles the orchestrator starts its agents as: `default` for a task's developer, and the project's own (`builder`, `auditor`, `tester`…), each Crew's ordinary agent with the plugin's own on top: its job, its pipelines and bounds;
 - the roles preload Crew's skill `crew`: the rules every agent of any Crew keeps are there, not in the plugin;
 - `skills/crew-context` — the orchestrator's order for that project: its pipeline rooms and their agents, how a task's room is opened and watched, its shared resources;
 - its own commands, if it watches something — a ticket, a merge request, a push: built on Crew's tools (a loop's `CREW_STATE`, `CREW_NOW`, `CREW_CHECKS`, `crew card`, the daemon's socket), never on Crew's insides. Crew gives the tools; a plugin sets the conditions;

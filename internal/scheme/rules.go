@@ -87,6 +87,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 			}
 		}
 	}
+	w.inherit()
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}})
@@ -209,6 +210,51 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		}
 		if n := w.dir(a.ID, dir, file); n != nil && !within(dir, w.root) {
 			warn(n, "правило вне репозитория")
+		}
+	}
+}
+
+// inherit: a Crew role's agents are Crew's agent, the default one, with a task of their own: they stand under it, and
+// what its role loads and it opens is theirs through it. The skills their texts name are its too: a harness's skill is
+// any agent's, a task only picks it.
+func (w *walk) inherit() {
+	const base = "agent:default"
+	role := map[string]string{} // an agent → its role file
+	for _, e := range w.Edges {
+		if n := w.byID[e.To]; n != nil && n.Type == "agent" && e.Kind == "" {
+			role[e.To] = e.From
+		}
+	}
+	if role[base] == "" {
+		return
+	}
+	of := map[string]string{} // a derived agent, or its role file → the base's
+	for a, f := range role {
+		if n := w.byID[a]; a != base && (n.Role != "" || n.Crew != nil) {
+			of[a], of[f] = base, role[base]
+		}
+	}
+	has := map[[3]string]bool{}
+	for _, e := range w.Edges {
+		has[[3]string{e.From, e.To, e.Kind}] = true
+	}
+	var kept, moved []*Edge
+	for _, e := range w.Edges {
+		switch b, from := of[e.From]; {
+		case from && has[[3]string{b, e.To, e.Kind}], e.Kind == "" && of[e.To] != "" && has[[3]string{e.From, of[e.To], ""}]: // inherited: the plugin still brings each role
+		case from && e.Kind == "calls" && w.byID[e.To].Type == "skill":
+			moved = append(moved, e)
+		default:
+			kept = append(kept, e)
+		}
+	}
+	w.Edges = kept
+	for _, e := range moved {
+		w.link(base, e.To, e.Kind, e.Label)
+	}
+	for _, a := range slices.Sorted(maps.Keys(of)) {
+		if w.byID[a].Type == "agent" {
+			w.link(base, a, "", "")
 		}
 	}
 }

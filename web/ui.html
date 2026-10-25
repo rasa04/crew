@@ -3697,7 +3697,8 @@ function drawTree(fresh) {
 }
 // groupBlocks puts a rule group's boxes in the plane, to be measured. A parent and its leaves (children of it alone,
 // with none of their own and no link to another group: out, outs) are one block: the leaves hang under it in a column,
-// org-chart style; a harness's own stands apart, a peer.
+// org-chart style; a harness's own stands apart, a peer. An agent stands over the role that brings it alone: the role
+// first in its column.
 function groupBlocks(sec, si, outs) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree);
   $('.schPlane').append(wrap);
@@ -3705,7 +3706,8 @@ function groupBlocks(sec, si, outs) {
   const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v), ups = new Map(), downs = new Map(), stack = new Map(), hung = new Map();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
-  for (const [p, kids] of downs) for (const c of new Set(kids)) if (!downs.has(c) && ups.get(c).length === 1 && !byId.get(c).harness && !outs.has(c)) { add(stack, p, c); hung.set(c, p); }
+  for (const [r, kids] of downs) if (kids.length === 1 && byId.get(kids[0]).type === 'agent' && !byId.get(r).harness) { add(stack, kids[0], r); hung.set(r, kids[0]); }
+  for (const [p, kids] of downs) for (const c of new Set(kids)) if (!downs.has(c) && !stack.has(c) && ups.get(c).length === 1 && !byId.get(c).harness && !outs.has(c)) { add(stack, p, c); hung.set(c, p); }
   const alone = c => stack.get(hung.get(c)).length === 1; // a parent's only leaf: no rail, an arrow straight down
   const boxes = new Map([...byId].map(([id, n]) => [id, schBox(sec, si, n, id, hung.has(id) && !alone(id) ? BOX - IND : BOX)]));
   tree.replaceChildren(...boxes.values());
@@ -3747,7 +3749,7 @@ async function elkGraph(s, groups, engine) {
   };
   for (const g of groups) for (const e of g.edges) {
     const from = String(e.from), to = String(e.to), turned = g.agents.has(to);
-    if (g.hung.get(to) !== from) wires.push({e, f: g.si, t: g.si, from, to, turned, src: end(g, turned ? to : from, false), dst: end(g, turned ? from : to, true)});
+    if (g.hung.get(to) !== from && g.hung.get(from) !== to) wires.push({e, f: g.si, t: g.si, from, to, turned, src: end(g, turned ? to : from, false), dst: end(g, turned ? from : to, true)});
   }
   const over = []; // a plugin over its agents: ELK's own lines, drawn none
   for (const g of groups) for (const p of g.plugins) {
@@ -3808,8 +3810,8 @@ function placeGroups({graph, groups, nodes, wires}, svg) {
       const {r, b} = nodes.get(N.id), x = G.x + N.x, y = G.y + N.y;
       put(r, x, y, BOX, b.at.size ? 'tlr' : 'tblr'); // its column under it
       for (const [c, o] of b.at) { // the column's connector: down its parent's left, a rounded turn into the leaf's side
-        put(c, x + (g.alone(c) ? 0 : IND), y + o, g.alone(c) ? BOX : BOX - IND, 'tbr'); // its rail on its left
-        const e = g.edges.find(e => String(e.from) === r && String(e.to) === c), yc = y + o + Math.min(g.ht.get(c) / 2, 16), xr = x + RAIL;
+        put(c, x + (g.alone(c) ? 0 : IND), y + o, g.alone(c) ? BOX : BOX - IND, g.alone(c) ? 'blr' : 'tbr'); // its rail on its left; a parent's only leaf, a line down its middle
+        const e = g.edges.find(e => String(e.from) === r && String(e.to) === c || String(e.from) === c && String(e.to) === r), yc = y + o + Math.min(g.ht.get(c) / 2, 16), xr = x + RAIL;
         line(svg, e, g.si, g.si, g.alone(c) ? `M${x + BOX / 2} ${y + g.ht.get(r)}V${y + o}` : `M${xr} ${y + g.ht.get(r)}V${yc - 5}Q${xr} ${yc} ${xr + 5} ${yc}H${x + IND}`);
       }
     }
