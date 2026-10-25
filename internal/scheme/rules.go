@@ -182,14 +182,14 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		text += "\n" + string(sb)
 	}
 	w.link(under, id, "", "")
-	w.opens(a.ID, text, preload, taken)
+	w.opens(a.ID, text, func(n string) bool { return slices.Contains(preload, n) }, taken)
 }
 
 // opens: what an agent's text sends it to — the skills it names but has
 // preloaded (taken: named by a role), and the notes it opens.
-func (w *walk) opens(a, text string, preload []string, taken map[string]bool) {
+func (w *walk) opens(a, text string, preloaded func(string) bool, taken map[string]bool) {
 	for _, n := range w.named(text) {
-		if !slices.Contains(preload, n) {
+		if !preloaded(n) {
 			taken[n] = true
 			w.link(a, w.skill(n), "calls", "")
 		}
@@ -426,7 +426,11 @@ func (w *walk) tools(id, name, home string) {
 			w.add(Node{ID: md, Title: name + "/" + rel, Type: "file", Size: kb(int64(len(b)))})
 			w.link(id, md, "provides", "")
 			w.link(md, "agent:default", "", "")
-			w.opens("agent:default", string(b), nil, map[string]bool{})
+			w.opens("agent:default", string(b), func(n string) bool { // into its role
+				return slices.ContainsFunc(w.Edges, func(e *Edge) bool {
+					return e.From == w.skill(n) && slices.ContainsFunc(w.Edges, func(r *Edge) bool { return r.From == e.To && r.To == "agent:default" && r.Kind == "" })
+				})
+			}, map[string]bool{})
 		}
 	}
 	var loops []struct{ Cmd []string }

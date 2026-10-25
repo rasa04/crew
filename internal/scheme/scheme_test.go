@@ -400,10 +400,11 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 	root := filepath.Join(home, "crew")
 	tree(t, home, map[string]string{
 		"crew/AGENTS.md": "a",
-		"crew/.claude/agents/crew-agent-default.md": "---\nname: crew-agent-default\n---\nАгент.\n",
+		"crew/.claude/agents/crew-agent-default.md": "---\nname: crew-agent-default\nskills: [crew]\n---\nАгент.\n",
+		".claude/skills/crew/SKILL.md":              "crew",
 		"ctx/agents/crew-agent-x.md":                "x",
 		"ctx/crew-flow.json":                        `{"agent":["rules/dev.md","rules/gone.md"]}`,
-		"ctx/rules/dev.md":                          "Тикеты — скиллом `deploy`; заметки — `~/notes/x.md`.",
+		"ctx/rules/dev.md":                          "Тикеты — скиллом `deploy`; заметки — `~/notes/x.md`; состояния — в скилле `crew`.",
 		".claude/skills/deploy/SKILL.md":            "deploy",
 		"notes/x.md":                                "x",
 	})
