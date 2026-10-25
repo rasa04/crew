@@ -146,7 +146,7 @@ func TestRulesDiscovered(t *testing.T) {
 	// The Crew plugin over what it brings.
 	edge("ctx", "builder", "provides", "") // its role's agent, the role standing with it
 	edge("ctx", "ctxskill", "provides", "")
-	edge(".claude/settings.local.json", "ctx", "", "") // the settings that switch it on
+	edge(".claude/settings.local.json", "ctx", "enables", "") // the settings that switch it on
 	// What else it brings: its flow, its command and the loops on it, its git hook and where it runs.
 	edge("ctx", "ctx/crew-flow.json", "provides", "")
 	if n := node("ctx/crew-flow.json"); n.Sub != "2 шага · 1 пайплайн-комната" {
@@ -180,7 +180,7 @@ func TestRulesDiscovered(t *testing.T) {
 	if s.byID[root] != nil {
 		t.Error("Crew's folder drawn: its group stands for it")
 	}
-	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "reads") || !s.byID[p].Harness {
+	if p := filepath.Join(home, ".claude", "settings.json"); !has(p, "plugin:crew", "enables") || !s.byID[p].Harness {
 		t.Errorf("Claude Code's user settings do not lead to the plugin they switch on: %+v", s.byID[p])
 	}
 	if n := s.byID["plugin:crew"]; n == nil || n.Type != "mod" || n.Title != "mod/" {
@@ -224,7 +224,7 @@ func TestRulesDiscovered(t *testing.T) {
 			t.Errorf("a repository's rules drawn: %s", title)
 		}
 	}
-	edge("~/proj/CLAUDE.md", ".claude/settings.json", "reads", "")
+	edge(".claude/settings.json", "orchestrator", "enables", "") // its folder's settings set the orchestrator's session up
 	// The harnesses' own rules, found on their own paths.
 	for title, name := range map[string]string{"~/.claude/CLAUDE.md": "Claude Code", "~/.codex/AGENTS.md": "Codex", "~/.agents/AGENTS.md": "Beholder"} {
 		if n := node(title); !n.Harness || n.Sub != name {
@@ -385,7 +385,7 @@ func TestRulesInherit(t *testing.T) {
 	for _, e := range w.Edges {
 		got = append(got, e.From+">"+e.To+" "+e.Kind)
 	}
-	want := []string{"d.md>agent:default ", "x.md>agent:x ", "skill:crew>d.md ", "plugin:ctx>d.md provides", "plugin:ctx>x.md provides", "agent:default>journals reads", "agent:x>memory/ctx reads", "agent:default>skill:audit calls", "agent:default>agent:x "}
+	want := []string{"d.md>agent:default ", "x.md>agent:x ", "skill:crew>d.md ", "plugin:ctx>d.md provides", "plugin:ctx>x.md provides", "agent:default>journals reads", "agent:x>memory/ctx reads", "agent:default>skill:audit calls", "agent:default>agent:x inherits"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edges:\n got %v\nwant %v", got, want)
 	}
@@ -418,13 +418,13 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/crew-flow.json > ctx/rules/dev.md ", "ctx/crew-flow.json > default ", "default > deploy calls", "default > x ", "default > ~/notes/ reads"}
+	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/crew-flow.json > ctx/rules/dev.md ", "ctx/crew-flow.json > default ", "default > deploy calls", "default > x inherits", "default > ~/notes/ reads"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edges:\n got %q\nwant %q", got, want)
 	}
 }
 
-// With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's, and its settings with them.
+// With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's.
 func TestRulesAgentsMdAlone(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	t.Setenv("CODEX_HOME", "")
@@ -439,7 +439,7 @@ func TestRulesAgentsMdAlone(t *testing.T) {
 	if n := s.byID[agents]; n == nil || n.Warn != "" {
 		t.Fatalf("AGENTS.md: %+v", n)
 	}
-	if !has(filepath.Join(home, ".claude", "CLAUDE.md"), agents, "") || !has(agents, filepath.Join(root, ".claude", "settings.json"), "reads") {
+	if !has(filepath.Join(home, ".claude", "CLAUDE.md"), agents, "") {
 		t.Errorf("AGENTS.md not loaded as the folder's rules: %v", s.Edges)
 	}
 }

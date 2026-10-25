@@ -41,10 +41,12 @@ func rules(root string, projects []string, home string, l Live) Section {
 	root, home = resolved(root), resolved(home)
 	w := &walk{
 		Section: newSection("rules", "Правила агентов", "", map[string]string{
-			"loads": "верхний — в контексте всего, что ниже по ветке, с самого старта",
-			"link":  "верхний — оригинал, нижний — симлинк на него",
-			"use":   "верхний открывает нижний по ходу работы",
-			"part":  "плагин Crew приносит агента, скилл или инструмент",
+			"loads":    "нижний получает верхний в контекст с самого старта",
+			"inherits": "нижний — тот же агент, со своим поверх",
+			"enables":  "настройки включают или настраивают нижний",
+			"link":     "верхний — оригинал, нижний — симлинк на него",
+			"use":      "верхний открывает нижний по ходу работы",
+			"part":     "верхний приносит своё: агента, скилл, команду, файл",
 		}),
 		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
@@ -71,9 +73,6 @@ func rules(root string, projects []string, home string, l Live) Section {
 		w.link(c, project, "", "")
 	}
 	base := cmp.Or(project, global)
-	for _, f := range []string{"settings.json", "settings.local.json"} { // Claude Code reads them for every session under root
-		w.link(base, w.file(filepath.Join(root, ".claude", f), "config"), "reads", "")
-	}
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
@@ -92,6 +91,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 		const o = "agent:orchestrator"
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}})
 		w.link(base, o, "", "")
+		w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
 		w.dir(o, filepath.Join(home, ".claude", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
 		if b, err := os.ReadFile(project); err == nil {
 			for _, n := range w.named(string(b)) {
@@ -260,7 +260,7 @@ func (w *walk) inherit() {
 	}
 	for _, a := range slices.Sorted(maps.Keys(of)) {
 		if w.byID[a].Type == "agent" {
-			w.link(base, a, "", "")
+			w.link(base, a, "inherits", "")
 		}
 	}
 }
@@ -405,8 +405,8 @@ func (w *walk) contexts() {
 			b, _ := os.ReadFile(p)
 			json.Unmarshal(b, &set)
 			for key, on := range set.EnabledPlugins {
-				if on && strings.HasPrefix(key, name+"@") && w.byID[p] != nil {
-					w.link(p, id, "", "")
+				if on && strings.HasPrefix(key, name+"@") {
+					w.link(w.file(p, "config"), id, "enables", "")
 				}
 			}
 		}
@@ -544,7 +544,7 @@ func (w *walk) crewOwn() {
 			if w.byID[p] == nil {
 				w.add(Node{ID: p, Title: w.title(p, false), Type: "config", Sub: "Claude Code", Harness: true})
 			}
-			w.link(p, id, "reads", "включает") // a mention, not a load: the plugin is Crew's
+			w.link(p, id, "enables", "") // they switch Crew's mod on
 		}
 	}
 }
