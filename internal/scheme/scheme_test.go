@@ -304,7 +304,7 @@ func TestRulesGrouped(t *testing.T) {
 	root, data := filepath.Join(home, "crew"), filepath.Join(home, ".crew")
 	p := func(rel string) string { return filepath.Join(home, rel) }
 	tree(t, home, map[string]string{"crew/AGENTS.md": "a", ".crew/journals/a.md": "j",
-		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", ".claude/plugins/cache/ctx/agents/crew-agent-default.md": "d", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m",
+		".claude/plugins/cache/ctx/agents/crew-agent-x.md": "x", "crew/.claude/agents/crew-agent-default.md": "d", ".claude/CLAUDE.md": "h", ".claude/projects/-crew/memory/MEMORY.md": "m",
 		".claude/plugins/cache/skills/audit/SKILL.md": "s", ".claude-cli/projects/-work/memory/MEMORY.md": "w",
 		".crew/memory/crew/a.md": "c", ".crew/memory/ctx/b.md": "p"})
 	s := newSection("rules", "Правила агентов", "", nil)
@@ -316,9 +316,9 @@ func TestRulesGrouped(t *testing.T) {
 		{ID: p(".crew/journals"), Type: "data"},
 		{ID: "loops:ctx", Type: "data"},
 		{ID: p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), Type: "file"},
-		{ID: "agent:x", Type: "agent"},
-		{ID: p(".claude/plugins/cache/ctx/agents/crew-agent-default.md"), Type: "file"},
-		{ID: "agent:default", Type: "agent"},
+		{ID: "agent:x", Type: "agent", role: p(".claude/plugins/cache/ctx/agents/crew-agent-x.md")},
+		{ID: p("crew/.claude/agents/crew-agent-default.md"), Title: ".claude/agents/crew-agent-default.md", Type: "file"},
+		{ID: "agent:default", Type: "agent", role: p("crew/.claude/agents/crew-agent-default.md")},
 		{ID: p(".claude/projects/-crew/memory"), Type: "data"},
 		{ID: p(".claude/plugins/cache/skills/audit/SKILL.md"), Type: "skill"},
 		{ID: p(".claude-cli/projects/-work/memory"), Type: "data"},
@@ -330,7 +330,7 @@ func TestRulesGrouped(t *testing.T) {
 	}
 	s.link(p(".claude/CLAUDE.md"), p("crew/AGENTS.md"), "", "")
 	s.link(p(".claude/plugins/cache/ctx/agents/crew-agent-x.md"), "agent:x", "", "")
-	s.link(p(".claude/plugins/cache/ctx/agents/crew-agent-default.md"), "agent:default", "", "")
+	s.link(p("crew/.claude/agents/crew-agent-default.md"), "agent:default", "", "")
 	s.link("agent:x", p(".crew/journals"), "reads", "")
 	s.link("agent:orchestrator", p(".claude/projects/-crew/memory"), "reads", "")
 	s.link("agent:x", p(".claude-cli/projects/-work/memory"), "reads", "")
@@ -347,9 +347,9 @@ func TestRulesGrouped(t *testing.T) {
 		t.Errorf("tiers %v, want %s", tiers, want)
 	}
 	want := map[string][]string{
-		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory", "/.claude/plugins/cache/skills/audit/SKILL.md"},                                 // the orchestrator works through its harness's session; a plugin it has for every session is its
-		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx", "agent:default", "/.claude-cli/projects/-work/memory", "/.crew/memory/crew"},                // loops are Crew's, whatever command they run; the default agent too, whatever plugin brings its role; the memory agents read, the orchestrator's staying the harness's
-		"plugins":    {"/.claude/plugins/cache/ctx/agents/crew-agent-x.md", "agent:x", "/.claude/plugins/cache/ctx/agents/crew-agent-default.md", "plugin:ctx", "/.crew/memory/ctx"}, // an agent of a role of its own stands with the plugin that brings it
+		"harnesses":  {"/.claude/CLAUDE.md", "agent:orchestrator", "/.claude/projects/-crew/memory", "/.claude/plugins/cache/skills/audit/SKILL.md"},                  // the orchestrator works through its harness's session; a plugin it has for every session is its
+		"crew-rules": {"/crew/AGENTS.md", "plugin:crew", "/.crew/journals", "loops:ctx", "agent:default", "/.claude-cli/projects/-work/memory", "/.crew/memory/crew"}, // loops are Crew's, whatever command they run; Crew's agent, its md Crew's; the memory agents read, the orchestrator's staying the harness's
+		"plugins":    {"agent:x", "plugin:ctx", "/.crew/memory/ctx"},                                                                                                  // an agent stands where its md comes from, the md in its box
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("groups:\n got %v\nwant %v", got, want)
@@ -363,8 +363,15 @@ func TestRulesGrouped(t *testing.T) {
 	for _, l := range links {
 		across = append(across, l.From.Sec+">"+l.To.Sec+" "+l.Kind)
 	}
-	if want := []string{"harnesses>crew-rules ", "plugins>crew-rules ", "plugins>crew-rules reads", "plugins>crew-rules reads"}; !reflect.DeepEqual(across, want) {
+	if want := []string{"harnesses>crew-rules ", "plugins>crew-rules reads", "plugins>crew-rules reads"}; !reflect.DeepEqual(across, want) {
 		t.Errorf("links: %v, want %v", across, want)
+	}
+	for _, sec := range secs {
+		for _, n := range sec.Nodes {
+			if n.ID == "agent:default" && n.File != ".claude/agents/crew-agent-default.md" {
+				t.Errorf("Crew's agent without its md: %+v", n)
+			}
+		}
 	}
 }
 

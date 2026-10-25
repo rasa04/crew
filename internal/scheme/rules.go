@@ -158,7 +158,7 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 	}
 	name := strings.TrimSuffix(filepath.Base(p), ".md")
 	role, crewRole := strings.CutPrefix(name, "crew-agent-")
-	a := Node{ID: "agent:" + role, Title: role, Type: "agent"}
+	a := Node{ID: "agent:" + role, Title: role, Type: "agent", role: id}
 	if crewRole {
 		if a.Crew = w.fixed(role); a.Crew == nil {
 			a.Role = role

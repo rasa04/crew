@@ -679,6 +679,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sBox.pick:not(.on):is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--hue) 12%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 40%, transparent), 0 0 26px -4px color-mix(in srgb, var(--hue) 60%, transparent); } /* pointed at: the glow brighter; picked, the accent's glass as everywhere */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; color: color-mix(in srgb, var(--hue) 28%, var(--fg)); }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
+.sBox code.md { margin-top: 2px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); } /* an agent's md, in its box */
 /* A node's type is a badge on its top-left corner, as a warning is on its top-right; an agent's is its face, the box a pill, its edge in the accent. */
 .sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hue) 60%, transparent); background: var(--bg); color: var(--hue); }
 .sBox .ic svg { width: 10px; height: 10px; }
@@ -3706,8 +3707,7 @@ function drawTree(fresh) {
 }
 // groupBlocks puts a rule group's boxes in the plane, to be measured. A parent and its leaves (children of it alone,
 // with none of their own and no link to another group: out) are one block: the leaves hang under it in a column,
-// org-chart style; a harness's own stands apart, a peer. An agent stands over the role that brings it alone: the role
-// first in its column. Boxes no line of the group ties, whose lines all go to the same boxes of other groups, stand
+// org-chart style; a harness's own stands apart, a peer. Boxes no line of the group ties, whose lines all go to the same boxes of other groups, stand
 // in one column too, with no rail: a bundle, its lines side by side.
 function groupBlocks(sec, si, out) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree);
@@ -3716,7 +3716,6 @@ function groupBlocks(sec, si, out) {
   const edges = (sec.edges || []).filter(e => byId.has(String(e.from)) && byId.has(String(e.to)) && e.from !== e.to);
   const add = (m, k, v) => (m.get(k) || m.set(k, []).get(k)).push(v), ups = new Map(), downs = new Map(), stack = new Map(), hung = new Map();
   for (const e of edges) { add(ups, String(e.to), String(e.from)); add(downs, String(e.from), String(e.to)); }
-  for (const [r, kids] of downs) if (kids.length === 1 && byId.get(kids[0]).type === 'agent' && !byId.get(r).harness) { add(stack, kids[0], r); hung.set(r, kids[0]); }
   for (const [p, kids] of downs) for (const c of new Set(kids)) if (!downs.has(c) && !stack.has(c) && ups.get(c).length === 1 && !byId.get(c).harness && !out(c)) { add(stack, p, c); hung.set(c, p); }
   const lone = new Map(), bundled = new Set();
   for (const id of byId.keys()) if (out(id) && !ups.has(id) && !downs.has(id)) add(lone, [...out(id)].sort().join('\n'), id);
@@ -4030,7 +4029,7 @@ function line(svg, e, fs, ts, d) {
   svg.append(p);
 }
 // schBox: a node's box: its agents' faces, its role's badge or its type's glyph; its title, a path broken after a
-// slash; how many use it — the names the scheme gives (who really read it), else a shared leaf's copy counts its
+// slash; an agent's md; how many use it — the names the scheme gives (who really read it), else a shared leaf's copy counts its
 // parents (ps): an agent node of a role its agents at work, of named agents their number, any other one; a warning.
 function schBox(sec, si, n, id, width, ps) {
   const t = n.type === 'agent' && T.roles[n.title] || String(n.title || id), g = TYPES[n.type]; // an agent of a role by the role's name
@@ -4038,7 +4037,7 @@ function schBox(sec, si, n, id, width, ps) {
   const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
   const named = Array.isArray(n.users) ? n.users.map(String) : null;
   const users = named ? null : ps?.map(q => q.crew != null ? [].concat(q.crew).length : q.role ? 'r:' + q.role : 1).join(','), agents = !!ps?.every(q => q.type === 'agent'); // kept up to date with the rooms
-  const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
+  const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.file ? el('code', 'md', String(n.file)) : null, n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
   [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [secTitle(sec) + ' › ' + (n.title || n.id), id, si, 0, 'button'];
   if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
   if (users) [b.dataset.users, b.dataset.of] = [users, agents ? 'agents' : '']; // no tip of its own: the line over the talk tells it

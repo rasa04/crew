@@ -65,6 +65,8 @@ type Node struct {
 	Role    string    `json:"role,omitempty"`
 	Users   *[]string `json:"users,omitempty"`   // a repository's rules: the agents whose tasks go there; none is an empty list
 	Harness bool      `json:"harness,omitempty"` // a harness's own rules, read in every session: they head the scheme
+	File    string    `json:"file,omitempty"`    // an agent's md, shown in its box
+	role    string    // an agent's role file, folded into its box once grouped
 }
 
 type Edge struct {
@@ -135,10 +137,10 @@ func Build(root, home string, l Live) Scheme {
 // The rules' groups, each a section of its own, by tier: the harnesses' own rules, settings and memory, what is
 // installed into them for every agent (the skills of their plugins), and the orchestrator, which works through its
 // harness's session, at the top; Crew's folder, its data, its mods and its loops (Crew runs them, a plugin's command
-// is what they run), the default agent, a task's developer, and the memory the agents read, under them — but the
+// is what they run), Crew's own agent, a task's developer, and the memory the agents read, under them — but the
 // memory Crew keeps for a plugin's agents stands with the plugin; then what the Crew plugins bring as tools
-// and framework: roles, skills, commands, and the agents of their own roles. The edges across the groups are the
-// scheme's links.
+// and framework: skills, commands, and the agents of their own roles. An agent stands where its md comes from, the
+// md in its box. The edges across the groups are the scheme's links.
 var groups = []struct {
 	id, title string
 	tier      int
@@ -171,7 +173,7 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 			in[n.ID] = "crew-rules"
 		}
 	}
-	for _, n := range s.Nodes { // an agent of a role of its own stands with the file that brings the role: a plugin's, the plugin's
+	for _, n := range s.Nodes { // an agent stands where its md comes from: a plugin's, the plugin's; Crew's, Crew's
 		if in[n.ID] != "" {
 			continue
 		}
@@ -183,6 +185,32 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 			}
 		}
 	}
+	// An agent's md folds into its box: the md's lines are the agent's.
+	folded := map[string]bool{}
+	for _, n := range s.Nodes {
+		if r := s.byID[n.role]; n.Type == "agent" && r != nil {
+			n.File, folded[r.ID] = r.Title, true
+			if r.Warn != "" {
+				warn(n, r.Warn)
+			}
+			for _, e := range s.Edges {
+				if e.From == r.ID {
+					e.From = n.ID
+				}
+				if e.To == r.ID {
+					e.To = n.ID
+				}
+			}
+		}
+	}
+	seen := map[Edge]bool{}
+	s.Edges = slices.DeleteFunc(s.Edges, func(e *Edge) bool {
+		k := *e
+		k.Label = ""
+		dup := e.From == e.To || seen[k]
+		seen[k] = true
+		return dup
+	})
 	secs := map[string]*Section{}
 	for _, g := range groups {
 		sec := newSection(g.id, g.title, "", s.Legend)
@@ -190,7 +218,9 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 		secs[g.id] = &sec
 	}
 	for _, n := range s.Nodes {
-		secs[in[n.ID]].add(*n)
+		if !folded[n.ID] {
+			secs[in[n.ID]].add(*n)
+		}
 	}
 	var links []*Link
 	for _, e := range s.Edges {
@@ -209,8 +239,8 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 	return out, links
 }
 
-// group: which of the rules' groups a node is in. The orchestrator is the harnesses', the default agent Crew's, another
-// agent its role's ("": grouped finds it); a path
+// group: which of the rules' groups a node is in. The orchestrator is the harnesses', another agent its md's ("":
+// grouped finds it); a path
 // of a Crew plugin's, the plugins'; under Crew's folder or its data, Crew's; any other — a plugin the harness has for
 // every session among them — a harness's.
 func group(n *Node, root string, plugins []string, data string) string {
@@ -218,8 +248,6 @@ func group(n *Node, root string, plugins []string, data string) string {
 	switch {
 	case n.Harness || n.ID == "agent:orchestrator":
 		return "harnesses"
-	case n.ID == "agent:default":
-		return "crew-rules" // a task's developer: Crew starts it, whatever plugin brings its role
 	case n.Type == "agent":
 		return ""
 	case n.Type == "mod" || kind == "loops":
