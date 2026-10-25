@@ -22,7 +22,7 @@ type walk struct {
 	root, home string
 	projects   []string
 	plugins    map[string]string // a plugin's agents folder → the plugin
-	claude     []string          // Claude Code's own rules: every session of it and its agents gets them
+	claude     []string          // Claude Code's own rules: the orchestrator's session gets them
 	l          Live
 	links      []link
 	targets    map[string]bool // where links point
@@ -87,7 +87,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.inherit()
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
-		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}})
+		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}, role: global}) // its md is its harness's own, in its box
 		w.link(base, o, "", "")
 		for _, c := range w.claude { // its harness's own rules
 			w.link(c, o, "", "")
@@ -166,11 +166,6 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 	}
 	w.add(a)
 	w.link(id, a.ID, "", "")
-	for _, c := range w.claude { // a subagent of Claude Code gets its rules too, unless its role starts from its own text
-		if !omit {
-			w.link(c, a.ID, "", "")
-		}
-	}
 	text := string(b)
 	under := base
 	for _, sk := range preload {
