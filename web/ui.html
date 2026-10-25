@@ -3746,8 +3746,8 @@ function groupBlocks(sec, si, out) {
 const INNER = {
   'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.edgeRouting': 'ORTHOGONAL', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX',
   'elk.layered.thoroughness': 40, // the orders tried for the fewest crossings: 7 by default
-  'elk.spacing.nodeNode': 36, 'elk.spacing.edgeNode': 12, 'elk.spacing.edgeEdge': 6, // boxes far enough apart for lines between them
-}, OUTER = {'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.partitioning.activate': 'true', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.spacing.nodeNode': 60, 'elk.layered.spacing.nodeNodeBetweenLayers': 80};
+  'elk.spacing.nodeNode': 24, 'elk.spacing.edgeNode': 12, 'elk.spacing.edgeEdge': 6, 'elk.layered.spacing.nodeNodeBetweenLayers': 34, // boxes near, yet a line's way between them
+}, OUTER = {'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.partitioning.activate': 'true', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.spacing.nodeNode': 30, 'elk.layered.spacing.nodeNodeBetweenLayers': 50};
 async function elkGraph(s, groups, engine) {
   const of = new Map(groups.map(g => [String(g.sec.id), g])), tier = g => g.sec.tier || Infinity;
   const nodes = new Map(), wires = [];
@@ -3784,15 +3784,25 @@ async function elkGraph(s, groups, engine) {
       else if (mine(g, a)) { edges.push([a, foot]); ties.add(foot); }
       else if (mine(g, b)) { edges.push([top, b]); ties.add(top); }
     }
-    const laid = await engine.layout({id: 'g' + g.si, layoutOptions: {...INNER, 'elk.layered.spacing.nodeNodeBetweenLayers': GY}, edges: edges.map(([a, b], i) => ({id: 'e' + i, sources: [a], targets: [b]})),
+    const laid = await engine.layout({id: 'g' + g.si, layoutOptions: INNER, edges: edges.map(([a, b], i) => ({id: 'e' + i, sources: [a], targets: [b]})),
       children: [...[...g.blocks].map(([r, b]) => (n => ({id: nid(g, r), width: BOX, height: b.h, ...n.ports.length ? {layoutOptions: {'elk.portConstraints': 'FIXED_POS'}, ports: n.ports.map(p => ({id: p.id, x: p.x, y: p.y, width: 0, height: 0, layoutOptions: {'elk.port.side': p.side}}))} : {}}))(nodes.get(nid(g, r)))),
         ...[...ties].map(id => ({id, width: 1, height: 1, layoutOptions: {'elk.layered.layering.layerConstraint': id === top ? 'FIRST' : 'LAST'}}))]});
     const kids = laid.children.filter(N => nodes.has(N.id)), x0 = Math.min(...kids.map(N => N.x)), y0 = Math.min(...kids.map(N => N.y)); // the ties gone: the boxes from the frame's padding
     for (const N of kids) [N.x, N.y] = [N.x - x0 + pad.l, N.y - y0 + pad.t];
     return {id: 'g' + g.si, width: Math.max(...kids.map(N => N.x + N.width)) + pad.r, height: Math.max(...kids.map(N => N.y + N.height)) + pad.b, children: kids};
   }));
-  const across = wires.filter(w => w.f !== w.t).map((w, i) => ({id: 'x' + i, sources: ['g' + (w.turned ? w.t : w.f)], targets: ['g' + (w.turned ? w.f : w.t)]}));
-  const outer = await engine.layout({id: 'root', layoutOptions: OUTER, edges: across, children: inside.map((G, i) => ({id: G.id, width: G.width, height: G.height, layoutOptions: groups[i].sec.tier ? {'elk.partitioning.partition': groups[i].sec.tier} : {}}))});
+  // A line between groups leaves the upper one's foot and comes into the lower one's top right where its boxes stand
+  // across them: the groups line up by where their lines go, not by their middles.
+  const at = new Map(inside.flatMap(G => G.children.map(N => [N.id, N.x + N.width / 2]))), block = id => id.split('\u0002')[0], ports = new Map(inside.map(G => [G.id, []]));
+  const across = wires.filter(w => w.f !== w.t).map((w, i) => {
+    const up = 'g' + (w.turned ? w.t : w.f), down = 'g' + (w.turned ? w.f : w.t);
+    const s = {id: 'x' + i + 'v', x: at.get(block(w.src)), y: inside.find(G => G.id === up).height, side: 'SOUTH'}, d = {id: 'x' + i + '^', x: at.get(block(w.dst)), y: 0, side: 'NORTH'};
+    ports.get(up).push(s);
+    ports.get(down).push(d);
+    return {id: 'x' + i, sources: [s.id], targets: [d.id]};
+  });
+  const outer = await engine.layout({id: 'root', layoutOptions: OUTER, edges: across, children: inside.map((G, i) => ({id: G.id, width: G.width, height: G.height,
+    layoutOptions: {'elk.portConstraints': 'FIXED_POS', ...groups[i].sec.tier ? {'elk.partitioning.partition': groups[i].sec.tier} : {}}, ports: ports.get(G.id).map(p => ({id: p.id, x: p.x, y: p.y, width: 0, height: 0, layoutOptions: {'elk.port.side': p.side}}))}))});
   for (const G of outer.children) Object.assign(G, {children: inside.find(x => x.id === G.id).children});
   return {graph: outer, groups, nodes, wires};
 }
