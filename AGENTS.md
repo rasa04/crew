@@ -27,6 +27,8 @@ A Crew plugin brings a project to Crew. It is a Claude Code plugin with:
 - its own commands, if it watches something — a ticket, a merge request, a push: built on Crew's tools (a loop's `CREW_STATE`, `CREW_NOW`, `CREW_CHECKS`, `crew card`, the daemon's socket), never on Crew's insides. Crew gives the tools; a plugin sets the conditions;
 - `crew-flow.json` — the flow: a task's track (its steps, their words and glyphs), how its status reads by step and state (`says`, steps side by side in `together`), the pipeline rooms Crew sets up (room, step, topic, how, responsible), and the outside services its commands reach with the tokens they need (`connections`). Crew has no flow of its own: with no plugin there is no track.
 
+Its agents' memory — the notes its roles send them to read — is Crew's to keep, in `~/.crew/memory/<plugin>/`, apart from Crew's own agents' (`~/.crew/memory/crew/`); never in a harness's memory, which is the orchestrator's alone.
+
 It is connected here, in this folder, and nowhere else: not for the user, not in another folder — only the orchestrator's session runs it.
 
 - Connect: in this folder, `claude plugin marketplace add <its repository>` and `claude plugin install <plugin>@<marketplace> --scope local`. Claude Code writes it into `.claude/settings.local.json`, out of this repository.
