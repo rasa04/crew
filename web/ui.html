@@ -3716,7 +3716,8 @@ function groupBlocks(sec, si, outs) {
     const at = new Map((stack.get(id) || []).map(c => { y += alone(c) ? SG1 : SG; const o = y; y += ht.get(c); return [c, o]; }));
     blocks.set(id, {at, h: y});
   }
-  return {sec, si, wrap, tree, boxes, ht, hung, alone, blocks, edges, agents: new Set(nodes.filter(n => n.type === 'agent').map(n => String(n.id)))};
+  const of = type => new Set(nodes.filter(n => n.type === type).map(n => String(n.id)));
+  return {sec, si, wrap, tree, boxes, ht, hung, alone, blocks, edges, agents: of('agent'), plugins: of('plugin')};
 }
 // elkGraph: the groups as one graph for ELK, laid out. A group is a node, a partition by its tier: the harnesses on top,
 // Crew under them, the agents, the plugins; one of no tier (the projects) goes where its links lead. A block is a node
@@ -3724,7 +3725,7 @@ function groupBlocks(sec, si, outs) {
 // to its top box, at its top from above, at its right from below; any other end, at the block itself. A link up the
 // tiers is handed over turned, to point down them (ELK lays a line against its layers out round all of it), and drawn
 // as it goes; so is a line into an agent within its group: an agent stands over the role that brings it, near what it
-// reads.
+// reads. A Crew plugin stands over the agents it brings through their roles, in their middle: lines of ELK's alone.
 const ELKOPT = {
   'elk.algorithm': 'layered', 'elk.direction': 'DOWN', 'elk.hierarchyHandling': 'INCLUDE_CHILDREN', 'elk.partitioning.activate': 'true',
   'elk.edgeRouting': 'ORTHOGONAL', 'elk.layered.nodePlacement.strategy': 'NETWORK_SIMPLEX', 'elk.layered.thoroughness': 40, // the orders tried for the fewest crossings: 7 by default
@@ -3747,6 +3748,11 @@ async function elkGraph(s, groups, engine) {
     const from = String(e.from), to = String(e.to), turned = g.agents.has(to);
     if (g.hung.get(to) !== from) wires.push({e, f: g.si, t: g.si, from, to, turned, src: end(g, turned ? to : from, false), dst: end(g, turned ? from : to, true)});
   }
+  const over = []; // a plugin over its agents: ELK's own lines, drawn none
+  for (const g of groups) for (const p of g.plugins) {
+    const roles = new Set(g.edges.filter(e => String(e.from) === p).map(e => String(e.to)));
+    for (const e of g.edges) if (roles.has(String(e.from)) && g.agents.has(String(e.to))) over.push([end(g, p, false), end(g, String(e.to), true)]);
+  }
   for (const k of s.links || []) {
     const a = of.get(String(k.from.sec)), b = of.get(String(k.to.sec));
     if (!a || !b) continue;
@@ -3759,7 +3765,7 @@ async function elkGraph(s, groups, engine) {
     for (const p of n.ports) (spot.get(p.side + p.x + ',' + p.y) || spot.set(p.side + p.x + ',' + p.y, []).get(p.side + p.x + ',' + p.y)).push(p);
     for (const ps of spot.values()) ps.forEach((p, i) => { const d = (i - (ps.length - 1) / 2) * (p.side === 'NORTH' ? 12 : 6); if (p.side === 'NORTH') p.x += d; else p.y += d; });
   }
-  const graph = {id: 'root', layoutOptions: {...ELKOPT, 'elk.layered.spacing.nodeNodeBetweenLayers': GY}, edges: wires.map((w, i) => ({id: 'w' + i, sources: [w.src], targets: [w.dst]})),
+  const graph = {id: 'root', layoutOptions: {...ELKOPT, 'elk.layered.spacing.nodeNodeBetweenLayers': GY}, edges: [...wires.map((w, i) => ({id: 'w' + i, sources: [w.src], targets: [w.dst]})), ...over.map(([src, dst], i) => ({id: 'o' + i, sources: [src], targets: [dst]}))],
     children: groups.map(g => ({id: 'g' + g.si, layoutOptions: {'elk.padding': `[top=${16 + LABEL + 14},left=36,bottom=34,right=36]`, 'elk.spacing.nodeNode': 36, 'elk.layered.spacing.nodeNodeBetweenLayers': GY, 'elk.spacing.edgeNode': OFF, 'elk.spacing.edgeEdge': SPACE, ...g.sec.tier ? {'elk.partitioning.partition': g.sec.tier} : {}}, // boxes far enough apart for lines between them
       children: [...g.blocks].map(([r, b]) => (n => ({id: nid(g, r), width: BOX, height: b.h, ...n.ports.length ? {layoutOptions: {'elk.portConstraints': 'FIXED_POS'}, ports: n.ports.map(p => ({id: p.id, x: p.x, y: p.y, width: 0, height: 0, layoutOptions: {'elk.port.side': p.side}}))} : {}}))(nodes.get(nid(g, r))))}))};
   return {graph: await engine.layout(graph), groups, nodes, wires};
@@ -3778,6 +3784,10 @@ function placeGroups({graph, groups, nodes, wires}, svg) {
       Object.assign(g.boxes.get(id).style, {left: x - wx + 'px', top: y - wy - LABEL + 'px'});
       rects.set(g.si + '\u0001' + id, {l: x, t: y, w, h: g.ht.get(id), sides});
     };
+    for (const N of G.children || []) { // a plugin in its group's middle, where nothing stands there: the lines are laid after
+      const {r, b} = nodes.get(N.id), mid = (G.width - BOX) / 2;
+      if (g.plugins.has(r) && !G.children.some(M => M !== N && M.x < mid + BOX + 2 * OFF && mid < M.x + M.width + 2 * OFF && M.y < N.y + N.height + 2 * OFF && N.y < M.y + M.height + 2 * OFF)) N.x = mid;
+    }
     for (const N of G.children || []) {
       const {r, b} = nodes.get(N.id), x = G.x + N.x, y = G.y + N.y;
       put(r, x, y, BOX, b.at.size ? 'tlr' : 'tblr'); // its column under it
