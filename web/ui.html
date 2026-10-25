@@ -679,11 +679,12 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* under the island, ove
 .sBox.pick:not(.on):is(:hover, :focus-visible, .hov) { background: color-mix(in srgb, var(--hue) 12%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--hue) 40%, transparent), 0 0 26px -4px color-mix(in srgb, var(--hue) 60%, transparent); } /* pointed at: the glow brighter; picked, the accent's glass as everywhere */
 .sBox code { display: block; font: calc(12px * var(--fs, 1))/1.35 var(--mono); overflow-wrap: anywhere; color: color-mix(in srgb, var(--hue) 28%, var(--fg)); }
 .sBox code .dir { display: block; margin-bottom: 1px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); }
-.sBox code.md { margin-top: 2px; color: var(--muted); font-size: calc(10px * var(--fs, 1)); } /* an agent's md, in its box */
+.sBox code.md { margin-top: 3px; overflow-wrap: normal; color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: calc(10px * var(--fs, 1)); } /* an agent's md, in its box: its folder over its name */
+.sBox code.md .dir { margin-bottom: 0; }
 /* A node's type is a badge on its top-left corner, as a warning is on its top-right; an agent's is its face, the box a pill, its edge in the accent. */
 .sBox .ic { position: absolute; top: -8px; left: -8px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--hue) 60%, transparent); background: var(--bg); color: var(--hue); }
 .sBox .ic svg { width: 10px; height: 10px; }
-.sBox.t-agent { border-radius: 999px; padding-inline: 14px; }
+.sBox.t-agent { padding-top: 10px; } /* its faces over the corner */
 /* An agent's faces, one or several, and a role's count: one row on the box's top-left corner, as its type badge
    stands there, a face 18px, each next one a third over the last, a «+N» pill of a face's height in line after them. */
 .sBox.t-agent .ic:has(.av, .cnt) { top: -11px; left: -7px; right: auto; width: auto; height: 18px; padding: 0; border: 0; border-radius: 0; background: none; }
@@ -1413,7 +1414,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, nowN: n => `${n} сейчас`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит', 'наследует', 'включает'], types: {plugin: 'плагин Crew', mod: 'мод харнеса', command: 'команда', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'пакет', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['загружает', 'симлинк, импорт', 'читает, вызывает', 'приносит', 'наследует', 'включает'], types: {plugin: 'плагин Crew', mod: 'мод харнеса', command: 'команда', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'пакет', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -1464,7 +1465,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, nowN: n => `${n} now`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings', 'inherits', 'switches on'], types: {plugin: 'Crew plugin', mod: 'harness mod', command: 'command', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'package', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['loads', 'symlink, import', 'reads, calls', 'brings', 'inherits', 'switches on'], types: {plugin: 'Crew plugin', mod: 'harness mod', command: 'command', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'package', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -4037,9 +4038,9 @@ function schBox(sec, si, n, id, width, ps) {
   const lead = faces.length > 1 ? el('span', 'faces', ...faces.map(x => avatar(x))) : faces.length ? avatar(faces[0]) : n.role ? roleBadge(roleNames(String(n.role))) : g ? glyph(g) : null; // a role: who of it is at work now
   const named = Array.isArray(n.users) ? n.users.map(String) : null;
   const users = named ? null : ps?.map(q => q.crew != null ? [].concat(q.crew).length : q.role ? 'r:' + q.role : 1).join(','), agents = !!ps?.every(q => q.type === 'agent'); // kept up to date with the rooms
-  const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.file ? el('code', 'md', String(n.file)) : null, n.sub || n.role && !faces.length ? el('small', '', !faces.length && n.role ? roleSub(roleNames(String(n.role)).length, n.sub) : n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
+  const b = el('div', 'sBox pick' + (g ? ' t-' + n.type : ''), lead ? el('span', 'ic', lead) : null, el('code', '', ...schTitle(t)), n.file ? el('code', 'md', ...schTitle(String(n.file))) : null, n.sub ? el('small', '', n.sub) : null, n.warn ? el('span', 'w', '⚠') : null, named ? el('span', 'many', '×' + named.length) : users ? el('span', 'many', '×' + usersN(users)) : null); // a path breaks after a slash; a shared leaf's copy says how many there are
   [b.dataset.path, b.dataset.id, b.dataset.sec, b.tabIndex, b.role] = [secTitle(sec) + ' › ' + (n.title || n.id), id, si, 0, 'button'];
-  if (!faces.length && n.role) [b.dataset.agents, b.dataset.sub] = [n.role, n.sub || ''];
+  if (!faces.length && n.role) b.dataset.agents = n.role; // its faces: who of it is at work
   if (users) [b.dataset.users, b.dataset.of] = [users, agents ? 'agents' : '']; // no tip of its own: the line over the talk tells it
   b.style.width = width + 'px';
   return b;
@@ -4407,7 +4408,6 @@ const roleNames = role => {
 };
 // A role's node tells who of it is at work: up to three faces, then how many more; its sub line starts with how many in all.
 const roleBadge = names => names.length ? el('span', 'faces', ...names.slice(0, 3).map(x => avatar(x)), names.length > 3 ? el('b', 'more', '+' + (names.length - 3)) : null) : el('b', 'cnt', '0');
-const roleSub = (k, sub) => [T.nowN(k), sub].filter(Boolean).join(' · ');
 // whoList: names as people see them, the first eight and how many more; none, «никто».
 const whoList = ns => ns.length ? ns.slice(0, 8).map(shown).join(', ') + (ns.length > 8 ? ' +' + (ns.length - 8) : '') : T.nobody;
 // usersN: how many use a shared leaf, from its parents' parts: "r:<role>" its agents at work now, a number as it is.
@@ -4531,7 +4531,6 @@ async function loadRooms() {
   for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
     const names = roleNames(b.dataset.agents);
     b.querySelector('.ic').replaceChildren(roleBadge(names));
-    b.querySelector('small').textContent = roleSub(names.length, b.dataset.sub);
   }
   if (room !== HOME && room !== SETTINGS) headButtons();
   if (room === HOME) renderHome();
