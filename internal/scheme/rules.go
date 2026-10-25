@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -423,16 +424,35 @@ func (w *walk) tools(id, name, home string) {
 		p := filepath.Join(home, flow.File)
 		w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
 		w.link(id, p, "provides", "")
-		for _, rel := range f.Agent { // what it adds to Crew's agent, under the flow that names it: through the flow in the agent's context from the start, and what that opens
-			md := filepath.Join(home, rel)
-			b, err := os.ReadFile(md)
-			if err != nil || w.byID["agent:default"] == nil {
-				continue
+		// What it adds to Crew's agent, one box listing them under the flow that names them: through the flow in the
+		// agent's context from the start, and what they open.
+		var rels []string
+		var text string
+		var size int64
+		for _, rel := range f.Agent {
+			if b, err := os.ReadFile(filepath.Join(home, rel)); err == nil {
+				rels, text, size = append(rels, filepath.ToSlash(rel)), text+"\n"+string(b), size+int64(len(b))
 			}
-			w.add(Node{ID: md, Title: name + "/" + rel, Type: "file", Size: kb(int64(len(b)))})
-			w.link(p, md, "", "")
+		}
+		if len(rels) > 0 && w.byID["agent:default"] != nil {
+			dir := path.Dir(rels[0])
+			for _, r := range rels {
+				for dir != "." && !strings.HasPrefix(r, dir+"/") {
+					dir = path.Dir(dir)
+				}
+			}
+			names := make([]string, len(rels))
+			for i, r := range rels {
+				names[i] = strings.TrimSuffix(strings.TrimPrefix(r, dir+"/"), ".md")
+			}
+			title, at := name+"/"+dir+"/", filepath.Join(home, dir)
+			if dir == "." {
+				title, at = name+"/", home
+			}
+			w.add(Node{ID: at, Title: title + strings.Join(names, ", "), Type: "file", Sub: join(plural(len(rels), "файл", "файла", "файлов"), kb(size))})
+			w.link(p, at, "", "")
 			w.link(p, "agent:default", "", "")
-			w.opens("agent:default", string(b), func(n string) bool { // into its role
+			w.opens("agent:default", text, func(n string) bool { // into its role
 				return slices.ContainsFunc(w.Edges, func(e *Edge) bool {
 					return e.From == w.skill(n) && slices.ContainsFunc(w.Edges, func(r *Edge) bool { return r.From == e.To && r.To == "agent:default" && r.Kind == "" })
 				})

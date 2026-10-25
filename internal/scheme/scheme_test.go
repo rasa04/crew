@@ -391,8 +391,8 @@ func TestRulesInherit(t *testing.T) {
 	}
 }
 
-// A Crew plugin's rules for Crew's agent stand under the flow that names them, and through it are in the agent's context
-// from the start; what they send the agent to is the agent's. The plugin brings its agents. A file the flow names
+// A Crew plugin's rules for Crew's agent stand in one box under the flow that names them, and through it are in the
+// agent's context from the start; what they send the agent to is the agent's. The plugin brings its agents. A file the flow names
 // and the plugin lacks is drawn none.
 func TestRulesPluginAddsToAgent(t *testing.T) {
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -404,7 +404,8 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 		"crew/.claude/agents/crew-agent-default.md": "---\nname: crew-agent-default\nskills: [crew]\n---\nАгент.\n",
 		".claude/skills/crew/SKILL.md":              "crew",
 		"ctx/agents/crew-agent-x.md":                "x",
-		"ctx/crew-flow.json":                        `{"agent":["rules/dev.md","rules/gone.md"]}`,
+		"ctx/crew-flow.json":                        `{"agent":["rules/dev.md","rules/ops.md","rules/gone.md"]}`,
+		"ctx/rules/ops.md":                          "ops",
 		"ctx/rules/dev.md":                          "Тикеты — скиллом `deploy`; заметки — `~/notes/x.md`; состояния — в скилле `crew`.",
 		".claude/skills/deploy/SKILL.md":            "deploy",
 		"notes/x.md":                                "x",
@@ -418,7 +419,7 @@ func TestRulesPluginAddsToAgent(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/crew-flow.json > ctx/rules/dev.md ", "ctx/crew-flow.json > default ", "default > deploy calls", "default > x inherits", "default > ~/notes/ reads"}
+	want := []string{".claude/agents/crew-agent-default.md > default ", "ctx > ctx/crew-flow.json provides", "ctx > x provides", "ctx/crew-flow.json > ctx/rules/dev, ops ", "ctx/crew-flow.json > default ", "default > deploy calls", "default > x inherits", "default > ~/notes/ reads"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edges:\n got %q\nwant %q", got, want)
 	}
