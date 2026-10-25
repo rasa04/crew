@@ -128,7 +128,11 @@ func TestRulesDiscovered(t *testing.T) {
 
 	edge("~/beh/AGENTS.md", "~/.claude/CLAUDE.md", "symlink", "")
 	edge("~/beh/AGENTS.md", "~/.codex/AGENTS.md", "symlink", "")
-	edge("~/.claude/CLAUDE.md", "~/proj/CLAUDE.md", "", "")
+	edge("~/.claude/CLAUDE.md", "orchestrator", "", "") // the harness's rules go to the sessions that get them, not into the project's file
+	edge("~/.claude/CLAUDE.md", "task", "", "")
+	if g, p := node("~/.claude/CLAUDE.md").ID, node("~/proj/CLAUDE.md").ID; slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == g && (e.To == p || e.To == "agent:tester") }) {
+		t.Error("the harness's rules drawn into the project's file, or into a role that starts from its own text")
+	}
 	// Each file links point at, over its link: no folder for a repository many of them live in.
 	edge("rules/CLAUDE.md", "~/proj/CLAUDE.md", "symlink", "")
 	edge("rules/agents/crew-agent-task.md", ".claude/agents/crew-agent-task.md", "symlink", "")
@@ -439,7 +443,7 @@ func TestRulesAgentsMdAlone(t *testing.T) {
 	home := resolved(t.TempDir())
 	root := filepath.Join(home, "crew")
 	tree(t, home, map[string]string{".claude/CLAUDE.md": "h", "crew/AGENTS.md": "a", "crew/.claude/settings.json": "{}"})
-	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(string) bool { return false }})
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(n string) bool { return n == "orchestrator" }})
 	has := func(from, to, kind string) bool {
 		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == to && e.Kind == kind })
 	}
@@ -447,7 +451,7 @@ func TestRulesAgentsMdAlone(t *testing.T) {
 	if n := s.byID[agents]; n == nil || n.Warn != "" {
 		t.Fatalf("AGENTS.md: %+v", n)
 	}
-	if !has(filepath.Join(home, ".claude", "CLAUDE.md"), agents, "") {
+	if !has(agents, "agent:orchestrator", "") || !has(filepath.Join(home, ".claude", "CLAUDE.md"), "agent:orchestrator", "") {
 		t.Errorf("AGENTS.md not loaded as the folder's rules: %v", s.Edges)
 	}
 }

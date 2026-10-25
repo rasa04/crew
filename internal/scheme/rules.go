@@ -22,6 +22,7 @@ type walk struct {
 	root, home string
 	projects   []string
 	plugins    map[string]string // a plugin's agents folder → the plugin
+	claude     []string          // Claude Code's own rules: every session of it and its agents gets them
 	l          Live
 	links      []link
 	targets    map[string]bool // where links point
@@ -52,26 +53,22 @@ func rules(root string, projects []string, home string, l Live) Section {
 		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
-	var claude []string // Claude Code's own: each loads under the project's
 	for _, h := range harnesses(home) {
 		if id := w.file(h.path, "file"); id != "" {
 			n := w.byID[id]
 			n.Harness, n.Sub = true, h.name
 			if h.name == "Claude Code" {
-				claude = append(claude, id)
+				w.claude = append(w.claude, id)
 			}
 		}
 	}
 	global := ""
-	if len(claude) > 0 {
-		global = claude[len(claude)-1]
+	if len(w.claude) > 0 {
+		global = w.claude[len(w.claude)-1]
 	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
 	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); project == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
 		project = a
-	}
-	for _, c := range claude {
-		w.link(c, project, "", "")
 	}
 	base := cmp.Or(project, global)
 
@@ -92,6 +89,9 @@ func rules(root string, projects []string, home string, l Live) Section {
 		const o = "agent:orchestrator"
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}})
 		w.link(base, o, "", "")
+		for _, c := range w.claude { // its harness's own rules
+			w.link(c, o, "", "")
+		}
 		w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
 		w.dir(o, filepath.Join(home, ".claude", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
 		if b, err := os.ReadFile(project); err == nil {
@@ -166,6 +166,11 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 	}
 	w.add(a)
 	w.link(id, a.ID, "", "")
+	for _, c := range w.claude { // a subagent of Claude Code gets its rules too, unless its role starts from its own text
+		if !omit {
+			w.link(c, a.ID, "", "")
+		}
+	}
 	text := string(b)
 	under := base
 	for _, sk := range preload {
