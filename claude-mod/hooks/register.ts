@@ -703,6 +703,14 @@ async function restore($: EngineInterface, m: Mod) {
     const again = names.filter(n => !m.watching.includes(n))
     for (const name of again) listen($, m, name)
     if (again.length > 0) $.ui.toast(`listening again as ${again.join(', ')}`)
+    // A subagent at work through the reload runs as the old module's call, whose steps this one never sees: shown at
+    // work now. ponytail: its mark lasts its ten minutes, not its turn; a look at the list on each beat if turns outlive it.
+    for (const a of await $.agent.list()) {
+      if (a.parentId === undefined && a.status === 'running' && a.description !== undefined && names.includes(a.description)) {
+        m.names.set(a.id, a.description)
+        void working($, m, a.id, true)
+      }
+    }
   } catch {
     // the session never joined
   }

@@ -110,6 +110,30 @@ test('a module reloaded with no session start listens again at its first tool ca
   await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]))
 })
 
+test('a subagent at work through a reload shows at work again once the module listens', async ($, on) => {
+  quick(on)
+  const busy: string[][] = []
+  const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['sub-1', 'boss'] }) }
+  on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => {
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'running' }, { id: 'ag2', description: 'sub-2', type: 'crew-agent-task', status: 'running' }] }))
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', spawnWatch(async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }))
+  await $.tool.call({ tool: 'Read', file_path: '/x' })
+  await until(() => expect(busy.filter(argv => argv[1] === 'busy' && argv[2] !== 'boss' && !argv.includes('--off')).map(argv => argv.slice(0, 5))).toEqual([['crew', 'busy', 'sub-1', '--for', '10m']])) // not sub-2: a name it never joined
+})
+
 test('a resumed session listens again as the names it joined, its own first', async ($, on) => {
   quick(on)
   const submitted: string[] = []
