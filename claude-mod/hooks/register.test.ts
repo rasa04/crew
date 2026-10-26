@@ -261,6 +261,11 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Crew' })
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Crew')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<status>failed</status>' })).drop).toBeUndefined()
+  // Words that reached no room come to the orchestrator, said so.
+  const words = '<task-notification>\n<task-id>ag1</task-id>\n<result>rasa said no: only the checklist, three of seven stay</result>'
+  expect((await $.prompt.submit({ text: words })).drop).toBeUndefined()
+  expect(submitted.at(-1)).toContain('sub-1 ended its turn with these words')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>Ответ в комнате.</result>' })).drop).toBe('sub-1 answered in Crew')
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })

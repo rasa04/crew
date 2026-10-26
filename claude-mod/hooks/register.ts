@@ -26,8 +26,17 @@ export function frame(lines: readonly string[], forAgents: readonly string[] = [
 // forSubagent frames events handed straight to the subagent working as name;
 // its name and gender came with its spawn prompt.
 export function forSubagent(lines: readonly string[], name: string): string {
-  return [`Crew → ${name} (answer with send; nothing to do: one word):`, ...lines.map(l => tight(l, name))].join('\n')
+  return [`Crew → ${name}. Your reply here reaches nobody: what you have to say goes to its room with send, then end with one word.`, ...lines.map(l => tight(l, name))].join('\n')
 }
+
+// said: the words a subagent's hand-back or task notification ends its turn with.
+export function said(text: string): string {
+  return (/<result>([\s\S]*?)<\/result>/.exec(text)?.[1] ?? /\[Subagent hand-back\]([\s\S]*)$/.exec(text)?.[1] ?? '').trim()
+}
+
+// WORDS: a hand-back this short says its answer is in Crew; a longer one says
+// something that reached no room.
+const WORDS = 3
 
 // tight: an event line as its reader needs it — the reader as its only
 // addressee goes, and a message it answers folds into one short quote.
@@ -709,7 +718,8 @@ export const register: Register = on => {
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
-  // failed or was stopped answered nothing: that notice reaches it.
+  // failed or was stopped answered nothing: that notice reaches it; so does
+  // one that ended its turn with more than a word or so, which no room got.
   on('prompt.submit', async ($, e, next) => {
     await restore($, m) // after /reload-plugins, which may start no session
     // A turn begins: copies registered before it are dispatched now, and the
@@ -718,7 +728,9 @@ export const register: Register = on => {
     void copyRoles($, m).catch(() => {})
     const id = handBack(e.text)
     const a = id === undefined || /<status>(failed|killed)</.test(e.text) ? undefined : m.handed.get(id)
-    return a === undefined ? next(e) : { drop: `${a.name} answered in Crew` }
+    if (a === undefined) return next(e)
+    if (said(e.text).split(/\s+/).filter(Boolean).length <= WORDS) return { drop: `${a.name} answered in Crew` }
+    return next({ ...e, text: `${e.text}\n\nCrew: ${a.name} ended its turn with these words, which reach no room. If its room needs them, post them there or tell ${a.name} to.` })
   })
 
   // Once the orchestrator itself writes to a subagent, it waits for the answer.
