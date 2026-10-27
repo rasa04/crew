@@ -1,6 +1,21 @@
 {
   "permissions": {
-    "allow": ["SendMessage"]
+    "allow": ["SendMessage"],
+    "deny": [
+      "mcp__plugin_engineering_slack__slack_send_message",
+      "mcp__plugin_engineering_slack__slack_send_message_draft",
+      "mcp__plugin_engineering_slack__slack_schedule_message",
+      "mcp__plugin_engineering_slack__slack_add_reaction",
+      "mcp__plugin_engineering_slack__slack_create_canvas",
+      "mcp__plugin_engineering_slack__slack_update_canvas",
+      "mcp__plugin_engineering_slack__slack_create_conversation",
+      "mcp__plugin_engineering_slack__slack_create_list",
+      "mcp__plugin_engineering_slack__slack_update_list",
+      "mcp__plugin_engineering_slack__slack_add_list_record",
+      "mcp__plugin_engineering_slack__slack_update_list_record",
+      "mcp__plugin_engineering_slack__slack_get_file_upload_url",
+      "mcp__plugin_engineering_slack__slack_complete_file_upload"
+    ]
   },
   "env": {
     "MCP_TOOL_TIMEOUT": "60000"
