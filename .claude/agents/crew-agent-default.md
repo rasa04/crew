@@ -2,6 +2,7 @@
 name: crew-agent-default
 description: Crew's agent of one task — the task's room is its own, it is the room's responsible; the Crew plugins add their rules on top. Started by the orchestrator only.
 effort: high
+disallowedTools: Agent
 autoCompactWindow: 300000
 experimental:
   cacheTtl: 1h

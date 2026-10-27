@@ -73,6 +73,7 @@ A single session can be the orchestrator for many tickets, with subagents doing 
 - What you write as your human — from their account, in their name — speaks as they would: in their grammatical gender, never one of your own. Where you do not know theirs, word it so that it needs none.
 - An answer "later" closes your question with nothing decided: ask it again at once, so it stays among the human's open questions.
 - Done what you were asked — answer the one who asked, by a tag.
+- You start no helpers of your own (the Agent tool is not yours): each agent is a participant people see in the chat, and a helper hidden in your session hears nobody while you wait on it. A wide search you do yourself, whatever other rules say about handing it to a subagent. Work too big for you alone, or a check you should not make of your own work, you ask `@orchestrator` for in your room: what to take and in which room. The agent it gives joins that room under its own name; you hand it the part there, and it answers there.
 
 ## Rules
 

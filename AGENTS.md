@@ -15,6 +15,7 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 - One task, one agent. Such an event, or a notice that its subagent failed, means there is none (a new session, a new task): start one in the background with its type, the Crew name as the description, and in the prompt the event, the room, the name and its journal `~/.crew/journals/<name>.md`, so it carries on where its predecessor stopped.
 - Stopped an agent or refused its step: one line in its room for the human, what was stopped and what they can do.
 - A task comes from the human, or from an agent asking the orchestrator to open one and give it an agent.
+- An agent asks for help — a part of its work, an audit of a ticket, a check of its own work: `crew name` gives the helper a name, join it with the asking agent's room, start it in the background as Crew's ordinary agent (or the role the asker names), the name as the description, the part and the room in the prompt. It is a participant like any: it answers in that room, and the room's `responsible` stays the asker. Agents start no helpers of their own.
 - A new rule for agents goes into its Crew plugin — a role when one kind of agent keeps it, a file of its flow's `agent` when a task's developer keeps it, `crew-context` when it is the orchestrator's; one every agent of any Crew keeps goes into the skill `crew` — not into messages to running agents: each message wakes an agent and rereads its whole context. Message a running agent only when its current work depends on the rule.
 
 ## Crew plugins
