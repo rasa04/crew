@@ -183,6 +183,11 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stepRail .some b { color: var(--c); }
 .stepRail .on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; }
 .stepRail .on > span:last-child { color: var(--fg); font-weight: 600; }
+.railRow { display: flex; flex-wrap: wrap; gap: 10px; }
+.railRow > .stepRail:first-child { flex: 1 1 480px; min-width: 0; } /* a phone's narrow page puts the aside under the track */
+.stepRail.aside { --n: 1; flex: 0 0 72px; padding-left: 10px; border-left: 1px dashed var(--line); }
+.stepRail.aside::before { display: none; }
+.stepRail.aside .some { --c: var(--muted); }
 .trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 14px; padding: 9px 14px; cursor: pointer; transition: background-color .12s; }
 .trow .pres, .agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .trow .av { width: 26px; height: 26px; }
@@ -1395,10 +1400,10 @@ aside summary:hover { color: var(--fg); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('crew.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято'}, cleared: 'убрано',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', context: 'Контекст', contextNote: 'до автосжатия, по ролям; без выбора — как в файле роли', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
-  profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
@@ -1446,10 +1451,10 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted'}, cleared: 'cleared',
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', context: 'Context', contextNote: 'before auto-compaction, by role; none picked: as the role\'s file says', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
-  profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', tokenMissing: 'no token', she: 'she', he: 'he',
+  profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
@@ -1790,6 +1795,7 @@ const GLYPHS = {
   qa: '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2"/><path d="M8.5 2h7"/><path d="M14.5 16h-5"/>',
   ship: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
   wait: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
+  dropped: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   accepted: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
   prod: '<path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/>',
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
@@ -4881,16 +4887,17 @@ async function renderHome() {
   }
   const [p, loops] = homeExtra;
   const asked = new Set(inbox.flatMap(asksIn));
-  const tasks = allRooms.filter(r => !r.archived && !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w).sort((a, b) => b.r.last - a.r.last);
-  const stage = w => w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
-  const at = k => tasks.filter(t => stage(t.w) === k);
+  // Every task with a status, archived too: an accepted one is counted at its step. One no longer the human's stands apart.
+  const tasks = allRooms.filter(r => !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
+  const stage = ({r, w}) => r.dropped ? 'dropped' : w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
+  const at = k => tasks.filter(t => stage(t) === k);
   const open = (node, name) => {
     node.onclick = e => { if (!e.target.closest('a, button, input, form')) go(name); };
     node.onkeydown = e => { if (e.key === 'Enter' && e.target === node) node.click(); };
     node.tabIndex = 0;
     return node;
   };
-  const rail = el('div', 'stepRail', ...STEPS.map(k => {
+  const stepBtn = k => {
     const ts = at(k), b = el('button', [ts.length ? 'some' : 'none', homePick === k ? 'on' : ''].join(' '),
       el('span', 'dot', glyph(STEP_ICONS[k] || k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k] || T.steps[k]));
     b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / (STEPS.length - 1))); // red at the start, green midway, blue at the end
@@ -4898,12 +4905,15 @@ async function renderHome() {
     b.setAttribute('aria-pressed', String(homePick === k));
     b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };
     return b;
-  }));
+  };
+  const rail = el('div', 'stepRail', ...STEPS.map(stepBtn));
   rail.style.setProperty('--n', STEPS.length);
-  const trow = ({r}) => open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', asked.has(r.name) ? need(r) : chip(r))),
+  T.steps.dropped = T.stepShort.dropped = T.dropped;
+  const aside = at('dropped').length ? el('div', 'stepRail aside', stepBtn('dropped')) : null; // off the line: no step of the track
+  const trow = ({r}) => open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', r.dropped ? r.dropped : asked.has(r.name) ? need(r) : chip(r))),
     r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible)), r.responsible), r.responsible) : el('span'), // the face says who and how; its tooltip, in words
     el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name);
-  const steps = homePick ? [homePick] : STEPS.filter(k => at(k).length);
+  const steps = homePick ? [homePick] : [...STEPS, 'dropped'].filter(k => at(k).length);
   const groups = steps.map(k => [el('h4', 'subH', glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
   // The questions: who asks, in which room, what, and its answers.
   // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
@@ -4952,7 +4962,7 @@ async function renderHome() {
   const peers = (p && p.peers) || [];
   page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
     el('div', '',
-      sec(T.pipeline, null, rail, ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
+      sec(T.pipeline, null, el('div', 'railRow', rail, aside), ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))),
     el('div', '',
       asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),

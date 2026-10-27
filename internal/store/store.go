@@ -108,6 +108,7 @@ type RoomInfo struct {
 	Step        string `json:"step,omitempty"`        // the card's step: a pipeline room, where agents bring every task at that step
 	Scheme      string `json:"scheme,omitempty"`      // the card's scheme: the file, posted in the room, the page draws over its messages
 	Pipeline    string `json:"pipeline,omitempty"`    // the card's pipeline: a room of Crew's own, listed with the pipeline's
+	Dropped     string `json:"dropped,omitempty"`     // the card's dropped: why the task is no longer its human's (another took it, it was cancelled)
 	// A task's way to shipping, from its card: each step "<state> [note]",
 	// state one of wait, run, ok, fail, part, skip.
 	Track  map[string]string `json:"track,omitempty"`
@@ -738,7 +739,7 @@ func (s *Store) Rooms() []RoomInfo {
 		waits := slices.ContainsFunc(slices.Collect(maps.Values(r.Asks)), func(a *fold.Ask) bool { // a question to the person brings the room back while it waits
 			return a.AnsweredBy == "" && (s.fold.Meant(a.To, s.fold.Owner.Pub) || slices.Contains(a.To, "all"))
 		})
-		info := RoomInfo{Name: r.Name, Archived: !waits && slices.ContainsFunc(slices.Collect(maps.Keys(r.Archived)), func(k string) bool { return s.fold.SameHuman(k, s.fold.Owner.Pub) }), Folder: r.Card["folder"].Val, Responsible: r.Card["responsible"].Val, Topic: r.Card["topic"].Val, Step: r.Card["step"].Val, Scheme: r.Card["scheme"].Val, Pipeline: r.Card["pipeline"].Val, Wait: r.Card["wait"].Val}
+		info := RoomInfo{Name: r.Name, Archived: !waits && slices.ContainsFunc(slices.Collect(maps.Keys(r.Archived)), func(k string) bool { return s.fold.SameHuman(k, s.fold.Owner.Pub) }), Folder: r.Card["folder"].Val, Responsible: r.Card["responsible"].Val, Topic: r.Card["topic"].Val, Step: r.Card["step"].Val, Scheme: r.Card["scheme"].Val, Pipeline: r.Card["pipeline"].Val, Wait: r.Card["wait"].Val, Dropped: r.Card["dropped"].Val}
 		for _, k := range fold.TrackSteps {
 			if v := r.Card[k].Val; v != "" {
 				if info.Track == nil {
