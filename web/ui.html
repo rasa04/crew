@@ -1872,14 +1872,22 @@ function showTrack(card) {
   box.hidden = !Object.keys(tr).length && !waiting;
   $('#sub').hidden = !box.hidden; // the header's second line: the track, or who is in the room
   if (box.hidden) return;
-  // A step with no record before one the task has reached was passed before
-  // the track was kept: shown passed, dimmed, not as a gap.
-  const reached = STEPS.reduce((n, k, i) => tr[k] ? i : n, -1);
-  const at = k => tr[k] ? stepOf(tr[k]) : STEPS.indexOf(k) < reached ? {s: 'past', note: ''} : {s: '', note: ''};
-  const lastOk = STEPS.reduce((n, k, i) => ['ok', 'skip', 'past'].includes(at(k).s) ? i : n, -1);
-  const furthest = STEPS[reached];
+  // One step is active: where the task stands, the one the room list groups it by (where), with the steps
+  // it runs side by side with. Every step before it is closed or skipped, whatever its record still says;
+  // one with no record was passed before the track was kept: shown passed, dimmed, not as a gap.
+  const w = where(tr), done = v => v.s === 'ok' || v.s === 'skip';
+  const live = w ? [w.k, ...w.steps.filter(k => k !== w.k && !done(stepOf(tr[k])))] : [];
+  const first = Math.min(...live.map(k => STEPS.indexOf(k)));
+  const at = k => {
+    const i = STEPS.indexOf(k), x = stepOf(tr[k]);
+    if (live.includes(k)) return x.s ? x : {s: 'wait', note: ''};
+    if (i > first) return w.steps.includes(k) ? x : {s: '', note: ''}; // a step side by side that is done keeps it
+    return x.s === 'skip' ? x : {s: tr[k] ? 'ok' : 'past', note: x.note};
+  };
+  const lastOk = first - 1;
+  const furthest = w?.k;
   const kids = [];
-  if (reached >= 0) {
+  if (w) {
     const rail = el('div', 'rail', el('i'), ...STEPS.map(k => {
       const x = at(k), b = el('button', 'node ' + (x.s || 'todo') + (k === (trackHover || trackPick || furthest) ? ' cur' : ''), glyph(STEP_ICONS[k] || k));
       b.type = 'button';
