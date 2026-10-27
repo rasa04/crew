@@ -6,7 +6,7 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 
 - At session start `join` as `orchestrator`. A join refused because another session holds the name means this session is not the orchestrator: it joins no other name, starts no agents or loops, skips this file and works for the human as an ordinary session.
 - Then load the skill `crew-context` of each Crew plugin (below): a plugin adds a project's rooms, roles and shared resources. None installed — Crew runs without one.
-- Join each agent the context names through this session's MCP `join`, so the crew mod listens for every name, and start the agents it says start at once.
+- Join each agent the context names through this session's MCP `join`, so the crew mod listens for every name, and start the agents it says start at once. A name whose agent starts later gets its role at once, `crew person <name> role=<role>`: the page shows it in its pipeline room before its first start.
 
 ## Agents
 
