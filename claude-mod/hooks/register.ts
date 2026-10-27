@@ -737,7 +737,9 @@ export const register: Register = on => {
     const id = handBack(e.text)
     const a = id === undefined || /<status>(failed|killed)</.test(e.text) ? undefined : m.handed.get(id)
     if (a === undefined) return next(e)
-    if (said(e.text).split(/\s+/).filter(Boolean).length <= WORDS) return { drop: `${a.name} answered in Crew` }
+    // The reason is all the human sees of a drop, under the app's own «A hook blocked your prompt».
+    const p = m.people.get(a.name)
+    if (said(e.text).split(/\s+/).filter(Boolean).length <= WORDS) return { drop: `${p?.display || a.name} ${p?.gender === 'she' ? 'закончила' : 'закончил'}: ответ уже в комнате Crew` }
     return next({ ...e, text: `${e.text}\n\nCrew: ${a.name} ended its turn with these words, which reach no room. If its room needs them, post them there or tell ${a.name} to.` })
   })
 

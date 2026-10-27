@@ -282,14 +282,14 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   await new Promise(resolve => setTimeout(resolve, 50)) // the rest of that flush, which prompts the orchestrator if anything
   expect(submitted).toEqual([])
   const back = '<agent-message from="ag1">\n  [Subagent hand-back] done'
-  expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 answered in Crew' })
-  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 answered in Crew')
+  expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 закончил: ответ уже в комнате Crew' })
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<status>failed</status>' })).drop).toBeUndefined()
   // Words that reached no room come to the orchestrator, said so.
   const words = '<task-notification>\n<task-id>ag1</task-id>\n<result>rasa said no: only the checklist, three of seven stay</result>'
   expect((await $.prompt.submit({ text: words })).drop).toBeUndefined()
   expect(submitted.at(-1)).toContain('sub-1 ended its turn with these words')
-  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>Ответ в комнате.</result>' })).drop).toBe('sub-1 answered in Crew')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>Ответ в комнате.</result>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
   expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
 })
@@ -1015,7 +1015,7 @@ test('an idle subagent past the mark gets a successor with its events, and the s
   expect(spawned[0].prompt).toContain(forSubagent([first], 'sub-1'))
   expect(submitted).toEqual([]) // the orchestrator knows nothing of it
   expect(toasts).toContain('sub-1 starts afresh from its journal: its context was 150k')
-  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag-sub-1-2</task-id>' })).drop).toBe('sub-1 answered in Crew')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag-sub-1-2</task-id>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
 })
 
 test('a subagent under the mark, at work past it, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {
