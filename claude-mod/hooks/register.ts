@@ -102,6 +102,7 @@ type Mod = {
   names: Map<string, string> // agent id → its description, the Crew name it works as
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
   helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
+  followed: Set<string> // agent ids the mod woke, looked at each beat while they run (follow)
   scanned?: number // when the session's subagent files were last read
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
   // A role's type (crew-editor) → the copy of its agent file registered with
@@ -237,6 +238,30 @@ function working($: EngineInterface, m: Mod, agentId: string | undefined, on: bo
   const run = (m.reports.get(key) ?? Promise.resolve()).then(() => report($, m, agentId, on)).catch(() => {})
   m.reports.set(key, run)
   return run
+}
+
+// follow shows an agent this mod woke at work while it runs. It runs as the
+// mod's own call, whose steps the mod never sees: its one mark of ten
+// minutes went dark on a longer turn and stayed on a shorter one. A look at
+// the list each beat renews the mark, and its end takes it off; an agent
+// gone from the list keeps the mark it has.
+function follow($: EngineInterface, m: Mod, id: string) {
+  void working($, m, id, true).catch(() => {})
+  if (m.followed.has(id)) return
+  m.followed.add(id)
+  const look = () => $.clock.after(BEAT_MS, () => {
+    void $.agent.list().then(list => {
+      const status = list.find(x => x.id === id)?.status
+      if (['running', 'waiting', 'pending'].includes(String(status))) {
+        void working($, m, id, true).catch(() => {})
+        look()
+        return
+      }
+      m.followed.delete(id)
+      if (status !== undefined) void working($, m, id, false).catch(() => {})
+    }).catch(() => m.followed.delete(id))
+  })
+  look()
 }
 
 async function report($: EngineInterface, m: Mod, step: string | undefined, on: boolean) {
@@ -454,7 +479,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     if (r.deny !== undefined || r.isError === true) return false
     if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
-    void working($, m, s.id, true).catch(() => {})
+    follow($, m, s.id)
     return true
   } catch {
     return false
@@ -508,7 +533,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     m.names.set(id, name)
     m.handed.set(id, { name, to: id })
     $.ui.toast(`${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
-    void working($, m, id, true).catch(() => {})
+    follow($, m, id)
     return true
   } catch {
     return false
@@ -644,7 +669,7 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
   let said = ''
   for (;;) {
     const multi = names.length > 1 // its lines come after their name and a tab
-    let tail = '', code: number | null = 0, cannot = false
+    let tail = '', code: number | null = 0, cannot = false, left = false
     said = ''
     // A name refused goes at once; the others stay in the watch.
     const refuse = (text: string) => {
@@ -673,13 +698,20 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
           const [n, line] = tab < 0 ? [names[0], l] : [l.slice(0, tab), l.slice(tab + 1)]
           if (n !== undefined) byName.set(n, [...(byName.get(n) ?? []), line])
         }
-        for (const [n, lines] of byName) heard($, m, n, lines)
+        for (const [n, lines] of byName) if (m.watching.includes(n)) heard($, m, n, lines)
+        // A name that left Crew hears no more: leaving the loop ends the watch, and it starts again for the rest.
+        if (names.some(n => !m.watching.includes(n))) {
+          names = names.filter(n => m.watching.includes(n))
+          left = true
+          break
+        }
       }
-      code = (await watch.result).code
+      if (!left) code = (await watch.result).code
     } catch (err) {
       said += String(err)
       cannot = true // it could not start, or the module is going: no use trying again
     }
+    if (left && names.length > 0) continue
     if (code === 0 || cannot || names.length === 0) break
     try {
       await $.clock.sleep(5_000)
@@ -703,12 +735,11 @@ async function restore($: EngineInterface, m: Mod) {
     const again = names.filter(n => !m.watching.includes(n))
     for (const name of again) listen($, m, name)
     if (again.length > 0) $.ui.toast(`listening again as ${again.join(', ')}`)
-    // A subagent at work through the reload runs as the old module's call, whose steps this one never sees: shown at
-    // work now. ponytail: its mark lasts its ten minutes, not its turn; a look at the list on each beat if turns outlive it.
+    // A subagent at work through the reload runs as the old module's call, whose steps this one never sees: followed.
     for (const a of await $.agent.list()) {
       if (a.parentId === undefined && a.status === 'running' && a.description !== undefined && names.includes(a.description)) {
         m.names.set(a.id, a.description)
-        void working($, m, a.id, true)
+        follow($, m, a.id)
       }
     }
   } catch {
@@ -722,7 +753,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

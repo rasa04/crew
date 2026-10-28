@@ -365,6 +365,38 @@ test('a subagent handed its events shows as working, and so does the session at 
   await until(() => expect(at('boss')).toEqual([['crew', 'busy', 'boss', '--for', '10m']]))
 })
 
+test('a subagent the mod woke stays at work while it runs, past its first mark, and its end takes it off', async ($, on) => {
+  on('clock.after', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, e.ms === 30_000 ? 20 : e.ms / 10)) // a beat in 20 ms
+    return { value: undefined }
+  })
+  const busy: string[][] = []
+  let status = 'idle'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, () => {
+    status = 'running'
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status }] }))
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-1') yield { stream: 'stdout', text: '09:00 [t-1] rasa → sub-1: fix it\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  const at = () => busy.filter(argv => argv[1] === 'busy' && argv[2] === 'sub-1').map(argv => argv[3])
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(at()).toContain('--for'))
+  const handed = at().indexOf('--for') // its join reported it idle before
+  await new Promise(resolve => setTimeout(resolve, 150)) // several beats while it runs
+  expect(at().slice(handed)).not.toContain('--off')
+  status = 'idle'
+  await until(() => expect(at().at(-1)).toBe('--off'))
+})
+
 test('a subagent started under a Crew name gets the page\'s model and effort, is told its name and gender, and its kind is its role', async ($, on) => {
   quick(on)
   const called: unknown[] = [], spawned: unknown[] = [], ran: string[][] = []
@@ -643,6 +675,29 @@ test('a name another session holds leaves the shared watch; the others stay in i
   await until(() => expect(submitted).toEqual([frame(['09:00 [ops] rasa → boss: still here'], [], undefined, 'boss')]))
   const again = await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
+})
+
+test('a name that left Crew gets no more events, and its watch goes on for the rest', async ($, on) => {
+  quick(on)
+  const submitted: string[] = [], spawned: string[][] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'mcp__crew__leave' }, () => ({ result: { content: [{ type: 'text', text: 'Left.' }] } }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (spawned.length > 1) return await new Promise(resolve => setTimeout(resolve, 900))
+    await new Promise(resolve => setTimeout(resolve, name === 'boss' ? 300 : 200))
+    yield { stream: 'stdout', text: `09:00 [ops] rasa → ${name}: still here\n` }
+    await new Promise(resolve => setTimeout(resolve, 900))
+  }, spawned))
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await $.tool.call({ tool: 'mcp__crew__leave', names: ['sub-1'] })
+  await until(() => expect(spawned.at(-1)).toEqual(['crew', 'watch', '--for', 'boss']))
+  expect(spawned[0]).toEqual(['crew', 'watch', '--for', 'boss,sub-1'])
+  expect(submitted).toEqual([])
 })
 
 test('leaving drops the names saved for the session, every one when none is named', async ($, on) => {
