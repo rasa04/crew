@@ -810,6 +810,9 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 /* A quote headed "name:" names its author and leads to the words quoted. */
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
+.md blockquote.re .qbody:not(.open) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* a reply's quote in two lines until opened */
+.md blockquote.re .qbody > :first-child { margin-top: 0; }
+.md blockquote.re .qmore { font-size: .9em; }
 .md blockquote.ans p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the question an answer was given to, in two lines */
 /* A message shown from a quote: its row washes in the accent across the feed and fades; quoted words alone get the wash. */
 .msg.flash { --wash: color-mix(in srgb, var(--accent) 18%, transparent); animation: flash 1.6s ease-out; }
@@ -876,7 +879,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
 .md .codeBox { position: relative; margin: 6px 0; padding-right: 36px; background: var(--inset); border-radius: 8px; } /* the code scrolls short of the copy button */
 .md .codeBox pre { margin: 0; background: none; border-radius: 0; }
-.md .codeBox.paste { padding: 8px 40px 8px 12px; border-left: 3px solid var(--accent); } /* words for another chat: read as words, the copy button always at hand */
+.md .codeBox.paste { padding: 8px 40px 8px 12px; background: var(--mine); border-left: 3px solid var(--accent); color: var(--fg); } /* words for another chat, the human's to say: in the colour of their own messages, the copy button always at hand */
 .md .codeBox.paste .pasteText { white-space: pre-wrap; }
 .md .codeBox.paste .copy { opacity: 1; }
 /* An edited message says so by its time; its versions open under it, each marked against the one before. */
@@ -1451,7 +1454,7 @@ const T = RU ? {
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
-  withdrawn: 'снят', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`,
+  withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
@@ -1502,7 +1505,7 @@ const T = RU ? {
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
-  withdrawn: 'withdrawn', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`,
+  withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
@@ -2969,7 +2972,12 @@ function quoteHead(q, authors, entries) {
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
-  q.prepend(el('div', 'qwho', shown(m[1])));
+  // Its words in two lines, opened and folded back by a button of their own: a click elsewhere on it finds them.
+  const body = el('div', 'qbody', ...q.childNodes), more = el('button', 'linkBtn qmore', T.quoteMore);
+  more.type = 'button';
+  more.onclick = e => { e.stopPropagation(); more.textContent = body.classList.toggle('open') ? T.quoteLess : T.quoteMore; };
+  q.append(el('div', 'qwho', shown(m[1])), body, more);
+  requestAnimationFrame(() => { more.hidden = body.scrollHeight <= body.clientHeight + 1; });
   q.onclick = e => {
     if (e.target.closest('a') || !getSelection().isCollapsed) return;
     const own = q.closest('li');
