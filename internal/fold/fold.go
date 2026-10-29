@@ -35,6 +35,7 @@ type MsgBody struct {
 	To     []string       `json:"to,omitempty"`
 	Thread string         `json:"thread,omitempty"`
 	Files  []blob.FileRef `json:"files,omitempty"` // in the blobs directory, by hash
+	Edits  string         `json:"edits,omitempty"` // the writer's own earlier message whose text this one replaces
 }
 
 type AskBody struct {

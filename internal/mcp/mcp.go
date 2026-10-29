@@ -70,7 +70,8 @@ var tools = []tool{
 	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked. A decision you need from someone goes in ask, not at the end of a message: a question inside a message gets no buttons and is not counted as open.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
 			"to":    strs("Recipients by name, or \"all\"; they get woken up"),
-			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here")}))},
+			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here"),
+			"edits": str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
@@ -240,6 +241,7 @@ type toolArgs struct {
 	Replaces       string            `json:"replaces"`
 	Files          []string          `json:"files"`
 	Names          []string          `json:"names"`
+	Edits          string            `json:"edits"`
 }
 
 // who picks the caller: the name in as, or the only one that joined.
@@ -313,7 +315,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return client.Line(v), nil
+		return client.Wrote(v), nil
 	}
 	switch name {
 	case "join":
@@ -388,7 +390,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files}))
+		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files, Edits: a.Edits}))
 	case "ask":
 		return wrote(m.c.Write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":

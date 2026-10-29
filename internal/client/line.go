@@ -16,11 +16,20 @@ import (
 )
 
 type anyBody struct {
-	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces string
-	To, Options                                                                   []string
-	Fields                                                                        map[string]string
-	Files                                                                         []blob.FileRef
-	TTL                                                                           int64
+	Text, Thread, Ask, Task, State, Progress, Res, Op, Note, Name, Kind, Replaces, Edits string
+	To, Options                                                                          []string
+	Fields                                                                               map[string]string
+	Files                                                                                []blob.FileRef
+	TTL                                                                                  int64
+}
+
+// Wrote is what its writer is told of a write: its line, and a message's id,
+// which an edit of it names.
+func Wrote(v store.View) string {
+	if v.Kind == "msg" {
+		return Line(v) + " #" + journal.Short(v.ID)
+	}
+	return Line(v)
 }
 
 // Line renders an event as a single line: a watcher sees one event per line.
@@ -39,6 +48,9 @@ func Line(v store.View) string {
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
 			fmt.Fprintf(&s, " (re #%s)", journal.Short(b.Thread))
+		}
+		if b.Edits != "" { // the newest text of an earlier message
+			fmt.Fprintf(&s, " (edits #%s)", journal.Short(b.Edits))
 		}
 		// Files by their path on this device, which an agent can read.
 		for _, f := range rest {

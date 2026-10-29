@@ -42,7 +42,8 @@ Usage:
   crew ui                                   open the web page
   crew rooms                                rooms with open questions, leases, tasks
   crew read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
-  crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf]
+  crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
+                                             --edits: TEXT is the new text of your own earlier message ID
   crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
   crew answer ID TEXT
   crew card ROOM [key=value ...]            show the card, or set fields (empty value clears)
@@ -174,7 +175,7 @@ var commands = map[string]command{
 	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
 	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
 	"read":  {flags: []string{"n"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
-	"send":  {flags: []string{"file", "to", "thread"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
+	"send":  {flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
 	"ask": {flags: []string{"options", "replaces", "to"}, write: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 2); err != nil {
 			return err
@@ -398,7 +399,7 @@ func need(cmd string, pos []string, n int) error {
 // wrote prints a write as watch would show it.
 func wrote(v store.View, err error) error {
 	if err == nil {
-		fmt.Println(client.Line(v))
+		fmt.Println(client.Wrote(v))
 	}
 	return err
 }
@@ -486,7 +487,7 @@ func sendCmd(c *client.Client, as string, pos []string, fl map[string]string) er
 		return err
 	}
 	text = blob.PlaceAttached(text, paths, files)
-	return wrote(c.Write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files}))
+	return wrote(c.Write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files, Edits: fl["edits"]}))
 }
 
 // cardCmd shows a room's card, or sets fields given as key=value.

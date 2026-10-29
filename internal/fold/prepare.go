@@ -6,6 +6,7 @@ package fold
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,6 +119,9 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 	if b.Text = strings.TrimSpace(b.Text); b.Text == "" && len(b.Files) == 0 {
 		return nil, errors.New("empty message")
 	}
+	if b.Edits != "" {
+		return f.prepareEdit(w, b)
+	}
 	for i, file := range b.Files {
 		file.Name = filepath.Base(strings.TrimSpace(file.Name))
 		if !journal.IsHexID(file.Sha, 64) || file.Name == "." || file.Name == "" || !blob.Has(f.dir, blob.File(file.Sha, file.Name)) {
@@ -154,6 +158,28 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 		}
 	}
 	return b, nil
+}
+
+// prepareEdit checks a message that replaces the text of an earlier one: its
+// writer's own, in this room; an edit of an edit is one more version of the
+// first. It wakes no one: the writer tells of a correction in a message of its own.
+func (f *Fold) prepareEdit(w write, b MsgBody) (any, error) {
+	id, err := f.resolve(w.room, b.Edits)
+	if err != nil {
+		return nil, err
+	}
+	r := w.room.Log[slices.IndexFunc(w.room.Log, func(r *Rec) bool { return r.ID == id })]
+	var was MsgBody
+	if r.Kind != "msg" || json.Unmarshal(r.Body, &was) != nil {
+		return nil, fmt.Errorf("#%s is not a message", journal.Short(id))
+	}
+	if r.Author != w.id.Pub && !f.SameHuman(r.Author, w.id.Pub) && !(f.Names[r.Author] == w.id.Name && f.SamePerson(r.Author, w.id.Pub)) {
+		return nil, fmt.Errorf("#%s is %s's: only its writer edits it", journal.Short(id), f.Name(r.Author))
+	}
+	if b.Text == "" || len(b.Files) > 0 || len(b.To) > 0 || b.Thread != "" {
+		return nil, errors.New("an edit is the message's new text alone: files, recipients and threads stay the message's")
+	}
+	return MsgBody{Text: b.Text, Edits: cmp.Or(was.Edits, id)}, nil
 }
 
 func (f *Fold) prepareAsk(w write) (any, error) {

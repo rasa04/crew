@@ -876,6 +876,18 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
 .md .codeBox { position: relative; margin: 6px 0; padding-right: 36px; background: var(--inset); border-radius: 8px; } /* the code scrolls short of the copy button */
 .md .codeBox pre { margin: 0; background: none; border-radius: 0; }
+.md .codeBox.paste { padding: 8px 40px 8px 12px; border-left: 3px solid var(--accent); } /* words for another chat: read as words, the copy button always at hand */
+.md .codeBox.paste .pasteText { white-space: pre-wrap; }
+.md .codeBox.paste .copy { opacity: 1; }
+/* An edited message says so by its time; its versions open under it, each marked against the one before. */
+.bubble .edited { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.bubble .edited:hover { color: var(--fg); text-decoration: underline; }
+.versions { margin: 8px 0 2px; padding-top: 6px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+.versions .verHead { font-size: calc(11px * var(--fs, 1)); color: var(--muted); margin-bottom: 2px; }
+.versions .verText { white-space: pre-wrap; color: var(--muted); }
+.versions .ver:last-child .verText { color: var(--fg); }
+.versions del { color: var(--red); text-decoration: line-through; }
+.versions ins { color: var(--green); text-decoration: none; background: color-mix(in srgb, var(--green) 14%, transparent); border-radius: 3px; }
 .md .table { overflow-x: auto; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: calc(13px * var(--fs, 1)); }
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
@@ -1439,7 +1451,7 @@ const T = RU ? {
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
-  withdrawn: 'снят', working: 'работает', workingAs: n => `${n} работает`,
+  withdrawn: 'снят', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`,
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
@@ -1490,7 +1502,7 @@ const T = RU ? {
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
-  withdrawn: 'withdrawn', working: 'working', workingAs: n => `${n} is working`,
+  withdrawn: 'withdrawn', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`,
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
@@ -2012,10 +2024,11 @@ function md(text) {
   for (let i = 0; i < lines.length;) {
     const l = lines[i];
     if (/^\s*```/.test(l)) {
-      const buf = [];
+      const buf = [], paste = /^\s*```copy\s*$/.test(l); // ```copy: words to paste elsewhere, as words, not code
       for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) buf.push(lines[i]);
       i++;
-      out.append(el('div', 'codeBox', el('pre', '', el('code', '', buf.join('\n'))), copyButton(buf.join('\n')))); // a block is often something to paste
+      out.append(paste ? el('div', 'codeBox paste', el('div', 'pasteText', buf.join('\n')), copyButton(buf.join('\n')))
+        : el('div', 'codeBox', el('pre', '', el('code', '', buf.join('\n'))), copyButton(buf.join('\n')))); // a block is often something to paste
     } else if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
       const cells = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
       const head = cells(l), align = cells(lines[i + 1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : '');
@@ -2565,7 +2578,7 @@ function renderFeed(st) {
   // thread of a question, no question replaced, the same people): drawn and
   // added, not the whole feed again.
   const added = feed && feed.room === room && feed.sig === feedSig(st) && dayKey === new Date().toDateString() && st.entries[feed.count - 1]?.id === feed.lastId ? st.entries.slice(feed.count) : null;
-  if (added?.length && added.every(v => v.kind === 'msg' && !feed.askIds.has(v.body?.thread) || v.kind === 'ask' && !v.body?.replaces)) {
+  if (added?.length && added.every(v => v.kind === 'msg' && !v.body?.edits && !feed.askIds.has(v.body?.thread) || v.kind === 'ask' && !v.body?.replaces)) {
     const atEnd = stick;
     for (const v of added) {
       if (v.kind === 'ask') feed.askIds.add(v.id);
@@ -2595,6 +2608,9 @@ function renderFeed(st) {
   const answerPics = new Set(Object.values(answers).flatMap(a => sentWith(a, threads[a.body.ask])));
   const authors = new Set([...Object.keys(kindOf), ...st.entries.map(v => v.from)]);
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
+  // A message's edits by its writer, oldest first: it shows the newest text, they no line of their own.
+  const edits = {}, byId = new Map(st.entries.map(v => [v.id, v]));
+  for (const v of st.entries) if (v.kind === 'msg' && v.body.edits && byId.get(v.body.edits)?.from === v.from) (edits[v.body.edits] ??= []).push(v);
   const items = [];
   let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
@@ -2654,13 +2670,16 @@ function renderFeed(st) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        if (answerPics.has(v)) break; // in its answer
+        if (answerPics.has(v) || b.edits && byId.get(b.edits)?.from === v.from) break; // in its answer; in the message it edits
+        const eds = edits[v.id];
+        if (eds) v = {...v, body: {...b, text: eds.at(-1).body.text}}; // copied and quoted as it reads now
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
         if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
-        const to = (b.to || []).filter(n => n !== 'all' && !b.text.includes('@' + n));
-        const asks = /^📍 (.+)\n?/.exec(b.text); // asked about a part of the scheme: its path a chip that shows it
-        const [body, rest] = mdFiles(asks ? b.text.slice(asks[0].length) : b.text, b.files || []);
+        const said = v.body.text;
+        const to = (b.to || []).filter(n => n !== 'all' && !said.includes('@' + n));
+        const asks = /^📍 (.+)\n?/.exec(said); // asked about a part of the scheme: its path a chip that shows it
+        const [body, rest] = mdFiles(asks ? said.slice(asks[0].length) : said, b.files || []);
         const text = el('div', 'text md', body);
         for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
         if (to.length) {
@@ -2683,6 +2702,7 @@ function renderFeed(st) {
         node = bubble(v, cont, aside ? 'aside' : '', text, files);
         const last = text.lastElementChild;
         (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
+        if (eds) node.querySelector('.meta').prepend(editedMark(byId.get(v.id), eds, node.querySelector('.bubble')));
         if (loop) {
           const n = older ? older.n + 1 : 1;
           if (n > 1) node.querySelector('.meta').prepend(`×${n} · `);
@@ -3003,6 +3023,41 @@ function markWords(root, want) {
     for (const m of marks) if (m.isConnected) { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); }
   }, 2400);
   return marks.length ? marks : null;
+}
+
+// editedMark says a message was edited; a click opens its versions under it,
+// oldest first, each after the first marked against the one before.
+function editedMark(first, eds, bubble) {
+  const b = el('button', 'edited', T.edited + ' · ');
+  b.type = 'button';
+  b.onclick = () => {
+    const open = bubble.querySelector(':scope > .versions');
+    if (open) { open.remove(); return; }
+    const all = [first, ...eds].map(v => [v.ts, v.body.text.replace(/^\s*```\w*\s*$/gm, '').replace(/\n{3,}/g, '\n\n').trim()]); // the words, without the fences round them
+    bubble.append(el('div', 'versions', ...all.map(([ts, text], k) => el('div', 'ver',
+      el('div', 'verHead', (k ? T.version(k + 1) : T.original) + ' · ', clock(ts)),
+      el('div', 'verText', k ? diffWords(all[k - 1][1], text) : text)))));
+  };
+  return b;
+}
+// diffWords gives b marked against a, word by word: what went struck, then what came in its place.
+// ponytail: LCS over words, quadratic; past a few thousand words b shows unmarked.
+function diffWords(a, b) {
+  const x = a.split(/(\s+)/), y = b.split(/(\s+)/), n = x.length, m = y.length;
+  if (n * m > 4e6) return b;
+  const L = Array.from({length: n + 1}, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = [], put = (tag, s) => {
+    const last = out.at(-1);
+    if (last && last[0] === tag) last[1] += s; else out.push([tag, s]);
+  };
+  let i = 0, j = 0;
+  while (i < n || j < m) {
+    if (i < n && j < m && x[i] === y[j]) { put('', x[i]); i++; j++; }
+    else if (i < n && (j >= m || L[i + 1][j] >= L[i][j + 1])) put('del', x[i++]);
+    else put('ins', y[j++]);
+  }
+  return el('span', '', ...out.map(([tag, s]) => tag ? el(tag, '', s) : s));
 }
 
 // taggable: a click on a participant's name or face mentions them in the composer.

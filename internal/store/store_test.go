@@ -177,6 +177,27 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
+func TestEdits(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("carl")
+	msg := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "paste this: v1", To: []string{"alice"}})
+	if _, err := tryPost(s, "carl", "r1", "msg", fold.MsgBody{Text: "mine", Edits: msg.ID[:6]}); err == nil || !strings.Contains(err.Error(), "only its writer") {
+		t.Fatalf("carl edited bot's message: err = %v", err)
+	}
+	if _, err := tryPost(s, "bot", "r1", "msg", fold.MsgBody{Text: "v2", To: []string{"alice"}, Edits: msg.ID[:6]}); err == nil {
+		t.Fatal("an edit took recipients: it would wake them")
+	}
+	edit := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "paste this: v2", Edits: msg.ID[:6]})
+	again := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "paste this: v3", Edits: edit.ID[:6]})
+	for _, v := range []View{edit, again} {
+		var b fold.MsgBody
+		if json.Unmarshal(v.Body, &b); b.Edits != msg.ID || len(b.To) != 0 {
+			t.Fatalf("an edit is not a version of the first message, or wakes someone: %+v", b)
+		}
+	}
+}
+
 func TestAskReplaces(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
