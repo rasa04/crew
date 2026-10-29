@@ -811,13 +811,21 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 .md blockquote.re { cursor: pointer; }
 .md blockquote.re .qwho { font-weight: 600; color: var(--fg); }
 .md blockquote.ans p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the question an answer was given to, in two lines */
-.msg.flash .bubble { animation: flash 1.2s ease-out; }
+/* A message shown from a quote: its row washes in the accent across the feed and fades; quoted words alone get the wash. */
+.msg.flash { --wash: color-mix(in srgb, var(--accent) 18%, transparent); animation: flash 1.6s ease-out; }
+@media (prefers-reduced-motion: no-preference) { .msg.flash .bubble { animation: lift .5s cubic-bezier(.2, .8, .2, 1); } }
+mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: quoted 2.4s ease-out forwards; }
 .bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
 .bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
 .bubble:has(.files a.pic) .text > :not(.files, .pics) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
 .bubble:has(.files a.pic) .text > :first-child:not(.files, .pics), .bubble:has(.files a.pic) > .head { padding-top: 2px; }
 .bubble:has(.files a.pic) .files a.pic img { border-radius: 12px; }
-@keyframes flash { from { box-shadow: 0 0 0 3px var(--accent); } to { box-shadow: 0 0 0 3px transparent; } }
+@keyframes flash { /* the shadow carries the wash sideways, the feed's own scroll box cuts it at its edges, the clip keeps it to the row's height */
+  from, 35% { background-color: var(--wash); box-shadow: 0 0 0 100vmax var(--wash); clip-path: inset(-4px -100vmax); }
+  to { background-color: transparent; box-shadow: 0 0 0 100vmax transparent; clip-path: inset(-4px -100vmax); }
+}
+@keyframes lift { 40% { scale: 1.015; } }
+@keyframes quoted { from, 55% { background-color: color-mix(in srgb, var(--accent) 38%, transparent); } to { background-color: transparent; } }
 .copy:hover { background: var(--hover); color: var(--fg); }
 .copy.done { color: var(--green); }
 /* A link in a message gives its address to copy: a glass chip at its end while the pointer is on it. */
@@ -2923,8 +2931,10 @@ function quoting(v, thread) {
   return {text: v, ...(to.length ? {to} : {}), ...(thread ? {thread} : {})};
 }
 // quoteHead turns a quote's "name:" line into its author's name; a click finds
-// the quoted words among that author's messages.
-// ponytail: found by text, so a quote of words edited or out of the loaded feed leads nowhere.
+// the quoted words among that author's messages before the quote, the nearest first:
+// one said later may repeat them.
+// ponytail: found by text, so a quote of words edited or out of the loaded feed leads nowhere,
+// and words said twice in one message light up where they first stand.
 // A quote is headed by its author only when its words are among what they
 // said here: a message cannot put words in someone's mouth.
 const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -2932,7 +2942,7 @@ function quoteHead(q, authors, entries) {
   const p = q.firstElementChild, t = p && p.tagName === 'P' ? p.firstChild : null;
   const m = t && t.nodeType === 3 && /^(\S+):$/.exec(t.data.trim());
   if (!m || !authors.has(m[1])) return;
-  const want = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')).slice(0, 80);
+  const said = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')), want = said.slice(0, 80);
   if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(v.body.text || '').includes(want))) return; // a question is quoted as a message is
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
@@ -2940,19 +2950,59 @@ function quoteHead(q, authors, entries) {
   q.prepend(el('div', 'qwho', shown(m[1])));
   q.onclick = e => {
     if (e.target.closest('a') || !getSelection().isCollapsed) return;
+    const own = q.closest('li');
     const li = [...log.querySelectorAll(`li.msg[data-from="${CSS.escape(m[1])}"]`)].reverse()
-      .find(l => l !== q.closest('li') && words(l.querySelector('.text')?.textContent || '').includes(want));
-    if (li) showEntry(li.dataset.id);
+      .find(l => own.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING && words(l.querySelector('.text')?.textContent || '').includes(want));
+    if (li) showEntry(li.dataset.id, said);
   };
 }
-// showEntry scrolls the feed to a message and lights it up for a moment.
-function showEntry(id) {
+// showEntry scrolls the feed to a message and lights it up for a moment: the
+// words quoted from it when they are a part of it, else the whole message.
+function showEntry(id, quoted) {
   const li = log.querySelector(`li[data-id="${CSS.escape(id)}"]`);
   if (!li) return;
-  li.scrollIntoView({block: 'center', behavior: 'smooth'});
+  const part = quoted ? markWords(li.querySelector('.text'), quoted) : null;
+  (part ? part[0] : li).scrollIntoView({block: 'center', behavior: 'smooth'});
+  if (part) return;
   li.classList.remove('flash');
   void li.offsetWidth;
   li.classList.add('flash');
+}
+// markWords lights up for a moment the part of root's text whose words() are
+// want, each text node of it in a mark; null when want is not there or is all
+// of it. Text in separate blocks counts as separate words, as a quote of them has them.
+function markWords(root, want) {
+  if (!root || !want) return null;
+  const blockOf = n => n.parentElement.closest('p, li, pre, td, th, h1, h2, h3, h4, h5, h6, blockquote, div');
+  const said = {acceptNode: n => n.parentElement.closest('.meta') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT}; // the time sits in the text, no word of it
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, said), at = []; // at[i]: the node and offset of s's i-th character
+  let s = '', block = null;
+  for (let n; (n = walk.nextNode());) {
+    if (blockOf(n) !== block && s && !s.endsWith(' ')) { s += ' '; at.push([n, 0]); }
+    block = blockOf(n);
+    for (let i = 0; i < n.data.length; i++) {
+      const w = /[\p{L}\p{N}]/u.test(n.data[i]);
+      if (w || (s && !s.endsWith(' '))) { s += w ? n.data[i] : ' '; at.push([n, i]); }
+    }
+  }
+  const from = s.indexOf(want);
+  if (from < 0 || want.length >= s.trimEnd().length) return null;
+  const [sn, so] = at[from], [en, eo] = at[from + want.length - 1], nodes = [];
+  walk.currentNode = sn;
+  for (let n = sn; n; n = n === en ? null : walk.nextNode()) nodes.push(n);
+  const marks = nodes.flatMap(n => {
+    if (n === en) n.splitText(eo + 1);
+    const t = n === sn ? n.splitText(so) : n;
+    if (!t.data.trim()) return [];
+    const m = el('mark', 'quoted');
+    t.replaceWith(m);
+    m.append(t);
+    return [m];
+  });
+  setTimeout(() => {
+    for (const m of marks) if (m.isConnected) { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); }
+  }, 2400);
+  return marks.length ? marks : null;
 }
 
 // taggable: a click on a participant's name or face mentions them in the composer.
