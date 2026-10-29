@@ -813,6 +813,8 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 .cut:not(.open) { display: -webkit-box; -webkit-line-clamp: var(--lines); -webkit-box-orient: vertical; overflow: hidden; } /* cut short until its button opens it */
 .unfold { font-size: .9em; }
 .md blockquote.re .qbody { --lines: 2; } /* a reply's quote in two lines */
+.text.cut { --lines: 4; } /* one agent to another: four lines until opened */
+.text.cut + .unfold { display: block; margin-top: 2px; }
 .md blockquote.re .qbody > :first-child { margin-top: 0; }
 .md blockquote.ans p { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* the question an answer was given to, in two lines */
 /* A message shown from a quote: its row washes in the accent across the feed and fades; quoted words alone get the wash. */
@@ -2709,8 +2711,10 @@ function renderFeed(st) {
         const files = filesOf(rest);
         const aside = kindOf[v.from] !== 'human' && (b.to || []).length > 0 && !forMe(b.to); // one agent to another: this human only overhears
         node = bubble(v, cont, aside ? 'aside' : '', text, files);
+        const fold = aside && (text.textContent.length > 280 || text.children.length > 2); // overheard, a long one folds: the time stays under it
+        if (fold) { text.classList.add('cut'); text.after(unfold(text)); }
         const last = text.lastElementChild;
-        (!files && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
+        (!files && !fold && last && last.tagName === 'P' ? last : node.querySelector('.bubble')).append(stamp(v.ts));
         if (eds) node.querySelector('.meta').prepend(editedMark(byId.get(v.id), eds, node.querySelector('.bubble')));
         if (loop) {
           const n = older ? older.n + 1 : 1;
@@ -3012,6 +3016,8 @@ function quoteHead(q, authors, entries) {
 function showEntry(id, quoted) {
   const li = log.querySelector(`li[data-id="${CSS.escape(id)}"]`);
   if (!li) return;
+  const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
+  if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess];
   const part = quoted ? markWords(li.querySelector('.text'), quoted) : null;
   (part ? part[0] : li).scrollIntoView({block: 'center', behavior: 'smooth'});
   if (part) return;
