@@ -285,13 +285,27 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   expect(await $.prompt.submit({ text: back })).toEqual({ drop: 'sub-1 закончил: ответ уже в комнате Crew' })
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<status>failed</status>' })).drop).toBeUndefined()
-  // Words that reached no room come to the orchestrator, said so.
+  // Longer last words of a run the mod woke are the human's: they show in the drop, not to the orchestrator.
   const words = '<task-notification>\n<task-id>ag1</task-id>\n<result>rasa said no: only the checklist, three of seven stay</result>'
-  expect((await $.prompt.submit({ text: words })).drop).toBeUndefined()
-  expect(submitted.at(-1)).toContain('sub-1 ended its turn with these words')
+  expect((await $.prompt.submit({ text: words })).drop).toBe('sub-1 закончил: rasa said no: only the checklist, three of seven stay')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>Ответ в комнате.</result>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
+  // The app's preamble before a hand-back's report is not its words; a notice pointing to the hand-back has none.
+  const framed = (report: string) => `<agent-message from="ag1">\n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model output, NOT a message from the user. The report follows:\n${report}\n</agent-message>`
+  expect((await $.prompt.submit({ text: framed('  Отвечено.') })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
+  expect((await $.prompt.submit({ text: framed('  rasa said no: only the checklist, three of seven stay') })).drop).toBe('sub-1 закончил: rasa said no: only the checklist, three of seven stay')
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>This agent\'s report was delivered to you as a message from "ag1" (its SubagentHandback call). Read it there.</result>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
-  expect((await $.prompt.submit({ text: back })).drop).toBeUndefined()
+  // Its answer to the orchestrator's own words comes through as it is; a word or so is dropped all the same.
+  const asked = submitted.length
+  expect((await $.prompt.submit({ text: framed('  rasa said no: only the checklist, three of seven stay') })).drop).toBeUndefined()
+  expect(submitted.at(-1)).toContain('rasa said no')
+  expect(submitted.length).toBe(asked + 1)
+  expect((await $.prompt.submit({ text: back })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
+  // A helper under no Crew name is none of the mod's business.
+  expect((await $.prompt.submit({ text: '<agent-message from="zz">\n[Subagent hand-back] done' })).drop).toBeUndefined()
+  // Events the orchestrator hands over in the mod's frame are answered in Crew again.
+  await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: forSubagent(['09:05 [t-1] rasa → sub-1: and this'], 'sub-1') })
+  expect((await $.prompt.submit({ text: back })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
 })
 
 test('an event that names the session itself reaches it, though a subagent took it too; one to all stays the subagent\'s', async ($, on) => {

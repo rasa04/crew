@@ -29,9 +29,13 @@ export function forSubagent(lines: readonly string[], name: string): string {
   return [`Crew → ${name}. Your reply here reaches nobody: what you have to say goes to its room with send, then end with one word.`, ...lines.map(l => tight(l, name))].join('\n')
 }
 
-// said: the words a subagent's hand-back or task notification ends its turn with.
+// said: the words a subagent's hand-back or task notification ends its turn
+// with. A hand-back puts its report after the app's own preamble; a notice
+// that points to the hand-back says nothing of its own.
 export function said(text: string): string {
-  return (/<result>([\s\S]*?)<\/result>/.exec(text)?.[1] ?? /\[Subagent hand-back\]([\s\S]*)$/.exec(text)?.[1] ?? '').trim()
+  if (/<result>[^<]*SubagentHandback/.test(text)) return ''
+  return (/The report follows:([\s\S]*?)(?:<\/agent-message>|$)/.exec(text)?.[1] ?? /<result>([\s\S]*?)<\/result>/.exec(text)?.[1] ??
+    /\[Subagent hand-back\]([\s\S]*)$/.exec(text)?.[1] ?? '').trim()
 }
 
 // WORDS: a hand-back this short says its answer is in Crew; a longer one says
@@ -766,20 +770,24 @@ export const register: Register = on => {
     for (const c of m.copies.values()) c.ready = true
     void copyRoles($, m).catch(() => {})
     const id = handBack(e.text)
-    const a = id === undefined || /<status>(failed|killed)</.test(e.text) ? undefined : m.handed.get(id)
-    if (a === undefined) return next(e)
+    if (id === undefined || /<status>(failed|killed)</.test(e.text)) return next(e)
+    const words = said(e.text), short = words.split(/\s+/).filter(Boolean).length <= WORDS
+    // A run the mod woke answers in Crew: its last words are the human's alone. One the orchestrator
+    // started or wrote to answers it, unless with a word or so.
+    const name = m.handed.get(id)?.name ?? (short ? m.names.get(id) ?? (await $.agent.list().catch(() => [])).find(x => x.id === id)?.description : undefined)
+    if (name === undefined || !m.watching.includes(name)) return next(e)
     // The reason is all the human sees of a drop, under the app's own «A hook blocked your prompt».
-    const p = m.people.get(a.name)
-    if (said(e.text).split(/\s+/).filter(Boolean).length <= WORDS) return { drop: `${p?.display || a.name} ${p?.gender === 'she' ? 'закончила' : 'закончил'}: ответ уже в комнате Crew` }
-    return next({ ...e, text: `${e.text}\n\nCrew: ${a.name} ended its turn with these words, which reach no room. If its room needs them, post them there or tell ${a.name} to.` })
+    const p = m.people.get(name), said1 = words.replace(/\s+/g, ' ')
+    return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'закончила' : 'закончил'}: ${short ? 'ответ уже в комнате Crew' : said1.length > 300 ? said1.slice(0, 299) + '…' : said1}` }
   })
 
-  // Once the orchestrator itself writes to a subagent, it waits for the answer.
+  // Once the orchestrator itself writes to a subagent, it waits for the answer;
+  // events it hands over in the mod's own frame are answered in Crew.
   on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => {
-    if (!m.sending) {
-      const to = (e as { to?: unknown }).to
-      for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
-    }
+    const to = (e as { to?: unknown }).to
+    const relay = String((e as { message?: unknown }).message ?? '').startsWith('Crew → ')
+    if (!m.sending && relay && typeof to === 'string' && m.names.has(to)) m.handed.set(to, { name: m.names.get(to)!, to })
+    else if (!m.sending) for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
     return next(e)
   })
 
