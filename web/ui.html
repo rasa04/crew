@@ -1844,6 +1844,8 @@ const glyph = k => {
 };
 // roomOf: the room an agent is responsible for, not put away.
 const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived);
+const atWork = r => r.responsible && isBusy(r.responsible) ? r.responsible : // a pipeline room: any of its staff, the agents of its responsible's role
+  (r.agents || []).find(n => isBusy(n) && !!people[r.responsible]?.role && people[n]?.role === people[r.responsible].role);
 // asksIn: the rooms a question waits in — its own and, asked in a pipeline
 // room, the tasks it names: e2e asks once for two tasks, both wait on the human.
 const asksIn = a => [a.room, ...(allRooms.find(r => r.name === a.room)?.step
@@ -2274,7 +2276,7 @@ function renderRooms(rooms, picked = false) {
     lead.classList.add('lead');
     const li = el('li', r.name === room ? 'on' : '', lead,
       el('span', 'name' + (r.topic ? ' topic' : ''), pin && !piped(r) ? el('span', 'pinned', glyph('pin')) : null, r.muted ? el('span', 'pinned muted', glyph('mute')) : null, r.topic || r.name, r.leases ? el('span', 'mark', '🔒') : null),
-      el('span', 'time' + (r.deaf ? ' deaf' : ''), el('span', 'at', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
+      el('span', 'time' + (r.deaf ? ' deaf' : ''), el('span', 'at', atWork(r) ? dots(atWork(r)) : r.last ? when(r.last) : ''), // its time stays; deaf, it is dimmed and says so in its tip
         el('span', 'roomActs', piped(r) ? null : roomBtn('pin', pin, pin ? T.unpin : T.pin, () => { // a pipeline room is on top already
           pinned = pin ? pinned.filter(n => n !== r.name) : [...pinned, r.name];
           prefs.set('pinned', pinned);
@@ -5340,10 +5342,10 @@ const quoteBtn = $('#quoteBtn');
 quoteBtn.append(icon('reply'), T.replyTo);
 quoteBtn.onmousedown = e => e.preventDefault(); // keep the selection
 $('#log').addEventListener('mouseup', () => setTimeout(() => {
-  const sel = getSelection(), t = sel.toString().trim();
-  const at = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).commonAncestorContainer : null;
+  const sel = getSelection(), rg = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null, at = rg && rg.startContainer;
   const li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li.msg[data-id]');
-  const v = li && lastSt && lastSt.entries.find(e => e.id === li.dataset.id);
+  if (li && !li.contains(rg.endContainer)) rg.setEnd(li, li.childNodes.length); // a paragraph picked whole runs on to the next message's start: it ends with its own
+  const t = sel.toString().trim(), v = li && lastSt && lastSt.entries.find(e => e.id === li.dataset.id);
   if (!t || !v || SHARED) { quoteBtn.hidden = true; return; }
   const r = sel.getRangeAt(0).getBoundingClientRect(), top = $('main header').getBoundingClientRect().bottom; // over a selection, unless the header is there
   quoteBtn.hidden = false;

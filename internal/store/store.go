@@ -98,17 +98,18 @@ type MemberView struct {
 }
 
 type RoomInfo struct {
-	Name        string `json:"name"`
-	Entries     int    `json:"entries"` // what people see: no service entries
-	Archived    bool   `json:"archived,omitempty"`
-	Folder      string `json:"folder,omitempty"`      // the card's folder field
-	Responsible string `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
-	Topic       string `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
-	Wait        string `json:"wait,omitempty"`        // the card's wait: what the room's agent waits on, between its turns
-	Step        string `json:"step,omitempty"`        // the card's step: a pipeline room, where agents bring every task at that step
-	Scheme      string `json:"scheme,omitempty"`      // the card's scheme: the file, posted in the room, the page draws over its messages
-	Pipeline    string `json:"pipeline,omitempty"`    // the card's pipeline: a room of Crew's own, listed with the pipeline's
-	Dropped     string `json:"dropped,omitempty"`     // the card's dropped: why the task is no longer its human's (another took it, it was cancelled)
+	Name        string   `json:"name"`
+	Entries     int      `json:"entries"` // what people see: no service entries
+	Archived    bool     `json:"archived,omitempty"`
+	Folder      string   `json:"folder,omitempty"`      // the card's folder field
+	Responsible string   `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
+	Topic       string   `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
+	Wait        string   `json:"wait,omitempty"`        // the card's wait: what the room's agent waits on, between its turns
+	Step        string   `json:"step,omitempty"`        // the card's step: a pipeline room, where agents bring every task at that step
+	Scheme      string   `json:"scheme,omitempty"`      // the card's scheme: the file, posted in the room, the page draws over its messages
+	Pipeline    string   `json:"pipeline,omitempty"`    // the card's pipeline: a room of Crew's own, listed with the pipeline's
+	Agents      []string `json:"agents,omitempty"`      // a pipeline room's agents: its staff at work shows on its row, not only its responsible
+	Dropped     string   `json:"dropped,omitempty"`     // the card's dropped: why the task is no longer its human's (another took it, it was cancelled)
 	// A task's way to shipping, from its card: each step "<state> [note]",
 	// state one of wait, run, ok, fail, part, skip.
 	Track  map[string]string `json:"track,omitempty"`
@@ -747,6 +748,14 @@ func (s *Store) Rooms() []RoomInfo {
 				}
 				info.Track[k] = v
 			}
+		}
+		if info.Step != "" || info.Pipeline != "" {
+			for pub := range r.Members {
+				if k := s.fold.Kinds[pub]; k != "human" && k != "loop" {
+					info.Agents = append(info.Agents, s.fold.Names[pub])
+				}
+			}
+			slices.Sort(info.Agents)
 		}
 		info.Muted = r.Muted[s.fold.Owner.Pub]
 		if h := s.fold.Hosts[r.ID]; h != "" {
