@@ -879,7 +879,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md pre code { background: none; color: var(--fg); padding: 0; white-space: pre; overflow-wrap: normal; }
 .md .codeBox { position: relative; margin: 6px 0; padding-right: 36px; background: var(--inset); border-radius: 8px; } /* the code scrolls short of the copy button */
 .md .codeBox pre { margin: 0; background: none; border-radius: 0; }
-.md .codeBox.paste { padding: 8px 40px 8px 12px; background: var(--mine); border-left: 3px solid var(--accent); color: var(--fg); } /* words for another chat, the human's to say: in the colour of their own messages, the copy button always at hand */
+.md .codeBox.paste { padding: 8px 40px 8px 12px; border-left: 3px solid var(--author, var(--accent)); } /* words for another chat: its edge in the colour of who wrote them, the copy button always at hand */
 .md .codeBox.paste .pasteText { white-space: pre-wrap; }
 .md .codeBox.paste .copy { opacity: 1; }
 /* An edited message says so by its time; its versions open under it, each marked against the one before. */
@@ -2686,6 +2686,7 @@ function renderFeed(st) {
         const asks = /^📍 (.+)\n?/.exec(said); // asked about a part of the scheme: its path a chip that shows it
         const [body, rest] = mdFiles(asks ? said.slice(asks[0].length) : said, b.files || []);
         const text = el('div', 'text md', body);
+        text.style.setProperty('--author', `hsl(${hue(v.from)} 55% var(--who-l))`); // as its name is drawn
         for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
         if (to.length) {
           const first = text.firstElementChild;
