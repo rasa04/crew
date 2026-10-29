@@ -2965,7 +2965,10 @@ function quoting(v, thread) {
 }
 // unfold: the button that opens a .cut body and folds it back, there only
 // while the body is cut short: it is measured once it is laid out, and again as it changes.
-const folds = new ResizeObserver(es => { for (const e of es) e.target.nextElementSibling.hidden = !e.target.classList.contains('open') && e.target.scrollHeight <= e.target.clientHeight + 1; });
+const folds = new ResizeObserver(es => { // a button that comes after the feed went to its end moves the end: the feed follows, as for a picture
+  for (const e of es) e.target.nextElementSibling.hidden = !e.target.classList.contains('open') && e.target.scrollHeight <= e.target.clientHeight + 1;
+  toEnd();
+});
 function unfold(body) {
   const b = el('button', 'linkBtn unfold', T.quoteMore);
   [b.type, b.hidden] = ['button', true];
