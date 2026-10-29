@@ -998,12 +998,14 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ev .ic { font-weight: 700; }
 .ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent-text); }
 #log > li.ev.line { margin: 4px 0; }
-#log > li.ev.line.under:not(.spread) { display: none; } /* a pile: the newest on top, the others under it */
-#log > li.ev.line.pile .card, #log > li.ev.line.under .card { cursor: pointer; width: min(86%, 640px); } /* one width: spread, they stand as one column */
-#log > li.ev.line.pile:not(.spread) { margin-bottom: 12px; }
-#log > li.ev.line.pile:not(.spread) .card { box-shadow: 0 5px 0 -2px color-mix(in srgb, var(--fg) 9%, transparent), 0 10px 0 -4px color-mix(in srgb, var(--fg) 5%, transparent); }
-.ev .head .more { flex: none; padding: 0 6px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--fg); font-size: calc(11px * var(--fs, 1)); }
-#log > li.ev.line.pile.spread .more { opacity: .6; }
+/* Notices in a row: one block, a line each, one width */
+#log > li.ev.line.inRun { margin: 0; }
+#log > li.ev.line.runFirst { margin-top: 4px; }
+#log > li.ev.line.runLast { margin-bottom: 4px; }
+#log > li.ev.line.inRun .card { width: min(86%, 640px); border-radius: 0; }
+#log > li.ev.line.inRun:not(.runFirst) .card { border-top: 1px solid color-mix(in srgb, var(--fg) 6%, transparent); }
+#log > li.ev.line.runFirst .card { border-radius: 12px 12px 0 0; }
+#log > li.ev.line.runLast .card { border-radius: 0 0 12px 12px; }
 .ev.line .card { padding: 3px 12px; font-size: calc(12px * var(--fs, 1)); }
 .ev.line .head b { font-weight: 500; }
 .ev .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2817,32 +2819,15 @@ function renderFeed(st) {
   if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
   $('#down').hidden = atEnd;
 }
-// stackLines: notices in a row pile up, the newest on top with a count of the
-// ones under it; a click spreads the pile and gathers it back. A pile stays
-// spread across renders by its first notice.
-const spread = new Set();
+// stackLines: notices in a row stand as one block, each a line of it.
 function stackLines() {
   let run = [];
-  const pile = () => {
-    if (run.length > 1) {
-      const lines = run, key = lines[0].dataset.id, top = lines.at(-1);
-      for (const li of lines) li.classList.toggle('spread', spread.has(key));
-      for (const li of lines.slice(0, -1)) li.classList.add('under');
-      top.classList.add('pile');
-      const head = top.querySelector('.head');
-      head.querySelector(':scope > .time').before(el('span', 'more', '+' + (lines.length - 1)));
-      for (const li of lines) li.querySelector('.card').onclick = e => {
-        if (e.target.closest('a') || !getSelection().isCollapsed) return;
-        const open = !spread.has(key);
-        open ? spread.add(key) : spread.delete(key);
-        for (const l of lines) l.classList.toggle('spread', open);
-        toEnd();
-      };
-    }
+  const block = () => {
+    if (run.length > 1) for (const [i, li] of run.entries()) li.classList.add('inRun', ...i === 0 ? ['runFirst'] : i === run.length - 1 ? ['runLast'] : []);
     run = [];
   };
-  for (const li of log.children) li.matches('.ev.line') ? run.push(li) : pile();
-  pile();
+  for (const li of log.children) li.matches('.ev.line') ? run.push(li) : block();
+  block();
 }
 
 const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
