@@ -2974,14 +2974,19 @@ function unfold(body) {
   [b.type, b.hidden] = ['button', true];
   b.onclick = e => { // its height slides; folding, the words stay whole until it is down, then the cut puts its dots
     e.stopPropagation();
-    const open = !body.classList.contains('open'), from = body.offsetHeight;
+    const open = !body.classList.contains('open'), from = body.offsetHeight, feed = b.closest('#log'), at = feed && feed.scrollTop;
     body.classList.toggle('open', open);
-    const to = body.offsetHeight;
+    const to = body.offsetHeight; // measured folded, the feed near its end gets shorter for a moment and cuts its scroll: it is put back
     body.classList.add('open');
+    if (feed) feed.scrollTop = at;
     b.textContent = open ? T.quoteLess : T.quoteMore;
     const a = body.animate([{height: from + 'px', overflow: 'hidden'}, {height: to + 'px', overflow: 'hidden'}],
       {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'cubic-bezier(.2, .7, .3, 1)'});
     a.onfinish = a.oncancel = () => body.classList.toggle('open', open);
+    // Folding, the button stays under the hand: what was above it comes down, not the button away up the feed.
+    const y = b.getBoundingClientRect().top;
+    const keep = () => { feed.scrollTop += b.getBoundingClientRect().top - y; if (a.playState === 'running') requestAnimationFrame(keep); };
+    if (feed && !open) requestAnimationFrame(keep);
   };
   folds.observe(body);
   return b;
