@@ -987,25 +987,22 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 6px 0; }
 #log > li.sys + li.msg { margin-top: 6px; } /* a notice stands as far from the message under it as from the one over it */
-.sys .pill { max-width: min(86%, 760px); background: var(--hover); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
+.sys .pill { max-width: min(86%, 760px); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
 .sys .clk .full { display: none; } /* a line keeps no room for the seconds: a hover widens it as they slide in */
 /* A task's start and end, and a loop's: who, how, what, when, in one line */
-.ev .card { min-width: min(86%, 320px); max-width: min(86%, 640px); background: var(--hover); border-radius: 12px; padding: 7px 12px 8px; font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.ev .card { min-width: min(86%, 320px); max-width: min(86%, 640px); border-radius: 12px; padding: 7px 12px 8px; font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
 .ev .head { display: flex; align-items: baseline; gap: 6px; }
 .ev .head b { color: var(--fg); font-weight: 600; }
 .ev .head .time { margin-left: auto; padding-left: 10px; font-size: calc(11.5px * var(--fs, 1)); opacity: .75; }
 .ev .ic { font-weight: 700; }
 .ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent-text); }
 #log > li.ev.line { margin: 4px 0; }
-/* Notices in a row: one block, a line each, one width */
+/* Notices are words alone, no box; in a row they stand as one column, a line each */
 #log > li.ev.line.inRun { margin: 0; }
 #log > li.ev.line.runFirst { margin-top: 4px; }
 #log > li.ev.line.runLast { margin-bottom: 4px; }
-#log > li.ev.line.inRun .card { width: min(86%, 640px); border-radius: 0; }
-#log > li.ev.line.inRun:not(.runFirst) .card { border-top: 1px solid color-mix(in srgb, var(--fg) 6%, transparent); }
-#log > li.ev.line.runFirst .card { border-radius: 12px 12px 0 0; }
-#log > li.ev.line.runLast .card { border-radius: 0 0 12px 12px; }
+#log > li.ev.line.inRun .card { width: min(86%, 640px); }
 .ev.line .card { padding: 3px 12px; font-size: calc(12px * var(--fs, 1)); }
 .ev.line .head b { font-weight: 500; }
 .ev .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
