@@ -270,6 +270,13 @@ func (f *Fold) prepareTask(w write) (any, error) {
 	if err := strict(w.body, &b); err != nil {
 		return nil, err
 	}
+	if w.room == nil { // a task's id named for its room would make a room of it
+		for _, r := range f.Rooms {
+			if id, err := f.resolveTask(r, w.name); err == nil {
+				return nil, fmt.Errorf("no room %q: #%s is a task of %s; name that room, the task's id goes apart", w.name, journal.Short(id), r.Name)
+			}
+		}
+	}
 	if !slices.Contains(TaskStates, b.State) {
 		return nil, fmt.Errorf("task state must be one of %s", strings.Join(TaskStates, ", "))
 	}

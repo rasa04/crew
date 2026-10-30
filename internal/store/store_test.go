@@ -304,6 +304,9 @@ func TestTasks(t *testing.T) {
 	if len(st.Tasks) != 1 || st.Tasks[0].Progress != "3/5" || st.Tasks[0].Title != "e2e" {
 		t.Fatalf("tasks = %+v", st.Tasks)
 	}
+	if _, err := tryPost(s, "bot", v.ID[:8], "task", fold.TaskBody{State: "completed", Text: "done"}); err == nil || !strings.Contains(err.Error(), "is a task of r1") {
+		t.Fatalf("a task's id for its room: %v", err)
+	}
 }
 
 func TestSubscribeWakesAddressee(t *testing.T) {
