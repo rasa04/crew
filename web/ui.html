@@ -2600,7 +2600,7 @@ function renderFeed(st) {
     const atEnd = stick;
     for (const v of added) {
       if (v.kind === 'ask') feed.askIds.add(v.id);
-      log.append(...feed.draw(v));
+      log.append(...feed.draw(v, st.entries));
     }
     [feed.count, feed.lastId] = [st.entries.length, st.entries.at(-1).id];
     if (atEnd) log.scrollTop = log.scrollHeight;
@@ -2662,8 +2662,9 @@ function renderFeed(st) {
     return li;
   };
   const at = new Map(st.entries.map((v, i) => [v.id, i]));
-  // draw makes an entry's lines, on the state of all before it, and gives back what it added.
-  const draw = v => {
+  // draw makes an entry's lines, on the state of all before it, and gives back what it added;
+  // drawn later, alone, its quotes are found among the entries as they are then.
+  const draw = (v, entries = st.entries) => {
     const out = [];
     const day = dayOf(v.ts), b = v.body || {};
     if (day !== prevDay) { // no line in the feed: the day shows over it as the reader scrolls back
@@ -2702,7 +2703,7 @@ function renderFeed(st) {
         const [body, rest] = mdFiles(asks ? said.slice(asks[0].length) : said, b.files || []);
         const text = el('div', 'text md', body);
         text.style.setProperty('--author', `hsl(${hue(v.from)} 55% var(--who-l))`); // as its name is drawn
-        for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, st.entries);
+        for (const q of text.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, entries);
         if (to.length) {
           const first = text.firstElementChild;
           const marks = to.map(n => { // drawn by CSS, so a copied selection leaves it out; a click tags them, as a mention does
@@ -2912,9 +2913,9 @@ async function copyText(t) {
   return ok;
 }
 // forPeople: a message as text to pass on: its opening address goes, and a
-// mention says the name people see, not the handle.
-const forPeople = t => t.replace(/^(\s*@[\w.-]+[,:]?)+\s+/, '')
-  .replace(/(^|[^\w@])@([A-Za-z0-9][\w.-]*?)(?=[._-]*(?![\w.-]))/g, (m, pre, n) => members.some(x => x.name === n) ? pre + '@' + shown(n) : m);
+// mention says the name people see, not the handle, as named does.
+const named = t => t.replace(/(^|[^\w@])@([A-Za-z0-9][\w.-]*?)(?=[._-]*(?![\w.-]))/g, (m, pre, n) => members.some(x => x.name === n) ? pre + '@' + shown(n) : m);
+const forPeople = t => named(t.replace(/^(\s*@[\w.-]+[,:]?)+\s+/, ''));
 // linkCopy: one chip for every link in the feed, put at the end of the one under the pointer; it stays
 // a moment after the pointer leaves the link, so the pointer can reach it.
 const linkCopy = el('button', 'linkCopy', icon('copy'));
@@ -3025,7 +3026,8 @@ function quoteHead(q, authors, entries) {
   const m = t && t.nodeType === 3 && /^(\S+):$/.exec(t.data.trim());
   if (!m || !authors.has(m[1])) return;
   const said = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')), want = said.slice(0, 80);
-  if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(v.body.text || '').includes(want))) return; // a question is quoted as a message is
+  // the quote's words are read as drawn, a mention by the name people see: so are theirs
+  if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(named(v.body.text || '')).includes(want))) return; // a question is quoted as a message is
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
