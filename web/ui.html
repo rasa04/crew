@@ -2817,6 +2817,7 @@ function renderFeed(st) {
   }
   log.dataset.room = room;
   stackLines();
+  reopen();
   if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
   $('#down').hidden = atEnd;
 }
@@ -3002,6 +3003,8 @@ function unfold(body) {
     body.classList.add('open');
     if (feed) feed.scrollTop = at;
     b.textContent = open ? T.quoteLess : T.quoteMore;
+    const k = cutKey(body);
+    if (k) open ? cutsOpen.add(k) : cutsOpen.delete(k);
     const a = body.animate([{height: from + 'px', overflow: 'hidden'}, {height: to + 'px', overflow: 'hidden'}],
       {duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240, easing: 'cubic-bezier(.2, .7, .3, 1)'});
     a.onfinish = a.oncancel = () => body.classList.toggle('open', open);
@@ -3012,6 +3015,16 @@ function unfold(body) {
   };
   folds.observe(body);
   return b;
+}
+// cutsOpen: the parts the reader opened, a message's id and the part's place in it: the feed drawn
+// again (a message came, a reply went) draws them open, till the reader folds them.
+const cutsOpen = new Set();
+const cutKey = body => { const li = body.closest('li[data-id]'); return li && li.dataset.id + '#' + [...li.querySelectorAll('.cut')].indexOf(body); };
+function reopen() {
+  for (const k of cutsOpen) {
+    const [id, n] = k.split('#'), body = log.querySelector(`li[data-id="${CSS.escape(id)}"]`)?.querySelectorAll('.cut')[n];
+    if (body) [body.classList.add('open'), body.nextElementSibling.textContent = T.quoteLess];
+  }
 }
 // quoteHead turns a quote's "name:" line into its author's name; a click finds
 // the quoted words among that author's messages before the quote, the nearest first:
@@ -3048,7 +3061,7 @@ function showEntry(id, quoted) {
   const li = log.querySelector(`li[data-id="${CSS.escape(id)}"]`);
   if (!li) return;
   const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
-  if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess];
+  if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess, cutsOpen.add(cutKey(cut))];
   const part = quoted ? markWords(li.querySelector('.text'), quoted) : null;
   (part ? part[0] : li).scrollIntoView({block: 'center', behavior: 'smooth'});
   if (part) return;
