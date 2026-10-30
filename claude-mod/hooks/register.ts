@@ -332,11 +332,12 @@ async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefin
 }
 
 // transcript: where the daemon reads what a loop does and how full its
-// context is. Not there, Claude Code keeps transcripts elsewhere now: no
-// ring, said once, rather than a path that leads nowhere.
+// context is. A file not written yet gives no ring this time; its folder
+// gone, Claude Code keeps transcripts elsewhere now: said once, rather than a
+// path that leads nowhere.
 async function transcript($: EngineInterface, m: Mod, path: string): Promise<string[]> {
   if (await $.fs.exists(path)) return ['--transcript', path]
-  warn($, m, 'transcript', `no context ring: Claude Code keeps no transcript at ${path}`)
+  if (!await $.fs.exists(path.slice(0, path.lastIndexOf('/')))) warn($, m, 'transcript', `no context ring: Claude Code keeps no transcript at ${path}`)
   return []
 }
 

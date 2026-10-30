@@ -812,7 +812,7 @@ test('a transcript not where the mod looks gives no context ring, said once; the
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', () => { throw new Error('no such file') })
-  on('fs.exists', (_$, e) => ({ value: !e.path.includes('/subagents/') })) // the session's own is there, its subagents' moved
+  on('fs.exists', (_$, e) => ({ value: !e.path.includes('/subagents') })) // the session's own is there, its subagents' folder gone
   on('ui.status', (_$, e) => {
     statuses.push(e.text)
     return { value: undefined }
@@ -835,6 +835,35 @@ test('a transcript not where the mod looks gives no context ring, said once; the
   await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
   await until(() => busy.filter(argv => argv[2] === 'sub-1').length === 2)
   expect(statuses).toEqual(['no context ring: Claude Code keeps no transcript at /cfg/projects/-w-proj/s1/subagents/agent-ag1.jsonl'])
+})
+
+test('a subagent\'s transcript not written yet in its folder gives no ring and says nothing', async ($, on) => {
+  quick(on)
+  const busy: string[][] = [], statuses: (string | undefined)[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('fs.exists', (_$, e) => ({ value: !e.path.endsWith('.jsonl') || !e.path.includes('/subagents/') }))
+  on('ui.status', (_$, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(busy).toContainEqual(['crew', 'busy', 'sub-1', '--off', '--window', '1000000']))
+  expect(statuses).toEqual([])
 })
 
 test('subagents\' files of a shape the mod does not know send their events to the session, said once', async ($, on) => {
