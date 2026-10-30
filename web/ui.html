@@ -1052,7 +1052,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { pointer-events: auto; }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
 #text { transition: opacity .3s; }
-#composer.sent .box { transition: none; margin-top: 0 !important; } /* gone at once, its frame flying on as the message; its room kept till that lands */
+#composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
@@ -3244,23 +3244,28 @@ function sure(at, q, note, yes, go) {
 let dockGone = null;
 function dock() {
   const box = $('#composer .box');
-  const gone = box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)') && !$('#composer').classList.contains('sent');
+  const gone = box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
   const toggled = dockGone !== null && gone !== dockGone;
   dockGone = gone;
   const h = $('#composer').offsetHeight, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
   if (Math.abs(h - was) < .5) return;
+  const ref = log.lastElementChild, y = ref?.getBoundingClientRect().top;
   $('main').style.setProperty('--dock', h + 'px');
-  // The box came or went: the end moves at once, and what moved glides from where it stood, drawn by the GPU, not laid out each frame.
-  if (toggled && !still()) {
-    const at = stick;
-    if (at) log.scrollTop = log.scrollHeight;
-    const glide = node => node.animate([{transform: `translateY(${h - was}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
-    if (at) glide(log);
+  // The box came or went: the end moves at once, and what moved glides from where it stood.
+  if (toggled) {
+    if (stick) log.scrollTop = log.scrollHeight;
+    if (!$('#composer').classList.contains('sent')) glideFrom(ref, y); // sent, morphSent glides it: its message came in the same moment
     return;
   }
   if (h > was && stick) log.scrollTop = log.scrollHeight;
+}
+// glideFrom: the feed moved at once; ref, at y a moment ago, glides from there to where it stands now,
+// drawn by the GPU, not laid out each frame. A feed short of the window has not moved: nothing glides.
+function glideFrom(ref, y) {
+  const d = ref?.isConnected ? y - ref.getBoundingClientRect().top : 0;
+  if (Math.abs(d) > .5 && !still()) log.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
 }
 new ResizeObserver(dock).observe($('#composer'));
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
@@ -3783,8 +3788,9 @@ async function older() {
 function show(st) {
   members = st.members;
   lastSt = st;
+  const ref = sent && log.lastElementChild, y = ref?.getBoundingClientRect().top; // where the feed stood before the message sent comes
   renderFeed(st);
-  morphSent();
+  morphSent(ref, y);
   renderInfo(st);
   renderDoing();
   renderSeen();
@@ -5456,8 +5462,9 @@ $('#composer').onsubmit = async e => {
   ready();
 };
 // morphSent: the box just sent turns into its message: its frame moves and shrinks onto the new bubble, whose words come up as it lands.
+// The box's room goes as the message comes: the feed, ref at y before it came, glides once by the two together, not up and back down.
 let sent = null;
-function morphSent() {
+function morphSent(ref, y) {
   const li = sent && [...log.querySelectorAll('li.msg.mine')].at(-1);
   if (!li || li.dataset.id === sent.before) return;
   const was = sent, from = was.rect, b = li.querySelector('.bubble'), bs = getComputedStyle(b);
@@ -5466,12 +5473,14 @@ function morphSent() {
   const c = $('#composer');
   c.classList.add('sent');
   text.blur();
-  setTimeout(() => c.classList.remove('sent'), 420); // landed: the box's room goes back, the feed gliding down
+  dock(); // now, not when the composer is seen to shrink: where the bubble lands is measured after
+  setTimeout(() => c.classList.remove('sent'), 420);
   const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
   const ghost = el('div', 'ghost'), how = {duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)'};
   document.body.append(ghost);
   ghost.animate([{...frame(from), borderRadius: was.radius, background: was.bg}, {...frame(to), borderRadius: bs.borderRadius, background: bs.backgroundColor, borderColor: 'transparent'}], {...how, fill: 'forwards'}).finished.then(() => ghost.remove(), () => ghost.remove());
   b.animate([{opacity: 0}, {opacity: 0, offset: .55}, {opacity: 1}], how);
+  glideFrom(ref, y);
 }
 $('#cardAdd').onsubmit = async e => {
   e.preventDefault();
