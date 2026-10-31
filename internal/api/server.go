@@ -104,6 +104,12 @@ func Start(dir string) (*Daemon, error) {
 	} else {
 		trust = cfg.Trust()
 	}
+	if track := flow.Load(flow.Config()).Track; len(track) > 0 { // a task's way is the plugins' to name
+		fold.TrackSteps = nil
+		for _, s := range track {
+			fold.TrackSteps = append(fold.TrackSteps, s.Step)
+		}
+	}
 	st, err := store.Open(dir, trust)
 	if err != nil {
 		lock.Close()
@@ -656,13 +662,21 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		return agent.Seen(st, m), nil
 	}))
-	// What subagents under Crew names run on; the human sets it on the page.
+	// What subagents under Crew names run on, the plugins' role files' starts filled in; own: what the human set
+	// on the page, which a reset takes off.
+	type starts struct {
+		agent.Prefs
+		Own agent.Prefs `json:"own"`
+	}
+	withStarts := func(p agent.Prefs) starts {
+		return starts{agent.WithStarts(p, flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)), p}
+	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, agent.WithStarts(agent.LoadPrefs(d.Dir), flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)))
+		writeJSON(w, withStarts(agent.LoadPrefs(d.Dir)))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
 		p, err := agent.SavePrefs(d.Dir, q)
-		return agent.WithStarts(p, flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)), err
+		return withStarts(p), err
 	}))
 	// What the orchestrator's harness offers its agents: its mod tells as its session enters Crew, the page reads it.
 	mux.HandleFunc("GET /api/harness", func(w http.ResponseWriter, r *http.Request) {

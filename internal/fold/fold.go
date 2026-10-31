@@ -118,11 +118,9 @@ func Terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
 
-// TrackSteps: the card fields of a task's way, in order: waiting to be taken
-// up, the work itself, the AI audit, the build on a stand, e2e, the human's
-// audit and QA (side by side), shipping, the days it settles on production,
-// and accepted.
-var TrackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
+// TrackSteps: the card fields of a task's way, in order, as the Crew plugins'
+// flow names them; the daemon sets them as it starts. Crew has none of its own.
+var TrackSteps []string
 
 // SetsTrack: whether a card entry's body sets a step of the track.
 func SetsTrack(body []byte) bool {

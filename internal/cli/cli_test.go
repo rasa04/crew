@@ -12,6 +12,7 @@ import (
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // TestMain lets client.Dial start this binary as the daemon, as it starts crew.
@@ -19,6 +20,7 @@ import (
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
 	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
+	fold.TrackSteps = storetest.Track                                   // the fixtures' cards walk a plugin's track
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := Run(os.Args[1:]); err != nil {
 			os.Exit(1)
@@ -162,9 +164,6 @@ func TestSaidKeepsLines(t *testing.T) {
 	}
 }
 
-
-
-
 func TestLeaseWaitTakesWhenFree(t *testing.T) {
 	_, c := startTest(t)
 	for _, n := range []string{"a1", "a2"} {
@@ -293,4 +292,3 @@ func TestWatchUnknownNameFails(t *testing.T) {
 		t.Fatal("watch of an unknown name listens to nothing")
 	}
 }
-

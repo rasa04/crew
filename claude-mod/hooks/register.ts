@@ -345,8 +345,8 @@ async function transcript($: EngineInterface, m: Mod, path: string): Promise<str
 }
 
 // roleFile: a role's agent file and the type it is started as: the
-// project's or the user's (crew-agent-tester), else a plugin's installed for
-// the user or this folder (crew-team:crew-agent-tester).
+// project's or the user's (crew-agent-<role>), else a plugin's installed for
+// the user or this folder (<plugin>:crew-agent-<role>).
 async function roleFile($: EngineInterface, role: string): Promise<{ text: string; type: string } | undefined> {
   const base = `crew-agent-${role}`, root = await $.session.root(), cfg = await configDir($)
   const dirs: [string, string][] = [[`${root}/.claude/agents`, base], [`${cfg}/agents`, base]]
@@ -368,8 +368,9 @@ async function roleFile($: EngineInterface, role: string): Promise<{ text: strin
   return undefined
 }
 
-// SPEC_KEYS: the frontmatter an agent file's copy carries (the rest, color or
-// experimental, does nothing for it); LIST_KEYS take a list or commas,
+// SPEC_KEYS: the frontmatter an agent file's copy carries; $.agent.register
+// takes no color and no experimental, so a copy runs on the default cache TTL,
+// not a file's experimental.cacheTtl; LIST_KEYS take a list or commas,
 // NUM_KEYS a whole number.
 type AgentSpec = Parameters<EngineInterface['agent']['register']>[0]
 const SPEC_KEYS = ['description', 'tools', 'disallowedTools', 'model', 'effort', 'permissionMode', 'maxTurns', 'autoCompactWindow', 'skills', 'initialPrompt', 'memory', 'background', 'omitClaudeMd', 'isolation']
@@ -507,8 +508,8 @@ const FRESH_AT = 150_000
 // afresh again every few turns, writing its whole context anew each time.
 const FRESH_GAP_MS = 30 * 60_000
 
-// ROLE: an agent type of a role, crew-agent-tester or a plugin's
-// crew-team:crew-agent-tester; the role its group.
+// ROLE: an agent type of a role, crew-agent-<role> or a plugin's
+// <plugin>:crew-agent-<role>; the role its group.
 const ROLE = /^(?:[\w-]+:)?crew-agent-([a-z][a-z0-9-]*)$/
 
 // afresh hands lines to a new subagent of old's type under name, in its place,
@@ -840,9 +841,8 @@ export const register: Register = on => {
   })
 
   // A subagent started under a Crew name of this session runs on the model
-  // and effort set on the page for its role (else for all), unless the call names its own. The Agent
-  // tool takes model aliases alone, so the model, a full id, is set as the
-  // spawn happens; the effort on the call. Its prompt gives its name on the
+  // and effort set on the page for its role (else for all), unless the call names its own: the model, a
+  // name the harness lists, is set as the spawn happens; the effort on the call. Its prompt gives its name on the
   // page and says whether it is a she or a he, as its face there. Its kind
   // (crew-agent-tester) is its role on the page (tester).
   on('tool.call', { tool: 'Agent' }, async ($, e, next) => {

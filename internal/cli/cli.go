@@ -62,7 +62,7 @@ Usage:
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
   crew harness [NAME models=A,B efforts=X,Y min=N max=N]
                                              what the orchestrator's harness offers agents, the windows it takes; its mod tells
-  crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
+  crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
   crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
@@ -614,6 +614,9 @@ func settingCmd(c *client.Client, pos []string, fl map[string]string) error {
 		return errors.New("no plugin has the setting " + pos[0])
 	}
 	if len(pos) > 2 {
+		if inAgent() { // an agent reads its own record; what the records hold is the human's
+			return errors.New("plugin settings are the human's: set them on the page or in a terminal of your own")
+		}
 		var keys []string
 		for _, x := range s.Fields {
 			keys = append(keys, x.Key)
@@ -666,9 +669,19 @@ func agentsCmd(c *client.Client, pos []string) error {
 			return err
 		}
 		r := pos[0]
+		if r == store.Orchestrator { // a session on its own harness's start, not the agents'
+			return nil
+		}
+		var h agent.Harness
+		if err := c.Get("/api/harness", &h); err != nil {
+			return err
+		}
 		model, effort := cmp.Or(p.Models[r], p.Model), cmp.Or(p.Efforts[r], p.Effort)
-		if r == "orchestrator" { // a session on its own, not the agents'
-			model, effort = p.Models[r], p.Efforts[r]
+		if !slices.Contains(h.ModelNames(), model) { // a default another harness has no such name for
+			model = ""
+		}
+		if !slices.Contains(h.EffortNames(), effort) {
+			effort = ""
 		}
 		var out []string // what is set: the rest is the harness's own
 		for k, v := range map[string]string{"model": model, "effort": effort, "context": strconv.Itoa(p.Context[r])} {
@@ -681,6 +694,9 @@ func agentsCmd(c *client.Client, pos []string) error {
 		return nil
 	}
 	if len(pos) > 0 {
+		if inAgent() {
+			return errors.New("what agents start on is the human's: set it on the page or in a terminal of your own")
+		}
 		f, err := kv(pos, "model", "effort", "explore", "context")
 		if err != nil {
 			return err

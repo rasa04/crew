@@ -17,6 +17,9 @@ import (
 	"github.com/rasa04/crew/internal/store"
 )
 
+// Track: a plugin's track as the fixtures' cards walk it; Crew has none of its own.
+var Track = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
+
 // Open opens a store in dir as alice's device, closed when the test ends.
 func Open(t testing.TB, dir string) *store.Store {
 	t.Helper()

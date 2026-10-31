@@ -6,9 +6,9 @@
 package agent
 
 // The model and effort Claude Code subagents run on when they start under a
-// Crew name, by role where the page set one for it, the compaction window of
-// each role's agents, and the model of
-// Explore, Claude Code's code search, in a session in Crew: the human picks
+// Crew name — a role's where one is set for it, else the one for all (crew
+// agents model=…) — the compaction window of each role's agents, and the model
+// of Explore, Claude Code's code search, in a session in Crew: the human picks
 // them on the page, the crew mod applies them as a subagent starts. Kept per
 // device, beside its other settings.
 
@@ -30,7 +30,7 @@ type Prefs struct {
 	Model   string `json:"model"`
 	Effort  string `json:"effort"`
 	Explore string `json:"explore"` // a model, or "inherit": the model of the session that starts it
-	// Context: by role (crew-<role> agents), the tokens at which its agents
+	// Context: by role (crew-agent-<role> agents), the tokens at which its agents
 	// compact their conversation; a role left out keeps its agent file's.
 	Context map[string]int `json:"context,omitempty"`
 	// Models, Efforts: by role, in place of Model and Effort for its agents.
@@ -115,8 +115,8 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		kinds []string
 	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}} {
 		for role, v := range x.got {
-			if !settable(role) || !slices.Contains(x.kinds, v) {
-				return p, fmt.Errorf("%s=%s: an agents' role and one of %v", role, v, x.kinds)
+			if !settable(role) || v != "" && !slices.Contains(x.kinds, v) {
+				return p, fmt.Errorf("%s=%s: an agents' role and one of %v, or none to give it its own", role, v, x.kinds)
 			}
 		}
 		if len(x.got) > 0 {
@@ -124,7 +124,13 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 			if *x.to == nil {
 				*x.to = map[string]string{}
 			}
-			maps.Copy(*x.to, x.got)
+			for role, v := range x.got { // none: the role's own again, its file's or the one for all
+				if v == "" {
+					delete(*x.to, role)
+				} else {
+					(*x.to)[role] = v
+				}
+			}
 		}
 	}
 	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 {

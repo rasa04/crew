@@ -56,8 +56,8 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	return h, platform.SaveJSON(harnessPath(dir), h)
 }
 
-// Window: the compaction windows a role may be set to — from the least an agent works in, or what the harness
-// takes if more, to what it takes at most.
+// Window: the compaction windows a role may be set to — from what the harness takes at least (Claude Code
+// 100k when it has not said) but never under the least an agent works in, to what it takes at most.
 func (h Harness) Window() (lo, hi int) {
 	return max(leastWindow, cmp.Or(h.MinWindow, 100_000)), cmp.Or(h.MaxWindow, 1_000_000)
 }

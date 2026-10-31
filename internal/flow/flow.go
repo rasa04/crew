@@ -74,7 +74,7 @@ type Field struct {
 }
 
 // Setting: what a plugin asks the human to set on this device, a record of
-// its fields for each agent of a role (testers' users on a stand).
+// its fields for each agent of a role (a tester's user on a test stand).
 type Setting struct {
 	Key    string            `json:"key"`
 	Role   string            `json:"role"`

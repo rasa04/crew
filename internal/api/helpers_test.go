@@ -10,9 +10,11 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // TestMain lets client.Dial start this binary as the daemon, as it starts crew.
@@ -20,6 +22,7 @@ import (
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
 	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
+	fold.TrackSteps = storetest.Track                                   // the fixtures' cards walk a plugin's track
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := Serve(platform.Home()); err != nil {
 			os.Exit(1)

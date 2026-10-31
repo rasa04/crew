@@ -93,9 +93,12 @@ func Env(s flow.Setting, name string, r map[string]string) (string, error) {
 	q := func(v string) string { return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'" }
 	var out []string
 	for _, f := range s.Fields {
-		if f.Env != "" {
+		if f.Env != "" && r[f.Key] != "" { // one not set leaves what the shell has
 			out = append(out, f.Env+"="+q(r[f.Key]))
 		}
+	}
+	if len(out) == 0 { // a bare export would print the whole environment, tokens and all
+		return "", errors.New(name + " has no field of " + s.Key + " a shell variable takes")
 	}
 	return "export " + strings.Join(out, " "), nil // exported: the tool run next reads them
 }

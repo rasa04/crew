@@ -446,7 +446,7 @@ func plural(n int, one, few, many string) string {
 	return fmt.Sprintf("%d %s", n, w)
 }
 
-// tilde: a path as the home's: ~/acme.
+// tilde: a path as the home's: ~/projects.
 func tilde(p, home string) string {
 	if within(p, home) {
 		return "~" + filepath.ToSlash(p[len(home):])

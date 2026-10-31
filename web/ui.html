@@ -118,7 +118,6 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .subH .count { font-weight: 500; opacity: .75; }
 .sheet { border: 1px solid var(--line); border-radius: 12px; background: var(--side); overflow: hidden; }
 .sheet > * + * { border-top: 1px solid var(--line); }
-.srow { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 8px 14px; font-size: calc(13px * var(--fs, 1)); }
 .lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lbl small { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-weight: 400; }
 .sheet input, .sheet select { min-width: 0; padding: 5px 9px; border-radius: 7px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1680,16 +1679,16 @@ aside summary:hover { color: var(--fg); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('crew.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято', dropped: 'неактуально'}, cleared: 'убрано',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
-  general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
   rights: 'Права',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
-  push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
+  pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
-  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', roleOwn: 'как у роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
   tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
@@ -1724,7 +1723,7 @@ const T = RU ? {
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
-  shareNote: tail => tail ? 'обычный HTTP: в чужой сети шли Tailnet' : 'обычный HTTP: только своя сеть', copy: 'Копировать', copied: 'Скопировано', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
+  shareNote: tail => tail ? 'обычный HTTP: в чужой сети шли Tailnet' : 'обычный HTTP: только своя сеть', copy: 'Копировать', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
@@ -1733,16 +1732,16 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted', dropped: 'dropped'}, cleared: 'cleared',
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
-  general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
+  general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
   rights: 'Rights',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
-  push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
+  pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
-  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", roleOwn: "the role's own", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
   tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
@@ -1777,7 +1776,7 @@ const T = RU ? {
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
-  shareNote: tail => tail ? 'plain HTTP: on a network you do not trust, send Tailnet' : 'plain HTTP: your own network only', copy: 'Copy', copied: 'Copied', copyLink: 'Copy the link', copyCode: 'Copy the code',
+  shareNote: tail => tail ? 'plain HTTP: on a network you do not trust, send Tailnet' : 'plain HTTP: your own network only', copy: 'Copy', copyLink: 'Copy the link', copyCode: 'Copy the code',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
@@ -2194,7 +2193,7 @@ function showTrack(card) {
     }));
     rail.onpointerleave = () => { if (trackHover) hoverStep(''); };
     rail.style.setProperty('--n', STEPS.length);
-    rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / (STEPS.length - 1)})`);
+    rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / Math.max(1, STEPS.length - 1)})`);
     const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), waits = waiting && !stepOn;
     const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
     said.title = waits ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
@@ -3054,8 +3053,8 @@ function renderFeed(st) {
         break;
       }
       case 'card':
-        node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(k => T.fields[k] || k).join(', ')}`);
-        node.firstChild.dataset.tip = Object.entries(b.fields).map(([k, x]) => `${T.fields[k] || k}: ${x ? (x.length > 160 ? x.slice(0, 160) + '…' : x) : T.cleared}`).join('\n'); // what it now says, on hover
+        node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(fieldWord).join(', ')}`);
+        node.firstChild.dataset.tip = Object.entries(b.fields).map(([k, x]) => `${fieldWord(k)}: ${x ? (x.length > 160 ? x.slice(0, 160) + '…' : x) : T.cleared}`).join('\n'); // what it now says, on hover
         break;
     }
     if (node) {
@@ -3582,7 +3581,8 @@ const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
 const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
-const HEADED = ['responsible', 'ticket', 'topic', 'step', 'wait', ...STEPS]; // shown in the header, the people list and the track, not in the card
+const headed = k => ['responsible', 'ticket', 'topic', 'step', 'wait'].includes(k) || STEPS.includes(k); // shown in the header, the people list and the track, not in the card; the steps as the flow has them by now
+const fieldWord = k => T.steps[k] || T.fields[k] || k; // a step's word is its plugin's
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
@@ -3989,10 +3989,10 @@ function renderInfo(st) {
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
   // A Jira task's MRs have a place of their own, empty until its agent fills it; a room with no ticket has none.
   const card = st.card.ticket && !st.card.mr ? {...st.card, mr: ''} : st.card;
-  const keys = Object.keys(card).filter(k => !HEADED.includes(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+  const keys = Object.keys(card).filter(k => !headed(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
   $('#card').replaceChildren(...keys.map(k => {
     const v = card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
-    const dt = el('dt', '', T.fields[k] || k), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, v ? rich(v) : el('span', 'hint', T.noMR));
+    const dt = el('dt', '', fieldWord(k)), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, v ? rich(v) : el('span', 'hint', T.noMR));
     dd.onclick = e => {
       if (e.target.closest('a') || !dd.classList.contains('long')) return;
       dd.classList.toggle('open', !opened.has(id));
@@ -4002,7 +4002,7 @@ function renderInfo(st) {
     if (!SHARED) {
       const b = el('button', 'icon', icon('edit'));
       b.type = 'button';
-      b.setAttribute('aria-label', T.edit + ': ' + (T.fields[k] || k));
+      b.setAttribute('aria-label', T.edit + ': ' + fieldWord(k));
       b.onclick = () => editField(dd, k, v);
       dt.append(b);
       dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
@@ -5268,7 +5268,6 @@ function seg(label, now, options, pick) {
 }
 // A page's rows: what a row sets on the left, a note under it, its control on the right.
 const sheet = (cls, ...rows) => el('div', 'sheet' + (cls ? ' ' + cls : ''), ...rows);
-const srow = (label, note, ...right) => el('div', 'srow', el('div', 'lbl', label, note ? el('small', '', note) : null), ...right);
 const agName = (n, role = true) => el('span', 'agName', avatar(n, 'agent'), el('span', '', shown(n), role && roleOf(n) ? el('small', '', roleOf(n)) : null));
 let ROLE_ORDER = ['default']; // the plugins' roles in their order, then Crew's own agent: loadFlow sets it
 const roleRank = n => (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(people[n] && people[n].role));
@@ -5392,14 +5391,14 @@ let launch = {}, harness = {};
 const modelName = m => m.replace(/^claude-/, '').replace(/\[1m\]$/, ' 1M').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/^opusplan$/, 'opus plan').replace(/^./, c => c.toUpperCase());
 const harnessModels = () => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => m !== 'opusplan').map(m => [m, modelName(m)]);
 const harnessEfforts = () => (harness.efforts?.length ? harness.efforts : ['medium', 'high', 'xhigh']).map(e => [e, T.efforts[e] || e]);
-// ctxSlide: a role's window on a slider, from the least an agent works in (or what the harness takes, if more)
+// ctxSlide: a role's window on a slider, from what the harness takes at least (100k unsaid; never under 64k)
 // to the most the harness and its model take; set as it is let go, × gives the role its own again.
 function ctxSlide(k) {
   const lo = Math.max(64000, harness.minWindow || 100000), hi = harness.maxWindow || 1000000;
   const r = el('input'), val = el('b'), clear = btn('clr', icon('reset'), T.ctxOwn, async () => {
     const got = await post0('/api/agents', {context: {[k]: 0}});
     if (got) { launch = got; show(launch.context?.[k], true); }
-  });
+  }), own = () => launch.own?.context?.[k]; // the page's own, not the role file's
   Object.assign(r, {type: 'range', min: lo, max: hi, step: 1000});
   r.setAttribute('aria-label', `${T.context}: ${k}`);
   const wrap = el('span', 'spill sslide', el('small', '', T.context), r, val, clear);
@@ -5407,8 +5406,8 @@ function ctxSlide(k) {
     if (move) r.value = v || hi;
     r.style.setProperty('--fill', (r.value - lo) / (hi - lo) * 100 + '%');
     val.textContent = v ? kTok(+v) : T.fromFile;
-    wrap.classList.toggle('unset', !v);
-    clear.hidden = !v;
+    wrap.classList.toggle('unset', !own());
+    clear.hidden = !own();
   };
   r.oninput = () => show(r.value);
   r.onchange = async () => {
@@ -5426,9 +5425,11 @@ function roleLaunch(k) {
     return !!got;
   };
   if (k === 'orchestrator') return el('div', 'spills', pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels()], save(v => ({explore: v}))));
+  // A role set here on its own gets a way back to its file's start, or the one for all.
+  const back = kind => launch.own?.[kind]?.[k] ? [['', T.roleOwn]] : [];
   return el('div', 'spills',
-    pill(T.model, launch.models?.[k] ?? launch.model, harnessModels(), save(v => ({models: {[k]: v}})), T.inherit),
-    pill(T.effort, launch.efforts?.[k] ?? launch.effort, harnessEfforts(), save(v => ({efforts: {[k]: v}})), T.inherit),
+    pill(T.model, launch.models?.[k] ?? launch.model, [...back('models'), ...harnessModels()], save(v => ({models: {[k]: v}})), T.inherit),
+    pill(T.effort, launch.efforts?.[k] ?? launch.effort, [...back('efforts'), ...harnessEfforts()], save(v => ({efforts: {[k]: v}})), T.inherit),
     ctxSlide(k));
 }
 // The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a
@@ -5470,7 +5471,7 @@ function agentTile(n, j) {
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
-  if (n === me || people[n]?.role === 'orchestrator') return tile; // the session in Crew is no agent to drop
+  if (n === me || orch(n)) return tile; // the session in Crew is no agent to drop
   const drop = btn('sdrop', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
     if (!(await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''}))) return;
     await tile.animate([{opacity: 1, scale: 1}, {opacity: 0, scale: .8}], {duration: 220, easing: 'ease-in', fill: 'forwards'}).finished;
@@ -5488,7 +5489,7 @@ function tileLoad(t) {
   ring(t.querySelector('.faceWrap'), loadOf(n) === 'off' ? '' : n);
 }
 // A role's card asks a row as wide as its faces, a few no less than a small card: roles of a few agents share one.
-const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
+const roleCards = ns => [...Map.groupBy(ns, n => orch(n) ? 'orchestrator' : people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
   Object.assign(el('section', 'scard role slim', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
     ...['work', 'chill', 'off'].flatMap(st => {
       const of = g.filter(n => loadOf(n) === st);
@@ -5646,7 +5647,7 @@ async function renderHome() {
   const stepBtn = k => {
     const ts = at(k), b = el('button', [ts.length ? 'some' : 'none', homePick === k ? 'on' : ''].join(' '),
       el('span', 'dot', glyph(STEP_ICONS[k] || k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k] || T.steps[k]));
-    b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / (STEPS.length - 1))); // red at the start, green midway, blue at the end
+    b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / Math.max(1, STEPS.length - 1))); // red at the start, green midway, blue at the end
     b.type = 'button';
     b.setAttribute('aria-pressed', String(homePick === k));
     b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };
@@ -5719,7 +5720,7 @@ async function renderHome() {
   });
   // The agents of a post — a plugin's, the human's own — free or not; Crew's own agents only in action — at
   // work, asking, waiting on something: between turns one keeps its task, it is not free.
-  const postKey = n => people[n].role || 'default';
+  const postKey = n => orch(n) ? 'orchestrator' : people[n].role || 'default';
   const posted = n => !['default', 'orchestrator'].includes(postKey(n));
   const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && postKey(n) !== 'orchestrator' && (posted(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
@@ -5884,7 +5885,6 @@ function recordBox(s, m) {
   const box = el('div', 'recs', ...names.map(n => row(n, m[n])), add);
   return box;
 }
-// How this device shows this human: a picture instead of the letter, a name instead of the handle.
 // loadFlow: the track's steps, their words and glyphs, and the pipeline's order, from the Crew plugins.
 async function loadFlow() {
   let f;
@@ -5910,6 +5910,7 @@ async function loadPeople() {
   $('#settingsPage .avatarRow')?.replaceWith(avatarPref());
 }
 const setMe = async fields => { if (await post0('/api/people', {name: me, ...fields})) loadPeople(); };
+// How this device shows this human: a picture instead of the letter, a name instead of the handle.
 function avatarPref() {
   const input = el('input');
   [input.type, input.accept, input.hidden] = ['file', 'image/png,image/jpeg,image/gif,image/webp', true];

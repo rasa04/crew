@@ -94,8 +94,8 @@ func (b *Busy) NameAt(path string) string {
 }
 
 // AskerOf: the agent a prompt in the session of transcript main holds up —
-// the subagent whose call it is, or the one that started it (a firstaudit
-// run under the auditor), up to the session itself. A subagent is known by
+// the subagent whose call it is, or the one that started it (a helper run
+// under a role's agent), up to the session itself. A subagent is known by
 // its mod's report or by the Crew name it was started with.
 func (b *Busy) AskerOf(main, agentID string, known func(string) bool) string {
 	for id := agentID; id != ""; {

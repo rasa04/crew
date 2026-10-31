@@ -242,14 +242,14 @@ func (f *Fold) prepareCard(w write) (any, error) {
 	if len(b.Fields) == 0 {
 		return nil, errors.New("no card fields")
 	}
-	// MRs are a Jira task's: a room whose card names no ticket (research, talk) has none.
+	// MRs are a ticket's task's: a room whose card names no ticket (research, talk) has none.
 	if b.Fields["mr"] != "" {
 		ticket, set := b.Fields["ticket"]
 		if !set && w.room != nil {
 			ticket = w.room.Card["ticket"].Val
 		}
 		if ticket == "" {
-			return nil, errors.New("mr is for a task tied to a Jira ticket: set the card's ticket first; a room without one has no MRs")
+			return nil, errors.New("mr is for a task tied to a ticket: set the card's ticket first; a room without one has no MRs")
 		}
 	}
 	for k, v := range b.Fields {
