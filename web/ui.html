@@ -168,7 +168,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .agFree .faces { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
 .agFree .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .agFree .av { width: 26px; height: 26px; }
-.agFree small { font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); white-space: nowrap; }
 .askItem { padding: 10px 14px; }
 .askHead { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .askHead .av { width: 20px; height: 20px; border-radius: 6px; }
@@ -5217,10 +5216,11 @@ async function renderHome() {
     item.tabIndex = 0;
     return item;
   });
-  // The pipeline's agents, free or not; a task's agent only in action — at
-  // work, asking, waiting on something: between turns it keeps its task, it is not free.
-  const piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
-  const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (piped(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
+  // The agents of a post — a plugin's, the human's own — free or not; Crew's own agents only in action — at
+  // work, asking, waiting on something: between turns one keeps its task, it is not free.
+  const postKey = n => people[n].role || 'default';
+  const posted = n => !['default', 'orchestrator'].includes(postKey(n));
+  const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && postKey(n) !== 'orchestrator' && (posted(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
   // A pipeline agent with nothing on stands as a face among its role's: who it is, in its tooltip.
   const free = n => !roomOf(n) && !isBusy(n) && !inbox.some(a => a.from === n);
@@ -5229,16 +5229,24 @@ async function renderHome() {
     f.tipOf = () => { const head = el('b', '', shown(n) + (roleOf(n) ? ' · ' + roleOf(n) : '')), t = agentTip(n); return t ? (t.prepend(head), t) : el('div', 'agent', head); };
     return f;
   };
-  const freeRows = Object.entries(Object.groupBy(agents.filter(free), n => people[n].role || ''))
-    .map(([role, ns]) => el('li', 'agFree', el('span', 'faces', ...ns.map(freeFace)), el('small', '', T.rolesMany[role] || roleOf(ns[0]))));
-  // The plugin's agent a pipeline room answers to stands by its post: over the others of its role, «старший тестер».
-  const postOf = (n, r) => r && r.step && agents.some(x => x !== n && people[x].role === people[n].role) ? T.senior(people[n].gender) + ' ' + roleOf(n) : roleOf(n);
+  // The plugin's agent a pipeline room answers to heads the others of its post: «старший тестер». The rest need no
+  // word for a post their section is named after.
+  const postOf = (n, r) => r && r.step && agents.some(x => x !== n && postKey(x) === postKey(n)) ? T.senior(people[n].gender) + ' ' + roleOf(n) : '';
   const agRow = n => {
     const r = roomOf(n), post = postOf(n, r);
     const li = el('li', 'agRow', ctxTip(ring(el('span', 'pres', avatar(n, 'agent'), mood(n)), n), n),
       el('div', 'lbl', el('b', '', shown(n), post ? el('small', '', post) : null), r ? el('span', 'room', r.topic || r.name) : null));
     return r ? open(li, r.name) : li;
   };
+  // A section for each post, named after it, so a post the human makes in the settings or a plugin brings stands
+  // as its own: the known ones in their order, the others by name, Crew's own agents last. In each, those on
+  // something a row each, the free ones a row of faces.
+  const postRank = k => k === 'default' ? Infinity : (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(k));
+  const byPost = Map.groupBy(agents, postKey);
+  const postSecs = [...byPost.keys()].sort((a, b) => postRank(a) - postRank(b) || a.localeCompare(b)).map(k => {
+    const ns = byPost.get(k), idle = ns.filter(free), title = T.rolesMany[k] || T.roles[k] || k;
+    return sec(title[0].toUpperCase() + title.slice(1), null, el('ul', 'sheet', ...ns.filter(n => !free(n)).map(agRow), idle.length ? el('li', 'agFree', el('span', 'faces', ...idle.map(freeFace))) : null));
+  });
   // The loops, a tile each: its wheel turning and what it watches; what it
   // asks and when it asks next is in the tooltip; a click opens its room.
   loopsSeen = Object.fromEntries((loops || []).map(lp => [lp.name, lp]));
@@ -5265,7 +5273,7 @@ async function renderHome() {
         ...peers.filter(x => !x.room).map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
           x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.devOff, // T.offline is this page's own daemon gone
           [host(x.addr), x.error].filter(Boolean).join(': '))))),
-      agents.length ? sec(T.roster, null, el('ul', 'sheet', ...agents.filter(n => !free(n)).map(agRow), ...freeRows)) : null,
+      ...postSecs,
       loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null)));
 }
 // A page in place of a room: its head with a way back to the room, a section a card.
