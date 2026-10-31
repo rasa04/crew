@@ -90,6 +90,11 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .setSec > .hint { margin: -4px 0 10px 2px; font-size: calc(12px * var(--fs, 1)); line-height: 1.4; }
 .subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
 .subH:first-child { margin-top: 0; }
+/* Crew's page folds a step's tasks away under its head, as the room list does a status's; a head is no text to pick. */
+.subH.stepFold { cursor: pointer; user-select: none; -webkit-user-select: none; outline: none; }
+.subH.stepFold::after { content: '▾'; width: 12px; text-align: center; font-size: calc(11px * var(--fs, 1)); transition: transform .15s, color .12s; }
+.subH.stepFold.shut::after { transform: rotate(-90deg); }
+.subH.stepFold:hover, .subH.stepFold:focus-visible { color: var(--fg); }
 .subH svg { width: 13px; height: 13px; }
 .subH .count { font-weight: 500; opacity: .75; }
 .sheet { border: 1px solid var(--line); border-radius: 12px; background: var(--side); overflow: hidden; }
@@ -5110,6 +5115,7 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
 let homePick = '', homeOpen = new Set(); // the question opened with its answers
+let homeShut = new Set(prefs.get('homeShut') || []); // steps folded on Crew's page in this browser
 let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
@@ -5149,7 +5155,16 @@ async function renderHome() {
     r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible, false, true)), r.responsible), r.responsible) : el('span'), // the face says who and how, its tooltip in words; idle, no zzz
     el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name); };
   const steps = homePick ? [homePick] : [...STEPS, 'dropped'].filter(k => at(k).length);
-  const groups = steps.map(k => [el('h4', 'subH', glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
+  const groups = steps.map(k => {
+    const shut = homeShut.has(k) && homePick !== k; // a step picked on the rail shows its tasks
+    const h = el('h4', 'subH stepFold' + (shut ? ' shut' : ''), glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length)));
+    h.tabIndex = 0;
+    h.setAttribute('role', 'button');
+    h.setAttribute('aria-expanded', String(!shut));
+    h.onclick = () => { homeShut[shut ? 'delete' : 'add'](k); prefs.set('homeShut', [...homeShut]); renderHome(); };
+    h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } };
+    return [h, shut ? null : at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)];
+  }).flat();
   // The questions: who asks, in which room, what, and its answers.
   // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
   const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
