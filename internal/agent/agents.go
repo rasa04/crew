@@ -13,6 +13,7 @@ package agent
 // device, beside its other settings.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -37,12 +38,15 @@ type Prefs struct {
 	Efforts map[string]string `json:"efforts,omitempty"`
 }
 
-// Models by full id: an alias moves to the next release on its own.
+// Models by the names the orchestrator's harness lists them under (Harness): its aliases, each the latest of
+// its line. A full id saved before them reads as its alias.
 var (
-	agentModels  = []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}
 	agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 	agentRole    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	byID         = map[string]string{"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-5-5": "haiku"}
 )
+
+func alias(m string) string { return cmp.Or(byID[m], m) }
 
 // The compaction windows Claude Code takes for an agent.
 const minWindow, maxWindow = 100_000, 1_000_000
@@ -52,13 +56,11 @@ func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json"
 var prefsMu sync.Mutex // the page and the terminal can save at once
 
 func LoadPrefs(dir string) Prefs {
-	p := Prefs{Model: agentModels[0], Effort: "high", Explore: "claude-haiku-5-5"} // a search needs no Opus
+	p := Prefs{Model: "opus", Effort: "high", Explore: "haiku"} // a search needs no Opus
 	platform.LoadJSON(agentPrefsPath(dir), &p)
-	if !slices.Contains(agentModels, p.Model) { // an alias saved before ids, or a retired model
-		p.Model = agentModels[0]
-	}
-	if p.Explore != "inherit" && !slices.Contains(agentModels, p.Explore) {
-		p.Explore = "claude-haiku-5-5"
+	p.Model, p.Explore = alias(p.Model), alias(p.Explore)
+	for r, m := range p.Models {
+		p.Models[r] = alias(m)
 	}
 	return p
 }
@@ -67,22 +69,22 @@ func LoadPrefs(dir string) Prefs {
 func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	p := LoadPrefs(dir)
+	p, models, efforts := LoadPrefs(dir), LoadHarness(dir).ModelNames(), LoadHarness(dir).EffortNames()
 	if q.Model != "" {
-		if !slices.Contains(agentModels, q.Model) {
-			return p, fmt.Errorf("model %q: one of %v", q.Model, agentModels)
+		if !slices.Contains(models, q.Model) {
+			return p, fmt.Errorf("model %q: one of %v", q.Model, models)
 		}
 		p.Model = q.Model
 	}
 	if q.Effort != "" {
-		if !slices.Contains(agentEfforts, q.Effort) {
-			return p, fmt.Errorf("effort %q: one of %v", q.Effort, agentEfforts)
+		if !slices.Contains(efforts, q.Effort) {
+			return p, fmt.Errorf("effort %q: one of %v", q.Effort, efforts)
 		}
 		p.Effort = q.Effort
 	}
 	if q.Explore != "" {
-		if q.Explore != "inherit" && !slices.Contains(agentModels, q.Explore) {
-			return p, fmt.Errorf("explore %q: inherit or one of %v", q.Explore, agentModels)
+		if q.Explore != "inherit" && !slices.Contains(models, q.Explore) {
+			return p, fmt.Errorf("explore %q: inherit or one of %v", q.Explore, models)
 		}
 		p.Explore = q.Explore
 	}
@@ -102,7 +104,7 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		got   map[string]string
 		to    *map[string]string
 		kinds []string
-	}{{q.Models, &p.Models, agentModels}, {q.Efforts, &p.Efforts, agentEfforts}} {
+	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}} {
 		for role, v := range x.got {
 			if !agentRole.MatchString(role) || !slices.Contains(x.kinds, v) {
 				return p, fmt.Errorf("%s=%s: a role and one of %v", role, v, x.kinds)
@@ -125,14 +127,14 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 // WithStarts: p with each plugin role's start as its file gives it, where the
 // page set none of its own for the role: the mod starts the role's agents on
 // it, and the page shows it as the role's.
-func WithStarts(p Prefs, plugins []flow.Plugin) Prefs {
+func WithStarts(p Prefs, plugins []flow.Plugin, h Harness) Prefs {
 	p.Models, p.Efforts, p.Context = maps.Clone(p.Models), maps.Clone(p.Efforts), maps.Clone(p.Context)
 	for _, pl := range plugins {
 		for r, s := range pl.Starts {
-			if slices.Contains(agentModels, s.Model) {
-				p.Models = fill(p.Models, r, s.Model)
+			if m := alias(s.Model); slices.Contains(h.ModelNames(), m) {
+				p.Models = fill(p.Models, r, m)
 			}
-			if slices.Contains(agentEfforts, s.Effort) {
+			if slices.Contains(h.EffortNames(), s.Effort) {
 				p.Efforts = fill(p.Efforts, r, s.Effort)
 			}
 			if s.Context >= minWindow && s.Context <= maxWindow {

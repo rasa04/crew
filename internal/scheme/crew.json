@@ -13,6 +13,7 @@
 		],
 		"opens": [
 			"agents.json",
+			"harness.json",
 			"settings"
 		]
 	},

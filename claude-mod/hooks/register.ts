@@ -96,6 +96,7 @@ const LATE_MS = 60_000 // a copy this late from another watch (a reconnect) is s
 type Mod = {
   watching: string[]
   self?: string // the session's own name: the first the main loop joined as
+  told?: boolean // the daemon has heard what this harness offers agents
   pending: Map<string, Set<string>> // line → names it woke
   delivered: Map<string, { at: number; names: Set<string> }>
   gathering?: Timer
@@ -548,6 +549,16 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
   }
 }
 
+// tellHarness: what this harness offers agents, told to the daemon once a load, as the session enters Crew —
+// the models its own model setting lists (its default is no model), and the levels its effort takes.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] // TurnStepInput.effort, the engine's own
+async function tellHarness($: EngineInterface, m: Mod) {
+  if (m.told) return
+  m.told = true
+  const models = ((await $.config.list()).find(r => r.key === 'model')?.options ?? []).filter(o => o !== 'default')
+  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`])
+}
+
 // ownRole: the role of the name the session joined as, for its own steps; none for a subagent's.
 function ownRole(m: Mod, agentId: string | undefined): string | undefined {
   return agentId === undefined && m.self !== undefined ? m.people.get(m.self)?.role : undefined
@@ -661,6 +672,7 @@ const BATCH_MS = 50
 function listen($: EngineInterface, m: Mod, name: string) {
   if (m.watching.includes(name)) return
   m.watching.push(name)
+  void tellHarness($, m).catch(() => {})
   void knownContext($, m, name).catch(() => {})
   void $.process.run(['crew', 'person', name]).then(r => {
     const { gender, display, role } = JSON.parse(r.stdout) as Person

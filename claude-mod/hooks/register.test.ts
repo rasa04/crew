@@ -508,6 +508,24 @@ test('the session joined as the orchestrator steps on its role\'s model and effo
   await until(() => expect(compacted).toEqual(['asked']))
 })
 
+test('a session entering Crew tells the daemon the models its harness lists and the efforts it takes, once', async ($, on) => {
+  quick(on)
+  const ran: string[][] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'dark', options: ['dark'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false },
+    { key: 'model', label: 'Model', kind: 'choice', value: 'opus', options: ['default', 'sonnet', 'opus', 'opus[1m]'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  on('process.run', (_$, e) => {
+    ran.push([...e.argv])
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max']]))
+})
+
 test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
   const called: unknown[] = [], ran: string[][] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {

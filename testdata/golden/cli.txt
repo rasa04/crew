@@ -1,7 +1,7 @@
 $ crew rights
 {"card":{"ai":["auditor"],"e2e":["tester*"]},"lease":{"main4":["builder","eva"]},"skill":{"stand-reload":["builder"]}}
 $ crew agents
-{"model":"claude-sonnet-5-5","effort":"xhigh","explore":"inherit","context":{"task":200000}}
+{"model":"sonnet","effort":"xhigh","explore":"inherit","context":{"task":200000}}
 $ crew person eva
 {"display":"Арсения","gender":"she"}
 $ crew person alice

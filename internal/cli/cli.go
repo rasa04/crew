@@ -59,6 +59,7 @@ Usage:
   crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
                                              as the plugin names them, for eval; empty takes one off
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
+  crew harness [NAME models=A,B efforts=X,Y]  what the orchestrator's harness offers agents; its session's mod tells
   crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
@@ -201,6 +202,20 @@ var commands = map[string]command{
 	"name":    {run: func(x call) error { return nameCmd(x.c) }},
 	"person":  {run: func(x call) error { return personCmd(x.c, x.pos) }},
 	"setting": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, x.pos, x.fl) }},
+	"harness": {run: func(x call) error {
+		var h agent.Harness
+		if len(x.pos) == 0 {
+			if err := x.c.Get("/api/harness", &h); err != nil {
+				return err
+			}
+			return json.NewEncoder(os.Stdout).Encode(h)
+		}
+		q, err := kv(x.pos[1:], "models", "efforts")
+		if err != nil {
+			return err
+		}
+		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"])}, &h)
+	}},
 	// The testers' word from before plugins brought their settings: their roles in a session started then still say it.
 	"tester": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, append([]string{"testers"}, x.pos...), x.fl) }},
 	"rights": {run: func(x call) error {

@@ -657,12 +657,19 @@ func (d *Daemon) routes() *http.ServeMux {
 	}))
 	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, agent.WithStarts(agent.LoadPrefs(d.Dir), flow.Load(flow.Config()).Plugins))
+		writeJSON(w, agent.WithStarts(agent.LoadPrefs(d.Dir), flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
 		p, err := agent.SavePrefs(d.Dir, q)
-		return agent.WithStarts(p, flow.Load(flow.Config()).Plugins), err
+		return agent.WithStarts(p, flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)), err
 	}))
+	// What the orchestrator's harness offers its agents: its mod tells as its session enters Crew, the page reads it.
+	mux.HandleFunc("GET /api/harness", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, agent.LoadHarness(d.Dir))
+	})
+	mux.HandleFunc("POST /api/harness", local("a session's mod reports it", takes(func(r *http.Request, q agent.Harness) (any, error) {
+		return agent.SaveHarness(d.Dir, q)
+	})))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
 		if fromUI(r) { // a page asks only while in sight: the human is looking
