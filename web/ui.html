@@ -218,10 +218,15 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .trow .lbl > b { flex: 0 1 auto; min-width: 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trow .lbl { display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 0; }
 .trow .preview { display: flex; flex: 0 2 auto; min-width: 0; max-width: 55%; margin-left: auto; }
-/* A long status note stops short of the face, cut with dots: the whole of it is in its tooltip. */
+/* A long status or a task's own note stops short of its face, cut with dots: a status's whole is in its tooltip. */
 .trow .preview .stage { flex: 0 1 auto; min-width: 0; }
 .trow .preview .stage > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .trow .preview .stage svg { vertical-align: -1.5px; margin-right: 3px; }
+.trow .tnote { flex: 0 2 auto; min-width: 0; max-width: 55%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); }
+/* A status over its tasks in a step's sheet, said once. */
+.sheet > .tHead { display: flex; align-items: center; gap: 8px; padding: 8px 14px 4px; background: color-mix(in srgb, var(--fg) 3%, var(--side)); user-select: none; -webkit-user-select: none; }
+.sheet > .tHead .count { font-size: calc(11px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.sheet > .tHead + .trow { border-top: 0; }
 .trow .time { justify-self: end; display: inline-flex; color: var(--muted); font-size: calc(11px * var(--fs, 1)); white-space: nowrap; }
 .agRow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
 .agRow[tabindex] { cursor: pointer; transition: background-color .12s; }
@@ -5117,6 +5122,7 @@ let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
 // devices this one syncs with. Drawn again on every event.
 let homePick = '', homeOpen = new Set(); // the question opened with its answers
 let homeShut = new Set(prefs.get('homeShut') || []); // steps folded on Crew's page in this browser
+let homeDropped = false; // the tasks no longer the human's, opened for now: folded again with the next page
 let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
@@ -5150,23 +5156,44 @@ async function renderHome() {
   rail.style.setProperty('--n', STEPS.length);
   T.steps.dropped = T.stepShort.dropped = T.dropped;
   const aside = at('dropped').length ? el('div', 'stepRail aside', stepBtn('dropped')) : null; // off the line: no step of the track
-  // A task in one line: its status by its face, unless the status only says the step it stands under.
-  const said = t => { const c = t.r.dropped ? t.r.dropped : asked.has(t.r.name) ? need(t.r) : chip(t.r); return c && typeof c === 'object' && c.textContent.trim().toLowerCase() === (T.steps[stage(t)] || '').toLowerCase() ? null : c; };
-  const trow = t => { const {r} = t; return open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', said(t))),
+  // A task in one line: its own note by its face, what its status says beyond the status its block stands under.
+  const noteOf = ({r, w}) => {
+    if (r.dropped) return r.dropped;
+    if (asked.has(r.name)) return (q => q && plain(q.text).split('\n')[0])(inbox.find(a => asksIn(a).includes(r.name)));
+    return w && w.text !== w.group ? (w.text.startsWith(w.group) ? w.text.slice(w.group.length).replace(/^[\s·]+/, '') : w.text) : '';
+  };
+  // full: a task standing alone says its whole status, not only its note.
+  const trow = (t, full) => { const {r} = t, n = full ? null : noteOf(t); return open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), full ? el('span', 'preview', asked.has(r.name) ? need(r) : chip(r)) : n ? el('span', 'tnote', n) : null),
     r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible, false, true)), r.responsible), r.responsible) : el('span'), // the face says who and how, its tooltip in words; idle, no zzz
     el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name); };
+  // A step's tasks stand by status, as the room list's: a status of two tasks or more is said once over them, with
+  // each task's own note; a task alone in its status says it by its face, over the blocks. A status that only says
+  // the step goes unsaid. Those asking the human come first.
+  const byStatus = (k, ts) => {
+    if (k === 'dropped') return ts.map(t => trow(t)); // each stands apart for a reason of its own
+    const blocks = Map.groupBy(ts, t => asked.has(t.r.name) ? 'need' : stOf(t.r)), keys = [...blocks.keys()].sort((a, b) => (b === 'need') - (a === 'need'));
+    const first = [], alone = [], said = [];
+    for (const key of keys) {
+      const group = blocks.get(key), c = key === 'need' ? el('span', 'stage', el('span', 'need', glyph('ask'), T.needsYou)) : chip(group[0].r, true);
+      const step = !c || c.textContent.trim().toLowerCase() === (T.steps[k] || '').toLowerCase();
+      if (group.length < 2 || step) { alone.push(...group.map(t => trow(t, !step))); continue; }
+      [c.tipOf, c.dataset.tip] = [null, ''];
+      (key === 'need' ? first : said).push(el('li', 'tHead', c, el('span', 'count', String(group.length))), ...group.map(t => trow(t)));
+    }
+    return [...first, ...alone, ...said];
+  };
   const steps = homePick ? [homePick] : [...STEPS, 'dropped'].filter(k => at(k).length);
   const groups = steps.map(k => {
-    const shut = homeShut.has(k) && homePick !== k; // a step picked on the rail shows its tasks
+    const shut = (k === 'dropped' ? !homeDropped : homeShut.has(k)) && homePick !== k; // a step picked on the rail shows its tasks
     const h = el('h4', 'subH stepFold' + (shut ? ' shut' : ''), glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length)));
-    const g = el('div', 'stepGroup', h, shut ? null : at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep));
+    const g = el('div', 'stepGroup', h, shut ? null : at(k).length ? el('ul', 'sheet', ...byStatus(k, at(k))) : el('p', 'hint', T.noneAtStep));
     g.dataset.k = k;
     h.tabIndex = 0;
     h.setAttribute('role', 'button');
     h.setAttribute('aria-expanded', String(!shut));
     h.onclick = () => { // its tasks slide out and away, as a folder's rooms
-      homeShut[shut ? 'delete' : 'add'](k);
-      prefs.set('homeShut', [...homeShut]);
+      if (k === 'dropped') homeDropped = shut;
+      else { homeShut[shut ? 'delete' : 'add'](k); prefs.set('homeShut', [...homeShut]); }
       if (!shut) return slide(g, false, renderHome);
       renderHome().then(() => { const b = [...page.querySelectorAll('.stepGroup')].find(x => x.dataset.k === k); if (b) slide(b, true); });
     };
