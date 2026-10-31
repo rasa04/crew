@@ -1490,8 +1490,8 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
-  agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения. Модель, усилие и контекст до автосжатия — у каждой роли; контекст без выбора — как в файле роли', context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
-  general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  agentsNote: 'Модель, усилие и контекст до автосжатия — у каждой роли, для тех, кого запустят после изменения; не выбраны — как в файле роли. Explore, поиск по коду, запускает только оркестратор: агенты агентов не запускают. Пол задаёт лицо и род, в котором агент пишет о себе', context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', inherit: 'как у сессии',
+  general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
@@ -1542,8 +1542,8 @@ const T = RU ? {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
-  agents: 'Starting agents', agentsNote: "Claude Code: for those started after a change. Model, effort and the context before auto-compaction are each role's; a context left unpicked is the role file's", context: 'Context', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
-  general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
+  agentsNote: "Model, effort and the context before auto-compaction are each role's, for those started after a change; unpicked, as the role's file says. Explore, the code search, runs in the orchestrator alone: agents start no agents. The gender sets the face and how the agent speaks of itself", context: 'Context', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', inherit: 'as the session',
+  general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
@@ -5033,24 +5033,24 @@ const sizeRow = () => {
   return srow(T.textSize, null, el('div', 'slide', r, out));
 };
 const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }));
-// How Claude Code agents start, kept by the daemon for the crew mod; agents
-// already running keep theirs. Explore's model here, a role's model, effort and
-// window over its agents (roleLaunch): a role with none of its own starts on the
-// model and effort set for all, and on its file's window.
+// How Claude Code agents start, kept by the daemon for the crew mod: a role's model, effort and window over
+// its agents. A role with none of its own starts on its plugin file's, else on the model and effort set for
+// all and its file's window; the orchestrator, a session, on its own, and only it runs Explore (agents start
+// no agents), whose model is in its card. Agents already running keep theirs; the orchestrator takes its
+// model and effort from its next step.
 let launch = {};
-function agentRows(p) {
-  return [srow(T.explore, T.exploreNote, seg(T.explore, p.explore, [['inherit', T.inherit], ['claude-haiku-5-5', 'Haiku'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-opus-5-5', 'Opus']], async v => !!(await post0('/api/agents', {explore: v}))))];
-}
 function roleLaunch(k) {
-  const pick = (label, now, options, body) => el('span', 'rl', el('small', '', label), seg(`${label}: ${k}`, now, options, async v => {
+  const own = k === 'orchestrator', pick = (label, now, options, body) => el('span', 'rl', el('small', '', label), seg(`${label}: ${k}`, now, options, async v => {
     const got = await post0('/api/agents', body(v));
     if (got) launch = got;
     return !!got;
   }));
+  const models = [['claude-opus-5-5', 'Opus'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-haiku-5-5', 'Haiku']];
   return el('div', 'roleLaunch',
-    pick(T.model, launch.models?.[k] ?? launch.model, [['claude-opus-5-5', 'Opus'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-haiku-5-5', 'Haiku']], v => ({models: {[k]: v}})),
-    pick(T.effort, launch.efforts?.[k] ?? launch.effort, [['medium', T.efforts.medium], ['high', T.efforts.high], ['xhigh', T.efforts.xhigh]], v => ({efforts: {[k]: v}})),
-    pick(T.context, launch.context?.[k], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], v => ({context: {[k]: v}})));
+    pick(T.model, launch.models?.[k] ?? (own ? undefined : launch.model), models, v => ({models: {[k]: v}})),
+    pick(T.effort, launch.efforts?.[k] ?? (own ? undefined : launch.effort), [['medium', T.efforts.medium], ['high', T.efforts.high], ['xhigh', T.efforts.xhigh]], v => ({efforts: {[k]: v}})),
+    pick(T.context, launch.context?.[k], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], v => ({context: {[k]: v}})),
+    own ? pick(T.explore, launch.explore, [['inherit', T.inherit], ...models.toReversed()], v => ({explore: v})) : null);
 }
 // The agents of this device: a face, a name, and the gender that gives the face and how it speaks of itself
 // (the first join gives the one fewer have), a group a role, named after it. Crew's own stand in the tab Agents,
@@ -5071,10 +5071,10 @@ function byRole(ns) {
   const rank = k => k === 'default' ? 98 : k === '' ? 99 : (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(k));
   return [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).flatMap(([k, g]) => {
     const t = k ? (g.length > 1 && T.rolesMany[k]) || T.roles[k] || k : T.noRole;
-    return [el('h4', 'subH', t[0].toUpperCase() + t.slice(1)), sheet('roster', k && k !== 'orchestrator' ? roleLaunch(k) : null, ...g.map(rosterRow))]; // the orchestrator is a session, no agent the mod starts
+    return [el('h4', 'subH', t[0].toUpperCase() + t.slice(1)), sheet('roster', k ? roleLaunch(k) : null, ...g.map(rosterRow))];
   });
 }
-const crewRoster = () => (ns => ns.length ? [sec('Crew', T.gendersNote, ...byRole(ns))] : [])(rosterNames().filter(n => !pluginOf(n)));
+const crewRoster = () => (ns => ns.length ? [sec('Crew', T.agentsNote, ...byRole(ns))] : [])(rosterNames().filter(n => !pluginOf(n)));
 // Rights: who of the agents sets a step of the track, takes a resource, runs a
 // skill; set here only. A table: a rule a row, a role a column, a check where
 // the role may; no check is anyone. A name that is no role rides along under
@@ -5342,7 +5342,7 @@ async function renderSettings() {
   launch = agents || {};
   const tabs = [
     ['general', T.general, () => [sec(T.profile, null, avatarPref()), sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())), sec(T.push, null, sheet('', push))]],
-    ['roster', T.roster, () => [agents && sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))), ...crewRoster()]],
+    ['roster', T.roster, crewRoster],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.map(p => pluginSec(p, vals || {}))],
     ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
     (conn?.length || mcp?.length) && ['connections', T.connections, () => [conn?.length && sec(T.pluginConns, null, connBox(conn)), mcp?.length && sec(T.mcp, T.mcpNote, ...mcpSecs(mcp))]],

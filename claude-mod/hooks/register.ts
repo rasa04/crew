@@ -321,7 +321,10 @@ async function subagent($: EngineInterface, m: Mod, name: string): Promise<{ id:
 // transcript, measured against the compaction window its agent file sets.
 async function contextArgs($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string[]> {
   const { context } = await $.session.usage()
-  if (agentId === undefined) return [...await transcript($, m, `${await sessionDir($)}.jsonl`), ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(context.window)] : [])]
+  if (agentId === undefined) {
+    const r = ownRole(m, undefined), window = (r === undefined ? undefined : (await agentPrefs($, m)).context?.[r]) ?? context.window // its role's, where the page set one
+    return [...await transcript($, m, `${await sessionDir($)}.jsonl`), ...(context.tokens ? ['--tokens', String(context.tokens), '--window', String(window)] : [])]
+  }
   const type = (await $.agent.list()).find(x => x.id === agentId)?.type
   if (type !== undefined && !m.windows.has(type)) {
     const role = ROLE.exec(type)?.[1], found = role === undefined ? undefined : await specOf($, m, role)
@@ -543,6 +546,11 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
   } catch {
     return false
   }
+}
+
+// ownRole: the role of the name the session joined as, for its own steps; none for a subagent's.
+function ownRole(m: Mod, agentId: string | undefined): string | undefined {
+  return agentId === undefined && m.self !== undefined ? m.people.get(m.self)?.role : undefined
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew
@@ -797,13 +805,23 @@ export const register: Register = on => {
   // it stopped. An agent this mod woke runs as the mod's own call, and a mod
   // sees neither the tool calls nor the steps of its own calls: such an agent
   // shows from its handover to the end of its turn.
+  // The session's own steps run on the model and effort the page set for the
+  // role of the name it joined as (the orchestrator's), and past the window set
+  // for it the session compacts once its turn is over; its subagents go by theirs.
   on('turn.step', async function* ($, e, next) {
     void working($, m, e.agentId, true).catch(() => {})
-    return yield* next(e)
+    const r = ownRole(m, e.agentId), p = r === undefined ? {} : await agentPrefs($, m)
+    const model = r === undefined ? undefined : p.models?.[r], effort = r === undefined ? undefined : p.efforts?.[r] as typeof e.effort
+    return yield* next(model === undefined && effort === undefined ? e : { ...e, ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) })
   })
-  on('turn.complete', ($, e, next) => {
+  on('turn.complete', async ($, e, next) => {
     void working($, m, e.agentId, false).catch(() => {})
-    return next(e)
+    const done = await next(e), r = ownRole(m, e.agentId)
+    const window = r === undefined ? undefined : (await agentPrefs($, m)).context?.[r]
+    if (window !== undefined && ((await $.session.usage()).context.tokens ?? 0) >= window) {
+      void $.clock.sleep(1000).then(() => $.session.compact()).catch(() => {}) // between turns: one begun meanwhile waits for the next end
+    }
+    return done
   })
 
   // A skill the page gave to some names runs only under them, by the Skill

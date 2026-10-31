@@ -478,6 +478,36 @@ test('a role the page set its own model and effort for starts on them; the rest 
   expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }])
 })
 
+test('the session joined as the orchestrator steps on its role\'s model and effort, and past its window compacts once its turn is over; its subagents go by theirs', async ($, on) => {
+  quick(on)
+  const steps: unknown[] = [], compacted: string[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: { agents: '{"model":"claude-opus-5-5","models":{"orchestrator":"claude-sonnet-5-5"},"efforts":{"orchestrator":"medium"},"context":{"orchestrator":200000}}', person: '{"role":"orchestrator"}' }[e.argv[1]] ?? '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 300000, window: 1000000, percent: 30 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('clock.sleep', () => ({ value: undefined }))
+  on('session.compact', () => {
+    compacted.push('asked')
+    return { skip: 'test' }
+  })
+  on('turn.step', async function* (_$, e) {
+    steps.push({ agentId: e.agentId, model: e.model, effort: e.effort })
+    yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'orchestrator' })
+  await until(() => expect(steps).toEqual([])) // the join's person lookup is in
+  await new Promise(resolve => setTimeout(resolve, 50))
+  for (const agentId of [undefined, 'ag1']) for await (const c of $.turn.step({ turnId: 'u1', index: 0, model: 'm', effort: 'high', messageCount: 1, ...(agentId === undefined ? {} : { agentId }) })) void c
+  expect(steps).toEqual([{ agentId: undefined, model: 'claude-sonnet-5-5', effort: 'medium' }, { agentId: 'ag1', model: 'm', effort: 'high' }])
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 'u1', reason: 'answer' })
+  await until(() => expect(compacted).toEqual(['asked']))
+})
+
 test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
   const called: unknown[] = [], ran: string[][] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
