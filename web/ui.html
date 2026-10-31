@@ -5042,7 +5042,7 @@ function agentRows(p) {
 }
 // The agents of this device, by role: a face, a name, and the gender that
 // gives the face and how it speaks of itself; the first join gives the one fewer have.
-// The agents' genders, a sign each: a plugin's agents under its name, by the roles it brings; Crew's own last.
+// The agents' genders, a sign each: Crew's own, then each plugin's under its name, by the roles it brings.
 function rosterSecs() {
   const row = n => {
     const g = seg(shown(n), people[n].gender, [['she', '♀\uFE0E'], ['he', '♂\uFE0E']], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
@@ -5052,7 +5052,7 @@ function rosterSecs() {
   };
   const names = Object.keys(people).filter(n => people[n].gender).sort((a, b) => roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
   const plugs = (FLOW.plugins || []).map(p => [p.name, names.filter(n => p.roles.includes(people[n].role))]), theirs = new Set(plugs.flatMap(([, ns]) => ns));
-  return [sec('', T.gendersNote), ...[...plugs, ['Crew', names.filter(n => !theirs.has(n))]].filter(([, ns]) => ns.length).map(([t, ns]) => sec(t, null, sheet('roster', ...ns.map(row))))];
+  return [['Crew', names.filter(n => !theirs.has(n))], ...plugs].filter(([, ns]) => ns.length).map(([t, ns], i) => sec(t, i ? null : T.gendersNote, sheet('roster', ...ns.map(row))));
 }
 // Rights: who of the agents sets a step of the track, takes a resource, runs a
 // skill; set here only. A table: a rule a row, a role a column, a check where
@@ -5310,8 +5310,7 @@ async function renderSettings() {
   const [agents, vals, rts, conn, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)), pushRow()]);
   const tabs = [
     ['general', T.general, () => [sec(T.profile, null, avatarPref()), sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())), sec(T.push, null, sheet('', push))]],
-    agents && ['launch', T.agents, () => [sec('', T.agentsNote, sheet('', ...agentRows(agents)))]],
-    ['roster', T.roster, rosterSecs],
+    ['roster', T.roster, () => [agents && sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))), ...rosterSecs()]],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.map(p => pluginSec(p, vals || {}))],
     ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
     conn?.length && ['connections', T.connections, () => [sec('', null, connBox(conn))]],
