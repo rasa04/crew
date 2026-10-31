@@ -657,10 +657,11 @@ func (d *Daemon) routes() *http.ServeMux {
 	}))
 	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, agent.LoadPrefs(d.Dir))
+		writeJSON(w, agent.WithStarts(agent.LoadPrefs(d.Dir), flow.Load(flow.Config()).Plugins))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
-		return agent.SavePrefs(d.Dir, q)
+		p, err := agent.SavePrefs(d.Dir, q)
+		return agent.WithStarts(p, flow.Load(flow.Config()).Plugins), err
 	}))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {

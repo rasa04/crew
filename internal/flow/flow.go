@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -83,12 +84,40 @@ type Setting struct {
 }
 
 // Plugin: a Crew plugin as the settings page shows it: its settings, and the
-// roles its agents run as, one an agents/crew-agent-<role>.md of it.
+// roles its agents run as, one an agents/crew-agent-<role>.md of it, with how
+// that file starts them.
 type Plugin struct {
-	Name     string    `json:"name"`
-	Version  string    `json:"version,omitempty"`
-	Settings []Setting `json:"settings"`
-	Roles    []string  `json:"roles"`
+	Name     string               `json:"name"`
+	Version  string               `json:"version,omitempty"`
+	Settings []Setting            `json:"settings"`
+	Roles    []string             `json:"roles"`
+	Starts   map[string]RoleStart `json:"starts"`
+}
+
+// RoleStart: the model, effort and window a role's file starts its agents on;
+// what the file leaves out, Claude Code's own.
+type RoleStart struct {
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	Context int    `json:"context,omitempty"`
+}
+
+// startOf reads a role file's front matter, the lines between its first two ---.
+func startOf(path string) RoleStart {
+	var r RoleStart
+	head, _, _ := strings.Cut(strings.TrimPrefix(string(read(path)), "---\n"), "\n---")
+	for line := range strings.SplitSeq(head, "\n") {
+		k, v, _ := strings.Cut(line, ":")
+		switch v = strings.Trim(strings.TrimSpace(v), `"'`); k {
+		case "model":
+			r.Model = v
+		case "effort":
+			r.Effort = v
+		case "autoCompactWindow":
+			r.Context, _ = strconv.Atoi(v)
+		}
+	}
+	return r
 }
 
 type Flow struct {
@@ -128,11 +157,13 @@ func Load(config string) Flow {
 			}
 			var man struct{ Name, Version string }
 			json.Unmarshal(read(filepath.Join(i.InstallPath, ".claude-plugin", "plugin.json")), &man)
-			roles, _ := filepath.Glob(filepath.Join(i.InstallPath, "agents", "crew-agent-*.md"))
-			for k, r := range roles {
-				roles[k] = strings.TrimSuffix(strings.TrimPrefix(filepath.Base(r), "crew-agent-"), ".md")
+			files, _ := filepath.Glob(filepath.Join(i.InstallPath, "agents", "crew-agent-*.md"))
+			roles, starts := []string{}, map[string]RoleStart{}
+			for _, p := range files {
+				r := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "crew-agent-"), ".md")
+				roles, starts[r] = append(roles, r), startOf(p)
 			}
-			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), append([]string{}, roles...)})
+			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), roles, starts})
 		}
 	}
 	return out

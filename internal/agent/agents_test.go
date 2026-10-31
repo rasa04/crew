@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/golden"
 )
 
@@ -81,4 +82,23 @@ func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "agents.json", &Prefs{})
 	golden.RoundTrip(t, "settings/testers.json", &Records{})
 	golden.RoundTrip(t, "busy.json", &busySaved{})
+}
+
+// A plugin role starts as its file says until the page sets its own; a value
+// the page cannot pick (an alias, a window out of bounds) stays the file's alone.
+func TestWithStarts(t *testing.T) {
+	p := Prefs{Model: "claude-opus-5-5", Effort: "xhigh", Models: map[string]string{"auditor": "claude-sonnet-5-5"}}
+	got := WithStarts(p, []flow.Plugin{{Starts: map[string]flow.RoleStart{
+		"auditor": {Model: "claude-opus-5-5", Effort: "xhigh", Context: 300_000},
+		"tester":  {Model: "sonnet", Effort: "high", Context: 50_000},
+	}}})
+	if got.Models["auditor"] != "claude-sonnet-5-5" || got.Efforts["auditor"] != "xhigh" || got.Context["auditor"] != 300_000 {
+		t.Errorf("auditor: %+v", got)
+	}
+	if _, ok := got.Models["tester"]; ok || got.Efforts["tester"] != "high" || got.Context["tester"] != 0 {
+		t.Errorf("tester: %+v", got)
+	}
+	if len(p.Efforts) != 0 || len(p.Models) != 1 {
+		t.Errorf("p itself changed: %+v", p)
+	}
 }

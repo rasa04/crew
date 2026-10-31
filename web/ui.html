@@ -169,7 +169,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .conn { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fs, 1)); color: var(--amber); white-space: nowrap; }
 .conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .conn.ok { color: var(--green); }
-.conn.bad { color: var(--red); }
 /* Crew's page: what waits on the human, the tasks by step, the agents and the devices beside. */
 .brand { cursor: pointer; border-radius: 8px; }
 .brand:hover b, .brand:focus-visible b { color: var(--accent-text); }
@@ -1495,7 +1494,7 @@ const T = RU ? {
   general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
-  connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'войди через /mcp в сессии оркестратора', mcpStates: {ready: 'подключён', auth: 'нужен вход', pending: 'подключается', failed: 'ошибка'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
+  connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
@@ -1547,7 +1546,7 @@ const T = RU ? {
   general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
-  connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "sign in with /mcp in the orchestrator's session", mcpStates: {ready: 'connected', auth: 'sign-in needed', pending: 'connecting', failed: 'failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
+  connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
@@ -5158,13 +5157,16 @@ async function pushRow() {
 }
 // The outside services the Crew plugins' commands reach, as their flow names them: whether their tokens are there.
 const connBox = cs => sheet('', ...cs.map(c => srow(c.name, c.ready ? null : T.tokenNone(c.files), el('span', 'conn' + (c.ready ? ' ok' : ''), c.ready ? T.tokenOk : T.tokenMissing))));
-// An MCP server of the orchestrator's session: claude.ai's connectors and a plugin's servers by their own name, where they come from in the note.
-const mcpBox = ms => sheet('', ...ms.map(m => {
-  const from = m.name.startsWith('claude_ai_') ? 'claude.ai' : m.name.match(/^plugin:([^:]+):/)?.[1] || '';
-  const said = {ready: T.nTools(m.tools), auth: T.mcpSignIn, failed: m.error}[m.state];
-  return srow(m.name.replace(/^claude_ai_|^plugin:[^:]+:/, '').replaceAll('_', ' '), [from, said].filter(Boolean).join(' · ') || null,
-    el('span', 'conn' + (m.state === 'ready' ? ' ok' : m.state === 'failed' ? ' bad' : ''), T.mcpStates[m.state] || m.state));
-}));
+// The orchestrator's MCP servers by how they stand, the connected first: a server a cell, claude.ai's connectors
+// and a plugin's servers by their own name, where they come from in the note.
+const mcpName = n => n.replace(/^claude_ai_|^plugin:[^:]+:/, '').replaceAll('_', ' ');
+const mcpSecs = ms => ['ready', 'pending', 'auth', 'failed'].flatMap(k => {
+  const g = ms.filter(m => m.state === k).sort((a, b) => mcpName(a.name).localeCompare(mcpName(b.name)));
+  return g.length ? [el('h4', 'subH', `${T.mcpGroups[k]} · ${g.length}`), k === 'auth' ? el('p', 'hint', T.mcpSignIn) : null, sheet('roster', ...g.map(m => {
+    const from = m.name.startsWith('claude_ai_') ? 'claude.ai' : m.name.match(/^plugin:([^:]+):/)?.[1] || '';
+    return srow(mcpName(m.name), [from, k === 'ready' ? T.nTools(m.tools) : k === 'failed' ? m.error : ''].filter(Boolean).join(' · ') || null);
+  }))] : [];
+});
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
 const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
@@ -5343,7 +5345,7 @@ async function renderSettings() {
     ['roster', T.roster, () => [agents && sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))), ...crewRoster()]],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.map(p => pluginSec(p, vals || {}))],
     ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
-    (conn?.length || mcp?.length) && ['connections', T.connections, () => [conn?.length && sec(T.pluginConns, null, connBox(conn)), mcp?.length && sec(T.mcp, T.mcpNote, mcpBox(mcp))]],
+    (conn?.length || mcp?.length) && ['connections', T.connections, () => [conn?.length && sec(T.pluginConns, null, connBox(conn)), mcp?.length && sec(T.mcp, T.mcpNote, ...mcpSecs(mcp))]],
   ].filter(Boolean);
   const pane = el('div', 'pageBody setPane'), bar = el('div', 'setTabs');
   bar.setAttribute('role', 'tablist');

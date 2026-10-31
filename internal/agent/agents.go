@@ -21,6 +21,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/platform"
 )
 
@@ -119,4 +120,35 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		return p, errors.New("nothing to set: model, effort, explore, context, models or efforts")
 	}
 	return p, platform.SaveJSON(agentPrefsPath(dir), p)
+}
+
+// WithStarts: p with each plugin role's start as its file gives it, where the
+// page set none of its own for the role: the mod starts the role's agents on
+// it, and the page shows it as the role's.
+func WithStarts(p Prefs, plugins []flow.Plugin) Prefs {
+	p.Models, p.Efforts, p.Context = maps.Clone(p.Models), maps.Clone(p.Efforts), maps.Clone(p.Context)
+	for _, pl := range plugins {
+		for r, s := range pl.Starts {
+			if slices.Contains(agentModels, s.Model) {
+				p.Models = fill(p.Models, r, s.Model)
+			}
+			if slices.Contains(agentEfforts, s.Effort) {
+				p.Efforts = fill(p.Efforts, r, s.Effort)
+			}
+			if s.Context >= minWindow && s.Context <= maxWindow {
+				p.Context = fill(p.Context, r, s.Context)
+			}
+		}
+	}
+	return p
+}
+
+func fill[V any](m map[string]V, k string, v V) map[string]V {
+	if m == nil {
+		m = map[string]V{}
+	}
+	if _, ok := m[k]; !ok {
+		m[k] = v
+	}
+	return m
 }
