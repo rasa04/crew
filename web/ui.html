@@ -5222,9 +5222,8 @@ async function renderHome() {
   const piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
   const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (piped(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
-  // A pipeline agent with nothing on stands as a face among its role's: who it is, in its tooltip. The pipeline room
-  // it answers for is no task of its own.
-  const free = n => (r => (!r || r.step) && !(r && r.wait))(roomOf(n)) && !isBusy(n) && !inbox.some(a => a.from === n);
+  // A pipeline agent with nothing on stands as a face among its role's: who it is, in its tooltip.
+  const free = n => !roomOf(n) && !isBusy(n) && !inbox.some(a => a.from === n);
   const freeFace = n => {
     const f = ctxTip(ring(el('span', 'pres', avatar(n, 'agent')), n), n);
     f.tipOf = () => { const head = el('b', '', shown(n) + (roleOf(n) ? ' · ' + roleOf(n) : '')), t = agentTip(n); return t ? (t.prepend(head), t) : el('div', 'agent', head); };
@@ -5232,10 +5231,12 @@ async function renderHome() {
   };
   const freeRows = Object.entries(Object.groupBy(agents.filter(free), n => people[n].role || ''))
     .map(([role, ns]) => el('li', 'agFree', el('span', 'faces', ...ns.map(freeFace)), el('small', '', T.rolesMany[role] || roleOf(ns[0]))));
+  // The plugin's agent a pipeline room answers to stands by its post: over the others of its role, «старший тестер».
+  const postOf = (n, r) => r && r.step && agents.some(x => x !== n && people[x].role === people[n].role) ? T.senior(people[n].gender) + ' ' + roleOf(n) : roleOf(n);
   const agRow = n => {
-    const r = roomOf(n);
+    const r = roomOf(n), post = postOf(n, r);
     const li = el('li', 'agRow', ctxTip(ring(el('span', 'pres', avatar(n, 'agent'), mood(n)), n), n),
-      el('div', 'lbl', el('b', '', shown(n), roleOf(n) ? el('small', '', roleOf(n)) : null), r ? el('span', 'room', r.topic || r.name) : null));
+      el('div', 'lbl', el('b', '', shown(n), post ? el('small', '', post) : null), r ? el('span', 'room', r.topic || r.name) : null));
     return r ? open(li, r.name) : li;
   };
   // The loops, a tile each: its wheel turning and what it watches; what it
