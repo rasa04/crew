@@ -5290,19 +5290,18 @@ function pill(label, now, options, choose, none = T.notSet) {
 }
 // How Claude Code agents start, kept by the daemon for the crew mod: a role's model, effort and window, pills
 // over its agents. A role with none of its own starts on its plugin file's, else on the model and effort set
-// for all and its file's window; the orchestrator, a session, on its own, and only it runs Explore (agents
-// start no agents), whose model is in its card. Agents already running keep theirs; the orchestrator takes its
-// model and effort from its next step.
+// for all and its file's window. Agents already running keep theirs. The orchestrator, a session, starts on
+// what its harness sets; only it runs Explore (agents start no agents), whose model is all its card holds.
 // The models and efforts are the orchestrator's harness's, as its mod told the daemon: every model its own
-// model setting lists (opusplan, a plan mode's switch, the orchestrator's alone), the efforts its API takes.
+// model setting lists but opusplan, a plan mode's switch, the efforts its API takes.
 let launch = {}, harness = {};
 const modelName = m => m.replace(/^claude-/, '').replace(/\[1m\]$/, ' 1M').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/^opusplan$/, 'opus plan').replace(/^./, c => c.toUpperCase());
-const harnessModels = own => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => own || m !== 'opusplan').map(m => [m, modelName(m)]);
+const harnessModels = () => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => m !== 'opusplan').map(m => [m, modelName(m)]);
 const harnessEfforts = () => (harness.efforts?.length ? harness.efforts : ['medium', 'high', 'xhigh']).map(e => [e, T.efforts[e] || e]);
 // ctxSlide: a role's window on a slider, from the least an agent works in (or what the harness takes, if more)
 // to the most the harness and its model take; set as it is let go, × gives the role its own again.
 function ctxSlide(k) {
-  const own = k === 'orchestrator', lo = own ? 64000 : Math.max(64000, harness.minWindow || 100000), hi = harness.maxWindow || 1000000;
+  const lo = Math.max(64000, harness.minWindow || 100000), hi = harness.maxWindow || 1000000;
   const r = el('input'), val = el('b'), clear = btn('clr', icon('reset'), T.ctxOwn, async () => {
     const got = await post0('/api/agents', {context: {[k]: 0}});
     if (got) { launch = got; show(launch.context?.[k], true); }
@@ -5313,7 +5312,7 @@ function ctxSlide(k) {
   const show = (v, move) => {
     if (move) r.value = v || hi;
     r.style.setProperty('--fill', (r.value - lo) / (hi - lo) * 100 + '%');
-    val.textContent = v ? kTok(+v) : own ? T.inherit : T.fromFile;
+    val.textContent = v ? kTok(+v) : T.fromFile;
     wrap.classList.toggle('unset', !v);
     clear.hidden = !v;
   };
@@ -5327,16 +5326,16 @@ function ctxSlide(k) {
   return wrap;
 }
 function roleLaunch(k) {
-  const own = k === 'orchestrator', MODELS = harnessModels(own), save = body => async v => {
+  const save = body => async v => {
     const got = await post0('/api/agents', body(v));
     if (got) launch = got;
     return !!got;
   };
+  if (k === 'orchestrator') return el('div', 'spills', pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels()], save(v => ({explore: v}))));
   return el('div', 'spills',
-    pill(T.model, launch.models?.[k] ?? (own ? undefined : launch.model), MODELS, save(v => ({models: {[k]: v}})), T.inherit),
-    pill(T.effort, launch.efforts?.[k] ?? (own ? undefined : launch.effort), harnessEfforts(), save(v => ({efforts: {[k]: v}})), T.inherit),
-    ctxSlide(k),
-    own ? pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels(false)], save(v => ({explore: v}))) : null);
+    pill(T.model, launch.models?.[k] ?? launch.model, harnessModels(), save(v => ({models: {[k]: v}})), T.inherit),
+    pill(T.effort, launch.efforts?.[k] ?? launch.effort, harnessEfforts(), save(v => ({efforts: {[k]: v}})), T.inherit),
+    ctxSlide(k));
 }
 // The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a
 // click flips — the gender gives the face and how it speaks of itself (the first join gives the one fewer

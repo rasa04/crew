@@ -56,15 +56,10 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	return h, platform.SaveJSON(harnessPath(dir), h)
 }
 
-// Window: the compaction windows role may be set to — from the least an agent works in, or what the harness
-// takes if more, to what it takes at most. The orchestrator is a session its own mod compacts: no harness bound
-// below.
-func (h Harness) Window(role string) (lo, hi int) {
-	hi = cmp.Or(h.MaxWindow, 1_000_000)
-	if role == "orchestrator" {
-		return leastWindow, hi
-	}
-	return max(leastWindow, cmp.Or(h.MinWindow, 100_000)), hi
+// Window: the compaction windows a role may be set to — from the least an agent works in, or what the harness
+// takes if more, to what it takes at most.
+func (h Harness) Window() (lo, hi int) {
+	return max(leastWindow, cmp.Or(h.MinWindow, 100_000)), cmp.Or(h.MaxWindow, 1_000_000)
 }
 
 // ModelNames, EffortNames: the harness's, else what every Claude Code takes.

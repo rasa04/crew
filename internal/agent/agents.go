@@ -43,7 +43,9 @@ type Prefs struct {
 var (
 	agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 	agentRole    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	byID         = map[string]string{"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-5-5": "haiku"}
+	// settable: a role whose agents start on what the page sets; the orchestrator, a session, starts on its harness's.
+	settable = func(role string) bool { return agentRole.MatchString(role) && role != "orchestrator" }
+	byID     = map[string]string{"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-5-5": "haiku"}
 )
 
 func alias(m string) string { return cmp.Or(byID[m], m) }
@@ -90,8 +92,8 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	}
 	h := LoadHarness(dir)
 	for role, n := range q.Context {
-		if lo, hi := h.Window(role); !agentRole.MatchString(role) || n != 0 && (n < lo || n > hi) {
-			return p, fmt.Errorf("context %s=%d: a role and %d to %d tokens, 0 to drop it", role, n, lo, hi)
+		if lo, hi := h.Window(); !settable(role) || n != 0 && (n < lo || n > hi) {
+			return p, fmt.Errorf("context %s=%d: an agents' role and %d to %d tokens, 0 to drop it", role, n, lo, hi)
 		}
 	}
 	if len(q.Context) > 0 {
@@ -113,8 +115,8 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		kinds []string
 	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}} {
 		for role, v := range x.got {
-			if !agentRole.MatchString(role) || !slices.Contains(x.kinds, v) {
-				return p, fmt.Errorf("%s=%s: a role and one of %v", role, v, x.kinds)
+			if !settable(role) || !slices.Contains(x.kinds, v) {
+				return p, fmt.Errorf("%s=%s: an agents' role and one of %v", role, v, x.kinds)
 			}
 		}
 		if len(x.got) > 0 {
@@ -144,7 +146,7 @@ func WithStarts(p Prefs, plugins []flow.Plugin, h Harness) Prefs {
 			if slices.Contains(h.EffortNames(), s.Effort) {
 				p.Efforts = fill(p.Efforts, r, s.Effort)
 			}
-			if lo, hi := h.Window(r); s.Context >= lo && s.Context <= hi {
+			if lo, hi := h.Window(); s.Context >= lo && s.Context <= hi {
 				p.Context = fill(p.Context, r, s.Context)
 			}
 		}

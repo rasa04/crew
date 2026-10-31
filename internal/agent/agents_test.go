@@ -128,11 +128,14 @@ func TestHarness(t *testing.T) {
 			t.Errorf("%+v was taken", bad)
 		}
 	}
-	// The windows: the orchestrator's from the least an agent works in, an agent's from what the harness takes,
-	// none past its most; 0 gives the role its own again.
-	if _, err := SavePrefs(dir, Prefs{Context: map[string]int{"orchestrator": 64_000}}); err != nil {
-		t.Fatal(err)
+	// The windows: an agent's from what the harness takes, none past its most; 0 gives the role its own again.
+	// The orchestrator starts on its harness's own: none of it is Crew's.
+	for _, q := range []Prefs{{Context: map[string]int{"orchestrator": 200_000}}, {Models: map[string]string{"orchestrator": "opus"}}, {Efforts: map[string]string{"orchestrator": "high"}}} {
+		if _, err := SavePrefs(dir, q); err == nil {
+			t.Errorf("the orchestrator's %+v was taken", q)
+		}
 	}
+	SavePrefs(dir, Prefs{Context: map[string]int{"builder": 200_000}})
 	if _, err := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 64_000}}); err == nil {
 		t.Fatal("an agent's window under what the harness takes was taken")
 	}
@@ -141,7 +144,7 @@ func TestHarness(t *testing.T) {
 		t.Fatal("a window past the harness's most was taken")
 	}
 	SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 400_000}})
-	if p, _ := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 0}}); p.Context["auditor"] != 0 || p.Context["orchestrator"] != 64_000 {
+	if p, _ := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 0}}); p.Context["auditor"] != 0 || p.Context["builder"] != 200_000 {
 		t.Fatalf("0 left %+v", p.Context)
 	}
 	if _, err := SaveHarness(dir, Harness{Name: "x", Models: []string{"opus"}, MinWindow: 500_000, MaxWindow: 100_000}); err == nil {
