@@ -1961,7 +1961,9 @@ function face(name, gender) {
     () => [svg('path', {...line(1.5, lip), d: `M12.5 ${M + .4} q4 1.6 7 -1.8`})], // a smirk
   ][pick(9)]().filter(Boolean));
   if (!robot && !she && !pick(he ? 4 : 9)) s.append(svg('path', {d: `M16 ${M - 2} q-2.6 -1.6 -5.4 .7 q2.8 .9 5.4 -.3 q2.6 1.2 5.4 .3 q-2.8 -2.3 -5.4 -.7`, fill: '#3b2a20'})); // a moustache
-  // on the head
+  // on the head: headphones, alone or under what else it wears, then that
+  if (top === 8 || !pick(8)) s.append(svg('g', {class: 'phones'}, svg('path', {d: 'M5 19 a11 12 0 0 1 22 0', stroke: dark, 'stroke-width': 1.8, fill: 'none'}),
+    svg('rect', {x: 2.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6}), svg('rect', {x: 25.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6})));
   if (top === 3) s.append(svg('path', {...line(), stroke: dark, d: 'M16 9 Q13 3.5 18.5 2.5'})); // a curl
   if (top === 4) s.append(svg('g', {class: 'hat'}, svg('g', {transform: 'rotate(-14 16 9)'}, svg('path', {d: 'M11.5 9.5 L16 0.8 L20.5 9.5 Z', fill: alt, stroke: dark, 'stroke-width': .6}),
     svg('path', {d: 'M13.4 5.8 L18.6 7.2 M14.6 3.4 L17.6 4.2', stroke: '#fff', 'stroke-width': 1, 'stroke-linecap': 'round'}), svg('circle', {cx: 16, cy: 1, r: 1.6, fill: '#ffd23f', stroke: dark, 'stroke-width': .5})))); // a party hat
@@ -1975,8 +1977,6 @@ function face(name, gender) {
     svg('path', {d: 'M14.6 5.6 C12.6 4 10.2 3.6 9.6 5.2 M17.4 5.6 C19.4 4 21.8 3.6 22.4 5.2', stroke: '#c93a6c', 'stroke-width': .8, fill: 'none', 'stroke-linecap': 'round'}),
     svg('path', {d: 'M9.2 3.6 q1 -1 2.4 -.8', stroke: '#fff', 'stroke-width': .8, fill: 'none', 'stroke-linecap': 'round', opacity: .7}),
     svg('ellipse', {cx: 16, cy: 6, rx: 1.7, ry: 2, fill: '#ff6b9a', stroke: dark, 'stroke-width': .6})));
-  if (top === 8) s.append(svg('g', {class: 'phones'}, svg('path', {d: 'M5 19 a11 12 0 0 1 22 0', stroke: dark, 'stroke-width': 1.8, fill: 'none'}),
-    svg('rect', {x: 2.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6}), svg('rect', {x: 25.2, y: 15.5, width: 4.6, height: 7.5, rx: 2, fill: alt, stroke: dark, 'stroke-width': .6}))); // headphones
   if (top === 9) s.append(svg('ellipse', {cx: 16, cy: 3.4, rx: 6.5, ry: 1.9, fill: 'none', stroke: '#ffd23f', 'stroke-width': 1.7, class: 'halo'})); // a halo
   return s;
 }
