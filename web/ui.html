@@ -127,6 +127,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
   transition: translate .38s cubic-bezier(.2, .8, .2, 1), width .38s cubic-bezier(.2, .8, .2, 1), height .38s cubic-bezier(.2, .8, .2, 1); }
 .setTabs.still .ind { transition: none; }
 .setPane { min-width: 0; width: 100%; }
+#settingsPage, #pickMenu { -webkit-user-select: none; user-select: none; } /* a page of controls: nothing on it is text to pick, but what is typed into a field */
+#settingsPage :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 .paneHead { margin: 26px 0 4px; }
 .paneHead h2 { margin: 0; font-size: calc(23px * var(--fs, 1)); font-weight: 700; letter-spacing: -.015em; }
 .paneHead p { margin: 6px 0 0; max-width: 64ch; color: var(--muted); font-size: calc(13px * var(--fs, 1)); line-height: 1.5; }
@@ -167,15 +169,14 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #pickMenu .swho { display: flex; align-items: center; gap: 9px; }
 /* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
-.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tile:hover { background: var(--hover); translate: 0 -2px; }
 .tile .faceWrap { position: relative; }
 .tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
 .tile:hover .faceWrap .av { scale: 1.06; }
 .tile .what { max-width: 100%; min-height: 1.3em; margin-top: -5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
 .tiles.work .what { color: var(--green); }
-.tile .faceWrap.ringed { padding: 3px; border-radius: 18px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
-.tile .faceWrap.ringed .sex { right: -4px; bottom: -3px; }
+.tile .faceWrap.ctxbar::before { left: 4px; right: 4px; bottom: -10px; height: 4px; }
 .tiles.off .tile { opacity: .5; transition: opacity .2s, background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tiles.off .tile:hover { opacity: 1; }
 .loadHead { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
@@ -1378,13 +1379,15 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person { display: flex; gap: 9px; align-items: center; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; }
 .person .av { width: 24px; height: 24px; font-size: calc(10px * var(--fs, 1)); }
 .person:hover { background: var(--hover); }
-.person .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; } /* room for a context ring, ringed or not */
+.person .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; } /* the face, its listening dot and its context bar */
 .person .pres::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); border: 2px solid var(--side); }
 .person .pres.on::after { background: var(--green); }
 .person .pres.none::after { display: none; }
-/* A ring round an agent's face fills with its context. */
-.pres.ringed { padding: 3px; border-radius: 12px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
-.pres.ringed > .av { border-radius: 8px; box-shadow: 0 0 0 2px var(--side); }
+/* An agent's context: a thin green bar under its face, filling as the context does. */
+.ctxbar { position: relative; }
+.ctxbar::before { content: ''; position: absolute; z-index: 1; left: 12%; right: 12%; bottom: -5px; height: 3px; border-radius: 2px; pointer-events: none;
+  background: linear-gradient(var(--green), var(--green)) 0 0 / calc(var(--p) * 1%) 100% no-repeat, color-mix(in srgb, var(--fg) 14%, transparent); transition: background-size .4s ease; }
+.pres.ctxbar::before { bottom: -3px; }
 /* One tooltip for the page, glass as the islands: a title's text, or the steps of a track. */
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border-radius: 10px;
   font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
@@ -3712,13 +3715,11 @@ function ctxTip(node, name) {
   if (name) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)];
   return node;
 }
+// ring: an agent's context as a thin green bar under its face, filling as the context does.
 function ring(node, name) {
   const c = ctxs[name];
-  if (!c) return node;
-  const p = ctxPct(c);
-  node.classList.add('ringed');
-  node.style.setProperty('--p', Math.min(p, 100));
-  node.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
+  node.classList.toggle('ctxbar', !!c);
+  if (c) node.style.setProperty('--p', Math.min(ctxPct(c), 100));
   return node;
 }
 // mood: what an agent's face shows over it — a ? while it asks, an hourglass
@@ -3812,7 +3813,7 @@ function renderInfo(st) {
     const state = human ? '' : m.of ? T.agentOf(shown(m.of)) : m.remote ? T.remote // a deaf agent stands under «не в сети», which says it
       : m.listening ? (work ? '' : T.listening) : '';
     const pres = el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true, !m.remote));
-    const face = ctxTip(away(m) ? pres : ring(pres, m.name), human ? '' : m.name); // offline, its face wears no context ring: the dot says enough
+    const face = ctxTip(away(m) ? pres : ring(pres, m.name), human ? '' : m.name); // offline, its face wears no context bar: the dot says enough
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
@@ -3916,7 +3917,7 @@ function renderInfo(st) {
       dd.classList.toggle('open', !opened.has(id));
       opened.has(id) ? opened.delete(id) : opened.add(id);
     };
-    const f = el('div', 'sfield', dt, dd);
+    const f = el('div', 'field', dt, dd);
     if (!SHARED) {
       const b = el('button', 'icon', icon('edit'));
       b.type = 'button';
@@ -5313,7 +5314,7 @@ function agentTile(n, j) {
     sign.later = setTimeout(loadPeople, 600);
   };
   face.append(sign);
-  const tile = el('div', 'tile', ctxTip(face, n), el('span', 'nm', shown(n)), el('small', 'what'));
+  const tile = ctxTip(el('div', 'tile', face, el('span', 'nm', shown(n)), el('small', 'what')), n); // its tip on the whole tile: the tile lifts under the pointer
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
@@ -5327,17 +5328,12 @@ function agentTile(n, j) {
   tile.append(drop);
   return tile;
 }
-// How loaded an agent is: busy, free (in Crew with nothing to do), or inactive (out of it); the ring round its face
+// How loaded an agent is: busy, free (in Crew with nothing to do), or inactive (out of it); the bar under its face
 // how full its context is, the line under its name what it does now, else the task it holds.
 const loadOf = n => isBusy(n) ? 'work' : listening.has(n) ? 'chill' : 'off';
 function tileLoad(t) {
-  const n = t.dataset.who, f = t.querySelector('.faceWrap'), c = ctxs[n], d = asking[n] || doing[n];
-  f.classList.toggle('ringed', !!c && loadOf(n) !== 'off');
-  if (c) {
-    const p = ctxPct(c);
-    f.style.setProperty('--p', Math.min(p, 100));
-    f.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
-  }
+  const n = t.dataset.who, f = t.querySelector('.faceWrap'), d = asking[n] || doing[n];
+  ring(f, loadOf(n) === 'off' ? '' : n);
   t.querySelector('.what').textContent = loadOf(n) === 'work' ? d?.text || '' : loadOf(n) === 'chill' ? roomOf(n)?.name || '' : '';
 }
 const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
@@ -6268,7 +6264,7 @@ async function loadSpent() {
 }
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), v = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
-  const row = (dt, tip, ...dd) => { const f = el('div', 'sfield', el('dt', '', dt), el('dd', '', ...dd)); f.dataset.tip = tip; return f; };
+  const row = (dt, tip, ...dd) => { const f = el('div', 'field', el('dt', '', dt), el('dd', '', ...dd)); f.dataset.tip = tip; return f; };
   const rows = r && !r.step ? [
     v && (v.work || v.cost) && row(T.atWork + (lead ? ' · ' + shown(lead) : ''), T.workTip, span(v.work)),
     v && v.cost && row(T.tokens, T.tokTip, '≈ ' + kTok(v.cost), el('span', 'sub', T.tokParts(kTok(v.in), kTok(v.write), kTok(v.read), kTok(v.out)))),
