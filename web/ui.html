@@ -5114,19 +5114,20 @@ function refresh(roomToo = true) {
     });
     frame ||= requestAnimationFrame(step);
   };
+  let moved = false;
   grip.onpointerdown = e => {
     e.preventDefault();
     try { grip.setPointerCapture(e.pointerId); } catch {} // the drag goes on beyond the grip
-    [held, done] = [true, null];
+    [held, done, moved] = [true, null, false];
     grip.classList.add('on');
     document.body.classList.add('resizing');
-    grip.onpointermove = m => pull(m.clientX, e.clientY);
+    grip.onpointermove = m => { moved = true; pull(m.clientX, e.clientY); };
     grip.onpointerup = () => {
       grip.onpointermove = grip.onpointerup = null;
       held = false;
       grip.classList.remove('on');
       document.body.classList.remove('resizing');
-      if (springs) prefs.set('navW', target);
+      if (moved) prefs.set('navW', target); // with motion reduced there are no springs, but the width moved all the same
     };
   };
   grip.ondblclick = () => { // back to the width it had, drawn there too

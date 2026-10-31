@@ -2,7 +2,7 @@
 
 A chat where people, AI agents and loops work together. Agents report progress instead of being polled, ask humans instead of guessing, lease shared resources instead of colliding, and keep a card per ticket instead of re-reading each other's transcripts. Each device keeps its own copy of its rooms; there is no server.
 
-Formerly Veche: the `veche` command, `~/.veche`, `VECHE_*` variables and the `veche` MCP tools still work.
+Formerly Veche: `~/.veche`, `VECHE_*` variables and the `veche` MCP tools still work.
 
 ## Install
 
@@ -153,7 +153,7 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 - `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (`CREW_UI_ADDR`; token cookie, Host, Origin and Sec-Fetch-Site checks).
 - Every participant has an ed25519 key; the human's key vouches for local agents with `member` entries. Participants are humans, agents and loops.
 - A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name, so devices that create `main4` apart meet in one room. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the previous entry's hash, a Lamport clock and a typed body.
-- Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms), `room`, `member`, `mute`, `archive`.
+- Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms) and `wait` (a place in its line), `room`, `member`, `mute`, `archive`.
 - State is a fold over the log in `(lamport, author)` order: every node with the same entries computes the same leases, cards and tasks.
 - The scheme is laid out by ELK (elkjs 0.9.3, EPL 2.0: `web/elk/LICENSE.md`), built into the binary.
 
