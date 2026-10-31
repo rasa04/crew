@@ -88,6 +88,23 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .setSec { margin: 26px 0 0; }
 .setSec > h3 { margin: 0 0 8px 2px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .setSec > .hint { margin: -4px 0 10px 2px; font-size: calc(12px * var(--fs, 1)); line-height: 1.4; }
+.setSec > h3:empty { display: none; }
+.setSec > h3:empty + .hint { margin-top: 0; }
+/* The settings by tab: their list stays at the left as a tab scrolls, a row over it when the page is narrow. */
+.setWrap { display: grid; grid-template-columns: 180px minmax(0, 760px); justify-content: center; gap: 28px; align-items: start; }
+.setTabs { position: sticky; top: 86px; display: flex; flex-direction: column; gap: 2px; margin-top: 26px; }
+.setTabs button { justify-content: flex-start; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); text-align: left; white-space: nowrap; }
+.setTabs button:hover { background: var(--hover); color: var(--fg); }
+.setTabs button[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
+.setPane { min-width: 0; width: 100%; }
+@container (max-width: 760px) {
+  .setWrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .setTabs { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin-top: 16px; }
+}
+/* The agents' genders in columns: a row each, as many side by side as fit. */
+.sheet.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.sheet.roster > * { border-top: 1px solid var(--line); margin-top: -1px; }
+.sheet.roster > .srow { min-height: 40px; padding-block: 5px; }
 .subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
 .subH:first-child { margin-top: 0; }
 /* Crew's page folds a step's tasks away under its head, as the room list does a status's; a head is no text to pick. */
@@ -1469,7 +1486,7 @@ const T = RU ? {
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   agents: 'Запуск агентов', agentsNote: 'Claude Code: для тех, кого запустят после изменения', context: 'Контекст', contextNote: 'до автосжатия, по ролям; без выбора — как в файле роли', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', exploreNote: 'поиск по коду в сессиях Crew: быстрее и дешевле на Haiku, точнее на старших', inherit: 'как у сессии',
-  profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
+  general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', gendersNote: 'Пол задаёт лицо и род, в котором агент пишет о себе', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
   rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
@@ -1521,7 +1538,7 @@ const T = RU ? {
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   agents: 'Starting agents', agentsNote: 'Claude Code: for those started after a change', context: 'Context', contextNote: 'before auto-compaction, by role; none picked: as the role\'s file says', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', exploreNote: 'code search in Crew sessions: faster and cheaper on Haiku, sharper on the bigger ones', inherit: 'as the session',
-  profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
+  general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', gendersNote: 'The gender sets the face and how the agent speaks of itself', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
   rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
@@ -5286,17 +5303,31 @@ function pageHead(title) {
   close.hidden = !lastRoom; // Crew's page opened first has no room to go back to
   return el('div', 'setHead', el('h2', '', title), close);
 }
+// The settings by tab, one shown at a time and remembered in this browser: a list of tabs on the left, a row
+// of them over the page when it is narrow. A tab of one section is named after it, which says it once.
+let setTab = prefs.get('setTab') || 'general';
 async function renderSettings() {
   const [agents, testers, rts, conn, push] = await Promise.all([...['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)), pushRow()]);
-  $('#settingsPage').replaceChildren(pageHead(T.settings), el('div', 'pageBody',
-    sec(T.profile, null, avatarPref()),
-    sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())),
-    sec(T.push, null, sheet('', push)),
-    agents ? sec(T.agents, T.agentsNote, sheet('', ...agentRows(agents))) : null,
-    sec(T.roster, T.gendersNote, sheet('', ...rosterRows())),
-    sec(T.testers, T.testersNote, testersBox(testers || {})),
-    sec(T.rights, T.rightsNote, rightsBox(rts || {})),
-    conn?.length ? sec(T.connections, null, connBox(conn)) : null));
+  const tabs = [
+    ['general', T.general, () => [sec(T.profile, null, avatarPref()), sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())), sec(T.push, null, sheet('', push))]],
+    agents && ['launch', T.agents, () => [sec('', T.agentsNote, sheet('', ...agentRows(agents)))]],
+    ['roster', T.roster, () => [sec('', T.gendersNote, sheet('roster', ...rosterRows()))]],
+    ['testers', T.testers, () => [sec('', T.testersNote, testersBox(testers || {}))]],
+    ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
+    conn?.length && ['connections', T.connections, () => [sec('', null, connBox(conn))]],
+  ].filter(Boolean);
+  const pane = el('div', 'pageBody setPane'), bar = el('div', 'setTabs');
+  bar.setAttribute('role', 'tablist');
+  const show = k => {
+    const t = tabs.find(x => x[0] === k) || tabs[0];
+    setTab = t[0];
+    prefs.set('setTab', setTab);
+    for (const b of bar.children) b.setAttribute('aria-selected', String(b.dataset.k === setTab));
+    pane.replaceChildren(...t[2]().filter(Boolean));
+  };
+  bar.append(...tabs.map(([k, title]) => { const b = btn('', title, title, () => show(k)); [b.dataset.k, b.role] = [k, 'tab']; return b; }));
+  show(setTab);
+  $('#settingsPage').replaceChildren(pageHead(T.settings), el('div', 'setWrap', bar, pane));
 }
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
