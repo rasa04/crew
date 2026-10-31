@@ -1875,7 +1875,7 @@ function backdrop(name, fill, ink) {
 // then blush, freckles or a moustache. A she wears a bow, a flower or long
 // hair, lashes and pink lips; a he never a bow, and a moustache more often.
 function face(name, gender) {
-  const pick = dice(name), svg = svgEl, h = hue(name), she = gender === 'she', he = gender === 'he';
+  const pick = dice(name), svg = svgEl, h = Math.round(hue(name) / 22.5) % 16 * 22.5, she = gender === 'she', he = gender === 'he'; // sixteen backdrop hues
   const body = pick(6), robot = body === 4, frog = body === 5;
   const skin = robot ? `hsl(${h} 15% 80%)` : `hsl(${(h + 25 + pick(16) * 4.6) % 360} 75% 82%)`; // sixteen skins across the same span
   const ink = robot ? `hsl(${h} 95% 72%)` : '#262626', dark = '#262626';
