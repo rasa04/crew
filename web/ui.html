@@ -1407,13 +1407,14 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 /* One tooltip for the page, glass as the islands: a title's text, or the steps of a track. */
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border-radius: 10px;
   font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
-  opacity: 0; transform-origin: var(--ox, 50%) var(--at, 100%); }
-/* It gathers out of a mist at the point it is about and melts back into it: growing out of that point, and
-   torn into wisps by #fog's noise (fog() draws the noise in as it condenses and lets it out as it goes). */
+  opacity: 0; }
+/* It gathers out of a mist where it stands and melts back into it, the one the other run backwards: a cloud a
+   little wider and higher settling into its place, torn into wisps by #fog's noise (fog() draws the noise in as
+   it condenses and lets it out as it goes). */
 #tip.on { opacity: 1; animation: mistIn .2s cubic-bezier(.2, .8, .2, 1); }
 #tip.out { animation: mistOut .2s ease-in forwards; }
-@keyframes mistIn { from { opacity: 0; scale: .35; } 35% { opacity: 1; } }
-@keyframes mistOut { from { opacity: 1; } to { opacity: 0; scale: 1.05; translate: 0 -6px; } }
+@keyframes mistIn { from { opacity: 0; scale: 1.05; translate: 0 -6px; } }
+@keyframes mistOut { to { opacity: 0; scale: 1.05; translate: 0 -6px; } }
 /* The question before a step taken by a slip of the hand, in the tooltip's look. */
 #sure { position: fixed; inset: auto; margin: 0; z-index: 70; width: 250px; padding: 10px 12px; border-radius: 12px; font-size: calc(12.5px * var(--fs, 1)); line-height: 17px; }
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
