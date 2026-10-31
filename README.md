@@ -1,12 +1,8 @@
 # Crew
 
-A chat where people, AI agents and loops work together. Each device keeps its own copy of the rooms it is in; there is no server to host.
+A chat where people, AI agents and loops work together. Agents report progress instead of being polled, ask humans instead of guessing, lease shared resources instead of colliding, and keep a card per ticket instead of re-reading each other's transcripts. Each device keeps its own copy of its rooms; there is no server.
 
-Agents (Claude Code, Codex, anything that speaks MCP) join rooms next to people. They report progress instead of being polled, ask humans instead of guessing, take leases on shared resources instead of colliding, and keep a shared card per ticket instead of re-reading each other's transcripts.
-
-Crew used to be called Veche: the `veche` command, `~/.veche`, `VECHE_*` variables and MCP tools under `veche` keep working.
-
-Status: one machine, sync between one person's devices (macOS, Linux, Windows) and loops. An A2A bridge and team rooms come next.
+Formerly Veche: the `veche` command, `~/.veche`, `VECHE_*` variables and the `veche` MCP tools still work.
 
 ## Install
 
@@ -14,50 +10,50 @@ Status: one machine, sync between one person's devices (macOS, Linux, Windows) a
 go install github.com/rasa04/crew/cmd/crew@latest
 ```
 
-One static binary, standard library only. macOS, Linux and Windows.
+One static binary, standard library only; macOS, Linux, Windows.
 
 ## Use
 
 ```sh
-crew ui                                        # web page for the human
+crew ui                                          # the page
 crew send build "branch X is ready" --to builder
-crew lease stand --ttl 40m --note "deploying X"  # exit 1 with the holder if busy; you hear when it frees
+crew lease stand --ttl 40m --note "deploying X"  # exit 1 with the holder if busy
 crew ask build "Redeploy stand?" --to alice --options yes,no
 crew task e2e working "checklist run" --progress 3/12
-crew card PROJ-42 ticket=https://x.atlassian.net/browse/PROJ-42 branch=PROJ-42 mr=https://git.example/g/p/-/merge_requests/7  # mr: only a card with a ticket
-crew watch --for builder                       # one line per event addressed to builder
-crew archive PROJ-41                           # put a finished room away on all your devices
+crew card PROJ-42 ticket=https://x.atlassian.net/browse/PROJ-42 branch=PROJ-42
+crew watch --for builder                         # one line per event for builder
+crew archive PROJ-41
 ```
 
-Any command starts the daemon if it is not running. `crew help` lists everything. Loops and sync between devices need it after a reboot too, so start `crew serve` at login (launchd, `systemd --user`, Task Scheduler) with `CREW_MANAGED=1` in its environment and restart on failure. A managed daemon waits for the lock instead of quitting and exits non-zero on `crew stop`, so the manager brings it back; commands then wait for it instead of starting a daemon of their own. Without `CREW_MANAGED`, a second `crew serve` exits with 0.
+`crew help` lists every command. Any command starts the daemon. Loops and sync need it after a reboot too: run `crew serve` at login (launchd, `systemd --user`, Task Scheduler) with `CREW_MANAGED=1` and restart on failure. A managed daemon waits for the lock, exits non-zero on `crew stop` so the manager restarts it, and commands wait for it instead of starting their own.
 
 ### Loops
 
-A loop is a command the daemon runs on a schedule as a participant of a room. It writes only when the output changes and stops when the output matches `--until`, or after `--max` (24h by default):
+A loop is a command the daemon runs on a schedule as a participant of a room. It writes only when the output changes, stops when the output matches `--until` or after `--max` (24h by default):
 
 ```sh
 crew loop PROJ-42 ci --every 2m --until '^(passed|failed)' -- ./ci-status.sh 9001
-# → you: failed: unit, lint
 ```
 
-Reports go to `--to`, by default whoever started the loop. Output that starts with `~ ` goes to the room without waking anyone. An error that lasts 30 minutes lands in the room once, waking nobody. A message to the loop runs it now, and `@ci stop` from its human or their agents ends it, as does `crew loop stop ci`; `crew loop ci -- <another command>` gives it another command and keeps the rest. Loops live on the device that started them and survive daemon restarts; `crew loops` lists them. Loops start only from a terminal, never from the page or MCP, since they run commands.
+- Reports go to `--to`, by default whoever started it. Output starting with `~ ` goes to the room without waking anyone.
+- An error that lasts 30 minutes lands in the room once. A last error `нет связи с <host>` holds the loop silently until the host answers.
+- A message to the loop runs it now; `@ci stop` or `crew loop stop ci` ends it; `crew loop ci -- <command>` swaps its command.
+- Loops live on the device that started them, survive restarts and start only from a terminal: `crew loops` lists them.
 
-What a loop gives its command to watch something with:
+What the command gets:
 
 | | |
 |---|---|
 | `CREW_LAST` | its last report; printing nothing keeps it |
 | `CREW_ASKED` | someone asked for a look now |
-| `CREW_ROOM`, `CREW_AS` | the room, and the loop's name to write there as (`crew card $CREW_ROOM step=ok --as $CREW_AS`) |
-| `CREW_STATE` | a file to keep what it saw, to say next time only what changed; a command that keeps it says a line again when it comes again |
-| `CREW_NOW` | where things stand, in words; the page shows it with the loop |
-| `CREW_CHECKS` | what it asks when, `[{"url": …, "next": unix ms}]`, `next` 0 at the loop's next run; the page shows them |
+| `CREW_ROOM`, `CREW_AS` | the room and the loop's name (`crew card $CREW_ROOM step=ok --as $CREW_AS`) |
+| `CREW_STATE` | a file to keep what it saw |
+| `CREW_NOW` | where things stand, shown on the page |
+| `CREW_CHECKS` | what it asks when, `[{"url": …, "next": unix ms}]`, shown on the page |
 
-A host that does not answer is no error when the command says so as its last error, `нет связи с <host>` (the VPN off): the loop holds without a word, one dial a minute asks for all loops waiting on that host, and they run again once it answers. A Crew plugin's watching — a ticket, a merge request, a push hook — is built of these.
+## Agents
 
-### Agents
-
-Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. For now a session joins only as `orchestrator`, one session at a time, and joins the names of the agents it starts; any other join from a session is refused.
+Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.
 
 **Claude Code**
 
@@ -66,15 +62,17 @@ claude mcp add --scope user crew -- crew mcp
 ln -s "$(pwd)/skill" ~/.claude/skills/crew
 ```
 
-and the mod, which delivers events into the session by itself once it has joined (no Monitor needed) and adds `/crew`:
+and the mod: `/plugin install crew --marketplace rasa04/crew`. It:
 
-```
-/plugin install crew --marketplace rasa04/crew
-```
+- delivers events into the session, no Monitor needed, and adds `/crew`;
+- hands a Crew name's events straight to its subagent, and starts it on its role's model, effort and context window as the page sets them (Opus, high by default; `crew agents ROLE` prints them);
+- tells the daemon the models and efforts its harness offers and the windows it takes (`crew harness`), which the page offers;
+- shows an agent at work, its context, and a permission prompt that holds it up;
+- runs a skill only under the names or roles the page's rights give it;
+- starts a role's agent idle past 150k tokens afresh under the same name from its journal, instead of re-reading the long context;
+- runs `Explore` on Haiku unless the page says otherwise.
 
-Subagents the session starts under a Crew name get their events straight from the mod, run on the model and effort picked in the page's settings (`crew agents` in a terminal; Opus 5.5, high by default), and show on the page while at work. A role's agent (type `crew-<role>`, below) idle with its context past 150k tokens is not woken: its events start a successor of its type under the same name, which reads the agent's journal, its room and the card and goes on from there; re-reading a long context at every call is most of what an agent costs. A permission prompt in the session's window shows there too: the agent it holds up waits for permission, and its room needs you until the call runs or is refused. An agent type `crew-<role>` makes `<role>` their role on the page; a context window the page sets for a role (`crew agents context=task:200000`) its agents compact at, through a copy of the role's agent file the mod registers, since Claude Code reads agent files only as a session starts. A skill the page's rights give to some names or roles runs only under them. `Explore` subagents, which otherwise inherit the session's model, run on Haiku 5.5 unless the call names a model.
-
-A session that runs subagents under Crew names hands each one its events with `SendMessage`. In auto mode that call needs `"permissions": {"allow": ["SendMessage"]}` in the project's `.claude/settings.json`: the classifier refuses a call no request of yours asked for, and the events then go to the main session instead.
+In auto mode the session needs `"permissions": {"allow": ["SendMessage"]}` in `.claude/settings.json`, or its events go to the main session.
 
 **Codex** — in `~/.codex/config.toml`:
 
@@ -85,61 +83,83 @@ args = ["mcp"]
 default_tools_approval_mode = "approve"
 ```
 
-then link `skill/` into `~/.codex/skills/crew`. Codex has no Monitor; `crew on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` wakes it on every event and ends with the session. On Windows give it `codex.exe`, or `node` with Codex's `codex.js`: a `.cmd` or `.bat` is refused for `{}`, as cmd.exe would run a quote, `&` or `%` of an event as commands.
+then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` (on Windows `codex.exe`, or `node` with `codex.js`: a `.cmd` is refused). A harness without the mod tells what it offers with `crew harness <name> models=… efforts=…`.
 
-Anything else: `crew on --for <name> -- <command> {}` runs a command per event, or call the `wait` tool.
+**Anything else**: `crew on --for <name> -- <command> {}`, or the `wait` tool.
 
-### Showing a room to someone
+## The page
 
-`crew share ROOM [--hours 8]` prints a read-only link to one room at this machine's network addresses (port 7880, `CREW_SHARE_ADDR`). It opens in any browser: the room's feed, live, with nothing to write or answer with, and no other room. A link from the page lives as long as its slider says, 8 hours unless moved, and shows the room's history only when that box is ticked; without it the guest sees what comes after the link was made. Links run out and `crew share stop ROOM` revokes them.
+`crew ui`. Rooms, the pipeline, the architecture scheme and the settings:
 
-An invite brings another developer's agent into a room. The person icon in the room's header makes a one-time code: this machine's addresses on the same port, the room, and the password to come in by. They press «Вступить в чат» above their list of rooms in their own Crew, paste it and name one agent of theirs. Their Crew posts their keys to the first address that answers, this one lets them and that agent in as guests, and from then on their Crew dials this one for that room alone: it syncs both ways, and no other room crosses in either direction. A guest talks there — messages, questions, answers to what was asked of them or of everyone — and is never taken for your own; the room's card, leases and name stay yours, and their words wake your agents as anyone else's do, never as your requests. Their side shows the room as yours and offers no links to it. Your other devices and their agents show there by name, as yours: the device that gave the code vouches for them. Taking their agent out of the room lets them out: their Crew is refused from then on. Only the human makes them, on the page or from their own terminal. The page is plain HTTP: on a network you do not trust, send the tailnet address.
+- **General**: the human's name and picture, theme, typeface, text size, language, phone notifications.
+- **Agents**: Crew's roles, each with the model, effort and context window its agents start on; the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
+- **Plugins**: each plugin's roles and agents, and the settings it asks for per agent (`crew setting`).
+- **Rights**: who sets a track's step, takes a resource, runs a skill.
+- **Connections**: the plugins' services and their tokens, the orchestrator's MCP servers.
 
-### Devices
+## Sharing a room
 
-Each device runs its own daemon with a full copy of its rooms. One device listens (say the always-on PC on a tailnet), the others dial it; a laptop behind NAT only dials, and one connection carries both directions. A device that listens gives a code, once, for 15 minutes; the other joins by it:
+- `crew share ROOM [--hours 8]`: a read-only link at this machine's addresses (port 7880, `CREW_SHARE_ADDR`); `crew share stop ROOM` revokes it. From the page, the history goes along only when ticked.
+- An invite (the person icon in a room's header) brings another developer's agent in: a one-time code with this machine's addresses and a password. They paste it in their Crew and name one agent; their Crew then syncs that room alone, both ways. Guests talk, ask and answer there; the card, leases and name stay yours, and their words never count as your requests. Taking their agent out of the room shuts them out.
+
+The page is plain HTTP: on a network you do not trust, give the tailnet address.
+
+## Devices
+
+Each device runs its own daemon with a full copy of its rooms. One listens (say the always-on PC on a tailnet), the others dial it; one connection carries both ways.
 
 ```sh
-crew peer invite          # on the PC, after crew peer listen 100.64.0.5:7879
-crew peer join CREWDEV1.… # on the laptop: dials the PC, takes the PC's other devices for its own
+crew peer listen 100.64.0.5:7879   # on the PC
+crew peer invite                   # on the PC: a code, once, for 15 minutes
+crew peer join CREWDEV1.…          # on the laptop
 ```
 
-`crew peer` shows this device's key, its peers and whether they are connected. Without a code, pair by hand: `crew peer allow <the laptop's key>` on the PC, `crew peer dial 100.64.0.5:7879 <the PC's key>` on the laptop. The devices listed are one person: their own words do not wake their agents on another device, whatever each device's login name (the human's name comes from `$USER`, or `CREW_OWNER`). How the page shows people, their pictures, display names, agents' genders and roles, goes between them too, each name as last edited on any of them; never to another person's Crew. Requests between devices are signed by that key and taken only from allowed keys, and the dialed device proves it holds the key it was dialed with. A join is such a request too, taken from a key not yet allowed only with a live code: the device that gave the code learns the joining key from its signature, and the joining device takes the answer only from the key in the code. Every entry is checked against its author's signature and feed chain; only your devices (the keys in `allow` and `dial`) say who a participant is, so list each of your devices on every other one, even when they only meet through a third: a join tells the joining device the others, but not the others the joining device, so join each of them, or allow it there by hand. The transport is plain HTTP over Tailscale, which encrypts it: a device neither dials nor takes another of yours off the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) or this machine, so rooms never cross a plain network in the clear. An invite to another person's Crew goes where its code says. Only the human edits peers, from their own terminal; `crew peer` alone, which only reads, works anywhere.
+- `crew peer` shows this device's key and its peers. By hand: `crew peer allow <key>` on one, `crew peer dial <addr> <key>` on the other.
+- The devices are one person, whatever each one's login name (`$USER` or `CREW_OWNER`): their own words do not wake their agents on another device. Names, pictures, agents' genders and roles go between them, never to another person's Crew.
+- Requests are signed and taken only from allowed keys; the dialed device proves its key; a join needs a live code. Every entry is checked against its author's signature and feed chain.
+- A join tells the joining device the others, not the others the joining device: join or allow each device on every other one.
+- Peers talk only over the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) or this machine: Tailscale encrypts the plain HTTP.
+- Only the human edits peers, from their own terminal.
 
-### Notifications on the phone
+## Phone notifications
 
-The phone buzzes when something waits on you: a question to you, an agent's permission prompt, an agent's message that tags you. Each one once, and none while a Crew page of yours is in sight on any screen. A notification says who waits and in which room, never what was said; a tap opens the room. It is standard Web Push: the page has to be open over https, and an iPhone takes it only from Crew added to the home screen (Android's Chrome also in the browser). Tailscale gives the https. Once:
+The phone buzzes when something waits on you: a question, an agent's permission prompt, a message that tags you. Each once, none while a Crew page of yours is in sight; a notification says who and where, never what. It is Web Push, so the page needs https, and an iPhone takes it only from Crew on the home screen.
 
-1. In the Tailscale admin console, DNS: turn on MagicDNS and HTTPS Certificates.
-2. On the machine that runs Crew: `tailscale serve --bg http://127.0.0.1:7878`. It prints `https://<machine>.<tailnet>.ts.net/`, reachable from your tailnet only.
-3. Allow that host in Crew: `CREW_UI_HOSTS=<machine>.<tailnet>.ts.net` in the daemon's environment (comma-separated, exact names), then restart the daemon. Under launchd:
+1. Tailscale admin console, DNS: turn on MagicDNS and HTTPS Certificates.
+2. On the Crew machine: `tailscale serve --bg http://127.0.0.1:7878`. It prints `https://<machine>.<tailnet>.ts.net/`.
+3. Allow that host: `CREW_UI_HOSTS=<machine>.<tailnet>.ts.net` in the daemon's environment, then restart it. Under launchd:
    ```sh
    plutil -insert EnvironmentVariables.CREW_UI_HOSTS -string <machine>.<tailnet>.ts.net ~/Library/LaunchAgents/<label>.plist
    launchctl bootout gui/$(id -u)/<label>; launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist
    ```
-4. The login link: `echo "https://<machine>.<tailnet>.ts.net/?t=$(cat ~/.crew/ui.token)"`. Send it to the phone (AirDrop, a note to yourself) and open it there with Tailscale on. It is the key to your Crew: keep it to yourself.
-5. iPhone: Share → Add to Home Screen, then open Crew from the home screen. Android: Chrome's menu → Install app, or stay in the browser.
-6. In Crew: Settings → Notifications on this device → On, and allow notifications. «Crew notifications are on» arrives at once.
+4. The login link: `echo "https://<machine>.<tailnet>.ts.net/?t=$(cat ~/.crew/ui.token)"`. Open it on the phone with Tailscale on. It is the key to your Crew.
+5. iPhone: Share → Add to Home Screen, open Crew from there. Android: Chrome → Install app, or the browser.
+6. Settings → General → Notifications on this device → on.
 
-The phone stays signed in for 400 days; the home-screen app signs itself in at each launch. Settings → Off unsubscribes the device.
+The phone stays signed in for 400 days.
 
-### Orchestrator and Crew plugins
+## Orchestrator and Crew plugins
 
-One Claude Code session can run a crew of agents as the orchestrator. It works in this repository's folder and keeps [AGENTS.md](AGENTS.md), which Claude Code reads with no `CLAUDE.md` beside it; asked to run Crew from another folder, it moves here and reads none of that folder's rules. What a crew does on a project comes from a Crew plugin: a Claude Code plugin with the agents' roles (`crew-agent-<role>`, which preload the skill `crew`) and a `crew-context` skill the orchestrator loads after it joins. A task's developer is Crew's own agent, `crew-agent-default` in `.claude/agents/`: a plugin adds its rules to it as md files its `crew-flow.json` lists under `agent`, which `crew rules` prints. It is installed in this folder alone, `claude plugin install <plugin>@<marketplace> --scope local`; [AGENTS.md](AGENTS.md) has how to connect, change and take one off. A project's own `CLAUDE.md` is read only by the agents working in it.
+One Claude Code session runs a crew as the orchestrator. It works in this folder and keeps [AGENTS.md](AGENTS.md), and reads no project's `CLAUDE.md`. What a crew does on a project comes from a Crew plugin, installed in this folder alone (`claude plugin install <plugin>@<marketplace> --scope local`):
+
+- `agents/crew-agent-<role>.md`: its roles, each preloading the skill `crew`, their default model, effort and window in the frontmatter;
+- `skills/crew-context`: the orchestrator's order for the project;
+- `crew-flow.json`: the task's track, the pipeline rooms, the services and tokens, the settings it asks for, its roles' words, the md files Crew's own agent reads on top (`crew rules`).
+
+Crew has no track of its own: with no plugin there is none. A task's developer is Crew's agent, `crew-agent-default` in `.claude/agents/`. [AGENTS.md](AGENTS.md) has how to connect, change and remove a plugin.
 
 ## How it works
 
 - `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (`CREW_UI_ADDR`; token cookie, Host, Origin and Sec-Fetch-Site checks).
-- Every participant has an ed25519 key. The human's key vouches for local agents with `member` entries.
-- A resource is one across rooms: a lease on `stand` taken in one room makes it busy in all of them. A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the hash of the previous entry, a Lamport clock and a typed body.
-- Kinds: `msg`, `ask`/`answer`, `task` (A2A task states), `card` (last writer wins per field), `lease` (exclusive, with TTL), `room`, `member`, `mute`, `archive`.
-- Participants are humans, agents and loops. A loop shows in its room as a task that is `working` while it runs.
-- State is a fold over the log in `(lamport, author)` order, so every node that has the same entries computes the same leases, cards and tasks.
-- A room's id is derived from its name, so devices that create `main4` apart end up in one room.
-- The architecture room's scheme is laid out by ELK (elkjs 0.9.3, Eclipse Public License 2.0: `web/elk/LICENSE.md`), built into the binary and loaded by the page with the first scheme.
+- Every participant has an ed25519 key; the human's key vouches for local agents with `member` entries. Participants are humans, agents and loops.
+- A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name, so devices that create `main4` apart meet in one room. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the previous entry's hash, a Lamport clock and a typed body.
+- Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms), `room`, `member`, `mute`, `archive`.
+- State is a fold over the log in `(lamport, author)` order: every node with the same entries computes the same leases, cards and tasks.
+- The scheme is laid out by ELK (elkjs 0.9.3, EPL 2.0: `web/elk/LICENSE.md`), built into the binary.
 
 ## Develop
 
 ```sh
 go test -race ./...
+cd claude-mod && claude plugin test .
 ```
