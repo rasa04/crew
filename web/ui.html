@@ -204,13 +204,14 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .stepRail.aside { --n: 1; flex: 0 0 72px; padding-left: 10px; border-left: 1px dashed var(--line); }
 .stepRail.aside::before { display: none; }
 .stepRail.aside .some { --c: var(--muted); }
-.trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 14px; padding: 9px 14px; cursor: pointer; transition: background-color .12s; }
+.trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 12px; padding: 6px 14px; cursor: pointer; transition: background-color .12s; } /* a task in one line: its name, its status by its face */
 .trow .pres, .agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
-.trow .av { width: 26px; height: 26px; }
+.trow .av { width: 22px; height: 22px; }
+.trow .pres > .mood { left: -6px; top: -6px; }
 .trow:hover, .trow:focus-visible, .agRow[tabindex]:hover, .agRow[tabindex]:focus-visible, .loopTile:hover, .loopTile:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
-.trow .lbl > b { font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trow .lbl { min-width: 0; }
-.trow .preview { display: flex; min-width: 0; margin-top: 3px; }
+.trow .lbl > b { flex: 0 1 auto; min-width: 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trow .lbl { display: flex; flex-direction: row; align-items: center; gap: 10px; min-width: 0; }
+.trow .preview { display: flex; flex: 0 2 auto; min-width: 0; max-width: 55%; margin-left: auto; }
 /* A long status note stops short of the face, cut with dots: the whole of it is in its tooltip. */
 .trow .preview .stage { flex: 0 1 auto; min-width: 0; }
 .trow .preview .stage > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -5142,9 +5143,11 @@ async function renderHome() {
   rail.style.setProperty('--n', STEPS.length);
   T.steps.dropped = T.stepShort.dropped = T.dropped;
   const aside = at('dropped').length ? el('div', 'stepRail aside', stepBtn('dropped')) : null; // off the line: no step of the track
-  const trow = ({r}) => open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', r.dropped ? r.dropped : asked.has(r.name) ? need(r) : chip(r))),
-    r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible)), r.responsible), r.responsible) : el('span'), // the face says who and how; its tooltip, in words
-    el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name);
+  // A task in one line: its status by its face, unless the status only says the step it stands under.
+  const said = t => { const c = t.r.dropped ? t.r.dropped : asked.has(t.r.name) ? need(t.r) : chip(t.r); return c && typeof c === 'object' && c.textContent.trim().toLowerCase() === (T.steps[stage(t)] || '').toLowerCase() ? null : c; };
+  const trow = t => { const {r} = t; return open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), el('span', 'preview', said(t))),
+    r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible, false, true)), r.responsible), r.responsible) : el('span'), // the face says who and how, its tooltip in words; idle, no zzz
+    el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name); };
   const steps = homePick ? [homePick] : [...STEPS, 'dropped'].filter(k => at(k).length);
   const groups = steps.map(k => [el('h4', 'subH', glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length))), at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)]).flat();
   // The questions: who asks, in which room, what, and its answers.
