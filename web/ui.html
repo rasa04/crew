@@ -102,6 +102,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .sheet.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .sheet.roster > * { border-top: 1px solid var(--line); margin-top: -1px; }
 .sheet.roster > .srow { min-height: 40px; padding-block: 5px; }
+@media (hover: hover) { .sheet.roster .srow > .x { opacity: 0; } .sheet.roster .srow:hover > .x, .sheet.roster .srow > .x:focus-visible { opacity: 1; } } /* the way out shows on the row in hand */
 .subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
 .subH:first-child { margin-top: 0; }
 /* Crew's page folds a step's tasks away under its head, as the room list does a status's; a head is no text to pick. */
@@ -1494,7 +1495,7 @@ const T = RU ? {
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'войди через /mcp в сессии оркестратора', mcpStates: {ready: 'подключён', auth: 'нужен вход', pending: 'подключается', failed: 'ошибка'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
-  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1546,7 +1547,7 @@ const T = RU ? {
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "sign in with /mcp in the orchestrator's session", mcpStates: {ready: 'connected', auth: 'sign-in needed', pending: 'connecting', failed: 'failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
-  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -5041,15 +5042,18 @@ function agentRows(p) {
     ...ROLE_ORDER.map(r => srow(T.roles[r], null,
       seg(`${T.context}: ${T.roles[r]}`, p.context?.[r], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], async v => !!(await post0('/api/agents', {context: {[r]: v}})))))];
 }
-// The agents of this device, by role: a face, a name, and the gender that
-// gives the face and how it speaks of itself; the first join gives the one fewer have.
-// The agents' genders, a sign each: Crew's own, then each plugin's under its name, by the roles it brings.
+// The agents of this device: a face, a name, and the gender that gives the face and how it speaks of itself
+// (the first join gives the one fewer have); Crew's own, then each plugin's under its name, by the roles it brings.
+// An agent no longer wanted goes: its name, gender and role off this device, until it joins again.
 function rosterSecs() {
   const row = n => {
     const g = seg(shown(n), people[n].gender, [['she', '♀\uFE0E'], ['he', '♂\uFE0E']], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
     g.classList.add('gender');
     g.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', [T.she, T.he][i]));
-    return srow(agName(n), null, g);
+    const drop = btn('icon x', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
+      if (await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''})) { await loadPeople(); renderSettings(); }
+    }));
+    return srow(agName(n), null, g, n === me ? null : drop);
   };
   const names = Object.keys(people).filter(n => people[n].gender).sort((a, b) => roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
   const plugs = (FLOW.plugins || []).map(p => [p.name, names.filter(n => p.roles.includes(people[n].role))]), theirs = new Set(plugs.flatMap(([, ns]) => ns));
