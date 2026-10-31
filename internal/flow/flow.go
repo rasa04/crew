@@ -90,8 +90,16 @@ type Plugin struct {
 	Name     string               `json:"name"`
 	Version  string               `json:"version,omitempty"`
 	Settings []Setting            `json:"settings"`
-	Roles    []string             `json:"roles"`
+	Roles    []string             `json:"roles"` // in the order its flow file names them, the rest after
+	Words    []RoleWords          `json:"words"`
 	Starts   map[string]RoleStart `json:"starts"`
+}
+
+// RoleWords: how the page names a plugin's role, one agent and several, by language.
+type RoleWords struct {
+	Role  string            `json:"role"`
+	Label map[string]string `json:"label,omitempty"`
+	Many  map[string]string `json:"many,omitempty"`
 }
 
 // RoleStart: the model, effort and window a role's file starts its agents on;
@@ -128,6 +136,7 @@ type Flow struct {
 	Connect  []Connection              `json:"connections"`
 	Agent    []string                  `json:"agent"`              // the plugin's md files Crew's agent, the default one, reads on top of its role: from the plugin's root, absolute once loaded
 	Settings []Setting                 `json:"settings,omitempty"` // a plugin's own; once loaded, under its plugin
+	Words    []RoleWords               `json:"roles,omitempty"`    // its roles' words, in its order; once loaded, under its plugin
 	Plugins  []Plugin                  `json:"plugins"`            // filled by Load: the plugins the flow came from
 }
 
@@ -163,7 +172,12 @@ func Load(config string) Flow {
 				r := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), "crew-agent-"), ".md")
 				roles, starts[r] = append(roles, r), startOf(p)
 			}
-			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), roles, starts})
+			rank := func(r string) int { // the flow file's order, the roles it leaves out after
+				i := slices.IndexFunc(f.Words, func(w RoleWords) bool { return w.Role == r })
+				return cmp.Or(i+1, len(f.Words)+1)
+			}
+			slices.SortStableFunc(roles, func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
+			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), roles, append([]RoleWords{}, f.Words...), starts})
 		}
 	}
 	return out

@@ -217,8 +217,6 @@ var commands = map[string]command{
 		}
 		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"])}, &h)
 	}},
-	// The testers' word from before plugins brought their settings: their roles in a session started then still say it.
-	"tester": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, append([]string{"testers"}, x.pos...), x.fl) }},
 	"rights": {run: func(x call) error {
 		var r fold.Rights
 		if err := x.c.Get("/api/rights", &r); err != nil {
