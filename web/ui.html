@@ -1700,7 +1700,7 @@ const T = RU ? {
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
-  withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`,
+  withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, tipIdle: 'ждёт задач', tipOff: 'не в Crew',
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
@@ -1753,7 +1753,7 @@ const T = RU ? {
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
-  withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`,
+  withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, tipIdle: 'waiting for work', tipOff: 'not in Crew',
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
@@ -3806,7 +3806,8 @@ function agentTip(name) {
   const r = roomOf(name), w = r && where(r.track);
   const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
-  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
+  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}`
+    : loadOf(name) === 'chill' ? T.tipIdle : T.tipOff; // nothing on: free in Crew, or out of it
   const c = ctxs[name], p = c ? ctxPct(c) : 0, fill = el('i'), day = spent.agents[name];
   fill.style.width = Math.min(p, 100) + '%';
   const rows = [r && el('b', '', r.topic || r.name), w && el('span', 'st ' + w.cls, glyph(w.k), w.text), now && el('span', 'do', now),
@@ -5413,7 +5414,7 @@ function agentTile(n, j) {
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
-  if (n === me) return tile;
+  if (n === me || people[n]?.role === 'orchestrator') return tile; // the session in Crew is no agent to drop
   const drop = btn('sdrop', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
     if (!(await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''}))) return;
     await tile.animate([{opacity: 1, scale: 1}, {opacity: 0, scale: .8}], {duration: 220, easing: 'ease-in', fill: 'forwards'}).finished;
