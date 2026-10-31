@@ -62,6 +62,7 @@ Usage:
   crew harness [NAME models=A,B efforts=X,Y]  what the orchestrator's harness offers agents; its session's mod tells
   crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
+  crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
   crew context TRANSCRIPT                   how full a Claude Code transcript's context is: its last reply's input tokens, 0 unknown
@@ -658,6 +659,25 @@ func settingCmd(c *client.Client, pos []string, fl map[string]string) error {
 
 func agentsCmd(c *client.Client, pos []string) error {
 	var p agent.Prefs
+	if len(pos) == 1 && !strings.Contains(pos[0], "=") { // a role's start, for an orchestrator to pass in its spawn call
+		if err := c.Get("/api/agents", &p); err != nil {
+			return err
+		}
+		r := pos[0]
+		model, effort := cmp.Or(p.Models[r], p.Model), cmp.Or(p.Efforts[r], p.Effort)
+		if r == "orchestrator" { // a session on its own, not the agents'
+			model, effort = p.Models[r], p.Efforts[r]
+		}
+		var out []string // what is set: the rest is the harness's own
+		for k, v := range map[string]string{"model": model, "effort": effort, "context": strconv.Itoa(p.Context[r])} {
+			if v != "" && v != "0" {
+				out = append(out, k+"="+v)
+			}
+		}
+		slices.Sort(out)
+		fmt.Println(strings.Join(out, " "))
+		return nil
+	}
 	if len(pos) > 0 {
 		f, err := kv(pos, "model", "effort", "explore", "context")
 		if err != nil {
