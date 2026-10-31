@@ -1443,6 +1443,10 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
 #tip .agent .st { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
 #tip .agent .st svg { width: 12px; height: 12px; flex: none; }
+#tip .agent .load { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
+#tip .agent .load i { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; flex: none; background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+#tip .agent .load.work { color: var(--green); } #tip .agent .load.work i { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); }
+#tip .agent .load.chill { color: var(--fg); } #tip .agent .load.chill i { background: var(--accent); box-shadow: none; }
 #tip .agent .st.ok { color: var(--green); } #tip .agent .st.run { color: var(--accent-text); } #tip .agent .st.fail { color: var(--red); } #tip .agent .st.part { color: var(--amber); } #tip .agent .st.due { color: var(--link); } #tip .agent .st.merged { color: var(--violet); }
 #tip .agent .ctx { display: flex; align-items: center; gap: 8px; font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
 #tip .agent .bar { flex: none; width: 48px; height: 4px; border-radius: 2px; background: var(--sel); overflow: hidden; }
@@ -1700,7 +1704,7 @@ const T = RU ? {
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
-  withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, tipIdle: 'ждёт задач', tipOff: 'не в Crew',
+  withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, loadOne: {work: ['занят', 'занята'], chill: ['свободен', 'свободна'], off: ['неактивен', 'неактивна']},
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
@@ -1753,7 +1757,7 @@ const T = RU ? {
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
-  withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, tipIdle: 'waiting for work', tipOff: 'not in Crew',
+  withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, loadOne: {work: 'busy', chill: 'free', off: 'inactive'},
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
@@ -3806,14 +3810,14 @@ function agentTip(name) {
   const r = roomOf(name), w = r && where(r.track);
   const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
-  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : isBusy(name) ? T.working : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}`
-    : loadOf(name) === 'chill' ? T.tipIdle : T.tipOff; // nothing on: free in Crew, or out of it
+  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
+  const ld = loadOf(name), word = [T.loadOne[ld]].flat()[people[name]?.gender === 'she' ? 1 : 0] || T.loadOne[ld]; // busy, free or inactive, as the settings group it
   const c = ctxs[name], p = c ? ctxPct(c) : 0, fill = el('i'), day = spent.agents[name];
   fill.style.width = Math.min(p, 100) + '%';
-  const rows = [r && el('b', '', r.topic || r.name), w && el('span', 'st ' + w.cls, glyph(w.k), w.text), now && el('span', 'do', now),
+  const rows = [r && el('b', '', r.topic || r.name), w && el('span', 'st ' + w.cls, glyph(w.k), w.text), el('span', 'load ' + ld, el('i'), word), now && el('span', 'do', now),
     c && el('span', 'ctx ' + (p >= 85 ? 'fail' : p >= 60 ? 'part' : 'ok'), el('span', 'bar', fill), T.ctxOf(p, kTok(c.tokens), kTok(c.window))),
     day && el('span', 'ctx', T.dayTip(span(day.work), kTok(day.cost)))].filter(Boolean);
-  return rows.length ? el('div', 'agent', ...rows) : null;
+  return el('div', 'agent', ...rows);
 }
 function dots(name) {
   const d = el('span', 'dots', el('i'), el('i'), el('i'));
