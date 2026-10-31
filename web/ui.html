@@ -19,6 +19,7 @@
   --bg: light-dark(#ffffff, #151515); --side: light-dark(#f7f7f5, #111111); --panel: light-dark(#f3f3f1, #212121); --fg: light-dark(#1f1e1d, #ecebe8);
   --muted: light-dark(#666560, #9b9993); --line: light-dark(#e6e5e1, #2a2a2a); --hover: light-dark(#efeeea, #1d1d1d); --sel: light-dark(#e7e6e2, #333333);
   --card: light-dark(#eeeeeb, #1b1b1a); /* an open folder's backing */
+  --isle: light-dark(#fbfbfa, #19191b); --isle-card: light-dark(#efefec, #232325); /* the left column's islands, an open folder in them */
   --btn: light-dark(#ecebe8, #383838); --accent: light-dark(#6a3ee0, #9b80ff); --accent-text: light-dark(#5b2fd0, #a990ff); --accent-bg: light-dark(#ece6fd, #2a2340);
   --on-accent: light-dark(#ffffff, #1f1e1d); --code: light-dark(#9a3a9e, #e39be0); --amber: light-dark(#9a5b00, #e8b04a); --amber-bg: light-dark(#fbefd9, #2a2316);
   --green: light-dark(#2f7d4f, #74c08a); --green-bg: light-dark(#e3f2e8, #1a2a1e); --red: light-dark(#b3261e, #f07a78); --red-bg: light-dark(#fbe9e7, #2e1a19);
@@ -59,22 +60,37 @@ ul { list-style: none; margin: 0; padding: 0; }
 .hint { color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
 
 /* nav */
-nav { grid-area: nav; background: var(--side); border-right: 1px solid var(--line); overflow: hidden; padding: 16px 12px; display: flex; flex-direction: column; gap: 20px; }
-/* The name, the pipeline and the settings stay; the rooms scroll between them. */
-nav > .brand, #pipeSec, #prefs { flex: none; }
-#roomsSec { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -12px; padding: 0 12px; }
-.brand { display: flex; align-items: baseline; gap: 8px; padding: 0 6px; flex-wrap: wrap; }
+/* The left column has no backing of its own: over the sky its lists and the human stand as islands, as the header
+   and the box do over the chat. The name, the pipeline and the human stay; the rooms scroll between them. In the
+   settings their tabs stand in the lists' place, and the human's island is the way back. */
+nav { grid-area: nav; --side: var(--isle); --card: var(--isle-card); overflow: hidden; padding: 14px 10px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+nav > .brand, #pipeSec, #setNav, #prefs { flex: none; }
+#pipeSec, #roomsSec, #setNav, #prefs { background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, .22), inset 0 1px 0 rgb(255 255 255 / .05); }
+#pipeSec { padding: 12px 12px 4px; }
+#roomsSec { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 10px; }
+#setNav { display: none; padding: 12px 8px 8px; }
+#setNav h3 { padding: 0 4px; }
+body.settings #setNav { display: block; }
+body.settings :is(#pipeSec, #roomsSec) { display: none; }
+#pipeSec, #roomsSec, #setNav { animation: rise .35s cubic-bezier(.2, .8, .2, 1); } /* each rises in as it shows again */
+.brand { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 4px; flex-wrap: wrap; }
 .brand b { font-size: calc(18px * var(--fs, 1)); letter-spacing: -.01em; }
 /* The bottom: who this is, and the way into the settings. */
-#prefs { margin: -12px -6px -6px; } /* no rule over it: the rooms end, the human stands below */
+#prefs { margin-top: auto; padding: 5px; } /* at the bottom, the rooms' island there or not */
 #prefsBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 #prefsBtn:hover, #prefsBtn:focus-visible { background: var(--hover); outline: none; }
 #prefsBtn.on { background: var(--accent-bg); }
 #prefsBtn .av { width: 30px; height: 30px; font-size: calc(12px * var(--fs, 1)); flex: none; }
 #me { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#prefsBtn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
-#prefsBtn:hover svg { transform: rotate(90deg); color: var(--fg); }
-#prefsBtn.on svg { color: var(--accent-text); }
+#prefsBtn > svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
+#prefsBtn:hover > svg { transform: rotate(90deg); color: var(--fg); }
+#prefsBtn .backLbl { display: none; align-items: center; gap: 10px; min-height: 30px; padding-left: 4px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
+#prefsBtn .backLbl svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: translate .25s cubic-bezier(.2, .8, .2, 1), color .2s; }
+#prefsBtn:hover .backLbl svg { translate: -3px 0; color: var(--fg); }
+body.settings #prefsBtn { background: none; }
+body.settings #prefsBtn:hover, body.settings #prefsBtn:focus-visible { background: var(--hover); }
+body.settings #prefsBtn > :not(.backLbl) { display: none; }
+body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
 /* Pages in place of a room (Crew's own, the settings): sections, each a
    title over a sheet of rows — what it is on the left, the
    control on the right. */
@@ -114,8 +130,8 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .seg button.on { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
 /* Settings: a rail of tabs, its marker gliding to the one picked; a tab a head and glass cards that rise in one
    after another as it opens. A setting is a pill that opens its choices; an agent a face with its sign on it. */
-.setWrap { display: grid; grid-template-columns: 196px minmax(0, 800px); justify-content: center; gap: 36px; align-items: start; }
-.setTabs { position: sticky; top: 26px; display: flex; flex-direction: column; gap: 2px; margin-top: 30px; }
+.setWrap { max-width: 840px; margin: 0 auto; }
+.setTabs { position: relative; display: flex; flex-direction: column; gap: 2px; }
 .setTabs button { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: calc(13.5px * var(--fs, 1)); text-align: left; white-space: nowrap; transition: color .2s; }
 .setTabs button svg { width: 17px; height: 17px; flex: none; transition: color .2s, transform .3s cubic-bezier(.2, .9, .3, 1.4); }
 .setTabs button:hover { background: none; color: var(--fg); }
@@ -133,8 +149,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .paneHead h2 { margin: 0; font-size: calc(23px * var(--fs, 1)); font-weight: 700; letter-spacing: -.015em; }
 .paneHead p { margin: 6px 0 0; max-width: 64ch; color: var(--muted); font-size: calc(13px * var(--fs, 1)); line-height: 1.5; }
 @container (max-width: 760px) {
-  .setWrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .setTabs { position: relative; top: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin-top: 14px; }
+  .setTabs { flex-direction: row; overflow-x: auto; scrollbar-width: none; margin-top: 14px; }
   .setTabs::-webkit-scrollbar { display: none; }
   .setTabs button { padding: 8px 12px; }
 }
@@ -608,7 +623,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder summary .count { font-weight: 500; opacity: .7; }
 .sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
 #roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:is(:hover, .hov) .sortBtn, .sortBtn:focus-visible { opacity: 1; }
-#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 3px 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
+#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 12px 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
 #roomsSec h3 .joinBtn + .sortBtn { margin-left: 4px; } /* apart enough for each its 24 px to hit */
 .joinBtn { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: .75; }
 .joinBtn:hover { opacity: 1; color: var(--fg); background: var(--hover); }
@@ -686,7 +701,7 @@ nav input, nav textarea { user-select: text; -webkit-user-select: text; }
 main { grid-area: feed; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; --gut: max(20px, calc((100% - 960px) / 2)); --head: 66px; /* where the header's island ends */ }
 /* The sky behind the chat (--sky): clouds of fractal noise, violet, teal and a touch of magenta, over a fine grain,
    stars at night, some of them glowing; it stays put as the feed scrolls and shows through the glass of the header and the box. */
-main { background: var(--sky), var(--bg); }
+body { background: var(--sky), var(--bg); } /* behind the left column's islands too */
 /* The header floats over the chat as the composer does, an island of its own: messages run under it. */
 main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: calc(var(--head) - 10px); padding: 0 8px 0 18px; display: flex; align-items: center; gap: 2px;
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
@@ -1587,8 +1602,9 @@ aside summary:hover { color: var(--fg); }
   <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
     <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
+  <section id="setNav"><h3 data-t="settings"></h3></section>
   <div id="prefs">
-    <button id="prefsBtn" type="button"><span class="meAv" aria-hidden="true"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+    <button id="prefsBtn" type="button"><span class="meAv" aria-hidden="true"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="backLbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-t="back"></span></span></button>
   </div>
 </nav>
 <main>
@@ -4017,7 +4033,9 @@ function editField(dd, k, v) {
 async function loadRoom() {
   const settings = room === SETTINGS, home = room === HOME;
   document.body.classList.toggle('home', home && !SHARED); // a phone shows the rooms' list then
+  document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
   $('#prefsBtn').classList.toggle('on', settings);
+  for (const k of ['title', 'ariaLabel']) $('#prefsBtn')[k] = settings ? T.back : T.settings;
   $('#homePage').hidden = !home;
   if (settings || home) {
     document.body.classList.add('noroom');
@@ -5707,8 +5725,12 @@ const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title
 // over the page when it is narrow, its marker gliding to the one picked. A tab opens with its head and its
 // cards rising in; drawn again for a change of its own, it stands still.
 const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug'};
-let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {};
+let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {}, setSeat = () => {};
 addEventListener('resize', () => setPlace());
+// The tabs stand in the left column, in the rooms' island; on a phone, where the column and the page are a screen
+// each, over the page.
+const phone = matchMedia('(max-width: 700px)');
+phone.addEventListener('change', () => setSeat());
 async function renderSettings() {
   const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
   [launch, harness] = [agents || {}, har || {}];
@@ -5755,7 +5777,10 @@ async function renderSettings() {
     return b;
   }));
   show(setTab);
-  $('#settingsPage').replaceChildren(el('div', 'setWrap', bar, pane));
+  const wrap = el('div', 'setWrap', pane);
+  $('#setNav .setTabs')?.remove();
+  (setSeat = () => { phone.matches ? wrap.prepend(bar) : $('#setNav').append(bar); place(); })();
+  $('#settingsPage').replaceChildren(wrap);
   requestAnimationFrame(() => { place(); requestAnimationFrame(() => bar.classList.remove('still')); }); // in place at once, gliding after
 }
 async function post0(path, body) {
@@ -5849,8 +5874,7 @@ function avatarPref() {
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('section', 'scard meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));
 }
-$('#prefsBtn').title = T.settings;
-$('#prefsBtn').setAttribute('aria-label', T.settings); // not the human's name twice, from the avatar and #me
+$('#prefsBtn').title = $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
 $('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
