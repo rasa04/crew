@@ -623,6 +623,10 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, out)
 	})
+	// The MCP servers of the orchestrator's session, whose agents have their tools: how each stands, from its transcript.
+	mux.HandleFunc("GET /api/mcp", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, agent.McpServers(d.busy.PathOf("orchestrator")))
+	})
 	// What the plugins' settings hold, by setting: the page sets them and sees no secret; the socket reads them whole.
 	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		out := map[string]any{}
