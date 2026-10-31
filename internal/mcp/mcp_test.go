@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -117,7 +118,14 @@ func TestMCPProtocol(t *testing.T) {
 // joined or not: its join is refused, and so is a write under it.
 func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 	d, c := startTest(t)
-	other := os.Getppid() + 1 // the other session, the orchestrator now, which joins its agent tess
+	// The other session, the orchestrator now, which joins its agent tess: a live process, as the daemon
+	// lets the orchestrator go when its session's process ends.
+	sleep := exec.Command("sleep", "60")
+	if err := sleep.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sleep.Process.Kill(); sleep.Wait() })
+	other := sleep.Process.Pid
 	for _, n := range []string{"orchestrator", "tess"} {
 		if err := c.Post("/api/join", map[string]any{"name": n, "session": other}, nil); err != nil {
 			t.Fatal(err)
