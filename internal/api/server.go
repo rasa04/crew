@@ -623,27 +623,33 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, out)
 	})
-	// Testers' users on a stand: the page sets them and sees no password; the socket reads them whole.
-	mux.HandleFunc("GET /api/testers", func(w http.ResponseWriter, r *http.Request) {
-		m := agent.LoadTestUsers(d.Dir)
-		if fromUI(r) {
-			writeJSON(w, agent.TestUsersSeen(m))
-			return
+	// What the plugins' settings hold, by setting: the page sets them and sees no secret; the socket reads them whole.
+	mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		out := map[string]any{}
+		for _, p := range flow.Load(flow.Config()).Plugins {
+			for _, st := range p.Settings {
+				m := agent.LoadSetting(d.Dir, st.Key)
+				if out[st.Key] = m; fromUI(r) {
+					out[st.Key] = agent.Seen(st, m)
+				}
+			}
 		}
-		writeJSON(w, m)
+		writeJSON(w, out)
 	})
-	mux.HandleFunc("POST /api/testers", takes(func(r *http.Request, q struct {
-		Name     string  `json:"name"`
-		Login    *string `json:"login"`
-		Password *string `json:"password"`
-		Account  *string `json:"account"`
-		Note     *string `json:"note"`
+	mux.HandleFunc("POST /api/settings", takes(func(r *http.Request, q struct {
+		Key    string             `json:"key"`
+		Name   string             `json:"name"`
+		Fields map[string]*string `json:"fields"`
 	}) (any, error) {
-		m, err := agent.SetTestUser(d.Dir, q.Name, map[string]*string{"login": q.Login, "password": q.Password, "account": q.Account, "note": q.Note})
+		st, ok := flow.Load(flow.Config()).Setting(q.Key)
+		if !ok {
+			return nil, errors.New("no plugin has the setting " + q.Key)
+		}
+		m, err := agent.SetRecord(d.Dir, st, q.Name, q.Fields)
 		if err != nil {
 			return nil, err
 		}
-		return agent.TestUsersSeen(m), nil
+		return agent.Seen(st, m), nil
 	}))
 	// What subagents under Crew names run on; the human sets it on the page.
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {

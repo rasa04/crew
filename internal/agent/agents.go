@@ -1,7 +1,7 @@
 // Package agent is what this device knows of its agents besides what they
 // say in rooms: whether each works now and on what, what they cost, what
-// Claude Code runs them on (agents.json), the testers' users on a stand
-// (testers.json), and the name an agent is given as it joins. None of it is
+// Claude Code runs them on (agents.json), what the plugins' settings hold
+// (settings/), and the name an agent is given as it joins. None of it is
 // signed or synced.
 package agent
 

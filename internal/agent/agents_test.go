@@ -69,6 +69,6 @@ func TestAgentContext(t *testing.T) {
 // were: no field renamed, dropped or added.
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "agents.json", &Prefs{})
-	golden.RoundTrip(t, "testers.json", &map[string]TestUser{})
+	golden.RoundTrip(t, "settings/testers.json", &Records{})
 	golden.RoundTrip(t, "busy.json", &busySaved{})
 }

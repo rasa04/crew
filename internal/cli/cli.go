@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -55,8 +56,8 @@ Usage:
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
-  crew tester [NAME [login=… password=… account=… note=…]]
-                                             testers' users on a stand; NAME --env prints E2E_LOGIN, E2E_PASSWORD, E2E_ACCOUNT for eval
+  crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
+                                             as the plugin names them, for eval; empty takes one off
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
   crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
@@ -199,7 +200,9 @@ var commands = map[string]command{
 	"release": {write: true, run: lease},
 	"name":    {run: func(x call) error { return nameCmd(x.c) }},
 	"person":  {run: func(x call) error { return personCmd(x.c, x.pos) }},
-	"tester":  {flags: []string{"env"}, run: func(x call) error { return testerCmd(x.c, x.pos, x.fl) }},
+	"setting": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, x.pos, x.fl) }},
+	// The testers' word from before plugins brought their settings: their roles in a session started then still say it.
+	"tester": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, append([]string{"testers"}, x.pos...), x.fl) }},
 	"rights": {run: func(x call) error {
 		var r fold.Rights
 		if err := x.c.Get("/api/rights", &r); err != nil {
@@ -574,37 +577,68 @@ func personCmd(c *client.Client, pos []string) error {
 	return c.Post("/api/people", q, &m)
 }
 
-func testerCmd(c *client.Client, pos []string, fl map[string]string) error {
-	if len(pos) <= 1 {
-		var m map[string]agent.TestUser
-		if err := c.Get("/api/testers", &m); err != nil {
-			return err
-		}
-		if len(pos) == 0 { // who has a user: names and logins, no passwords
-			for _, n := range agent.TesterNames(m) {
-				fmt.Printf("%s\t%s\t%s\n", n, m[n].Login, m[n].Account)
+// settingCmd: what a plugin's setting holds. With no key, the plugins'
+// settings; a key, the agents with a record and their fields; a name, its
+// fields, a secret only whether it is set, or with --env all of them as shell
+// exports; fields after the name set them.
+func settingCmd(c *client.Client, pos []string, fl map[string]string) error {
+	f := flow.Load(flow.Config())
+	if len(pos) == 0 {
+		for _, p := range f.Plugins {
+			for _, s := range p.Settings {
+				fmt.Printf("%s\t%s\t%s\n", p.Name, s.Key, s.Role)
 			}
-			return nil
 		}
-		u := m[pos[0]]
-		if fl["env"] == "" {
-			fmt.Printf("login=%s account=%s password=%s\n", u.Login, u.Account, map[bool]string{true: "set", false: "none"}[u.Password != ""])
-			return nil
+		return nil
+	}
+	s, ok := f.Setting(pos[0])
+	if !ok {
+		return errors.New("no plugin has the setting " + pos[0])
+	}
+	if len(pos) > 2 {
+		var keys []string
+		for _, x := range s.Fields {
+			keys = append(keys, x.Key)
 		}
-		env, err := agent.TestUserEnv(pos[0], u)
+		q, err := kv(pos[2:], keys...)
 		if err != nil {
 			return err
 		}
-		fmt.Println(env)
+		var m map[string]any
+		return c.Post("/api/settings", map[string]any{"key": s.Key, "name": pos[1], "fields": q}, &m)
+	}
+	var all map[string]agent.Records
+	if err := c.Get("/api/settings", &all); err != nil {
+		return err
+	}
+	m := all[s.Key]
+	plain := func(r map[string]string) string {
+		var out []string
+		for _, x := range s.Fields {
+			v := r[x.Key]
+			if x.Secret {
+				v = map[bool]string{true: "set", false: "none"}[v != ""]
+			}
+			out = append(out, x.Key+"="+v)
+		}
+		return strings.Join(out, " ")
+	}
+	if len(pos) == 1 {
+		for _, n := range slices.Sorted(maps.Keys(m)) {
+			fmt.Printf("%s\t%s\n", n, plain(m[n]))
+		}
 		return nil
 	}
-	q, err := kv(pos[1:], "login", "password", "account", "note")
+	if fl["env"] == "" {
+		fmt.Println(plain(m[pos[1]]))
+		return nil
+	}
+	env, err := agent.Env(s, pos[1], m[pos[1]])
 	if err != nil {
 		return err
 	}
-	q["name"] = pos[0]
-	var m map[string]any
-	return c.Post("/api/testers", q, &m)
+	fmt.Println(env)
+	return nil
 }
 
 func agentsCmd(c *client.Client, pos []string) error {

@@ -8,11 +8,12 @@
 	{
 		"path": "internal/agent",
 		"imports": [
+			"internal/flow",
 			"internal/store"
 		],
 		"opens": [
 			"agents.json",
-			"testers.json"
+			"settings"
 		]
 	},
 	{

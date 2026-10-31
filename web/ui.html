@@ -140,9 +140,9 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .meCard input:hover { border-color: var(--line); }
 .meCard input:focus { background: var(--bg); border-color: var(--muted); }
 /* Testers: a tester a row — its login, password and account side by side. */
-.tester .lbl { flex: 0 0 140px; }
-.tester .tGrid { flex: 1; display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 6px; }
-@container (max-width: 600px) { .tester { flex-wrap: wrap; } .tester .lbl { flex: 1; } .tester .tGrid { order: 3; flex-basis: 100%; grid-template-columns: 1fr 1fr; } }
+.record .lbl { flex: 0 0 140px; }
+.record .tGrid { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+@container (max-width: 600px) { .record { flex-wrap: wrap; } .record .lbl { flex: 1; } .record .tGrid { order: 3; flex-basis: 100%; } }
 /* Rights: a rule a row, a role a column, a check where the role may. */
 .rightsGrid { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--fs, 1)); }
 .rightsGrid th, .rightsGrid td { height: 42px; padding: 0; border-top: 1px solid var(--line); }
@@ -1488,8 +1488,8 @@ const T = RU ? {
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
-  testers: 'Тестировщики', testersNote: 'У каждого свой юзер на стенде, так они тестируют параллельно. Пароль сюда не возвращается: агент берёт его сам.',
-  login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  plugins: 'Плагины', noSettings: 'Настроек нет',
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1540,8 +1540,8 @@ const T = RU ? {
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
-  testers: 'Testers', testersNote: 'Each has its own user on the stand, so they test side by side. The password never comes back here: the agent takes it itself.',
-  login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
+  plugins: 'Plugins', noSettings: 'No settings',
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -5084,7 +5084,7 @@ function rightsBox(got) {
     }, w));
     add.onclick = () => { const k = key.value.trim(); if (k && draft.size) { map[k] = ROLE_ORDER.filter(w => draft.has(w)); save(); } };
     return [group(title), ...Object.keys(map).sort().map(k => {
-      const drop = btn('icon x', '×', `${T.dropTester}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropTester, () => { delete map[k]; save(); }));
+      const drop = btn('icon x', '×', `${T.dropRec}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropRec, () => { delete map[k]; save(); }));
       return rule(map, k, el('code', '', k), drop);
     }), el('tr', 'add', el('th', '', key), ...marks, el('td', '', add))];
   };
@@ -5296,12 +5296,12 @@ const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title
 // of them over the page when it is narrow. A tab of one section is named after it, which says it once.
 let setTab = prefs.get('setTab') || 'general';
 async function renderSettings() {
-  const [agents, testers, rts, conn, push] = await Promise.all([...['/api/agents', '/api/testers', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)), pushRow()]);
+  const [agents, vals, rts, conn, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections'].map(p => api(p).catch(() => null)), pushRow()]);
   const tabs = [
     ['general', T.general, () => [sec(T.profile, null, avatarPref()), sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())), sec(T.push, null, sheet('', push))]],
     agents && ['launch', T.agents, () => [sec('', T.agentsNote, sheet('', ...agentRows(agents)))]],
     ['roster', T.roster, () => [sec('', T.gendersNote, sheet('roster', ...rosterRows()))]],
-    ['testers', T.testers, () => [sec('', T.testersNote, testersBox(testers || {}))]],
+    FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.map(p => pluginSec(p, vals || {}))],
     ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
     conn?.length && ['connections', T.connections, () => [sec('', null, connBox(conn))]],
   ].filter(Boolean);
@@ -5321,32 +5321,37 @@ async function renderSettings() {
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
 }
-// Testers' users on a stand, one each so they test side by side: set here,
-// read by their agents over the local socket; the page never gets a password.
-const fresh = new Set(); // testers added here and not saved yet: a user comes with its login
-function testersBox(m) {
-  const redraw = async () => { const got = await api('/api/testers').catch(() => null); if (got) box.replaceWith(testersBox(got)); };
-  const save = async (name, f) => { if (await post0('/api/testers', {name, ...f})) { if (f.login) fresh.delete(name); redraw(); } };
+// The Crew plugins and what each asks the human to set on this device, as its flow file says: a record of
+// fields for each agent of a role, read by those agents over the local socket; the page never gets a secret back.
+const say = m => m?.[RU ? 'ru' : 'en'] || m?.en || '';
+const pluginSec = (p, vals) => sec(`${p.name} ${p.version || ''}`.trim(), p.settings.length ? null : T.noSettings,
+  ...p.settings.flatMap(s => [el('h4', 'subH', say(s.label) || s.key), say(s.note) ? el('p', 'hint', say(s.note)) : null, recordBox(s, vals[s.key] || {})]));
+const fresh = new Set(); // agents added here with nothing saved yet, as setting/name
+function recordBox(s, m) {
+  const redraw = async () => { const got = await api('/api/settings').catch(() => null); if (got) box.replaceWith(recordBox(s, got[s.key] || {})); };
+  const save = async (name, f) => { if (await post0('/api/settings', {key: s.key, name, fields: f})) { fresh.delete(`${s.key}/${name}`); redraw(); } };
   const row = (name, u = {}) => {
-    const field = (k, ph) => {
-      const i = el('input');
-      [i.type, i.placeholder, i.value, i.autocomplete] = [k === 'password' ? 'password' : 'text', ph, k === 'password' ? '' : u[k] || '', 'off'];
+    const has = Object.keys(u).length > 0;
+    const field = f => {
+      const i = el('input'), ph = say(f.label) || f.key;
+      [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : ph, f.secret ? '' : u[f.key] || '', 'off'];
       i.setAttribute('aria-label', `${name}: ${ph}`);
-      i.onchange = () => { if (k !== 'login' && !u.login && !i.value) return; save(name, {[k]: i.value}); };
+      i.onchange = () => { if (has || i.value) save(name, {[f.key]: i.value}); };
       i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
       return i;
     };
-    const drop = btn('icon x', '×', `${T.dropTester}: ${shown(name)}`, () => u.login ? sure(drop, T.dropQ(shown(name)), T.dropTesterNote, T.dropTester, () => { fresh.delete(name); save(name, {login: '', password: '', account: '', note: ''}); }) : (fresh.delete(name), redraw()));
-    return el('div', 'srow tester', el('div', 'lbl', agName(name)), el('div', 'tGrid', field('login', T.login), field('password', u.password ? T.passwordSet : T.password), field('account', T.accountField)), drop);
+    const drop = btn('icon x', '×', `${T.dropRec}: ${shown(name)}`, () => has ? sure(drop, T.dropQ(shown(name)), T.dropRecNote, T.dropRec, () => save(name, Object.fromEntries(s.fields.map(f => [f.key, ''])))) : (fresh.delete(`${s.key}/${name}`), redraw()));
+    return el('div', 'srow record', el('div', 'lbl', agName(name)), el('div', 'tGrid', ...s.fields.map(field)), drop);
   };
-  const names = [...Object.keys(m).sort(), ...[...fresh].filter(n => !m[n])];
-  // A user for an agent that tests and has none yet.
-  const add = el('select'), addBtn = el('button', '', T.addTester);
-  add.append(...Object.keys(people).filter(n => people[n].role === 'tester' && !names.includes(n)).sort().map(n => { const o = el('option', '', shown(n)); o.value = n; return o; }));
-  add.setAttribute('aria-label', T.addTester);
+  const names = [...Object.keys(m).sort(), ...[...fresh].filter(k => k.startsWith(s.key + '/')).map(k => k.slice(s.key.length + 1)).filter(n => !m[n])];
+  // A record for an agent of the role that has none yet.
+  const add = el('select'), addBtn = el('button', '', T.addRec);
+  add.append(...Object.keys(people).filter(n => people[n].role === s.role && !names.includes(n)).sort().map(n => { const o = el('option', '', shown(n)); o.value = n; return o; }));
+  add.setAttribute('aria-label', T.addRec);
   addBtn.type = 'button';
-  addBtn.onclick = () => { if (add.value) { fresh.add(add.value); redraw(); } };
-  const box = sheet('testers', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'srow', add, addBtn) : null);  return box;
+  addBtn.onclick = () => { if (add.value) { fresh.add(`${s.key}/${add.value}`); redraw(); } };
+  const box = sheet('', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'srow', add, addBtn) : null);
+  return box;
 }
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
 // loadFlow: the track's steps, their words and glyphs, and the pipeline's order, from the Crew plugins.

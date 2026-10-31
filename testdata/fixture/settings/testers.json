@@ -1,7 +1,7 @@
 {
   "tester": {
+    "account": "main4",
     "login": "tester@example.com",
-    "password": "made-up",
-    "account": "main4"
+    "password": "made-up"
   }
 }
