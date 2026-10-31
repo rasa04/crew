@@ -550,13 +550,16 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
 }
 
 // tellHarness: what this harness offers agents, told to the daemon once a load, as the session enters Crew —
-// the models its own model setting lists (its default is no model), and the levels its effort takes.
+// the models its own model setting lists (its default is no model), the levels its effort takes, and the
+// windows an agent may compact at, the most no more than its model's.
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] // TurnStepInput.effort, the engine's own
+const AGENT_WINDOW = [100_000, 1_000_000] // what an agent spec's autoCompactWindow takes
 async function tellHarness($: EngineInterface, m: Mod) {
   if (m.told) return
   m.told = true
   const models = ((await $.config.list()).find(r => r.key === 'model')?.options ?? []).filter(o => o !== 'default')
-  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`])
+  const window = await $.session.usage().then(u => Math.min(AGENT_WINDOW[1], u.context.window || AGENT_WINDOW[1]), () => AGENT_WINDOW[1])
+  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`])
 }
 
 // ownRole: the role of the name the session joined as, for its own steps; none for a subagent's.

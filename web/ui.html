@@ -153,6 +153,13 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .spill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 55%, transparent);
   font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, background .18s, translate .18s; }
 .spill small { color: var(--muted); font-size: inherit; }
+.sslide { gap: 10px; padding-right: 8px; }
+.sslide input[type=range] { width: 140px; }
+.sslide b { min-width: 4.2ch; font-variant-numeric: tabular-nums; }
+.sslide.unset b { color: var(--muted); font-weight: 500; }
+.sslide.unset input[type=range] { opacity: .45; } /* none set: the thumb at the most, the role's own in force */
+.sslide .clr { width: 20px; height: 20px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(14px * var(--fs, 1)); line-height: 1; }
+.sslide .clr:hover { background: var(--hover); color: var(--fg); }
 .spill b { font-weight: 600; }
 .spill svg { width: 14px; height: 14px; color: var(--muted); transition: rotate .25s cubic-bezier(.2, .8, .2, 1); }
 .spill:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 9%, transparent); }
@@ -1642,7 +1649,7 @@ const T = RU ? {
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
-  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
   tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
@@ -1695,7 +1702,7 @@ const T = RU ? {
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
-  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
   tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
@@ -5290,6 +5297,33 @@ let launch = {}, harness = {};
 const modelName = m => m.replace(/^claude-/, '').replace(/\[1m\]$/, ' 1M').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/^opusplan$/, 'opus plan').replace(/^./, c => c.toUpperCase());
 const harnessModels = own => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => own || m !== 'opusplan').map(m => [m, modelName(m)]);
 const harnessEfforts = () => (harness.efforts?.length ? harness.efforts : ['medium', 'high', 'xhigh']).map(e => [e, T.efforts[e] || e]);
+// ctxSlide: a role's window on a slider, from the least an agent works in (or what the harness takes, if more)
+// to the most the harness and its model take; set as it is let go, × gives the role its own again.
+function ctxSlide(k) {
+  const own = k === 'orchestrator', lo = own ? 64000 : Math.max(64000, harness.minWindow || 100000), hi = harness.maxWindow || 1000000;
+  const r = el('input'), val = el('b'), clear = btn('clr', '×', T.ctxOwn, async () => {
+    const got = await post0('/api/agents', {context: {[k]: 0}});
+    if (got) { launch = got; show(launch.context?.[k], true); }
+  });
+  Object.assign(r, {type: 'range', min: lo, max: hi, step: 1000});
+  r.setAttribute('aria-label', `${T.context}: ${k}`);
+  const wrap = el('span', 'spill sslide', el('small', '', T.context), r, val, clear);
+  const show = (v, move) => {
+    if (move) r.value = v || hi;
+    r.style.setProperty('--fill', (r.value - lo) / (hi - lo) * 100 + '%');
+    val.textContent = v ? kTok(+v) : own ? T.inherit : T.fromFile;
+    wrap.classList.toggle('unset', !v);
+    clear.hidden = !v;
+  };
+  r.oninput = () => show(r.value);
+  r.onchange = async () => {
+    const got = await post0('/api/agents', {context: {[k]: +r.value}});
+    if (got) launch = got;
+    show(launch.context?.[k], true);
+  };
+  show(launch.context?.[k], true);
+  return wrap;
+}
 function roleLaunch(k) {
   const own = k === 'orchestrator', MODELS = harnessModels(own), save = body => async v => {
     const got = await post0('/api/agents', body(v));
@@ -5299,7 +5333,7 @@ function roleLaunch(k) {
   return el('div', 'spills',
     pill(T.model, launch.models?.[k] ?? (own ? undefined : launch.model), MODELS, save(v => ({models: {[k]: v}})), T.inherit),
     pill(T.effort, launch.efforts?.[k] ?? (own ? undefined : launch.effort), harnessEfforts(), save(v => ({efforts: {[k]: v}})), T.inherit),
-    pill(T.context, launch.context?.[k], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], save(v => ({context: {[k]: v}})), own ? T.inherit : T.fromFile),
+    ctxSlide(k),
     own ? pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels(false)], save(v => ({explore: v}))) : null);
 }
 // The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a

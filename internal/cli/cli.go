@@ -59,7 +59,8 @@ Usage:
   crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
                                              as the plugin names them, for eval; empty takes one off
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
-  crew harness [NAME models=A,B efforts=X,Y]  what the orchestrator's harness offers agents; its session's mod tells
+  crew harness [NAME models=A,B efforts=X,Y min=N max=N]
+                                             what the orchestrator's harness offers agents, the windows it takes; its mod tells
   crew agents [model=ID] [effort=high] [explore=ID|inherit] [context=ROLE:TOKENS]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore
   crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
@@ -211,11 +212,13 @@ var commands = map[string]command{
 			}
 			return json.NewEncoder(os.Stdout).Encode(h)
 		}
-		q, err := kv(x.pos[1:], "models", "efforts")
+		q, err := kv(x.pos[1:], "models", "efforts", "min", "max")
 		if err != nil {
 			return err
 		}
-		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"])}, &h)
+		lo, _ := strconv.Atoi(q["min"])
+		hi, _ := strconv.Atoi(q["max"])
+		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"]), MinWindow: lo, MaxWindow: hi}, &h)
 	}},
 	"rights": {run: func(x call) error {
 		var r fold.Rights

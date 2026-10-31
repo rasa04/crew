@@ -523,7 +523,7 @@ test('a session entering Crew tells the daemon the models its harness lists and 
     return { value: { code: 0, signal: null } }
   })
   for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
-  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max']]))
+  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000']]))
 })
 
 test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {

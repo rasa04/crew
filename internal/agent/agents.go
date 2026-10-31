@@ -48,8 +48,8 @@ var (
 
 func alias(m string) string { return cmp.Or(byID[m], m) }
 
-// The compaction windows Claude Code takes for an agent.
-const minWindow, maxWindow = 100_000, 1_000_000
+// The least window an agent works in: below it a turn's own reading fills it.
+const leastWindow = 64_000
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 
@@ -88,9 +88,10 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		}
 		p.Explore = q.Explore
 	}
+	h := LoadHarness(dir)
 	for role, n := range q.Context {
-		if !agentRole.MatchString(role) || n < minWindow || n > maxWindow {
-			return p, fmt.Errorf("context %s=%d: a role and %d to %d tokens", role, n, minWindow, maxWindow)
+		if lo, hi := h.Window(role); !agentRole.MatchString(role) || n != 0 && (n < lo || n > hi) {
+			return p, fmt.Errorf("context %s=%d: a role and %d to %d tokens, 0 to drop it", role, n, lo, hi)
 		}
 	}
 	if len(q.Context) > 0 {
@@ -98,7 +99,13 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		if p.Context == nil {
 			p.Context = map[string]int{}
 		}
-		maps.Copy(p.Context, q.Context)
+		for role, n := range q.Context { // 0: the role's own again, its file's or its session's
+			if n == 0 {
+				delete(p.Context, role)
+			} else {
+				p.Context[role] = n
+			}
+		}
 	}
 	for _, x := range []struct {
 		got   map[string]string
@@ -137,7 +144,7 @@ func WithStarts(p Prefs, plugins []flow.Plugin, h Harness) Prefs {
 			if slices.Contains(h.EffortNames(), s.Effort) {
 				p.Efforts = fill(p.Efforts, r, s.Effort)
 			}
-			if s.Context >= minWindow && s.Context <= maxWindow {
+			if lo, hi := h.Window(r); s.Context >= lo && s.Context <= hi {
 				p.Context = fill(p.Context, r, s.Context)
 			}
 		}

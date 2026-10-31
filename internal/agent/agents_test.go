@@ -128,6 +128,25 @@ func TestHarness(t *testing.T) {
 			t.Errorf("%+v was taken", bad)
 		}
 	}
+	// The windows: the orchestrator's from the least an agent works in, an agent's from what the harness takes,
+	// none past its most; 0 gives the role its own again.
+	if _, err := SavePrefs(dir, Prefs{Context: map[string]int{"orchestrator": 64_000}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 64_000}}); err == nil {
+		t.Fatal("an agent's window under what the harness takes was taken")
+	}
+	SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, MinWindow: 100_000, MaxWindow: 500_000})
+	if _, err := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 600_000}}); err == nil {
+		t.Fatal("a window past the harness's most was taken")
+	}
+	SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 400_000}})
+	if p, _ := SavePrefs(dir, Prefs{Context: map[string]int{"auditor": 0}}); p.Context["auditor"] != 0 || p.Context["orchestrator"] != 64_000 {
+		t.Fatalf("0 left %+v", p.Context)
+	}
+	if _, err := SaveHarness(dir, Harness{Name: "x", Models: []string{"opus"}, MinWindow: 500_000, MaxWindow: 100_000}); err == nil {
+		t.Error("a least past the most was taken")
+	}
 	os.WriteFile(agentPrefsPath(dir), []byte(`{"model":"claude-opus-5-5","explore":"claude-haiku-5-5","models":{"auditor":"claude-sonnet-5-5"}}`), 0o600)
 	if p := LoadPrefs(dir); p.Model != "opus" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
 		t.Errorf("ids read as %+v", p)
