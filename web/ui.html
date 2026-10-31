@@ -2765,6 +2765,7 @@ function renderFeed(st) {
         if (answers[b.ask] !== v || v.from === q.from) break;
         const cite = el('blockquote', 're ans', el('div', 'qwho', shown(q.from)), el('p', '', plain(q.body.text).split('\n')[0]));
         cite.onclick = () => showEntry(q.id);
+        cite.source = () => q; // a reply to words picked in it is the question's author's
         const pics = sentWith(v, threads[b.ask]);
         const said = el('p', '', pics.length && PICTURE_ANSWER.includes(b.text) ? '' : b.text, stamp(v.ts));
         node = bubble(v, false, '', el('div', 'text md', cite, said), filesOf(pics.flatMap(x => x.body.files)));
@@ -3049,13 +3050,14 @@ function quoteHead(q, authors, entries) {
   // Its words in two lines, opened by a button of their own: a click elsewhere on it finds them.
   const body = el('div', 'qbody cut', ...q.childNodes);
   q.append(el('div', 'qwho', shown(m[1])), body, unfold(body));
+  const find = () => [...log.querySelectorAll(`li.msg[data-from="${CSS.escape(m[1])}"]`)].reverse()
+    .find(l => q.closest('li').compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING && words(l.querySelector('.text')?.textContent || '').includes(want));
   q.onclick = e => {
     if (e.target.closest('a') || !getSelection().isCollapsed) return;
-    const own = q.closest('li');
-    const li = [...log.querySelectorAll(`li.msg[data-from="${CSS.escape(m[1])}"]`)].reverse()
-      .find(l => own.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_PRECEDING && words(l.querySelector('.text')?.textContent || '').includes(want));
+    const li = find();
     if (li) showEntry(li.dataset.id, said);
   };
+  q.source = () => ({from: m[1], id: find()?.dataset.id}); // a reply to words picked in it is its author's
 }
 // showEntry scrolls the feed to a message and lights it up for a moment: the
 // words quoted from it when they are a part of it, else the whole message.
@@ -5440,11 +5442,15 @@ $('#log').addEventListener('mouseup', () => setTimeout(() => {
   if (li && !li.contains(rg.endContainer)) rg.setEnd(li, li.childNodes.length); // a paragraph picked whole runs on to the next message's start: it ends with its own
   const t = sel.toString().trim(), v = li && lastSt && lastSt.entries.find(e => e.id === li.dataset.id);
   if (!t || !v || SHARED) { quoteBtn.hidden = true; return; }
+  // Words picked inside a quote are its author's: the reply quotes them, not the one who quoted them.
+  const re = (at.nodeType === 1 ? at : at.parentElement).closest('blockquote.re'), src = re && re.contains(rg.endContainer) && re.source?.();
+  const to = src ? {from: src.from, id: src.id || v.id} : v, who = src && re.querySelector('.qwho')?.textContent;
+  const said = who && t.startsWith(who) ? t.slice(who.length).trim() || t : t; // its author's name over it is no part of the words
   const r = sel.getRangeAt(0).getBoundingClientRect(), top = $('main header').getBoundingClientRect().bottom; // over a selection, unless the header is there
   quoteBtn.hidden = false;
   quoteBtn.style.left = Math.max(8, Math.min(innerWidth - quoteBtn.offsetWidth - 8, r.left + r.width / 2 - quoteBtn.offsetWidth / 2)) + 'px';
   quoteBtn.style.top = (r.top - quoteBtn.offsetHeight - 8 > top ? r.top - quoteBtn.offsetHeight - 8 : r.bottom + 8) + 'px';
-  quoteBtn.onclick = () => { sel.removeAllRanges(); quoteBtn.hidden = true; replyTo(v, t); }; // clearing the page's selection after would reset the composer's cursor
+  quoteBtn.onclick = () => { sel.removeAllRanges(); quoteBtn.hidden = true; replyTo(to, said); }; // clearing the page's selection after would reset the composer's cursor
 }));
 document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) quoteBtn.hidden = true; });
 $('#log').addEventListener('scroll', () => { quoteBtn.hidden = true; });
