@@ -85,27 +85,6 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .setSec { margin: 26px 0 0; }
 .setSec > h3 { margin: 0 0 8px 2px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .setSec > .hint { margin: -4px 0 10px 2px; font-size: calc(12px * var(--fs, 1)); line-height: 1.4; }
-.setSec > h3:empty { display: none; }
-.setSec > h3:empty + .hint { margin-top: 0; }
-/* The settings by tab: their list stays at the left as a tab scrolls, a row over it when the page is narrow. */
-.setWrap { display: grid; grid-template-columns: 180px minmax(0, 760px); justify-content: center; gap: 28px; align-items: start; }
-.setTabs { position: sticky; top: 26px; display: flex; flex-direction: column; gap: 2px; margin-top: 26px; }
-.setTabs button { justify-content: flex-start; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); text-align: left; white-space: nowrap; }
-.setTabs button:hover { background: var(--hover); color: var(--fg); }
-.setTabs button[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
-.setPane { min-width: 0; width: 100%; }
-@container (max-width: 760px) {
-  .setWrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .setTabs { position: static; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin-top: 16px; }
-}
-/* The agents' genders in columns: a row each, as many side by side as fit. */
-.sheet.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
-.sheet.roster > * { border-top: 1px solid var(--line); margin-top: -1px; }
-.sheet.roster > .srow { min-height: 40px; padding-block: 5px; }
-.sheet.roster > .roleLaunch { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 20px; } /* the role's own start, over its agents */
-.roleLaunch .rl { display: inline-flex; align-items: center; gap: 8px; }
-.roleLaunch small { color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
-@media (hover: hover) { .sheet.roster .srow > .x { opacity: 0; } .sheet.roster .srow:hover > .x, .sheet.roster .srow > .x:focus-visible { opacity: 1; } } /* the way out shows on the row in hand */
 .subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
 .subH:first-child { margin-top: 0; }
 /* Crew's page folds a step's tasks away under its head, as the room list does a status's; a head is no text to pick. */
@@ -133,42 +112,184 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .seg button { background: none; padding: 4px 12px; border-radius: 7px; font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); white-space: nowrap; }
 .seg button:hover { color: var(--fg); background: none; }
 .seg button.on { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
-.seg.gender button { font-size: calc(15px * var(--fs, 1)); opacity: .4; } /* a sign in its colour, the one picked full */
-.seg.gender button:first-child { color: light-dark(#d6408c, #f27ab5); }
-.seg.gender button:last-child { color: light-dark(#2f6fd6, #6aa6ff); }
-.seg.gender button.on, .seg.gender button:hover { opacity: 1; }
+/* Settings: a rail of tabs, its marker gliding to the one picked; a tab a head and glass cards that rise in one
+   after another as it opens. A setting is a pill that opens its choices; an agent a face with its sign on it. */
+.setWrap { display: grid; grid-template-columns: 196px minmax(0, 800px); justify-content: center; gap: 36px; align-items: start; }
+.setTabs { position: sticky; top: 26px; display: flex; flex-direction: column; gap: 2px; margin-top: 30px; }
+.setTabs button { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: calc(13.5px * var(--fs, 1)); text-align: left; white-space: nowrap; transition: color .2s; }
+.setTabs button svg { width: 17px; height: 17px; flex: none; transition: color .2s, transform .3s cubic-bezier(.2, .9, .3, 1.4); }
+.setTabs button:hover { background: none; color: var(--fg); }
+.setTabs button:hover svg { transform: scale(1.12); }
+.setTabs button[aria-selected="true"] { color: var(--fg); font-weight: 600; }
+.setTabs button[aria-selected="true"] svg { color: var(--accent-text); }
+.setTabs .ind { position: absolute; z-index: 0; left: 0; top: 0; width: var(--w, 0); height: var(--h, 0); translate: var(--x, 0) var(--y, 0); border-radius: 11px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--sel)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 6px 18px -10px color-mix(in srgb, var(--accent) 70%, transparent);
+  transition: translate .38s cubic-bezier(.2, .8, .2, 1), width .38s cubic-bezier(.2, .8, .2, 1), height .38s cubic-bezier(.2, .8, .2, 1); }
+.setTabs.still .ind { transition: none; }
+.setPane { min-width: 0; width: 100%; }
+.paneHead { margin: 26px 0 4px; }
+.paneHead h2 { margin: 0; font-size: calc(23px * var(--fs, 1)); font-weight: 700; letter-spacing: -.015em; }
+.paneHead p { margin: 6px 0 0; max-width: 64ch; color: var(--muted); font-size: calc(13px * var(--fs, 1)); line-height: 1.5; }
+@container (max-width: 760px) {
+  .setWrap { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .setTabs { position: relative; top: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; margin-top: 14px; }
+  .setTabs::-webkit-scrollbar { display: none; }
+  .setTabs button { padding: 8px 12px; }
+}
+.scard { position: relative; margin-top: 16px; padding: 18px 20px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--fg) 9%, transparent);
+  background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .05), 0 14px 34px -22px rgb(0 0 0 / .55); }
+.scard > .shead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
+.scard > .shead:last-child { margin-bottom: 0; }
+.scard > .shead h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--fg); text-transform: none; letter-spacing: 0; font-size: calc(14.5px * var(--fs, 1)); font-weight: 650; }
+.scard > .shead p { margin: 4px 0 0; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; }
+.scard .scnt { padding: 1px 8px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; }
+.scard h4 { margin: 16px 0 8px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.scard > .shead + h4 { margin-top: 0; }
+/* A setting a pill: what it is, what it holds, and a caret; its choices drop under it. */
+.spills { display: flex; flex-wrap: wrap; gap: 6px; }
+.spill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 55%, transparent);
+  font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, background .18s, translate .18s; }
+.spill small { color: var(--muted); font-size: inherit; }
+.spill b { font-weight: 600; }
+.spill svg { width: 14px; height: 14px; color: var(--muted); transition: rotate .25s cubic-bezier(.2, .8, .2, 1); }
+.spill:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.spill[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.spill[aria-expanded="true"] svg { rotate: 180deg; }
+.spill.stook { animation: stook .6s ease-out; }
+@keyframes stook { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
+#pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border-radius: 12px; }
+#pickMenu .h { padding: 5px 10px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+#pickMenu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; font-size: calc(13px * var(--fs, 1)); text-align: left; }
+#pickMenu button:hover { background: var(--hover); }
+#pickMenu button.on { color: var(--accent-text); font-weight: 600; }
+#pickMenu button svg { width: 15px; height: 15px; }
+#pickMenu .swho { display: flex; align-items: center; gap: 9px; }
+/* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tile:hover { background: var(--hover); translate: 0 -2px; }
+.tile .faceWrap { position: relative; }
+.tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
+.tile:hover .faceWrap .av { scale: 1.06; }
+.tile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12.5px * var(--fs, 1)); }
+.sex { position: absolute; right: -7px; bottom: -6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--panel) 90%, var(--bg));
+  color: #fff; font-size: calc(12px * var(--fs, 1)); font-weight: 700; line-height: 1; transition: scale .2s cubic-bezier(.2, .9, .3, 1.4), filter .2s; }
+.sex.she { background: light-dark(#d6408c, #e2609f); }
+.sex.he { background: light-dark(#2f6fd6, #4b8cf0); }
+.sex.she:hover { background: light-dark(#d6408c, #e2609f); } .sex.he:hover { background: light-dark(#2f6fd6, #4b8cf0); }
+.sex:hover { scale: 1.18; filter: brightness(1.1); }
+.tile .sdrop { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); font-size: calc(14px * var(--fs, 1)); line-height: 1; opacity: 0; scale: .8; transition: opacity .18s, scale .18s; }
+.tile:hover .sdrop, .tile .sdrop:focus-visible { opacity: 1; scale: 1; }
+.tile .sdrop:hover { background: var(--red-bg); color: var(--red); }
+@media (hover: none) { .tile .sdrop { opacity: .8; scale: 1; } }
+/* A look: tiles to pick from, a theme drawn small, a typeface as letters in itself. */
+.sfield { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.scard > .sfield:first-child, .scard > .shead + .sfield { border-top: 0; padding-top: 2px; }
+.scard > .sfield:last-child { padding-bottom: 2px; }
+.sfield > .fl { font-size: calc(13px * var(--fs, 1)); font-weight: 500; }
+.sfield > .fl small { display: block; margin-top: 2px; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-weight: 400; }
+@container (max-width: 560px) { .sfield { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+.choice { display: flex; flex-wrap: wrap; gap: 10px; }
+.choice button { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 7px 7px 8px; border: 1.5px solid var(--line); border-radius: 15px; background: none; color: var(--muted); font-size: calc(12.5px * var(--fs, 1));
+  transition: border-color .2s, color .2s, translate .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s; }
+.choice button:hover { background: none; color: var(--fg); translate: 0 -2px; }
+.choice button.on { border-color: var(--accent); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.mini { display: flex; flex-direction: column; gap: 5px; width: 86px; height: 56px; padding: 9px; border-radius: 10px; border: 1px solid rgb(127 127 127 / .25); overflow: hidden; }
+.mini i { display: block; height: 6px; border-radius: 3px; }
+.mini i:nth-child(1) { width: 55%; } .mini i:nth-child(2) { width: 85%; } .mini i:nth-child(3) { width: 38%; background: #8e6bff !important; }
+.mini.light { background: #fff; } .mini.light i { background: #dcdbd6; }
+.mini.dark { background: #1b1b1a; } .mini.dark i { background: #3b3b39; }
+.mini.auto { background: linear-gradient(135deg, #fff 50%, #1b1b1a 50%); } .mini.auto i { background: rgb(128 128 128 / .55); }
+.aa { display: grid; place-items: center; width: 86px; height: 56px; border-radius: 10px; background: var(--hover); color: var(--fg); font-size: calc(24px * var(--fs, 1)); font-weight: 600; }
 /* The profile: the face changes on a click, the name is edited where it stands. */
-.meCard { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--side); }
+.meCard { display: flex; align-items: center; gap: 18px; --cam: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z'/><circle cx='12' cy='13' r='3'/></svg>"); }
 .meCard .face { position: relative; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; }
-.meCard .face .av { width: 52px; height: 52px; font-size: calc(18px * var(--fs, 1)); }
-.meCard .face::after { content: attr(data-l); position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .55); color: #fff; font-size: calc(11px * var(--fs, 1)); font-weight: 600; opacity: 0; transition: opacity .12s; }
+.meCard .face .av { width: 68px; height: 68px; font-size: calc(22px * var(--fs, 1)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); transition: box-shadow .25s; }
+.meCard .face:hover .av { box-shadow: 0 0 0 4px var(--accent); }
+.meCard .face::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: rgba(0, 0, 0, .5) var(--cam) center / 22px no-repeat; opacity: 0; transition: opacity .18s; }
 .meCard .face:hover::after, .meCard .face:focus-visible::after { opacity: 1; }
 .meCard .face:hover { background: none; }
-.meCard input { width: min(320px, 100%); margin-left: -9px; padding: 4px 8px; font-size: calc(15px * var(--fs, 1)); font-weight: 600; background: none; border-color: transparent; }
+.meCard .lbl { gap: 4px; }
+.meCard input { width: min(340px, 100%); margin-left: -9px; padding: 3px 8px; font-size: calc(18px * var(--fs, 1)); font-weight: 650; background: none; border-color: transparent; }
 .meCard input:hover { border-color: var(--line); }
-.meCard input:focus { background: var(--bg); border-color: var(--muted); }
-/* Testers: a tester a row — its login, password and account side by side. */
-.record .lbl { flex: 0 0 140px; }
-.record .tGrid { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
-@container (max-width: 600px) { .record { flex-wrap: wrap; } .record .lbl { flex: 1; } .record .tGrid { order: 3; flex-basis: 100%; } }
-/* Rights: a rule a row, a role a column, a check where the role may. */
-.rightsGrid { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--fs, 1)); }
-.rightsGrid th, .rightsGrid td { height: 42px; padding: 0; border-top: 1px solid var(--line); }
-.rightsGrid thead th { height: 38px; border-top: 0; font-size: calc(11.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); }
-.rightsGrid tbody th { padding: 0 14px; text-align: left; font-weight: 400; }
-.rightsGrid tbody th small { display: block; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
-.rightsGrid code { font-size: calc(12.5px * var(--fs, 1)); }
-.rightsGrid td { width: 92px; text-align: center; }
-.rightsGrid td:last-child, .rightsGrid thead th:last-child { width: 96px; }
-.rightsGrid tr.grp th { height: 34px; padding-top: 6px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); background: var(--bg); }
-.rightsGrid tr.add input { width: 100%; max-width: 200px; }
-.chk { width: 22px; height: 22px; padding: 0; display: inline-grid; place-items: center; border-radius: 7px; border: 1.5px solid var(--line); background: none; color: transparent; }
-.chk svg { width: 14px; height: 14px; }
-.chk:hover { border-color: var(--muted); background: none; }
-.chk.on { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.conn { display: inline-flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fs, 1)); color: var(--amber); white-space: nowrap; }
-.conn::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.conn.ok { color: var(--green); }
+.meCard input:focus { background: var(--bg); border-color: var(--accent); }
+.meCard small { color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); }
+.sline { display: flex; align-items: center; gap: 14px; }
+.lic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: var(--accent-bg); color: var(--accent-text); }
+.lic svg { width: 19px; height: 19px; }
+.ltx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: calc(13px * var(--fs, 1)); }
+.ltx b { font-weight: 600; }
+.ltx small { color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.4; }
+.switch { position: relative; flex: none; width: 44px; height: 26px; padding: 0; border: 0; border-radius: 999px; background: var(--btn); transition: background .25s; }
+.switch:hover { background: var(--btn); }
+.switch i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .35); transition: translate .32s cubic-bezier(.2, .9, .3, 1.35); }
+.switch.on, .switch.on:hover { background: var(--accent); }
+.switch.on i { translate: 18px 0; }
+/* A plugin: its mark, name and what it brings, then its roles and settings. */
+.plugHead { display: flex; align-items: center; gap: 13px; margin-top: 22px; }
+.paneHead + .plugHead { margin-top: 18px; }
+.plugIc { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent) 10%, transparent)); color: var(--accent-text); }
+.plugIc svg { width: 21px; height: 21px; }
+.plugHead h3 { margin: 0; color: var(--fg); text-transform: none; letter-spacing: 0; font-size: calc(16.5px * var(--fs, 1)); font-weight: 700; }
+.plugHead small { display: block; margin-top: 2px; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); }
+.recs { display: flex; flex-direction: column; gap: 8px; }
+.rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px 14px; padding: 12px 12px 14px 14px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 50%, transparent); }
+.rec > .agName { font-size: calc(13.5px * var(--fs, 1)); font-weight: 600; }
+.rec > .agName .av { width: 28px; height: 28px; border-radius: 9px; }
+.flds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fld > span { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
+.fld input { min-width: 0; padding: 7px 10px; border-radius: 9px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, box-shadow .18s; }
+.fld input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.rec .sdrop { grid-row: 1; grid-column: 2; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(16px * var(--fs, 1)); }
+.rec .sdrop:hover { background: var(--red-bg); color: var(--red); }
+.addBtn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 7px 14px 7px 11px; border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px; background: none; color: var(--accent-text); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; transition: background .18s, border-style .18s; }
+.addBtn:hover { border-style: solid; background: var(--accent-bg); }
+.addBtn svg { width: 15px; height: 15px; }
+/* Rights: a rule a row, its roles chips that light up; none lit is anyone. */
+.rrow { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+.scard > .shead + .rrow, .scard > h4 + .rrow { border-top: 0; padding-top: 2px; }
+.rname { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); }
+.rname code { font-size: calc(12.5px * var(--fs, 1)); }
+.rname small:empty { display: none; }
+.rname small { display: block; margin-top: 2px; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
+.rname input { width: 100%; max-width: 220px; padding: 6px 10px; border-radius: 9px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); }
+.rname input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.rchip { display: inline-flex; align-items: center; gap: 0; padding: 5px 11px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); transition: background .2s, border-color .2s, color .2s, gap .2s; }
+.rchip svg { width: 0; height: 13px; opacity: 0; transition: width .22s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.rchip:hover { background: var(--hover); color: var(--fg); }
+.rchip.on { gap: 5px; border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--accent-bg); color: var(--accent-text); font-weight: 600; }
+.rchip.on svg { width: 13px; opacity: 1; }
+.rrow .sdrop { width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(15px * var(--fs, 1)); opacity: .5; transition: opacity .15s; }
+.rrow:hover .sdrop, .rrow .sdrop:focus-visible { opacity: 1; }
+.rrow .sdrop:hover { background: var(--red-bg); color: var(--red); }
+.rrow .sdrop.none { visibility: hidden; }
+@container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { justify-content: flex-start; } }
+/* Connections: a tile a service, its light green when it answers, amber when it waits on the human, red when it failed. */
+.ctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.ctile { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 50%, transparent); transition: border-color .2s, translate .2s; }
+.ctile:hover { translate: 0 -1px; border-color: color-mix(in srgb, var(--fg) 18%, transparent); }
+.ctile > i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 3px color-mix(in srgb, var(--amber) 20%, transparent); }
+.ctile.ok > i { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); animation: connGlow 2.8s ease-in-out infinite; }
+.ctile.bad > i { background: var(--red); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 20%, transparent); }
+@keyframes connGlow { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--green) 10%, transparent); } }
+.ctile > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ctile b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
+.ctile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
+.ctile.warn small { white-space: normal; }
+.scard > .hint { margin: -4px 0 10px; }
+.sums { display: flex; flex-wrap: wrap; gap: 6px; }
+.sums span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-weight: 500; }
+.sums i { width: 7px; height: 7px; border-radius: 50%; background: var(--amber); }
+.sums .ready i { background: var(--green); } .sums .failed i { background: var(--red); }
+/* A tab opens with its parts rising in, one after another, the faces popping up after their card; nothing moves for whom motion is too much. */
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+@keyframes popIn { from { opacity: 0; scale: .86; } }
+.setPane.enter > * { animation: rise .52s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(min(var(--i, 0), 10) * 55ms); }
+.setPane.enter :is(.tiles, .ctiles) > * { animation: popIn .4s cubic-bezier(.2, .9, .3, 1.2) both; animation-delay: calc(min(var(--i, 0), 10) * 55ms + 140ms + min(var(--j, 0), 36) * 11ms); }
+@media (prefers-reduced-motion: reduce) { .setPane.enter *, .setPane.enter > * { animation: none !important; } .setTabs .ind { transition: none; } .ctile.ok > i { animation: none; } }
 /* Crew's page: what waits on the human, the tasks by step, the agents and the devices beside. */
 .brand { cursor: pointer; border-radius: 8px; }
 .brand:hover b, .brand:focus-visible b { color: var(--accent-text); }
@@ -381,13 +502,13 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .nowTxt span svg { width: 10px; height: 10px; vertical-align: -1px; margin-right: 3px; }
 .nowTxt.ok b { color: var(--green); } .nowTxt.run b, .nowTxt.wait b { color: var(--accent-text); } .nowTxt.fail b { color: var(--red); } .nowTxt.part b { color: var(--amber); }
 /* Every floating box looks one way: the track's steps, the sort menu, tips and confirmations. */
-#sortMenu, #tip, #sure { border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
+#sortMenu, #pickMenu, #tip, #sure { border: 1px solid var(--line); background: var(--panel); color: var(--fg); box-shadow: 0 10px 30px rgba(0, 0, 0, .3), inset 0 1px 0 rgb(255 255 255 / .06); }
 /* The floating boxes come the tooltip's way: out of what they are about, a hair smaller and a few pixels nearer to it, fading in; going, they fade. */
-#sortMenu, #sure { opacity: 0; scale: .96; translate: 0 var(--from, -4px); transform-origin: var(--ox, 30%) var(--at, 0%);
+#sortMenu, #pickMenu, #sure { opacity: 0; scale: .96; translate: 0 var(--from, -4px); transform-origin: var(--ox, 30%) var(--at, 0%);
   transition: opacity .12s ease-in, scale .12s ease-in, translate .12s ease-in, display .12s allow-discrete, overlay .12s allow-discrete; }
-:is(#sortMenu, #sure):popover-open { opacity: 1; scale: 1; translate: 0 0;
+:is(#sortMenu, #pickMenu, #sure):popover-open { opacity: 1; scale: 1; translate: 0 0;
   transition: opacity .18s ease-out, scale .26s cubic-bezier(.2, .8, .2, 1), translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
-@starting-style { :is(#sortMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
+@starting-style { :is(#sortMenu, #pickMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
 .node.todo svg { opacity: .5; }
 .node.ok { --c: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 24%, var(--panel)); }
@@ -480,8 +601,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
 .fold:hover { color: var(--fg); background: none; } /* the row's own tint is its hover: a button's fill would be a tall bar behind the icon */
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
-:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .chk)::before { content: ''; position: absolute; inset: -3px; }
-:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .fold, .chk) { position: relative; }
+:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button)::before { content: ''; position: absolute; inset: -3px; }
+:is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .fold) { position: relative; }
 .fold::before { content: ''; position: absolute; inset: -4px -3px; } /* 18 wide, a one-line row 16 high */
 .person .lead::before { content: ''; position: absolute; inset: -4px; } /* the crown: 17 px drawn, 25 to hit */
 .node::before { content: ''; position: absolute; inset: -4px; }
@@ -537,7 +658,7 @@ main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut)
   border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 /* The islands are glass: what runs under them shows through, blurred, its colours lifted a little, lit along the top edge. */
 /* Dense enough, and blurred wide enough, that text running under it fast is a soft glow, not a flicker. */
-main header, #composer .box, #dayPill, #down, #tip, #sortMenu, #sure { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
+main header, #composer .box, #dayPill, #down, #tip, #sortMenu, #pickMenu, #sure { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
 main header h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sub { font-size: calc(12px * var(--fs, 1)); display: flex; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }
@@ -1415,7 +1536,7 @@ aside summary:hover { color: var(--fg); }
   .send { animation: none !important; transition: opacity .1s; } .send:disabled { transform: none; }
   #composer .box { transition: border-color .15s !important; }
   .dots i { animation: none; opacity: .7; }
-  #sortMenu, #sure { scale: 1; translate: 0 0; }
+  #sortMenu, #pickMenu, #sure { scale: 1; translate: 0 0; }
   #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before { animation: none; }
   #down, #down[hidden], #down svg { transition: opacity .15s, visibility 0s; }
   #curtain { transition: none; } #curtain i { animation: curtainRing .3s .5s both; }
@@ -1477,6 +1598,14 @@ aside summary:hover { color: var(--fg); }
   <section id="spentSec" hidden><h3><span data-t="spent"></span></h3><dl id="spent"></dl></section>
   <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
+  <template id="ic-sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></template>
+  <template id="ic-users"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></template>
+  <template id="ic-puzzle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57c.47.47.7 1.09.7 1.7s-.23 1.24-.7 1.71l-1.61 1.61a.98.98 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.21 3.21c.45.17.86.5.93.97a.98.98 0 0 1-.28.84l-1.61 1.61a2.4 2.4 0 0 1-1.7.7 2.4 2.4 0 0 1-1.71-.7l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.46-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88l-1.57-1.57A2.4 2.4 0 0 1 2 12c0-.62.24-1.23.7-1.7L4.23 8.77c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92L10.3 2.7A2.4 2.4 0 0 1 12 2c.62 0 1.23.24 1.7.7l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.46.18-.9.53-.97 1.02Z"/></svg></template>
+  <template id="ic-shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg></template>
+  <template id="ic-plug"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg></template>
+  <template id="ic-chev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></template>
+  <template id="ic-plus"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></template>
+  <template id="ic-bell"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></template>
   <template id="ic-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></template>
   <template id="ic-crown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></template>
   <template id="ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></template>
@@ -1490,14 +1619,15 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', work: 'работа', ai: 'ИИ-аудит', build: 'сборка', e2e: 'e2e', audit: 'аудит', qa: 'тесты QA', ship: 'отгрузка', prod: 'приёмка на проде', accepted: 'принято', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
-  agentsNote: 'Модель, усилие и контекст до автосжатия — у каждой роли, для тех, кого запустят после изменения; не выбраны — как в файле роли. Explore, поиск по коду, запускает только оркестратор: агенты агентов не запускают. Пол задаёт лицо и род, в котором агент пишет о себе', context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', inherit: 'как у сессии',
+  context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {medium: 'среднее', high: 'высокое', xhigh: 'очень высокое'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', profile: 'Профиль', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', tokenMissing: 'нет токена', she: 'она', he: 'он',
-  rights: 'Права', rightsNote: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё.',
+  rights: 'Права',
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
-  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1542,14 +1672,15 @@ const T = RU ? {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', work: 'work', ai: 'AI audit', build: 'build', e2e: 'e2e', audit: 'audit', qa: 'QA tests', ship: 'shipping', prod: 'settling on production', accepted: 'accepted', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
-  agentsNote: "Model, effort and the context before auto-compaction are each role's, for those started after a change; unpicked, as the role's file says. Explore, the code search, runs in the orchestrator alone: agents start no agents. The gender sets the face and how the agent speaks of itself", context: 'Context', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', inherit: 'as the session',
+  context: 'Context', model: 'Model', effort: 'Effort', efforts: {medium: 'medium', high: 'high', xhigh: 'extra high'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', profile: 'Profile', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', tokenMissing: 'no token', she: 'she', he: 'he',
-  rights: 'Rights', rightsNote: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked is anyone; the human may do anything.',
+  rights: 'Rights',
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
-  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -3770,7 +3901,7 @@ function renderInfo(st) {
       dd.classList.toggle('open', !opened.has(id));
       opened.has(id) ? opened.delete(id) : opened.add(id);
     };
-    const f = el('div', 'field', dt, dd);
+    const f = el('div', 'sfield', dt, dd);
     if (!SHARED) {
       const b = el('button', 'icon', icon('edit'));
       b.type = 'button';
@@ -3825,7 +3956,7 @@ async function loadRoom() {
     document.body.classList.add('noroom');
     $('main header').hidden = $('#composer').hidden = $('#feed').hidden = $('#scheme').hidden = true;
     if (home) { $('#settingsPage').hidden = true; return; } // loadRooms draws it once the rooms are in, again on every event
-    if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; await renderSettings(); }
+    if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; setShown = ''; await renderSettings(); }
     return;
   }
   $('#settingsPage').hidden = true;
@@ -4999,25 +5130,29 @@ const srow = (label, note, ...right) => el('div', 'srow', el('div', 'lbl', label
 const agName = (n, role = true) => el('span', 'agName', avatar(n, 'agent'), el('span', '', shown(n), role && roleOf(n) ? el('small', '', roleOf(n)) : null));
 const ROLE_ORDER = ['builder', 'auditor', 'tester', 'default'];
 const roleRank = n => (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(people[n] && people[n].role));
-const themeRow = () => srow(T.theme, null, seg(T.theme, prefs.get('theme') || '', [['', T.auto], ['light', T.light], ['dark', T.dark]], v => {
-  prefs.set('theme', v || null);
-  if (v) document.documentElement.dataset.theme = v;
-  else delete document.documentElement.dataset.theme;
-}));
-// The typeface: Onest, which the page carries, or the system's; each button drawn in its own.
-const fontRow = () => {
-  const f = prefs.get('font'), now = f === '' || FACES[f] ? f : FACE;
-  const g = seg(T.font, now, [['', T.system], ...Object.entries(FACES).map(([k, [n]]) => [k, n])], v => {
-    prefs.set('font', v);
-    if (FACES[v]) document.documentElement.style.setProperty('--face', `"${FACES[v][0]}"`);
-    else document.documentElement.style.removeProperty('--face');
-  });
-  g.querySelectorAll('button').forEach((b, i) => { b.style.fontFamily = i ? `"${Object.values(FACES)[i - 1][0]}"` : '-apple-system, BlinkMacSystemFont, sans-serif'; });
-  return srow(T.font, null, g);
-};
-// The text size, on a slider: the page keeps its zoom, so text grows here; every font size is a multiple of --fs.
+// A few choices as tiles, the one in force ringed; pick may say no (false).
+function choice(label, now, options, pick) {
+  const g = el('div', 'choice', ...options.map(([v, text, art]) => {
+    const b = el('button', v === now ? 'on' : '', art, el('span', '', text));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(v === now));
+    b.onclick = async () => {
+      if (await pick(v) === false) return;
+      g.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+    };
+    return b;
+  }));
+  g.setAttribute('role', 'group');
+  g.setAttribute('aria-label', label);
+  return g;
+}
+// A setting of a card: what it is on the left, its control on the right; under it when narrow.
+const field = (label, note, control) => el('div', 'sfield', el('div', 'fl', label, note ? el('small', '', note) : null), el('div', '', control));
+// The look, kept in this browser: a theme drawn small, a typeface as letters in itself, the text size on a
+// slider (every font size is a multiple of --fs, so text grows and the page keeps its zoom), the language
+// (a reload: the page's words are set at load).
 const FS = .95; // the default, as :root sets it
-const sizeRow = () => {
+function sizeSlide() {
   const r = el('input'), now = Math.round((prefs.get('fs') || FS) * 100), out = el('span', 'val', now + '%');
   Object.assign(r, {type: 'range', min: 80, max: 150, step: 5, value: now});
   r.setAttribute('aria-label', T.textSize);
@@ -5030,55 +5165,200 @@ const sizeRow = () => {
     prefs.set('fs', v === FS ? null : v);
     document.documentElement.style.setProperty('--fs', v);
   };
-  return srow(T.textSize, null, el('div', 'slide', r, out));
-};
-const langRow = () => srow(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); }));
-// How Claude Code agents start, kept by the daemon for the crew mod: a role's model, effort and window over
-// its agents. A role with none of its own starts on its plugin file's, else on the model and effort set for
-// all and its file's window; the orchestrator, a session, on its own, and only it runs Explore (agents start
-// no agents), whose model is in its card. Agents already running keep theirs; the orchestrator takes its
+  return el('div', 'slide', r, out);
+}
+function lookCard() {
+  const mini = k => el('span', 'mini ' + k, el('i'), el('i'), el('i'));
+  const aa = face => { const a = el('span', 'aa', 'Aa'); a.style.fontFamily = face; return a; };
+  const f = prefs.get('font'), font = f === '' || FACES[f] ? f : FACE;
+  return el('section', 'scard', el('div', 'shead', el('h3', '', T.look)),
+    field(T.theme, null, choice(T.theme, prefs.get('theme') || '', [['', T.auto, mini('auto')], ['light', T.light, mini('light')], ['dark', T.dark, mini('dark')]], v => {
+      prefs.set('theme', v || null);
+      if (v) document.documentElement.dataset.theme = v;
+      else delete document.documentElement.dataset.theme;
+    })),
+    field(T.font, null, choice(T.font, font, [['', T.system, aa('-apple-system, BlinkMacSystemFont, sans-serif')], ...Object.entries(FACES).map(([k, [n]]) => [k, n, aa(`"${n}"`)])], v => {
+      prefs.set('font', v);
+      if (FACES[v]) document.documentElement.style.setProperty('--face', `"${FACES[v][0]}"`);
+      else document.documentElement.style.removeProperty('--face');
+    })),
+    field(T.textSize, null, sizeSlide()),
+    field(T.lang, null, seg(T.lang, prefs.get('lang') || '', [['', T.auto], ['ru', 'Русский'], ['en', 'English']], v => { prefs.set('lang', v || null); location.reload(); })));
+}
+// A switch: on or off at a click, back where it was if flip says no (false).
+function toggle(label, on, flip) {
+  const b = el('button', 'switch' + (on ? ' on' : ''), el('i'));
+  b.type = 'button';
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', String(on));
+  b.setAttribute('aria-label', label);
+  b.onclick = async () => {
+    const v = !b.classList.contains('on');
+    b.classList.toggle('on', v);
+    if (await flip(v) === false) { b.classList.toggle('on', !v); return; }
+    b.setAttribute('aria-checked', String(v));
+  };
+  return b;
+}
+// pickMenu: the choices of a pill, dropping under it, the one in force marked; a click elsewhere or Esc drops it.
+const pickMenu = el('div', '');
+[pickMenu.id, pickMenu.popover] = ['pickMenu', 'auto'];
+document.body.append(pickMenu);
+pickMenu.addEventListener('toggle', e => {
+  if (e.newState !== 'closed') return;
+  pickMenu.closedAt = performance.now();
+  pickMenu.at?.setAttribute('aria-expanded', 'false');
+});
+function menuAt(at, title, options, now, choose) {
+  if (pickMenu.at === at && justShut(pickMenu)) return; // the press that shut it opens nothing
+  pickMenu.at = at;
+  pickMenu.replaceChildren(el('div', 'h', title), ...options.map(([v, text]) => {
+    const o = el('button', v === now ? 'on' : '', el('span', 'swho', text), v === now ? icon('check') : null);
+    o.type = 'button';
+    o.onclick = () => { pickMenu.hidePopover(); if (v !== now) choose(v); };
+    return o;
+  }));
+  pickMenu.showPopover();
+  at.setAttribute('aria-expanded', 'true');
+  placeNear(pickMenu, at, true);
+}
+// pill: a setting as what it is and what it holds, its choices a click away; it pulses as a choice takes.
+function pill(label, now, options, choose, none = T.notSet) {
+  const b = el('button', 'spill');
+  const show = () => b.replaceChildren(el('small', '', label), el('b', '', options.find(o => o[0] === now)?.[1] ?? none), icon('chev'));
+  b.type = 'button';
+  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-expanded', 'false');
+  show();
+  b.onclick = () => menuAt(b, label, options, now, async v => {
+    if (await choose(v) === false) return;
+    now = v;
+    show();
+    b.classList.remove('stook');
+    void b.offsetWidth; // the pulse again, not only the first time
+    b.classList.add('stook');
+  });
+  return b;
+}
+// How Claude Code agents start, kept by the daemon for the crew mod: a role's model, effort and window, pills
+// over its agents. A role with none of its own starts on its plugin file's, else on the model and effort set
+// for all and its file's window; the orchestrator, a session, on its own, and only it runs Explore (agents
+// start no agents), whose model is in its card. Agents already running keep theirs; the orchestrator takes its
 // model and effort from its next step.
 let launch = {};
+const MODELS = [['claude-opus-5-5', 'Opus'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-haiku-5-5', 'Haiku']];
 function roleLaunch(k) {
-  const own = k === 'orchestrator', pick = (label, now, options, body) => el('span', 'rl', el('small', '', label), seg(`${label}: ${k}`, now, options, async v => {
+  const own = k === 'orchestrator', save = body => async v => {
     const got = await post0('/api/agents', body(v));
     if (got) launch = got;
     return !!got;
-  }));
-  const models = [['claude-opus-5-5', 'Opus'], ['claude-sonnet-5-5', 'Sonnet'], ['claude-haiku-5-5', 'Haiku']];
-  return el('div', 'roleLaunch',
-    pick(T.model, launch.models?.[k] ?? (own ? undefined : launch.model), models, v => ({models: {[k]: v}})),
-    pick(T.effort, launch.efforts?.[k] ?? (own ? undefined : launch.effort), [['medium', T.efforts.medium], ['high', T.efforts.high], ['xhigh', T.efforts.xhigh]], v => ({efforts: {[k]: v}})),
-    pick(T.context, launch.context?.[k], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], v => ({context: {[k]: v}})),
-    own ? pick(T.explore, launch.explore, [['inherit', T.inherit], ...models.toReversed()], v => ({explore: v})) : null);
+  };
+  return el('div', 'spills',
+    pill(T.model, launch.models?.[k] ?? (own ? undefined : launch.model), MODELS, save(v => ({models: {[k]: v}})), T.inherit),
+    pill(T.effort, launch.efforts?.[k] ?? (own ? undefined : launch.effort), [['medium', T.efforts.medium], ['high', T.efforts.high], ['xhigh', T.efforts.xhigh]], save(v => ({efforts: {[k]: v}})), T.inherit),
+    pill(T.context, launch.context?.[k], [[200000, '200k'], [300000, '300k'], [500000, '500k'], [1000000, '1M']], save(v => ({context: {[k]: v}})), own ? T.inherit : T.fromFile),
+    own ? pill(T.explore, launch.explore, [['inherit', T.inherit], ...MODELS.toReversed()], save(v => ({explore: v}))) : null);
 }
-// The agents of this device: a face, a name, and the gender that gives the face and how it speaks of itself
-// (the first join gives the one fewer have), a group a role, named after it. Crew's own stand in the tab Agents,
-// a plugin's under it in the tab Plugins. An agent no longer wanted goes: its name, gender and role off this
-// device, until it joins again.
+// The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a
+// click flips — the gender gives the face and how it speaks of itself (the first join gives the one fewer
+// have). Crew's own stand in the tab Agents, a plugin's in the tab Plugins. An agent no longer wanted goes: its
+// name, gender and role off this device, until it joins again.
 const rosterNames = () => Object.keys(people).filter(n => people[n].gender).sort((a, b) => shown(a).localeCompare(shown(b)));
 const pluginOf = n => (FLOW.plugins || []).find(p => p.roles.includes(people[n].role));
-function rosterRow(n) {
-  const g = seg(shown(n), people[n].gender, [['she', '♀\uFE0E'], ['he', '♂\uFE0E']], async v => { if (!(await post0('/api/people', {name: n, gender: v}))) return false; loadPeople(); });
-  g.classList.add('gender');
-  g.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-label', [T.she, T.he][i]));
-  const drop = btn('icon x', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
-    if (await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''})) { await loadPeople(); renderSettings(); }
+const roleOrder = k => k === 'orchestrator' ? -1 : k === 'default' ? 98 : k === '' ? 99 : (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(k));
+const roleTitle = (k, n) => { const t = k ? (n > 1 && T.rolesMany[k]) || T.roles[k] || k : T.noRole; return t[0].toUpperCase() + t.slice(1); };
+function agentTile(n, j) {
+  const face = el('span', 'faceWrap', avatar(n, 'agent')), sign = el('button', 'sex');
+  const draw = () => {
+    const he = people[n]?.gender === 'he';
+    sign.className = 'sex ' + (he ? 'he' : 'she');
+    sign.textContent = he ? '♂︎' : '♀︎';
+    sign.setAttribute('aria-label', `${shown(n)}: ${he ? T.he : T.she} · ${T.flipGender}`);
+  };
+  sign.type = 'button';
+  draw();
+  sign.onclick = async () => {
+    if (!(await post0('/api/people', {name: n, gender: people[n].gender === 'he' ? 'she' : 'he'}))) return;
+    await loadPeople();
+    face.firstChild.replaceWith(avatar(n, 'agent'));
+    draw();
+    sign.animate([{scale: .3, rotate: '-140deg', opacity: .3}, {scale: 1, rotate: '0deg', opacity: 1}], {duration: 440, easing: 'cubic-bezier(.2, .9, .3, 1.35)'});
+    face.firstChild.animate([{scale: .82, opacity: .3}, {scale: 1, opacity: 1}], {duration: 340, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+  };
+  face.append(sign);
+  const tile = el('div', 'tile', face, el('span', 'nm', shown(n)));
+  tile.style.setProperty('--j', j);
+  if (n === me) return tile;
+  const drop = btn('sdrop', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
+    if (!(await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''}))) return;
+    await tile.animate([{opacity: 1, scale: 1}, {opacity: 0, scale: .8}], {duration: 220, easing: 'ease-in', fill: 'forwards'}).finished;
+    await loadPeople();
+    renderSettings();
   }));
-  return srow(agName(n, false), null, g, n === me ? null : drop);
+  tile.append(drop);
+  return tile;
 }
-function byRole(ns) {
-  const rank = k => k === 'default' ? 98 : k === '' ? 99 : (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(k));
-  return [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b)).flatMap(([k, g]) => {
-    const t = k ? (g.length > 1 && T.rolesMany[k]) || T.roles[k] || k : T.noRole;
-    return [el('h4', 'subH', t[0].toUpperCase() + t.slice(1)), sheet('roster', k ? roleLaunch(k) : null, ...g.map(rosterRow))];
-  });
+const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
+  el('section', 'scard role', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null), el('div', 'tiles', ...g.map(agentTile))));
+const crewRoster = () => roleCards(rosterNames().filter(n => !pluginOf(n)));
+// Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set here only. A card a
+// kind, a rule a row, its roles chips that light up at a click; none lit is anyone. A name that is no role rides
+// along under the rule's name, kept as it is.
+const rightRoles = () => [...new Set([...(FLOW.plugins || []).flatMap(p => p.roles), 'default'])].sort((a, b) => roleOrder(a) - roleOrder(b));
+function rightsCards(got) {
+  const r = {card: {...got.card}, lease: {...got.lease}, skill: {...got.skill}}, roles = rightRoles();
+  const save = async () => !!(await post0('/api/rights', r));
+  const chip = (w, on, flip) => {
+    const c = el('button', 'rchip' + (on ? ' on' : ''), icon('check'), el('span', '', T.roles[w] || w));
+    c.type = 'button';
+    c.setAttribute('aria-pressed', String(on));
+    c.onclick = () => flip(c);
+    return c;
+  };
+  const mark = (c, on) => { c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); };
+  const row = (map, k, name, drop) => {
+    const now = new Set(map[k] || []), others = [...now].filter(w => !roles.includes(w)), who = el('small');
+    const say = () => { who.textContent = others.length ? others.join(', ') : now.size ? '' : T.anyone; };
+    const set = async (w, c, on) => {
+      on ? now.add(w) : now.delete(w);
+      if (now.size) map[k] = [...now]; else delete map[k];
+      mark(c, on);
+      say();
+    };
+    say();
+    return el('div', 'rrow', el('div', 'rname', name, who), el('div', 'chips', ...roles.map(w => chip(w, now.has(w), async c => {
+      const on = !now.has(w);
+      set(w, c, on);
+      if (!(await save())) set(w, c, !on); // the daemon said no: as it was
+    }))), drop || el('span', 'sdrop none'));
+  };
+  const free = (map, title, ph) => {
+    const key = el('input'), draft = new Set(), add = el('button', 'addBtn', icon('plus'), el('span', '', T.rightAdd));
+    key.placeholder = ph;
+    key.setAttribute('aria-label', ph);
+    add.type = 'button';
+    add.onclick = async () => {
+      const k = key.value.trim();
+      if (!k || !draft.size) return key.focus();
+      map[k] = roles.filter(w => draft.has(w));
+      if (await save()) redraw();
+    };
+    key.onkeydown = e => { if (e.key === 'Enter') add.click(); };
+    return el('section', 'scard', el('div', 'shead', el('h3', '', title)), ...Object.keys(map).sort().map(k => {
+      const drop = btn('sdrop', '×', `${T.dropRec}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropRec, async () => { delete map[k]; if (await save()) redraw(); }));
+      return row(map, k, el('code', '', k), drop);
+    }), el('div', 'rrow', el('div', 'rname', key), el('div', 'chips', ...roles.map(w => chip(w, false, c => { const on = !draft.has(w); on ? draft.add(w) : draft.delete(w); mark(c, on); }))), add));
+  };
+  const cards = [STEPS.length ? el('section', 'scard', el('div', 'shead', el('h3', '', T.rightSteps)), ...STEPS.map(k => row(r.card, k, T.steps[k]))) : null,
+    free(r.lease, T.rightLease, T.resourcePh), free(r.skill, T.rightSkill, T.skillPh)].filter(Boolean);
+  const redraw = async () => {
+    const back = await api('/api/rights').catch(() => null);
+    if (!back) return;
+    const now = rightsCards(back);
+    cards.forEach((c, i) => { now[i].style.setProperty('--i', c.style.getPropertyValue('--i')); c.replaceWith(now[i]); });
+  };
+  return cards;
 }
-const crewRoster = () => (ns => ns.length ? [sec('Crew', T.agentsNote, ...byRole(ns))] : [])(rosterNames().filter(n => !pluginOf(n)));
-// Rights: who of the agents sets a step of the track, takes a resource, runs a
-// skill; set here only. A table: a rule a row, a role a column, a check where
-// the role may; no check is anyone. A name that is no role rides along under
-// the rule's label, kept as it is.
 // schTitle: a node's title, its folder small over its name; a path breaks after a slash. A title ending in a
 // slash (a folder) stays whole.
 function schTitle(t) {
@@ -5086,46 +5366,6 @@ function schTitle(t) {
   return cut ? [el('span', 'dir', ...wrap(t.slice(0, cut))), ...wrap(t.slice(cut))] : wrap(t);
 }
 
-function rightsBox(got) {
-  const r = {card: {...got.card}, lease: {...got.lease}, skill: {...got.skill}};
-  const save = async () => { const back = await post0('/api/rights', r); if (back) box.replaceWith(rightsBox(back)); };
-  const check = (on, click, w) => {
-    const b = el('button', 'chk' + (on ? ' on' : ''), icon('check'));
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(on));
-    b.setAttribute('aria-label', T.roles[w]);
-    b.onclick = click;
-    return el('td', '', b);
-  };
-  const rule = (map, k, name, drop) => {
-    const now = map[k] || [], others = now.filter(w => !ROLE_ORDER.includes(w));
-    const set = v => { if (v.length) map[k] = v; else delete map[k]; save(); };
-    return el('tr', '', el('th', '', name, others.length ? el('small', '', others.join(', ')) : null),
-      ...ROLE_ORDER.map(w => check(now.includes(w), () => set(now.includes(w) ? now.filter(x => x !== w) : [...now, w]), w)), el('td', '', drop));
-  };
-  const group = title => { const th = el('th', '', title); th.colSpan = ROLE_ORDER.length + 2; return el('tr', 'grp', th); };
-  const free = (map, title, keyPh) => {
-    const key = el('input'), add = el('button', '', T.rightAdd), draft = new Set();
-    [key.placeholder, add.type] = [keyPh, 'button'];
-    key.setAttribute('aria-label', keyPh);
-    const marks = ROLE_ORDER.map(w => check(false, e => {
-      const b = e.currentTarget, on = !draft.has(w);
-      on ? draft.add(w) : draft.delete(w);
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', String(on));
-    }, w));
-    add.onclick = () => { const k = key.value.trim(); if (k && draft.size) { map[k] = ROLE_ORDER.filter(w => draft.has(w)); save(); } };
-    return [group(title), ...Object.keys(map).sort().map(k => {
-      const drop = btn('icon x', '×', `${T.dropRec}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropRec, () => { delete map[k]; save(); }));
-      return rule(map, k, el('code', '', k), drop);
-    }), el('tr', 'add', el('th', '', key), ...marks, el('td', '', add))];
-  };
-  const box = sheet('rights', el('table', 'rightsGrid',
-    el('thead', '', el('tr', '', el('th'), ...ROLE_ORDER.map(w => el('th', '', T.roles[w])), el('th'))),
-    el('tbody', '', group(T.rightSteps), ...STEPS.map(k => rule(r.card, k, T.steps[k], null)),
-      ...free(r.lease, T.rightLease, T.resourcePh), ...free(r.skill, T.rightSkill, T.skillPh))));
-  return box;
-}
 // Notifications on this device: a Web Push subscription the daemon sends to
 // when something waits on the human and no page of theirs is in sight. A
 // phone needs Crew over https, and an iPhone needs it on the home screen.
@@ -5137,10 +5377,11 @@ async function pushCheck() {
   const s = 'serviceWorker' in navigator && await subOf();
   if (s) await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en', old: s.endpoint});
 }
-async function pushRow() {
-  if (SHARED || !isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return srow(T.pushHere, T.pushNo);
+async function pushCard() {
+  const card = (sw, note) => el('section', 'scard', el('div', 'sline', el('span', 'lic', icon('bell')), el('div', 'ltx', el('b', '', T.pushHere), el('small', '', note)), sw));
+  if (SHARED || !isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return card(null, T.pushNo);
   const now = await subOf().catch(() => null);
-  return srow(T.pushHere, T.pushNote, seg(T.pushHere, now ? 'on' : '', [['', T.pushOff], ['on', T.pushOn]], async v => {
+  return card(toggle(T.pushHere, !!now, async v => {
     try {
       if (v) {
         if (await Notification.requestPermission() !== 'granted') throw new Error(T.pushDenied); // asked first, on the click itself
@@ -5153,20 +5394,30 @@ async function pushRow() {
         if (s) { await api('/api/push', {endpoint: s.endpoint, off: true}); await s.unsubscribe(); }
       }
     } catch (e) { $('#err').textContent = e.message; return false; }
-  }));
+  }), T.pushNote);
 }
-// The outside services the Crew plugins' commands reach, as their flow names them: whether their tokens are there.
-const connBox = cs => sheet('', ...cs.map(c => srow(c.name, c.ready ? null : T.tokenNone(c.files), el('span', 'conn' + (c.ready ? ' ok' : ''), c.ready ? T.tokenOk : T.tokenMissing))));
-// The orchestrator's MCP servers by how they stand, the connected first: a server a cell, claude.ai's connectors
-// and a plugin's servers by their own name, where they come from in the note.
+// Connections: the outside services the Crew plugins' commands reach, as their flow names them, lit by whether
+// their tokens are there; then the orchestrator's MCP servers by how they stand, the connected first, a tile a
+// server: claude.ai's connectors and a plugin's servers by their own name, where they come from under it.
 const mcpName = n => n.replace(/^claude_ai_|^plugin:[^:]+:/, '').replaceAll('_', ' ');
-const mcpSecs = ms => ['ready', 'pending', 'auth', 'failed'].flatMap(k => {
-  const g = ms.filter(m => m.state === k).sort((a, b) => mcpName(a.name).localeCompare(mcpName(b.name)));
-  return g.length ? [el('h4', 'subH', `${T.mcpGroups[k]} · ${g.length}`), k === 'auth' ? el('p', 'hint', T.mcpSignIn) : null, sheet('roster', ...g.map(m => {
-    const from = m.name.startsWith('claude_ai_') ? 'claude.ai' : m.name.match(/^plugin:([^:]+):/)?.[1] || '';
-    return srow(mcpName(m.name), [from, k === 'ready' ? T.nTools(m.tools) : k === 'failed' ? m.error : ''].filter(Boolean).join(' · ') || null);
-  }))] : [];
-});
+function connCards(conn, mcp) {
+  let j = 0;
+  const tile = (cls, name, note) => { const t = el('div', 'ctile ' + cls, el('i'), el('div', '', el('b', '', name), note ? el('small', '', note) : null)); t.style.setProperty('--j', j++); return t; };
+  const cards = [];
+  if (conn?.length) cards.push(el('section', 'scard', el('div', 'shead', el('h3', '', T.pluginConns), el('div', 'sums', el('span', 'ready', el('i'), `${conn.filter(c => c.ready).length} / ${conn.length}`))),
+    el('div', 'ctiles', ...conn.map(c => tile(c.ready ? 'ok' : 'warn', c.name, c.ready ? T.tokenOk : T.tokenNone(c.files))))));
+  if (mcp?.length) {
+    const by = k => mcp.filter(m => m.state === k).sort((a, b) => mcpName(a.name).localeCompare(mcpName(b.name)));
+    const states = ['ready', 'pending', 'auth', 'failed'].filter(k => by(k).length);
+    j = 0;
+    cards.push(el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', T.mcp), el('p', '', T.mcpNote)), el('div', 'sums', ...states.map(k => el('span', k, el('i'), `${T.mcpGroups[k]} · ${by(k).length}`)))),
+      ...states.flatMap(k => [el('h4', '', T.mcpGroups[k]), k === 'auth' ? el('p', 'hint', T.mcpSignIn) : null, el('div', 'ctiles', ...by(k).map(m => {
+        const from = m.name.startsWith('claude_ai_') ? 'claude.ai' : m.name.match(/^plugin:([^:]+):/)?.[1] || '';
+        return tile({ready: 'ok', failed: 'bad'}[k] || 'warn', mcpName(m.name), [from, k === 'ready' ? T.nTools(m.tools) : k === 'failed' ? m.error : ''].filter(Boolean).join(' · '));
+      }))])));
+  }
+  return cards;
+}
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
 const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
@@ -5334,31 +5585,50 @@ async function renderHome() {
 }
 // A page in place of a room: a section a card.
 const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title), note ? el('p', 'hint', note) : null, ...kids);
-// The settings by tab, one shown at a time and remembered in this browser: a list of tabs on the left, a row
-// of them over the page when it is narrow. A tab of one section is named after it, which says it once.
-let setTab = prefs.get('setTab') || 'general';
+// The settings by tab, one shown at a time and remembered in this browser: a rail of tabs on the left, a row
+// over the page when it is narrow, its marker gliding to the one picked. A tab opens with its head and its
+// cards rising in; drawn again for a change of its own, it stands still.
+const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug'};
+let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {};
+addEventListener('resize', () => setPlace());
 async function renderSettings() {
-  const [agents, vals, rts, conn, mcp, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp'].map(p => api(p).catch(() => null)), pushRow()]);
+  const [agents, vals, rts, conn, mcp, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp'].map(p => api(p).catch(() => null)), pushCard()]);
   launch = agents || {};
   const tabs = [
-    ['general', T.general, () => [sec(T.profile, null, avatarPref()), sec(T.look, null, sheet('', themeRow(), sizeRow(), fontRow(), langRow())), sec(T.push, null, sheet('', push))]],
+    ['general', T.general, () => [avatarPref(), lookCard(), push]],
     ['roster', T.roster, crewRoster],
-    FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.map(p => pluginSec(p, vals || {}))],
-    ['rights', T.rights, () => [sec('', T.rightsNote, rightsBox(rts || {}))]],
-    (conn?.length || mcp?.length) && ['connections', T.connections, () => [conn?.length && sec(T.pluginConns, null, connBox(conn)), mcp?.length && sec(T.mcp, T.mcpNote, ...mcpSecs(mcp))]],
+    FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals || {}))],
+    ['rights', T.rights, () => rightsCards(rts || {})],
+    (conn?.length || mcp?.length) && ['connections', T.connections, () => connCards(conn, mcp)],
   ].filter(Boolean);
-  const pane = el('div', 'pageBody setPane'), bar = el('div', 'setTabs');
+  const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind);
   bar.setAttribute('role', 'tablist');
+  const place = setPlace = () => {
+    const b = bar.querySelector('[aria-selected="true"]');
+    if (b) for (const [k, v] of [['--x', b.offsetLeft], ['--y', b.offsetTop], ['--w', b.offsetWidth], ['--h', b.offsetHeight]]) ind.style.setProperty(k, v + 'px');
+  };
   const show = k => {
     const t = tabs.find(x => x[0] === k) || tabs[0];
     setTab = t[0];
     prefs.set('setTab', setTab);
-    for (const b of bar.children) b.setAttribute('aria-selected', String(b.dataset.k === setTab));
-    pane.replaceChildren(...t[2]().filter(Boolean));
+    for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.k === setTab));
+    const kids = [el('div', 'paneHead', el('h2', '', t[1]), el('p', '', T.tabNotes[t[0]])), ...t[2]().filter(Boolean)];
+    kids.forEach((c, i) => c.style.setProperty('--i', i));
+    if (setShown !== setTab && setShown) $('#settingsPage').scrollTop = 0; // another tab opens at its top
+    pane.classList.toggle('enter', setShown !== setTab);
+    setShown = setTab;
+    pane.replaceChildren(...kids);
+    place();
   };
-  bar.append(...tabs.map(([k, title]) => { const b = btn('', title, title, () => show(k)); [b.dataset.k, b.role] = [k, 'tab']; return b; }));
+  bar.append(...tabs.map(([k, title]) => {
+    const b = btn('', icon(TAB_ICONS[k]), title, () => show(k));
+    b.append(el('span', '', title));
+    [b.dataset.k, b.role] = [k, 'tab'];
+    return b;
+  }));
   show(setTab);
   $('#settingsPage').replaceChildren(el('div', 'setWrap', bar, pane));
+  requestAnimationFrame(() => { place(); requestAnimationFrame(() => bar.classList.remove('still')); }); // in place at once, gliding after
 }
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
@@ -5366,9 +5636,14 @@ async function post0(path, body) {
 // The Crew plugins and what each asks the human to set on this device, as its flow file says: a record of
 // fields for each agent of a role, read by those agents over the local socket; the page never gets a secret back.
 const say = m => m?.[RU ? 'ru' : 'en'] || m?.en || '';
-// A plugin: its agents by role, then its settings.
-const pluginSec = (p, vals, ns = rosterNames().filter(n => pluginOf(n) === p)) => sec(`${p.name} ${p.version || ''}`.trim(), p.settings.length || ns.length ? null : T.noSettings, ...byRole(ns),
-  ...p.settings.flatMap(s => [el('h4', 'subH', say(s.label) || s.key), say(s.note) ? el('p', 'hint', say(s.note)) : null, recordBox(s, vals[s.key] || {})]));
+// A plugin: its mark, its name and what it brings, then its roles' cards and its settings'.
+function pluginCards(p, vals) {
+  const ns = rosterNames().filter(n => pluginOf(n) === p), bits = [p.version && 'v' + p.version, ns.length && T.nAgents(ns.length), p.settings.length && T.nSettings(p.settings.length)].filter(Boolean);
+  return [el('div', 'plugHead', el('span', 'plugIc', icon('puzzle')), el('div', '', el('h3', '', p.name), el('small', '', bits.join(' · ')))),
+    ...roleCards(ns),
+    ...p.settings.map(s => el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', say(s.label) || s.key), say(s.note) ? el('p', '', say(s.note)) : null)), recordBox(s, vals[s.key] || {}))),
+    ns.length || p.settings.length ? null : el('p', 'hint', T.noSettings)];
+}
 const fresh = new Set(); // agents added here with nothing saved yet, as setting/name
 function recordBox(s, m) {
   const redraw = async () => { const got = await api('/api/settings').catch(() => null); if (got) box.replaceWith(recordBox(s, got[s.key] || {})); };
@@ -5377,23 +5652,25 @@ function recordBox(s, m) {
     const has = Object.keys(u).length > 0;
     const field = f => {
       const i = el('input'), ph = say(f.label) || f.key;
-      [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : ph, f.secret ? '' : u[f.key] || '', 'off'];
+      [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : '', f.secret ? '' : u[f.key] || '', 'off'];
       i.setAttribute('aria-label', `${name}: ${ph}`);
       i.onchange = () => { if (has || i.value) save(name, {[f.key]: i.value}); };
       i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
-      return i;
+      return el('label', 'fld', el('span', '', ph), i);
     };
-    const drop = btn('icon x', '×', `${T.dropRec}: ${shown(name)}`, () => has ? sure(drop, T.dropQ(shown(name)), T.dropRecNote, T.dropRec, () => save(name, Object.fromEntries(s.fields.map(f => [f.key, ''])))) : (fresh.delete(`${s.key}/${name}`), redraw()));
-    return el('div', 'srow record', el('div', 'lbl', agName(name)), el('div', 'tGrid', ...s.fields.map(field)), drop);
+    const drop = btn('sdrop', '×', `${T.dropRec}: ${shown(name)}`, () => has ? sure(drop, T.dropQ(shown(name)), T.dropRecNote, T.dropRec, () => save(name, Object.fromEntries(s.fields.map(f => [f.key, ''])))) : (fresh.delete(`${s.key}/${name}`), redraw()));
+    return el('div', 'rec', agName(name, false), el('div', 'flds', ...s.fields.map(field)), drop);
   };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(k => k.startsWith(s.key + '/')).map(k => k.slice(s.key.length + 1)).filter(n => !m[n])];
-  // A record for an agent of the role that has none yet.
-  const add = el('select'), addBtn = el('button', '', T.addRec);
-  add.append(...Object.keys(people).filter(n => people[n].role === s.role && !names.includes(n)).sort().map(n => { const o = el('option', '', shown(n)); o.value = n; return o; }));
-  add.setAttribute('aria-label', T.addRec);
-  addBtn.type = 'button';
-  addBtn.onclick = () => { if (add.value) { fresh.add(`${s.key}/${add.value}`); redraw(); } };
-  const box = sheet('', ...names.map(n => row(n, m[n])), add.options.length ? el('div', 'srow', add, addBtn) : null);
+  // A record for an agent of the role that has none yet, picked from a menu of them.
+  const left = Object.keys(people).filter(n => people[n].role === s.role && !names.includes(n)).sort((a, b) => shown(a).localeCompare(shown(b)));
+  const add = left.length ? el('button', 'addBtn', icon('plus'), el('span', '', T.addRec)) : null;
+  if (add) {
+    add.type = 'button';
+    add.setAttribute('aria-expanded', 'false');
+    add.onclick = () => menuAt(add, T.addRec, left.map(n => [n, agName(n, false)]), undefined, v => { fresh.add(`${s.key}/${v}`); redraw(); });
+  }
+  const box = el('div', 'recs', ...names.map(n => row(n, m[n])), add);
   return box;
 }
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
@@ -5439,7 +5716,8 @@ function avatarPref() {
   name.setAttribute('aria-label', T.displayName);
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
-  return el('div', 'meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));}
+  return el('section', 'scard meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));
+}
 $('#prefsBtn').title = T.settings;
 $('#prefsBtn').setAttribute('aria-label', T.settings); // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
@@ -5931,7 +6209,7 @@ async function loadSpent() {
 }
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), v = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
-  const row = (dt, tip, ...dd) => { const f = el('div', 'field', el('dt', '', dt), el('dd', '', ...dd)); f.dataset.tip = tip; return f; };
+  const row = (dt, tip, ...dd) => { const f = el('div', 'sfield', el('dt', '', dt), el('dd', '', ...dd)); f.dataset.tip = tip; return f; };
   const rows = r && !r.step ? [
     v && (v.work || v.cost) && row(T.atWork + (lead ? ' · ' + shown(lead) : ''), T.workTip, span(v.work)),
     v && v.cost && row(T.tokens, T.tokTip, '≈ ' + kTok(v.cost), el('span', 'sub', T.tokParts(kTok(v.in), kTok(v.write), kTok(v.read), kTok(v.out)))),
