@@ -5222,8 +5222,9 @@ async function renderHome() {
   const piped = n => ['builder', 'auditor', 'tester'].includes(people[n].role);
   const agents = Object.keys(people).filter(n => n !== me && (people[n].role || people[n].gender) && (piped(n) || isBusy(n) || inbox.some(a => a.from === n) || (roomOf(n) || {}).wait))
     .sort((a, b) => isBusy(b) - isBusy(a) || roleRank(a) - roleRank(b) || shown(a).localeCompare(shown(b)));
-  // A pipeline agent with nothing on stands as a face among its role's: who it is, in its tooltip.
-  const free = n => !roomOf(n) && !isBusy(n) && !inbox.some(a => a.from === n);
+  // A pipeline agent with nothing on stands as a face among its role's: who it is, in its tooltip. The pipeline room
+  // it answers for is no task of its own.
+  const free = n => (r => (!r || r.step) && !(r && r.wait))(roomOf(n)) && !isBusy(n) && !inbox.some(a => a.from === n);
   const freeFace = n => {
     const f = ctxTip(ring(el('span', 'pres', avatar(n, 'agent')), n), n);
     f.tipOf = () => { const head = el('b', '', shown(n) + (roleOf(n) ? ' · ' + roleOf(n) : '')), t = agentTip(n); return t ? (t.prepend(head), t) : el('div', 'agent', head); };
