@@ -82,11 +82,13 @@ type Setting struct {
 	Fields []Field           `json:"fields"`
 }
 
-// Plugin: a Crew plugin as the settings page shows it, with its settings.
+// Plugin: a Crew plugin as the settings page shows it: its settings, and the
+// roles its agents run as, one an agents/crew-agent-<role>.md of it.
 type Plugin struct {
 	Name     string    `json:"name"`
 	Version  string    `json:"version,omitempty"`
 	Settings []Setting `json:"settings"`
+	Roles    []string  `json:"roles"`
 }
 
 type Flow struct {
@@ -126,7 +128,11 @@ func Load(config string) Flow {
 			}
 			var man struct{ Name, Version string }
 			json.Unmarshal(read(filepath.Join(i.InstallPath, ".claude-plugin", "plugin.json")), &man)
-			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...)})
+			roles, _ := filepath.Glob(filepath.Join(i.InstallPath, "agents", "crew-agent-*.md"))
+			for k, r := range roles {
+				roles[k] = strings.TrimSuffix(strings.TrimPrefix(filepath.Base(r), "crew-agent-"), ".md")
+			}
+			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), append([]string{}, roles...)})
 		}
 	}
 	return out

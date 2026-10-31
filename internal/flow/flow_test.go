@@ -14,6 +14,9 @@ func TestLoad(t *testing.T) {
 	os.MkdirAll(plug, 0o755)
 	os.WriteFile(filepath.Join(cfg, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"ctx@m":[{"installPath":"`+plug+`"},{"installPath":"`+plug+`"}],"none@m":[{"installPath":"/nowhere"}]}}`), 0o644)
 	os.MkdirAll(filepath.Join(plug, ".claude-plugin"), 0o755)
+	os.MkdirAll(filepath.Join(plug, "agents"), 0o755)
+	os.WriteFile(filepath.Join(plug, "agents", "crew-agent-tester.md"), nil, 0o644)
+	os.WriteFile(filepath.Join(plug, "agents", "helper.md"), nil, 0o644)
 	os.WriteFile(filepath.Join(plug, ".claude-plugin", "plugin.json"), []byte(`{"name":"ctx","version":"1.2.3"}`), 0o644)
 	os.WriteFile(filepath.Join(plug, File), []byte(`{"settings":[{"key":"testers","role":"tester","fields":[{"key":"login","env":"E2E_LOGIN"},{"key":"password","secret":true}]}],"track":[{"step":"ai","label":{"ru":"ИИ-аудит"}},{"step":"e2e"}],"pipeline":[{"room":"e2e","step":"e2e","responsible":"tester"}],"says":{"ai":{"ok":{"words":{"ru":"ИИ ок"}}}},"connections":[{"name":"Jira","secrets":[{"env":"FLOW_TEST_TOKEN","file":".tok"}]}],"agent":["rules/track.md"]}`), 0o644)
 	f := Load(cfg)
@@ -23,7 +26,7 @@ func TestLoad(t *testing.T) {
 	if want := []string{filepath.Join(plug, "rules", "track.md")}; !slices.Equal(f.Agent, want) { // the plugin's rules for Crew's agent, where it is installed
 		t.Errorf("agent %v, want %v", f.Agent, want)
 	}
-	if len(f.Plugins) != 1 || f.Plugins[0].Name != "ctx" || f.Plugins[0].Version != "1.2.3" || len(f.Plugins[0].Settings) != 1 { // its settings under it, once
+	if len(f.Plugins) != 1 || f.Plugins[0].Name != "ctx" || f.Plugins[0].Version != "1.2.3" || len(f.Plugins[0].Settings) != 1 || !slices.Equal(f.Plugins[0].Roles, []string{"tester"}) { // its settings under it, once; its roles by its agents' files
 		t.Errorf("plugins %+v", f.Plugins)
 	}
 	if s, ok := f.Setting("testers"); !ok || s.Role != "tester" || !s.Fields[1].Secret {
