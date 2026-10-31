@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -53,5 +55,28 @@ func TestAgentsComeOutEven(t *testing.T) {
 	}
 	if len(sheNames) != 500 || len(heNames) != 500 {
 		t.Errorf("names: %d she, %d he", len(sheNames), len(heNames))
+	}
+}
+
+func TestReuseTakesAnIdleAgentOfCrew(t *testing.T) {
+	dir := t.TempDir()
+	for _, x := range [][2]string{{"anna", ""}, {"boris", "default"}, {"gleb", "default"}, {"vera", "auditor"}} {
+		display, gender, role := strings.ToUpper(x[0]), "she", x[1]
+		fold.SetPerson(dir, x[0], nil, &display, &gender, &role)
+	}
+	os.MkdirAll(filepath.Join(dir, "journals"), 0o700)
+	os.WriteFile(filepath.Join(dir, "journals", "anna.md"), []byte("the last task"), 0o600)
+	idle := func(n string) bool { return n != "boris" } // boris is at work
+	var got []string
+	for range 3 {
+		h, _ := Reuse(dir, idle)
+		got = append(got, h)
+	}
+	if !slices.Equal(got, []string{"anna", "gleb", ""}) { // one lent is not lent again; a plugin's role is never taken
+		t.Errorf("got %q", got)
+	}
+	left, _ := filepath.Glob(filepath.Join(dir, "journals", "anna*.md"))
+	if len(left) != 1 || strings.HasSuffix(left[0], "/anna.md") {
+		t.Errorf("the journal was not put aside: %v", left)
 	}
 }

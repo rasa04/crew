@@ -6,9 +6,14 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/rasa04/crew/internal/fold"
 )
@@ -59,6 +64,34 @@ func NewAgent(dir string, taken func(string) bool) (string, fold.Person, error) 
 	})
 	return h, p, err
 }
+
+// Reuse: before a new name is made up, an agent of Crew's own (no role, or the default one) that idle says sits
+// idle, the first by handle not lent in the last ten minutes (named, it has not joined yet): the list does not grow
+// with every task. Its journal, the last task's, goes aside under the time it was put away, so the agent it is
+// given to starts clean. "" when none is idle.
+func Reuse(dir string, idle func(string) bool) (string, fold.Person) {
+	lent.Lock()
+	defer lent.Unlock()
+	people := fold.LoadPeople(dir)
+	for _, h := range slices.Sorted(maps.Keys(people)) {
+		p := people[h]
+		if p.Role != "" && p.Role != "default" || p.Display == "" || time.Since(lent.at[h]) < 10*time.Minute || !idle(h) {
+			continue
+		}
+		lent.at[h] = time.Now()
+		j := filepath.Join(dir, "journals", h+".md")
+		if _, err := os.Stat(j); err == nil {
+			os.Rename(j, strings.TrimSuffix(j, ".md")+"."+time.Now().Format("2006-01-02-150405")+".md")
+		}
+		return h, p
+	}
+	return "", fold.Person{}
+}
+
+var lent = struct {
+	sync.Mutex
+	at map[string]time.Time
+}{at: map[string]time.Time{}}
 
 // fewer: the gender fewer agents here have, she on a tie.
 func fewer(m map[string]fold.Person) string {

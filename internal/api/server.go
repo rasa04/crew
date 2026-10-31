@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -778,6 +779,19 @@ func (d *Daemon) routes() *http.ServeMux {
 	})))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
+		// An idle agent first: one of this device not at work, not asking, not in Crew, and with no room of its
+		// own open — archived or dropped — else a new name.
+		listening, busy, asking, rooms := s.Listeners(), d.busy.List(), d.busy.Asking(), s.Rooms()
+		idle := func(n string) bool {
+			_, on := busy[n]
+			_, asks := asking[n]
+			return s.LocalAgent(n) && !on && !asks && !slices.Contains(listening, n) &&
+				!slices.ContainsFunc(rooms, func(r store.RoomInfo) bool { return r.Responsible == n && !r.Archived && r.Dropped == "" })
+		}
+		if h, p := agent.Reuse(d.Dir, idle); h != "" {
+			writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
+			return
+		}
 		h, p, err := agent.NewAgent(d.Dir, s.Known)
 		if err != nil {
 			writeErr(w, http.StatusConflict, err)

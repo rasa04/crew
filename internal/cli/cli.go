@@ -52,7 +52,7 @@ Usage:
   crew lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   crew release ROOM [RES]
-  crew name                                 a new agent's handle and name: a person's name, the handle spelled from it
+  crew name                                 an agent's handle and name: an idle one of Crew's own first, its journal put aside, else a new one
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
