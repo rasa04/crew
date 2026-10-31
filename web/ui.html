@@ -44,8 +44,13 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: calc(14px * var
   display: grid; grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
 /* The room list's edge drags it wider; a double click puts it back. */
-#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 3px); width: 6px; cursor: col-resize; z-index: 3; }
-#navGrip:hover, #navGrip.on, #navGrip:focus-visible { background: var(--accent); opacity: .5; outline: none; }
+#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; }
+/* No line along the edge: a short bead where the pointer is, longer while it pulls. */
+#navGrip i { position: absolute; left: 3px; top: calc(var(--gy, 50vh) - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; scale: 1 .5;
+  transition: opacity .2s, scale .3s cubic-bezier(.2, .9, .3, 1.4); pointer-events: none; }
+#navGrip:hover i, #navGrip:focus-visible i { opacity: .6; scale: 1; }
+#navGrip.on i { opacity: .9; scale: 1 1.5; }
+body.resizing, body.resizing * { cursor: col-resize !important; -webkit-user-select: none !important; user-select: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.shared #navGrip { display: none; }
 button, input, textarea { font: inherit; color: inherit; }
@@ -130,7 +135,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .seg button.on { background: var(--bg); color: var(--fg); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
 /* Settings: a rail of tabs, its marker gliding to the one picked; a tab a head and glass cards that rise in one
    after another as it opens. A setting is a pill that opens its choices; an agent a face with its sign on it. */
-.setWrap { max-width: 840px; margin: 0 auto; }
+.setWrap { max-width: 1280px; margin: 0 auto; }
 .setTabs { position: relative; display: flex; flex-direction: column; gap: 2px; }
 .setTabs button { position: relative; z-index: 1; display: flex; align-items: center; gap: 11px; padding: 9px 12px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: calc(13.5px * var(--fs, 1)); text-align: left; white-space: nowrap; transition: color .2s; }
 .setTabs button svg { width: 17px; height: 17px; flex: none; transition: color .2s, transform .3s cubic-bezier(.2, .9, .3, 1.4); }
@@ -142,7 +147,11 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
   background: color-mix(in srgb, var(--accent) 13%, var(--sel)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 6px 18px -10px color-mix(in srgb, var(--accent) 70%, transparent);
   transition: translate .38s cubic-bezier(.2, .8, .2, 1), width .38s cubic-bezier(.2, .8, .2, 1), height .38s cubic-bezier(.2, .8, .2, 1); }
 .setTabs.still .ind { transition: none; }
-.setPane { min-width: 0; width: 100%; }
+.setPane { min-width: 0; width: 100%; max-width: none; display: flex; flex-wrap: wrap; column-gap: 16px; }
+/* A card a row, but the small ones share theirs, growing to fill it: a role of a few agents, the human's own card,
+   the notifications. One alone fills its row. */
+.setPane > * { flex: 1 1 100%; min-width: 0; }
+.setPane > .slim { flex: 1 1 380px; }
 #settingsPage, #pickMenu { -webkit-user-select: none; user-select: none; } /* a page of controls: nothing on it is text to pick, but what is typed into a field */
 #settingsPage :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 .paneHead { margin: 26px 0 4px; }
@@ -1556,7 +1565,7 @@ aside summary:hover { color: var(--fg); }
 
 @media (max-width: 1100px) {
   body, body.noroom { grid-template-columns: min(var(--nav-w, 260px), 45vw) minmax(0, 1fr); grid-template-areas: "nav feed"; }
-  #navGrip { left: calc(min(var(--nav-w, 260px), 45vw) - 3px); }
+  #navGrip { left: calc(min(var(--nav-w, 260px), 45vw) - 5px); }
   body.shared { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); }
   #infoBtn { display: inline-block; }
   aside { display: none; }
@@ -5069,31 +5078,73 @@ function refresh(roomToo = true) {
     lift();
   }, 120);
 }
-// navGrip drags the room list wider or narrower; this browser keeps the width.
+// navGrip drags the room list wider or narrower, and the list follows as if it were thick: each island trails the
+// pointer on a spring, the one held there first, those above and below it after, and the widest sets the column.
+// This browser keeps the width.
 {
-  const grip = $('#navGrip'), set = w => document.body.style.setProperty('--nav-w', w + 'px');
+  const grip = $('#navGrip'), set = w => document.body.style.setProperty('--nav-w', w + 'px'), width = () => $('nav').getBoundingClientRect().width;
   const w0 = prefs.get('navW');
   if (w0) set(w0);
+  grip.append(el('i'));
   grip.setAttribute('aria-label', T.navGrip);
+  grip.addEventListener('pointermove', m => grip.style.setProperty('--gy', m.clientY + 'px'));
+  let springs = null, target = 0, held = false, frame = 0, done = null;
+  const step = () => {
+    let wide = 0, moving = held;
+    for (const s of springs) {
+      s.v = s.v * .72 + (target - s.w) * s.k;
+      s.w += s.v;
+      moving ||= Math.abs(s.v) > .05 || Math.abs(target - s.w) > .5;
+      wide = Math.max(wide, s.w);
+    }
+    set(Math.round(wide));
+    for (const s of springs) s.el.style.width = moving ? Math.round(s.w - 22) + 'px' : ''; // 22: the column's own padding
+    if (moving) return void (frame = requestAnimationFrame(step));
+    [springs, frame] = [null, 0];
+    set(target);
+    done?.();
+  };
+  // pull: the column toward w, its islands quicker the nearer the height y they are held at
+  const pull = (w, y = innerHeight / 2) => {
+    target = Math.round(Math.max(200, Math.min(560, w)));
+    if (still()) return void (set(target), done?.());
+    springs ||= [...$('nav').querySelectorAll(':scope > :is(#pipeSec, #roomsSec, #setNav, #prefs)')].filter(x => x.offsetParent).map(x => {
+      const r = x.getBoundingClientRect(), d = Math.min(1, Math.abs((r.top + r.bottom) / 2 - y) / (innerHeight / 2));
+      return {el: x, w: width(), v: 0, k: .2 - .12 * d};
+    });
+    frame ||= requestAnimationFrame(step);
+  };
   grip.onpointerdown = e => {
     e.preventDefault();
     try { grip.setPointerCapture(e.pointerId); } catch {} // the drag goes on beyond the grip
+    [held, done] = [true, null];
     grip.classList.add('on');
-    grip.onpointermove = m => set(Math.round(Math.max(200, Math.min(560, m.clientX))));
+    document.body.classList.add('resizing');
+    grip.onpointermove = m => pull(m.clientX, e.clientY);
     grip.onpointerup = () => {
       grip.onpointermove = grip.onpointerup = null;
+      held = false;
       grip.classList.remove('on');
-      prefs.set('navW', parseInt(document.body.style.getPropertyValue('--nav-w')) || null);
+      document.body.classList.remove('resizing');
+      if (springs) prefs.set('navW', target);
     };
   };
-  grip.ondblclick = () => { document.body.style.removeProperty('--nav-w'); prefs.set('navW', null); };
+  grip.ondblclick = () => { // back to the width it had, drawn there too
+    const now = width();
+    document.body.style.removeProperty('--nav-w');
+    const back = width();
+    set(now);
+    prefs.set('navW', null);
+    done = () => { document.body.style.removeProperty('--nav-w'); done = null; };
+    pull(back);
+  };
   grip.tabIndex = 0; // the keyboard moves it too, by the arrows
   grip.onkeydown = e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const w = Math.max(200, Math.min(560, ($('nav').getBoundingClientRect().width | 0) + (e.key === 'ArrowRight' ? 16 : -16)));
-    set(w);
-    prefs.set('navW', w);
+    done = null;
+    pull((springs ? target : width()) + (e.key === 'ArrowRight' ? 16 : -16));
+    prefs.set('navW', target);
   };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); showBusy(); } });
@@ -5435,12 +5486,13 @@ function tileLoad(t) {
   const n = t.dataset.who;
   ring(t.querySelector('.faceWrap'), loadOf(n) === 'off' ? '' : n);
 }
+// A role's card asks a row as wide as its faces, a few no less than a small card: roles of a few agents share one.
 const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
-  el('section', 'scard role', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
+  Object.assign(el('section', 'scard role slim', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
     ...['work', 'chill', 'off'].flatMap(st => {
       const of = g.filter(n => loadOf(n) === st);
       return of.length ? [el('div', 'loadHead ' + st, el('i'), T.agentLoad[st], el('span', 'scnt', String(of.length))), el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
-    })));
+    })), {style: `flex-basis: ${Math.max(380, 42 + g.length * 100)}px`})); // 100: a face's tile and its gap
 const crewRoster = () => roleCards(rosterNames().filter(n => !pluginOf(n)));
 // Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set here only. A card a
 // kind, a rule a row, its roles chips that light up at a click; none lit is anyone. A name that is no role rides
@@ -5519,7 +5571,7 @@ async function pushCheck() {
   if (s) await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en', old: s.endpoint});
 }
 async function pushCard() {
-  const card = (sw, note) => el('section', 'scard', el('div', 'sline', el('span', 'lic', icon('bell')), el('div', 'ltx', el('b', '', T.pushHere), el('small', '', note)), sw));
+  const card = (sw, note) => el('section', 'scard slim', el('div', 'sline', el('span', 'lic', icon('bell')), el('div', 'ltx', el('b', '', T.pushHere), el('small', '', note)), sw));
   if (SHARED || !isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) return card(null, T.pushNo);
   const now = await subOf().catch(() => null);
   return card(toggle(T.pushHere, !!now, async v => {
@@ -5740,7 +5792,7 @@ async function renderSettings() {
   const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
   [launch, harness] = [agents || {}, har || {}];
   const tabs = [
-    ['general', T.general, () => [avatarPref(), lookCard(), push]],
+    ['general', T.general, () => [avatarPref(), push, lookCard()]],
     ['roster', T.roster, crewRoster],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals || {}))],
     ['rights', T.rights, () => rightsCards(rts || {})],
@@ -5877,7 +5929,7 @@ function avatarPref() {
   name.setAttribute('aria-label', T.displayName);
   name.onchange = () => setMe({display: name.value});
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
-  return el('section', 'scard meCard avatarRow', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));
+  return el('section', 'scard meCard avatarRow slim', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));
 }
 $('#prefsBtn').title = $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
