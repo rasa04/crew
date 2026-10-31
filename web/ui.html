@@ -169,7 +169,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #pickMenu .swho { display: flex; align-items: center; gap: 9px; }
 /* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
-.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tile:hover { background: var(--hover); translate: 0 -2px; }
 .tile .faceWrap { position: relative; }
 .tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
@@ -1643,7 +1643,7 @@ const T = RU ? {
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
-  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1696,7 +1696,7 @@ const T = RU ? {
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
-  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -3367,9 +3367,10 @@ for (const g of ['gesturestart', 'gesturechange']) addEventListener(g, e => e.pr
 const tipBox = el('div', '');
 [tipBox.id, tipBox.role] = ['tip', 'tooltip'];
 document.body.append(tipBox);
-let tipAt = null, tipWait = 0;
+let tipAt = null, tipWait = 0, tipPinned = false, tipShut = {at: 0, of: null};
 const tipHide = () => {
-  clearTimeout(tipWait); tipAt?.removeAttribute('aria-describedby'); tipAt = null;
+  if (tipPinned) tipShut = {at: performance.now(), of: tipAt};
+  clearTimeout(tipWait); tipAt?.removeAttribute('aria-describedby'); tipAt = null; tipPinned = false;
   if (tipBox.classList.contains('on')) { tipBox.classList.replace('on', 'out'); fog(1, 200); } // shown, it melts away; the next one starts clean
 };
 // fog: the mist a tip is made of, 1 all mist, 0 none: a noise pushing its pixels apart into wisps, softened
@@ -3399,6 +3400,7 @@ document.addEventListener('focusout', tipHide);
 document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') showTip(e.target); }, true);
 document.addEventListener('pointerup', e => { if (e.pointerType === 'touch' && !tipBox.classList.contains('on')) tipHide(); }, true); // a tap is no long press
 function showTip(target) {
+  if (tipPinned) return; // one opened by a click stays until a click elsewhere
   for (let x = target; x?.getAttribute; x = x.parentElement) if (x.title) [x.dataset.tip, x.title] = [x.title, '']; // the browser would show an outer one
   const n = target.closest?.('[data-tip]');
   if (n === tipAt) return;
@@ -3420,6 +3422,27 @@ function showTip(target) {
   }, 350);
 }
 document.addEventListener('mousedown', tipHide, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && tipPinned) tipHide(); });
+// tipClick: a tip that opens at a click on n alone, at once, and stays; a click on n again, or anywhere else, a
+// scroll or Esc, takes it away.
+function tipClick(n, body) {
+  n.addEventListener('click', e => {
+    if (e.target.closest('button') || tipShut.of === n && performance.now() - tipShut.at < 400) return; // its own buttons; the press that shut it
+    const b = body();
+    if (!b) return;
+    tipHide();
+    [tipAt, tipPinned] = [n, true];
+    tipBox.className = 'rich';
+    tipBox.replaceChildren(b);
+    placeNear(tipBox, n, false);
+    void tipBox.offsetWidth;
+    n.setAttribute('aria-describedby', 'tip');
+    tipBox.classList.add('on');
+    fogNow = 1;
+    fog(0, 200);
+  });
+  return n;
+}
 addEventListener('scroll', tipHide, true);
 // sure asks before a step a slip of the hand would take: the question by what
 // was clicked, the step only on its button; a click elsewhere or Esc drops it.
@@ -5314,7 +5337,7 @@ function agentTile(n, j) {
     sign.later = setTimeout(loadPeople, 600);
   };
   face.append(sign);
-  const tile = ctxTip(el('div', 'tile', face, el('span', 'nm', shown(n)), el('small', 'what')), n); // its tip on the whole tile: the tile lifts under the pointer
+  const tile = tipClick(el('div', 'tile', face, el('span', 'nm', shown(n)), el('small', 'what')), () => agentTip(n)); // its tip at a click, not a hover
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
