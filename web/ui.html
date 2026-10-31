@@ -3609,7 +3609,8 @@ function renderInfo(st) {
     const human = m.kind === 'human', on = m.listening, work = !human && isBusy(m.name);
     const state = human ? '' : m.of ? T.agentOf(shown(m.of)) : m.remote ? T.remote // a deaf agent stands under «не в сети», which says it
       : m.listening ? (work ? '' : T.listening) : '';
-    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true, !m.remote)), m.name), human ? '' : m.name);
+    const pres = el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true, !m.remote));
+    const face = ctxTip(away(m) ? pres : ring(pres, m.name), human ? '' : m.name); // offline, its face wears no context ring: the dot says enough
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
