@@ -209,7 +209,12 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .trow .av { width: 26px; height: 26px; }
 .trow:hover, .trow:focus-visible, .agRow[tabindex]:hover, .agRow[tabindex]:focus-visible, .loopTile:hover, .loopTile:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
 .trow .lbl > b { font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trow .preview { display: flex; margin-top: 3px; }
+.trow .lbl { min-width: 0; }
+.trow .preview { display: flex; min-width: 0; margin-top: 3px; }
+/* A long status note stops short of the face, cut with dots: the whole of it is in its tooltip. */
+.trow .preview .stage { flex: 0 1 auto; min-width: 0; }
+.trow .preview .stage > span { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.trow .preview .stage svg { vertical-align: -1.5px; margin-right: 3px; }
 .trow .time { justify-self: end; display: inline-flex; color: var(--muted); font-size: calc(11px * var(--fs, 1)); white-space: nowrap; }
 .agRow { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
 .agRow[tabindex] { cursor: pointer; transition: background-color .12s; }
