@@ -1249,6 +1249,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 @media (hover: none) { .person .lead { opacity: .6; } }
 .rooms .time .dots { height: 14px; }
 .person.off .av { opacity: .5; }
+#people .awayHead { display: flex; gap: 6px; margin: 12px 0 4px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; color: var(--muted); } /* agents not listening, under the rest */
+#people .awayHead .n { font-weight: 500; opacity: .8; }
 .person .who { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .person .name { font-size: calc(13px * var(--fs, 1)); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .you { color: var(--muted); font-weight: 400; }
@@ -1444,7 +1446,7 @@ const T = RU ? {
   login: 'логин', password: 'пароль', passwordSet: 'задан · новый', accountField: 'аккаунт и стенд', addTester: 'Добавить', dropTester: 'Убрать', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropTesterNote: 'Логин и пароль сотрутся, пароль страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
-  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', leases: 'Аренды', card: 'Карточка',
+  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
   spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', onStep: 'На шаге', stuck: 'застряла',
   tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
   workTip: 'С начала комнаты: сумма отрезков, где записи транскрипта агента идут чаще раза в 5 минут. Его сабагенты — вместе с ним, наложения — один раз.',
@@ -1495,7 +1497,7 @@ const T = RU ? {
   login: 'login', password: 'password', passwordSet: 'set · a new one', accountField: 'account and stand', addTester: 'Add', dropTester: 'Remove', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropTesterNote: 'The login and password go; the page cannot show the password again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
-  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', leases: 'Leases', card: 'Card',
+  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
   spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', onStep: 'On step', stuck: 'stuck',
   tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
   workTip: 'Since the room began: the stretches where the agent\'s transcript gets an entry at least every 5 minutes. Its subagents count with it, overlaps once.',
@@ -3519,9 +3521,10 @@ function ring(node, name) {
 }
 // mood: what an agent's face shows over it — a ? while it asks, an hourglass
 // while it waits on something, zzz while idle; at work the face hops on its own.
-// told: the line beside the face says what it waits on, so no hourglass on it.
-function mood(n, told) {
-  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (roomOf(n) || {}).wait ? (told ? '' : 'wait') : 'idle';
+// told: the line beside the face says what it waits on, so no hourglass on it;
+// dot: a dot by the face says whether it listens, so no zzz either.
+function mood(n, told, dot) {
+  const m = isBusy(n) ? '' : inbox.some(a => a.from === n) ? 'ask' : (roomOf(n) || {}).wait ? (told ? '' : 'wait') : dot ? '' : 'idle';
   if (!m) return null;
   const i = el('i', 'mood ' + m, ...(m === 'ask' ? ['?'] : m === 'wait' ? [glyph('wait')] : ['z', 'z', 'z'].map(z => el('b', '', z))));
   i.setAttribute('aria-hidden', 'true'); // the tooltip on the face says it in words
@@ -3586,8 +3589,10 @@ function renderInfo(st) {
   // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
   // Me, the responsible, the orchestrator, other people, then agents by what
-  // they are up to: at work, asking this human, waiting on something, idle,
-  // not listening; by the name people see within each.
+  // they are up to: at work, asking this human, waiting on something, idle;
+  // by the name people see within each. Agents not listening, the responsible
+  // and the orchestrator too, stand apart under them, as a messenger's offline.
+  const away = m => m.kind !== 'human' && !m.remote && !m.listening;
   const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (roomOf(m.name) || {}).wait ? 2 : m.listening ? 3 : 4;
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
   const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
@@ -3595,26 +3600,29 @@ function renderInfo(st) {
   // Every agent of the project is in a pipeline room and is woken there as anywhere; it shows its people, its own
   // agents (the responsible and those of its role, as tester-2 by tester) and the orchestrator.
   const staff = m => !st.card.step || m.kind === 'human' || m.name === lead || orch(m.name) || !!people[lead]?.role && people[m.name]?.role === people[lead].role;
-  const folks = st.members.filter(m => m.kind !== 'loop' && staff(m)).sort((a, b) => at(a.name) >= 0 && at(b.name) >= 0 ? at(a.name) - at(b.name) : rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name)));
+  const folks = st.members.filter(m => m.kind !== 'loop' && staff(m)).sort((a, b) => away(a) - away(b) || (at(a.name) >= 0 && at(b.name) >= 0 ? at(a.name) - at(b.name) : rank(a) - rank(b) || shown(a.name).localeCompare(shown(b.name))));
   peopleOrder = folks.map(m => m.name);
   // A pipeline room's responsible heads the agents of its role there: «старший тестер» over the other testers.
   const leads = !!st.card.step && folks.some(m => m.name !== lead && !!people[lead]?.role && people[m.name]?.role === people[lead].role);
   const roleIn = n => n === lead && leads ? T.senior(people[n].gender) + ' ' + roleOf(n) : roleOf(n);
-  $('#people').replaceChildren(...folks.map(m => {
+  const rows = folks.map(m => {
     const human = m.kind === 'human', on = m.listening, work = !human && isBusy(m.name);
-    const state = human ? '' : m.of ? T.agentOf(shown(m.of)) : m.remote ? T.remote // working or not, a deaf agent says so
-      : m.listening ? (work ? '' : T.listening) : T.deaf;
-    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true)), m.name), human ? '' : m.name);
+    const state = human ? '' : m.of ? T.agentOf(shown(m.of)) : m.remote ? T.remote // a deaf agent stands under «не в сети», which says it
+      : m.listening ? (work ? '' : T.listening) : '';
+    const face = ctxTip(ring(el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true, !m.remote)), m.name), human ? '' : m.name);
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
       el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
         // the dot says it listens, the crown leads; words for what an agent does and what is wrong
-        human || roleOf(m.name) || state !== T.listening ? el('span', 'role', [human ? T.human : roleIn(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null,
+        human || roleOf(m.name) || state && state !== T.listening ? el('span', 'role', [human ? T.human : roleIn(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null,
         human ? null : el('span', 'acting')),
       human || SHARED ? null : kickButton(m.name)), m.name);
     li.dataset.who = m.name;
     return li;
-  }));
+  });
+  const off = folks.findIndex(away);
+  if (off >= 0) rows.splice(off, 0, el('li', 'awayHead', T.deafHead, el('span', 'n', String(folks.length - off))));
+  $('#people').replaceChildren(...rows);
   renderNow();
   $('#peopleN').textContent = folks.length;
   // The card's ticket links the room's name, its topic says under it what the room is about.
