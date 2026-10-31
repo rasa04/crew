@@ -191,14 +191,12 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #pickMenu .swho { display: flex; align-items: center; gap: 9px; }
 /* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
-.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer; padding: 12px 6px 10px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer; padding: 10px 4px 8px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tile:hover { background: var(--hover); translate: 0 -2px; }
 .tile .faceWrap { position: relative; }
 .tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
 .tile:hover .faceWrap .av { scale: 1.06; }
-.tile .what { max-width: 100%; min-height: 1.3em; margin-top: -5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
-.tiles.work .what { color: var(--green); }
-.tile .faceWrap.ctxbar::before { left: 4px; right: 4px; bottom: -10px; height: 4px; }
+.tile .faceWrap.ctxbar::before { left: 4px; right: 4px; bottom: -9px; height: 4px; }
 .tiles.off .tile { opacity: .5; transition: opacity .2s, background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tiles.off .tile:hover { opacity: 1; }
 .loadHead { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
@@ -1829,7 +1827,7 @@ function backdrop(name, fill, ink) {
   const svg = svgEl, h = hash(name), base = hue(name);
   let x = h ^ 0x5bd1e995;
   const rnd = () => (x = (Math.imul(x, 1103515245) + 12345) >>> 0) / 4294967296;
-  const p = svg('g', {fill: ink, stroke: ink, opacity: ink === '#fff' ? .3 : .26, 'stroke-linecap': 'round'}); // coarse and plain enough to show at 28px
+  const p = svg('g', {fill: ink, stroke: ink, opacity: ink === '#fff' ? .2 : .26, 'stroke-linecap': 'round'}); // coarse and plain enough to show at 28px
   const add = (tag, attrs) => p.append(svg(tag, attrs));
   switch ((h >>> 9) % 8) {
     case 0: // rays from behind the head
@@ -1851,14 +1849,14 @@ function backdrop(name, fill, ink) {
       for (const y of [5, 14, 23, 32]) add('path', {d: `M-4 ${y} q4 -4 8 0 t8 0 t8 0 t8 0 t8 0`, fill: 'none', 'stroke-width': 2.4});
       break;
     case 5: // confetti, in the colours around its own
-      p.setAttribute('opacity', .9);
+      p.setAttribute('opacity', .7);
       for (let i = 0; i < 9; i++) {
         const c = `hsl(${(base + 60 + Math.floor(rnd() * 4) * 70) % 360} 85% 72%)`, cx = (rnd() * 32).toFixed(1), cy = (rnd() * 32).toFixed(1);
         add('rect', {x: cx, y: cy, width: 4.2, height: 2, rx: .8, fill: c, stroke: 'none', transform: `rotate(${Math.floor(rnd() * 180)} ${cx} ${cy})`});
       }
       break;
     case 6: // sparkles
-      p.setAttribute('opacity', .5);
+      p.setAttribute('opacity', .4);
       for (let i = 0; i < 4; i++) {
         const cx = rnd() * 32, cy = rnd() * 32, r = 2.6 + rnd() * 2.4, q = r / 3.5;
         add('path', {d: `M${cx} ${cy - r} L${cx + q} ${cy - q} L${cx + r} ${cy} L${cx + q} ${cy + q} L${cx} ${cy + r} L${cx - q} ${cy + q} L${cx - r} ${cy} L${cx - q} ${cy - q} Z`, stroke: 'none'});
@@ -1872,44 +1870,62 @@ function backdrop(name, fill, ink) {
 }
 // face draws an agent a creature from its name: a blob, a ball, a ghost, a cat,
 // a robot or a frog, with something on its head, eyes, a mouth and now and
-// then blush, freckles or a moustache. A she wears a bow, a flower or long
-// hair, lashes and pink lips; a he never a bow, and a moustache more often.
+// then blush, freckles or a moustache. A she has lashes and pink lips, and half
+// the time a bow, a flower or long hair; a he now and then a crop or a
+// moustache. Its colours are OKLCH, so every backdrop weighs the same: sixteen
+// backdrops, the skin one of sixteen hues away from its own, what it wears on
+// the far side of both. Lit from the top left: a shadow on the backdrop, the
+// head shaded to the bottom right, a gleam, an outline to stand out at 28px.
 function face(name, gender) {
-  const pick = dice(name), svg = svgEl, h = Math.round(hue(name) / 22.5) % 16 * 22.5, she = gender === 'she', he = gender === 'he'; // sixteen backdrop hues
+  const pick = dice(name), svg = svgEl, she = gender === 'she', he = gender === 'he';
+  const H = Math.round(hue(name) / 22.5) % 16 * 22.5, d = 60 + pick(16) * 16, S = (H + d) % 360, A = (H + d / 2 + (d < 180 ? 180 : 0)) % 360;
   const body = pick(6), robot = body === 4, frog = body === 5;
-  const skin = robot ? `hsl(${h} 15% 80%)` : `hsl(${(h + 25 + pick(16) * 4.6) % 360} 75% 82%)`; // sixteen skins across the same span
-  const ink = robot ? `hsl(${h} 95% 72%)` : '#262626', dark = '#262626';
+  const skin = robot ? `oklch(.88 .02 ${H})` : `oklch(.91 .06 ${S})`, shade = robot ? `oklch(.74 .025 ${H})` : `oklch(.81 .08 ${S})`;
+  const ink = robot ? `oklch(.86 .14 ${S})` : '#262626', dark = '#262626', alt = `oklch(.72 .15 ${A})`;
   const line = (w = 1.5, c = ink) => ({stroke: c, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round'});
+  const rim = {stroke: dark, 'stroke-opacity': .3, 'stroke-width': .8, 'stroke-linejoin': 'round'};
   const lip = she && !robot ? '#d6336c' : ink;
-  const s = svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'}, backdrop(name, `hsl(${h} 55% 52%)`, '#fff'));
-  let top = robot ? 1 + pick(2) * (2 + pick(7)) : pick(10); // a robot keeps its antenna or wears something
-  if (she) top = [7, 10, body < 3 ? 11 : 7][pick(3)]; // a bow, a flower, long hair on a blob, a ball or a ghost
-  if (he && top === 7) top = 5;
+  const lit = .64 + .1 * Math.max(0, Math.cos((H - 100) * Math.PI / 180)) ** 2; // yellows lighter, or they turn olive
+  const s = svg('svg', {viewBox: '0 0 32 32', 'aria-hidden': 'true'}, backdrop(name, `oklch(${lit.toFixed(3)} .12 ${H})`, '#fff'));
+  let top = [0, 1, 2, 3, 4, 5, 6, 8, 9][pick(9)]; // nothing, an antenna, horns, a curl, a party hat, a cap, a sprout, headphones, a halo
+  if (she && pick(2)) top = (g => g[pick(g.length)])(body < 3 ? [7, 10, 11] : [7, 10]); // a bow, a flower, long hair on a blob, a ball or a ghost
   if (he && body < 3 && !pick(3)) top = 12; // a spiky crop
+  if (robot && !top) top = 1; // a robot keeps its antenna
   const locks = top > 10 ? ['#3b2a20', '#7a4a2a', '#e8c26a', '#c0502e', '#5a4636'][pick(5)] : '';
-  if (top === 11) s.append(svg('path', {d: 'M3.5 30 V17 a12.5 12.5 0 0 1 25 0 V30 z', fill: locks}));
-  // behind the head: an antenna, horns, cat ears, frog's eye bumps
-  if (top === 1) s.append(svg('line', {x1: 16, y1: 9, x2: 16, y2: 3.5, stroke: dark, 'stroke-width': 1.5, 'stroke-linecap': 'round'}), svg('circle', {cx: 16, cy: 3.2, r: 2.2, fill: `hsl(${(h + 180) % 360} 85% 62%)`, class: 'bulb'}));
+  const heads = [
+    a => svg('rect', {x: 5, y: 8, width: 22, height: 22, rx: 8, ...a}),
+    a => svg('circle', {cx: 16, cy: 19, r: 11, ...a}),
+    a => svg('path', {d: 'M5 31 V18.5 a11 11 0 0 1 22 0 V31 l-3.67 -3 -3.67 3 -3.66 -3 -3.67 3 -3.66 -3 z', ...a}), // a ghost
+    a => svg('circle', {cx: 16, cy: 19.5, r: 10.5, ...a}), // a cat
+    a => svg('rect', {x: 6, y: 8.5, width: 20, height: 20.5, rx: 4.5, ...a}), // a robot
+    a => svg('ellipse', {cx: 16, cy: 21.5, rx: 12, ry: 8.8, ...a}), // a frog
+  ], head = heads[body], [x0, y0] = [[5, 8], [5, 8], [5, 7.5], [5.5, 9], [6, 8.5], [4, 12.7]][body]; // its box's top left
+  if (top === 11) s.append(svg('path', {d: 'M3.5 30 V17 a12.5 12.5 0 0 1 25 0 V30 z', fill: locks, ...rim}));
+  s.append(head({fill: '#000', opacity: .18, transform: 'translate(.9 1.1)'})); // its shadow on the backdrop
+  // behind the head: an antenna, horns, cat ears, frog's eye bumps, a robot's handles
+  if (top === 1) s.append(svg('line', {x1: 16, y1: 9, x2: 16, y2: 3.5, stroke: dark, 'stroke-width': 1.5, 'stroke-linecap': 'round'}), svg('circle', {cx: 16, cy: 3.2, r: 2.2, fill: alt, ...rim, class: 'bulb'}));
   if (top === 2) s.append(svg('path', {d: 'M9 11 Q5 5 9.5 1.5 Q9 6 12.5 9 Z M23 11 Q27 5 22.5 1.5 Q23 6 19.5 9 Z', fill: '#f4efe4', stroke: dark, 'stroke-width': .6}));
-  if (body === 3) s.append(svg('path', {d: 'M6.5 14 L7.5 3.5 L14 9 Z M25.5 14 L24.5 3.5 L18 9 Z', fill: skin}), svg('path', {d: 'M8.4 11 L8.9 6.4 L11.6 8.9 Z M23.6 11 L23.1 6.4 L20.4 8.9 Z', fill: '#f4a0b0'}));
-  if (frog) s.append(svg('circle', {cx: 10.5, cy: 13.5, r: 4.8, fill: skin}), svg('circle', {cx: 21.5, cy: 13.5, r: 4.8, fill: skin}));
-  s.append([
-    () => svg('rect', {x: 5, y: 8, width: 22, height: 22, rx: 8, fill: skin}),
-    () => svg('circle', {cx: 16, cy: 19, r: 11, fill: skin}),
-    () => svg('path', {d: 'M5 31 V18.5 a11 11 0 0 1 22 0 V31 l-3.67 -3 -3.67 3 -3.66 -3 -3.67 3 -3.66 -3 z', fill: skin}), // a ghost
-    () => svg('circle', {cx: 16, cy: 19.5, r: 10.5, fill: skin}), // a cat
-    () => svg('g', {}, svg('rect', {x: 3.8, y: 15.5, width: 3, height: 6, rx: 1.2, fill: `hsl(${h} 12% 60%)`}), svg('rect', {x: 25.2, y: 15.5, width: 3, height: 6, rx: 1.2, fill: `hsl(${h} 12% 60%)`}),
-      svg('rect', {x: 6, y: 8.5, width: 20, height: 20.5, rx: 4.5, fill: skin}), svg('rect', {x: 8.5, y: 11, width: 15, height: 15.5, rx: 3.5, fill: '#1d2730'})), // a robot: a screen for a face
-    () => svg('ellipse', {cx: 16, cy: 21.5, rx: 12, ry: 8.8, fill: skin}), // a frog
-  ][body]());
-  if (top === 11) s.append(svg('path', {d: 'M5.5 15 Q5.5 6.4 16 6.6 Q26.5 6.4 26.5 15 Q25 10.5 20.5 9.8 Q17 12.6 10.5 11.6 Q7 12 5.5 15 Z', fill: locks})); // a side-swept fringe
-  if (top === 12) s.append(svg('path', {d: 'M6.5 12.5 L7.6 6.6 L10 8.6 L11.6 4.6 L13.8 7.6 L16 3.8 L18.2 7.6 L20.4 4.6 L22 8.6 L24.4 6.6 L25.5 12.5 Q16 8.6 6.5 12.5 Z', fill: locks}));
-  const L = frog ? 10.5 : robot ? 12.5 : 11.5, R = 32 - L, Y = frog ? 13.5 : robot ? 16.5 : 17, M = robot ? 22.5 : frog ? 24 : 24;
+  if (body === 3) s.append(svg('path', {d: 'M6.5 14 L7.5 3.5 L14 9 Z M25.5 14 L24.5 3.5 L18 9 Z', fill: skin, ...rim}), svg('path', {d: 'M8.4 11 L8.9 6.4 L11.6 8.9 Z M23.6 11 L23.1 6.4 L20.4 8.9 Z', fill: '#f4a0b0'}));
+  if (frog) s.append(...[10.5, 21.5].map(cx => svg('circle', {cx, cy: 13.5, r: 4.8, fill: skin, ...rim})));
+  if (robot) s.append(...[3.8, 25.2].map(x => svg('rect', {x, y: 15.5, width: 3, height: 6, rx: 1.2, fill: shade, ...rim})));
+  // the head in its shade, its skin over it a little smaller toward the light
+  s.append(head({fill: shade, ...rim}), head({fill: skin, transform: `matrix(.92 0 0 .92 ${(x0 * .08).toFixed(2)} ${(y0 * .08).toFixed(2)})`}));
+  if (frog) s.append(...[10.5, 21.5].map(cx => svg('path', {d: `M${cx - 4.3} 15.6 A4.8 4.8 0 1 1 ${cx + 4.3} 15.6`, fill: skin, ...rim}))); // the bumps' tops over the head's outline
+  if (robot) s.append(svg('rect', {x: 8.5, y: 11, width: 15, height: 15.5, rx: 3.5, fill: '#1d2730', stroke: dark, 'stroke-width': .6}), // a screen for a face, glossed
+    svg('path', {...line(.9, '#fff'), d: 'M10.4 16 V14.3 q0 -1.6 1.6 -1.6 H15.5', opacity: .25}));
+  else s.append(svg('ellipse', {cx: x0 + 5.2, cy: y0 + 4.6, rx: 2.2, ry: 1.1, fill: '#fff', opacity: .55, transform: `rotate(-35 ${x0 + 5.2} ${y0 + 4.6})`})); // a gleam
+  if (top === 11) s.append(svg('path', {d: 'M5.5 15 Q5.5 6.4 16 6.6 Q26.5 6.4 26.5 15 Q25 10.5 20.5 9.8 Q17 12.6 10.5 11.6 Q7 12 5.5 15 Z', fill: locks, ...rim})); // a side-swept fringe
+  if (top === 12) s.append(svg('path', {d: 'M6.5 12.5 L7.6 6.6 L10 8.6 L11.6 4.6 L13.8 7.6 L16 3.8 L18.2 7.6 L20.4 4.6 L22 8.6 L24.4 6.6 L25.5 12.5 Q16 8.6 6.5 12.5 Z', fill: locks, ...rim}));
+  const L = frog ? 10.5 : robot ? 12.5 : 11.5, R = 32 - L, Y = frog ? 13.5 : robot ? 16.5 : 17, M = robot ? 22.5 : 24;
   const look = [[0, 0], [1, 0], [-1, 0], [0, 1], [1, -1]][pick(5)];
-  const dot = (cx, r = 1.8) => svg('circle', {cx, cy: Y, r, fill: ink});
-  const googly = (cx, r) => [svg('circle', {cx, cy: Y, r, fill: '#fff', stroke: dark, 'stroke-width': .8}), svg('circle', {cx: cx + look[0] * r * .38, cy: Y + look[1] * r * .38, r: r * .45, fill: dark})];
+  const glint = (cx, cy, r) => svg('circle', {cx, cy, r, fill: '#fff'});
+  const dot = (cx, r = 1.8) => [svg('circle', {cx, cy: Y, r, fill: ink}), glint(cx - .6, Y - .6, .5)];
+  const googly = (cx, r) => {
+    const px = cx + look[0] * r * .38, py = Y + look[1] * r * .38;
+    return [svg('circle', {cx, cy: Y, r, fill: '#fff', stroke: dark, 'stroke-width': .8}), svg('circle', {cx: px, cy: py, r: r * .45, fill: dark}), glint(px - r * .17, py - r * .17, r * .14)];
+  };
   const arc = cx => svg('path', {...line(), d: `M${cx - 2.4} ${Y + 1} q2.4 -3 4.8 0`}); // a wink's shut eye
-  const shiny = cx => [svg('circle', {cx, cy: Y, r: 2.7, fill: dark}), svg('circle', {cx: cx - 1, cy: Y - 1, r: 1, fill: '#fff'}), svg('circle', {cx: cx + .9, cy: Y + 1, r: .45, fill: '#fff'})];
+  const shiny = cx => [svg('circle', {cx, cy: Y, r: 2.7, fill: dark}), glint(cx - 1, Y - 1, 1), glint(cx + .9, Y + 1, .45)];
   const eyes = [
     () => [...googly(L, 3.3), ...googly(R, 3.3)],
     () => googly(16, 4.8), // one eye
@@ -1917,10 +1933,11 @@ function face(name, gender) {
       svg('g', {class: 'shades'}, svg('rect', {x: L - 4, y: Y - 1.6, width: R - L + 8, height: 1.2, fill: dark}), // shades
       svg('rect', {x: L - 3.6, y: Y - 2, width: 7.2, height: 4.6, rx: 2, fill: dark}), svg('rect', {x: R - 3.6, y: Y - 2, width: 7.2, height: 4.6, rx: 2, fill: dark}),
       svg('path', {d: `M${L - 2} ${Y - .8} l1.6 0 M${R - 2} ${Y - .8} l1.6 0`, stroke: '#fff', 'stroke-width': .8, 'stroke-linecap': 'round', opacity: .8}))],
-    () => [dot(L), arc(R)], // a wink
+    () => [...dot(L), arc(R)], // a wink
     () => [...shiny(L), ...shiny(R)],
   ];
-  const eye = robot ? [0, 1, 3][pick(3)] : pick(eyes.length); // eyes open, but a wink's; a robot's white on its screen
+  // eyes open, but a wink's; a robot's white on its screen. Shades, heavy at 28px, come rarer.
+  const eye = robot ? [0, 1, 3][pick(3)] : [0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 4, 4, 4, 4][pick(16)];
   // eyes blink now and then, each face at its own moment; shades slide down the nose
   const eyeG = svg('g', {class: eye === 2 ? 'peek' : 'blinky', style: `transform-origin: 16px ${Y}px`}, ...eyes[eye]());
   s.append(eyeG);
@@ -1945,11 +1962,10 @@ function face(name, gender) {
   ][pick(9)]().filter(Boolean));
   if (!robot && !she && !pick(he ? 4 : 9)) s.append(svg('path', {d: `M16 ${M - 2} q-2.6 -1.6 -5.4 .7 q2.8 .9 5.4 -.3 q2.6 1.2 5.4 .3 q-2.8 -2.3 -5.4 -.7`, fill: '#3b2a20'})); // a moustache
   // on the head
-  const alt = `hsl(${(h + 180) % 360} 75% 58%)`;
   if (top === 3) s.append(svg('path', {...line(), stroke: dark, d: 'M16 9 Q13 3.5 18.5 2.5'})); // a curl
   if (top === 4) s.append(svg('g', {class: 'hat'}, svg('g', {transform: 'rotate(-14 16 9)'}, svg('path', {d: 'M11.5 9.5 L16 0.8 L20.5 9.5 Z', fill: alt, stroke: dark, 'stroke-width': .6}),
     svg('path', {d: 'M13.4 5.8 L18.6 7.2 M14.6 3.4 L17.6 4.2', stroke: '#fff', 'stroke-width': 1, 'stroke-linecap': 'round'}), svg('circle', {cx: 16, cy: 1, r: 1.6, fill: '#ffd23f', stroke: dark, 'stroke-width': .5})))); // a party hat
-  if (top === 5) s.append(svg('path', {d: 'M8.5 11.5 a7.5 6.5 0 0 1 15 0 z', fill: alt, stroke: dark, 'stroke-width': .6}), svg('line', {x1: 16, y1: 5, x2: 16, y2: 3.2, stroke: dark, 'stroke-width': .9}),
+  if (top === 5) s.append(svg('path', {d: 'M8.5 11.5 a7.5 6.5 0 0 1 15 0 z', fill: alt, stroke: dark, 'stroke-width': .6}), svg('path', {...line(.9, '#fff'), d: 'M11 9.4 q1.2 -2.6 4 -3.2', opacity: .5}), svg('line', {x1: 16, y1: 5, x2: 16, y2: 3.2, stroke: dark, 'stroke-width': .9}),
     svg('g', {class: 'prop'}, svg('ellipse', {cx: 13.2, cy: 3, rx: 2.8, ry: .9, fill: '#ef4865'}), svg('ellipse', {cx: 18.8, cy: 3, rx: 2.8, ry: .9, fill: '#3fa9f5'}), svg('circle', {cx: 16, cy: 3, r: .8, fill: dark}))); // a propeller cap
   if (top === 6) s.append(svg('g', {class: 'sprout'}, svg('path', {d: 'M16 9 V4.2', stroke: '#3c8d3a', 'stroke-width': 1.2, 'stroke-linecap': 'round'}),
     svg('path', {d: 'M16 5.2 q-4.2 -.6 -5 -3.8 q3.8 .2 5 3.8 Z M16 6.2 q4 -.7 4.8 -3.6 q-3.8 .1 -4.8 3.6 Z', fill: '#5cbf5a', stroke: '#2f6f2d', 'stroke-width': .5}))); // a sprout
@@ -5372,7 +5388,7 @@ function agentTile(n, j) {
     sign.later = setTimeout(loadPeople, 600);
   };
   face.append(sign);
-  const tile = tipClick(el('div', 'tile', face, el('span', 'nm', shown(n)), el('small', 'what')), () => agentTip(n)); // its tip at a click, not a hover
+  const tile = tipClick(el('div', 'tile', face, el('span', 'nm', shown(n))), () => agentTip(n)); // its tip at a click, not a hover
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
@@ -5387,12 +5403,11 @@ function agentTile(n, j) {
   return tile;
 }
 // How loaded an agent is: busy, free (in Crew with nothing to do), or inactive (out of it); the bar under its face
-// how full its context is, the line under its name what it does now, else the task it holds.
+// how full its context is.
 const loadOf = n => isBusy(n) ? 'work' : listening.has(n) ? 'chill' : 'off';
 function tileLoad(t) {
-  const n = t.dataset.who, f = t.querySelector('.faceWrap'), d = asking[n] || doing[n];
-  ring(f, loadOf(n) === 'off' ? '' : n);
-  t.querySelector('.what').textContent = loadOf(n) === 'work' ? d?.text || '' : loadOf(n) === 'chill' ? roomOf(n)?.name || '' : '';
+  const n = t.dataset.who;
+  ring(t.querySelector('.faceWrap'), loadOf(n) === 'off' ? '' : n);
 }
 const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
   el('section', 'scard role', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
