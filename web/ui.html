@@ -172,6 +172,19 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .tile .faceWrap { position: relative; }
 .tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
 .tile:hover .faceWrap .av { scale: 1.06; }
+.tile .what { max-width: 100%; min-height: 1.3em; margin-top: -5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
+.tiles.work .what { color: var(--green); }
+.tile .faceWrap.ringed { padding: 3px; border-radius: 18px; background: conic-gradient(var(--rc) calc(var(--p) * 1%), var(--sel) 0); }
+.tile .faceWrap.ringed .sex { right: -4px; bottom: -3px; }
+.tiles.off .tile { opacity: .5; transition: opacity .2s, background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tiles.off .tile:hover { opacity: 1; }
+.loadHead { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.shead + .loadHead { margin-top: 2px; }
+.loadHead i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.loadHead.work i { background: var(--green); box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 20%, transparent); animation: connGlow 2.4s ease-in-out infinite; }
+.loadHead.chill i { background: var(--accent); }
+.loadHead.off i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.loadHead .scnt { padding: 0 7px; border-radius: 999px; background: var(--hover); font-size: calc(11px * var(--fs, 1)); letter-spacing: 0; }
 .tile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12.5px * var(--fs, 1)); }
 .sex { position: absolute; right: -7px; bottom: -6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--panel) 90%, var(--bg));
   color: #fff; font-size: calc(12px * var(--fs, 1)); font-weight: 700; line-height: 1; transition: scale .2s cubic-bezier(.2, .9, .3, 1.4), filter .2s; }
@@ -1626,7 +1639,7 @@ const T = RU ? {
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   push: 'Уведомления', pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushOn: 'Вкл', pushOff: 'Выкл', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
-  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
+  secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
   tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся на этом устройстве; войдёт в Crew снова — вернётся.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
@@ -1679,7 +1692,7 @@ const T = RU ? {
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   push: 'Notifications', pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushOn: 'On', pushOff: 'Off', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
-  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
+  secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
   tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device; it comes back once it joins Crew again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
@@ -1732,7 +1745,7 @@ const $ = s => document.querySelector(s);
 const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(crew|veche)?/, ''));
 let me = '', myNames = [], myAgents = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
-let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
+let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, listening = new Set(), busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
@@ -3502,12 +3515,14 @@ async function showBusy() {
   doing = (b && b.doing) || {};
   seenBy = (b && b.seen) || {};
   asking = (b && b.asking) || {};
+  listening = new Set(b?.listening || []);
   $('#noOrch').hidden = !b?.listening || b.listening.some(orch); // a share link is not told who listens
   renderDoing();
   renderNow();
   renderSeen();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
-  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join() + '|' + Object.keys(asking).sort().join();
+  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join() + '|' + Object.keys(asking).sort().join() + '|' + [...listening].sort().join();
+  if (room === SETTINGS) setRedraw(); // the agents' load, kept up as it moves
   if (k === busyKey) return;
   busyKey = k;
   renderInbox();
@@ -5298,8 +5313,10 @@ function agentTile(n, j) {
     sign.later = setTimeout(loadPeople, 600);
   };
   face.append(sign);
-  const tile = el('div', 'tile', face, el('span', 'nm', shown(n)));
+  const tile = el('div', 'tile', ctxTip(face, n), el('span', 'nm', shown(n)), el('small', 'what'));
   tile.style.setProperty('--j', j);
+  tile.dataset.who = n;
+  tileLoad(tile);
   if (n === me) return tile;
   const drop = btn('sdrop', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
     if (!(await post0('/api/people', {name: n, display: '', gender: '', role: '', avatar: ''}))) return;
@@ -5310,8 +5327,25 @@ function agentTile(n, j) {
   tile.append(drop);
   return tile;
 }
+// How loaded an agent is: busy, free (in Crew with nothing to do), or inactive (out of it); the ring round its face
+// how full its context is, the line under its name what it does now, else the task it holds.
+const loadOf = n => isBusy(n) ? 'work' : listening.has(n) ? 'chill' : 'off';
+function tileLoad(t) {
+  const n = t.dataset.who, f = t.querySelector('.faceWrap'), c = ctxs[n], d = asking[n] || doing[n];
+  f.classList.toggle('ringed', !!c && loadOf(n) !== 'off');
+  if (c) {
+    const p = ctxPct(c);
+    f.style.setProperty('--p', Math.min(p, 100));
+    f.style.setProperty('--rc', p >= 85 ? 'var(--red)' : p >= 60 ? 'var(--amber)' : 'var(--green)');
+  }
+  t.querySelector('.what').textContent = loadOf(n) === 'work' ? d?.text || '' : loadOf(n) === 'chill' ? roomOf(n)?.name || '' : '';
+}
 const roleCards = ns => [...Map.groupBy(ns, n => people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
-  el('section', 'scard role', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null), el('div', 'tiles', ...g.map(agentTile))));
+  el('section', 'scard role', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
+    ...['work', 'chill', 'off'].flatMap(st => {
+      const of = g.filter(n => loadOf(n) === st);
+      return of.length ? [el('div', 'loadHead ' + st, el('i'), T.agentLoad[st], el('span', 'scnt', String(of.length))), el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
+    })));
 const crewRoster = () => roleCards(rosterNames().filter(n => !pluginOf(n)));
 // Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set here only. A card a
 // kind, a rule a row, its roles chips that light up at a click; none lit is anyone. A name that is no role rides
@@ -5601,7 +5635,7 @@ const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title
 // over the page when it is narrow, its marker gliding to the one picked. A tab opens with its head and its
 // cards rising in; drawn again for a change of its own, it stands still.
 const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug'};
-let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {};
+let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {};
 addEventListener('resize', () => setPlace());
 async function renderSettings() {
   const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
@@ -5631,6 +5665,16 @@ async function renderSettings() {
     setShown = setTab;
     pane.replaceChildren(...kids);
     place();
+  };
+  // The agents' load as it moves: in place while none changed its group, the tab drawn again when one did —
+  // never under an open menu or question.
+  let loads = '';
+  setRedraw = () => {
+    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || sureBox.matches(':popover-open')) return;
+    const now = rosterNames().map(n => n + loadOf(n)).join();
+    if (now !== loads && loads) show(setTab);
+    else pane.querySelectorAll('.tile[data-who]').forEach(tileLoad);
+    loads = now;
   };
   bar.append(...tabs.map(([k, title]) => {
     const b = btn('', icon(TAB_ICONS[k]), title, () => show(k));
