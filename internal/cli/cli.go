@@ -52,7 +52,8 @@ Usage:
   crew lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   crew release ROOM [RES]
-  crew name                                 an agent's handle and name: an idle one of Crew's own first, its journal put aside, else a new one
+  crew name [ROLE]                          an agent's handle and name: for Crew's own, an idle one first, its journal put aside;
+                                             for a plugin's ROLE, or none idle, a new one
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
@@ -201,7 +202,7 @@ var commands = map[string]command{
 	}},
 	"lease":   {flags: []string{"note", "ttl", "wait"}, write: true, run: lease},
 	"release": {write: true, run: lease},
-	"name":    {run: func(x call) error { return nameCmd(x.c) }},
+	"name":    {run: func(x call) error { return nameCmd(x.c, x.pos) }},
 	"person":  {run: func(x call) error { return personCmd(x.c, x.pos) }},
 	"setting": {flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, x.pos, x.fl) }},
 	"harness": {run: func(x call) error {
@@ -556,9 +557,9 @@ func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]stri
 }
 
 // nameCmd prints a new agent's handle and name: join it under the handle.
-func nameCmd(c *client.Client) error {
+func nameCmd(c *client.Client, pos []string) error {
 	var out struct{ Name, Display string }
-	if err := c.Post("/api/name", map[string]string{}, &out); err != nil {
+	if err := c.Post("/api/name", map[string]string{"role": strings.Join(pos, "")}, &out); err != nil {
 		return err
 	}
 	fmt.Printf("%s\t%s\n", out.Name, out.Display)

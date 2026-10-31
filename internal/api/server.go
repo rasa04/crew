@@ -779,18 +779,30 @@ func (d *Daemon) routes() *http.ServeMux {
 	})))
 	// A name for an agent about to join, the handle spelled from it.
 	mux.HandleFunc("POST /api/name", local("agents are named over the local socket", func(w http.ResponseWriter, r *http.Request) {
-		// An idle agent first: one of this device not at work, not asking, not in Crew, and with no room of its
-		// own open — archived or dropped — else a new name.
-		listening, busy, asking, rooms := s.Listeners(), d.busy.List(), d.busy.Asking(), s.Rooms()
+		// An idle agent first, for Crew's own agent alone (a plugin's role is set as its agent starts, which a
+		// name that has written refuses): one of this device not at work, not asking, not in Crew, in no room
+		// not put away, no loop still reporting to it, not the orchestrator. What came for it before is not
+		// replayed to the new task. Else a new name.
+		var q struct{ Role string }
+		readJSON(r, &q)
+		listening, busy, asking, rooms, loops := s.Listeners(), d.busy.List(), d.busy.Asking(), s.Rooms(), d.loops.List()
+		open := map[string]bool{}
+		for _, r := range rooms {
+			open[r.Name] = !r.Archived
+		}
 		idle := func(n string) bool {
 			_, on := busy[n]
 			_, asks := asking[n]
-			return s.LocalAgent(n) && !on && !asks && !slices.Contains(listening, n) &&
-				!slices.ContainsFunc(rooms, func(r store.RoomInfo) bool { return r.Responsible == n && !r.Archived && r.Dropped == "" })
+			return n != store.Orchestrator && s.LocalAgent(n) && !on && !asks && !slices.Contains(listening, n) &&
+				!slices.ContainsFunc(s.Joined(n), func(r string) bool { return open[r] }) &&
+				!slices.ContainsFunc(loops, func(lp loop.Loop) bool { return slices.Contains(lp.To, n) })
 		}
-		if h, p := agent.Reuse(d.Dir, idle); h != "" {
-			writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
-			return
+		if q.Role == "" || q.Role == "default" {
+			if h, p := agent.Reuse(d.Dir, idle); h != "" {
+				s.Forget(h)
+				writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
+				return
+			}
 		}
 		h, p, err := agent.NewAgent(d.Dir, s.Known)
 		if err != nil {

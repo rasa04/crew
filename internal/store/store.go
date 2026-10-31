@@ -977,6 +977,33 @@ func (s *Store) Heard(f Filter, pos uint64) {
 // on stale news, which stays in the rooms to read.
 const cursorAge = 30 * 24 * time.Hour
 
+// Joined: the rooms name is a member of.
+func (s *Store) Joined(name string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.fold.Idents[name]
+	if id == nil {
+		return nil
+	}
+	var out []string
+	for _, r := range s.fold.Rooms {
+		if r.Name != "" && r.Members[id.Pub] {
+			out = append(out, r.Name)
+		}
+	}
+	return out
+}
+
+// Forget: what came for name before now is not replayed to its next listener: its cursor and waiting notices go,
+// as for a name lent to a new task.
+func (s *Store) Forget(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.heard, name)
+	delete(s.heardAt, name)
+	delete(s.mailbox, name)
+}
+
 // Resume is where a new listener for name starts: after what its last one
 // read, or now for a name nobody listened to, or nobody for cursorAge: what
 // came for it before now is then not replayed. Such cursors are dropped here.
