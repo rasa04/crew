@@ -10,7 +10,7 @@ import (
 
 func TestAgentPrefs(t *testing.T) {
 	dir := t.TempDir()
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-opus-5-5", "high", "claude-haiku-5-5", nil}) {
+	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-opus-5-5", "high", "claude-haiku-5-5", nil, nil, nil}) {
 		t.Fatalf("default = %+v", p)
 	}
 	if _, err := SavePrefs(dir, Prefs{Model: "gpt"}); err == nil {
@@ -29,7 +29,7 @@ func TestAgentPrefs(t *testing.T) {
 		t.Fatalf("explore inherit: %+v %v", p, err)
 	}
 	SavePrefs(dir, Prefs{Explore: "claude-haiku-5-5"})
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-haiku-5-5", "xhigh", "claude-haiku-5-5", nil}) {
+	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-haiku-5-5", "xhigh", "claude-haiku-5-5", nil, nil, nil}) {
 		t.Fatalf("after two saves = %+v", p)
 	}
 	// The page and the terminal at once: both changes land, neither fails.
@@ -44,7 +44,7 @@ func TestAgentPrefs(t *testing.T) {
 		if err1, err2 := <-errs, <-errs; err1 != nil || err2 != nil {
 			t.Fatal(err1, err2)
 		}
-		if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-haiku-5-5", "low", "claude-haiku-5-5", nil}) {
+		if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"claude-haiku-5-5", "low", "claude-haiku-5-5", nil, nil, nil}) {
 			t.Fatalf("after two saves at once = %+v", p)
 		}
 	}
@@ -62,6 +62,16 @@ func TestAgentContext(t *testing.T) {
 	SavePrefs(dir, Prefs{Context: map[string]int{"editor": 300_000}, Effort: "xhigh"})
 	if p := LoadPrefs(dir); !reflect.DeepEqual(p.Context, map[string]int{"editor": 300_000, "task": 500_000}) || p.Effort != "xhigh" {
 		t.Fatalf("context after three saves = %+v", p)
+	}
+	SavePrefs(dir, Prefs{Models: map[string]string{"auditor": "claude-sonnet-5-5"}})
+	SavePrefs(dir, Prefs{Models: map[string]string{"tester": "claude-haiku-5-5"}, Efforts: map[string]string{"tester": "medium"}})
+	if p := LoadPrefs(dir); p.Models["auditor"] != "claude-sonnet-5-5" || p.Models["tester"] != "claude-haiku-5-5" || p.Efforts["tester"] != "medium" || p.Effort != "xhigh" { // a role's own, the rest as they were
+		t.Fatalf("by role = %+v", p)
+	}
+	for _, bad := range []Prefs{{Models: map[string]string{"auditor": "gpt"}}, {Efforts: map[string]string{"Auditor": "high"}}} {
+		if _, err := SavePrefs(dir, bad); err == nil {
+			t.Fatalf("%+v was taken", bad)
+		}
 	}
 }
 

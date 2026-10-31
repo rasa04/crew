@@ -451,6 +451,33 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('see you as Ева')
 })
 
+test('a role the page set its own model and effort for starts on them; the rest on the page\'s for all', async ($, on) => {
+  quick(on)
+  const called: unknown[] = [], spawned: unknown[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Agent' }, (_$, e) => {
+    const { effort, description } = e as { effort?: string; description?: string }
+    called.push({ description, effort })
+    return { result: { content: [{ type: 'text', text: 'started' }] } }
+  })
+  on('agent.spawn', (_$, e) => {
+    spawned.push({ description: e.description, model: e.model })
+    return { model: e.model ?? 'inherit', agentId: 'ag-' + e.description }
+  })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh","models":{"auditor":"claude-haiku-5-5"},"efforts":{"auditor":"medium"}}' : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  for (const name of ['aud-1', 'dev-1']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await $.tool.call({ tool: 'Agent', description: 'aud-1', prompt: 'go', subagent_type: 'crew-agent-auditor' })
+  await $.tool.call({ tool: 'Agent', description: 'dev-1', prompt: 'go', subagent_type: 'crew-agent-task' })
+  await $.agent.spawn({ description: 'aud-1', prompt: 'go', subagentType: 'crew-agent-auditor' })
+  await $.agent.spawn({ description: 'dev-1', prompt: 'go', subagentType: 'crew-agent-task' })
+  expect(called).toEqual([{ description: 'aud-1', effort: 'medium' }, { description: 'dev-1', effort: 'xhigh' }])
+  expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }])
+})
+
 test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
   const called: unknown[] = [], ran: string[][] = []
   on('tool.call', { tool: 'Agent' }, (_$, e) => {

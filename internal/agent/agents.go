@@ -6,7 +6,8 @@
 package agent
 
 // The model and effort Claude Code subagents run on when they start under a
-// Crew name, the compaction window of each role's agents, and the model of
+// Crew name, by role where the page set one for it, the compaction window of
+// each role's agents, and the model of
 // Explore, Claude Code's code search, in a session in Crew: the human picks
 // them on the page, the crew mod applies them as a subagent starts. Kept per
 // device, beside its other settings.
@@ -30,6 +31,9 @@ type Prefs struct {
 	// Context: by role (crew-<role> agents), the tokens at which its agents
 	// compact their conversation; a role left out keeps its agent file's.
 	Context map[string]int `json:"context,omitempty"`
+	// Models, Efforts: by role, in place of Model and Effort for its agents.
+	Models  map[string]string `json:"models,omitempty"`
+	Efforts map[string]string `json:"efforts,omitempty"`
 }
 
 // Models by full id: an alias moves to the next release on its own.
@@ -93,8 +97,26 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		}
 		maps.Copy(p.Context, q.Context)
 	}
-	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 {
-		return p, errors.New("nothing to set: model, effort, explore or context")
+	for _, x := range []struct {
+		got   map[string]string
+		to    *map[string]string
+		kinds []string
+	}{{q.Models, &p.Models, agentModels}, {q.Efforts, &p.Efforts, agentEfforts}} {
+		for role, v := range x.got {
+			if !agentRole.MatchString(role) || !slices.Contains(x.kinds, v) {
+				return p, fmt.Errorf("%s=%s: a role and one of %v", role, v, x.kinds)
+			}
+		}
+		if len(x.got) > 0 {
+			*x.to = maps.Clone(*x.to)
+			if *x.to == nil {
+				*x.to = map[string]string{}
+			}
+			maps.Copy(*x.to, x.got)
+		}
+	}
+	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 {
+		return p, errors.New("nothing to set: model, effort, explore, context, models or efforts")
 	}
 	return p, platform.SaveJSON(agentPrefsPath(dir), p)
 }

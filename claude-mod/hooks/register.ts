@@ -546,8 +546,9 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew
-// names (crew agents); a failure is nothing set, until the next look.
-type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number> }
+// names (crew agents), a role's own in place of them; a failure is nothing
+// set, until the next look.
+type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string> }
 
 async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
   if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
@@ -821,7 +822,7 @@ export const register: Register = on => {
   })
 
   // A subagent started under a Crew name of this session runs on the model
-  // and effort set on the page, unless the call names its own. The Agent
+  // and effort set on the page for its role (else for all), unless the call names its own. The Agent
   // tool takes model aliases alone, so the model, a full id, is set as the
   // spawn happens; the effort on the call. Its prompt gives its name on the
   // page and says whether it is a she or a he, as its face there. Its kind
@@ -844,7 +845,8 @@ export const register: Register = on => {
     if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
     const prompt = typeof call.prompt === 'string' ? call.prompt + speaks(m.people.get(call.description)) : call.prompt
-    const ran = await next({ ...e, effort: call.effort ?? p.effort, prompt })
+    const r = role ?? m.people.get(call.description)?.role
+    const ran = await next({ ...e, effort: call.effort ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt })
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
     if (typeof id === 'string') m.names.set(id, call.description)
     return ran
@@ -861,8 +863,9 @@ export const register: Register = on => {
       return next(explore === 'inherit' ? e : { ...e, model: explore })
     }
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
-    const p = await agentPrefs($, m)
-    return next(p.model === undefined ? e : { ...e, model: p.model })
+    const p = await agentPrefs($, m), r = m.people.get(e.description)?.role
+    const model = (r === undefined ? undefined : p.models?.[r]) ?? p.model
+    return next(model === undefined ? e : { ...e, model })
   })
 
   // `claude --resume` keeps the session's id, and with it the names the
