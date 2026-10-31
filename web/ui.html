@@ -75,14 +75,11 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 #prefsBtn svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
 #prefsBtn:hover svg { transform: rotate(90deg); color: var(--fg); }
 #prefsBtn.on svg { color: var(--accent-text); }
-/* Pages in place of a room (Crew's own, the settings): a sticky head, then
-   sections, each a title over a sheet of rows — what it is on the left, the
+/* Pages in place of a room (Crew's own, the settings): sections, each a
+   title over a sheet of rows — what it is on the left, the
    control on the right. */
 #settingsPage, #homePage { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 56px; container-type: inline-size; scrollbar-width: none; } /* scrolls, with no bar */
 #settingsPage::-webkit-scrollbar, #homePage::-webkit-scrollbar { display: none; }
-.setHead { position: sticky; top: 0; z-index: 2; height: 60px; margin: 0 -24px; padding: 0 14px 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  background: var(--bg); border-bottom: 1px solid var(--line); }
-.setHead h2 { margin: 0; font-size: calc(16px * var(--fs, 1)); font-weight: 600; }
 .pageBody { max-width: 760px; margin: 0 auto; }
 .pageBody.wide { max-width: 1120px; }
 .setSec { margin: 26px 0 0; }
@@ -92,7 +89,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .setSec > h3:empty + .hint { margin-top: 0; }
 /* The settings by tab: their list stays at the left as a tab scrolls, a row over it when the page is narrow. */
 .setWrap { display: grid; grid-template-columns: 180px minmax(0, 760px); justify-content: center; gap: 28px; align-items: start; }
-.setTabs { position: sticky; top: 86px; display: flex; flex-direction: column; gap: 2px; margin-top: 26px; }
+.setTabs { position: sticky; top: 26px; display: flex; flex-direction: column; gap: 2px; margin-top: 26px; }
 .setTabs button { justify-content: flex-start; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: calc(13px * var(--fs, 1)); text-align: left; white-space: nowrap; }
 .setTabs button:hover { background: var(--hover); color: var(--fg); }
 .setTabs button[aria-selected="true"] { background: var(--sel); color: var(--fg); font-weight: 600; }
@@ -5293,16 +5290,8 @@ async function renderHome() {
       ...postSecs,
       loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null)));
 }
-// A page in place of a room: its head with a way back to the room, a section a card.
+// A page in place of a room: a section a card.
 const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title), note ? el('p', 'hint', note) : null, ...kids);
-function pageHead(title) {
-  const close = el('button', 'icon x', '×');
-  close.type = 'button';
-  close.setAttribute('aria-label', T.close);
-  close.onclick = () => go(lastRoom);
-  close.hidden = !lastRoom; // Crew's page opened first has no room to go back to
-  return el('div', 'setHead', el('h2', '', title), close);
-}
 // The settings by tab, one shown at a time and remembered in this browser: a list of tabs on the left, a row
 // of them over the page when it is narrow. A tab of one section is named after it, which says it once.
 let setTab = prefs.get('setTab') || 'general';
@@ -5327,7 +5316,7 @@ async function renderSettings() {
   };
   bar.append(...tabs.map(([k, title]) => { const b = btn('', title, title, () => show(k)); [b.dataset.k, b.role] = [k, 'tab']; return b; }));
   show(setTab);
-  $('#settingsPage').replaceChildren(pageHead(T.settings), el('div', 'setWrap', bar, pane));
+  $('#settingsPage').replaceChildren(el('div', 'setWrap', bar, pane));
 }
 async function post0(path, body) {
   try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
