@@ -94,6 +94,7 @@ nav > .brand, #pipeSec, #prefs { flex: none; }
 .subH.stepFold { cursor: pointer; user-select: none; -webkit-user-select: none; outline: none; }
 .subH.stepFold::after { content: '▾'; width: 12px; text-align: center; font-size: calc(11px * var(--fs, 1)); transition: transform .15s, color .12s; }
 .subH.stepFold.shut::after { transform: rotate(-90deg); }
+.stepGroup + .stepGroup { margin-top: 18px; }
 .subH.stepFold:hover, .subH.stepFold:focus-visible { color: var(--fg); }
 .subH svg { width: 13px; height: 13px; }
 .subH .count { font-weight: 500; opacity: .75; }
@@ -5158,13 +5159,20 @@ async function renderHome() {
   const groups = steps.map(k => {
     const shut = homeShut.has(k) && homePick !== k; // a step picked on the rail shows its tasks
     const h = el('h4', 'subH stepFold' + (shut ? ' shut' : ''), glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length)));
+    const g = el('div', 'stepGroup', h, shut ? null : at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep));
+    g.dataset.k = k;
     h.tabIndex = 0;
     h.setAttribute('role', 'button');
     h.setAttribute('aria-expanded', String(!shut));
-    h.onclick = () => { homeShut[shut ? 'delete' : 'add'](k); prefs.set('homeShut', [...homeShut]); renderHome(); };
+    h.onclick = () => { // its tasks slide out and away, as a folder's rooms
+      homeShut[shut ? 'delete' : 'add'](k);
+      prefs.set('homeShut', [...homeShut]);
+      if (!shut) return slide(g, false, renderHome);
+      renderHome().then(() => { const b = [...page.querySelectorAll('.stepGroup')].find(x => x.dataset.k === k); if (b) slide(b, true); });
+    };
     h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } };
-    return [h, shut ? null : at(k).length ? el('ul', 'sheet', ...at(k).map(trow)) : el('p', 'hint', T.noneAtStep)];
-  }).flat();
+    return g;
+  });
   // The questions: who asks, in which room, what, and its answers.
   // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
   const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
