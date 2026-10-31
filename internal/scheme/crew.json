@@ -14,6 +14,7 @@
 		"opens": [
 			"agents.json",
 			"harness.json",
+			"journals",
 			"settings"
 		]
 	},
