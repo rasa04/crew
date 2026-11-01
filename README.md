@@ -144,7 +144,7 @@ One Claude Code session runs a crew as the orchestrator. It works in this folder
 
 - `agents/crew-agent-<role>.md`: its roles, each preloading the skill `crew`, their default model, effort and window in the frontmatter;
 - `skills/crew-context`: the orchestrator's order for the project;
-- `crew-flow.json`: the task's track, the pipeline rooms, the services and tokens, the settings it asks for, its roles' words, the md files Crew's own agent reads on top (`crew rules`).
+- `crew-flow.json`: the task's track (a `slow` step takes days by design), its cards' fields, the pipeline rooms, the services and tokens, the settings it asks for, its roles' words, the md files Crew's own agent reads on top (`crew rules`).
 
 Crew has no track of its own: with no plugin there is none. A task's developer is Crew's agent, `crew-agent-default` in `.claude/agents/`. [AGENTS.md](AGENTS.md) has how to connect, change and remove a plugin.
 

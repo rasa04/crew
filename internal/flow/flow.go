@@ -20,12 +20,15 @@ import (
 const File = "crew-flow.json"
 
 // Step: a step of the track, a card field of a task's room; its words by
-// language, short where room is tight, its glyph one of the page's.
+// language, short where room is tight, its glyph one of the page's. Slow: it
+// takes days by design (settling on production): a task on it is not stuck,
+// and the steps it runs beside count as it.
 type Step struct {
 	Step  string            `json:"step"`
 	Label map[string]string `json:"label,omitempty"`
 	Short map[string]string `json:"short,omitempty"` // where room is tight
 	Icon  string            `json:"icon,omitempty"`
+	Slow  bool              `json:"slow,omitempty"`
 }
 
 // Pipe: a pipeline room, its card as Crew sets it up.
@@ -128,8 +131,16 @@ func startOf(path string) RoleStart {
 	return r
 }
 
+// CardField: a field a plugin's task cards hold, its words by language; the page shows them after the branch
+// and the MR, in the plugins' order.
+type CardField struct {
+	Field string            `json:"field"`
+	Label map[string]string `json:"label,omitempty"`
+}
+
 type Flow struct {
 	Track    []Step                    `json:"track"`
+	Card     []CardField               `json:"card"`
 	Pipeline []Pipe                    `json:"pipeline"`
 	Says     map[string]map[string]Say `json:"says"` // step → state (or *) → how the status reads
 	Together []Together                `json:"together"`
@@ -148,7 +159,7 @@ func Load(config string) Flow {
 	}
 	b, _ := os.ReadFile(filepath.Join(config, "plugins", "installed_plugins.json"))
 	json.Unmarshal(b, &inst)
-	out, seen := Flow{Track: []Step{}, Pipeline: []Pipe{}, Says: map[string]map[string]Say{}, Together: []Together{}, Connect: []Connection{}, Agent: []string{}, Plugins: []Plugin{}}, map[string]bool{}
+	out, seen := Flow{Track: []Step{}, Card: []CardField{}, Pipeline: []Pipe{}, Says: map[string]map[string]Say{}, Together: []Together{}, Connect: []Connection{}, Agent: []string{}, Plugins: []Plugin{}}, map[string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		for _, i := range inst.Plugins[key] {
 			var f Flow
@@ -157,6 +168,7 @@ func Load(config string) Flow {
 			}
 			seen[i.InstallPath] = true
 			out.Track = append(out.Track, f.Track...)
+			out.Card = append(out.Card, f.Card...)
 			out.Pipeline = append(out.Pipeline, f.Pipeline...)
 			maps.Copy(out.Says, f.Says)
 			out.Together = append(out.Together, f.Together...)

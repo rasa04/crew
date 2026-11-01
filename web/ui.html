@@ -1679,7 +1679,7 @@ aside summary:hover { color: var(--fg); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('crew.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', stand: 'стенд', scope: 'объём', contract: 'контракт', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, cleared: 'убрано',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
@@ -1732,7 +1732,7 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', stand: 'stand', scope: 'scope', contract: 'contract', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, cleared: 'cleared',
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
@@ -2036,7 +2036,7 @@ function wheel(name) {
 // A task's way to shipping lives in its card, a field a step, each
 // "<state> [note]": wait, run, ok, fail, part (e2e that left cases out), skip.
 // The track and the pipeline come from the Crew plugins' flow (loadFlow): Crew has none of its own.
-let STEPS = [], PIPE = [], STEP_ICONS = {}, FLOW = {says: {}, together: []}; // a task's steps in order; the pipeline rooms' steps in order; a step's glyph; the flow
+let STEPS = [], PIPE = [], STEP_ICONS = {}, SLOW = new Set(), FLOW = {says: {}, together: []}; // a task's steps in order; the pipeline rooms' steps in order; a step's glyph; the flow
 T.steps = {}; T.stepShort = {}; // their words, the flow's too
 const piped = r => !!(r.step || r.scheme || r.pipeline); // listed with the pipeline: a step's room, a scheme's, one of Crew's own
 const STATES = ['wait', 'run', 'ok', 'fail', 'part', 'skip'];
@@ -3580,7 +3580,7 @@ const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин
 const dur = d => d.replace(/^(.*?[hm])0s$/, '$1').replace(/^(.*h)0m$/, '$1')
   .replace(/(\d+)([hms])/g, (_, n, u) => `${n} ${T[u === 'm' ? 'min' : u]} `).trim();
-const CARD_FIRST = ['branch', 'mr', 'stand', 'scope', 'contract'];
+let CARD_FIRST = ['branch', 'mr']; // and the fields the plugins' cards hold, in their order
 const headed = k => ['responsible', 'ticket', 'topic', 'step', 'wait'].includes(k) || STEPS.includes(k); // shown in the header, the people list and the track, not in the card; the steps as the flow has them by now
 const fieldWord = k => T.steps[k] || T.fields[k] || k; // a step's word is its plugin's
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
@@ -5636,7 +5636,7 @@ async function renderHome() {
   const asked = new Set(inbox.flatMap(asksIn));
   // Every task with a status, archived too: an accepted one is counted at its step. One no longer the human's stands apart.
   const tasks = allRooms.filter(r => !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
-  const stage = ({r, w}) => r.dropped ? 'dropped' : w.k === 'ship' && w.steps.includes('prod') ? 'prod' : w.k; // shipped and settling is settling's, not shipping's
+  const stage = ({r, w}) => r.dropped ? 'dropped' : w.steps.includes(w.k) && w.steps.find(k => SLOW.has(k)) || w.k; // a step beside a slow one counts as it: shipped and settling is settling's
   const at = k => tasks.filter(t => stage(t) === k);
   const open = (node, name) => {
     node.onclick = e => { if (!e.target.closest('a, button, input, form')) go(name); };
@@ -5893,7 +5893,10 @@ async function loadFlow() {
   STEPS = f.track.map(x => x.step);
   PIPE = f.pipeline.map(x => x.step);
   STEP_ICONS = Object.fromEntries(f.track.map(x => [x.step, x.icon || x.step]));
+  SLOW = new Set(f.track.filter(x => x.slow).map(x => x.step)); // steps that take days by design
   const words = (x, m) => m?.[RU ? 'ru' : 'en'] || m?.en;
+  for (const c of f.card || []) T.fields[c.field] = words(c, c.label) || c.field;
+  CARD_FIRST = ['branch', 'mr', ...(f.card || []).map(c => c.field)];
   T.steps = Object.fromEntries(f.track.map(x => [x.step, words(x, x.label) || x.step]));
   T.stepShort = Object.fromEntries(f.track.map(x => [x.step, words(x, x.short) || T.steps[x.step]]));
   // A plugin's roles by its words, in its order; Crew knows its own agent and the orchestrator alone.
@@ -6427,7 +6430,7 @@ function renderSpent() {
   const rows = r && !r.step ? [
     v && (v.work || v.cost) && row(T.atWork + (lead ? ' · ' + shown(lead) : ''), T.workTip, span(v.work)),
     v && v.cost && row(T.tokens, T.tokTip, '≈ ' + kTok(v.cost), el('span', 'sub', T.tokParts(kTok(v.in), kTok(v.write), kTok(v.read), kTok(v.out)))),
-    w && r.moved && !r.track.prod && !r.track.accepted && row(`${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`, T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved)), span(Date.now() - r.moved),
+    w && r.moved && !STEPS.some(k => (SLOW.has(k) || k === STEPS.at(-1)) && r.track[k]) && row(`${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`, T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved)), span(Date.now() - r.moved),
       Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null),
   ].filter(Boolean) : [];
   $('#spentSec').hidden = !rows.length;
