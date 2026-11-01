@@ -330,6 +330,11 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	if err := set(map[string]string{"name": "eva", "role": "tester"}); err == nil {
 		t.Fatal("an agent at work gave itself a role, and the rights that go with it")
 	}
+	for _, role := range []string{"tester", ""} { // crew person from the human's own terminal, as the page
+		if err := set(map[string]string{"name": "eva", "role": role, "human": "1"}); err != nil {
+			t.Fatalf("the human's terminal could not set the role %q: %v", role, err)
+		}
+	}
 	if err := set(map[string]string{"name": d.Store.Owner(), "display": "x"}); err == nil {
 		t.Fatal("a local tool changed the human's look")
 	}

@@ -591,6 +591,9 @@ func personCmd(c *client.Client, pos []string) error {
 		q["avatar"] = blob.File(refs[0].Sha, refs[0].Name)
 	}
 	q["name"] = pos[0]
+	if !inAgent() { // the human's own terminal: an agent's role is theirs to set, as on the page
+		q["human"] = "1"
+	}
 	var m map[string]fold.Person
 	return c.Post("/api/people", q, &m)
 }

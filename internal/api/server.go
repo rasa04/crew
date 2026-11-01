@@ -564,6 +564,7 @@ func (d *Daemon) routes() *http.ServeMux {
 			Display *string `json:"display"`
 			Gender  *string `json:"gender"`
 			Role    *string `json:"role"`
+			Human   string  `json:"human"` // from the human's own terminal, as crew person tells: it refuses in an agent's shell
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -571,13 +572,14 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		// A local tool may be an agent: it cannot dress up as the human, nor give
 		// itself a role, which rights go by; the mod sets one as an agent starts.
+		// The human's own terminal sets a role as the page does.
 		if !fromUI(r) {
 			if q.Name == s.Owner() {
 				writeErr(w, http.StatusForbidden, errors.New("the human's own look changes on the page"))
 				return
 			}
 			// A first role goes as the agent starts (the mod sets it), not once it is at work.
-			if cur := fold.LoadPeople(d.Dir)[q.Name].Role; q.Role != nil && cur != *q.Role && (cur != "" || s.Wrote(q.Name)) {
+			if cur := fold.LoadPeople(d.Dir)[q.Name].Role; q.Human == "" && q.Role != nil && cur != *q.Role && (cur != "" || s.Wrote(q.Name)) {
 				writeErr(w, http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name))
 				return
 			}
