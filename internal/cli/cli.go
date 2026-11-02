@@ -6,6 +6,7 @@ import (
 	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/mcp"
 
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -41,6 +42,7 @@ const usage = `crew — a chat where people, agents and loops work together.
 
 Usage:
   crew ui                                   open the web page
+  crew password                             set the username and password other devices sign in to the page by
   crew rooms                                rooms with open questions, leases, tasks
   crew read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
@@ -169,12 +171,13 @@ var commands = map[string]command{
 		fmt.Println(agent.LastContext(x.pos[0]))
 		return nil
 	}},
+	"password": {run: func(x call) error { return passwordCmd(x.c) }},
 	"ui": {run: func(x call) error {
 		token, err := os.ReadFile(filepath.Join(x.dir, "ui.token"))
 		if err != nil {
 			return err
 		}
-		return platform.OpenURL("http://" + api.UIAddr() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+		return platform.OpenURL("http://" + api.UILocal() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	}},
 	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
 	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
@@ -852,6 +855,44 @@ func loopsCmd(c *client.Client, dir string) error {
 			lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), loop.FirstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
 	}
 	return nil
+}
+
+// passwordCmd: crew password sets the username and password other devices
+// sign in to the page by; every session open ends.
+func passwordCmd(c *client.Client) error {
+	if inAgent() {
+		return errors.New("the password to Crew is the human's: run crew password in a terminal of your own")
+	}
+	var acct struct{ User string }
+	if err := c.Get("/api/account", &acct); err != nil {
+		return err
+	}
+	in := bufio.NewReader(os.Stdin)
+	fmt.Fprintf(os.Stderr, "Username [%s]: ", acct.User)
+	user, _ := in.ReadString('\n')
+	user = cmp.Or(strings.TrimSpace(user), acct.User)
+	pass, again := readSecret(in, "Password: "), readSecret(in, "Again: ")
+	if pass != again {
+		return errors.New("the two passwords differ")
+	}
+	if err := c.Post("/api/account", map[string]string{"user": user, "password": pass}, nil); err != nil {
+		return err
+	}
+	var urls []string
+	c.Get("/api/addresses", &urls)
+	fmt.Printf("set: sign in as %s at %s\n", user, strings.Join(urls, " "))
+	return nil
+}
+
+// readSecret reads a line with the terminal's echo off, where stty turns it off.
+func readSecret(in *bufio.Reader, prompt string) string {
+	fmt.Fprint(os.Stderr, prompt)
+	stty := func(arg string) error { c := exec.Command("stty", arg); c.Stdin = os.Stdin; return c.Run() }
+	if stty("-echo") == nil {
+		defer func() { stty("echo"); fmt.Fprintln(os.Stderr) }()
+	}
+	s, _ := in.ReadString('\n')
+	return strings.TrimRight(s, "\r\n")
 }
 
 // shareCmd: crew share ROOM, crew share stop ROOM, or crew shares, as cmd says.
