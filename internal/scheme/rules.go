@@ -334,6 +334,19 @@ func (w *walk) linkTargets() {
 		}
 		w.link(l.target, l.node, "symlink", "")
 	}
+	// An original the harnesses read through their links says whose it is, as their own files do.
+	whose := map[string][]string{}
+	for _, l := range w.links {
+		if n := w.byID[l.node]; n != nil && n.Harness && !slices.Contains(whose[l.target], n.Sub) {
+			whose[l.target] = append(whose[l.target], n.Sub)
+		}
+	}
+	for t, names := range whose {
+		if n := w.byID[t]; n != nil && !n.Harness {
+			slices.Sort(names)
+			n.Sub = join(append([]string{n.Sub}, names...)...)
+		}
+	}
 }
 
 // named: the installed skills a text names in backquotes on a line that
