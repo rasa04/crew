@@ -17,7 +17,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html"
 	"log"
 	"net"
 	"net/http"
@@ -31,6 +30,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/web"
 )
 
 const (
@@ -461,14 +461,11 @@ func (a *auth) isSet() bool {
 	return a.acct.Hash != ""
 }
 
-// login: POST /api/login, a JSON body {user, password} or the login form's.
+// login: POST /api/login, a JSON body {user, password}: the login of Crew's page.
 func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 	var q struct{ User, Password string }
-	form := !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json")
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
-	if form {
-		q.User, q.Password = r.PostFormValue("user"), r.PostFormValue("password")
-	} else if err := readJSON(r, &q); err != nil {
+	if err := readJSON(r, &q); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
@@ -477,58 +474,20 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 		if st.code == http.StatusTooManyRequests {
 			w.Header().Set("Retry-After", strconv.Itoa(int(a.wait(failKeys(r, q.User)...)/time.Second)+1))
 		}
-		if form {
-			loginPage(w, st.code, st.Error())
-		} else {
-			writeErr(w, st.code, st)
-		}
+		writeErr(w, st.code, st)
 		return
 	}
 	a.signIn(w, r)
-	if form {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-// loginPage: what a browser not signed in gets instead of Crew's page.
-func loginPage(w http.ResponseWriter, code int, msg string) {
+// loginPage: what a browser not signed in gets: Crew's own page, which asks
+// GET /api/login whether it is signed in and shows its login when it is not.
+func loginPage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-	w.WriteHeader(code)
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crew</title>
-<style>body{font:16px system-ui,sans-serif;max-width:22rem;margin:15vh auto;padding:0 16px}input,button{display:block;width:100%%;box-sizing:border-box;margin:.5rem 0;padding:.6rem;font:inherit}p{color:#a33}[hidden]{display:none}</style></head>
-<body><h1>Crew</h1><form method="post" action="/api/login">
-<input name="user" autocomplete="username" placeholder="Username" required autofocus>
-<input name="password" type="password" autocomplete="current-password" placeholder="Password" required>
-<button>Sign in</button></form><button id="pk" type="button" hidden>Sign in with a passkey</button><p id="msg">%s</p>%s</body></html>`, html.EscapeString(msg), passkeyScript)
+	w.WriteHeader(http.StatusUnauthorized)
+	w.Write(web.Page)
 }
-
-// passkeyScript signs in by a passkey where the browser offers one, and says
-// why not where it cannot: at an address over http.
-const passkeyScript = `<script>
-const pk = document.getElementById('pk'), msg = document.getElementById('msg');
-const bin = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const post = async (path, body) => {
-  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error);
-  return j;
-};
-if (window.PublicKeyCredential && isSecureContext && !/^[0-9.]+$|:/.test(location.hostname)) pk.hidden = false;
-else if (!msg.textContent) msg.textContent = 'Passkeys work over https or on localhost: here, the password.';
-pk.onclick = async () => {
-  try {
-    const o = await post('/api/login/passkey/begin', {});
-    const c = await navigator.credentials.get({publicKey: {...o, challenge: bin(o.challenge)}});
-    const r = c.response;
-    await post('/api/login/passkey', {id: c.id, response: {clientDataJSON: b64(r.clientDataJSON), authenticatorData: b64(r.authenticatorData),
-      signature: b64(r.signature), userHandle: r.userHandle ? b64(r.userHandle) : ''}});
-    location.replace('/');
-  } catch (e) { msg.textContent = e.message; }
-};
-</script>`

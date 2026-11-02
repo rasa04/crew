@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"net"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/web"
 )
 
 func TestOnlyNearSourcesAreServed(t *testing.T) {
@@ -130,8 +133,14 @@ func TestSessions(t *testing.T) {
 	d, c := startTest(t)
 	ui := uiClient(t, d)
 	r := ui.do("GET", "/", nil, nil)
-	if b, _ := io.ReadAll(r.Body); r.StatusCode != http.StatusUnauthorized || !strings.Contains(string(b), `action="/api/login"`) || !strings.Contains(string(b), "crew password") {
-		t.Fatalf("signed out, no account: %d %s", r.StatusCode, b)
+	if b, _ := io.ReadAll(r.Body); r.StatusCode != http.StatusUnauthorized || !bytes.Equal(b, web.Page) {
+		t.Fatalf("signed out: %d, not Crew's page", r.StatusCode)
+	}
+	if b := read(ui.do("GET", "/api/login", nil, nil)); b != `{"in":false,"set":false}`+"\n" {
+		t.Fatalf("signed out, no account: %s", b)
+	}
+	if r := ui.do("GET", "/fonts/onest-latin-wght-normal.woff2", nil, nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("the login's typeface, signed out: %d", r.StatusCode)
 	}
 	if r := ui.do("POST", "/api/login", map[string]string{"user": "alice", "password": "whatever1"}, nil); r.StatusCode != http.StatusConflict {
 		t.Fatalf("a login with no account: %d", r.StatusCode)
@@ -152,6 +161,9 @@ func TestSessions(t *testing.T) {
 	s2 := r.Cookies()[0]
 	if !s2.Secure {
 		t.Fatal("a session over https without Secure")
+	}
+	if b := read(ui.do("GET", "/api/login", nil, a)); b != `{"in":true,"set":true}`+"\n" {
+		t.Fatalf("signed in: %s", b)
 	}
 	if r := ui.do("GET", "/api/rooms", nil, a); r.StatusCode != http.StatusOK {
 		t.Fatalf("signed in by a session: %d", r.StatusCode)

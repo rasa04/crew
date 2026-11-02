@@ -335,6 +335,10 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/fonts/") { // the login is drawn in Crew's own typeface
+			next.ServeHTTP(w, r)
+			return
+		}
 		// A page on another port of this host is same-site: it carries the cookie.
 		// Only our own page calls the API; opening a page from a link is fine.
 		site := r.Header.Get("Sec-Fetch-Site")
@@ -350,6 +354,9 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 			}
 		}
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/login": // the page asks whether to show its login, and what it says
+			writeJSON(w, map[string]bool{"in": byToken || sess != "", "set": a.isSet()})
+			return
 		case r.Method == http.MethodPost && r.URL.Path == "/api/login":
 			a.login(w, r)
 			return
@@ -359,6 +366,9 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/login/passkey":
 			takes(func(r *http.Request, c credential) (any, error) {
 				if err := a.checkPasskey(r, c); err != nil {
+					if d := a.wait("addr:" + clientIP(r).String()); d > 0 { // the page counts the wait down, as the password's
+						w.Header().Set("Retry-After", strconv.Itoa(int(d/time.Second)+1))
+					}
 					return nil, err
 				}
 				a.signIn(w, r)
@@ -375,11 +385,7 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 		}
 		if !byToken && sess == "" {
 			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") {
-				msg := ""
-				if !a.isSet() {
-					msg = errNoAccount.Error()
-				}
-				loginPage(w, http.StatusUnauthorized, msg)
+				loginPage(w)
 				return
 			}
 			http.Error(w, "This tab is not signed in. Sign in on Crew's page, or run `crew ui` in a terminal: it opens Crew signed in.", http.StatusUnauthorized)

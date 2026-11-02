@@ -108,7 +108,7 @@ The page is plain HTTP: on a network you do not trust, give the tailnet address.
 
 The page listens on port 7878 of every interface and answers only this machine, private networks (10/8, 172.16/12, 192.168/16, IPv6 ULA) and the tailnet. `crew ui` opens it signed in; another device on the network or the tailnet signs in as the owner:
 
-- `crew password` in this machine's terminal, or the page here, sets the username and password; a change ends every other session.
+- `crew password` in this machine's terminal, or the page here (Settings → Sign-in, with the passkeys, the sessions and the addresses to sign in at), sets the username and password; a change ends every other session.
 - A login is a session for 30 days since last used, listed on the page, each revocable. Five failed logins from an address or for a username, and each next try waits, from a second doubling up to 15 minutes.
 - A passkey, registered on the page once a password is set, signs in with no username. Browsers offer passkeys on `localhost` and over https alone (`tailscale serve`'s `*.ts.net`, named in `CREW_UI_HOSTS`): at a bare address over http only the password works. A passkey is bound to the name it was made at.
 - `auth.json` in `~/.crew` keeps the password's PBKDF2 hash and the sessions' SHA-256, never a session itself.

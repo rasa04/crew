@@ -326,6 +326,42 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .rrow .sdrop:hover { background: var(--red-bg); color: var(--red); }
 .rrow .sdrop.none { visibility: hidden; }
 @container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { order: 1; flex-basis: 100%; justify-content: flex-start; } } /* the rule and its drop on a line, its chips under them */
+/* Sign-in: the account's form, then a row a passkey, a session, an address, its mark on the left. */
+.rrow > .lic { width: 32px; height: 32px; border-radius: 10px; } .rrow > .lic svg { width: 16px; height: 16px; }
+.rname b { font-weight: 600; }
+.rname code { overflow-wrap: anywhere; font-size: calc(12.5px * var(--fs, 1)); }
+.rname .here { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); font-size: calc(11px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
+.endBtn { flex: none; padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); transition: background .18s, border-color .18s, color .18s; }
+.endBtn:hover { border-color: color-mix(in srgb, var(--red) 40%, transparent); background: var(--red-bg); color: var(--red); }
+#settingsPage .rrow > .copyBtn { flex: none; border: 1px solid var(--line); font-size: calc(12.5px * var(--fs, 1)); }
+.pwForm .flds { margin-bottom: 14px; }
+.pwAct { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.scard :is(.pwAct, .pkAdd) > p { margin: 0; font-size: calc(12.5px * var(--fs, 1)); }
+.pkAdd > p { flex-basis: 100%; }
+.scard > .hint:last-child { margin-bottom: 0; }
+.scard p.bad { color: var(--red); } .scard p.ok { color: var(--green); } .scard p:is(.bad, .ok):empty { display: none; }
+.pkAdd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.shead + .pkAdd { margin-top: 0; padding-top: 2px; border-top: 0; }
+.pkAdd .fld { flex: 1 1 200px; } .pkAdd .addBtn { align-self: flex-end; }
+/* Signed out, the page is its login alone: a glass card over the sky, the page's own fields and buttons. */
+body.signin { display: block; overflow-y: auto; }
+body.signin > :not(#login, #curtain) { display: none !important; }
+#login { min-height: 100%; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+#login form { width: min(380px, 100%); margin: 0; padding: 26px 24px 24px; display: flex; flex-direction: column; gap: 14px; animation: rise .52s cubic-bezier(.2, .8, .2, 1) both; }
+#login .lhead { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+#login .lhead img { flex: none; width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--accent) 90%, transparent); }
+#login h1 { margin: 0; font-size: calc(21px * var(--fs, 1)); font-weight: 700; letter-spacing: -.015em; }
+#login .lhead p, #login .why { margin: 2px 0 0; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; }
+#login .why { margin: 0; text-align: center; }
+#login .fld input { padding: 10px 12px; font-size: max(16px, calc(14px * var(--fs, 1))); } /* 16 px: a phone does not zoom into the field */
+#login :is(.go, .pk) { justify-content: center; padding: 10px 16px; font-size: calc(14px * var(--fs, 1)); }
+#login .pk { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 55%, transparent); font-weight: 600; transition: background .18s, border-color .18s; }
+#login .pk:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--accent-bg); }
+#login .pk svg { width: 16px; height: 16px; color: var(--accent-text); }
+#login .or { display: flex; align-items: center; gap: 10px; margin: -2px 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
+#login .or::before, #login .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+#login .bad { margin: 0; color: var(--red); font-size: calc(12.5px * var(--fs, 1)); text-align: center; } #login .bad:empty { display: none; }
+#login button:disabled { opacity: .5; cursor: default; filter: none; }
 /* Connections: a tile a service, its light green when it answers, amber when it waits on the human, red when it failed. */
 .ctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .ctile { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 50%, transparent); transition: border-color .2s, translate .2s; }
@@ -834,18 +870,18 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 /* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
 /* The copies sit in one glass capsule, pills alike; a hover lights one, a press gives, a copy rings green round it. */
 #headMode .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
-#headMode .copyBtn { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+:is(#headMode, #settingsPage) .copyBtn { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-weight: 500;
   transition: background .2s, color .2s, scale .45s var(--spring); }
-#headMode .copyBtn:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
-#headMode .copyBtn:active { scale: .92; transition: scale .08s; }
-#headMode .copyBtn .ic { display: inline-grid; transition: translate .3s var(--spring); }
-#headMode .copyBtn:hover .ic { translate: 0 -1px; }
-#headMode .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s cubic-bezier(.3, 1.6, .5, 1); }
-#headMode .copyBtn svg { width: 14px; height: 14px; }
-#headMode .copyBtn .ic > :last-child, #headMode .copyBtn.copied .ic > :first-child { opacity: 0; scale: .4; rotate: -45deg; }
-#headMode .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; rotate: 0deg; }
-#headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); animation: ring .6s ease-out; }
+:is(#headMode, #settingsPage) .copyBtn:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+:is(#headMode, #settingsPage) .copyBtn:active { scale: .92; transition: scale .08s; }
+:is(#headMode, #settingsPage) .copyBtn .ic { display: inline-grid; transition: translate .3s var(--spring); }
+:is(#headMode, #settingsPage) .copyBtn:hover .ic { translate: 0 -1px; }
+:is(#headMode, #settingsPage) .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s cubic-bezier(.3, 1.6, .5, 1); }
+:is(#headMode, #settingsPage) .copyBtn svg { width: 14px; height: 14px; }
+:is(#headMode, #settingsPage) .copyBtn .ic > :last-child, :is(#headMode, #settingsPage) .copyBtn.copied .ic > :first-child { opacity: 0; scale: .4; rotate: -45deg; }
+:is(#headMode, #settingsPage) .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; rotate: 0deg; }
+:is(#headMode, #settingsPage) .copyBtn.copied { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); animation: ring .6s ease-out; }
 @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 45%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
 #headMode .revoke { padding: 5px 12px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); background: none; transition: color .15s, background .15s, border-color .15s, scale .45s var(--spring, ease-out); }
 #headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
@@ -1753,13 +1789,28 @@ const T = RU ? {
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
-  rights: 'Права',
+  rights: 'Права', signin: 'Вход',
+  auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
+    wrong: 'Неверное имя пользователя или пароль', wait: t => `Слишком много неудачных попыток: снова через ${t}`, none: 'Учётной записи ещё нет',
+    noneNote: 'Задай её в Crew на том компьютере — Настройки → Вход — или командой crew password в его терминале, потом обнови эту страницу.',
+    pkNo: 'Ключи доступа работают по https или на localhost: здесь — только пароль', pkNoBrowser: 'Этот браузер не умеет ключи доступа: здесь — только пароль',
+    pkCancel: 'Ключ доступа не выбран', pkBad: 'Ключ доступа не принят: возможно, его удалили', pkThere: 'Этот ключ уже добавлен',
+    acct: 'Имя и пароль', acctNote: set => set ? 'Новый пароль завершит все другие сеансы' : 'С ними другие устройства войдут в этот Crew',
+    pwOld: 'Текущий пароль', pwNew: 'Новый пароль', pwAgain: 'Ещё раз', pwSet: 'Задать', pwSave: 'Сменить', pwShort: 'Пароль — от 8 символов', pwDiffer: 'Пароли не совпадают',
+    pwOldBad: 'Текущий пароль не тот', pwSaved: 'Сохранено: другие сеансы завершены', pwFirst: 'Сохранено: теперь можно войти с другого устройства',
+    pks: 'Ключи доступа', pksNote: 'Вход без имени и пароля — отпечатком, лицом или PIN-кодом устройства. Ключ привязан к адресу, на котором создан',
+    pkName: 'Название', pkAdd: 'Добавить ключ', pkPwFirst: 'Сначала задай пароль: ключ входит в ту же учётную запись', pkAdded: t => `добавлен ${t}`,
+    pkDrop: 'Удалить ключ', pkDropQ: n => `Удалить ключ «${n}»?`, pkDropNote: 'Им больше не войти. С самого устройства он удаляется отдельно.',
+    sessions: 'Сеансы', sessionsNote: 'Устройства, вошедшие паролем или ключом. Сеанс живёт 30 дней с последнего захода', noSessions: 'Ни одно устройство пока не вошло',
+    here: 'это устройство', since: t => `вход ${t}`, seen: t => `был ${t}`, end: 'Завершить', endQ: 'Завершить сеанс?', endNote: 'Устройство выйдет и вернётся только паролем или ключом.',
+    signOut: 'Выйти', signOutQ: 'Выйти на этом устройстве?', signOutNote: 'Вернуться — паролем, ключом или ссылкой crew ui.',
+    addrs: 'Адреса', addrsNote: 'Где открыть этот Crew с другого устройства', addrsNone: 'Страница слушает только этот компьютер: CREW_UI_ADDR', https: 'https · ключи доступа работают'},
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', roleOwn: 'как у роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
-  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1806,13 +1857,28 @@ const T = RU ? {
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
-  rights: 'Rights',
+  rights: 'Rights', signin: 'Sign-in',
+  auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
+    wrong: 'Wrong username or password', wait: t => `Too many failed attempts: try again in ${t}`, none: 'No account yet',
+    noneNote: 'Set one in Crew on that computer — Settings → Sign-in — or run crew password in its terminal, then reload this page.',
+    pkNo: 'Passkeys work over https or on localhost: here, the password', pkNoBrowser: 'This browser has no passkeys: here, the password',
+    pkCancel: 'No passkey was picked', pkBad: 'The passkey was not accepted: it may have been removed', pkThere: 'This passkey is added already',
+    acct: 'Username and password', acctNote: set => set ? 'A new password ends every other session' : 'Other devices sign in to this Crew with them',
+    pwOld: 'Current password', pwNew: 'New password', pwAgain: 'Once more', pwSet: 'Set', pwSave: 'Change', pwShort: 'A password of 8 characters at least', pwDiffer: 'The passwords differ',
+    pwOldBad: 'The current password is wrong', pwSaved: 'Saved: every other session ended', pwFirst: 'Saved: other devices can sign in now',
+    pks: 'Passkeys', pksNote: "Sign in with no username or password: by the device's fingerprint, face or PIN. A passkey is bound to the address it was made at",
+    pkName: 'Name', pkAdd: 'Add a passkey', pkPwFirst: 'Set a password first: a passkey signs in to the same account', pkAdded: t => `added ${t}`,
+    pkDrop: 'Remove the passkey', pkDropQ: n => `Remove the passkey “${n}”?`, pkDropNote: 'It signs in no more. The device keeps it until it is removed there.',
+    sessions: 'Sessions', sessionsNote: 'Devices signed in by a password or a passkey. A session lasts 30 days since last used', noSessions: 'No device has signed in yet',
+    here: 'this device', since: t => `signed in ${t}`, seen: t => `seen ${t}`, end: 'End', endQ: 'End this session?', endNote: 'The device is signed out and gets back in by a password or a passkey alone.',
+    signOut: 'Sign out', signOutQ: 'Sign out on this device?', signOutNote: 'Back in by a password, a passkey or the crew ui link.',
+    addrs: 'Addresses', addrsNote: 'Where to open this Crew from another device', addrsNone: 'The page listens on this computer alone: CREW_UI_ADDR', https: 'https · passkeys work'},
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", roleOwn: "the role's own", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
-  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -2148,7 +2214,11 @@ const GLYPHS = {
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
-  join: '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  laptop: '<path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.973"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  join:'<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
   todo: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
   work: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   build: '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
@@ -5665,6 +5735,78 @@ async function pushCard() {
     } catch (e) { $('#err').textContent = e.message; return false; }
   }), T.pushNote);
 }
+// Sign-in: how another device of the network or the tailnet gets in: the account's username and password, its
+// passkeys, the sessions open by them (this one marked) and the addresses the page answers at, each copied at a press.
+let account = {}, signSaid = ''; // the account as the daemon shows it; what its card says once after a save
+const fld = (label, i) => el('label', 'fld', el('span', '', label), i);
+const deviceOf = ua => [/Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '',
+  /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''].filter(Boolean).join(' · ') || ua || '—';
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64of = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// A passkey's RP ID is a name: the browser offers one on localhost and over https, never at an address.
+const pkHere = !!window.PublicKeyCredential && isSecureContext && !/^[\d.]+$|:/.test(location.hostname);
+const pkWhy = () => !window.PublicKeyCredential && isSecureContext ? T.auth.pkNoBrowser : T.auth.pkNo;
+const pkStopped = x => x.name === 'NotAllowedError' || x.name === 'AbortError'; // the human closed the browser's sheet, or it ran out
+function signinCards(addrs) {
+  const A = T.auth, set = account.set, redraw = v => { account = v; setShow('signin'); };
+  const user = el('input'), old = el('input'), pw = el('input'), again = el('input'), save = el('button', 'go', icon('lock'), set ? A.pwSave : A.pwSet), said = el('p', signSaid ? 'ok' : 'bad', signSaid);
+  signSaid = '';
+  [user.value, user.autocomplete, user.required, user.maxLength, user.spellcheck] = [account.user || '', 'username', true, 64, false];
+  user.setAttribute('autocapitalize', 'none');
+  for (const [i, ac] of [[old, 'current-password'], [pw, 'new-password'], [again, 'new-password']]) [i.type, i.autocomplete, i.required] = ['password', ac, true];
+  save.type = 'submit';
+  const pwCard = el('form', 'scard pwForm', el('div', 'shead', el('div', '', el('h3', '', A.acct), el('p', '', A.acctNote(set)))),
+    el('div', 'flds', fld(A.user, user), set ? fld(A.pwOld, old) : null, fld(set ? A.pwNew : A.pass, pw), fld(A.pwAgain, again)), el('div', 'pwAct', save, said));
+  pwCard.onsubmit = async e => {
+    e.preventDefault();
+    said.className = 'bad';
+    said.textContent = pw.value.length < 8 ? A.pwShort : pw.value !== again.value ? A.pwDiffer : '';
+    if (said.textContent) return;
+    save.classList.add('busy');
+    try {
+      const v = await api('/api/account', {user: user.value.trim(), password: pw.value, old: old.value});
+      signSaid = set ? A.pwSaved : A.pwFirst;
+      redraw(v);
+    } catch (x) { said.textContent = /wrong username or password/.test(x.message) ? A.pwOldBad : x.message; save.classList.remove('busy'); }
+  };
+  // A passkey: made by the browser for this host, named here, kept by the daemon.
+  const keys = account.passkeys || [], name = el('input'), add = el('button', 'addBtn', icon('plus'), el('span', '', A.pkAdd)), pkSaid = el('p', 'bad');
+  [name.value, name.maxLength] = [deviceOf(navigator.userAgent), 64];
+  add.type = 'submit';
+  const addForm = el('form', 'pkAdd', fld(A.pkName, name), add, pkSaid);
+  addForm.onsubmit = async e => {
+    e.preventDefault();
+    [add.disabled, pkSaid.textContent] = [true, ''];
+    try {
+      const o = await api('/api/passkey/begin', {});
+      const c = await navigator.credentials.create({publicKey: {...o, challenge: unb64(o.challenge), user: {...o.user, id: unb64(o.user.id)}, excludeCredentials: o.excludeCredentials.map(x => ({...x, id: unb64(x.id)}))}});
+      redraw(await api('/api/passkey', {id: c.id, name: name.value.trim(), response: {clientDataJSON: b64of(c.response.clientDataJSON), attestationObject: b64of(c.response.attestationObject)}}));
+    } catch (x) { pkSaid.textContent = pkStopped(x) ? A.pkCancel : x.name === 'InvalidStateError' ? A.pkThere : x.message; add.disabled = false; }
+  };
+  const keyRow = k => {
+    const drop = btn('sdrop', '×', `${A.pkDrop}: ${k.name}`, () => sure(drop, A.pkDropQ(k.name), A.pkDropNote, A.pkDrop, async () => { const v = await post0('/api/passkey/remove', {id: k.id}); if (v) redraw(v); }));
+    return el('div', 'rrow', el('span', 'lic', glyph('key')), el('div', 'rname', el('b', '', k.name), el('small', '', A.pkAdded(when(k.created)))), drop);
+  };
+  const pkCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.pks, keys.length ? el('span', 'scnt', keys.length) : null), el('p', '', A.pksNote))),
+    ...keys.map(keyRow), !set ? el('p', 'hint', A.pkPwFirst) : pkHere ? addForm : el('p', 'hint', pkWhy()));
+  // The sessions, this device's first, then the last seen; this one signs out, another is ended.
+  const sessions = [...account.sessions || []].sort((a, b) => !!b.current - !!a.current || b.seen - a.seen);
+  const sessRow = s => {
+    const dev = deviceOf(s.agent || ''), end = el('button', 'endBtn', s.current ? A.signOut : A.end);
+    end.type = 'button';
+    end.onclick = () => s.current
+      ? sure(end, A.signOutQ, A.signOutNote, A.signOut, async () => { await fetch('/api/logout', {method: 'POST'}).catch(() => {}); location.reload(); })
+      : sure(end, A.endQ, A.endNote, A.end, async () => { const v = await post0('/api/account/revoke', {id: s.id}); if (v) redraw(v); });
+    return el('div', 'rrow', el('span', 'lic', glyph(/iPhone|iPad|Android/.test(dev) ? 'phone' : 'laptop')),
+      el('div', 'rname', el('b', '', dev, s.current ? el('span', 'here', A.here) : null), el('small', '', [s.addr, A.since(when(s.created)), A.seen(when(s.seen))].filter(Boolean).join(' · '))), end);
+  };
+  const sessCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.sessions, sessions.length ? el('span', 'scnt', sessions.length) : null), el('p', '', A.sessionsNote))),
+    ...sessions.length ? sessions.map(sessRow) : [el('p', 'hint', A.noSessions)]);
+  const addrRow = u => el('div', 'rrow', el('span', 'lic', glyph('globe')), el('div', 'rname', el('code', '', u), el('small', '', u.startsWith('https:') ? A.https : tail(u) ? T.tailnet : T.lan)), copyPill(T.copy, u));
+  const addrCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.addrs), el('p', '', A.addrsNote))),
+    ...addrs?.length ? addrs.map(addrRow) : [el('p', 'hint', A.addrsNone)]);
+  return [pwCard, pkCard, sessCard, addrCard];
+}
 // Connections: the outside services the Crew plugins' commands reach, as their flow names them, lit by whether
 // their tokens are there; then the orchestrator's MCP servers by how they stand, the connected first, a tile a
 // server: claude.ai's connectors and a plugin's servers by their own name, where they come from under it.
@@ -5857,22 +5999,23 @@ const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title
 // The settings by tab, one shown at a time and remembered in this browser: a rail of tabs on the left, a row
 // over the page when it is narrow, its marker gliding to the one picked. A tab opens with its head and its
 // cards rising in; drawn again for a change of its own, it stands still.
-const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug'};
-let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {}, setSeat = () => {};
+const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug', signin: 'lock'};
+let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {}, setSeat = () => {}, setShow = () => {};
 addEventListener('resize', () => setPlace());
 // The tabs stand in the left column, in the rooms' island; on a phone, where the column and the page are a screen
 // each, over the page.
 const phone = matchMedia('(max-width: 700px), (max-height: 500px) and (pointer: coarse)'); // as the page's one-screen rules
 phone.addEventListener('change', () => setSeat());
 async function renderSettings() {
-  const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
-  [launch, harness] = [agents || {}, har || {}];
+  const [agents, vals, rts, conn, mcp, har, acct, addrs, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness', '/api/account', '/api/addresses'].map(p => api(p).catch(() => null)), pushCard()]);
+  [launch, harness, account] = [agents || {}, har || {}, acct || {}];
   const tabs = [
     ['general', T.general, () => [avatarPref(), push, lookCard()]],
     ['roster', T.roster, crewRoster],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals || {}))],
     ['rights', T.rights, () => rightsCards(rts || {})],
     (conn?.length || mcp?.length) && ['connections', T.connections, () => connCards(conn, mcp)],
+    ['signin', T.signin, () => signinCards(addrs)],
   ].filter(Boolean);
   const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind), isle = el('div', 'setIsle');
   bar.setAttribute('role', 'tablist');
@@ -5886,7 +6029,7 @@ async function renderSettings() {
     bar.style.setProperty('--l', bar.scrollLeft > 1 ? '24px' : '0px');
     bar.style.setProperty('--r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? '24px' : '0px');
   };
-  const show = k => {
+  const show = setShow = k => {
     const t = tabs.find(x => x[0] === k) || tabs[0];
     setTab = t[0];
     prefs.set('setTab', setTab);
@@ -6381,10 +6524,23 @@ if (SHARED) {
   addEventListener('pagehide', () => fetch(BASE + '/api/seen', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: false})}).catch(() => {}));
   setInterval(() => { if (!document.hidden) seen(); }, 20000);
 }
+// An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
+// addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
+const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
+// What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
+function copyPill(label, u) {
+  const b = el('button', 'copyBtn', el('span', 'ic', glyph('copy'), glyph('check')), label);
+  b.setAttribute('aria-label', T.copy + ': ' + label);
+  b.type = 'button';
+  b.onclick = async () => {
+    if (!await copyText(u)) return;
+    clearTimeout(b.back);
+    b.classList.add('copied');
+    b.back = setTimeout(() => b.classList.remove('copied'), 1400);
+  };
+  return b;
+}
 function showLink(live, invite) {
-  // An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
-  // addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
-  const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
   const r = el('button', 'revoke', T.revoke);
   r.type = 'button';
   r.onclick = async () => {
@@ -6393,21 +6549,8 @@ function showLink(live, invite) {
     markLink(null, invite);
     try { await api('/api/share', {room, stop: true, invite}); } catch (e) { $('#err').textContent = e.message; showShare(false, invite).catch(() => {}); }
   };
-  // What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
-  const copy = (label, u) => {
-    const b = el('button', 'copyBtn', el('span', 'ic', glyph('copy'), glyph('check')), label);
-    b.setAttribute('aria-label', T.copy + ': ' + label);
-    b.type = 'button';
-    b.onclick = async () => {
-      if (!await copyText(u)) return;
-      clearTimeout(b.back);
-      b.classList.add('copied');
-      b.back = setTimeout(() => b.classList.remove('copied'), 1400);
-    };
-    return b;
-  };
   const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
-  const copies = invite ? [copy(T.copyCode, live.code)] : urls.map(u => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
+  const copies = invite ? [copyPill(T.copyCode, live.code)] : urls.map(u => copyPill(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
     el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
     el('div', 'ctrls', el('div', 'seg', ...copies), r))); // the copies one capsule, alike: none is the link more than another
@@ -6573,7 +6716,66 @@ api('/api/whoami').then(w => {
   showBusy().finally(poll); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
   if (!w.shared) { showCache(); loadSpent(); pushCheck().catch(() => {}); setInterval(() => { showCache(); loadSpent(); }, 5 * 60000); }
-}).catch(e => { $('#err').textContent = e.message; lift(); }); // a page the guard turned away says how to get in
+}).catch(async e => {
+  const s = SHARED ? null : await fetch('/api/login').then(r => r.json()).catch(() => null);
+  if (s && !s.in) showLogin(s.set); // signed out: the login, not the error
+  else $('#err').textContent = e.message; // a page the guard turned away says how to get in
+  lift();
+});
+// Signed out, on another device of the network or the tailnet, the page is its login alone: a glass card over the
+// sky with a username and a password, a passkey where the browser offers one, the wait after failed tries counted down.
+function showLogin(set) {
+  const A = T.auth, user = el('input'), pass = el('input'), go = el('button', 'go', glyph('join'), A.go), bad = el('p', 'bad');
+  const pk = set && pkHere ? el('button', 'pk', glyph('key'), A.pk) : null;
+  [user.autocomplete, user.required, user.spellcheck, pass.type, pass.autocomplete, pass.required, go.type] = ['username', true, false, 'password', 'current-password', true, 'submit'];
+  user.setAttribute('autocapitalize', 'none');
+  const head = el('div', 'lhead', Object.assign(el('img'), {src: '/icon.png', alt: ''}), el('div', '', el('h1', '', set ? A.title : A.none), el('p', '', set ? A.note : A.noneNote)));
+  const f = el('form', 'scard', head, ...set ? [fld(A.user, user), fld(A.pass, pass), go, pk ? el('div', 'or', A.or) : null, pk || el('p', 'why', pkWhy()), bad] : []);
+  let tick;
+  const hold = s => { // a wait after too many failures: the buttons rest till it runs out
+    const until = Date.now() + s * 1000, t = () => {
+      const left = Math.ceil((until - Date.now()) / 1000);
+      for (const b of [go, pk]) if (b) b.disabled = left > 0;
+      bad.textContent = left > 0 ? A.wait(left < 60 ? `${left} ${T.sec}` : `${Math.floor(left / 60)}:${pad(left % 60)}`) : '';
+      if (left <= 0) clearInterval(tick);
+    };
+    clearInterval(tick);
+    t();
+    tick = setInterval(t, 1000);
+  };
+  // send: a login's call; a wait is held here and gives null, a refusal throws with its status.
+  const send = async (path, body) => {
+    let r;
+    try { r = await fetch(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); } catch { throw new Error(T.offline); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 429) { hold(+r.headers.get('Retry-After') || 60); return null; }
+    if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status});
+    return j;
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    [bad.textContent, go.disabled] = ['', true];
+    go.classList.add('busy');
+    try { if (await send('/api/login', {user: user.value, password: pass.value})) return location.reload(); }
+    catch (x) { bad.textContent = x.status === 401 ? A.wrong : x.status === 409 ? A.none : x.message; pass.select(); go.disabled = false; }
+    go.classList.remove('busy');
+  };
+  if (pk) pk.onclick = async () => {
+    bad.textContent = '';
+    try {
+      const o = await send('/api/login/passkey/begin', {});
+      if (!o) return;
+      const c = await navigator.credentials.get({publicKey: {...o, challenge: unb64(o.challenge)}}), r = c.response;
+      if (await send('/api/login/passkey', {id: c.id, response: {clientDataJSON: b64of(r.clientDataJSON), authenticatorData: b64of(r.authenticatorData), signature: b64of(r.signature), userHandle: r.userHandle ? b64of(r.userHandle) : ''}})) location.reload();
+    } catch (x) { bad.textContent = pkStopped(x) ? A.pkCancel : x.status === 401 ? A.pkBad : x.message; }
+  };
+  if (pk) pk.type = 'button';
+  const page = el('div', '', f);
+  page.id = 'login';
+  document.body.classList.add('signin');
+  document.body.append(page);
+  if (set && !phone.matches) user.focus(); // a phone's keyboard comes up at a tap, not over the card
+}
 </script>
 </body>
 </html>
