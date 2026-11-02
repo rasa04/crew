@@ -144,7 +144,7 @@ func (h *hostCheck) ok(host string) bool {
 func uiURLs(addr string) []string {
 	host, port, _ := net.SplitHostPort(addr)
 	ip, err := netip.ParseAddr(host)
-	var out []string
+	out := []string{} // a list, empty when only this machine reaches it
 	switch {
 	case host == "" || err == nil && ip.IsUnspecified():
 		for _, a := range ifaceAddrs() {
