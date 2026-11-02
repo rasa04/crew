@@ -106,6 +106,8 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .pageBody { max-width: 760px; margin: 0 auto; }
 .pageBody.wide { max-width: 1120px; }
 .setSec { margin: 26px 0 0; }
+.secHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.secHead .seg { font-weight: 400; }
 .setSec > h3 { margin: 0 0 8px 2px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--fg); text-transform: none; letter-spacing: 0; }
 .setSec > .hint { margin: -4px 0 10px 2px; font-size: calc(12px * var(--fs, 1)); line-height: 1.4; }
 .subH { display: flex; align-items: center; gap: 6px; margin: 18px 0 6px 2px; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
@@ -390,6 +392,12 @@ body.signin > :not(#login, #curtain) { display: none !important; }
 .brand:hover b, .brand:focus-visible b { color: var(--accent-text); }
 .brand:focus-visible { outline: none; }
 #homePage { padding-bottom: 0; }
+/* Crew's page's blocks are glass, as the room's islands: the sky shows through, blurred, lit along the top edge. */
+#homePage .sheet { border-radius: 16px; background: color-mix(in srgb, var(--panel) 62%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 10px 30px rgb(0 0 0 / .22), 0 1px 3px rgb(0 0 0 / .1), inset 0 1px 0 rgb(255 255 255 / .06); }
+#homePage .sheet > * + * { border-top-color: color-mix(in srgb, var(--line) 55%, transparent); }
+#homePage .sheet > .tHead { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+#homePage :is(.trow, .agRow[tabindex], .loopTile):is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .homeGrid { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 28px; align-items: start; padding-bottom: 56px; }
 .homeTasks { margin-top: 18px; }
 /* Wide, the page stands still: the rail stays on top, the tasks under it and the column beside scroll each on their own. */
@@ -406,26 +414,6 @@ body.signin > :not(#login, #curtain) { display: none !important; }
 .agFree .faces { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
 .agFree .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .agFree .av { width: 26px; height: 26px; }
-.askItem { padding: 10px 14px; }
-.askHead { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
-.askHead .av { width: 20px; height: 20px; border-radius: 6px; }
-.askHead b { color: var(--fg); font-weight: 600; }
-.askHead a { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; }
-.askHead a:hover { color: var(--accent-text); }
-/* Home's questions sit aside, two lines each; a click opens one whole with its answers, and its head folds it back. */
-.askItem p { margin: 6px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.45; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.askItem.open p { -webkit-line-clamp: unset; }
-.askItem:not(.open), .askItem.open .askHead { cursor: pointer; }
-.askItem:not(.open) { transition: background-color .12s; }
-.askItem:not(.open):hover, .askItem:focus-visible { outline: none; background: color-mix(in srgb, var(--accent) 8%, var(--side)); }
-.askQ + .askQ { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); } /* one agent's questions in one room, under one head */
-.askQ > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
-.askQ .opts { display: contents; }
-.askQ :is(button, input) { font-size: calc(12px * var(--fs, 1)); } /* a size under the question they answer */
-.askQ .reply { flex: 0 0 150px; margin: 0; transition: flex-grow .3s ease-out; } /* one more chip at the end of the answers; it takes the rest of the row once written in */
-.askQ .reply:focus-within, .askQ .reply:has(input:not(:placeholder-shown)) { flex-grow: 1; }
-.askItem .askQ .reply input { border-radius: 999px; padding: 4px 12px; background: none; }
-.askQ .reply:has(input:placeholder-shown) button { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); } /* Enter sends; the button shows once there is something to send, and stays in the form unseen so Enter keeps working */
 .stepRail { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: 2px 0 4px; }
 .stepRail::before { content: ""; position: absolute; left: calc(50% / var(--n)); right: calc(50% / var(--n)); top: 21px; height: 2px; opacity: .45;
   background: linear-gradient(90deg, hsl(0 62% var(--rl)), hsl(60 62% var(--rl)), hsl(120 50% var(--rl)), hsl(220 62% var(--rl))); }
@@ -1153,7 +1141,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
   main header .icon, .msg > .copy, .acts .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon { position: relative; }
   :is(main header .icon, #backBtn, .msg > .copy, .acts .copy, .md .codeBox .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon)::before { content: ''; position: absolute; inset: -6px; }
   :is(.schZoom :is(.icon, .schPct), .field dt .icon)::before { inset: -9px -6px; }
-  :is(.ask, .askItem, .pin) .opts button, #suggest button { min-height: 36px; }
+  :is(.ask, .pin) .opts button, #suggest button { min-height: 36px; }
 }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* Agents talking among themselves are told quieter, so what is said to this human stands out; a hover brings one up. */
@@ -1275,8 +1263,8 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .answer.gone b { color: var(--muted); }
 .bubble.ask.gone > .text { color: var(--muted); }
 .ask .opts { margin-top: 8px; }
-.ask .opts button, .askItem .opts button, .pin .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
-.ask .opts .stale, .askItem .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
+.ask .opts button, .pin .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
+.ask .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
 /* The open questions to the human stand over the box: who asks, two lines of
    it (a click shows it whole), its answers, and the box itself to answer in. */
 #pins { max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
@@ -1291,7 +1279,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .pin .inBox { background: none; border: 1px solid var(--line); color: var(--muted); }
 .pin .inBox.on { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
 .pin .who { color: var(--amber); font-weight: 600; }
-.ask .reply input, .askItem .reply input { background: var(--bg); }
+.ask .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 6px 0; }
 #log > li.sys + li.msg { margin-top: 6px; } /* a notice stands as far from the message under it as from the one over it */
@@ -1803,7 +1791,7 @@ const T = RU ? {
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, cleared: 'убрано',
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
-  general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
+  general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
   rights: 'Права', signin: 'Вход',
   auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
     wrong: 'Неверное имя пользователя или пароль', wait: t => `Слишком много неудачных попыток: снова через ${t}`, none: 'Учётной записи ещё нет',
@@ -1837,7 +1825,7 @@ const T = RU ? {
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
-  pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
+  pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в crew».',
@@ -1872,7 +1860,7 @@ const T = RU ? {
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, cleared: 'cleared',
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
-  general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
+  general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
   rights: 'Rights', signin: 'Sign-in',
   auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
     wrong: 'Wrong username or password', wait: t => `Too many failed attempts: try again in ${t}`, none: 'No account yet',
@@ -1906,7 +1894,7 @@ const T = RU ? {
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
-  pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
+  pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Crew.',
@@ -5900,9 +5888,11 @@ let lastRoom = ![SETTINGS, HOME, CREW].includes(room) ? room : '';
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
 // devices this one syncs with. Drawn again on every event.
-let homePick = '', homeOpen = new Set(); // the question opened with its answers
+let homePick = '';
 let homeShut = new Set(prefs.get('homeShut') || []); // steps folded on Crew's page in this browser
 let homeDropped = false; // the tasks no longer the human's, opened for now: folded again with the next page
+let homeSpan = prefs.get('homeSpan') || ''; // the pipeline's tasks of the last week, month, or all time, as this browser picked
+const SPANS = {week: 7 * 864e5, month: 30 * 864e5, '': Infinity};
 let homeExtra, homeAt = 0; // devices and loops, as Home last asked
 async function renderHome() {
   const page = $('#homePage');
@@ -5914,7 +5904,7 @@ async function renderHome() {
   const [p, loops] = homeExtra;
   const asked = new Set(inbox.flatMap(asksIn));
   // Every task with a status, archived too: an accepted one is counted at its step. One no longer the human's stands apart.
-  const tasks = allRooms.filter(r => !r.step).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
+  const tasks = allRooms.filter(r => !r.step && Date.now() - r.last < SPANS[homeSpan]).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
   const stage = ({r, w}) => r.dropped ? 'dropped' : w.steps.includes(w.k) && w.steps.find(k => SLOW.has(k)) || w.k; // a step beside a slow one counts as it: shipped and settling is settling's
   const at = k => tasks.filter(t => stage(t) === k);
   const open = (node, name) => {
@@ -5980,23 +5970,6 @@ async function renderHome() {
     h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } };
     return g;
   });
-  // The questions: who asks, in which room, what, and its answers.
-  // They sit aside, out of the pipeline's way: two lines each, one open at a time with its answers.
-  const asks = Object.values(Object.groupBy(inbox, a => a.room + '\n' + a.from)).map(qs => {
-    const a = qs[0], r = allRooms.find(x => x.name === a.room), link = el('a', '', r && r.topic || a.room), ts = Math.max(...qs.map(q => q.ts || 0)), open = qs.some(q => homeOpen.has(q.id));
-    link.href = '/' + encodeURIComponent(a.room);
-    link.onclick = e => { e.preventDefault(); go(a.room); };
-    const item = el('div', 'askItem' + (open ? ' open' : ''), el('div', 'askHead', avatar(a.from, 'agent'), el('b', '', shown(a.from)), link, ts ? el('span', '', when(ts)) : null),
-      ...qs.map(q => el('div', 'askQ', el('p', '', plain(q.text)), open ? answerControls(q) : null)));
-    item.onclick = e => {
-      if (e.target.closest('a, button, input, form') || getSelection().toString() || open && !e.target.closest('.askHead')) return;
-      homeOpen = new Set(open ? [] : qs.map(q => q.id));
-      renderHome();
-    };
-    item.onkeydown = e => { if (e.key === 'Enter' && e.target === item) item.click(); };
-    item.tabIndex = 0;
-    return item;
-  });
   // The agents of a post — a plugin's, the human's own — free or not; Crew's own agents only in action — at
   // work, asking, waiting on something: between turns one keeps its task, it is not free.
   const postKey = n => orch(n) ? 'orchestrator' : people[n].role || 'default';
@@ -6045,11 +6018,18 @@ async function renderHome() {
     return li;
   };
   const peers = (p && p.peers) || [];
+  // Its tasks by when they last moved: the last week, month, or all.
+  const spanPick = () => el('span', 'seg', ...Object.keys(SPANS).map(k => {
+    const b = el('button', homeSpan === k ? 'on' : '', T.spans[k]);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(homeSpan === k));
+    b.onclick = () => { homeSpan = k; prefs.set('homeSpan', k); renderHome(); };
+    return b;
+  }));
   page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
     el('div', 'homeMain',
-      sec(T.pipeline, null, el('div', 'railRow', rail, aside), el('div', 'homeTasks', ...(groups.length ? groups : [el('p', 'hint', T.noTasks)])))),
+      sec(el('span', 'secHead', T.pipeline, spanPick()), null, el('div', 'railRow', rail, aside), el('div', 'homeTasks', ...(groups.length ? groups : [el('p', 'hint', T.noTasks)])))),
     el('div', '',
-      asks.length ? sec(T.waitYou, null, sheet('', ...asks)) : null,
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
         ...peers.filter(x => !x.room).map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
           x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.devOff, // T.offline is this page's own daemon gone
