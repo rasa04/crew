@@ -1716,7 +1716,7 @@ const T = RU ? {
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
-  share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
+  share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, seeing: n => `${n % 10 === 1 && n % 100 !== 11 ? 'смотрит' : 'смотрят'} ${n}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: tail => tail ? 'обычный HTTP: в чужой сети шли Tailnet' : 'обычный HTTP: только своя сеть', copy: 'Копировать', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
@@ -1769,7 +1769,7 @@ const T = RU ? {
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
-  share: 'Share', sharedUntil: t => `Shared until ${t}`, shareTitle: 'A read-only link to this room',
+  share: 'Share', sharedUntil: t => `Shared until ${t}`, seeing: n => `${n} looking`, shareTitle: 'A read-only link to this room',
   shareNote: tail => tail ? 'plain HTTP: on a network you do not trust, send Tailnet' : 'plain HTTP: your own network only', copy: 'Copy', copyLink: 'Copy the link', copyCode: 'Copy the code',
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
@@ -6234,7 +6234,17 @@ async function showShare(open, invite = false) {
 function markLink(live, invite) {
   const btn = $(invite ? '#inviteBtn' : '#shareBtn');
   tip(btn, live ? (invite ? T.invitedUntil : T.sharedUntil)(hhmm(live.until)) : invite ? T.invite : T.share, !!live);
-  btn.querySelector('.label').textContent = live ? T.until + ' ' + hhmm(live.until) : '';
+  btn.querySelector('.label').textContent = live ? [T.until + ' ' + hhmm(live.until), live.seeing ? T.seeing(live.seeing) : ''].filter(Boolean).join(' · ') : '';
+}
+// Who looks at a room's link now comes in while the room is open and in sight: the count is asked every 15 s.
+setInterval(() => { if (!SHARED && !document.hidden && linksKnown[linkKey(false)]) showShare(false).catch(() => {}); }, 15000);
+// A link's page says whether it is in sight: on opening, on being picked or left, every 20 s while picked.
+if (SHARED) {
+  const tab = crypto.randomUUID(), seen = keep => fetch(BASE + '/api/seen', {method: 'POST', keepalive: keep, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: !document.hidden})}).catch(() => {});
+  seen();
+  document.addEventListener('visibilitychange', () => seen(true));
+  addEventListener('pagehide', () => fetch(BASE + '/api/seen', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: false})}).catch(() => {}));
+  setInterval(() => { if (!document.hidden) seen(); }, 20000);
 }
 function showLink(live, invite) {
   // An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the

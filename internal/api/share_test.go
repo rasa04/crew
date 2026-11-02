@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -248,5 +249,42 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if strings.Contains(storetest.Texts(a.Store, "r1"), "still here?") {
 		t.Fatal("a guest let out still writes in the room")
+	}
+}
+
+// A link's tabs in sight count, picked ones only: a tab left or hidden is not someone looking.
+func TestShareLinkCountsTabsInSight(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "open", "msg", fold.MsgBody{Text: "hi"})
+	base := shareLink(t, d, c, "open")
+	seen := func(tab string, visible bool) {
+		r, err := http.Post(base+"/api/seen", "application/json", strings.NewReader(fmt.Sprintf(`{"tab":%q,"visible":%v}`, tab, visible)))
+		if err != nil || r.StatusCode != http.StatusNoContent {
+			t.Fatalf("seen %s: %v %v", tab, err, r)
+		}
+		r.Body.Close()
+	}
+	seeing := func() int {
+		for _, sh := range d.liveShares(false) {
+			if sh.Room == "open" && !sh.Invite {
+				return sh.Seeing
+			}
+		}
+		return -1
+	}
+	seen("a", true)
+	seen("b", true)
+	seen("c", false)
+	if n := seeing(); n != 2 {
+		t.Fatalf("two tabs in sight, counted %d", n)
+	}
+	seen("a", false)
+	if n := seeing(); n != 1 {
+		t.Fatalf("a tab left, counted %d", n)
+	}
+	d.stopShares("open", false)
+	if d.viewers[strings.TrimPrefix(base[strings.LastIndex(base, "/s/"):], "/s/")] != nil {
+		t.Error("a revoked link kept its tabs")
 	}
 }

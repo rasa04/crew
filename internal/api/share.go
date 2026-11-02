@@ -47,7 +47,11 @@ type Share struct {
 	Invite bool     `json:"invite,omitempty"` // a one-time invite for another person's agent, not a page to read
 	URLs   []string `json:"urls,omitempty"`   // in a listing for the page, never stored
 	Code   string   `json:"code,omitempty"`   // an invite's code, the same
+	Seeing int      `json:"seeing,omitempty"` // how many of a link's tabs are in sight now: picked, not just open
 }
+
+// seeingFor: a tab in sight says so every 20 s, so one that said nothing for 45 s is gone.
+const seeingFor = 45 * time.Second
 
 const defaultShare = 8 * time.Hour
 
@@ -91,6 +95,11 @@ func (d *Daemon) liveShares(urls bool) []Share {
 	for _, sh := range d.shares {
 		if sh.Until > now {
 			v := Share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
+			for _, at := range d.viewers[sh.Token] {
+				if now-at < seeingFor.Milliseconds() {
+					v.Seeing++
+				}
+			}
 			if sh.Invite && urls {
 				v.Code = peer.InviteCode(hosts, sh.Room, sh.Token)
 			}
@@ -144,10 +153,35 @@ func (d *Daemon) stopShares(room string, invite bool) int {
 	for i := range d.shares {
 		if d.shares[i].Room == room && d.shares[i].Invite == invite && d.shares[i].Until > 0 {
 			d.shares[i].Until, n = 0, n+1
+			delete(d.viewers, d.shares[i].Token)
 		}
 	}
 	d.saveShares()
 	return n
+}
+
+// saw notes a link's tab in sight now, or out of it; tabs gone quiet are dropped, and a link keeps at most 256.
+func (d *Daemon) saw(token, tab string, visible bool) {
+	d.shareMu.Lock()
+	defer d.shareMu.Unlock()
+	if d.viewers == nil {
+		d.viewers = map[string]map[string]int64{}
+	}
+	tabs, now := d.viewers[token], time.Now().UnixMilli()
+	if tabs == nil {
+		tabs = map[string]int64{}
+		d.viewers[token] = tabs
+	}
+	for t, at := range tabs {
+		if now-at >= seeingFor.Milliseconds() {
+			delete(tabs, t)
+		}
+	}
+	if !visible {
+		delete(tabs, tab)
+	} else if _, ok := tabs[tab]; ok || len(tabs) < 256 {
+		tabs[tab] = now
+	}
 }
 
 // shared finds the live read-only link with this token.
@@ -266,6 +300,19 @@ func (d *Daemon) shareRoutes() http.Handler {
 		st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
 		st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
 		writeJSON(w, withNow(d.Dir, st))
+	}))
+	// A tab of the link says whether it is in sight: picked in its window, not only open.
+	mux.HandleFunc("POST /s/{token}/api/seen", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
+		var q struct {
+			Tab     string
+			Visible bool
+		}
+		if readJSON(r, &q) != nil || q.Tab == "" || len(q.Tab) > 64 {
+			http.Error(w, "a tab and whether it is in sight", http.StatusBadRequest)
+			return
+		}
+		d.saw(sh.Token, q.Tab, q.Visible)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		_, after := filterOf(r, s)

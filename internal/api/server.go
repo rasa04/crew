@@ -61,6 +61,7 @@ type Daemon struct {
 	joinMu    sync.Mutex // invites are spent one join at a time
 	shareMu   sync.Mutex
 	shares    []Share
+	viewers   map[string]map[string]int64 // a read-only link's token → its tabs in sight now → when they last said so
 	shareSrv  *http.Server
 	shareAddr string
 
