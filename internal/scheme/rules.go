@@ -86,11 +86,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
 		own := w.own[orchestratorHarness(l.Dir)]
-		md := ""
-		if len(own) > 0 { // its md is its harness's own, the user's over a policy's, in its box
-			md = own[len(own)-1]
-		}
-		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}, role: md})
+		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}}) // its harness's own md stands apart, an instruction over it
 		w.link(base, o, "", "")
 		for _, c := range own {
 			w.link(c, o, "", "")

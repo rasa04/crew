@@ -450,12 +450,13 @@ func TestRulesOrchestratorHarness(t *testing.T) {
 	into := func(from string) bool {
 		return slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == from && e.To == "agent:orchestrator" })
 	}
-	if o := s.byID["agent:orchestrator"]; o == nil || o.role != codex || !into(codex) || into(claude) {
+	if o := s.byID["agent:orchestrator"]; o == nil || o.role != "" || !into(codex) || into(claude) { // its harness's md a box of its own, over it
 		t.Errorf("an orchestrator in Codex: %+v", o)
 	}
 	os.Remove(filepath.Join(home, ".crew", "orchestrator.json"))
-	if o := rules(root, nil, home, l).byID["agent:orchestrator"]; o == nil || o.role != claude {
-		t.Errorf("no session known, not Claude Code's: %+v", o)
+	s = rules(root, nil, home, l)
+	if !into(claude) || into(codex) {
+		t.Errorf("no session known, not Claude Code's: %+v", s.Edges)
 	}
 }
 

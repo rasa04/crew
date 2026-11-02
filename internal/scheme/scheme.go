@@ -190,9 +190,6 @@ func grouped(s Section, root string, plugins []string, data string) ([]Section, 
 	for _, n := range s.Nodes {
 		if r := s.byID[n.role]; n.Type == "agent" && r != nil {
 			n.File, folded[r.ID] = r.Title, true
-			if r.Harness { // a harness's own md: the box says whose, as that harness's other files do
-				n.Sub = join(n.Sub, r.Sub)
-			}
 			if r.Warn != "" {
 				warn(n, r.Warn)
 			}
