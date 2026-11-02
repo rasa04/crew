@@ -2,7 +2,8 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)"> <!-- the bars of an installed app, the page's own colour -->
 <title>Crew</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231f1c28'/%3E%3Cpath d='M22 41L32 21M42 41L32 21M22 41H42' stroke='%238e6bff' stroke-width='5'/%3E%3Ccircle cx='32' cy='20' r='10' fill='%23c6b3ff'/%3E%3Ccircle cx='19' cy='44' r='8' fill='%238e6bff'/%3E%3Ccircle cx='45' cy='44' r='8' fill='%238e6bff'/%3E%3C/svg%3E"> <!-- the crew: a person and two agents, tied together -->
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icon.png"> <!-- an app for a phone's home screen: an iPhone takes Web Push only there -->
@@ -44,7 +45,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: calc(14px * var
   display: grid; grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
 /* The room list's edge drags it wider; a double click puts it back. */
-#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; }
+#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; touch-action: none; } /* a finger's drag is the grip's, not a pan */
 /* No line along the edge: a short bead where the pointer is, longer while it pulls. */
 #navGrip i { position: absolute; left: 3px; top: calc(var(--gy, 50vh) - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; scale: 1 .5;
   transition: opacity .2s, scale .3s cubic-bezier(.2, .9, .3, 1.4); pointer-events: none; }
@@ -78,7 +79,8 @@ nav > .brand, #pipeSec, #setNav, #prefs { flex: none; }
 body.settings #setNav { display: block; }
 body.settings :is(#pipeSec, #roomsSec) { display: none; }
 #pipeSec, #roomsSec, #setNav { animation: rise .35s cubic-bezier(.2, .8, .2, 1); } /* each rises in as it shows again */
-.brand { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 4px; flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 4px; white-space: nowrap; container-type: inline-size; } /* one line: the cache's share gives way */
+@container (max-width: 240px) { #noOrch:not([hidden]) ~ #cache { display: none; } } /* no room for both: the warning stays */
 .brand b { font-size: calc(18px * var(--fs, 1)); letter-spacing: -.01em; }
 /* The bottom: who this is, and the way into the settings. */
 #prefs { margin-top: auto; padding: 5px; } /* at the bottom, the rooms' island there or not */
@@ -323,7 +325,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .rrow:hover .sdrop, .rrow .sdrop:focus-visible { opacity: 1; }
 .rrow .sdrop:hover { background: var(--red-bg); color: var(--red); }
 .rrow .sdrop.none { visibility: hidden; }
-@container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { justify-content: flex-start; } }
+@container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { order: 1; flex-basis: 100%; justify-content: flex-start; } } /* the rule and its drop on a line, its chips under them */
 /* Connections: a tile a service, its light green when it answers, amber when it waits on the human, red when it failed. */
 .ctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .ctile { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 50%, transparent); transition: border-color .2s, translate .2s; }
@@ -405,10 +407,18 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .stepRail .on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; }
 .stepRail .on > span:last-child { color: var(--fg); font-weight: 600; }
 .railRow { display: flex; flex-wrap: wrap; gap: 10px; }
-.railRow > .stepRail:first-child { flex: 1 1 480px; min-width: 0; } /* a phone's narrow page puts the aside under the track */
+.railRow > .stepRail:first-child { flex: 1 1 480px; min-width: 0; }
 .stepRail.aside { --n: 1; flex: 0 0 72px; padding-left: 10px; border-left: 1px dashed var(--line); }
 .stepRail.aside::before { display: none; }
 .stepRail.aside .some { --c: var(--muted); }
+@container (max-width: 600px) { /* narrow, the rail keeps its line, the aside beside it, and scrolls sideways under smaller dots */
+  .railRow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -5px 0; padding: 5px 0; } /* room for the picked step's ring */
+  .railRow::-webkit-scrollbar { display: none; }
+  .railRow > .stepRail:first-child { min-width: calc(var(--n) * 54px); } /* a step's short name whole */
+  .stepRail .dot { width: 32px; height: 32px; }
+  .stepRail::before { top: 17px; }
+  .stepRail.aside { flex-basis: 60px; padding-left: 8px; }
+}
 .trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 12px; padding: 6px 14px; cursor: pointer; transition: background-color .12s; } /* a task in one line: its name, its status by its face */
 .trow .pres, .agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .trow .av { width: 22px; height: 22px; }
@@ -459,7 +469,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .devRow b { flex: 1 0 auto; font-weight: 500; } /* the name whole; a long state gives way */
 .devRow .sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Today's prompt-cache share on this machine. */
-#cache { margin-left: auto; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
+#cache { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
 #cache.low { color: var(--amber); background: var(--amber-bg); }
 #noOrch { font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--amber); background: var(--amber-bg); cursor: default; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -609,6 +619,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 @media (hover: none) { .watch .kick { opacity: .6; } }
 /* What a room's agent waits on: in the list under the name, and under the track. */
 .rooms .preview .wait { display: inline-flex; align-items: center; gap: 3px; }
+.rooms .preview :is(.wait, .stage, .stage > span) { flex: 0 1 auto; min-width: 0; }
+.rooms .preview :is(.wait, .stage > span) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long one cut with dots, as a question is */
 .q.wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; } /* those two alone: a bare .wait is also a status block and a person's state, with icons of their own size */
 .waitNow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .badge { font-size: calc(11px * var(--fs, 1)); line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
@@ -1565,19 +1577,54 @@ aside summary:hover { color: var(--fg); }
   body.info aside { --side: var(--panel); display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
 }
 /* A phone shows one screen: the list of rooms, or what was opened from it, with a way back. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { /* a phone on its side is a phone too */
   body, body.noroom, body.shared { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); height: 100dvh; }
   body.home { grid-template-areas: "nav"; }
   body:not(.home) nav, body.home main { display: none; }
   nav { border-right: 0; }
   #navGrip { display: none; }
   main { --gut: 12px; }
-  main header { padding-left: 46px; }
+  body:not(.shared) main header { padding-left: 46px; } /* the way back's place; a shared room has none */
+  nav > .brand b::after { content: '›'; margin-left: 5px; color: var(--muted); font-weight: 400; } /* the name opens Crew's page */
   body:not(.shared) #backBtn { display: inline-grid; position: absolute; top: 22px; left: calc(var(--gut) + 6px); z-index: 4; } /* in the header's island */
-  #settingsPage { padding-top: 48px; }
+  #settingsPage { padding: 10px var(--gut) 56px; }
+  #homePage { padding-top: 40px; }
+  body.noroom:not(.settings) #backBtn { border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); } /* no header's island on Crew's page: glass of its own over what scrolls */
+  #err { top: 76px; bottom: auto; } /* under the header's island, off the answers and the box */
+  body.offline::after { top: 72px; }
   .bubble { max-width: 88%; }
 }
 #backBtn { display: none; flex: none; }
+/* On a phone the settings' tabs ride over the page in an island, by the way back, as a room's header does; cut short
+   with a fade where more of them scroll. */
+.setIsle { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: 56px; padding: 0 8px 0 40px; border: 1px solid var(--line); border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+.setIsle .setTabs { flex: 1; min-width: 0; margin: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); }
+.setIsle .setTabs::-webkit-scrollbar { display: none; }
+.setIsle .setTabs button { padding: 8px 12px; }
+/* A phone on its side: the column scrolls whole, or its rooms would get a sliver under the pipeline. */
+@media (max-height: 500px) and (pointer: coarse) {
+  nav { overflow-y: auto; }
+  #roomsSec { flex: none; overflow: visible; }
+}
+/* A finger takes 40 px: on a touch screen the small controls' hit areas grow to it. */
+@media (pointer: coarse) {
+  #navGrip { width: 24px; translate: -7px 0; } #navGrip i { left: 10px; }
+  :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button)::before { inset: -10px -6px; }
+  #roomsSec h3 .joinBtn + .sortBtn { margin-left: 12px; }
+  .roomActs { gap: 12px; }
+  .fold::before { inset: -12px -8px -12px -11px; } /* the gap before the title, not the title */
+  :is(.sex, .sdrop, .switch, .person .kick)::before { content: ''; position: absolute; inset: -9px; }
+  :is(.rec, .rrow) .sdrop, .person .kick { position: relative; }
+  .person .lead::before { inset: -12px; }
+  .rchip { padding: 9px 13px; }
+}
+/* An app on a phone's home screen runs edge to edge: what stands at an edge keeps clear of the notch and the home bar. */
+body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+nav { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+#composer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 /* Reduced motion: everything that moves holds still. */
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
@@ -2126,8 +2173,8 @@ const need = r => {
 // what the agent waits on; a room with no track goes by that wait alone.
 const chip = (r, grouped) => {
   const w = where(r.track);
-  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), r.wait) : null;
-  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), grouped ? w.group : w.text)); // over a group, the status its rooms share
+  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), el('span', '', r.wait)) : null;
+  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), el('span', '', grouped ? w.group : w.text))); // over a group, the status its rooms share
   c.dataset.tip = T.track;
   c.tipOf = () => el('div', '', ...w.steps.map(k => stepRow(k, stepOf(r.track[k]))), r.wait ? el('div', 'waitNow', glyph('wait'), `${T.waits}: ${r.wait}`) : '');
   return c;
@@ -3510,7 +3557,7 @@ function popAt(at, ...kids) {
 // placeNear puts a floating box by an element, inside the window: below it
 // or above, whichever was asked, if it fits there.
 function placeNear(box, at, below) {
-  const r = at.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const r = at.getBoundingClientRect(), b = {width: box.offsetWidth, height: box.offsetHeight}; // its own size, not as it grows in at .96
   const under = r.bottom + 6, over = r.top - b.height - 6;
   const top = Math.max(6, below ? (under + b.height <= innerHeight - 6 ? under : over) : (over >= 6 ? over : under));
   box.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
@@ -3603,7 +3650,7 @@ async function showBusy() {
   renderInbox();
   if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
-  if (room === HOME) renderHome();
+  if (room === HOME || room === CREW) renderHome();
 }
 // doingKind: what kind of thing a call does, for the face of its row.
 const doingKind = t => !t ? 'think' : t.startsWith('$ ') ? 'bash' : t.startsWith('Read ') ? 'read' : /^(Edit|Write) /.test(t) ? 'write' :
@@ -4037,8 +4084,8 @@ function editField(dd, k, v) {
 }
 
 async function loadRoom() {
-  const settings = room === SETTINGS, home = room === HOME;
-  document.body.classList.toggle('home', home && !SHARED); // a phone shows the rooms' list then
+  const settings = room === SETTINGS, home = room === HOME || room === CREW;
+  document.body.classList.toggle('home', room === HOME && !SHARED); // a phone shows the rooms' list then, and Crew's page at CREW
   document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
   $('#prefsBtn').classList.toggle('on', settings);
   for (const k of ['title', 'ariaLabel']) $('#prefsBtn')[k] = settings ? T.back : T.settings;
@@ -4996,8 +5043,8 @@ async function loadRooms() {
     const names = roleNames(b.dataset.agents);
     b.querySelector('.ic').replaceChildren(roleBadge(names));
   }
-  if (room !== HOME && room !== SETTINGS) headButtons();
-  if (room === HOME) renderHome();
+  if (![HOME, SETTINGS, CREW].includes(room)) headButtons();
+  if (room === HOME || room === CREW) renderHome();
 }
 // lift takes the curtain away once the first draw is done and the faces are in, a frame later, so it melts off a page that stands still.
 const lift = () => document.body.classList.contains('booting') && document.fonts.ready.then(() => requestAnimationFrame(() => document.body.classList.remove('booting')));
@@ -5067,8 +5114,8 @@ function refresh(roomToo = true) {
     grip.classList.add('on');
     document.body.classList.add('resizing');
     grip.onpointermove = m => { moved = true; pull(m.clientX, e.clientY); };
-    grip.onpointerup = () => {
-      grip.onpointermove = grip.onpointerup = null;
+    grip.onpointerup = grip.onpointercancel = () => { // a touch the browser took back lets go as well
+      grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
       held = false;
       grip.classList.remove('on');
       document.body.classList.remove('resizing');
@@ -5559,9 +5606,9 @@ function connCards(conn, mcp) {
   return cards;
 }
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
-const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
-const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
-let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
+const SETTINGS = '-/settings', HOME = '', CREW = '-/crew'; // no room's name has a slash; CREW: Crew's page where Home is the rooms' list, on a phone
+const go = name => { history.pushState(null, '', '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name))); route(); };
+let lastRoom = ![SETTINGS, HOME, CREW].includes(room) ? room : '';
 // renderHome draws Crew's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
@@ -5733,7 +5780,7 @@ let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {
 addEventListener('resize', () => setPlace());
 // The tabs stand in the left column, in the rooms' island; on a phone, where the column and the page are a screen
 // each, over the page.
-const phone = matchMedia('(max-width: 700px)');
+const phone = matchMedia('(max-width: 700px), (max-height: 500px) and (pointer: coarse)'); // as the page's one-screen rules
 phone.addEventListener('change', () => setSeat());
 async function renderSettings() {
   const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
@@ -5745,11 +5792,17 @@ async function renderSettings() {
     ['rights', T.rights, () => rightsCards(rts || {})],
     (conn?.length || mcp?.length) && ['connections', T.connections, () => connCards(conn, mcp)],
   ].filter(Boolean);
-  const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind);
+  const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind), isle = el('div', 'setIsle');
   bar.setAttribute('role', 'tablist');
   const place = setPlace = () => {
     const b = bar.querySelector('[aria-selected="true"]');
     if (b) for (const [k, v] of [['--x', b.offsetLeft], ['--y', b.offsetTop], ['--w', b.offsetWidth], ['--h', b.offsetHeight]]) ind.style.setProperty(k, v + 'px');
+    if (b && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; // a phone's row: the tab picked in sight
+    fade();
+  };
+  const fade = bar.onscroll = () => { // a fade at the side more tabs scroll from
+    bar.style.setProperty('--l', bar.scrollLeft > 1 ? '24px' : '0px');
+    bar.style.setProperty('--r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? '24px' : '0px');
   };
   const show = k => {
     const t = tabs.find(x => x[0] === k) || tabs[0];
@@ -5783,7 +5836,7 @@ async function renderSettings() {
   show(setTab);
   const wrap = el('div', 'setWrap', pane);
   $('#setNav .setTabs')?.remove();
-  (setSeat = () => { phone.matches ? wrap.prepend(bar) : $('#setNav').append(bar); place(); })();
+  (setSeat = () => { phone.matches ? wrap.prepend(isle.appendChild(bar) && isle) : (isle.remove(), $('#setNav').append(bar)); place(); })();
   $('#settingsPage').replaceChildren(wrap);
   requestAnimationFrame(() => { place(); requestAnimationFrame(() => bar.classList.remove('still')); }); // in place at once, gliding after
 }
@@ -5883,7 +5936,7 @@ function avatarPref() {
 }
 $('#prefsBtn').title = $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
-$('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
+$('.brand').onclick = () => go(room !== HOME ? HOME : phone.matches ? CREW : lastRoom); // a phone's Home is the list: Crew's page is a screen of its own
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
 // A click elsewhere folds the details over a narrow page; Escape also the share panel,
 // except in a card field, where it only drops the edit.
@@ -6355,7 +6408,7 @@ $('#archiveBtn').onclick = async () => {
 function route() {
   if (SHARED) return;
   unmode(); room = pathRoom(); document.body.classList.remove('info');
-  if (room !== SETTINGS && room !== HOME) lastRoom = room;
+  if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   pickSpot(''); // nor a part of its scheme
   $('#err').textContent = ''; // an error belongs to the page it came on
