@@ -250,7 +250,6 @@ func (d *Daemon) shareRoutes() http.Handler {
 	})
 	mux.Handle("/peer/", d.peers.GuestHandler())
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ Share) { web.ServeFont(w, r) }))
-	mux.HandleFunc("GET /s/{token}/elk.js", with(func(w http.ResponseWriter, r *http.Request, _ Share) { web.ServeELK(w, r) }))
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})
 	}))

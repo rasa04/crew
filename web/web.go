@@ -35,17 +35,6 @@ func ServeFont(w http.ResponseWriter, r *http.Request) {
 	serve(w, r, "font/woff2", b)
 }
 
-// ELK lays the scheme's groups out: elkjs 0.9.3 (elk.bundled.js), under the
-// Eclipse Public License 2.0 (elk/LICENSE.md). The page loads it when a scheme
-// first shows.
-//
-//go:embed elk/elk.bundled.js
-var elk []byte
-
-func ServeELK(w http.ResponseWriter, r *http.Request) {
-	serve(w, r, "text/javascript; charset=utf-8", elk)
-}
-
 func serve(w http.ResponseWriter, r *http.Request, typ string, b []byte) {
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Cache-Control", "no-cache") // asked again each time, answered 304: what a new build changes reaches the page

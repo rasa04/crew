@@ -155,7 +155,6 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 - A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name, so devices that create `stand` apart meet in one room. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the previous entry's hash, a Lamport clock and a typed body.
 - Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms) and `wait` (a place in its line), `room`, `member`, `mute`, `archive`.
 - State is a fold over the log in `(lamport, author)` order: every node with the same entries computes the same leases, cards and tasks.
-- The scheme is laid out by ELK (elkjs 0.9.3, EPL 2.0: `web/elk/LICENSE.md`), built into the binary.
 
 ## Develop
 
