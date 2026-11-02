@@ -125,12 +125,12 @@ func rootDir(dir, home string) (string, error) {
 
 func Build(root, home string, l Live) Scheme {
 	dirs := strings.Split(root, ",")
-	r, h := resolved(dirs[0]), resolved(home)
-	var plugins []string // the Crew plugins: installed for Crew's folder alone
-	for agents := range pluginAgents(r, h) {
+	at := locate(dirs[0], home, l)
+	var plugins []string // the Crew plugins' folders
+	for agents := range at.plugins {
 		plugins = append(plugins, filepath.Dir(agents))
 	}
-	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), r, plugins, l.Dir)
+	groups, links := grouped(rules(dirs[0], dirs[1:], home, l), at.root, plugins, l.Dir)
 	return Scheme{Title: tilde(dirs[0], home), Sections: append(groups, crew(l.Dir), devices(l)), Links: links}
 }
 

@@ -488,3 +488,34 @@ func TestRulesAgentsMdAlone(t *testing.T) {
 		t.Errorf("AGENTS.md not loaded as the folder's rules: %v", s.Edges)
 	}
 }
+
+// The whole scheme finds its folders once: with the orchestrator on its own config folder, a Crew plugin installed
+// there stands with the plugins, and the harnesses hold only what is the harness's.
+func TestBuildOneConfigFolder(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root, cfg := filepath.Join(home, "crew"), filepath.Join(home, ".claude-cli")
+	tree(t, home, map[string]string{
+		"crew/AGENTS.md":                             "a",
+		".claude-cli/CLAUDE.md":                      "h",
+		"ctx/agents/crew-agent-x.md":                 "x",
+		"ctx/crew-flow.json":                         `{}`,
+		".crew/orchestrator.json":                    `{"session":7,"comm":"claude","config":"` + cfg + `"}`,
+		".claude-cli/plugins/installed_plugins.json": fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}]}}`, root, filepath.Join(home, "ctx")),
+	})
+	s := Build(root, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(n string) bool { return n == "orchestrator" }})
+	in := map[string]string{}
+	for _, sec := range s.Sections {
+		for _, n := range sec.Nodes {
+			in[n.Title] = sec.ID
+		}
+	}
+	if in["x"] != "plugins" || in["ctx/crew-flow.json"] != "plugins" {
+		t.Errorf("the plugin's agent and flow not with the plugins: %v", in)
+	}
+	for title, sec := range in {
+		if sec == "harnesses" && title != "~/.claude-cli/CLAUDE.md" && title != "orchestrator" {
+			t.Errorf("%s among the harnesses: %v", title, in)
+		}
+	}
+}

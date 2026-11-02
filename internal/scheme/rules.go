@@ -41,9 +41,8 @@ type skill struct{ path, sub string }
 // projects' folders are where agents work: their repositories run a plugin's
 // git hook, and paths in them read short.
 func rules(root string, projects []string, home string, l Live) Section {
-	root, home = resolved(root), resolved(home)
-	orch, config := orchestratorHarness(l.Dir)
-	claude := cmp.Or(config, filepath.Join(home, ".claude"))
+	at := locate(root, home, l)
+	root, home, claude := at.root, at.home, at.claude
 	w := &walk{
 		Section: newSection("rules", "Правила агентов", "", map[string]string{
 			"loads":    "нижний получает верхний в контекст с самого старта",
@@ -53,12 +52,12 @@ func rules(root string, projects []string, home string, l Live) Section {
 			"use":      "верхний открывает нижний по ходу работы",
 			"part":     "верхний приносит своё: агента, скилл, команду, файл",
 		}),
-		root: root, projects: projects, home: home, claude: claude, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, claude),
+		root: root, projects: projects, home: home, claude: claude, plugins: at.plugins, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, claude),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
 	// The orchestrator's harness alone: its md is what Crew knows of it, not other harnesses, nor where a link leads.
 	for _, h := range harnesses(home, claude) {
-		if h.name != orch {
+		if h.name != at.harness {
 			continue
 		}
 		if id := w.file(h.path, "file"); id != "" {
@@ -69,7 +68,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 		}
 	}
 	global := ""
-	if c := w.own[orch]; len(c) > 0 {
+	if c := w.own[at.harness]; len(c) > 0 {
 		global = c[len(c)-1]
 	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
@@ -80,7 +79,6 @@ func rules(root string, projects []string, home string, l Live) Section {
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
-	w.plugins = pluginAgents(root, claude)
 	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(claude, "agents")}, slices.Sorted(maps.Keys(w.plugins))...) {
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
@@ -93,7 +91,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.inherit()
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
-		own := w.own[orch]
+		own := w.own[at.harness]
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}}) // its harness's own md stands apart, an instruction over it
 		w.link(base, o, "", "")
 		for _, c := range own {
@@ -373,6 +371,22 @@ func orchestratorHarness(data string) (string, string) {
 		return "Beholder", o.Config
 	}
 	return "Claude Code", o.Config
+}
+
+// place: where a scheme's rules are, found once by locate and read by all that draws them: two parts of the scheme
+// that find a folder each their own way draw one structure as two.
+type place struct {
+	root, home string            // Crew's folder, the user's home, resolved
+	harness    string            // the harness the orchestrator's session runs in
+	claude     string            // that session's Claude Code config folder: its md, memory, settings, plugins, skills
+	plugins    map[string]string // the Crew plugins — installed there for root alone — by their agents folders
+}
+
+func locate(root, home string, l Live) place {
+	root, home = resolved(root), resolved(home)
+	harness, config := orchestratorHarness(l.Dir)
+	claude := cmp.Or(config, filepath.Join(home, ".claude"))
+	return place{root, home, harness, claude, pluginAgents(root, claude)}
 }
 
 // harnesses: the rule files each harness on this device reads in every
