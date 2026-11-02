@@ -1298,3 +1298,41 @@ func TestLedRoomsAndMoved(t *testing.T) {
 		t.Fatalf("moved %d, want %d", m, v.TS)
 	}
 }
+
+// A message pinned shows at the room's top whatever the feed reads, as its last edit says it; an edit pins the message
+// it edits, a pin again moves it to the newest, unpinned it goes; a card is no message to pin.
+func TestPinsKeepTheRoomsTop(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	a := mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "the plan"})
+	b := mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "the stand"})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "the plan, fixed", Edits: a.ID})
+	card := mustPost(t, s, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": "x"}})
+	pins := func() []string {
+		st, err := s.RoomState("r", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range st.Pinned {
+			out = append(out, p.From+": "+p.Text)
+		}
+		return out
+	}
+	mustPost(t, s, "bot", "r", "pin", fold.PinBody{Entry: a.ID[:8], On: true})
+	mustPost(t, s, "", "r", "pin", fold.PinBody{Entry: b.ID, On: true})
+	if got := pins(); !slices.Equal(got, []string{"alice: the plan, fixed", "bot: the stand"}) {
+		t.Fatalf("pinned %q", got)
+	}
+	mustPost(t, s, "", "r", "pin", fold.PinBody{Entry: a.ID, On: true})
+	if got := pins(); !slices.Equal(got, []string{"bot: the stand", "alice: the plan, fixed"}) {
+		t.Fatalf("pinned again, not the newest: %q", got)
+	}
+	mustPost(t, s, "", "r", "pin", fold.PinBody{Entry: b.ID, On: false})
+	if got := pins(); !slices.Equal(got, []string{"alice: the plan, fixed"}) {
+		t.Fatalf("unpinned, still there: %q", got)
+	}
+	if _, err := tryPost(s, "", "r", "pin", fold.PinBody{Entry: card.ID, On: true}); err == nil {
+		t.Error("a card pinned")
+	}
+}

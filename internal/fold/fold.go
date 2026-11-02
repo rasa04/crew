@@ -87,6 +87,12 @@ type MuteBody struct {
 	On bool `json:"on"`
 }
 
+// PinBody pins a message or a question of the room to its top, or takes it off.
+type PinBody struct {
+	Entry string `json:"entry"`
+	On    bool   `json:"on"`
+}
+
 // WaitBody is a "wait" entry: its author is in line for Res, synced like a
 // lease so every device of the person folds one line. Pass, when set, is the
 // end of the turn it let pass: it is out. For is the waiter whose turn another

@@ -86,6 +86,16 @@ type RoomState struct {
 	Asks    []AskView         `json:"asks"`
 	Tasks   []TaskView        `json:"tasks"`
 	Entries []View            `json:"entries"`
+	Pinned  []PinView         `json:"pinned"` // pinned to the room's top, oldest pinned first: the page has them however far back
+}
+
+// PinView: a pinned message or question as it reads now, its last edit's text.
+type PinView struct {
+	ID   string `json:"id"`
+	From string `json:"from"`
+	Kind string `json:"kind"`
+	TS   int64  `json:"ts"`
+	Text string `json:"text"`
 }
 
 type MemberView struct {
@@ -843,7 +853,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	if room == nil {
 		return nil, fmt.Errorf("no room %q", name)
 	}
-	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}}
+	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}, Pinned: []PinView{}}
 	people := map[string]bool{}
 	for pub := range room.Members {
 		m := MemberView{Name: s.fold.Name(pub), Kind: s.fold.Kinds[pub], Muted: room.Muted[pub]}
@@ -898,6 +908,22 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		return a.Updated > b.Updated
 	})
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
+	for _, id := range room.Pinned {
+		var p PinView
+		for _, r := range room.Log {
+			var b struct{ Text, Edits string }
+			json.Unmarshal(r.Body, &b)
+			switch {
+			case r.ID == id:
+				p = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text}
+			case r.Kind == "msg" && b.Edits == id && p.ID != "":
+				p.Text = b.Text
+			}
+		}
+		if p.ID != "" {
+			st.Pinned = append(st.Pinned, p)
+		}
+	}
 	// Service entries are bookkeeping; Members already shows who is here.
 	st.Entries = []View{}
 	for i := len(room.Log) - 1; i >= 0 && len(st.Entries) < limit; i-- {

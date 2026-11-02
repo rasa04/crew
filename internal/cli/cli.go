@@ -72,6 +72,7 @@ Usage:
   crew context TRANSCRIPT                   how full a Claude Code transcript's context is: its last reply's input tokens, 0 unknown
   crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
   crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you
+  crew pin ROOM ID | unpin ROOM ID          pin a message or question (its id or a prefix) to the room's top, or take it off
   crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
   crew share stop ROOM | crew shares       revoke its links | list live links
   crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
@@ -251,6 +252,8 @@ var commands = map[string]command{
 	"unmute":    {write: true, run: mute},
 	"archive":   {write: true, run: mute},
 	"unarchive": {write: true, run: mute},
+	"pin":       {write: true, run: pin},
+	"unpin":     {write: true, run: pin},
 	"watch":     {flags: []string{"for", "room", "session"}, run: func(x call) error { return watchFor(x.c, x.as, x.fl) }},
 	"on":        {flags: []string{"for", "pid", "room"}, run: func(x call) error { return onCmd(x.c, x.fl, x.tail) }},
 	"loop": {flags: []string{"every", "max", "slowest", "timeout", "to", "until"}, write: true, run: func(x call) error {
@@ -287,6 +290,7 @@ func version(call) error {
 
 func lease(x call) error { return leaseCmd(x.c, x.name, x.as, x.pos, x.fl) }
 func mute(x call) error  { return muteCmd(x.c, x.name, x.as, x.pos) }
+func pin(x call) error   { return pinCmd(x.c, x.name, x.as, x.pos) }
 func share(x call) error { return shareCmd(x.c, x.name, x.pos, x.fl) }
 
 // listFlags take several values, given once with commas or as many times.
@@ -754,6 +758,18 @@ func muteCmd(c *client.Client, cmd, as string, pos []string) error {
 		return err
 	}
 	fmt.Printf("%sd %s\n", cmd, pos[0])
+	return nil
+}
+
+// pinCmd is crew pin ROOM ID and crew unpin ROOM ID.
+func pinCmd(c *client.Client, cmd, as string, pos []string) error {
+	if err := need(cmd, pos, 2); err != nil {
+		return err
+	}
+	if _, err := c.Write(as, pos[0], "pin", fold.PinBody{Entry: pos[1], On: cmd == "pin"}); err != nil {
+		return err
+	}
+	fmt.Printf("%sned #%s in %s\n", cmd, strings.TrimPrefix(pos[1], "#"), pos[0])
 	return nil
 }
 

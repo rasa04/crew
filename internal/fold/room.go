@@ -69,6 +69,7 @@ type Room struct {
 	Muted    map[string]bool
 	Archived map[string]bool  // the keys of the humans who put the room away, until something new happens there
 	Files    map[string]int64 // blob file → the time of the newest entry naming it
+	Pinned   []string         // the entries pinned to the room's top, oldest pinned first
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -187,6 +188,17 @@ var kinds = map[string]kind{
 	"task":    {prepare: (*Fold).prepareTask, apply: (*Fold).applyTask},
 	"lease":   {prepare: (*Fold).prepareLease, apply: (*Fold).applyLease},
 	"wait":    {apply: (*Fold).applyWait},
+	"pin":     {prepare: (*Fold).preparePin, apply: (*Fold).applyPin},
+}
+
+func (f *Fold) applyPin(room *Room, r *Rec) {
+	var b PinBody
+	if json.Unmarshal(r.Body, &b) == nil && b.Entry != "" {
+		room.Pinned = slices.DeleteFunc(room.Pinned, func(id string) bool { return id == b.Entry })
+		if b.On {
+			room.Pinned = append(room.Pinned, b.Entry)
+		}
+	}
 }
 
 func (f *Fold) applyRoom(room *Room, r *Rec) {

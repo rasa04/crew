@@ -353,6 +353,27 @@ func PipelineRoom(r *Room) bool {
 	return r.Card["step"].Val != "" || r.Card["scheme"].Val != "" || r.Card["pipeline"].Val != ""
 }
 
+// preparePin: anyone in the room pins a message or a question of it, by its id or a prefix; an edit pins what it edits.
+func (f *Fold) preparePin(w write) (any, error) {
+	var b PinBody
+	if err := strict(w.body, &b); err != nil {
+		return nil, err
+	}
+	id, err := f.resolve(w.room, b.Entry)
+	if err != nil {
+		return nil, err
+	}
+	r := w.room.Log[slices.IndexFunc(w.room.Log, func(r *Rec) bool { return r.ID == id })]
+	if r.Kind != "msg" && r.Kind != "ask" {
+		return nil, fmt.Errorf("#%s is no message or question: only those are pinned", journal.Short(id))
+	}
+	var m MsgBody
+	if json.Unmarshal(r.Body, &m) == nil && m.Edits != "" {
+		id = m.Edits
+	}
+	return PinBody{Entry: id, On: b.On}, nil
+}
+
 // prepareMute checks both mute and archive: w.kind tells which.
 func (f *Fold) prepareMute(w write) (any, error) {
 	var b MuteBody

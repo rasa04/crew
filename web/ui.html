@@ -892,8 +892,8 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #feed::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 2; pointer-events: none;
   background: linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
-#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header, the last the composer */
-#dayPill { position: absolute; top: calc(var(--head) + 8px); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
+#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px + var(--pinbar, 0px)) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header and the pinned bar, the last the composer */
+#dayPill { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 /* A room's scheme is its ground: from under the header's island to the window's foot, wall to wall, the talk lying
    over its lower part. Its sections are tabs in the island; the zoom and what the lines and glyphs mean are a quiet
@@ -1043,6 +1043,19 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 #log, main header { -webkit-user-select: none; user-select: none; }
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
+/* The pinned bar: an island under the header's with the newest pin; a click goes to it, and the next to the one before. */
+main.pinned { --pinbar: 46px; }
+main.scheme { --pinbar: 0px; }
+#pinbar { position: absolute; top: calc(var(--head) + 4px); left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); cursor: pointer; font-size: calc(13.5px * var(--fs, 1)); }
+main.scheme #pinbar { display: none; }
+#pinbar > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+#pinbar .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#pinbar .t b { font-weight: 600; }
+#pinbar .n { flex: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+#pinbar .x { flex: none; }
+.acts .copy.on { color: var(--accent); }
+#log li.flash > :not(.av, .gap, .acts) { animation: pinFlash 1.6s ease; }
+@keyframes pinFlash { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .acts { flex: none; align-self: flex-end; display: flex; gap: 0; margin-bottom: 4px; } /* reply and copy side by side, by the time */
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .27s ease-out; }
 .copy svg { width: 15px; height: 15px; }
@@ -1365,7 +1378,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
-#doing { position: absolute; top: calc(var(--head) + 8px); left: var(--gut); right: var(--gut); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
+#doing { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: var(--gut); right: var(--gut); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
 #doing .row { pointer-events: auto; }
 /* A row floats like a drop of glass: it rises in from a blur and springs, bobs
    and gives a little as it hangs there, and colour runs round its rim; each in
@@ -1735,6 +1748,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
   <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><button class="icon schKey" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><div class="schLegend"></div></div></div></div>
+  <div id="pinbar" role="button" tabindex="0" hidden></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1777,6 +1791,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <template id="ic-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></template>
   <template id="ic-crown"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z"/><path d="M5 21h14"/></svg></template>
   <template id="ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></template>
+  <template id="ic-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></template>
   <template id="ic-reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/></svg></template>
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
@@ -1831,7 +1846,7 @@ const T = RU ? {
   rolesMany: {default: 'агенты', orchestrator: 'оркестраторы'},
   human: 'человек', agent: 'агент', loop: 'луп', senior: g => g === 'she' ? 'старшая' : 'старший', you: 'ты', listening: 'слушает', deaf: 'не слушает', remote: 'другое устройство', agentOf: n => `агент ${n}`,
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:', pinnedBy: f => f ? 'закрепила сообщение' : 'закрепил сообщение', unpinnedBy: f => f ? 'открепила сообщение' : 'открепил сообщение',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, loadOne: {work: ['занят', 'занята'], chill: ['свободен', 'свободна'], off: ['неактивен', 'неактивна']},
@@ -1900,7 +1915,7 @@ const T = RU ? {
   rolesMany: {default: 'agents', orchestrator: 'orchestrators'},
   human: 'human', agent: 'agent', loop: 'loop', senior: () => 'lead', you: 'you', listening: 'listening', deaf: 'not listening', remote: 'another device', agentOf: n => `${n}'s agent`,
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:', pinnedBy: () => 'pinned a message', unpinnedBy: () => 'unpinned a message',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, loadOne: {work: 'busy', chill: 'free', off: 'inactive'},
@@ -3057,7 +3072,7 @@ function renderFeed(st) {
     li.dataset.id = v.id;
     li.dataset.from = v.from;
     const copy = v.body && v.body.text ? copyButton(forPeople(v.body.text)) : null; // the text as sent, Markdown and all, for people
-    const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), copy) : copy;
+    const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), pinButton(v), copy) : copy;
     if (mine) li.append(acts, b);
     else li.append(b, acts);
     return li;
@@ -3192,6 +3207,9 @@ function renderFeed(st) {
         } else node = sys('🔓', `${shown(v.from)} ${T.released(she)} ${b.res}`);
         break;
       }
+      case 'pin':
+        node = sys('📌', `${shown(v.from)} ${(b.on ? T.pinnedBy : T.unpinnedBy)(she)}`);
+        break;
       case 'card':
         node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(fieldWord).join(', ')}`);
         node.firstChild.dataset.tip = Object.entries(b.fields).map(([k, x]) => `${fieldWord(k)}: ${x ? (x.length > 160 ? x.slice(0, 160) + '…' : x) : T.cleared}`).join('\n'); // what it now says, on hover
@@ -3400,6 +3418,46 @@ function replyButton(v) {
     replyTo(v, plain(line));
   };
   return b;
+}
+// pinButton pins a message to the room's top, or takes it off; an edited one by its first id, as its pin is kept.
+const isPinned = v => (lastSt?.pinned || []).some(p => p.id === (v.body?.edits || v.id));
+function pinButton(v) {
+  const on = isPinned(v), b = el('button', 'copy' + (on ? ' on' : ''), icon('pin'));
+  b.type = 'button';
+  b.setAttribute('aria-label', on ? T.unpin : T.pin);
+  b.onclick = async () => { if (await post('pin', {entry: v.body?.edits || v.id, on: !isPinned(v)})) refresh(); };
+  return b;
+}
+// renderPinbar: the room's newest pin in the bar under the header; a click goes to its message, the next one to the
+// pin before, round; × takes the one shown off.
+let pinAt = 0;
+function renderPinbar(st) {
+  const ps = st.pinned || [], bar = $('#pinbar');
+  $('main').classList.toggle('pinned', ps.length > 0);
+  bar.hidden = !ps.length;
+  if (!ps.length) return bar.replaceChildren();
+  pinAt %= ps.length;
+  const p = ps[ps.length - 1 - pinAt], line = (p.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
+  const x = SHARED ? null : el('button', 'icon x', '×');
+  if (x) {
+    x.type = 'button';
+    x.setAttribute('aria-label', T.unpin);
+    x.onclick = async e => { e.stopPropagation(); if (await post('pin', {entry: p.id, on: false})) refresh(); };
+  }
+  bar.replaceChildren(icon('pin'), el('span', 't', el('b', '', shown(p.from) + ': '), plain(line)), ps.length > 1 ? el('span', 'n', `${ps.length - pinAt}/${ps.length}`) : null, x);
+  bar.onclick = bar.onkeydown = e => {
+    if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    const li = log.querySelector(`li[data-id="${p.id}"]`);
+    if (li) {
+      li.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      li.classList.remove('flash');
+      void li.offsetWidth; // the flash again on a second click
+      li.classList.add('flash');
+    }
+    pinAt++;
+    renderPinbar(lastSt);
+  };
 }
 function replyTo(v, quote) {
   if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
@@ -4280,6 +4338,7 @@ function show(st) {
   const ref = sent && log.lastElementChild, y = ref?.getBoundingClientRect().top; // where the feed stood before the message sent comes
   renderFeed(st);
   morphSent(ref, y);
+  renderPinbar(st);
   renderInfo(st);
   renderDoing();
   renderSeen();
