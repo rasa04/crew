@@ -730,6 +730,35 @@ func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 	}
 }
 
+// A folder put away takes its rooms with it, and taken back brings them back; a question to the person keeps one out.
+func TestArchiveFolderTakesItsRooms(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "", "EPIC-1", "msg", fold.MsgBody{Text: "the epic"})
+	for _, r := range []string{"SUB-1", "SUB-2"} {
+		mustPost(t, s, "", r, "card", fold.CardBody{Fields: map[string]string{"folder": "EPIC-1"}})
+	}
+	away := func() map[string]bool {
+		out := map[string]bool{}
+		for _, r := range s.Rooms() {
+			out[r.Name] = r.Archived
+		}
+		return out
+	}
+	mustPost(t, s, "", "EPIC-1", "archive", fold.MuteBody{On: true})
+	if a := away(); !a["EPIC-1"] || !a["SUB-1"] || !a["SUB-2"] {
+		t.Fatalf("the folder put away, its rooms not: %v", a)
+	}
+	mustPost(t, s, "bot", "SUB-2", "ask", fold.AskBody{Text: "merge?", To: []string{"alice"}})
+	if a := away(); !a["SUB-1"] || a["SUB-2"] {
+		t.Fatalf("a question to the person left its room away: %v", a)
+	}
+	mustPost(t, s, "", "EPIC-1", "archive", fold.MuteBody{On: false})
+	if a := away(); a["EPIC-1"] || a["SUB-1"] {
+		t.Fatalf("the folder taken back, its rooms not: %v", a)
+	}
+}
+
 // A task room is a room like any other: a folder only when its card says so.
 func TestRoomsFolderFromCard(t *testing.T) {
 	s := openTest(t, t.TempDir())

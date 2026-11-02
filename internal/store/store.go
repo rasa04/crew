@@ -101,6 +101,7 @@ type RoomInfo struct {
 	Name        string   `json:"name"`
 	Entries     int      `json:"entries"` // what people see: no service entries
 	Archived    bool     `json:"archived,omitempty"`
+	waits       bool     // a question waits on the person: the room is not away, its folder's or its own
 	Folder      string   `json:"folder,omitempty"`      // the card's folder field
 	Responsible string   `json:"responsible,omitempty"` // the card's responsible: the page shows when it works
 	Topic       string   `json:"topic,omitempty"`       // the card's topic: what the room is about, the list's name for it
@@ -792,7 +793,19 @@ func (s *Store) Rooms() []RoomInfo {
 				info.Tasks++
 			}
 		}
+		info.waits = waits
 		out = append(out, info)
+	}
+	// A folder put away takes its rooms with it, and brings them back: a room is away while its folder's head is,
+	// unless a question waits on the person there.
+	away := map[string]bool{}
+	for _, r := range out {
+		away[r.Name] = r.Archived
+	}
+	for i, r := range out {
+		if r.Folder != "" && r.Folder != r.Name && away[r.Folder] && !r.waits {
+			out[i].Archived = true
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
 	return out
