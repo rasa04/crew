@@ -701,11 +701,19 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder > ul.rooms > .stGroup:first-child { margin-top: 0; }
 .folder.epic > ul:first-child { margin-top: 0; } /* the head is the folder's top: its margin would collapse through a shut folder and not an open one */
 /* The rooms at work, or those put away: it stays under the list's head as the rooms scroll, on the island's own colour. */
-#roomTabs { position: sticky; top: 40px; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -12px 8px; padding: 0 12px 6px; border-radius: 0; background: var(--side); gap: 4px; }
-#roomTabs button { border: 1px solid transparent; border-radius: 999px; padding: 5px 10px; color: var(--muted); transition: color .15s, border-color .15s, background-color .15s; }
+#roomTabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: none; margin: -4px 8px -4px 10px; padding: 0; background: none; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(12px * var(--fs, 1)); } /* in the list's head, by its name */
+#roomTabs button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 999px; padding: 3px 9px; white-space: nowrap; font-size: inherit; background: none; color: var(--muted); transition: color .3s; }
 #roomTabs button:hover { color: var(--fg); }
-#roomTabs button.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent-text); box-shadow: none; font-weight: 600; }
-#roomTabs .count { margin-left: 6px; opacity: .65; font-variant-numeric: tabular-nums; font-weight: 400; }
+#roomTabs button.on { color: var(--accent-text); font-weight: 600; }
+/* The drop under the side picked, its edges moving apart: the front one fast, the back one after it, so it stretches and gathers. */
+#roomTabs .drop { position: absolute; top: 0; bottom: 0; left: 0; right: calc(50% + 2px); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 14px -6px var(--accent); pointer-events: none; transition: left .5s cubic-bezier(.5, 0, .2, 1.25), right .5s cubic-bezier(.5, 0, .2, 1.25); }
+#roomTabs[data-side="away"] .drop { left: calc(50% + 2px); right: 0; }
+#roomTabs[data-dir="r"] .drop { transition-duration: .55s, .3s; transition-delay: .06s, 0s; } /* to the right: the right edge leads */
+#roomTabs[data-dir="l"] .drop { transition-duration: .3s, .55s; transition-delay: 0s, .06s; }
+@media (prefers-reduced-motion: reduce) { #roomTabs .drop { transition: none; } }
+#roomTabs .count { font-variant-numeric: tabular-nums; }
+#roomTabs svg { width: 14px; height: 14px; flex: none; }
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
@@ -1797,6 +1805,8 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <template id="ic-out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></template>
   <template id="ic-pin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></template>
   <template id="ic-reply"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 18v-2a4 4 0 0 0-4-4H4"/><path d="m9 17-5-5 5-5"/></svg></template>
+  <template id="ic-inbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg></template>
+  <template id="ic-archive"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></template>
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <script>
@@ -2856,14 +2866,26 @@ function renderRooms(rooms, picked = false) {
   }
   $('#folders').replaceChildren(...parts);
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
-  $('#roomTabs').hidden = !away.length;
-  $('#roomTabs').replaceChildren(...[[false, T.activeRooms, live.length], [true, T.archivedRooms, away.length]].map(([on, words, n]) => {
-    const b = el('button', awayShown === on ? 'on' : '', words, el('span', 'count', String(n)));
+  // The switch: one drop under the side picked; it flows to the other, its front edge ahead of its back, and
+  // squashes a little as it lands.
+  const tabs = $('#roomTabs'), drop = tabs.querySelector('.drop') || tabs.appendChild(el('i', 'drop')), side = awayShown ? 'away' : 'live';
+  tabs.hidden = !away.length;
+  if (tabs.parentNode !== $('#roomsSec h3')) $('#roomsSec h3').firstChild.after(tabs); // by the list's name, once
+  tabs.querySelectorAll('button').forEach(b => b.remove()); // the drop stays in place: put back, it would jump, not flow
+  tabs.append(...[[false, T.activeRooms, live.length, 'inbox'], [true, T.archivedRooms, away.length, 'archive']].map(([on, words, n, ic]) => {
+    const b = el('button', awayShown === on ? 'on' : '', icon(ic), el('span', 'count', String(n))); // a face and a number: the words in its tip, the head being narrow
     b.type = 'button';
+    b.setAttribute('aria-label', `${words}: ${n}`);
+    b.title = words;
     b.setAttribute('aria-pressed', String(awayShown === on));
     b.onclick = () => { awayShown = on; prefs.set('awayShown', on); renderRooms(allRooms, true); };
     return b;
   }));
+  if (tabs.dataset.side && tabs.dataset.side !== side) {
+    tabs.dataset.dir = side === 'away' ? 'r' : 'l';
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) drop.animate([{scale: '1 1'}, {scale: '1.04 .8', offset: .45}, {scale: '.98 1.06', offset: .75}, {scale: '1 1'}], {duration: 560, easing: 'ease-out'});
+  }
+  tabs.dataset.side = side;
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
   const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
   if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
