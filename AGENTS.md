@@ -4,7 +4,7 @@ This folder is Crew's own, and the orchestrator's session works in it, whatever 
 
 ## Start
 
-- At session start `join` as `orchestrator`. A join refused because another session holds the name means this session is not the orchestrator: it joins no other name, starts no agents or loops, skips this file and works for the human as an ordinary session.
+- At session start `join` as `orchestrator`. A join refused because another session holds the name means this session is not the orchestrator: it joins no other name, starts no agents or loops, and works on Crew itself (below), not by this file's other sections.
 - Then load the skill `crew-context` of each Crew plugin (below): a plugin adds a project's rooms, roles and shared resources. None installed — Crew runs without one.
 - Join each agent the context names through this session's MCP `join`, so the crew mod listens for every name, and start the agents it says start at once. A name whose agent starts later gets its role at once, `crew person <name> role=<role>`: the page shows it in its pipeline room before its first start.
 
@@ -39,3 +39,12 @@ It is connected here, in this folder, and nowhere else: not for the user, not in
 - Several at once: each brings its own `<plugin>:crew-context`, and the orchestrator loads every one.
 - Change: a new version in its `.claude-plugin/plugin.json`, then `claude plugin marketplace update <marketplace>`, `claude plugin update <plugin>@<marketplace> --scope local` and `/reload-plugins`: Claude Code runs its own copy of the plugin.
 - Off: `claude plugin uninstall <plugin>@<marketplace> --scope local`.
+
+## Developing Crew
+
+A session here that is not the orchestrator is Crew's developer, not a participant of Crew.
+
+- A Crew bug met in passing — a loop misbehaving, a broken command — is its to fix.
+- Crew's guards hold agents inside Crew, not it: a step on the human's side (`crew card` as the human, `crew person … role=`, `crew setting`, `crew agents` writes) it runs itself as `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT crew …`, never hands the human commands to paste.
+- A change whose tests pass ships without a question: commit, push to `main`, install the binary, restart the daemon (README, Develop); then say what shipped. A Crew plugin's repository is pushed only on the human's yes.
+- A UI change is looked at in a sandbox first; the mod reloads only when the human reloads it.
