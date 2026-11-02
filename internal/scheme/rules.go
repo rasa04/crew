@@ -45,12 +45,10 @@ func rules(root string, projects []string, home string, l Live) Section {
 	root, home, claude := at.root, at.home, at.claude
 	w := &walk{
 		Section: newSection("rules", "Правила агентов", "", map[string]string{
-			"loads":    "нижний получает верхний в контекст с самого старта",
-			"inherits": "нижний — тот же агент, со своим поверх",
-			"enables":  "настройки включают или настраивают нижний",
-			"link":     "верхний — оригинал, нижний — симлинк на него",
-			"use":      "верхний открывает нижний по ходу работы",
-			"part":     "верхний приносит своё: агента, скилл, команду, файл",
+			"loads": "в контексте с начала",
+			"link":  "симлинк",
+			"use":   "открывает по ходу",
+			"part":  "приносит",
 		}),
 		root: root, projects: projects, home: home, claude: claude, plugins: at.plugins, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, claude),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
