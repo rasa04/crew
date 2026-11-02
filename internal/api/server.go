@@ -352,6 +352,18 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 		case r.Method == http.MethodPost && r.URL.Path == "/api/login":
 			a.login(w, r)
 			return
+		case r.Method == http.MethodPost && r.URL.Path == "/api/login/passkey/begin":
+			takes(func(r *http.Request, _ struct{}) (any, error) { return a.passkeyOptions(r, false) })(w, r)
+			return
+		case r.Method == http.MethodPost && r.URL.Path == "/api/login/passkey":
+			takes(func(r *http.Request, c credential) (any, error) {
+				if err := a.checkPasskey(r, c); err != nil {
+					return nil, err
+				}
+				a.signIn(w, r)
+				return map[string]bool{"ok": true}, nil
+			})(w, r)
+			return
 		case r.Method == http.MethodPost && r.URL.Path == "/api/logout":
 			a.signOut(w, r)
 			c := *cookie
@@ -466,6 +478,23 @@ func (d *Daemon) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/account/revoke", takes(func(r *http.Request, q struct{ ID string }) (any, error) {
 		if !d.auth.revoke(q.ID) {
 			return nil, status{http.StatusNotFound, errors.New("no such session")}
+		}
+		return d.auth.view(sessionOf(r)), nil
+	}))
+	// Passkeys (passkey.go): the options navigator.credentials.create takes,
+	// the credential it made, and removing one; they log in at /api/login/passkey.
+	mux.HandleFunc("POST /api/passkey/begin", takes(func(r *http.Request, _ struct{}) (any, error) {
+		return d.auth.passkeyOptions(r, true)
+	}))
+	mux.HandleFunc("POST /api/passkey", takes(func(r *http.Request, c credential) (any, error) {
+		if err := d.auth.addPasskey(r, c); err != nil {
+			return nil, err
+		}
+		return d.auth.view(sessionOf(r)), nil
+	}))
+	mux.HandleFunc("POST /api/passkey/remove", takes(func(r *http.Request, q struct{ ID string }) (any, error) {
+		if !d.auth.removePasskey(q.ID) {
+			return nil, status{http.StatusNotFound, errors.New("no such passkey")}
 		}
 		return d.auth.view(sessionOf(r)), nil
 	}))

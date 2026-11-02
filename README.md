@@ -110,6 +110,7 @@ The page listens on port 7878 of every interface and answers only this machine, 
 
 - `crew password` in this machine's terminal, or the page here, sets the username and password; a change ends every other session.
 - A login is a session for 30 days since last used, listed on the page, each revocable. Five failed logins from an address or for a username, and each next try waits, from a second doubling up to 15 minutes.
+- A passkey, registered on the page once a password is set, signs in with no username. Browsers offer passkeys on `localhost` and over https alone (`tailscale serve`'s `*.ts.net`, named in `CREW_UI_HOSTS`): at a bare address over http only the password works. A passkey is bound to the name it was made at.
 - `auth.json` in `~/.crew` keeps the password's PBKDF2 hash and the sessions' SHA-256, never a session itself.
 
 ## Devices

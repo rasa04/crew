@@ -169,6 +169,7 @@ type account struct {
 	User     string    `json:"user,omitempty"`
 	Hash     string    `json:"hash,omitempty"` // pbkdf2-sha256$<iterations>$<salt>$<key>, base64
 	Passkeys []passkey `json:"passkeys,omitempty"`
+	Handle   string    `json:"handle,omitempty"` // the WebAuthn user handle its passkeys carry, base64url
 	Sessions []session `json:"sessions,omitempty"`
 }
 
@@ -179,6 +180,7 @@ type passkey struct {
 	Key       []byte `json:"key"` // its COSE public key
 	Alg       int    `json:"alg"`
 	SignCount uint32 `json:"signCount"`
+	UV        bool   `json:"uv,omitempty"` // registered with the user verified: it logs in so
 	Name      string `json:"name,omitempty"`
 	Created   int64  `json:"created"`
 }
@@ -210,6 +212,8 @@ type auth struct {
 	mu     sync.Mutex
 	acct   account
 	fails  map[string]*failures // by "addr:<ip>" and "user:<name>"
+	// the passkey challenges given out, by "<kind>:<challenge>" (passkey.go)
+	challenges map[string]time.Time
 }
 
 type failures struct {
@@ -218,7 +222,7 @@ type failures struct {
 }
 
 func loadAuth(dir string) *auth {
-	a := &auth{path: filepath.Join(dir, "auth.json"), cookie: "crew-s", fails: map[string]*failures{}}
+	a := &auth{path: filepath.Join(dir, "auth.json"), cookie: "crew-s", fails: map[string]*failures{}, challenges: map[string]time.Time{}}
 	if err := platform.LoadJSON(a.path, &a.acct); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("auth.json: %v", err)
 	}
@@ -444,7 +448,11 @@ func (a *auth) view(current string) map[string]any {
 	for _, s := range a.acct.Sessions {
 		out = append(out, sessionView{s.id(), s.Created, s.Seen, s.Agent, s.Addr, s.Hash == current})
 	}
-	return map[string]any{"user": a.acct.User, "set": a.acct.Hash != "", "sessions": out}
+	keys := []passkeyView{}
+	for _, p := range a.acct.Passkeys {
+		keys = append(keys, passkeyView{p.ID, p.Name, p.Alg, p.Created})
+	}
+	return map[string]any{"user": a.acct.User, "set": a.acct.Hash != "", "sessions": out, "passkeys": keys}
 }
 
 func (a *auth) isSet() bool {
@@ -492,9 +500,35 @@ func loginPage(w http.ResponseWriter, code int, msg string) {
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
 	w.WriteHeader(code)
 	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Crew</title>
-<style>body{font:16px system-ui,sans-serif;max-width:22rem;margin:15vh auto;padding:0 16px}input,button{display:block;width:100%%;box-sizing:border-box;margin:.5rem 0;padding:.6rem;font:inherit}p{color:#a33}</style></head>
+<style>body{font:16px system-ui,sans-serif;max-width:22rem;margin:15vh auto;padding:0 16px}input,button{display:block;width:100%%;box-sizing:border-box;margin:.5rem 0;padding:.6rem;font:inherit}p{color:#a33}[hidden]{display:none}</style></head>
 <body><h1>Crew</h1><form method="post" action="/api/login">
 <input name="user" autocomplete="username" placeholder="Username" required autofocus>
 <input name="password" type="password" autocomplete="current-password" placeholder="Password" required>
-<button>Sign in</button></form><p>%s</p></body></html>`, html.EscapeString(msg))
+<button>Sign in</button></form><button id="pk" type="button" hidden>Sign in with a passkey</button><p id="msg">%s</p>%s</body></html>`, html.EscapeString(msg), passkeyScript)
 }
+
+// passkeyScript signs in by a passkey where the browser offers one, and says
+// why not where it cannot: at an address over http.
+const passkeyScript = `<script>
+const pk = document.getElementById('pk'), msg = document.getElementById('msg');
+const bin = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const post = async (path, body) => {
+  const r = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+};
+if (window.PublicKeyCredential && isSecureContext && !/^[0-9.]+$|:/.test(location.hostname)) pk.hidden = false;
+else if (!msg.textContent) msg.textContent = 'Passkeys work over https or on localhost: here, the password.';
+pk.onclick = async () => {
+  try {
+    const o = await post('/api/login/passkey/begin', {});
+    const c = await navigator.credentials.get({publicKey: {...o, challenge: bin(o.challenge)}});
+    const r = c.response;
+    await post('/api/login/passkey', {id: c.id, response: {clientDataJSON: b64(r.clientDataJSON), authenticatorData: b64(r.authenticatorData),
+      signature: b64(r.signature), userHandle: r.userHandle ? b64(r.userHandle) : ''}});
+    location.replace('/');
+  } catch (e) { msg.textContent = e.message; }
+};
+</script>`
