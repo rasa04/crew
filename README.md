@@ -158,6 +158,8 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 
 ## Develop
 
+Go by area: `cmd/crew`, `internal/<area>`, the page embedded from `web/`. Small interfaces where they are used, dependencies through constructors, a handler table per entry kind; no factories, base types or getters.
+
 ```sh
 go test -race ./...
 cd claude-mod && claude plugin test .
