@@ -406,23 +406,23 @@ const Orchestrator = "orchestrator"
 // the names of its agents come from it before its watch is back.
 type orchFile struct {
 	Session int    `json:"session"`
-	Comm    string `json:"comm"` // the process's command: a pid used again by another is not it
+	Comm    string `json:"comm"`             // the process's command: a pid used again by another is not it
+	Config  string `json:"config,omitempty"` // its harness's config folder, when not the default: where its own md and memory are
 }
 
-// Orchestrate: session joined as the orchestrator; it is till it leaves or
-// its process ends.
-func (s *Store) Orchestrate(session int) {
+// Orchestrate: session joined as the orchestrator, its harness's config
+// folder config ("" the default); it is till it leaves or its process ends.
+func (s *Store) Orchestrate(session int, config string) {
 	s.mu.Lock()
 	again := s.orch == session
 	s.orch = session
 	s.mu.Unlock()
-	if again {
-		return
-	}
 	if _, comm, ok := platform.ParentOf(session); ok {
-		platform.SaveJSON(filepath.Join(s.dir, "orchestrator.json"), orchFile{session, comm})
+		platform.SaveJSON(filepath.Join(s.dir, "orchestrator.json"), orchFile{session, comm, config})
 	}
-	s.untilExit(session)
+	if !again {
+		s.untilExit(session)
+	}
 }
 
 // loadOrchestrator takes the session kept by Orchestrate, if its process

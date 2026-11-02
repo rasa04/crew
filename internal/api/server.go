@@ -749,7 +749,8 @@ func (d *Daemon) routes() *http.ServeMux {
 		var q struct {
 			Name    string
 			Rooms   []string
-			Session int // the joining session's process: a name another session listens for is refused
+			Session int    // the joining session's process: a name another session listens for is refused
+			Config  string // its harness's config folder when not the default one (CLAUDE_CONFIG_DIR)
 		}
 		if err := readJSON(r, &q); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
@@ -775,7 +776,7 @@ func (d *Daemon) routes() *http.ServeMux {
 			return
 		}
 		if q.Name == store.Orchestrator && q.Session > 1 {
-			s.Orchestrate(q.Session)
+			s.Orchestrate(q.Session, q.Config)
 		}
 		p, err := agent.Christen(d.Dir, q.Name)
 		if err != nil {

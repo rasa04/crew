@@ -266,7 +266,7 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 			// Taken up as its join would be: a name another session here
 			// listens for is not this session's to act as.
 			var out struct{ Pos uint64 }
-			if err := m.c.Post("/api/join", map[string]any{"name": as, "session": os.Getppid()}, &out); err != nil {
+			if err := m.c.Post("/api/join", map[string]any{"name": as, "session": os.Getppid(), "config": os.Getenv("CLAUDE_CONFIG_DIR")}, &out); err != nil {
 				return "", nil, err
 			}
 			return as, m.listen(as, out.Pos), nil
@@ -323,7 +323,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			Pos             uint64
 			Gender, Display string
 		}
-		if err := m.c.Post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms, "session": os.Getppid()}, &out); err != nil { // the session this server runs under, as its watches tell
+		if err := m.c.Post("/api/join", map[string]any{"name": a.Name, "rooms": a.Rooms, "session": os.Getppid(), "config": os.Getenv("CLAUDE_CONFIG_DIR")}, &out); err != nil { // the session this server runs under, as its watches tell
 			return "", err
 		}
 		var who struct{ Name string }

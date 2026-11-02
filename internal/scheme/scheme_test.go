@@ -457,6 +457,16 @@ func TestRulesOrchestratorHarness(t *testing.T) {
 	if !into(claude) || into(codex) {
 		t.Errorf("no session known, not Claude Code's: %+v", s.Edges)
 	}
+	// A session on its own config folder: its md and its memory are there, not under ~/.claude.
+	tree(t, home, map[string]string{".claude-cli/CLAUDE.md": "p", ".crew/orchestrator.json": `{"session":7,"comm":"claude","config":"` + filepath.Join(home, ".claude-cli") + `"}`})
+	os.MkdirAll(filepath.Join(home, ".claude-cli", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), 0o755)
+	s = rules(root, nil, home, l)
+	if own := filepath.Join(home, ".claude-cli", "CLAUDE.md"); !into(own) || into(claude) {
+		t.Errorf("a session on its own config folder: %+v", s.Edges)
+	}
+	if !slices.ContainsFunc(s.Nodes, func(n *Node) bool { return strings.HasPrefix(n.ID, filepath.Join(home, ".claude-cli", "projects")) }) {
+		t.Error("the orchestrator's memory not under its own config folder")
+	}
 }
 
 // With no CLAUDE.md beside it Claude Code reads AGENTS.md: the folder's rules load under the harness's.

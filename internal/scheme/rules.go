@@ -20,6 +20,7 @@ import (
 type walk struct {
 	Section
 	root, home string
+	claude     string // the orchestrator's Claude Code config folder: its md, memory, settings, plugins and skills
 	projects   []string
 	plugins    map[string]string   // a plugin's agents folder → the plugin
 	own        map[string][]string // each harness's own rules, by its name: the orchestrator's session gets its harness's
@@ -41,6 +42,8 @@ type skill struct{ path, sub string }
 // git hook, and paths in them read short.
 func rules(root string, projects []string, home string, l Live) Section {
 	root, home = resolved(root), resolved(home)
+	orch, config := orchestratorHarness(l.Dir)
+	claude := cmp.Or(config, filepath.Join(home, ".claude"))
 	w := &walk{
 		Section: newSection("rules", "Правила агентов", "", map[string]string{
 			"loads":    "нижний получает верхний в контекст с самого старта",
@@ -50,12 +53,11 @@ func rules(root string, projects []string, home string, l Live) Section {
 			"use":      "верхний открывает нижний по ходу работы",
 			"part":     "верхний приносит своё: агента, скилл, команду, файл",
 		}),
-		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, home),
+		root: root, projects: projects, home: home, claude: claude, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, claude),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
 	// The orchestrator's harness alone: its md is what Crew knows of it, not other harnesses, nor where a link leads.
-	orch := orchestratorHarness(l.Dir)
-	for _, h := range harnesses(home) {
+	for _, h := range harnesses(home, claude) {
 		if h.name != orch {
 			continue
 		}
@@ -78,8 +80,8 @@ func rules(root string, projects []string, home string, l Live) Section {
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
-	w.plugins = pluginAgents(root, home)
-	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(home, ".claude", "agents")}, slices.Sorted(maps.Keys(w.plugins))...) {
+	w.plugins = pluginAgents(root, claude)
+	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(claude, "agents")}, slices.Sorted(maps.Keys(w.plugins))...) {
 		ents, _ := os.ReadDir(dir)
 		for _, e := range ents {
 			if p := filepath.Join(dir, e.Name()); filepath.Ext(p) == ".md" && !seen[resolved(p)] {
@@ -98,7 +100,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 			w.link(c, o, "", "")
 		}
 		w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
-		w.dir(o, filepath.Join(home, ".claude", "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
+		w.dir(o, filepath.Join(claude, "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
 		if b, err := os.ReadFile(project); err == nil {
 			for _, n := range w.named(string(b)) {
 				if !taken[n] {
@@ -358,26 +360,26 @@ func (w *walk) named(text string) []string {
 
 var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
 
-// orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps;
-// Claude Code when nothing says.
-func orchestratorHarness(data string) string {
-	var o struct{ Comm string }
+// orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps,
+// Claude Code when nothing says; and that session's config folder, "" for the default one.
+func orchestratorHarness(data string) (string, string) {
+	var o struct{ Comm, Config string }
 	b, _ := os.ReadFile(filepath.Join(data, "orchestrator.json"))
 	json.Unmarshal(b, &o)
 	switch c := strings.ToLower(filepath.Base(o.Comm)); {
 	case strings.Contains(c, "codex"):
-		return "Codex"
+		return "Codex", o.Config
 	case strings.Contains(c, "beholder"):
-		return "Beholder"
+		return "Beholder", o.Config
 	}
-	return "Claude Code"
+	return "Claude Code", o.Config
 }
 
 // harnesses: the rule files each harness on this device reads in every
 // session: Claude Code's managed policy and the user's, Codex's (its
-// override first), Beholder's; on macOS, Linux and Windows alike.
-func harnesses(home string) []struct{ path, name string } {
-	claude := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude"))
+// override first), Beholder's; on macOS, Linux and Windows alike. claude:
+// the orchestrator's Claude Code config folder.
+func harnesses(home, claude string) []struct{ path, name string } {
 	codex := cmp.Or(os.Getenv("CODEX_HOME"), filepath.Join(home, ".codex"))
 	codexMD := filepath.Join(codex, "AGENTS.override.md")
 	if _, err := os.Stat(codexMD); err != nil {
@@ -574,7 +576,7 @@ func (w *walk) crewOwn() {
 	}
 	// Claude Code's user settings, read in every session, lead to the
 	// plugins drawn here that they switch on: they stand with the harnesses.
-	p := filepath.Join(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(w.home, ".claude")), "settings.json")
+	p := filepath.Join(w.claude, "settings.json")
 	var set struct{ EnabledPlugins map[string]bool }
 	b, _ := os.ReadFile(p)
 	json.Unmarshal(b, &set)
@@ -590,12 +592,13 @@ func (w *walk) crewOwn() {
 }
 
 // pluginAgents: the agents folders of the plugins installed for root alone
-// (its project or local scope), a context plugin's roles, each to its plugin.
-func pluginAgents(root, home string) map[string]string {
+// (its project or local scope), a context plugin's roles, each to its plugin;
+// claude: the Claude Code config folder that installed them.
+func pluginAgents(root, claude string) map[string]string {
 	var inst struct {
 		Plugins map[string][]struct{ Scope, ProjectPath, InstallPath string }
 	}
-	b, _ := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	b, _ := os.ReadFile(filepath.Join(claude, "plugins", "installed_plugins.json"))
 	json.Unmarshal(b, &inst)
 	out := map[string]string{}
 	for key, list := range inst.Plugins {
@@ -609,8 +612,9 @@ func pluginAgents(root, home string) map[string]string {
 }
 
 // installed: the skills a session under root finds: the project's, the
-// user's, and the plugins' Claude Code installed, the first of a name winning.
-func installed(root, home string) map[string]skill {
+// user's, and the plugins' Claude Code installed, the first of a name winning;
+// claude: that Claude Code's config folder.
+func installed(root, claude string) map[string]skill {
 	out := map[string]skill{}
 	put := func(name, path, sub string) {
 		if _, ok := out[name]; !ok {
@@ -619,7 +623,7 @@ func installed(root, home string) map[string]skill {
 			}
 		}
 	}
-	for _, d := range []string{filepath.Join(root, ".claude", "skills"), filepath.Join(home, ".claude", "skills")} {
+	for _, d := range []string{filepath.Join(root, ".claude", "skills"), filepath.Join(claude, "skills")} {
 		ents, _ := os.ReadDir(d)
 		for _, e := range ents {
 			p := filepath.Join(d, e.Name())
@@ -629,7 +633,7 @@ func installed(root, home string) map[string]skill {
 	var inst struct {
 		Plugins map[string][]struct{ InstallPath string }
 	}
-	b, _ := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
+	b, _ := os.ReadFile(filepath.Join(claude, "plugins", "installed_plugins.json"))
 	json.Unmarshal(b, &inst)
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		plugin, market, _ := strings.Cut(key, "@")
