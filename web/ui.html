@@ -4642,7 +4642,7 @@ function crossings(ws, pos, rel) {
 // ways the shortest, off a box's side its links to a section beside take. A box's links are laid out of it one way,
 // an end's into it one way, and then set apart (nudge).
 // Points (an S-curve as its two ends) to count by, the path to draw.
-const PORT = 26, BEND = 10; // a lane off a frame's side, room for its tracks; a corner's radius
+const PORT = 26, BEND = 10, OFF = 14; // a lane off a frame's side, room for its tracks; a corner's radius; a way down beside a box, off it
 const frameOf = S => ({l: S.x - 22, r: S.x + S.w + 22, t: S.y - 16, b: S.y + S.h + 22}); // as .sSec::before draws it
 const poly = ps => ps.map(([x, y], k) => { // through the points, level and upright, the corners rounded
   if (!k) return `M${x} ${y}`;
@@ -4684,6 +4684,11 @@ function wires(links, pos, rel) {
         if (q.ends?.includes(down ? 'b' : 't') || (down ? cy < F.b : cy > F.t) || !free(i, x, y0, x, cy, q)) return null;
         return frameAt.some((G, k) => G && k !== i && G.l < x && x < G.r && Math.min(y0, cy) < G.b && Math.max(y0, cy) > G.t) ? null : Object.assign([[x, y0], [x, cy]], {taken: false});
       };
+      const aside = (i, q, j, s) => { // out of its side s and straight down (up) beside it, through the room of its section: a box with a column under it
+        const r = abs(i, q), down = pos[i].y < pos[j].y, F = frameAt[i], x0 = s > 0 ? r.l + r.w : r.l, x = x0 + s * OFF, y = r.t + r.h / 2;
+        if ((down ? cy < F.b : cy > F.t) || !free(i, x0, y, x, y, q) || !free(i, x, y, x, cy, q)) return null;
+        return frameAt.some((G, k) => G && k !== i && G.l < x && x < G.r && Math.min(y, cy) < G.b && Math.max(y, cy) > G.t) ? null : Object.assign([[x0, y], [x, y], [x, cy]], {taken: beside.has(`${i}\n${q.id}\n${s}`)});
+      };
       const legs = (i, q, j) => [...[1, -1].map(s => {
         const o = out(i, q, s);
         if (!o) return null;
@@ -4691,7 +4696,7 @@ function wires(links, pos, rel) {
         let x = px;
         for (const F of frames.filter(F => F.t < y2 && F.b > y1).sort((a, b) => s > 0 ? a.l - b.l : b.r - a.r)) if (x > F.l - PORT && x < F.r + PORT) x = s > 0 ? F.r + PORT : F.l - PORT;
         return Object.assign([...o, [x, py], [x, cy]], {taken: beside.has(`${i}\n${q.id}\n${s}`)});
-      }), vert(i, q, j)].filter(Boolean);
+      }), vert(i, q, j), aside(i, q, j, 1), aside(i, q, j, -1)].filter(Boolean);
       const cost = (o, i) => manh([...o, ...[...i].reverse()]) + 2000 * (o.taken + i.taken); // a side taken costs more than any detour
       const way = legs(f, qf, t).flatMap(o => legs(t, qt, f).map(i => [o, i])).sort((a, b) => cost(...a) - cost(...b)).map(([o, i]) => [...o, ...[...i].reverse()])[0];
       const a = abs(f, qf), b = abs(t, qt), down = A.y < B.y;
