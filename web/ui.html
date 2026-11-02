@@ -4324,7 +4324,6 @@ async function loadRoom() {
   document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
   $('#prefsBtn').classList.toggle('on', settings);
   $('#prefsBtn').ariaLabel = settings ? T.back : T.settings;
-  $('#prefsBtn').title = settings ? '' : T.settings; // the way back says itself in words: no tip repeating them
   $('#homePage').hidden = !home;
   if (settings || home) {
     document.body.classList.add('noroom');
@@ -6262,7 +6261,7 @@ function avatarPref() {
   name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
   return el('section', 'scard meCard avatarRow slim', face, input, el('div', 'lbl', name, el('small', '', T.displayNote, drop ? ' · ' : null, drop)));
 }
-$('#prefsBtn').title = $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me
+$('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me; no tip: the gear says it
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
 $('.brand').onclick = () => go(room !== HOME ? HOME : phone.matches ? CREW : lastRoom); // a phone's Home is the list: Crew's page is a screen of its own
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
