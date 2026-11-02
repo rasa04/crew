@@ -709,6 +709,20 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, m)
 	})
+	// The human removes an agent: out of every room and out of Crew, its name and look gone; not one at work.
+	mux.HandleFunc("POST /api/drop", takes(func(r *http.Request, q struct{ Name string }) (any, error) {
+		if !fromUI(r) {
+			return nil, status{http.StatusForbidden, errors.New("an agent is removed on the page, by the human")}
+		}
+		if _, on := d.busy.List()[q.Name]; on {
+			return nil, status{http.StatusConflict, fmt.Errorf("%s is at work: remove it once it is done", q.Name)}
+		}
+		if err := s.Drop(q.Name); err != nil {
+			return nil, err
+		}
+		empty := ""
+		return fold.SetPerson(d.Dir, q.Name, &empty, &empty, &empty, &empty)
+	}))
 	// The flow the Crew plugins bring: the track's steps and words, the pipeline rooms.
 	mux.HandleFunc("GET /api/flow", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, flow.Load(flow.Config()))

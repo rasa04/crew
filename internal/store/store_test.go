@@ -906,6 +906,37 @@ func TestLeaveTakesAnAgentOutUntilItWritesAgain(t *testing.T) {
 	}
 }
 
+// An agent the human removed is out of every room and deaf, a tag to it is refused, and so it stays after a
+// restart, until it joins again: a removed name no one meant to start again is not started by a tag.
+func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("bot")
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "hi"})
+	if err := s.Drop("bot"); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Joined("bot")) != 0 || !s.Left("bot") {
+		t.Fatalf("after Drop: rooms %v, left %v", s.Joined("bot"), s.Left("bot"))
+	}
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@bot look"}); err == nil || !strings.Contains(err.Error(), "removed") {
+		t.Fatalf("a tag to a removed agent: %v", err)
+	}
+	if err := s.Drop(Orchestrator); err == nil {
+		t.Fatal("the orchestrator was removed")
+	}
+	s.Close()
+	s = openTest(t, dir)
+	if !s.Left("bot") {
+		t.Fatal("a restart brought the removed agent back")
+	}
+	s.Join("bot")
+	if s.Left("bot") {
+		t.Fatal("joining again did not bring it back")
+	}
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot welcome back"})
+}
+
 func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before it joined"})

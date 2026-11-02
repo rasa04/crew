@@ -198,6 +198,7 @@ type Store struct {
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
 	left    map[string]bool   // names whose session left Crew: no listener until they join again
+	dropped map[string]bool   // names the human removed: no listener and no tag until one joins again; dropped.json
 	orch    int               // the session that joined as the orchestrator, till it leaves
 
 	order *os.File // arrival order of entries, so positions survive a restart
@@ -236,6 +237,10 @@ func Open(dir string, t Trust) (*Store, error) {
 		heard:   map[string]uint64{},
 		heardAt: map[string]int64{},
 		left:    map[string]bool{},
+		dropped: map[string]bool{},
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "dropped.json")); err == nil {
+		json.Unmarshal(b, &s.dropped)
 	}
 	if err := s.loadKeys(); err != nil {
 		return nil, err
@@ -380,6 +385,10 @@ func (s *Store) Join(name string) (string, error) {
 	if err == nil {
 		s.mu.Lock()
 		delete(s.left, name)
+		if s.dropped[name] { // started again: back in Crew
+			delete(s.dropped, name)
+			s.saveDropped()
+		}
 		s.mu.Unlock()
 		s.Heard(Filter{For: name}, s.Resume(name))
 	}
@@ -489,11 +498,46 @@ func (s *Store) Listeners() []string {
 	return append([]string{}, slices.Sorted(maps.Keys(on))...)
 }
 
-// Left: name left Crew here and has not joined since.
+// Left: name left Crew here, or the human removed it, and it has not joined since.
 func (s *Store) Left(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.left[name]
+	return s.left[name] || s.dropped[name]
+}
+
+// Drop: the human removes an agent. It goes out of every room, its listeners end, what came for it is
+// forgotten, and a message tagging it is refused, so no one starts it by a tag; it is back once it joins.
+func (s *Store) Drop(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.fold.Idents[name]
+	if id == nil || id.Kind != "agent" || name == Orchestrator {
+		return fmt.Errorf("%s is no agent of this device to remove", name)
+	}
+	for _, room := range s.fold.Rooms {
+		if room.Name == "" || !room.Members[id.Pub] {
+			continue
+		}
+		if _, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: id.Pub, Name: name, Kind: id.Kind, Owner: s.fold.OwnerOf[id.Pub], Left: true}); err != nil {
+			return err
+		}
+	}
+	for sb := range s.subs {
+		if sb.f.For == name {
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+	delete(s.heard, name)
+	delete(s.heardAt, name)
+	delete(s.mailbox, name)
+	s.dropped[name] = true
+	return s.saveDropped()
+}
+
+func (s *Store) saveDropped() error {
+	b, _ := json.Marshal(s.dropped)
+	return os.WriteFile(filepath.Join(s.dir, "dropped.json"), b, 0o600)
 }
 
 // JoinLoop creates (or returns) a loop's identity, as Join an agent's.
@@ -571,6 +615,18 @@ func (s *Store) Post(q PostReq) (View, error) {
 	}
 	if err != nil {
 		return View{}, err
+	}
+	var to []string
+	switch b := body.(type) {
+	case fold.MsgBody:
+		to = b.To
+	case fold.AskBody:
+		to = b.To
+	}
+	for _, n := range to {
+		if s.dropped[n] {
+			return View{}, fmt.Errorf("%s was removed from Crew: it gets nothing; tag someone else", n)
+		}
 	}
 	// Measured as stored, which is what peers check: the encoding turns each
 	// <, > and & into six bytes.

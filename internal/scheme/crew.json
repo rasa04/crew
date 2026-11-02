@@ -150,6 +150,7 @@
 		],
 		"opens": [
 			"blobs",
+			"dropped.json",
 			"keys",
 			"orchestrator.json",
 			"order",
