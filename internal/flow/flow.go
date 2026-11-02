@@ -96,6 +96,10 @@ type Plugin struct {
 	Roles    []string             `json:"roles"` // in the order its flow file names them, the rest after
 	Words    []RoleWords          `json:"words"`
 	Starts   map[string]RoleStart `json:"starts"`
+	// The shared resources its agents lease and the skills they run: their rights are set under the plugin, not
+	// among Crew's own.
+	Resources []string `json:"resources"`
+	Skills    []string `json:"skills"`
 }
 
 // RoleWords: how the page names a plugin's role, one agent and several, by language.
@@ -139,16 +143,18 @@ type CardField struct {
 }
 
 type Flow struct {
-	Track    []Step                    `json:"track"`
-	Card     []CardField               `json:"card"`
-	Pipeline []Pipe                    `json:"pipeline"`
-	Says     map[string]map[string]Say `json:"says"` // step → state (or *) → how the status reads
-	Together []Together                `json:"together"`
-	Connect  []Connection              `json:"connections"`
-	Agent    []string                  `json:"agent"`              // the plugin's md files Crew's agent, the default one, reads on top of its role: from the plugin's root, absolute once loaded
-	Settings []Setting                 `json:"settings,omitempty"` // a plugin's own; once loaded, under its plugin
-	Words    []RoleWords               `json:"roles,omitempty"`    // its roles' words, in its order; once loaded, under its plugin
-	Plugins  []Plugin                  `json:"plugins"`            // filled by Load: the plugins the flow came from
+	Track     []Step                    `json:"track"`
+	Card      []CardField               `json:"card"`
+	Pipeline  []Pipe                    `json:"pipeline"`
+	Says      map[string]map[string]Say `json:"says"` // step → state (or *) → how the status reads
+	Together  []Together                `json:"together"`
+	Connect   []Connection              `json:"connections"`
+	Agent     []string                  `json:"agent"`               // the plugin's md files Crew's agent, the default one, reads on top of its role: from the plugin's root, absolute once loaded
+	Settings  []Setting                 `json:"settings,omitempty"`  // a plugin's own; once loaded, under its plugin
+	Words     []RoleWords               `json:"roles,omitempty"`     // its roles' words, in its order; once loaded, under its plugin
+	Resources []string                  `json:"resources,omitempty"` // the resources its agents lease; once loaded, under its plugin
+	Skills    []string                  `json:"skills,omitempty"`    // the skills its agents run; once loaded, under its plugin
+	Plugins   []Plugin                  `json:"plugins"`             // filled by Load: the plugins the flow came from
 }
 
 // Load: the flows of the Crew plugins Claude Code has installed under its
@@ -189,7 +195,8 @@ func Load(config string) Flow {
 				return cmp.Or(i+1, len(f.Words)+1)
 			}
 			slices.SortStableFunc(roles, func(a, b string) int { return cmp.Compare(rank(a), rank(b)) })
-			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), roles, append([]RoleWords{}, f.Words...), starts})
+			out.Plugins = append(out.Plugins, Plugin{cmp.Or(man.Name, strings.Split(key, "@")[0]), man.Version, append([]Setting{}, f.Settings...), roles, append([]RoleWords{}, f.Words...), starts,
+				append([]string{}, f.Resources...), append([]string{}, f.Skills...)})
 		}
 	}
 	return out
