@@ -677,7 +677,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder summary::before { content: '▸'; font-size: calc(12px * var(--fs, 1)); width: 10px; transition: transform .15s; }
 .folder[open] summary::before { transform: rotate(90deg); }
 .folder summary .count { font-weight: 500; opacity: .7; }
-.sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
+.sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
 #roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:is(:hover, .hov) .sortBtn, .sortBtn:focus-visible { opacity: 1; }
 #roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 12px 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
 #roomsSec h3 .joinBtn + .sortBtn { margin-left: 4px; } /* apart enough for each its 24 px to hit */
@@ -1534,11 +1534,26 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 #sure p { margin: 3px 0 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
 #sure .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-#sure :is(input, select) { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
-#sure select { appearance: none; -webkit-appearance: none; font: inherit; font-size: calc(13px * var(--fs, 1)); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding-right: 30px; cursor: pointer;
-  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
-#sure select:focus { outline: none; border-color: var(--muted); }
-#sure select:invalid { color: var(--muted); } /* the prompt, until an agent is picked */
+#sure input { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
+/* Which agent goes in: a field that opens the list of this device's agents in the box itself, the orchestrator first,
+   then the busiest. */
+#sure .agPick { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--muted); font-size: calc(13px * var(--fs, 1)); text-align: left; }
+#sure .agPick:hover, #sure .agPick.open { border-color: var(--muted); }
+#sure .agPick.set { color: var(--fg); }
+#sure .agPick > :first-child { flex: 1; min-width: 0; }
+#sure .agPick > svg { flex: none; width: 12px; height: 12px; transition: rotate .2s; }
+#sure .agPick.open > svg { rotate: 180deg; }
+#sure .agList { margin-top: 6px; max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+#sure .agList[hidden] { display: none; }
+#sure .agOpt { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: var(--fg); text-align: left; }
+#sure .agOpt:hover, #sure .agOpt:focus-visible { outline: none; background: var(--hover); }
+#sure .agOpt.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#sure :is(.agPick, .agOpt) .agName { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#sure :is(.agPick, .agOpt) .agName small { margin-left: 4px; color: var(--muted); }
+#sure :is(.agPick, .agOpt) .av { width: 20px; height: 20px; flex: none; border-radius: 6px; }
+#sure .agOpt .st { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+#sure .agOpt .st.work { background: var(--green, #4caf50); }
+#sure .agOpt .st.chill { background: var(--accent); }
 #sure:has(form) { width: 300px; }
 #sure button { padding: 4px 13px; border-radius: 999px; }
 #tip.rich { white-space: normal; }
@@ -2873,10 +2888,9 @@ function renderRooms(rooms, picked = false) {
   if (tabs.parentNode !== $('#roomsSec h3')) $('#roomsSec h3').firstChild.after(tabs); // by the list's name, once
   tabs.querySelectorAll('button').forEach(b => b.remove()); // the drop stays in place: put back, it would jump, not flow
   tabs.append(...[[false, T.activeRooms, live.length, 'inbox'], [true, T.archivedRooms, away.length, 'archive']].map(([on, words, n, ic]) => {
-    const b = el('button', awayShown === on ? 'on' : '', icon(ic), el('span', 'count', String(n))); // a face and a number: the words in its tip, the head being narrow
+    const b = el('button', awayShown === on ? 'on' : '', icon(ic), el('span', 'count', String(n))); // a face and a number, the head being narrow; the words for a screen reader alone
     b.type = 'button';
     b.setAttribute('aria-label', `${words}: ${n}`);
-    b.title = words;
     b.setAttribute('aria-pressed', String(awayShown === on));
     b.onclick = () => { awayShown = on; prefs.set('awayShown', on); renderRooms(allRooms, true); };
     return b;
@@ -6704,14 +6718,33 @@ const joinBtn = el('button', 'joinBtn', glyph('join'));
 joinBtn.type = 'button';
 tip(joinBtn, T.joinChat);
 joinBtn.onclick = () => {
-  const link = el('input'), agent = el('select'), ok = el('button', 'go', glyph('join'), T.joinGo), err = el('p', 'bad');
-  [link.placeholder, link.required, agent.required] = [T.joinLink, true, true];
-  agent.append(Object.assign(el('option', '', T.joinAgent), {value: '', disabled: true, selected: true}), // the prompt, never a choice
-    ...myAgents.map(n => Object.assign(el('option', '', shown(n)), {value: n})));
+  const link = el('input'), ok = el('button', 'go', glyph('join'), T.joinGo), err = el('p', 'bad');
+  [link.placeholder, link.required] = [T.joinLink, true];
+  // Which agent goes in: the orchestrator first, then those at work, the free, the idle; the latest busy first.
+  const rank = {work: 0, chill: 1, off: 2}, lastOf = n => Math.max(people[n]?.at || 0, ...allRooms.filter(r => r.responsible === n).map(r => r.last || 0));
+  const order = [...myAgents].sort((a, b) => orch(b) - orch(a) || rank[loadOf(a)] - rank[loadOf(b)] || lastOf(b) - lastOf(a) || shown(a).localeCompare(shown(b)));
+  const agent = {value: ''}, pick = el('button', 'agPick', el('span', '', T.joinAgent), icon('chev')), list = el('div', 'agList');
+  pick.type = 'button';
+  list.hidden = true;
+  const fold = open => { list.hidden = !open; pick.classList.toggle('open', open); };
+  pick.onclick = () => fold(list.hidden);
+  list.append(...order.map(n => {
+    const o = el('button', 'agOpt', agName(n), el('span', 'st ' + loadOf(n)));
+    o.type = 'button';
+    o.onclick = () => {
+      agent.value = n;
+      pick.replaceChildren(agName(n), icon('chev'));
+      pick.classList.add('set');
+      list.querySelectorAll('.agOpt').forEach(x => x.classList.toggle('on', x === o));
+      fold(false);
+    };
+    return o;
+  }));
   ok.type = 'submit';
-  const f = el('form', '', link, agent, el('div', 'row', ok));
+  const f = el('form', '', link, pick, list, el('div', 'row', ok));
   f.onsubmit = async e => {
     e.preventDefault();
+    if (!agent.value) return fold(true); // no agent picked: the list, not a request
     [ok.disabled, err.textContent] = [true, ''];
     try {
       const r = await api('/api/invite/join', {code: link.value, agent: agent.value});
