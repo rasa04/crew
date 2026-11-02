@@ -567,6 +567,12 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
   transition: opacity .18s ease-out, scale .26s cubic-bezier(.2, .8, .2, 1), translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
 @starting-style { :is(#sortMenu, #pickMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
+@media (max-width: 700px) { /* the name keeps its width: the ticket's arrow runs in the name's line, cut with it; the rail fades where it runs on */
+  body.shared main header { padding-left: 18px; } /* a shared room has no way back to keep room for */
+  #title a { display: inline; }
+  #title a svg { vertical-align: -2px; margin-left: 4px; }
+  #hTrack { padding-right: 20px; -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+}
 .node.todo svg { opacity: .5; }
 .node.ok { --c: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 24%, var(--panel)); }
 .node.fail { --c: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 28%, var(--panel)); }
@@ -739,6 +745,7 @@ main header.mode > .icon.cur > svg.back { display: block; animation: swapIn .28s
 @keyframes swapIn { from { opacity: 0; rotate: -90deg; scale: .6; } }
 main header.mode .icon .label { max-width: 0; opacity: 0; } /* the mode says until when itself: the words fold away, the buttons gliding after them */
 main header .icon .label:empty { display: none; }
+@media (max-width: 700px) { main header .icon .label { display: none; } } /* narrow, a live link says until when in its tip, the button its tint alone: the name keeps its width */
 .icon .label:empty { display: none; }
 /* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
 #headMode { display: none; }
@@ -869,6 +876,11 @@ main.scheme .msg.mine .bubble { background: color-mix(in srgb, var(--mine) 85%, 
 main.scheme .bubble.ask.need { background: color-mix(in srgb, var(--amber-bg) 88%, transparent); }
 main.scheme :is(.sys .pill, .ev .card) { background: color-mix(in srgb, var(--hover) 85%, transparent); }
 main.scheme #feed::before { display: none; } /* under the tree, not the island: no band, the talk fades into the room */
+@media (max-width: 700px), (hover: none) { /* no room beside the tree: the talk lies on a band of the room's own, the tree scrolling above it; tucked, its words dim, not the band */
+  main.scheme #log { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+  main.scheme.panning #log { opacity: 1; }
+  main.scheme.panning #log > li { opacity: .3; }
+}
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 @media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
@@ -876,7 +888,7 @@ body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-tem
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and over it where they meet, over the scheme, clear of its column */
-@media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
+@media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 160px); } }
 .schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; filter: drop-shadow(0 0 3px var(--bg)) drop-shadow(0 0 1px var(--bg)); } /* no backing: a halo of the room keeps it legible over the tree */
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
 .schZoom .icon { padding: 4px; }
@@ -960,7 +972,13 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
 .schLegend svg.chain { width: 34px; height: 10px; overflow: visible; }
-@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } } /* narrow, the column keeps the zoom alone */
+.schKey { display: none; }
+@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } /* narrow, the column keeps the zoom alone, under the island: beside it, the island's name and the zoom ran into each other */
+  .schSide { top: calc(var(--head) + 4px); }
+  .schKey { display: inline-flex; align-self: flex-end; margin: -6px -4px 0 0; } /* and a key under it that opens the legend, on a card of its own */
+  .schSide.key .schLegend { display: flex; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .schSide.key { align-items: flex-end; } /* the zoom keeps its place at the right, the legend opening leftwards under it */
+  .schSide.key .schKey { color: var(--accent-text); } }
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1013,7 +1031,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 #viewer::backdrop { background: rgb(0 0 0 / .88); }
 #viewer img { max-width: 94vw; max-height: calc(100dvh - 96px); object-fit: contain; border-radius: 8px; cursor: zoom-in; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 #viewer.full { overflow: auto; align-items: flex-start; justify-content: flex-start; }
-#viewer.full img { max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
+#viewer.full img { flex: none; max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
 #viewer .vbar { position: fixed; top: 12px; right: 16px; left: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: #fff; font-size: calc(13px * var(--fs, 1)); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
 #viewer .vbar > * { pointer-events: auto; }
 #viewer .vbar .name { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
@@ -1069,6 +1087,13 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .linkCopy.done { color: var(--green); }
 .linkCopy svg { width: 13px; height: 13px; }
 @media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
+/* A finger's touch: 40 px to hit round a room's small controls, drawn as they are; an answer and a name to mention, taller. */
+@media (pointer: coarse) {
+  main header .icon, .msg > .copy, .acts .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon { position: relative; }
+  :is(main header .icon, #backBtn, .msg > .copy, .acts .copy, .md .codeBox .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon)::before { content: ''; position: absolute; inset: -6px; }
+  :is(.schZoom :is(.icon, .schPct), .field dt .icon)::before { inset: -9px -6px; }
+  :is(.ask, .askItem, .pin) .opts button, #suggest button { min-height: 36px; }
+}
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* Agents talking among themselves are told quieter, so what is said to this human stands out; a hover brings one up. */
 .bubble.aside { background: color-mix(in srgb, var(--bubble) 45%, transparent); color: var(--muted); font-size: .92em; }
@@ -1124,7 +1149,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md .table { overflow-x: auto; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: calc(13px * var(--fs, 1)); }
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
-.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: normal; } /* a word whole: a table too wide scrolls in its frame, not cut mid-letter */
 .md tbody tr:last-child td { border-bottom: 0; }
 .md a, aside a, .ev a { color: var(--link); text-decoration: none; }
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -1270,9 +1295,11 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
    The composer clips its right side, so it comes from the edge. */
 #composer { overflow-x: clip; } /* a clip, not hidden: the parked box makes no overflow the page could be scrolled to */
 /* Gone, it gives back its height (--boxh): dock() moves the feed's end at once and glides what moved, so a reader at the newest sees the feed come down and go up with it. */
+@media (hover: hover) and (pointer: fine) { /* a touch screen has no key to bring it back: there the box stays, as a messenger's does */
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 52px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { pointer-events: auto; }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
+}
 #text { transition: opacity .3s; }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
@@ -1406,6 +1433,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 16px; display: flex; flex-direction: column; }
 body.noroom aside { display: none; }
 aside section { padding: 14px 0; }
+@media (max-width: 700px) { body.info main ~ aside { top: 76px; border-top-left-radius: 16px; } body.info #composer { visibility: hidden; } } /* the panel comes in under the header's island, not behind it, and the box steps away from it */
 aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* between sections; none above the first one shown */
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
@@ -1541,6 +1569,7 @@ aside summary:hover { color: var(--fg); }
 .field dt .icon { margin-left: auto; padding: 4px; opacity: 0; }
 .field dt .icon svg { width: 14px; height: 14px; }
 .field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
+@media (hover: none) { .field dt .icon { opacity: .6; } } /* no hover to show it: the pencil stays in sight */
 .field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .field dd.long { cursor: pointer; }
 .field dd.open { display: block; }
@@ -1622,7 +1651,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><div class="schLegend"></div></div></div></div>
+  <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><button class="icon schKey" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><div class="schLegend"></div></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1693,7 +1722,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -1746,7 +1775,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -3137,7 +3166,7 @@ document.body.append(viewer);
 function viewPic(a) {
   const img = el('img');
   [img.src, img.alt] = [a.href, a.querySelector('img')?.alt || ''];
-  img.onclick = () => viewer.classList.toggle('full');
+  img.onclick = () => { img.style.width = ''; viewer.classList.toggle('full'); };
   const x = el('button', 'x', '×');
   [x.type, x.title] = ['button', T.close];
   x.onclick = () => viewer.close();
@@ -3147,6 +3176,35 @@ function viewPic(a) {
   if (!viewer.open) viewer.showModal();
 }
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+// Two fingers on a touch screen zoom the picture about their middle, at its own size and scrolling as a click
+// shows it; back under the window's width it fits again. The page itself does not zoom: the viewport and touch-action.
+{
+  let d0 = 0, w0 = 0, fit = 0;
+  const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+  viewer.addEventListener('touchstart', e => {
+    const img = viewer.querySelector('img');
+    if (e.touches.length !== 2 || !img) return;
+    [d0] = two(e.touches);
+    w0 = img.offsetWidth;
+    if (!viewer.classList.contains('full')) fit = w0;
+  }, {passive: true});
+  viewer.addEventListener('touchmove', e => {
+    const img = viewer.querySelector('img');
+    if (e.touches.length !== 2 || !d0 || !img) return;
+    e.preventDefault();
+    const [d, x, y] = two(e.touches), r = img.getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    viewer.classList.add('full');
+    img.style.width = Math.min(img.naturalWidth * 4, w0 * d / d0) + 'px';
+    const n = img.getBoundingClientRect();
+    viewer.scrollBy(n.left + fx * n.width - x, n.top + fy * n.height - y); // the point under the fingers stays there
+  }, {passive: false});
+  for (const t of ['touchend', 'touchcancel']) viewer.addEventListener(t, e => {
+    if (e.touches.length >= 2 || !d0) return;
+    d0 = 0;
+    const img = viewer.querySelector('img');
+    if (img && img.offsetWidth <= fit) { img.style.width = ''; viewer.classList.remove('full'); }
+  });
+}
 viewer.addEventListener('keydown', e => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   const pics = [...document.querySelectorAll('.files a.pic')], next = pics[pics.indexOf(viewer.at) + (e.key === 'ArrowRight' ? 1 : -1)];
@@ -3531,9 +3589,10 @@ function sure(at, q, note, yes, go) {
 // room: a row that comes, goes or changes moves nothing under its reader. A reader at
 // the newest stays there as the box grows (text, a picture).
 let dockGone = null;
+const parks = matchMedia('(hover: hover) and (pointer: fine)'); // the box parks only where a key brings it back
 function dock() {
   const box = $('#composer .box');
-  const gone = box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
+  const gone = parks.matches && box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
   const toggled = dockGone !== null && gone !== dockGone;
@@ -3557,6 +3616,17 @@ function glideFrom(ref, y) {
   if (Math.abs(d) > .5 && !still()) log.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
 }
 new ResizeObserver(dock).observe($('#composer'));
+// The on-screen keyboard takes the window's foot: the page keeps to what is left above it, the box over the keys and
+// the header on top, where a phone would pan the whole page up under them instead.
+if (window.visualViewport) {
+  const vv = visualViewport, fit = () => {
+    const keys = vv.scale < 1.01 && innerHeight - vv.height > 1;
+    document.body.style.height = keys ? vv.height + 'px' : '';
+    if (keys && scrollY) scrollTo(0, 0);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?:, a run up to \S+)?(?: until (.+?))?: ([\s\S]+)$/;
@@ -4907,7 +4977,8 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   const [ox, oy] = origin();
   [c.scrollLeft, c.scrollTop] = [ox + p.offsetWidth * zoom / 2 - (v.l + v.r) / 2, oy - v.t];
 };
-[[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
+$('.schKey').onclick = () => $('.schSide').classList.toggle('key');
+[[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW], [$('.schKey'), T.schemeKey]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
   // moving: the space is being moved, the talk steps back; it is back once the talk is scrolled or the box is written in.
@@ -4925,6 +4996,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   // The wheel that brings the talk back only brings it back, and the talk grows before it scrolls: both at once shook it.
   const tucked = () => $('main').classList.contains('panning') || performance.now() - backAt < 300;
   $('#log').addEventListener('wheel', e => { if (tucked()) { e.preventDefault(); back(); } }, {passive: false});
+  $('#log').addEventListener('touchstart', e => { if (tucked() && e.target.closest('li')) back(); }, {passive: true}); // a finger has no wheel: a touch on the talk brings it back
   $('#composer').addEventListener('focusin', back);
   $('#composer').addEventListener('input', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
@@ -4951,9 +5023,19 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
     pan(e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k, e.shiftKey && !e.deltaX ? 0 : e.deltaY * k); // a mouse's wheel with Shift goes sideways
   }, {passive: false}); // above it, the wheel and a trackpad move the space, both ways at once
   c.addEventListener('scroll', () => requestAnimationFrame(schemeLegend), {passive: true}); // the legend speaks the words of the section in view
-  let z0 = 1; // Safari pinches by gestures
+  let z0 = 1, d0 = 0; // Safari pinches by gestures; a touch screen by two fingers, d0 apart as they landed
   c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
-  c.addEventListener('gesturechange', e => { e.preventDefault(); moving(); pinch(z0 * e.scale / (pinchZ || zoom), ...at(e)); });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); if (!d0) { moving(); pinch(z0 * e.scale / (pinchZ || zoom), ...at(e)); } }); // a phone's Safari sends both: the fingers have it
+  const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), ...at({clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2})];
+  c.addEventListener('touchstart', e => { if (e.touches.length === 2) { [d0] = two(e.touches); z0 = pinchZ || zoom; } }, {passive: true});
+  c.addEventListener('touchmove', e => { // one finger scrolls the space as the page does, two zoom it about their middle
+    moving();
+    if (e.touches.length !== 2 || !d0) return;
+    e.preventDefault();
+    const [d, x, y] = two(e.touches);
+    pinch(z0 * d / d0 / (pinchZ || zoom), x, y);
+  }, {passive: false});
+  for (const t of ['touchend', 'touchcancel']) c.addEventListener(t, e => { if (e.touches.length < 2) d0 = 0; });
   c.onpointerdown = e => { // the mouse drags the tree about by its empty ground
     if (e.pointerType !== 'mouse' || e.button || e.target.closest('.sBox')) return;
     let [lx, ly] = [e.clientX, e.clientY];
@@ -5988,7 +6070,7 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // anyone this device knows, not only the open room's people (an answer on Home is in another room).
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
-text.oninput = () => { edited(); if (!text.firstChild) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back
+text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
 // A letter, a digit, an @ or any sign typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
 document.addEventListener('keydown', e => {
   const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
