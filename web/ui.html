@@ -71,7 +71,7 @@ ul { list-style: none; margin: 0; padding: 0; }
    settings their tabs stand in the lists' place, and the human's island is the way back. */
 nav { grid-area: nav; --side: var(--isle); --card: var(--isle-card); overflow: hidden; padding: 14px 10px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 nav > .brand, #pipeSec, #setNav, #prefs { flex: none; }
-#pipeSec, #roomsSec, #setNav, #prefs { background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, .22), inset 0 1px 0 rgb(255 255 255 / .05); }
+#pipeSec, #roomsSec, #setNav, #prefs { background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); } /* no shadow cast: the column is the islands alone, no halo of a box behind them */
 #pipeSec { padding: 12px 12px 4px; }
 #roomsSec { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 10px; }
 #setNav { display: none; padding: 12px 8px 8px; }
@@ -1515,7 +1515,11 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #sure b { display: block; font-weight: 600; overflow-wrap: anywhere; }
 #sure p { margin: 3px 0 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
 #sure .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
-#sure input { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
+#sure :is(input, select) { width: 100%; margin-top: 10px; padding: 6px 10px; background: var(--bg); font-size: calc(13px * var(--fs, 1)); }
+#sure select { appearance: none; -webkit-appearance: none; font: inherit; font-size: calc(13px * var(--fs, 1)); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding-right: 30px; cursor: pointer;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; }
+#sure select:focus { outline: none; border-color: var(--muted); }
+#sure select:invalid { color: var(--muted); } /* the prompt, until an agent is picked */
 #sure:has(form) { width: 300px; }
 #sure button { padding: 4px 13px; border-radius: 999px; }
 #tip.rich { white-space: normal; }
@@ -2355,7 +2359,6 @@ const hoverStep = k => { trackHover = k; if (lastSt) showTrack(lastSt.card); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && trackPick) pickStep(''); });
 document.addEventListener('pointerdown', e => { if (trackPick && !e.target.closest('#hTrack .node')) pickStep(''); }, true);
 // A press on what opened a floating box closes it: the press shut it already, on the way in.
-const justShut = box => performance.now() - (box.closedAt || 0) < 400;
 // plain takes Markdown marks out of a line shown as a preview.
 const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/^\s*(#+|>|[-*+]|\d+[.)])\s+/, '');
 // drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
@@ -2600,16 +2603,11 @@ function sortBtn(f) {
   b.type = 'button';
   b.setAttribute('aria-label', T.sortRooms);
   b.onkeydown = e => e.stopPropagation(); // Enter opens the menu, not the room or the folder
-  // Pressed again, the menu it opened closes: a press outside it closes it before the click comes, so it is told at the press.
-  let was = false;
-  b.onpointerdown = () => { was = sortMenu.matches(':popover-open') && sortMenu.dataset.of === f; };
   b.onclick = e => {
     e.preventDefault();
     e.stopPropagation();
-    const shut = was || sortMenu.matches(':popover-open') && sortMenu.dataset.of === f;
-    was = false;
-    if (shut) { if (sortMenu.matches(':popover-open')) sortMenu.hidePopover(); return; }
-    sortMenu.dataset.of = f;
+    if (sortMenu.at === f && wasOpen(sortMenu)) return shut(sortMenu); // pressed again, its menu shuts (the list drawn anew in between, the button is another)
+    sortMenu.at = f;
     const base = (f && folderSort['']) || {by: 'time', up: false}, s = folderSort[f] || base;
     sortMenu.replaceChildren(el('div', 'h', T.sortRooms), ...Object.keys(ORDERS).map(k => {
       const o = el('button', k === s.by ? 'on' : '', T.sortBy[k], k === s.by ? el('span', 'dir', s.up ? '↑' : '↓') : null);
@@ -3739,9 +3737,8 @@ sureBox.id = 'sure';
 sureBox.setAttribute('popover', 'auto');
 document.body.append(sureBox);
 // A press on what opened the box closes it: the press shut it already, on the way in.
-sureBox.addEventListener('toggle', e => { if (e.newState === 'closed') sureBox.closedAt = performance.now(); });
 function popAt(at, ...kids) {
-  if (sureBox.at === at && justShut(sureBox)) return false;
+  if (sureBox.at === at && wasOpen(sureBox)) return shut(sureBox), false; // its button pressed again shuts it
   sureBox.at = at;
   sureBox.replaceChildren(...kids);
   sureBox.showPopover();
@@ -5554,15 +5551,22 @@ function toggle(label, on, flip) {
 }
 // pickMenu: the choices of a pill, dropping under it, the one in force marked; a click elsewhere or Esc drops it.
 const pickMenu = el('div', '');
+// What a press found open: the press shuts a menu or a box before its click comes, and that click, on the button
+// that opened it, leaves it shut. A key has no press: what it finds open is what it closes.
+for (const box of [sortMenu, sureBox, pickMenu]) {
+  addEventListener('pointerdown', () => { box.openAtPress = box.matches(':popover-open'); }, true);
+  addEventListener('click', () => setTimeout(() => { box.openAtPress = false; }), true);
+}
+const wasOpen = box => box.openAtPress || box.matches(':popover-open');
+const shut = box => { if (box.matches(':popover-open')) box.hidePopover(); };
 [pickMenu.id, pickMenu.popover] = ['pickMenu', 'auto'];
 document.body.append(pickMenu);
 pickMenu.addEventListener('toggle', e => {
   if (e.newState !== 'closed') return;
-  pickMenu.closedAt = performance.now();
   pickMenu.at?.setAttribute('aria-expanded', 'false');
 });
 function menuAt(at, title, options, now, choose) {
-  if (pickMenu.at === at && justShut(pickMenu)) return; // the press that shut it opens nothing
+  if (pickMenu.at === at && wasOpen(pickMenu)) return shut(pickMenu); // its button pressed again shuts it
   pickMenu.at = at;
   pickMenu.replaceChildren(el('div', 'h', title), ...options.map(([v, text]) => {
     const o = el('button', v === now ? 'on' : '', el('span', 'swho', text), v === now ? icon('check') : null);
@@ -6662,17 +6666,17 @@ const joinBtn = el('button', 'joinBtn', glyph('join'));
 joinBtn.type = 'button';
 tip(joinBtn, T.joinChat);
 joinBtn.onclick = () => {
-  const link = el('input'), agent = el('input'), list = el('datalist'), ok = el('button', 'go', glyph('join'), T.joinGo), err = el('p', 'bad');
-  [link.placeholder, agent.placeholder, list.id, link.required, agent.required] = [T.joinLink, T.joinAgent, 'joinAgents', true, true];
-  agent.setAttribute('list', 'joinAgents');
-  list.append(...myAgents.map(n => Object.assign(el('option'), {value: n})));
+  const link = el('input'), agent = el('select'), ok = el('button', 'go', glyph('join'), T.joinGo), err = el('p', 'bad');
+  [link.placeholder, link.required, agent.required] = [T.joinLink, true, true];
+  agent.append(Object.assign(el('option', '', T.joinAgent), {value: '', disabled: true, selected: true}), // the prompt, never a choice
+    ...myAgents.map(n => Object.assign(el('option', '', shown(n)), {value: n})));
   ok.type = 'submit';
-  const f = el('form', '', link, agent, list, el('div', 'row', ok));
+  const f = el('form', '', link, agent, el('div', 'row', ok));
   f.onsubmit = async e => {
     e.preventDefault();
     [ok.disabled, err.textContent] = [true, ''];
     try {
-      const r = await api('/api/invite/join', {code: link.value, agent: agent.value.trim()});
+      const r = await api('/api/invite/join', {code: link.value, agent: agent.value});
       sureBox.hidePopover();
       go(r.room);
     } catch (x) { err.textContent = x.message; } finally { ok.disabled = false; }
