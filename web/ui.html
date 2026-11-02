@@ -2,7 +2,8 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#151515" media="(prefers-color-scheme: dark)"> <!-- the bars of an installed app, the page's own colour -->
 <title>Crew</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%231f1c28'/%3E%3Cpath d='M22 41L32 21M42 41L32 21M22 41H42' stroke='%238e6bff' stroke-width='5'/%3E%3Ccircle cx='32' cy='20' r='10' fill='%23c6b3ff'/%3E%3Ccircle cx='19' cy='44' r='8' fill='%238e6bff'/%3E%3Ccircle cx='45' cy='44' r='8' fill='%238e6bff'/%3E%3C/svg%3E"> <!-- the crew: a person and two agents, tied together -->
 <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icon.png"> <!-- an app for a phone's home screen: an iPhone takes Web Push only there -->
@@ -44,7 +45,7 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: calc(14px * var
   display: grid; grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) 300px; grid-template-areas: "nav feed info"; height: 100vh; overflow: hidden; }
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
 /* The room list's edge drags it wider; a double click puts it back. */
-#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; }
+#navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; touch-action: none; } /* a finger's drag is the grip's, not a pan */
 /* No line along the edge: a short bead where the pointer is, longer while it pulls. */
 #navGrip i { position: absolute; left: 3px; top: calc(var(--gy, 50vh) - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; scale: 1 .5;
   transition: opacity .2s, scale .3s cubic-bezier(.2, .9, .3, 1.4); pointer-events: none; }
@@ -78,7 +79,8 @@ nav > .brand, #pipeSec, #setNav, #prefs { flex: none; }
 body.settings #setNav { display: block; }
 body.settings :is(#pipeSec, #roomsSec) { display: none; }
 #pipeSec, #roomsSec, #setNav { animation: rise .35s cubic-bezier(.2, .8, .2, 1); } /* each rises in as it shows again */
-.brand { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 4px; flex-wrap: wrap; }
+.brand { display: flex; align-items: baseline; gap: 8px; padding: 2px 8px 4px; white-space: nowrap; container-type: inline-size; } /* one line: the cache's share gives way */
+@container (max-width: 240px) { #noOrch:not([hidden]) ~ #cache { display: none; } } /* no room for both: the warning stays */
 .brand b { font-size: calc(18px * var(--fs, 1)); letter-spacing: -.01em; }
 /* The bottom: who this is, and the way into the settings. */
 #prefs { margin-top: auto; padding: 5px; } /* at the bottom, the rooms' island there or not */
@@ -323,7 +325,43 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .rrow:hover .sdrop, .rrow .sdrop:focus-visible { opacity: 1; }
 .rrow .sdrop:hover { background: var(--red-bg); color: var(--red); }
 .rrow .sdrop.none { visibility: hidden; }
-@container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { justify-content: flex-start; } }
+@container (max-width: 600px) { .rrow { flex-wrap: wrap; } .chips { order: 1; flex-basis: 100%; justify-content: flex-start; } } /* the rule and its drop on a line, its chips under them */
+/* Sign-in: the account's form, then a row a passkey, a session, an address, its mark on the left. */
+.rrow > .lic { width: 32px; height: 32px; border-radius: 10px; } .rrow > .lic svg { width: 16px; height: 16px; }
+.rname b { font-weight: 600; }
+.rname code { overflow-wrap: anywhere; font-size: calc(12.5px * var(--fs, 1)); }
+.rname .here { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); font-size: calc(11px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
+.endBtn { flex: none; padding: 5px 13px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); transition: background .18s, border-color .18s, color .18s; }
+.endBtn:hover { border-color: color-mix(in srgb, var(--red) 40%, transparent); background: var(--red-bg); color: var(--red); }
+#settingsPage .rrow > .copyBtn { flex: none; border: 1px solid var(--line); font-size: calc(12.5px * var(--fs, 1)); }
+.pwForm .flds { margin-bottom: 14px; }
+.pwAct { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.scard :is(.pwAct, .pkAdd) > p { margin: 0; font-size: calc(12.5px * var(--fs, 1)); }
+.pkAdd > p { flex-basis: 100%; }
+.scard > .hint:last-child { margin-bottom: 0; }
+.scard p.bad { color: var(--red); } .scard p.ok { color: var(--green); } .scard p:is(.bad, .ok):empty { display: none; }
+.pkAdd { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.shead + .pkAdd { margin-top: 0; padding-top: 2px; border-top: 0; }
+.pkAdd .fld { flex: 1 1 200px; } .pkAdd .addBtn { align-self: flex-end; }
+/* Signed out, the page is its login alone: a glass card over the sky, the page's own fields and buttons. */
+body.signin { display: block; overflow-y: auto; }
+body.signin > :not(#login, #curtain) { display: none !important; }
+#login { min-height: 100%; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+#login form { width: min(380px, 100%); margin: 0; padding: 26px 24px 24px; display: flex; flex-direction: column; gap: 14px; animation: rise .52s cubic-bezier(.2, .8, .2, 1) both; }
+#login .lhead { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+#login .lhead img { flex: none; width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 8px 22px -10px color-mix(in srgb, var(--accent) 90%, transparent); }
+#login h1 { margin: 0; font-size: calc(21px * var(--fs, 1)); font-weight: 700; letter-spacing: -.015em; }
+#login .lhead p, #login .why { margin: 2px 0 0; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; }
+#login .why { margin: 0; text-align: center; }
+#login .fld input { padding: 10px 12px; font-size: max(16px, calc(14px * var(--fs, 1))); } /* 16 px: a phone does not zoom into the field */
+#login :is(.go, .pk) { justify-content: center; padding: 10px 16px; font-size: calc(14px * var(--fs, 1)); }
+#login .pk { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 55%, transparent); font-weight: 600; transition: background .18s, border-color .18s; }
+#login .pk:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); background: var(--accent-bg); }
+#login .pk svg { width: 16px; height: 16px; color: var(--accent-text); }
+#login .or { display: flex; align-items: center; gap: 10px; margin: -2px 0; color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
+#login .or::before, #login .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+#login .bad { margin: 0; color: var(--red); font-size: calc(12.5px * var(--fs, 1)); text-align: center; } #login .bad:empty { display: none; }
+#login button:disabled { opacity: .5; cursor: default; filter: none; }
 /* Connections: a tile a service, its light green when it answers, amber when it waits on the human, red when it failed. */
 .ctiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
 .ctile { display: flex; align-items: center; gap: 11px; min-width: 0; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 50%, transparent); transition: border-color .2s, translate .2s; }
@@ -405,10 +443,18 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .stepRail .on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px currentColor; }
 .stepRail .on > span:last-child { color: var(--fg); font-weight: 600; }
 .railRow { display: flex; flex-wrap: wrap; gap: 10px; }
-.railRow > .stepRail:first-child { flex: 1 1 480px; min-width: 0; } /* a phone's narrow page puts the aside under the track */
+.railRow > .stepRail:first-child { flex: 1 1 480px; min-width: 0; }
 .stepRail.aside { --n: 1; flex: 0 0 72px; padding-left: 10px; border-left: 1px dashed var(--line); }
 .stepRail.aside::before { display: none; }
 .stepRail.aside .some { --c: var(--muted); }
+@container (max-width: 600px) { /* narrow, the rail keeps its line, the aside beside it, and scrolls sideways under smaller dots */
+  .railRow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -5px 0; padding: 5px 0; } /* room for the picked step's ring */
+  .railRow::-webkit-scrollbar { display: none; }
+  .railRow > .stepRail:first-child { min-width: calc(var(--n) * 54px); } /* a step's short name whole */
+  .stepRail .dot { width: 32px; height: 32px; }
+  .stepRail::before { top: 17px; }
+  .stepRail.aside { flex-basis: 60px; padding-left: 8px; }
+}
 .trow { display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 12px; padding: 6px 14px; cursor: pointer; transition: background-color .12s; } /* a task in one line: its name, its status by its face */
 .trow .pres, .agRow .pres { position: relative; display: flex; flex: none; padding: 3px; margin: -3px; border-radius: 12px; }
 .trow .av { width: 22px; height: 22px; }
@@ -459,7 +505,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .devRow b { flex: 1 0 auto; font-weight: 500; } /* the name whole; a long state gives way */
 .devRow .sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Today's prompt-cache share on this machine. */
-#cache { margin-left: auto; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
+#cache { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; background: var(--hover); color: var(--muted); cursor: default; }
 #cache.low { color: var(--amber); background: var(--amber-bg); }
 #noOrch { font-size: calc(12px * var(--fs, 1)); line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--amber); background: var(--amber-bg); cursor: default; }
 .opts { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -567,6 +613,12 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
   transition: opacity .18s ease-out, scale .26s cubic-bezier(.2, .8, .2, 1), translate .26s cubic-bezier(.2, .8, .2, 1), display .26s allow-discrete, overlay .26s allow-discrete; }
 @starting-style { :is(#sortMenu, #pickMenu, #sure):popover-open { opacity: 0; scale: .96; translate: 0 var(--from, -4px); } }
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
+@media (max-width: 700px) { /* the name keeps its width: the ticket's arrow runs in the name's line, cut with it; the rail fades where it runs on */
+  body.shared main header { padding-left: 18px; } /* a shared room has no way back to keep room for */
+  #title a { display: inline; }
+  #title a svg { vertical-align: -2px; margin-left: 4px; }
+  #hTrack { padding-right: 20px; -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
+}
 .node.todo svg { opacity: .5; }
 .node.ok { --c: var(--green); color: var(--green); background: color-mix(in srgb, var(--green) 24%, var(--panel)); }
 .node.fail { --c: var(--red); color: var(--red); background: color-mix(in srgb, var(--red) 28%, var(--panel)); }
@@ -609,6 +661,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 @media (hover: none) { .watch .kick { opacity: .6; } }
 /* What a room's agent waits on: in the list under the name, and under the track. */
 .rooms .preview .wait { display: inline-flex; align-items: center; gap: 3px; }
+.rooms .preview :is(.wait, .stage, .stage > span) { flex: 0 1 auto; min-width: 0; }
+.rooms .preview :is(.wait, .stage > span) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long one cut with dots, as a question is */
 .q.wait svg, .waitNow svg { width: 11px; height: 11px; flex: none; } /* those two alone: a bare .wait is also a status block and a person's state, with icons of their own size */
 .waitNow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .badge { font-size: calc(11px * var(--fs, 1)); line-height: 18px; min-width: 18px; text-align: center; padding: 0 6px; border-radius: 9px; background: var(--hover); color: var(--muted); white-space: nowrap; }
@@ -739,6 +793,7 @@ main header.mode > .icon.cur > svg.back { display: block; animation: swapIn .28s
 @keyframes swapIn { from { opacity: 0; rotate: -90deg; scale: .6; } }
 main header.mode .icon .label { max-width: 0; opacity: 0; } /* the mode says until when itself: the words fold away, the buttons gliding after them */
 main header .icon .label:empty { display: none; }
+@media (max-width: 700px) { main header .icon .label { display: none; } } /* narrow, a live link says until when in its tip, the button its tint alone: the name keeps its width */
 .icon .label:empty { display: none; }
 /* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
 #headMode { display: none; }
@@ -815,18 +870,18 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 /* A link or a code made: buttons to copy it, a tick and «copied» for a moment; until when is on the header's button. */
 /* The copies sit in one glass capsule, pills alike; a hover lights one, a press gives, a copy rings green round it. */
 #headMode .seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--fg) 5%, transparent); }
-#headMode .copyBtn { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
+:is(#headMode, #settingsPage) .copyBtn { --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border: 0; border-radius: 999px; background: transparent; color: var(--fg); font-weight: 500;
   transition: background .2s, color .2s, scale .45s var(--spring); }
-#headMode .copyBtn:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
-#headMode .copyBtn:active { scale: .92; transition: scale .08s; }
-#headMode .copyBtn .ic { display: inline-grid; transition: translate .3s var(--spring); }
-#headMode .copyBtn:hover .ic { translate: 0 -1px; }
-#headMode .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s cubic-bezier(.3, 1.6, .5, 1); }
-#headMode .copyBtn svg { width: 14px; height: 14px; }
-#headMode .copyBtn .ic > :last-child, #headMode .copyBtn.copied .ic > :first-child { opacity: 0; scale: .4; rotate: -45deg; }
-#headMode .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; rotate: 0deg; }
-#headMode .copyBtn.copied { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); animation: ring .6s ease-out; }
+:is(#headMode, #settingsPage) .copyBtn:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+:is(#headMode, #settingsPage) .copyBtn:active { scale: .92; transition: scale .08s; }
+:is(#headMode, #settingsPage) .copyBtn .ic { display: inline-grid; transition: translate .3s var(--spring); }
+:is(#headMode, #settingsPage) .copyBtn:hover .ic { translate: 0 -1px; }
+:is(#headMode, #settingsPage) .copyBtn .ic > * { grid-area: 1 / 1; transition: opacity .18s, scale .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s cubic-bezier(.3, 1.6, .5, 1); }
+:is(#headMode, #settingsPage) .copyBtn svg { width: 14px; height: 14px; }
+:is(#headMode, #settingsPage) .copyBtn .ic > :last-child, :is(#headMode, #settingsPage) .copyBtn.copied .ic > :first-child { opacity: 0; scale: .4; rotate: -45deg; }
+:is(#headMode, #settingsPage) .copyBtn.copied .ic > :last-child { opacity: 1; scale: 1; rotate: 0deg; }
+:is(#headMode, #settingsPage) .copyBtn.copied { background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); animation: ring .6s ease-out; }
 @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 45%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
 #headMode .revoke { padding: 5px 12px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); background: none; transition: color .15s, background .15s, border-color .15s, scale .45s var(--spring, ease-out); }
 #headMode .revoke:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
@@ -869,6 +924,11 @@ main.scheme .msg.mine .bubble { background: color-mix(in srgb, var(--mine) 85%, 
 main.scheme .bubble.ask.need { background: color-mix(in srgb, var(--amber-bg) 88%, transparent); }
 main.scheme :is(.sys .pill, .ev .card) { background: color-mix(in srgb, var(--hover) 85%, transparent); }
 main.scheme #feed::before { display: none; } /* under the tree, not the island: no band, the talk fades into the room */
+@media (max-width: 700px), (hover: none) { /* no room beside the tree: the talk lies on a band of the room's own, the tree scrolling above it; tucked, its words dim, not the band */
+  main.scheme #log { background: color-mix(in srgb, var(--bg) 88%, transparent); }
+  main.scheme.panning #log { opacity: 1; }
+  main.scheme.panning #log > li { opacity: .3; }
+}
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 @media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
@@ -876,7 +936,7 @@ body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-tem
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and over it where they meet, over the scheme, clear of its column */
-@media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 130px); } }
+@media (max-width: 700px) { main.scheme #doing { right: calc(var(--gut) + 160px); } }
 .schSide { position: absolute; z-index: 1; top: 10px; right: var(--gut); display: flex; flex-direction: column; gap: 10px; padding: 4px 8px 6px; filter: drop-shadow(0 0 3px var(--bg)) drop-shadow(0 0 1px var(--bg)); } /* no backing: a halo of the room keeps it legible over the tree */
 .schZoom { display: flex; align-items: center; gap: 0; margin-left: -6px; }
 .schZoom .icon { padding: 4px; }
@@ -960,7 +1020,13 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 .schLegend > span:not(.ty) { display: grid; grid-template-columns: auto 1fr; align-items: baseline; } /* small and quiet: a line or a glyph and its word, one a line */
 .schLegend svg { width: 22px; height: 8px; margin-right: 5px; vertical-align: 0; }
 .schLegend svg.chain { width: 34px; height: 10px; overflow: visible; }
-@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } } /* narrow, the column keeps the zoom alone */
+.schKey { display: none; }
+@container (max-width: 720px) { .schLegend { display: none; } .schCanvas { --pl: 32px; --pr: 140px; } /* narrow, the column keeps the zoom alone, under the island: beside it, the island's name and the zoom ran into each other */
+  .schSide { top: calc(var(--head) + 4px); }
+  .schKey { display: inline-flex; align-self: flex-end; margin: -6px -4px 0 0; } /* and a key under it that opens the legend, on a card of its own */
+  .schSide.key .schLegend { display: flex; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+  .schSide.key { align-items: flex-end; } /* the zoom keeps its place at the right, the legend opening leftwards under it */
+  .schSide.key .schKey { color: var(--accent-text); } }
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
 #spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
@@ -1013,7 +1079,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 #viewer::backdrop { background: rgb(0 0 0 / .88); }
 #viewer img { max-width: 94vw; max-height: calc(100dvh - 96px); object-fit: contain; border-radius: 8px; cursor: zoom-in; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 #viewer.full { overflow: auto; align-items: flex-start; justify-content: flex-start; }
-#viewer.full img { max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
+#viewer.full img { flex: none; max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
 #viewer .vbar { position: fixed; top: 12px; right: 16px; left: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: #fff; font-size: calc(13px * var(--fs, 1)); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
 #viewer .vbar > * { pointer-events: auto; }
 #viewer .vbar .name { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
@@ -1069,6 +1135,13 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .linkCopy.done { color: var(--green); }
 .linkCopy svg { width: 13px; height: 13px; }
 @media (hover: none) { .copy, .md .codeBox .copy { opacity: .7; } }
+/* A finger's touch: 40 px to hit round a room's small controls, drawn as they are; an answer and a name to mention, taller. */
+@media (pointer: coarse) {
+  main header .icon, .msg > .copy, .acts .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon { position: relative; }
+  :is(main header .icon, #backBtn, .msg > .copy, .acts .copy, .md .codeBox .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon)::before { content: ''; position: absolute; inset: -6px; }
+  :is(.schZoom :is(.icon, .schPct), .field dt .icon)::before { inset: -9px -6px; }
+  :is(.ask, .askItem, .pin) .opts button, #suggest button { min-height: 36px; }
+}
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* Agents talking among themselves are told quieter, so what is said to this human stands out; a hover brings one up. */
 .bubble.aside { background: color-mix(in srgb, var(--bubble) 45%, transparent); color: var(--muted); font-size: .92em; }
@@ -1124,7 +1197,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md .table { overflow-x: auto; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; }
 .md table { border-collapse: collapse; width: 100%; font-size: calc(13px * var(--fs, 1)); }
 .md th { background: var(--inset); font-weight: 600; text-align: left; }
-.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: normal; } /* a word whole: a table too wide scrolls in its frame, not cut mid-letter */
 .md tbody tr:last-child td { border-bottom: 0; }
 .md a, aside a, .ev a { color: var(--link); text-decoration: none; }
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
@@ -1270,9 +1343,11 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
    The composer clips its right side, so it comes from the edge. */
 #composer { overflow-x: clip; } /* a clip, not hidden: the parked box makes no overflow the page could be scrolled to */
 /* Gone, it gives back its height (--boxh): dock() moves the feed's end at once and glides what moved, so a reader at the newest sees the feed come down and go up with it. */
+@media (hover: hover) and (pointer: fine) { /* a touch screen has no key to bring it back: there the box stays, as a messenger's does */
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 52px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { pointer-events: auto; }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
+}
 #text { transition: opacity .3s; }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
@@ -1406,6 +1481,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 aside { grid-area: info; background: var(--side); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 16px; display: flex; flex-direction: column; }
 body.noroom aside { display: none; }
 aside section { padding: 14px 0; }
+@media (max-width: 700px) { body.info main ~ aside { top: 76px; border-top-left-radius: 16px; } body.info #composer { visibility: hidden; } } /* the panel comes in under the header's island, not behind it, and the box steps away from it */
 aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* between sections; none above the first one shown */
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
@@ -1541,6 +1617,7 @@ aside summary:hover { color: var(--fg); }
 .field dt .icon { margin-left: auto; padding: 4px; opacity: 0; }
 .field dt .icon svg { width: 14px; height: 14px; }
 .field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
+@media (hover: none) { .field dt .icon { opacity: .6; } } /* no hover to show it: the pencil stays in sight */
 .field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .field dd.long { cursor: pointer; }
 .field dd.open { display: block; }
@@ -1565,19 +1642,54 @@ aside summary:hover { color: var(--fg); }
   body.info aside { --side: var(--panel); display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
 }
 /* A phone shows one screen: the list of rooms, or what was opened from it, with a way back. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { /* a phone on its side is a phone too */
   body, body.noroom, body.shared { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); height: 100dvh; }
   body.home { grid-template-areas: "nav"; }
   body:not(.home) nav, body.home main { display: none; }
   nav { border-right: 0; }
   #navGrip { display: none; }
   main { --gut: 12px; }
-  main header { padding-left: 46px; }
+  body:not(.shared) main header { padding-left: 46px; } /* the way back's place; a shared room has none */
+  nav > .brand b::after { content: '›'; margin-left: 5px; color: var(--muted); font-weight: 400; } /* the name opens Crew's page */
   body:not(.shared) #backBtn { display: inline-grid; position: absolute; top: 22px; left: calc(var(--gut) + 6px); z-index: 4; } /* in the header's island */
-  #settingsPage { padding-top: 48px; }
+  #settingsPage { padding: 10px var(--gut) 56px; }
+  #homePage { padding-top: 40px; }
+  body.noroom:not(.settings) #backBtn { border: 1px solid var(--line); border-radius: 50%; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 6px 18px rgba(0, 0, 0, .25); } /* no header's island on Crew's page: glass of its own over what scrolls */
+  #err { top: 76px; bottom: auto; } /* under the header's island, off the answers and the box */
+  body.offline::after { top: 72px; }
   .bubble { max-width: 88%; }
 }
 #backBtn { display: none; flex: none; }
+/* On a phone the settings' tabs ride over the page in an island, by the way back, as a room's header does; cut short
+   with a fade where more of them scroll. */
+.setIsle { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: 56px; padding: 0 8px 0 40px; border: 1px solid var(--line); border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+.setIsle .setTabs { flex: 1; min-width: 0; margin: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); }
+.setIsle .setTabs::-webkit-scrollbar { display: none; }
+.setIsle .setTabs button { padding: 8px 12px; }
+/* A phone on its side: the column scrolls whole, or its rooms would get a sliver under the pipeline. */
+@media (max-height: 500px) and (pointer: coarse) {
+  nav { overflow-y: auto; }
+  #roomsSec { flex: none; overflow: visible; }
+}
+/* A finger takes 40 px: on a touch screen the small controls' hit areas grow to it. */
+@media (pointer: coarse) {
+  #navGrip { width: 24px; translate: -7px 0; } #navGrip i { left: 10px; }
+  :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button)::before { inset: -10px -6px; }
+  #roomsSec h3 .joinBtn + .sortBtn { margin-left: 12px; }
+  .roomActs { gap: 12px; }
+  .fold::before { inset: -12px -8px -12px -11px; } /* the gap before the title, not the title */
+  :is(.sex, .sdrop, .switch, .person .kick)::before { content: ''; position: absolute; inset: -9px; }
+  :is(.rec, .rrow) .sdrop, .person .kick { position: relative; }
+  .person .lead::before { inset: -12px; }
+  .rchip { padding: 9px 13px; }
+}
+/* An app on a phone's home screen runs edge to edge: what stands at an edge keeps clear of the notch and the home bar. */
+body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+nav { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+#composer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 /* Reduced motion: everything that moves holds still. */
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
@@ -1622,7 +1734,7 @@ aside summary:hover { color: var(--fg); }
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
     <button id="infoBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg></button>
   </header>
-  <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><div class="schLegend"></div></div></div></div>
+  <div id="scheme" hidden><div class="schGrid"><div class="schCanvas"><div class="schSize"><div class="schPlane"></div></div></div><div class="schInfo"></div><div class="schSide"><span class="schZoom"><button class="icon schOut" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button class="schPct" type="button">100%</button><button class="icon schIn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button><button class="icon schFit" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8"/><path d="M9 19.8V15m0 0H4.2M9 15l-6 6"/><path d="M15 4.2V9m0 0h4.8M15 9l6-6"/><path d="M9 4.2V9m0 0H4.2M9 9 3 3"/></svg></button></span><button class="icon schKey" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></button><div class="schLegend"></div></div></div></div>
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
@@ -1677,13 +1789,29 @@ const T = RU ? {
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', waitYou: 'Ждут тебя', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
-  rights: 'Права',
+  rights: 'Права', signin: 'Вход',
+  auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
+    wrong: 'Неверное имя пользователя или пароль', wait: t => `Слишком много неудачных попыток: снова через ${t}`, none: 'Учётной записи ещё нет',
+    noneNote: 'Задай её в Crew на том компьютере — Настройки → Вход — или командой crew password в его терминале, потом обнови эту страницу.',
+    local: 'На этом компьютере: команда crew ui в терминале откроет Crew с входом.',
+    pkNo: 'Ключи доступа работают по https или на localhost: здесь — только пароль', pkNoBrowser: 'Этот браузер не умеет ключи доступа: здесь — только пароль',
+    pkCancel: 'Ключ доступа не выбран', pkBad: 'Ключ доступа не принят: возможно, его удалили', pkThere: 'Этот ключ уже добавлен',
+    acct: 'Имя и пароль', acctNote: set => set ? 'Новый пароль завершит все другие сеансы' : 'С ними другие устройства войдут в этот Crew',
+    pwOld: 'Текущий пароль', pwNew: 'Новый пароль', pwAgain: 'Ещё раз', pwSet: 'Задать', pwSave: 'Сменить', pwShort: 'Пароль — от 8 символов', pwDiffer: 'Пароли не совпадают',
+    pwOldBad: 'Текущий пароль не тот', pwSaved: 'Сохранено: другие сеансы завершены', pwFirst: 'Сохранено: теперь можно войти с другого устройства',
+    pks: 'Ключи доступа', pksNote: 'Вход без имени и пароля — отпечатком, лицом или PIN-кодом устройства. Ключ привязан к адресу, на котором создан',
+    pkName: 'Название', pkAdd: 'Добавить ключ', pkPwFirst: 'Сначала задай пароль: ключ входит в ту же учётную запись', pkAdded: t => `добавлен ${t}`,
+    pkDrop: 'Удалить ключ', pkDropQ: n => `Удалить ключ «${n}»?`, pkDropNote: 'Им больше не войти. С самого устройства он удаляется отдельно.',
+    sessions: 'Сеансы', sessionsNote: 'Устройства, вошедшие паролем или ключом. Сеанс живёт 30 дней с последнего захода', noSessions: 'Ни одно устройство пока не вошло',
+    here: 'это устройство', since: t => `вход ${t}`, seen: t => `был ${t}`, end: 'Завершить', endQ: 'Завершить сеанс?', endNote: 'Устройство выйдет и вернётся только паролем или ключом.',
+    signOut: 'Выйти', signOutQ: 'Выйти на этом устройстве?', signOutNote: 'Вернуться — паролем, ключом или ссылкой crew ui.',
+    addrs: 'Адреса', addrsNote: 'Где открыть этот Crew с другого устройства', addrsNone: 'Страница слушает только этот компьютер: CREW_UI_ADDR', https: 'https · ключи доступа работают'},
   rightSteps: 'Шаги дорожки', rightLease: 'Ресурсы', rightSkill: 'Скиллы', rightAdd: 'Добавить', resourcePh: 'ресурс', skillPh: 'скилл',
   connections: 'Подключения', pluginConns: 'Сервисы плагинов', mcp: 'MCP оркестратора', mcpNote: 'Серверы сессии оркестратора: их инструменты есть у его агентов', mcpSignIn: 'Войти — /mcp в сессии оркестратора', mcpGroups: {ready: 'Подключены', pending: 'Подключаются', auth: 'Нужен вход', failed: 'С ошибкой'}, nTools: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'инструмент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'инструмента' : 'инструментов'), tokenOk: 'токен есть', tokenNone: f => `положи токен в ${f}`,
   pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', roleOwn: 'как у роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
-  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов и настройки', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Имя, пол и роль сотрутся с этого устройства. Если агента с этим именем снова запустят, он вернётся в список.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1693,7 +1821,7 @@ const T = RU ? {
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
   stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
-  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
+  noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
   pipeline: 'Пайплайн', pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -1730,13 +1858,29 @@ const T = RU ? {
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', waitYou: 'Waiting for you', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
-  rights: 'Rights',
+  rights: 'Rights', signin: 'Sign-in',
+  auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
+    wrong: 'Wrong username or password', wait: t => `Too many failed attempts: try again in ${t}`, none: 'No account yet',
+    noneNote: 'Set one in Crew on that computer — Settings → Sign-in — or run crew password in its terminal, then reload this page.',
+    local: 'On this computer: crew ui in a terminal opens Crew signed in.',
+    pkNo: 'Passkeys work over https or on localhost: here, the password', pkNoBrowser: 'This browser has no passkeys: here, the password',
+    pkCancel: 'No passkey was picked', pkBad: 'The passkey was not accepted: it may have been removed', pkThere: 'This passkey is added already',
+    acct: 'Username and password', acctNote: set => set ? 'A new password ends every other session' : 'Other devices sign in to this Crew with them',
+    pwOld: 'Current password', pwNew: 'New password', pwAgain: 'Once more', pwSet: 'Set', pwSave: 'Change', pwShort: 'A password of 8 characters at least', pwDiffer: 'The passwords differ',
+    pwOldBad: 'The current password is wrong', pwSaved: 'Saved: every other session ended', pwFirst: 'Saved: other devices can sign in now',
+    pks: 'Passkeys', pksNote: "Sign in with no username or password: by the device's fingerprint, face or PIN. A passkey is bound to the address it was made at",
+    pkName: 'Name', pkAdd: 'Add a passkey', pkPwFirst: 'Set a password first: a passkey signs in to the same account', pkAdded: t => `added ${t}`,
+    pkDrop: 'Remove the passkey', pkDropQ: n => `Remove the passkey “${n}”?`, pkDropNote: 'It signs in no more. The device keeps it until it is removed there.',
+    sessions: 'Sessions', sessionsNote: 'Devices signed in by a password or a passkey. A session lasts 30 days since last used', noSessions: 'No device has signed in yet',
+    here: 'this device', since: t => `signed in ${t}`, seen: t => `seen ${t}`, end: 'End', endQ: 'End this session?', endNote: 'The device is signed out and gets back in by a password or a passkey alone.',
+    signOut: 'Sign out', signOutQ: 'Sign out on this device?', signOutNote: 'Back in by a password, a passkey or the crew ui link.',
+    addrs: 'Addresses', addrsNote: 'Where to open this Crew from another device', addrsNone: 'The page listens on this computer alone: CREW_UI_ADDR', https: 'https · passkeys work'},
   rightSteps: 'Track steps', rightLease: 'Resources', rightSkill: 'Skills', rightAdd: 'Add', resourcePh: 'resource', skillPh: 'skill',
   connections: 'Connections', pluginConns: "Plugins' services", mcp: "The orchestrator's MCP", mcpNote: "The orchestrator session's servers: its agents have their tools", mcpSignIn: "Sign in with /mcp in the orchestrator's session", mcpGroups: {ready: 'Connected', pending: 'Connecting', auth: 'Sign-in needed', failed: 'Failed'}, nTools: n => `${n} tool${n === 1 ? '' : 's'}`, tokenOk: 'token in place', tokenNone: f => `put a token in ${f}`,
   pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", roleOwn: "the role's own", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
-  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have"}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents and its settings', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'Its name, gender and role go from this device. If an agent under this name starts again, it is back on the list.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -1746,7 +1890,7 @@ const T = RU ? {
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
   stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
-  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
+  noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
   pipeline: 'Pipeline', pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -2072,7 +2216,11 @@ const GLYPHS = {
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
-  join: '<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  phone: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  laptop: '<path d="M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z"/><path d="M20.054 15.987H3.973"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  join:'<path d="m10 17 5-5-5-5"/><path d="M15 12H3"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>',
   todo: '<path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/>',
   work: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
   build: '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
@@ -2126,8 +2274,8 @@ const need = r => {
 // what the agent waits on; a room with no track goes by that wait alone.
 const chip = (r, grouped) => {
   const w = where(r.track);
-  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), r.wait) : null;
-  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), grouped ? w.group : w.text)); // over a group, the status its rooms share
+  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), el('span', '', r.wait)) : null;
+  const c = el('span', 'stage', el('span', w.cls, glyph(w.k), el('span', '', grouped ? w.group : w.text))); // over a group, the status its rooms share
   c.dataset.tip = T.track;
   c.tipOf = () => el('div', '', ...w.steps.map(k => stepRow(k, stepOf(r.track[k]))), r.wait ? el('div', 'waitNow', glyph('wait'), `${T.waits}: ${r.wait}`) : '');
   return c;
@@ -3137,7 +3285,7 @@ document.body.append(viewer);
 function viewPic(a) {
   const img = el('img');
   [img.src, img.alt] = [a.href, a.querySelector('img')?.alt || ''];
-  img.onclick = () => viewer.classList.toggle('full');
+  img.onclick = () => { img.style.width = ''; viewer.classList.toggle('full'); };
   const x = el('button', 'x', '×');
   [x.type, x.title] = ['button', T.close];
   x.onclick = () => viewer.close();
@@ -3147,6 +3295,35 @@ function viewPic(a) {
   if (!viewer.open) viewer.showModal();
 }
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+// Two fingers on a touch screen zoom the picture about their middle, at its own size and scrolling as a click
+// shows it; back under the window's width it fits again. The page itself does not zoom: the viewport and touch-action.
+{
+  let d0 = 0, w0 = 0, fit = 0;
+  const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+  viewer.addEventListener('touchstart', e => {
+    const img = viewer.querySelector('img');
+    if (e.touches.length !== 2 || !img) return;
+    [d0] = two(e.touches);
+    w0 = img.offsetWidth;
+    if (!viewer.classList.contains('full')) fit = w0;
+  }, {passive: true});
+  viewer.addEventListener('touchmove', e => {
+    const img = viewer.querySelector('img');
+    if (e.touches.length !== 2 || !d0 || !img) return;
+    e.preventDefault();
+    const [d, x, y] = two(e.touches), r = img.getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    viewer.classList.add('full');
+    img.style.width = Math.min(img.naturalWidth * 4, w0 * d / d0) + 'px';
+    const n = img.getBoundingClientRect();
+    viewer.scrollBy(n.left + fx * n.width - x, n.top + fy * n.height - y); // the point under the fingers stays there
+  }, {passive: false});
+  for (const t of ['touchend', 'touchcancel']) viewer.addEventListener(t, e => {
+    if (e.touches.length >= 2 || !d0) return;
+    d0 = 0;
+    const img = viewer.querySelector('img');
+    if (img && img.offsetWidth <= fit) { img.style.width = ''; viewer.classList.remove('full'); }
+  });
+}
 viewer.addEventListener('keydown', e => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   const pics = [...document.querySelectorAll('.files a.pic')], next = pics[pics.indexOf(viewer.at) + (e.key === 'ArrowRight' ? 1 : -1)];
@@ -3510,7 +3687,7 @@ function popAt(at, ...kids) {
 // placeNear puts a floating box by an element, inside the window: below it
 // or above, whichever was asked, if it fits there.
 function placeNear(box, at, below) {
-  const r = at.getBoundingClientRect(), b = box.getBoundingClientRect();
+  const r = at.getBoundingClientRect(), b = {width: box.offsetWidth, height: box.offsetHeight}; // its own size, not as it grows in at .96
   const under = r.bottom + 6, over = r.top - b.height - 6;
   const top = Math.max(6, below ? (under + b.height <= innerHeight - 6 ? under : over) : (over >= 6 ? over : under));
   box.style.left = Math.max(6, Math.min(r.left, innerWidth - b.width - 6)) + 'px';
@@ -3531,9 +3708,10 @@ function sure(at, q, note, yes, go) {
 // room: a row that comes, goes or changes moves nothing under its reader. A reader at
 // the newest stays there as the box grows (text, a picture).
 let dockGone = null;
+const parks = matchMedia('(hover: hover) and (pointer: fine)'); // the box parks only where a key brings it back
 function dock() {
   const box = $('#composer .box');
-  const gone = box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
+  const gone = parks.matches && box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
   const toggled = dockGone !== null && gone !== dockGone;
@@ -3557,6 +3735,17 @@ function glideFrom(ref, y) {
   if (Math.abs(d) > .5 && !still()) log.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
 }
 new ResizeObserver(dock).observe($('#composer'));
+// The on-screen keyboard takes the window's foot: the page keeps to what is left above it, the box over the keys and
+// the header on top, where a phone would pan the whole page up under them instead.
+if (window.visualViewport) {
+  const vv = visualViewport, fit = () => {
+    const keys = vv.scale < 1.01 && innerHeight - vv.height > 1;
+    document.body.style.height = keys ? vv.height + 'px' : '';
+    if (keys && scrollY) scrollTo(0, 0);
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+}
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?:, a run up to \S+)?(?: until (.+?))?: ([\s\S]+)$/;
@@ -3603,7 +3792,7 @@ async function showBusy() {
   renderInbox();
   if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
-  if (room === HOME) renderHome();
+  if (room === HOME || room === CREW) renderHome();
 }
 // doingKind: what kind of thing a call does, for the face of its row.
 const doingKind = t => !t ? 'think' : t.startsWith('$ ') ? 'bash' : t.startsWith('Read ') ? 'read' : /^(Edit|Write) /.test(t) ? 'write' :
@@ -4037,8 +4226,8 @@ function editField(dd, k, v) {
 }
 
 async function loadRoom() {
-  const settings = room === SETTINGS, home = room === HOME;
-  document.body.classList.toggle('home', home && !SHARED); // a phone shows the rooms' list then
+  const settings = room === SETTINGS, home = room === HOME || room === CREW;
+  document.body.classList.toggle('home', room === HOME && !SHARED); // a phone shows the rooms' list then, and Crew's page at CREW
   document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
   $('#prefsBtn').classList.toggle('on', settings);
   for (const k of ['title', 'ariaLabel']) $('#prefsBtn')[k] = settings ? T.back : T.settings;
@@ -4907,7 +5096,8 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   const [ox, oy] = origin();
   [c.scrollLeft, c.scrollTop] = [ox + p.offsetWidth * zoom / 2 - (v.l + v.r) / 2, oy - v.t];
 };
-[[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW]].forEach(([b, t]) => tip(b, t));
+$('.schKey').onclick = () => $('.schSide').classList.toggle('key');
+[[$('.schOut'), T.zoomOut], [$('.schIn'), T.zoomIn], [$('.schPct'), T.schemeFull], [$('.schFit'), T.schemeFitW], [$('.schKey'), T.schemeKey]].forEach(([b, t]) => tip(b, t));
 {
   const c = $('.schCanvas'), at = e => (r => [e.clientX - r.left, e.clientY - r.top])(c.getBoundingClientRect());
   // moving: the space is being moved, the talk steps back; it is back once the talk is scrolled or the box is written in.
@@ -4925,6 +5115,7 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
   // The wheel that brings the talk back only brings it back, and the talk grows before it scrolls: both at once shook it.
   const tucked = () => $('main').classList.contains('panning') || performance.now() - backAt < 300;
   $('#log').addEventListener('wheel', e => { if (tucked()) { e.preventDefault(); back(); } }, {passive: false});
+  $('#log').addEventListener('touchstart', e => { if (tucked() && e.target.closest('li')) back(); }, {passive: true}); // a finger has no wheel: a touch on the talk brings it back
   $('#composer').addEventListener('focusin', back);
   $('#composer').addEventListener('input', back);
   // pan moves the space in both axes at once, once a frame, what came since summed: no rail, no staircase on a diagonal.
@@ -4951,9 +5142,19 @@ $('.schFit').onclick = () => { // all of the space, not its slack, in the clear 
     pan(e.shiftKey && !e.deltaX ? e.deltaY * k : e.deltaX * k, e.shiftKey && !e.deltaX ? 0 : e.deltaY * k); // a mouse's wheel with Shift goes sideways
   }, {passive: false}); // above it, the wheel and a trackpad move the space, both ways at once
   c.addEventListener('scroll', () => requestAnimationFrame(schemeLegend), {passive: true}); // the legend speaks the words of the section in view
-  let z0 = 1; // Safari pinches by gestures
+  let z0 = 1, d0 = 0; // Safari pinches by gestures; a touch screen by two fingers, d0 apart as they landed
   c.addEventListener('gesturestart', e => { e.preventDefault(); z0 = zoom; });
-  c.addEventListener('gesturechange', e => { e.preventDefault(); moving(); pinch(z0 * e.scale / (pinchZ || zoom), ...at(e)); });
+  c.addEventListener('gesturechange', e => { e.preventDefault(); if (!d0) { moving(); pinch(z0 * e.scale / (pinchZ || zoom), ...at(e)); } }); // a phone's Safari sends both: the fingers have it
+  const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), ...at({clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2})];
+  c.addEventListener('touchstart', e => { if (e.touches.length === 2) { [d0] = two(e.touches); z0 = pinchZ || zoom; } }, {passive: true});
+  c.addEventListener('touchmove', e => { // one finger scrolls the space as the page does, two zoom it about their middle
+    moving();
+    if (e.touches.length !== 2 || !d0) return;
+    e.preventDefault();
+    const [d, x, y] = two(e.touches);
+    pinch(z0 * d / d0 / (pinchZ || zoom), x, y);
+  }, {passive: false});
+  for (const t of ['touchend', 'touchcancel']) c.addEventListener(t, e => { if (e.touches.length < 2) d0 = 0; });
   c.onpointerdown = e => { // the mouse drags the tree about by its empty ground
     if (e.pointerType !== 'mouse' || e.button || e.target.closest('.sBox')) return;
     let [lx, ly] = [e.clientX, e.clientY];
@@ -4996,8 +5197,8 @@ async function loadRooms() {
     const names = roleNames(b.dataset.agents);
     b.querySelector('.ic').replaceChildren(roleBadge(names));
   }
-  if (room !== HOME && room !== SETTINGS) headButtons();
-  if (room === HOME) renderHome();
+  if (![HOME, SETTINGS, CREW].includes(room)) headButtons();
+  if (room === HOME || room === CREW) renderHome();
 }
 // lift takes the curtain away once the first draw is done and the faces are in, a frame later, so it melts off a page that stands still.
 const lift = () => document.body.classList.contains('booting') && document.fonts.ready.then(() => requestAnimationFrame(() => document.body.classList.remove('booting')));
@@ -5067,8 +5268,8 @@ function refresh(roomToo = true) {
     grip.classList.add('on');
     document.body.classList.add('resizing');
     grip.onpointermove = m => { moved = true; pull(m.clientX, e.clientY); };
-    grip.onpointerup = () => {
-      grip.onpointermove = grip.onpointerup = null;
+    grip.onpointerup = grip.onpointercancel = () => { // a touch the browser took back lets go as well
+      grip.onpointermove = grip.onpointerup = grip.onpointercancel = null;
       held = false;
       grip.classList.remove('on');
       document.body.classList.remove('resizing');
@@ -5536,6 +5737,79 @@ async function pushCard() {
     } catch (e) { $('#err').textContent = e.message; return false; }
   }), T.pushNote);
 }
+// Sign-in: how another device of the network or the tailnet gets in: the account's username and password, its
+// passkeys, the sessions open by them (this one marked) and the addresses the page answers at, each copied at a press.
+let account = {}, signSaid = ''; // the account as the daemon shows it; what its card says once after a save
+const fld = (label, i) => el('label', 'fld', el('span', '', label), i);
+const deviceOf = ua => [/Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '',
+  /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : ''].filter(Boolean).join(' · ') || ua || '—';
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const b64of = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+// A passkey's RP ID is a name: the browser offers one on localhost and over https, never at an address.
+const pkHere = !!window.PublicKeyCredential && isSecureContext && !/^[\d.]+$|:/.test(location.hostname);
+const pkWhy = () => !window.PublicKeyCredential && isSecureContext ? T.auth.pkNoBrowser : T.auth.pkNo;
+const pkStopped = x => x.name === 'NotAllowedError' || x.name === 'AbortError'; // the human closed the browser's sheet, or it ran out
+function signinCards(addrs) {
+  const A = T.auth, set = account.set, redraw = v => { account = v; setShow('signin'); };
+  const user = el('input'), old = el('input'), pw = el('input'), again = el('input'), save = el('button', 'go', icon('lock'), set ? A.pwSave : A.pwSet), said = el('p', signSaid ? 'ok' : 'bad', signSaid);
+  signSaid = '';
+  [user.value, user.autocomplete, user.required, user.maxLength, user.spellcheck] = [account.user || '', 'username', true, 64, false];
+  user.setAttribute('autocapitalize', 'none');
+  for (const [i, ac] of [[old, 'current-password'], [pw, 'new-password'], [again, 'new-password']]) [i.type, i.autocomplete, i.required] = ['password', ac, true];
+  save.type = 'submit';
+  const pwCard = el('form', 'scard pwForm', el('div', 'shead', el('div', '', el('h3', '', A.acct), el('p', '', A.acctNote(set)))),
+    el('div', 'flds', fld(A.user, user), set ? fld(A.pwOld, old) : null, fld(set ? A.pwNew : A.pass, pw), fld(A.pwAgain, again)), el('div', 'pwAct', save, said));
+  pwCard.onsubmit = async e => {
+    e.preventDefault();
+    said.className = 'bad';
+    said.textContent = pw.value.length < 8 ? A.pwShort : pw.value !== again.value ? A.pwDiffer : '';
+    if (said.textContent) return;
+    save.classList.add('busy');
+    try {
+      const v = await api('/api/account', {user: user.value.trim(), password: pw.value, old: old.value});
+      signSaid = set ? A.pwSaved : A.pwFirst;
+      redraw(v);
+    } catch (x) { said.textContent = /wrong username or password/.test(x.message) ? A.pwOldBad : x.message; save.classList.remove('busy'); }
+  };
+  // A passkey: made by the browser for this host, named here, kept by the daemon; the password first, so a
+  // session alone leaves no key behind.
+  const keys = account.passkeys || [], name = el('input'), pkPw = el('input'), add = el('button', 'addBtn', icon('plus'), el('span', '', A.pkAdd)), pkSaid = el('p', 'bad');
+  [name.value, name.maxLength, pkPw.type, pkPw.autocomplete, pkPw.required] = [deviceOf(navigator.userAgent), 64, 'password', 'current-password', true];
+  add.type = 'submit';
+  const addForm = el('form', 'pkAdd', fld(A.pkName, name), fld(A.pwOld, pkPw), add, pkSaid);
+  addForm.onsubmit = async e => {
+    e.preventDefault();
+    [add.disabled, pkSaid.textContent] = [true, ''];
+    try {
+      const o = await api('/api/passkey/begin', {password: pkPw.value}).catch(x => { throw /wrong username or password/.test(x.message) ? new Error(A.pwOldBad) : x; });
+      const c = await navigator.credentials.create({publicKey: {...o, challenge: unb64(o.challenge), user: {...o.user, id: unb64(o.user.id)}, excludeCredentials: o.excludeCredentials.map(x => ({...x, id: unb64(x.id)}))}});
+      redraw(await api('/api/passkey', {id: c.id, name: name.value.trim(), response: {clientDataJSON: b64of(c.response.clientDataJSON), attestationObject: b64of(c.response.attestationObject)}}));
+    } catch (x) { pkSaid.textContent = pkStopped(x) ? A.pkCancel : x.name === 'InvalidStateError' ? A.pkThere : x.message; add.disabled = false; }
+  };
+  const keyRow = k => {
+    const drop = btn('sdrop', '×', `${A.pkDrop}: ${k.name}`, () => sure(drop, A.pkDropQ(k.name), A.pkDropNote, A.pkDrop, async () => { const v = await post0('/api/passkey/remove', {id: k.id}); if (v) redraw(v); }));
+    return el('div', 'rrow', el('span', 'lic', glyph('key')), el('div', 'rname', el('b', '', k.name), el('small', '', A.pkAdded(when(k.created)))), drop);
+  };
+  const pkCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.pks, keys.length ? el('span', 'scnt', keys.length) : null), el('p', '', A.pksNote))),
+    ...keys.map(keyRow), !set ? el('p', 'hint', A.pkPwFirst) : pkHere ? addForm : el('p', 'hint', pkWhy()));
+  // The sessions, this device's first, then the last seen; this one signs out, another is ended.
+  const sessions = [...account.sessions || []].sort((a, b) => !!b.current - !!a.current || b.seen - a.seen);
+  const sessRow = s => {
+    const dev = deviceOf(s.agent || ''), end = el('button', 'endBtn', s.current ? A.signOut : A.end);
+    end.type = 'button';
+    end.onclick = () => s.current
+      ? sure(end, A.signOutQ, A.signOutNote, A.signOut, async () => { await fetch('/api/logout', {method: 'POST'}).catch(() => {}); location.reload(); })
+      : sure(end, A.endQ, A.endNote, A.end, async () => { const v = await post0('/api/account/revoke', {id: s.id}); if (v) redraw(v); });
+    return el('div', 'rrow', el('span', 'lic', glyph(/iPhone|iPad|Android/.test(dev) ? 'phone' : 'laptop')),
+      el('div', 'rname', el('b', '', dev, s.current ? el('span', 'here', A.here) : null), el('small', '', [s.addr, A.since(when(s.created)), A.seen(when(s.seen))].filter(Boolean).join(' · '))), end);
+  };
+  const sessCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.sessions, sessions.length ? el('span', 'scnt', sessions.length) : null), el('p', '', A.sessionsNote))),
+    ...sessions.length ? sessions.map(sessRow) : [el('p', 'hint', A.noSessions)]);
+  const addrRow = u => el('div', 'rrow', el('span', 'lic', glyph('globe')), el('div', 'rname', el('code', '', u), el('small', '', u.startsWith('https:') ? A.https : tail(u) ? T.tailnet : T.lan)), copyPill(T.copy, u));
+  const addrCard = el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', A.addrs), el('p', '', A.addrsNote))),
+    ...addrs?.length ? addrs.map(addrRow) : [el('p', 'hint', A.addrsNone)]);
+  return [pwCard, pkCard, sessCard, addrCard];
+}
 // Connections: the outside services the Crew plugins' commands reach, as their flow names them, lit by whether
 // their tokens are there; then the orchestrator's MCP servers by how they stand, the connected first, a tile a
 // server: claude.ai's connectors and a plugin's servers by their own name, where they come from under it.
@@ -5559,9 +5833,9 @@ function connCards(conn, mcp) {
   return cards;
 }
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
-const SETTINGS = '-/settings', HOME = ''; // no room's name has a slash
-const go = name => { history.pushState(null, '', '/' + (name === SETTINGS ? name : encodeURIComponent(name))); route(); };
-let lastRoom = room !== SETTINGS && room !== HOME ? room : '';
+const SETTINGS = '-/settings', HOME = '', CREW = '-/crew'; // no room's name has a slash; CREW: Crew's page where Home is the rooms' list, on a phone
+const go = name => { history.pushState(null, '', '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name))); route(); };
+let lastRoom = ![SETTINGS, HOME, CREW].includes(room) ? room : '';
 // renderHome draws Crew's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
 // only its tasks; the agents — who works, waits or asks, on what — and the
@@ -5728,30 +6002,37 @@ const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title
 // The settings by tab, one shown at a time and remembered in this browser: a rail of tabs on the left, a row
 // over the page when it is narrow, its marker gliding to the one picked. A tab opens with its head and its
 // cards rising in; drawn again for a change of its own, it stands still.
-const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug'};
-let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {}, setSeat = () => {};
+const TAB_ICONS = {general: 'sliders', roster: 'users', plugins: 'puzzle', rights: 'shield', connections: 'plug', signin: 'lock'};
+let setTab = prefs.get('setTab') || 'general', setShown = '', setPlace = () => {}, setRedraw = () => {}, setSeat = () => {}, setShow = () => {};
 addEventListener('resize', () => setPlace());
 // The tabs stand in the left column, in the rooms' island; on a phone, where the column and the page are a screen
 // each, over the page.
-const phone = matchMedia('(max-width: 700px)');
+const phone = matchMedia('(max-width: 700px), (max-height: 500px) and (pointer: coarse)'); // as the page's one-screen rules
 phone.addEventListener('change', () => setSeat());
 async function renderSettings() {
-  const [agents, vals, rts, conn, mcp, har, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness'].map(p => api(p).catch(() => null)), pushCard()]);
-  [launch, harness] = [agents || {}, har || {}];
+  const [agents, vals, rts, conn, mcp, har, acct, addrs, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness', '/api/account', '/api/addresses'].map(p => api(p).catch(() => null)), pushCard()]);
+  [launch, harness, account] = [agents || {}, har || {}, acct || {}];
   const tabs = [
     ['general', T.general, () => [avatarPref(), push, lookCard()]],
     ['roster', T.roster, crewRoster],
     FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals || {}))],
     ['rights', T.rights, () => rightsCards(rts || {})],
     (conn?.length || mcp?.length) && ['connections', T.connections, () => connCards(conn, mcp)],
+    ['signin', T.signin, () => signinCards(addrs)],
   ].filter(Boolean);
-  const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind);
+  const pane = el('div', 'pageBody setPane'), ind = el('span', 'ind'), bar = el('div', 'setTabs still', ind), isle = el('div', 'setIsle');
   bar.setAttribute('role', 'tablist');
   const place = setPlace = () => {
     const b = bar.querySelector('[aria-selected="true"]');
     if (b) for (const [k, v] of [['--x', b.offsetLeft], ['--y', b.offsetTop], ['--w', b.offsetWidth], ['--h', b.offsetHeight]]) ind.style.setProperty(k, v + 'px');
+    if (b && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; // a phone's row: the tab picked in sight
+    fade();
   };
-  const show = k => {
+  const fade = bar.onscroll = () => { // a fade at the side more tabs scroll from
+    bar.style.setProperty('--l', bar.scrollLeft > 1 ? '24px' : '0px');
+    bar.style.setProperty('--r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? '24px' : '0px');
+  };
+  const show = setShow = k => {
     const t = tabs.find(x => x[0] === k) || tabs[0];
     setTab = t[0];
     prefs.set('setTab', setTab);
@@ -5783,7 +6064,7 @@ async function renderSettings() {
   show(setTab);
   const wrap = el('div', 'setWrap', pane);
   $('#setNav .setTabs')?.remove();
-  (setSeat = () => { phone.matches ? wrap.prepend(bar) : $('#setNav').append(bar); place(); })();
+  (setSeat = () => { phone.matches ? wrap.prepend(isle.appendChild(bar) && isle) : (isle.remove(), $('#setNav').append(bar)); place(); })();
   $('#settingsPage').replaceChildren(wrap);
   requestAnimationFrame(() => { place(); requestAnimationFrame(() => bar.classList.remove('still')); }); // in place at once, gliding after
 }
@@ -5883,7 +6164,7 @@ function avatarPref() {
 }
 $('#prefsBtn').title = $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
-$('.brand').onclick = () => go(room === HOME ? lastRoom : HOME);
+$('.brand').onclick = () => go(room !== HOME ? HOME : phone.matches ? CREW : lastRoom); // a phone's Home is the list: Crew's page is a screen of its own
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
 // A click elsewhere folds the details over a narrow page; Escape also the share panel,
 // except in a card field, where it only drops the edit.
@@ -5988,7 +6269,7 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // anyone this device knows, not only the open room's people (an answer on Home is in another room).
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
-text.oninput = () => { edited(); if (!text.firstChild) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back
+text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
 // A letter, a digit, an @ or any sign typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
 document.addEventListener('keydown', e => {
   const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
@@ -6246,10 +6527,23 @@ if (SHARED) {
   addEventListener('pagehide', () => fetch(BASE + '/api/seen', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: false})}).catch(() => {}));
   setInterval(() => { if (!document.hidden) seen(); }, 20000);
 }
+// An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
+// addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
+const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
+// What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
+function copyPill(label, u) {
+  const b = el('button', 'copyBtn', el('span', 'ic', glyph('copy'), glyph('check')), label);
+  b.setAttribute('aria-label', T.copy + ': ' + label);
+  b.type = 'button';
+  b.onclick = async () => {
+    if (!await copyText(u)) return;
+    clearTimeout(b.back);
+    b.classList.add('copied');
+    b.back = setTimeout(() => b.classList.remove('copied'), 1400);
+  };
+  return b;
+}
 function showLink(live, invite) {
-  // An address is the tailnet's when it is in 100.64.0.0/10, Tailscale's range; the daemon lists only the
-  // addresses this machine has and answers at, so with no tailnet up there is no tailnet button.
-  const tail = u => /\/\/100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(u);
   const r = el('button', 'revoke', T.revoke);
   r.type = 'button';
   r.onclick = async () => {
@@ -6258,21 +6552,8 @@ function showLink(live, invite) {
     markLink(null, invite);
     try { await api('/api/share', {room, stop: true, invite}); } catch (e) { $('#err').textContent = e.message; showShare(false, invite).catch(() => {}); }
   };
-  // What is made is copied, not shown: a button a thing to copy, as wide as its words, its icon turning to a tick and the button green for a moment.
-  const copy = (label, u) => {
-    const b = el('button', 'copyBtn', el('span', 'ic', glyph('copy'), glyph('check')), label);
-    b.setAttribute('aria-label', T.copy + ': ' + label);
-    b.type = 'button';
-    b.onclick = async () => {
-      if (!await copyText(u)) return;
-      clearTimeout(b.back);
-      b.classList.add('copied');
-      b.back = setTimeout(() => b.classList.remove('copied'), 1400);
-    };
-    return b;
-  };
   const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
-  const copies = invite ? [copy(T.copyCode, live.code)] : urls.map(u => copy(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
+  const copies = invite ? [copyPill(T.copyCode, live.code)] : urls.map(u => copyPill(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
     el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
     el('div', 'ctrls', el('div', 'seg', ...copies), r))); // the copies one capsule, alike: none is the link more than another
@@ -6355,7 +6636,7 @@ $('#archiveBtn').onclick = async () => {
 function route() {
   if (SHARED) return;
   unmode(); room = pathRoom(); document.body.classList.remove('info');
-  if (room !== SETTINGS && room !== HOME) lastRoom = room;
+  if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   pickSpot(''); // nor a part of its scheme
   $('#err').textContent = ''; // an error belongs to the page it came on
@@ -6438,7 +6719,67 @@ api('/api/whoami').then(w => {
   showBusy().finally(poll); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here
   if (!w.shared) { showCache(); loadSpent(); pushCheck().catch(() => {}); setInterval(() => { showCache(); loadSpent(); }, 5 * 60000); }
-}).catch(e => { $('#err').textContent = e.message; lift(); }); // a page the guard turned away says how to get in
+}).catch(async e => {
+  const s = SHARED ? null : await fetch('/api/login').then(r => r.json()).catch(() => null);
+  if (s && !s.in) showLogin(s.set); // signed out: the login, not the error
+  else $('#err').textContent = e.message; // a page the guard turned away says how to get in
+  lift();
+});
+// Signed out, on another device of the network or the tailnet, the page is its login alone: a glass card over the
+// sky with a username and a password, a passkey where the browser offers one, the wait after failed tries counted down.
+function showLogin(set) {
+  const A = T.auth, user = el('input'), pass = el('input'), go = el('button', 'go', glyph('join'), A.go), bad = el('p', 'bad');
+  const pk = set && pkHere ? el('button', 'pk', glyph('key'), A.pk) : null;
+  [user.autocomplete, user.required, user.spellcheck, pass.type, pass.autocomplete, pass.required, go.type] = ['username', true, false, 'password', 'current-password', true, 'submit'];
+  user.setAttribute('autocapitalize', 'none');
+  const head = el('div', 'lhead', Object.assign(el('img'), {src: '/icon.png', alt: ''}), el('div', '', el('h1', '', set ? A.title : A.none), el('p', '', set ? A.note : A.noneNote)));
+  const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? el('p', 'why', A.local) : null; // on this machine the token is a command away
+  const f = el('form', 'scard', head, ...set ? [fld(A.user, user), fld(A.pass, pass), go, pk ? el('div', 'or', A.or) : null, pk || el('p', 'why', pkWhy()), bad] : [], here);
+  let tick;
+  const hold = s => { // a wait after too many failures: the buttons rest till it runs out
+    const until = Date.now() + s * 1000, t = () => {
+      const left = Math.ceil((until - Date.now()) / 1000);
+      for (const b of [go, pk]) if (b) b.disabled = left > 0;
+      bad.textContent = left > 0 ? A.wait(left < 60 ? `${left} ${T.sec}` : `${Math.floor(left / 60)}:${pad(left % 60)}`) : '';
+      if (left <= 0) clearInterval(tick);
+    };
+    clearInterval(tick);
+    t();
+    tick = setInterval(t, 1000);
+  };
+  // send: a login's call; a wait is held here and gives null, a refusal throws with its status.
+  const send = async (path, body) => {
+    let r;
+    try { r = await fetch(path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); } catch { throw new Error(T.offline); }
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 429) { hold(+r.headers.get('Retry-After') || 60); return null; }
+    if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), {status: r.status});
+    return j;
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    [bad.textContent, go.disabled] = ['', true];
+    go.classList.add('busy');
+    try { if (await send('/api/login', {user: user.value, password: pass.value})) return location.reload(); }
+    catch (x) { bad.textContent = x.status === 401 ? A.wrong : x.status === 409 ? A.none : x.message; pass.select(); go.disabled = false; }
+    go.classList.remove('busy');
+  };
+  if (pk) pk.onclick = async () => {
+    bad.textContent = '';
+    try {
+      const o = await send('/api/login/passkey/begin', {});
+      if (!o) return;
+      const c = await navigator.credentials.get({publicKey: {...o, challenge: unb64(o.challenge)}}), r = c.response;
+      if (await send('/api/login/passkey', {id: c.id, response: {clientDataJSON: b64of(r.clientDataJSON), authenticatorData: b64of(r.authenticatorData), signature: b64of(r.signature), userHandle: r.userHandle ? b64of(r.userHandle) : ''}})) location.reload();
+    } catch (x) { bad.textContent = pkStopped(x) ? A.pkCancel : x.status === 401 ? A.pkBad : x.message; }
+  };
+  if (pk) pk.type = 'button';
+  const page = el('div', '', f);
+  page.id = 'login';
+  document.body.classList.add('signin');
+  document.body.append(page);
+  if (set && !phone.matches) user.focus(); // a phone's keyboard comes up at a tap, not over the card
+}
 </script>
 </body>
 </html>

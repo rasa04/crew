@@ -428,6 +428,7 @@ func serveManifest(w http.ResponseWriter, start string) {
 	w.Header().Set("Cache-Control", "no-store")
 	json.NewEncoder(w).Encode(map[string]any{
 		"name": "Crew", "short_name": "Crew", "id": "/", "start_url": start, "scope": "/", "display": "standalone",
+		"background_color": "#151515", "theme_color": "#151515", // the splash and the bars dark, as the page mostly is
 		"icons": []map[string]string{{"src": "/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}},
 	})
 }
