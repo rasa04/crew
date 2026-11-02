@@ -701,7 +701,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder > ul.rooms > .stGroup:first-child { margin-top: 0; }
 .folder.epic > ul:first-child { margin-top: 0; } /* the head is the folder's top: its margin would collapse through a shut folder and not an open one */
 /* The rooms at work, or those put away: it stays under the list's head as the rooms scroll, on the island's own colour. */
-#roomTabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: none; margin: -4px 8px -4px 10px; padding: 0; background: none; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(12px * var(--fs, 1)); } /* in the list's head, by its name */
+#roomTabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: none; overflow: visible; /* the drop stretching past it is no reason for a scrollbar */ margin: -4px 8px -4px 10px; padding: 0; background: none; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(12px * var(--fs, 1)); } /* in the list's head, by its name */
 #roomTabs button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 999px; padding: 3px 9px; white-space: nowrap; font-size: inherit; background: none; color: var(--muted); transition: color .3s; }
 #roomTabs button:hover { color: var(--fg); }
 #roomTabs button.on { color: var(--accent-text); font-weight: 600; }
