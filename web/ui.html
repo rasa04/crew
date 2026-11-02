@@ -4109,7 +4109,7 @@ let schemeData = null, schemeDirty = false; // the scheme drawn; a tree to draw 
 let schemeRoom = ''; // the scheme's room shown now: its talk is tucked as it opens
 let schemeAt = 0, schemeText = ''; // when a found scheme was asked last; what was drawn, as text
 async function renderScheme(st) {
-  const box = $('#scheme'), name = st.card.scheme || '';
+  const box = $('#scheme'), name = SHARED && /^auto:/.test(st.card.scheme || '') ? '' : st.card.scheme || ''; // a link shows no scheme drawn from this machine's files
   box.hidden = !name;
   $('main').classList.toggle('scheme', !!name);
   // A scheme's room opens with the talk tucked: the tree first; scrolling the talk or writing brings it back.
@@ -6240,7 +6240,7 @@ function markLink(live, invite) {
 setInterval(() => { if (!SHARED && !document.hidden && linksKnown[linkKey(false)]) showShare(false).catch(() => {}); }, 15000);
 // A link's page says whether it is in sight: on opening, on being picked or left, every 20 s while picked.
 if (SHARED) {
-  const tab = crypto.randomUUID(), seen = keep => fetch(BASE + '/api/seen', {method: 'POST', keepalive: keep, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: !document.hidden})}).catch(() => {});
+  const tab = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2, '0')).join(''), seen = keep => fetch(BASE + '/api/seen', {method: 'POST', keepalive: keep, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: !document.hidden})}).catch(() => {}); // getRandomValues: randomUUID is for https alone, and a link opens over plain http
   seen();
   document.addEventListener('visibilitychange', () => seen(true));
   addEventListener('pagehide', () => fetch(BASE + '/api/seen', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json'}, body: JSON.stringify({tab, visible: false})}).catch(() => {}));
