@@ -39,15 +39,52 @@ const (
 )
 
 // near: where a request may come from: this machine, private networks, the
-// tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) and IPv6 ULA.
+// tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48), IPv6 ULA and link-local (the
+// AAAA Bonjour gives <hostname>.local).
 var near = []netip.Prefix{
 	netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"),
 	netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("172.16.0.0/12"), netip.MustParsePrefix("192.168.0.0/16"),
-	netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48"), netip.MustParsePrefix("fd00::/8"),
+	cgnat, netip.MustParsePrefix("fd7a:115c:a1e0::/48"), netip.MustParsePrefix("fd00::/8"), netip.MustParsePrefix("fe80::/10"),
 }
 
+// cgnat: the tailnet's IPv4 range, which is carrier-grade NAT's too (RFC 6598).
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
 func isNear(ip netip.Addr) bool {
-	return slices.ContainsFunc(near, func(p netip.Prefix) bool { return p.Contains(ip.Unmap()) })
+	ip = ip.Unmap().WithZone("") // a prefix holds no address with a zone: fe80::1%en0
+	return slices.ContainsFunc(near, func(p netip.Prefix) bool { return p.Contains(ip) })
+}
+
+// nearRequest: whether a request comes from near; one from 100.64.0.0/10 is
+// the tailnet's only when it came in on a tunnel or through a proxy on this
+// machine (tailscale serve): on a carrier's link, its other subscribers come
+// from there too.
+func nearRequest(r *http.Request) bool {
+	ip := clientIP(r)
+	if !cgnat.Contains(ip) {
+		return isNear(ip)
+	}
+	if ap, _ := netip.ParseAddrPort(r.RemoteAddr); ap.Addr().Unmap().IsLoopback() {
+		return true
+	}
+	la, _ := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	return la != nil && onTunnel(la.String())
+}
+
+// onTunnel: whether addr (host:port) is on a point-to-point interface of this
+// machine's: utun, tailscale0.
+func onTunnel(addr string) bool {
+	ap, err := netip.ParseAddrPort(addr)
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		as, _ := i.Addrs()
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok && err == nil && i.Flags&net.FlagPointToPoint != 0 && n.IP.Equal(ap.Addr().Unmap().AsSlice()) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // clientIP: who sent the request; behind a proxy on this machine (tailscale
@@ -214,6 +251,8 @@ type auth struct {
 	fails  map[string]*failures // by "addr:<ip>" and "user:<name>"
 	// the passkey challenges given out, by "<kind>:<challenge>" (passkey.go)
 	challenges map[string]time.Time
+	// one password is checked at a time: guesses sent at once each see the last one's failure
+	checking sync.Mutex
 }
 
 type failures struct {
@@ -333,13 +372,17 @@ func (a *auth) passed(keys ...string) {
 }
 
 func failKeys(r *http.Request, user string) []string {
-	return []string{"addr:" + clientIP(r).String(), "user:" + strings.ToLower(strings.TrimSpace(user))}
+	return []string{"addr:" + clientIP(r).String(), "user:" + trim(strings.ToLower(strings.TrimSpace(user)), 64)} // setPassword's longest: any name a body brings keeps the map small
 }
 
 // checkPassword says whether user and password are the account's, one error
-// for either wrong, and counts the failures; a wait still running refuses
-// before anything is checked.
+// for either wrong, and counts the failures; a wait still running, or another
+// check under way, refuses before anything is checked.
 func (a *auth) checkPassword(r *http.Request, user, password string) error {
+	if !a.checking.TryLock() {
+		return status{http.StatusTooManyRequests, errors.New("a login is being checked: try again in a moment")}
+	}
+	defer a.checking.Unlock()
 	keys := failKeys(r, user)
 	if w := a.wait(keys...); w > 0 {
 		return status{http.StatusTooManyRequests, fmt.Errorf("too many failed logins: try again in %s", w.Truncate(time.Second)+time.Second)}

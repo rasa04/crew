@@ -145,7 +145,7 @@ func (a *authenticator) create(u uiTest, s *http.Cookie, rpID, origin string, fl
 		Challenge string
 		RP        struct{ ID string }
 	}
-	json.NewDecoder(u.do("POST", "/api/passkey/begin", struct{}{}, s).Body).Decode(&o)
+	json.NewDecoder(u.do("POST", "/api/passkey/begin", map[string]string{"password": "correct horse"}, s).Body).Decode(&o)
 	if o.RP.ID != "localhost" {
 		u.t.Fatalf("the RP ID: %+v", o)
 	}
@@ -254,9 +254,27 @@ func TestPasskeys(t *testing.T) {
 	}
 	// A challenge is good once; a registration's is no login's.
 	var o struct{ Challenge string }
-	json.NewDecoder(u.do("POST", "/api/passkey/begin", struct{}{}, s).Body).Decode(&o)
+	json.NewDecoder(u.do("POST", "/api/passkey/begin", map[string]string{"password": "correct horse"}, s).Body).Decode(&o)
 	if d.auth.take("get", o.Challenge) || !d.auth.take("create", o.Challenge) || d.auth.take("create", o.Challenge) {
 		t.Error("a challenge taken by the wrong kind, or twice")
+	}
+	// A session alone registers no passkey: the page gives the password first.
+	for _, pw := range []string{"", "wrong"} {
+		if r := u.do("POST", "/api/passkey/begin", map[string]string{"password": pw}, s); r.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("a registration with the password %q: %d", pw, r.StatusCode)
+		}
+	}
+	// Logins asking without end push their own oldest out: a registration and the newest login still go.
+	var last string
+	for range 300 {
+		last = d.auth.challenge("get")
+	}
+	if d.auth.mu.Lock(); len(d.auth.challenges) > 64 {
+		t.Errorf("%d challenges kept", len(d.auth.challenges))
+	}
+	d.auth.mu.Unlock()
+	if r := u.do("POST", "/api/passkey/begin", map[string]string{"password": "correct horse"}, s); r.StatusCode != http.StatusOK || !d.auth.take("get", last) {
+		t.Fatalf("after 300 logins' challenges: %d", r.StatusCode)
 	}
 	if r := u.do("POST", "/api/passkey/begin", struct{}{}, nil); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a registration signed out: %d", r.StatusCode)

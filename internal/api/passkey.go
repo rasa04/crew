@@ -74,21 +74,29 @@ func relyingParty(r *http.Request) (id, origin string, err error) {
 }
 
 // challenge: a new one for a registration (kind "create") or a login ("get"),
-// good once within two minutes.
-func (a *auth) challenge(kind string) (string, error) {
+// good once within two minutes. Each kind keeps 64 at most, the oldest giving
+// way: a login asks for one signed out, and its asking never stops a
+// registration, nor the next login.
+func (a *auth) challenge(kind string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	n, oldest := 0, ""
 	for k, at := range a.challenges {
-		if time.Since(at) > challengeTTL {
+		switch {
+		case time.Since(at) > challengeTTL:
 			delete(a.challenges, k)
+		case strings.HasPrefix(k, kind+":"):
+			if n++; oldest == "" || at.Before(a.challenges[oldest]) {
+				oldest = k
+			}
 		}
 	}
-	if len(a.challenges) >= 256 { // a login asks for one unsigned: the map stays small
-		return "", status{http.StatusTooManyRequests, errors.New("too many passkey attempts: try again in a minute")}
+	if n >= 64 {
+		delete(a.challenges, oldest)
 	}
 	c := b64.EncodeToString(randBytes(32))
 	a.challenges[kind+":"+c] = time.Now()
-	return c, nil
+	return c
 }
 
 // take spends a challenge: true if it was given for this kind and is still good.
@@ -111,10 +119,7 @@ func (a *auth) passkeyOptions(r *http.Request, reg bool) (any, error) {
 	if reg && !a.isSet() {
 		return nil, status{http.StatusConflict, errors.New("set a password first: a passkey signs in to the same account")}
 	}
-	c, err := a.challenge(kind)
-	if err != nil {
-		return nil, err
-	}
+	c := a.challenge(kind)
 	if !reg {
 		return map[string]any{"challenge": c, "rpId": id, "timeout": challengeTTL.Milliseconds(), "userVerification": "preferred"}, nil
 	}

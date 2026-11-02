@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -9,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,11 +22,41 @@ func TestOnlyNearSourcesAreServed(t *testing.T) {
 		"127.0.0.1:1": true, "[::1]:1": true, "10.1.2.3:1": true, "172.16.0.1:1": true, "172.31.255.255:1": true, "172.32.0.1:1": false,
 		"192.168.1.5:1": true, "192.169.0.1:1": false, "100.64.0.1:1": true, "100.127.255.1:1": true, "100.128.0.1:1": false,
 		"8.8.8.8:1": false, "[fd7a:115c:a1e0::1]:1": true, "[fd12:3456::1]:1": true, "[2001:db8::1]:1": false, "[::ffff:192.168.1.5]:1": true,
+		"[fe80::cc5:6c7e:5df2:80ed%en0]:1": true, "[fe80::1]:1": true, "[fec0::1%en0]:1": false,
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = addr
 		if got := isNear(clientIP(r)); got != want {
 			t.Errorf("%s: %v, want %v", addr, got, want)
+		}
+	}
+	// 100.64.0.0/10 is a carrier's too: the tailnet's when it came in on a tunnel, or through tailscale serve.
+	tunnel := ""
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		as, _ := i.Addrs()
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok && i.Flags&net.FlagPointToPoint != 0 && tunnel == "" {
+				tunnel = net.JoinHostPort(n.IP.String(), "7878")
+			}
+		}
+	}
+	for _, c := range []struct {
+		remote, xff, local string
+		want               bool
+	}{
+		{"100.100.1.1:1", "", "", false}, {"100.100.1.1:1", "", "100.100.1.2:7878", false}, {"100.100.1.1:1", "", "127.0.0.1:7878", false},
+		{"127.0.0.1:1", "100.101.102.103", "127.0.0.1:7878", true}, {"192.168.1.5:1", "", "", true}, {"100.100.1.1:1", "", tunnel, tunnel != ""},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		if r.RemoteAddr = c.remote; c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		if la, err := net.ResolveTCPAddr("tcp", c.local); c.local != "" && err == nil {
+			r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, la))
+		}
+		if got := nearRequest(r); got != c.want {
+			t.Errorf("%+v: %v", c, got)
 		}
 	}
 	// Behind a proxy on this machine (tailscale serve, a funnel): whom it was forwarded for.
@@ -126,6 +158,27 @@ func TestLoginDelays(t *testing.T) {
 	}
 	if w := d.auth.wait(failKeys(httptest.NewRequest("GET", "/", nil), "alice")...); w != 0 {
 		t.Fatalf("a success leaves a wait of %s", w)
+	}
+}
+
+// Guesses sent at once are checked one by one: no more reach the hash than the free tries.
+func TestParallelGuessesWait(t *testing.T) {
+	a := loadAuth(t.TempDir())
+	if err := a.setPassword("alice", "correct horse", ""); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Go(func() { a.checkPassword(httptest.NewRequest("POST", "/api/login", nil), "alice", "wrong") })
+	}
+	wg.Wait()
+	for k, f := range a.fails {
+		if f.n > 5 {
+			t.Errorf("%s: %d guesses checked", k, f.n)
+		}
+	}
+	if k := failKeys(httptest.NewRequest("GET", "/", nil), strings.Repeat("Ж", 1<<14))[1]; len(k) > len("user:")+64 {
+		t.Errorf("a long username's key: %d bytes", len(k))
 	}
 }
 

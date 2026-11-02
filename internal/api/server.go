@@ -159,7 +159,7 @@ func Start(dir string) (*Daemon, error) {
 	if err := d.loadShares(); err != nil {
 		log.Printf("shares: %v", err)
 	}
-	log.Printf("crew: serving %s, ui http://%s", dir, d.uiAddr)
+	log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
 	return d, nil
 }
 
@@ -253,12 +253,14 @@ func restartHint() string {
 // 127.0.0.1:7878 keeps it to this machine.
 func UIAddr() string { return cmp.Or(platform.Getenv("UI_ADDR"), ":7878") }
 
-// UILocal is where this machine opens the page: UIAddr, on loopback when it
-// listens on every interface.
-func UILocal() string {
-	host, port, _ := net.SplitHostPort(UIAddr())
-	if ip := net.ParseIP(host); host == "" || ip != nil && ip.IsUnspecified() {
-		host = "127.0.0.1"
+// UILocal is where this machine opens the page: UIAddr, at localhost when it
+// listens on loopback or every interface: a secure context, where passkeys work.
+func UILocal() string { return onLoopback(UIAddr()) }
+
+func onLoopback(addr string) string {
+	host, port, _ := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); host == "" || ip != nil && (ip.IsUnspecified() || ip.IsLoopback()) {
+		host = "localhost"
 	}
 	return net.JoinHostPort(host, port)
 }
@@ -286,7 +288,7 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 	a.cookie = "crew-s-" + port
 	valid := func(t string) bool { return subtle.ConstantTimeCompare([]byte(t), []byte(token)) == 1 }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isNear(clientIP(r)) {
+		if !nearRequest(r) {
 			http.Error(w, "Crew answers this machine, its networks and its tailnet only", http.StatusForbidden)
 			return
 		}
@@ -490,7 +492,14 @@ func (d *Daemon) routes() *http.ServeMux {
 	}))
 	// Passkeys (passkey.go): the options navigator.credentials.create takes,
 	// the credential it made, and removing one; they log in at /api/login/passkey.
-	mux.HandleFunc("POST /api/passkey/begin", takes(func(r *http.Request, _ struct{}) (any, error) {
+	// The page asks the password first: a session alone leaves no key behind
+	// that outlives the password's change (its challenge is the only way in).
+	mux.HandleFunc("POST /api/passkey/begin", takes(func(r *http.Request, q struct{ Password string }) (any, error) {
+		if fromUI(r) && d.auth.isSet() {
+			if err := d.auth.checkPassword(r, d.auth.view("")["user"].(string), q.Password); err != nil {
+				return nil, err
+			}
+		}
 		return d.auth.passkeyOptions(r, true)
 	}))
 	mux.HandleFunc("POST /api/passkey", takes(func(r *http.Request, c credential) (any, error) {

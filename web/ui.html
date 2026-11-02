@@ -1793,6 +1793,7 @@ const T = RU ? {
   auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
     wrong: 'Неверное имя пользователя или пароль', wait: t => `Слишком много неудачных попыток: снова через ${t}`, none: 'Учётной записи ещё нет',
     noneNote: 'Задай её в Crew на том компьютере — Настройки → Вход — или командой crew password в его терминале, потом обнови эту страницу.',
+    local: 'На этом компьютере: команда crew ui в терминале откроет Crew с входом.',
     pkNo: 'Ключи доступа работают по https или на localhost: здесь — только пароль', pkNoBrowser: 'Этот браузер не умеет ключи доступа: здесь — только пароль',
     pkCancel: 'Ключ доступа не выбран', pkBad: 'Ключ доступа не принят: возможно, его удалили', pkThere: 'Этот ключ уже добавлен',
     acct: 'Имя и пароль', acctNote: set => set ? 'Новый пароль завершит все другие сеансы' : 'С ними другие устройства войдут в этот Crew',
@@ -1861,6 +1862,7 @@ const T = RU ? {
   auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
     wrong: 'Wrong username or password', wait: t => `Too many failed attempts: try again in ${t}`, none: 'No account yet',
     noneNote: 'Set one in Crew on that computer — Settings → Sign-in — or run crew password in its terminal, then reload this page.',
+    local: 'On this computer: crew ui in a terminal opens Crew signed in.',
     pkNo: 'Passkeys work over https or on localhost: here, the password', pkNoBrowser: 'This browser has no passkeys: here, the password',
     pkCancel: 'No passkey was picked', pkBad: 'The passkey was not accepted: it may have been removed', pkThere: 'This passkey is added already',
     acct: 'Username and password', acctNote: set => set ? 'A new password ends every other session' : 'Other devices sign in to this Crew with them',
@@ -5769,16 +5771,17 @@ function signinCards(addrs) {
       redraw(v);
     } catch (x) { said.textContent = /wrong username or password/.test(x.message) ? A.pwOldBad : x.message; save.classList.remove('busy'); }
   };
-  // A passkey: made by the browser for this host, named here, kept by the daemon.
-  const keys = account.passkeys || [], name = el('input'), add = el('button', 'addBtn', icon('plus'), el('span', '', A.pkAdd)), pkSaid = el('p', 'bad');
-  [name.value, name.maxLength] = [deviceOf(navigator.userAgent), 64];
+  // A passkey: made by the browser for this host, named here, kept by the daemon; the password first, so a
+  // session alone leaves no key behind.
+  const keys = account.passkeys || [], name = el('input'), pkPw = el('input'), add = el('button', 'addBtn', icon('plus'), el('span', '', A.pkAdd)), pkSaid = el('p', 'bad');
+  [name.value, name.maxLength, pkPw.type, pkPw.autocomplete, pkPw.required] = [deviceOf(navigator.userAgent), 64, 'password', 'current-password', true];
   add.type = 'submit';
-  const addForm = el('form', 'pkAdd', fld(A.pkName, name), add, pkSaid);
+  const addForm = el('form', 'pkAdd', fld(A.pkName, name), fld(A.pwOld, pkPw), add, pkSaid);
   addForm.onsubmit = async e => {
     e.preventDefault();
     [add.disabled, pkSaid.textContent] = [true, ''];
     try {
-      const o = await api('/api/passkey/begin', {});
+      const o = await api('/api/passkey/begin', {password: pkPw.value}).catch(x => { throw /wrong username or password/.test(x.message) ? new Error(A.pwOldBad) : x; });
       const c = await navigator.credentials.create({publicKey: {...o, challenge: unb64(o.challenge), user: {...o.user, id: unb64(o.user.id)}, excludeCredentials: o.excludeCredentials.map(x => ({...x, id: unb64(x.id)}))}});
       redraw(await api('/api/passkey', {id: c.id, name: name.value.trim(), response: {clientDataJSON: b64of(c.response.clientDataJSON), attestationObject: b64of(c.response.attestationObject)}}));
     } catch (x) { pkSaid.textContent = pkStopped(x) ? A.pkCancel : x.name === 'InvalidStateError' ? A.pkThere : x.message; add.disabled = false; }
@@ -6730,7 +6733,8 @@ function showLogin(set) {
   [user.autocomplete, user.required, user.spellcheck, pass.type, pass.autocomplete, pass.required, go.type] = ['username', true, false, 'password', 'current-password', true, 'submit'];
   user.setAttribute('autocapitalize', 'none');
   const head = el('div', 'lhead', Object.assign(el('img'), {src: '/icon.png', alt: ''}), el('div', '', el('h1', '', set ? A.title : A.none), el('p', '', set ? A.note : A.noneNote)));
-  const f = el('form', 'scard', head, ...set ? [fld(A.user, user), fld(A.pass, pass), go, pk ? el('div', 'or', A.or) : null, pk || el('p', 'why', pkWhy()), bad] : []);
+  const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? el('p', 'why', A.local) : null; // on this machine the token is a command away
+  const f = el('form', 'scard', head, ...set ? [fld(A.user, user), fld(A.pass, pass), go, pk ? el('div', 'or', A.or) : null, pk || el('p', 'why', pkWhy()), bad] : [], here);
   let tick;
   const hold = s => { // a wait after too many failures: the buttons rest till it runs out
     const until = Date.now() + s * 1000, t = () => {
