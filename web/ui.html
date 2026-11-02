@@ -4180,7 +4180,7 @@ function drawTree(fresh) {
     const parts = s.sections.map((sec, i) => drawSection(sec, i, pull?.[i]));
     const rel = parts.map(p => [...p.el.querySelectorAll('.sBox')].map(b => ({b, id: b.dataset.id, l: b.offsetLeft, t: LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, ends: b.dataset.ends, lone: b.dataset.lone}))); // its boxes from its corner
     const pos = place(s.sections, parts, rel, links, v), ws = wires(links, pos, rel);
-    return {parts, rel, pos, sc: crossings(ws) * CROSS + ws.reduce((a, w) => a + w.len, 0)};
+    return {parts, rel, pos, sc: crossings(ws, pos, rel) * CROSS + ws.reduce((a, w) => a + w.len, 0)};
   };
   const first = lay(), mine = [...plane.children];
   mine.forEach(e => e.remove());
@@ -4208,7 +4208,7 @@ function drawTree(fresh) {
 // colEnds: who of a column of the lone stands at its foot, and who at its head — where a box's links may leave straight
 // out of the frame. Each box tried there, the rest stacked on in their order, wired and counted; the best stays.
 function colEnds(links, pos, rel) {
-  const score = () => { const ws = wires(links, pos, rel); return crossings(ws) * CROSS + ws.reduce((a, w) => a + w.len, 0); };
+  const score = () => { const ws = wires(links, pos, rel); return crossings(ws, pos, rel) * CROSS + ws.reduce((a, w) => a + w.len, 0); };
   let best = score();
   for (const qs of rel) for (const side of ['l', 'r']) {
     const col = qs.filter(q => q.lone === side).sort((a, b) => a.t - b.t);
@@ -4358,7 +4358,8 @@ function drawSection(sec, si, pull) {
   for (const c of chains) for (let i = 1; i < c.length; i++) { add(up2, c[i], c[i - 1]); add(down2, c[i - 1], c[i]); }
   // Pulled: a level's boxes start in the order of where their links (and their columns') lead across; the ordering
   // below keeps it where the section's own lines do not ask otherwise.
-  const pullX = id => { const ps = [id, ...stack.get(id) || []].map(x => pull?.get(id0(x))).filter(Boolean); return ps.length ? ps.reduce((a, p) => a + p.x, 0) / ps.length : null; };
+  const pulled = id => [id, ...stack.get(id) || []].map(x => pull?.get(id0(x))).filter(Boolean); // a box's and its column's links across
+  const pullX = id => { const ps = pulled(id); return ps.length ? ps.reduce((a, p) => a + p.x * p.n, 0) / ps.reduce((a, p) => a + p.n, 0) : null; };
   if (pull) rows.forEach((r, k) => { const by = r.filter(id => pullX(id) != null).sort((a, b) => pullX(a) - pullX(b)); rows[k] = r.map(id => pullX(id) != null ? by.shift() : id); });
   // Across a level: a box's width top-down, its block's height (the box and its hung column) left to right; a point's slot or lane; the gap.
   const wide = id => byId.has(id) ? lr ? tall(id) : BOX : lr ? LSLOT : SLOT;
@@ -4377,7 +4378,9 @@ function drawSection(sec, si, pull) {
   // The order's cost: crossings, then how far the lines run across (a place a level's index, the level centred), short wires straight.
   const xK = id => pos.get(id) - (rows[level.get(id)].length - 1) / 2;
   const lenK = k => rows[k].reduce((a, u) => a + near(u, k + 1, down2).reduce((b, v) => b + Math.abs(xK(u) - xK(v)), 0), 0);
-  const costK = ks => ks.filter(k => k >= 0 && k < rows.length - 1).reduce(([c, l], k) => [c + crossK(k), l + lenK(k)], [0, 0]);
+  // Pulled, the lines to other sections count too: each as long as its box stands off where it leads, in places.
+  const outK = k => lr || !pull ? 0 : rows[k].reduce((a, id) => { const x = pullX(id); return x == null ? a : a + pulled(id).reduce((n, p) => n + p.n, 0) * Math.abs(xK(id) - x / (BOX + GX)); }, 0);
+  const costK = ks => ks.filter(k => k >= 0 && k < rows.length).reduce(([c, l], k) => k < rows.length - 1 ? [c + crossK(k), l + lenK(k) + outK(k)] : [c, l + outK(k)], [0, 0]);
   const cost = () => { index(); return costK(rows.map((_, k) => k)); };
   const less = (a, b) => a[0] < b[0] || a[0] === b[0] && a[1] < b[1] - 1e-9;
   const sweep = (k, from, m) => { // level k by the medians of its neighbours in level from; one with none keeps its place
@@ -4552,7 +4555,7 @@ function drawSection(sec, si, pull) {
 const CROSS = 400; // a crossing as long a wire: outweighing any length, it kept a group off the one it wires most to
 function place(secs, parts, rel, links, v) {
   const n = parts.length, M = 44, at = (i, x, y) => ({x, y, w: parts[i].w, h: parts[i].h, roots: parts[i].roots, gaps: parts[i].gaps}); // M: two frames' margins
-  const score = pos => { const ws = wires(links, pos, rel); return [crossings(ws), ws.reduce((a, w) => a + w.len, 0)]; };
+  const score = pos => { const ws = wires(links, pos, rel); return [crossings(ws, pos, rel), ws.reduce((a, w) => a + w.len, 0)]; };
   const less = (a, b) => a[0] * CROSS + a[1] < b[0] * CROSS + b[1];
   const tiers = [...new Set(secs.map(x => x.tier).filter(Boolean))].sort((a, b) => a - b).map(t => secs.map((_, i) => i).filter(i => secs[i].tier === t));
   const width = l => l.reduce((a, i) => a + parts[i].w, 0) + SECGAP * Math.max(0, l.length - 1), widest = Math.max(0, ...tiers.map(width));
@@ -4594,12 +4597,24 @@ function place(secs, parts, rel, links, v) {
   });
   return pos;
 }
-// crossings: how many times two wires cross; ends touching and a way run along another's are no crossing.
-function crossings(ws) {
+// crossings: how many times two wires cross, or a wire a section's own line (as straight from box to box: drawn
+// curved, it crosses the same); ends touching and a way run along another's are no crossing.
+function crossings(ws, pos, rel) {
   const o = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
   const segs = ws.map(w => w.pts.slice(1).map((p, k) => [w.pts[k], p]));
+  const cut = (p, q, r, u) => o(p, q, r) * o(p, q, u) < 0 && o(r, u, p) * o(r, u, q) < 0;
   let n = 0;
-  for (let a = 0; a < segs.length; a++) for (let b = a + 1; b < segs.length; b++) for (const [p, q] of segs[a]) for (const [r, u] of segs[b]) if (o(p, q, r) * o(p, q, u) < 0 && o(r, u, p) * o(r, u, q) < 0) n++;
+  for (let a = 0; a < segs.length; a++) for (let b = a + 1; b < segs.length; b++) for (const [p, q] of segs[a]) for (const [r, u] of segs[b]) if (cut(p, q, r, u)) n++;
+  const own = (schemeData?.sections || []).flatMap((sec, i) => { // a hung leaf's connector runs down its column, where no wire goes
+    const S = pos[i], qs = rel[i], lr = sec.dir === 'lr';
+    if (!S || !qs) return [];
+    return (sec.edges || []).flatMap(e => qs.filter(b => b.id === String(e.to)).flatMap(b => {
+      const a = qs.filter(a => a.id === String(e.from)).sort((x, y) => Math.abs(x.l - b.l) - Math.abs(y.l - b.l))[0];
+      if (!a || a === b || !lr && b.l >= a.l && b.l < a.l + a.w && b.t > a.t) return [];
+      return [lr ? [[S.x + a.l + a.w, S.y + a.t + a.h / 2], [S.x + b.l, S.y + b.t + b.h / 2]] : [[S.x + a.l + a.w / 2, S.y + a.t + a.h], [S.x + b.l + b.w / 2, S.y + b.t]]];
+    }));
+  });
+  for (const ss of segs) for (const [p, q] of ss) for (const [r, u] of own) if (cut(p, q, r, u)) n++;
   return n;
 }
 // wires: each link's way between two sections standing at pos. It leaves its box level for its frame's side —
