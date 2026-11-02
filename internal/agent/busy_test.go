@@ -39,6 +39,32 @@ func TestBusyComesAndGoes(t *testing.T) {
 	}
 }
 
+// An agent waiting on the human to let a call run still waits after a restart, and the page still says so; once
+// the call has its result, the prompt goes.
+func TestAskingOutlastsARestart(t *testing.T) {
+	dir := t.TempDir()
+	p, tr := filepath.Join(dir, "busy.json"), filepath.Join(dir, "a.jsonl")
+	os.WriteFile(tr, []byte(`{"type":"assistant","timestamp":"2026-11-03T01:56:08Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"python3 - <<EOF"}}]}}`+"\n"), 0o600)
+	var b Busy
+	b.SetAsking("auditor", AskingNow{Text: PromptText("Bash", map[string]any{"command": "python3 - <<EOF"}), At: time.Now().Add(-10 * time.Second).UnixMilli(), Path: tr})
+	if err := b.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	var back Busy
+	back.Load(p)
+	back.ReadTranscripts()
+	if a, ok := back.Asking()["auditor"]; !ok || a.Path != tr {
+		t.Fatalf("the prompt was lost over a restart: %v", back.Asking())
+	}
+	f, _ := os.OpenFile(tr, os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(`{"type":"user","timestamp":"2026-11-03T02:03:54Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}}` + "\n")
+	f.Close()
+	back.ReadTranscripts()
+	if len(back.Asking()) != 0 {
+		t.Fatalf("a prompt with its call's result still waits: %v", back.Asking())
+	}
+}
+
 // A kill -9 keeps what was reported a moment before it, and reports at every
 // tool call do not write busy.json at every one.
 func TestBusySavedAsItChanges(t *testing.T) {

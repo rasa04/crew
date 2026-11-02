@@ -127,6 +127,7 @@ func (b *Busy) SetAsking(name string, a AskingNow) {
 		b.asks = map[string]AskingNow{}
 	}
 	b.asks[name] = a
+	b.changed()
 }
 
 // Asking: who waits on a prompt now, for the page.
@@ -292,6 +293,7 @@ func (b *Busy) ReadTranscripts() {
 	for _, n := range answered {
 		if b.asks[n].At == asks[n].At { // not a newer prompt meanwhile
 			delete(b.asks, n)
+			b.changed()
 		}
 	}
 	b.reads = reads
@@ -502,6 +504,13 @@ type busySaved struct {
 	Until map[string]int64      `json:"until"`
 	Ctx   map[string]ContextUse `json:"ctx"`
 	Paths map[string]string     `json:"paths,omitempty"` // what a task cost is read there, the days before the restart too
+	Asks  map[string]askSaved   `json:"asks,omitempty"`  // a prompt outlasts a restart: its agent still waits on it
+}
+
+// askSaved: an AskingNow as busy.json keeps it, its transcript too.
+type askSaved struct {
+	AskingNow
+	Path string `json:"path"`
 }
 
 // Save writes under b.mu, so of two writes the later holds the later state.
@@ -512,7 +521,11 @@ func (b *Busy) Save(path string) error {
 		b.soon.Stop()
 		b.soon = nil
 	}
-	return platform.SaveJSON(path, busySaved{b.until, b.ctx, b.paths})
+	asks := map[string]askSaved{}
+	for n, a := range b.asks {
+		asks[n] = askSaved{a, a.Path}
+	}
+	return platform.SaveJSON(path, busySaved{b.until, b.ctx, b.paths, asks})
 }
 
 // Load takes back what Save kept, and has each change written there soon
@@ -527,6 +540,11 @@ func (b *Busy) Load(path string) {
 	b.file = path
 	if err == nil {
 		b.until, b.ctx, b.paths = v.Until, v.Ctx, v.Paths
+		b.asks = map[string]AskingNow{} // ReadTranscripts lets go of the ones answered meanwhile
+		for n, a := range v.Asks {
+			a.AskingNow.Path = a.Path
+			b.asks[n] = a.AskingNow
+		}
 	}
 }
 
