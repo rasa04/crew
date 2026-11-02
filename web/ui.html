@@ -4176,16 +4176,30 @@ function drawTree(fresh) {
   const links = (s.links || []).map(k => ({k, f: si.get(String(k.from.sec)), t: si.get(String(k.to.sec))})).filter(x => x.f !== undefined && x.t !== undefined);
   // Twice: laid out on their own and placed; then each section again, its boxes pulled to where their links lead in
   // that placing, and placed again. The one that wires best is drawn.
+  const boxesOf = p => [...p.el.querySelectorAll('.sBox')].map(b => ({b, id: b.dataset.id, l: b.offsetLeft, t: LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, ends: b.dataset.ends, lone: b.dataset.lone})); // its boxes from its corner
+  const score = (pos, rel) => { const ws = wires(links, pos, rel); return crossings(ws, pos, rel) * CROSS + ws.reduce((a, w) => a + w.len, 0); };
   const lay = pull => {
-    const parts = s.sections.map((sec, i) => drawSection(sec, i, pull?.[i]));
-    const rel = parts.map(p => [...p.el.querySelectorAll('.sBox')].map(b => ({b, id: b.dataset.id, l: b.offsetLeft, t: LABEL + b.offsetTop, w: b.offsetWidth, h: b.offsetHeight, ends: b.dataset.ends, lone: b.dataset.lone}))); // its boxes from its corner
-    const pos = place(s.sections, parts, rel, links, v), ws = wires(links, pos, rel);
-    return {parts, rel, pos, sc: crossings(ws, pos, rel) * CROSS + ws.reduce((a, w) => a + w.len, 0)};
+    const parts = s.sections.map((sec, i) => drawSection(sec, i, pull?.[i])), rel = parts.map(boxesOf), pos = place(s.sections, parts, rel, links, v);
+    return {parts, rel, pos, pull, sc: score(pos, rel)};
   };
   const first = lay(), mine = [...plane.children];
   mine.forEach(e => e.remove());
-  let {parts, rel, pos, sc} = lay(pulls(links, first));
-  if (first.sc < sc) { plane.replaceChildren(...mine); ({parts, rel, pos} = first); }
+  let {parts, rel, pos, pull, sc} = lay(pulls(links, first));
+  if (first.sc < sc) { plane.replaceChildren(...mine); ({parts, rel, pos, pull, sc} = first); }
+  // Then each row's order against all the wires: two neighbours swapped, the section laid again where it stands; kept
+  // when the wires come out shorter or cross less, and no wider: it stays clear of the sections beside it.
+  for (let pass = 0, better = true; better && pass < 4; pass++) {
+    better = false;
+    for (let i = 0; i < parts.length; i++) {
+      if (!links.some(x => x.f === i || x.t === i)) continue;
+      for (const r of parts[i].order) for (let k = 0; k + 1 < r.length; k++) {
+        const q = drawSection(s.sections[i], i, pull?.[i], [...parts[i].swaps, [r[k], r[k + 1]]]);
+        if (q.w > parts[i].w + .5 || Math.abs(q.h - parts[i].h) > .5) { q.el.remove(); continue; }
+        const R = rel.with(i, boxesOf(q)), P = pos.with(i, {...pos[i], x: pos[i].x + (parts[i].w - q.w) / 2, w: q.w, roots: q.roots, gaps: q.gaps}), c = score(P, R);
+        if (c < sc - .5) { parts[i].el.replaceWith(q.el); [parts[i], rel, pos, sc, better] = [q, R, P, c, true]; } else q.el.remove(); // the plane keeps the sections' order
+      }
+    }
+  }
   colEnds(links, pos, rel);
   let W = 0, bottom = 0;
   parts.forEach((p, i) => { // a section's frame goes round all of it
@@ -4262,7 +4276,7 @@ function schBox(sec, si, n, id, width, ps) {
 // for their rows' heights.
 const BOX = 150, SLOT = 20, GX = 18, GY = 46, PAD = 20, IND = 20, SG = 12, RAIL = 6, SG1 = 22; // a column hangs IND in, SG apart, on a rail RAIL in: clear of the corner badges; a lone leaf straight under, SG1 down
 const LSLOT = 10, LGAP = 14, CG = 56; // left to right: a point's lane, the gap down a level's column, the gap between columns
-function drawSection(sec, si, pull) {
+function drawSection(sec, si, pull, swaps = []) {
   const tree = el('div', 'sTree'), wrap = el('div', 'sSec', el('div', 'sSecT', secTitle(sec)), tree), lr = sec.dir === 'lr'; // lr: levels as columns left to right, a level's nodes down its column
   $('.schPlane').append(wrap);
   const nodes = (sec.nodes || []).filter(n => n.id != null), byId = new Map(nodes.map(n => [String(n.id), n]));
@@ -4418,6 +4432,7 @@ function drawSection(sec, si, pull) {
     if (!best || less(low, best.low)) best = {low, keep};
   }
   best.keep.forEach((r, k) => { rows[k] = r; });
+  for (const [a, b] of swaps) { const r = rows[level.get(a)], i = r?.indexOf(a), j = r?.indexOf(b); if (i >= 0 && j >= 0) [r[i], r[j]] = [b, a]; } // neighbours the wires across asked swapped (drawTree)
   index();
   // Places: each as near the median of its neighbours as its level lets it, a point of a long edge weighing more, so
   // the edge runs straight; a level's centres the least squares under "each at least its spacing right of the one
@@ -4546,7 +4561,7 @@ function drawSection(sec, si, pull) {
   }
   tree.prepend(svg);
   // gaps: where a link may run across the section free of its boxes — over the first row, between rows, under the last
-  return {el: wrap, w, h: H + LABEL, roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2), gaps: lr ? [] : [PAD / 2, ...top.slice(1).map(t => t - GY / 2), H - PAD / 2]};
+  return {el: wrap, w, h: H + LABEL, swaps, order: lr ? [] : rows.map(r => r.filter(id => byId.has(id))), roots: (rows[0] || []).filter(id => byId.has(id)).map(id => left(id) + BOX / 2), gaps: lr ? [] : [PAD / 2, ...top.slice(1).map(t => t - GY / 2), H - PAD / 2]};
 }
 // place: where each section stands: the wires shortest, a crossing weighed as CROSS of wire. The rules' groups
 // by tier — a line a tier, the tiers in order, each line centred on the widest — the groups of a tier in the order that
