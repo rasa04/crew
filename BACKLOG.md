@@ -2,6 +2,10 @@
 
 What Crew does not do yet, easiest first. A ceiling in the code is marked `ponytail:` at its line, with what lifts it.
 
+## To do
+
+- Crew's mod for Codex: Claude Code has `claude-mod`, Beholder `mods/beholder`; Codex has none, so an agent there gets no Crew events and no role rules.
+
 ## Questions for the human
 
 1. Several people in one Crew, as a team rather than guests in one room (`internal/fold/roster.go:62`): today a person is a human name, and only one person's devices sync whole rooms. Is it wanted? If yes, the design: each person gets a key of their own; it signs a certificate for every device key of theirs, and the certificates ride the sync as entries. Every device then knows who a key is by its certificate, not by a login name, so two people named alike stay apart, a join reaches all your devices at once (`internal/peer/peer.go`, the ponytail at `join`) and a device can be revoked. Rights and people already ride the sync between devices; they would go by person. Days of work; nothing in today's use needs it.
