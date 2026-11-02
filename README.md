@@ -104,6 +104,14 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 
 The page is plain HTTP: on a network you do not trust, give the tailnet address.
 
+## Signing in from another device
+
+The page listens on port 7878 of every interface and answers only this machine, private networks (10/8, 172.16/12, 192.168/16, IPv6 ULA) and the tailnet. `crew ui` opens it signed in; another device on the network or the tailnet signs in as the owner:
+
+- `crew password` in this machine's terminal, or the page here, sets the username and password; a change ends every other session.
+- A login is a session for 30 days since last used, listed on the page, each revocable. Five failed logins from an address or for a username, and each next try waits, from a second doubling up to 15 minutes.
+- `auth.json` in `~/.crew` keeps the password's PBKDF2 hash and the sessions' SHA-256, never a session itself.
+
 ## Devices
 
 Each device runs its own daemon with a full copy of its rooms. One listens (say the always-on PC on a tailnet), the others dial it; one connection carries both ways.
@@ -150,7 +158,7 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 
 ## How it works
 
-- `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and `127.0.0.1:7878` for the page (`CREW_UI_ADDR`; token cookie, Host, Origin and Sec-Fetch-Site checks).
+- `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and port 7878 on every interface for the page (`CREW_UI_ADDR`, `127.0.0.1:7878` keeps it local; source, Host, Origin and Sec-Fetch-Site checks, the token cookie or a session).
 - Every participant has an ed25519 key; the human's key vouches for local agents with `member` entries. Participants are humans, agents and loops.
 - A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name, so devices that create `stand` apart meet in one room. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the previous entry's hash, a Lamport clock and a typed body.
 - Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms) and `wait` (a place in its line), `room`, `member`, `mute`, `archive`.

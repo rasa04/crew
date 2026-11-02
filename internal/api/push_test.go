@@ -303,10 +303,10 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 
 func TestUIGuardHTTPSHost(t *testing.T) {
 	t.Setenv("CREW_UI_HOSTS", "mac.tail1.ts.net, other.tail1.ts.net")
-	h := guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }), "TOK", "127.0.0.1:7878")
+	h := guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) }), "TOK", "127.0.0.1:7878", loadAuth(t.TempDir()))
 	do := func(method, host, path, origin string, cookie bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://127.0.0.1:7878"+path, strings.NewReader("{}"))
-		r.Host = host
+		r.Host, r.RemoteAddr = host, "127.0.0.1:50000" // tailscale serve proxies from this machine
 		r.Header.Set("X-Forwarded-Proto", "https")
 		if origin != "" {
 			r.Header.Set("Origin", origin)

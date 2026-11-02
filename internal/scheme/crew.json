@@ -27,6 +27,7 @@
 			"web"
 		],
 		"opens": [
+			"auth.json",
 			"busy.json",
 			"crew.log",
 			"crew.sock",
