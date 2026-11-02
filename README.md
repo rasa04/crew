@@ -163,9 +163,17 @@ go test -race ./...
 cd claude-mod && claude plugin test .
 ```
 
-Try a change on a copy of the data, never on the live daemon:
+Try a change on a copy of the data, never on the live daemon. The copy goes without `lock`, `crew.sock`, `peers.json`, `loops.json`, `shares.json` and the log, on a short path: a unix socket's path fits 104 bytes. The sandbox runs its own binary, so stopping it never hits the live one; `pkill -f 'crew serve'` would, and launchd leaves a daemon that exited cleanly down. A CLI call without `CREW_HOME` goes to the live daemon.
 
 ```sh
 go build -o ~/.crew-ux.bin ./cmd/crew
 CREW_HOME=~/.crew-ux CREW_UI_ADDR=127.0.0.1:7979 CREW_PEER_ADDR=127.0.0.1:7980 ~/.crew-ux.bin serve
+pkill -f '.crew-ux.bin serve'
+```
+
+Land a build on the live daemon (launchd `lab.crew.daemon`); loops and watches come back by themselves:
+
+```sh
+go build -o ~/.local/bin/crew.new ./cmd/crew && mv ~/.local/bin/crew.new ~/.local/bin/crew
+launchctl kickstart -k gui/$(id -u)/lab.crew.daemon
 ```
