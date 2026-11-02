@@ -694,7 +694,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder > ul.rooms { display: flow-root; } /* no margin collapses through: its rooms stand the same clipped as it slides and not */
 .folder > ul.rooms > .stGroup:first-child { margin-top: 0; }
 .folder.epic > ul:first-child { margin-top: 0; } /* the head is the folder's top: its margin would collapse through a shut folder and not an open one */
-#archived > ul { opacity: .7; }
+#roomTabs { display: grid; grid-template-columns: 1fr 1fr; margin: 0 0 10px; } /* the rooms at work, or those put away */
+#roomTabs .count { margin-left: 5px; opacity: .7; font-variant-numeric: tabular-nums; }
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
@@ -1718,9 +1719,9 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 <nav>
   <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="noOrch" data-t="noOrch" hidden></span><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
-  <section id="roomsSec"><h3 data-t="rooms"></h3><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+  <section id="roomsSec"><h3 data-t="rooms"></h3><div id="roomTabs" class="seg" hidden></div><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
-    <details id="archived" class="folder" hidden><summary></summary><ul class="rooms"></ul></details></section>
+    <ul id="archived" class="rooms" hidden></ul></section>
   <section id="setNav"><h3 data-t="settings"></h3></section>
   <div id="prefs">
     <button id="prefsBtn" type="button"><span class="meAv" aria-hidden="true"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="backLbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-t="back"></span></span></button>
@@ -1843,7 +1844,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', archivedLabel: 'Архив', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
@@ -1912,7 +1913,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', archivedLabel: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
@@ -2559,6 +2560,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
+let awayShown = prefs.get('awayShown') === true; // the list shows the rooms put away, not those at work
 let unfolding = ''; // the folder or status block just opened: drawn open, its rooms slide out
 let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as all rooms, and they by time
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
@@ -2835,9 +2837,19 @@ function renderRooms(rooms, picked = false) {
   }
   $('#folders').replaceChildren(...parts);
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
-  $('#archived').hidden = !away.length;
-  $('#archived summary').replaceChildren(T.archivedLabel, el('span', 'count', String(away.length)));
-  $('#archived ul').replaceChildren(...away.map(r => item(r)));
+  // The list shows the rooms at work or those put away, as the switch over it says; with none away, no switch.
+  if (!away.length) awayShown = false;
+  $('#roomTabs').hidden = !away.length;
+  $('#roomTabs').replaceChildren(...[[false, T.activeRooms, live.length], [true, T.archivedRooms, away.length]].map(([on, words, n]) => {
+    const b = el('button', awayShown === on ? 'on' : '', words, el('span', 'count', String(n)));
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(awayShown === on));
+    b.onclick = () => { awayShown = on; prefs.set('awayShown', on); renderRooms(allRooms, true); };
+    return b;
+  }));
+  $('#pinned').hidden = $('#folders').hidden = awayShown;
+  $('#archived').hidden = !awayShown;
+  $('#archived').replaceChildren(...(awayShown ? away.map(r => item(r)) : []));
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
   const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
   if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
