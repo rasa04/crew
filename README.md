@@ -162,3 +162,10 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 go test -race ./...
 cd claude-mod && claude plugin test .
 ```
+
+Try a change on a copy of the data, never on the live daemon:
+
+```sh
+go build -o ~/.crew-ux.bin ./cmd/crew
+CREW_HOME=~/.crew-ux CREW_UI_ADDR=127.0.0.1:7979 CREW_PEER_ADDR=127.0.0.1:7980 ~/.crew-ux.bin serve
+```
