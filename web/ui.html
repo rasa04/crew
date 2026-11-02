@@ -1721,7 +1721,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
   <section id="roomsSec"><h3 data-t="rooms"></h3><div id="roomTabs" class="seg" hidden></div><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
-    <ul id="archived" class="rooms" hidden></ul></section>
+  </section>
   <section id="setNav"><h3 data-t="settings"></h3></section>
   <div id="prefs">
     <button id="prefsBtn" type="button"><span class="meAv" aria-hidden="true"></span><span id="me"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="backLbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg><span data-t="back"></span></span></button>
@@ -2656,13 +2656,16 @@ function renderRooms(rooms, picked = false) {
   const at = r => r.step ? (i => i < 0 ? PIPE.length : i)(PIPE.indexOf(r.step)) : PIPE.length + 1;
   const pipe = rooms.filter(r => piped(r) && !r.archived).sort((a, b) => at(a) - at(b) || (a.topic || a.name).localeCompare(b.topic || b.name)); // every task passes the steps, in this order; Crew's own rooms after them
   const hold = !picked && shownAt.size > 0 && matchMedia('(hover: hover)').matches && $('nav').matches(':hover'); // a touch screen's :hover sticks after a tap
-  const live = sortRooms(rooms.filter(r => !r.archived && !piped(r)), hold), away = rooms.filter(r => r.archived);
+  const live = rooms.filter(r => !r.archived && !piped(r)), away = rooms.filter(r => r.archived);
+  if (!away.length) awayShown = false;
+  // The switch over the list picks the rooms at work or those put away; either keeps its folders and epics whole.
+  const list = sortRooms(awayShown ? away : live, hold);
   const isPinned = r => pinned.includes(r.name);
   // A folder named after a room is that room's: an epic's room heads its subtasks as their lobby.
-  const lobbies = new Map(live.filter(r => live.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
-  const pins = dragOrder(live.filter(r => isPinned(r) && !r.folder && !lobbies.has(r.name))); // a folder keeps its pinned rooms on its own top
+  const lobbies = new Map(list.filter(r => list.some(o => o !== r && o.folder === r.name)).map(r => [r.name, r]));
+  const pins = dragOrder(list.filter(r => isPinned(r) && !r.folder && !lobbies.has(r.name))); // a folder keeps its pinned rooms on its own top
   const groups = new Map([['', []]]); // folder → its rooms, pinned first, in the dragged order; '' stays on top
-  for (const r of [...live.filter(isPinned), ...live.filter(r => !isPinned(r))]) {
+  for (const r of [...list.filter(isPinned), ...list.filter(r => !isPinned(r))]) {
     if (pins.includes(r) || lobbies.has(r.name)) continue;
     if (!groups.has(r.folder || '')) groups.set(r.folder || '', []);
     groups.get(r.folder || '').push(r);
@@ -2837,8 +2840,6 @@ function renderRooms(rooms, picked = false) {
   }
   $('#folders').replaceChildren(...parts);
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
-  // The list shows the rooms at work or those put away, as the switch over it says; with none away, no switch.
-  if (!away.length) awayShown = false;
   $('#roomTabs').hidden = !away.length;
   $('#roomTabs').replaceChildren(...[[false, T.activeRooms, live.length], [true, T.archivedRooms, away.length]].map(([on, words, n]) => {
     const b = el('button', awayShown === on ? 'on' : '', words, el('span', 'count', String(n)));
@@ -2847,9 +2848,6 @@ function renderRooms(rooms, picked = false) {
     b.onclick = () => { awayShown = on; prefs.set('awayShown', on); renderRooms(allRooms, true); };
     return b;
   }));
-  $('#pinned').hidden = $('#folders').hidden = awayShown;
-  $('#archived').hidden = !awayShown;
-  $('#archived').replaceChildren(...(awayShown ? away.map(r => item(r)) : []));
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
   const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
   if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
