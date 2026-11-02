@@ -2600,9 +2600,16 @@ function sortBtn(f) {
   b.type = 'button';
   b.setAttribute('aria-label', T.sortRooms);
   b.onkeydown = e => e.stopPropagation(); // Enter opens the menu, not the room or the folder
+  // Pressed again, the menu it opened closes: a press outside it closes it before the click comes, so it is told at the press.
+  let was = false;
+  b.onpointerdown = () => { was = sortMenu.matches(':popover-open') && sortMenu.dataset.of === f; };
   b.onclick = e => {
     e.preventDefault();
     e.stopPropagation();
+    const shut = was || sortMenu.matches(':popover-open') && sortMenu.dataset.of === f;
+    was = false;
+    if (shut) { if (sortMenu.matches(':popover-open')) sortMenu.hidePopover(); return; }
+    sortMenu.dataset.of = f;
     const base = (f && folderSort['']) || {by: 'time', up: false}, s = folderSort[f] || base;
     sortMenu.replaceChildren(el('div', 'h', T.sortRooms), ...Object.keys(ORDERS).map(k => {
       const o = el('button', k === s.by ? 'on' : '', T.sortBy[k], k === s.by ? el('span', 'dir', s.up ? '↑' : '↓') : null);
