@@ -126,8 +126,9 @@ func TestRulesDiscovered(t *testing.T) {
 		}
 	}
 
-	edge("~/beh/AGENTS.md", "~/.claude/CLAUDE.md", "symlink", "")
-	edge("~/beh/AGENTS.md", "~/.codex/AGENTS.md", "symlink", "")
+	if byTitle["~/beh/AGENTS.md"] != nil || byTitle["~/.codex/AGENTS.md"] != nil { // the orchestrator's harness md alone: not where its link leads, nor another harness's
+		t.Error("a harness md's link origin or another harness drawn")
+	}
 	edge("~/.claude/CLAUDE.md", "orchestrator", "", "") // the harness's rules go to the sessions that get them, not into the project's file
 	if g, p := node("~/.claude/CLAUDE.md").ID, node("~/proj/CLAUDE.md").ID; slices.ContainsFunc(s.Edges, func(e *Edge) bool { return e.From == g && (e.To == p || e.To == "agent:tester") }) {
 		t.Error("the harness's rules drawn into the project's file, or into a role that starts from its own text")
@@ -228,11 +229,9 @@ func TestRulesDiscovered(t *testing.T) {
 		}
 	}
 	edge(".claude/settings.json", "orchestrator", "enables", "") // its folder's settings set the orchestrator's session up
-	// The harnesses' own rules, found on their own paths.
-	for title, name := range map[string]string{"~/.claude/CLAUDE.md": "Claude Code", "~/.codex/AGENTS.md": "Codex", "~/.agents/AGENTS.md": "Beholder"} {
-		if n := node(title); !n.Harness || n.Sub != name {
-			t.Errorf("%s: harness %v %q", title, n.Harness, n.Sub)
-		}
+	// The orchestrator's harness md, found on its own path.
+	if n := node("~/.claude/CLAUDE.md"); !n.Harness || n.Sub != "Claude Code" {
+		t.Errorf("the orchestrator's harness md: harness %v %q", n.Harness, n.Sub)
 	}
 	edge("~/proj/CLAUDE.md", "orchestrator", "", "")
 	edge("orchestrator", "~"+memory, "reads", "")

@@ -53,15 +53,21 @@ func rules(root string, projects []string, home string, l Live) Section {
 		root: root, projects: projects, home: home, l: l, targets: map[string]bool{}, own: map[string][]string{}, skills: installed(root, home),
 		pathRe: regexp.MustCompile(`(?:~|\$HOME|` + regexp.QuoteMeta(home) + `)(/[^\s` + "`" + `'"()<>«»,;*\[\]{}|]*)`),
 	}
+	// The orchestrator's harness alone: its md is what Crew knows of it, not other harnesses, nor where a link leads.
+	orch := orchestratorHarness(l.Dir)
 	for _, h := range harnesses(home) {
+		if h.name != orch {
+			continue
+		}
 		if id := w.file(h.path, "file"); id != "" {
 			n := w.byID[id]
 			n.Harness, n.Sub = true, h.name
 			w.own[h.name] = append(w.own[h.name], id)
+			w.links = slices.DeleteFunc(w.links, func(k link) bool { return k.node == id })
 		}
 	}
 	global := ""
-	if c := w.own["Claude Code"]; len(c) > 0 {
+	if c := w.own[orch]; len(c) > 0 {
 		global = c[len(c)-1]
 	}
 	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
@@ -85,7 +91,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.inherit()
 	if l.Known != nil && l.Known("orchestrator") {
 		const o = "agent:orchestrator"
-		own := w.own[orchestratorHarness(l.Dir)]
+		own := w.own[orch]
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}}) // its harness's own md stands apart, an instruction over it
 		w.link(base, o, "", "")
 		for _, c := range own {
@@ -329,19 +335,6 @@ func (w *walk) linkTargets() {
 			w.add(Node{ID: l.target, Title: w.title(l.target, false), Type: "file", Size: kb(fi.Size())})
 		}
 		w.link(l.target, l.node, "symlink", "")
-	}
-	// An original the harnesses read through their links says whose it is, as their own files do.
-	whose := map[string][]string{}
-	for _, l := range w.links {
-		if n := w.byID[l.node]; n != nil && n.Harness && !slices.Contains(whose[l.target], n.Sub) {
-			whose[l.target] = append(whose[l.target], n.Sub)
-		}
-	}
-	for t, names := range whose {
-		if n := w.byID[t]; n != nil && !n.Harness {
-			slices.Sort(names)
-			n.Sub = join(append([]string{n.Sub}, names...)...)
-		}
 	}
 }
 
