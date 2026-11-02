@@ -4343,6 +4343,7 @@ function show(st) {
   renderDoing();
   renderSeen();
   renderScheme(st).catch(e => { $('#err').textContent = e.message; });
+  toEnd(); // the pinned bar and the scheme lay the feed out anew after it was scrolled: the newest stays in sight
 }
 
 // A room whose card names a scheme draws it over its messages: scheme=auto:DIR
