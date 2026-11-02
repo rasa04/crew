@@ -1230,7 +1230,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: calc(11px * var(--fs, 1)); font-weight: 700; flex: none; letter-spacing: -.02em; }
 .av.human { border-radius: 50%; background: hsl(var(--hue) 50% var(--av-l)); color: var(--bg); }
 .av.face { border-radius: 9px; overflow: hidden; }
-.av.face svg { width: 100%; height: 100%; display: block; }
+.av.face :is(svg, img) { width: 100%; height: 100%; display: block; }
 .av.pic { border-radius: 9px; overflow: hidden; background: var(--hover); }
 .av.pic.human { border-radius: 50%; }
 .av.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1241,19 +1241,11 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .watch:not(.off) .av.loop .run, .av.loop.live .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
-/* Agents live like the loops' hamsters: open eyes blink now and then; one at
-   work hops, and what it wears on its head moves. */
-.av.face .blinky { animation: wink 6s ease-in-out infinite; }
-@keyframes wink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.1); } }
+/* Agents live like the loops' hamsters: one at work hops, and what it wears on its head moves; open eyes blink now
+   and then, one face at a time (blink() below). */
 .av.face.live { animation: hop 1.2s ease-in-out infinite; }
 @keyframes hop { 50% { transform: translateY(-1.5px); } }
-.av.face .peek .shades { animation: slide 7s ease-in-out infinite; }
 .av.face, .av.face * { animation-delay: var(--born, 0s) !important; } /* over every shorthand above: see avatar() */
-@keyframes slide { 0%, 84%, 100% { transform: translateY(0); } 88%, 95% { transform: translateY(2.6px); } }
-/* Faces in the feed rest, but the one pointed at and the newest: a hundred of
-   them blinking at once kept the page from ever going idle. */
-#log .av * { animation-play-state: paused; }
-#log li:hover .av *, #log li:last-child .av * { animation-play-state: running; }
 .av.face.live .bulb { animation: glow .9s ease-in-out infinite alternate; }
 .av.face.live .prop { transform-origin: 16px 3px; animation: whirl .3s linear infinite; }
 .av.face.live .sprout { transform-origin: 16px 9px; animation: sway 1.2s ease-in-out infinite alternate; }
@@ -2400,7 +2392,11 @@ const plain = t => t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~
 // drawn keeps each face once: the lists are drawn again on every event, a copy is cheap.
 const faces = new Map();
 const drawn = (key, make) => (faces.has(key) ? faces : faces.set(key, make())).get(key).cloneNode(true);
-function avatar(name, kind) {
+// A face as a picture, once per face: the feed's faces stand still, an img each, not a tree of some forty SVG nodes;
+// a long feed drawn again was mostly their style and layout.
+const stills = new Map();
+const stillFace = (key, make) => stills.get(key) || stills.set(key, URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(make())], {type: 'image/svg+xml'}))).get(key); // a short blob: URL, not a long data: one parsed for every copy
+function avatar(name, kind, pic) {
   const p = people[name] || {};
   let a;
   if (p.avatar) {
@@ -2409,7 +2405,12 @@ function avatar(name, kind) {
     a = el('span', 'av pic' + (kind === 'human' ? ' human' : ''), img);
   } else if (kind === 'loop') a = el('span', 'av face loop', drawn('w' + name, () => wheel(name)));
   else if (kind !== 'human') { // agents, and names no longer in the room; one at work comes alive
-    a = el('span', 'av face' + (isBusy(name) ? ' live' : ''), drawn('f' + p.gender + name, () => face(name, p.gender)));
+    const key = 'f' + p.gender + name, make = () => face(name, p.gender);
+    if (pic) {
+      const img = el('img');
+      [img.src, img.alt, img.decoding] = [stillFace(key, make), '', 'async'];
+      a = el('span', 'av face' + (isBusy(name) ? ' live' : ''), img);
+    } else a = el('span', 'av face' + (isBusy(name) ? ' live' : ''), drawn(key, make));
     a.dataset.who = name;
   }
   else {
@@ -2423,6 +2424,16 @@ function avatar(name, kind) {
   a.setAttribute('aria-label', shown(name)); // the name stands beside the face
   return a;
 }
+// blink: now and then one face in sight closes its eyes, or slides its shades down its nose. One short animation in a
+// while: a blink running for ever on every face kept a weak machine repainting them each frame, its scroll stuttering.
+setInterval(() => {
+  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const faces = [...document.querySelectorAll('.av.face :is(.blinky, .peek .shades)')].filter(g => { const r = g.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
+  const g = faces[Math.floor(Math.random() * faces.length)];
+  if (!g) return;
+  if (g.classList.contains('shades')) g.animate([{transform: 'translateY(0)'}, {transform: 'translateY(2.6px)', offset: .3}, {transform: 'translateY(2.6px)', offset: .75}, {transform: 'translateY(0)'}], {duration: 1100, easing: 'ease-in-out'});
+  else g.animate([{transform: 'scaleY(1)'}, {transform: 'scaleY(.1)'}, {transform: 'scaleY(1)'}], {duration: 280, easing: 'ease-in-out'});
+}, 1500);
 // Messages are Markdown. Everything is built as DOM nodes from the text —
 // nothing is parsed as HTML — so a message cannot inject markup.
 // rich renders one line: `code`, [links](https://…), bare URLs, **bold**,
@@ -3062,15 +3073,30 @@ function renderFeed(st) {
   // thread of a question, no question replaced, the same people): drawn and
   // added, not the whole feed again.
   const added = feed && feed.room === room && feed.sig === feedSig(st) && dayKey === new Date().toDateString() && st.entries[feed.count - 1]?.id === feed.lastId ? st.entries.slice(feed.count) : null;
-  if (added?.length && added.every(v => v.kind === 'msg' && !v.body?.edits && !feed.askIds.has(v.body?.thread) || v.kind === 'ask' && !v.body?.replaces)) {
+  // A task's start or end of an agent that is no loop, a card's change and a pin are lines of their own, drawn on
+  // the end as well: in a busy room they come every few seconds, and the whole feed drawn again for each froze a
+  // weak machine's scroll.
+  const appends = v => v.kind === 'msg' && !v.body?.edits && !feed.askIds.has(v.body?.thread) || v.kind === 'ask' && !v.body?.replaces ||
+    v.kind === 'task' && feed.kindOf[v.from] !== 'loop' && !LOOP.test(feed.titles[v.body?.task || v.id] || v.body?.text || '') || v.kind === 'card' || v.kind === 'pin';
+  if (added?.length && added.every(appends)) {
     const atEnd = stick;
     for (const v of added) {
       if (v.kind === 'ask') feed.askIds.add(v.id);
+      if (v.kind === 'task' && !v.body.task) feed.titles[v.id] = v.body.text;
       log.append(...feed.draw(v, st.entries));
     }
     [feed.count, feed.lastId] = [st.entries.length, st.entries.at(-1).id];
+    stackLines();
     if (atEnd) log.scrollTop = log.scrollHeight;
     $('#down').hidden = atEnd;
+    return;
+  }
+  // The whole feed again: not under a reader's scroll, which it would stall; once they stop. Opening a room, or
+  // older entries asked by scrolling up, draws at once.
+  if (log.dataset.room === room && !loadingOlder && performance.now() - scrolledAt < 500) {
+    log.dataset.key = '';
+    clearTimeout(feedLater);
+    feedLater = setTimeout(() => { if (lastSt && lastSt.name === room) renderFeed(lastSt); }, 600);
     return;
   }
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
@@ -3110,7 +3136,7 @@ function renderFeed(st) {
     }
     const li = el('li', 'msg tail' + (mine ? ' mine' : '') + (cont ? ' cont' : ''));
     if (!mine) {
-      const av = avatar(v.from, kind);
+      const av = avatar(v.from, kind, true);
       if (live.has(v.from)) av.classList.add('live'); // a running loop's wheel turns here too
       li.append(taggable(av, v.from));
     }
@@ -3275,7 +3301,7 @@ function renderFeed(st) {
     return out;
   };
   for (const v of st.entries) draw(v);
-  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds};
+  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds, titles, kindOf};
   const fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
@@ -3293,6 +3319,7 @@ function renderFeed(st) {
 // stackLines: notices in a row stand as one block, each a line of it.
 function stackLines() {
   let run = [];
+  for (const li of log.querySelectorAll(':scope > .inRun')) li.classList.remove('inRun', 'runFirst', 'runLast'); // a run grown by a line drawn on its end
   const block = () => {
     if (run.length > 1) for (const [i, li] of run.entries()) li.classList.add('inRun', ...i === 0 ? ['runFirst'] : i === run.length - 1 ? ['runLast'] : []);
     run = [];
@@ -6523,7 +6550,9 @@ const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
 let lastTop = 0; // where the feed stood at its last scroll
 let dayOff;
+let scrolledAt = 0, feedLater; // when the reader last scrolled: the feed is not drawn anew under them
 log.onscroll = () => {
+  scrolledAt = performance.now();
   if (logKept) { logKept = false; lastTop = log.scrollTop; return; } // the page kept the talk's newest in place: no reader's scroll
   // Scrolled back at all, nothing pulls the reader down. Only back: a picture
   // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
