@@ -1871,6 +1871,7 @@ const T = RU ? {
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsAnswerIn: r => 'вопрос тебе в ' + r, waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:', pinnedBy: f => f ? 'закрепила сообщение' : 'закрепил сообщение', unpinnedBy: f => f ? 'открепила сообщение' : 'открепил сообщение',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
+  pasted: 'вставка',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, loadOne: {work: ['занят', 'занята'], chill: ['свободен', 'свободна'], off: ['неактивен', 'неактивна']},
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
@@ -1940,6 +1941,7 @@ const T = RU ? {
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsAnswerIn: r => 'a question in ' + r, waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:', pinnedBy: () => 'pinned a message', unpinnedBy: () => 'unpinned a message',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
+  pasted: 'pasted',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, loadOne: {work: 'busy', chill: 'free', off: 'inactive'},
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
@@ -3523,7 +3525,7 @@ function renderPinbar(st) {
     x.setAttribute('aria-label', T.unpin);
     x.onclick = async e => { e.stopPropagation(); if (await post('pin', {entry: p.id, on: false})) refresh(); };
   }
-  bar.replaceChildren(icon('pin'), el('span', 't', el('b', '', shown(p.from) + ': '), plain(line)), ps.length > 1 ? el('span', 'n', `${ps.length - pinAt}/${ps.length}`) : null, x);
+  bar.replaceChildren(...[icon('pin'), el('span', 't', el('b', '', shown(p.from) + ': '), plain(line)), ps.length > 1 ? el('span', 'n', `${ps.length - pinAt}/${ps.length}`) : null, x].filter(Boolean)); // replaceChildren writes a null as the word
   bar.onclick = bar.onkeydown = e => {
     if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
@@ -6394,7 +6396,15 @@ $('#attachBtn').onclick = () => { text.dataset.pick = T.picking; picking(true); 
 $('#fileInput').onchange = () => { picking(false); attach($('#fileInput').files); $('#fileInput').value = ''; };
 $('#fileInput').addEventListener('cancel', () => picking(false));
 addEventListener('focus', () => setTimeout(() => picking(false), 400)); // where the picker has no cancel: the window back is the picker gone
-text.addEventListener('paste', e => { if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); } });
+// A long paste — a log, a dump, a whole file — comes as a .txt beside the message, not a wall of text in it.
+const LONG_PASTE = 3000, LONG_LINES = 60;
+text.addEventListener('paste', e => {
+  if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); return; }
+  const t = e.clipboardData.getData('text/plain');
+  if (t.length <= LONG_PASTE && t.split('\n').length <= LONG_LINES) return;
+  e.preventDefault();
+  attach([new File([t], `${T.pasted}-${hhmm(Date.now()).replace(':', '-')}.txt`, {type: 'text/plain'})]);
+});
 for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
   zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) $('#composer').classList.remove('dropping'); }); // crossing a message inside is no leaving: the box would slide in and out
