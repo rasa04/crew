@@ -1002,6 +1002,43 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	return st, nil
 }
 
+// Thread: an entry of a room and what was said in the thread it hangs from, oldest first: the root, the replies,
+// and a question's answer. id may be any entry of the thread, or a prefix of one.
+func (s *Store) Thread(name, id string) ([]View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.fold.Room(name)
+	if room == nil {
+		return nil, fmt.Errorf("no room %q", name)
+	}
+	root := ""
+	for _, r := range room.Log {
+		if strings.HasPrefix(r.ID, strings.TrimPrefix(id, "#")) && len(id) >= 4 {
+			root = r.ID
+			var b struct{ Thread, Ask string }
+			json.Unmarshal(r.Body, &b)
+			if b.Thread != "" && (r.Kind == "msg" || r.Kind == "ask") {
+				root = b.Thread
+			} else if r.Kind == "answer" {
+				root = b.Ask
+			}
+			break
+		}
+	}
+	if root == "" {
+		return nil, fmt.Errorf("no entry #%s in %s", id, name)
+	}
+	out := []View{}
+	for _, r := range room.Log {
+		var b struct{ Thread, Ask string }
+		json.Unmarshal(r.Body, &b)
+		if r.ID == root || b.Thread == root && (r.Kind == "msg" || r.Kind == "ask") || r.Kind == "answer" && b.Ask == root {
+			out = append(out, s.view(r))
+		}
+	}
+	return out, nil
+}
+
 // Hit: a message of a room that says what was searched for. At is the entry it is shown in (an answer's
 // question), Depth how many entries back from the newest that one stands: the page reads that far to reach it.
 type Hit struct {

@@ -20,7 +20,7 @@
 00:18 [TASK-1] task #1f7791e0 eva: completed — all three pass
 00:19 [TASK-1] task #df3d40d4 eva: working — e2e cases
 00:20 [TASK-1] alice → eva: how is it going? ⏎ second line
-00:21 [TASK-1] eva → alice: fine, see the MR (re #17150ca4)
+00:21 [TASK-1] eva → alice: fine, see the MR (thread #17150ca4)
 00:22 [TASK-1] alice → eva: look: ![the screen]($CREW_HOME/blobs/48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png) and the log [file build.log, text/plain, 2 KB: $CREW_HOME/blobs/6fec3ca064238893df86943cb646c2f6d0a1b9195a24fdadca2e7a8d38704dcf.log]
 00:23 [TASK-1] + watch-x (loop)
 00:23 [TASK-1] task #dce3569d watch-x: working — ↻ every 2m: crew task https://jira.example/browse/TASK-1
@@ -93,7 +93,7 @@ task #df3d40d4 eva: working  — e2e cases
 00:19 [TASK-1] task #df3d40d4 eva: working — e2e cases
 00:20 [TASK-1] alice → eva: how is it going? ⏎ second line
 00:12 [TASK-1] card by ali: ai=ok; build=run
-00:21 [TASK-1] eva → alice: fine, see the MR (re #17150ca4)
+00:21 [TASK-1] eva → alice: fine, see the MR (thread #17150ca4)
 00:13 [TASK-1] ali → eva: the report, @eva [file report.pdf, application/pdf, 1 KB: not on this device yet]
 00:22 [TASK-1] alice → eva: look: ![the screen]($CREW_HOME/blobs/48a0a34f0d7c261f9c44035bafb651a31f1b5b4d1db9d57868014a4819593a87.png) and the log [file build.log, text/plain, 2 KB: $CREW_HOME/blobs/6fec3ca064238893df86943cb646c2f6d0a1b9195a24fdadca2e7a8d38704dcf.log]
 00:23 [TASK-1] task #dce3569d watch-x: working — ↻ every 2m: crew task https://jira.example/browse/TASK-1

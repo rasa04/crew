@@ -47,7 +47,7 @@ func Line(v store.View) string {
 		text, rest := blob.PlacedPictures(platform.Home(), b.Text, b.Files)
 		fmt.Fprintf(&s, "%s%s: %s", v.From, to, text)
 		if b.Thread != "" {
-			fmt.Fprintf(&s, " (re #%s)", journal.Short(b.Thread))
+			fmt.Fprintf(&s, " (thread #%s)", journal.Short(b.Thread))
 		}
 		if b.Edits != "" { // the newest text of an earlier message
 			fmt.Fprintf(&s, " (edits #%s)", journal.Short(b.Edits))
@@ -66,6 +66,9 @@ func Line(v store.View) string {
 			fmt.Fprintf(&s, " [%s]", strings.Join(b.Options, " / "))
 		}
 		fmt.Fprintf(&s, " #%s", journal.Short(v.ID))
+		if b.Thread != "" {
+			fmt.Fprintf(&s, " (thread #%s)", journal.Short(b.Thread))
+		}
 		if b.Replaces != "" {
 			fmt.Fprintf(&s, " (replaces #%s)", journal.Short(b.Replaces))
 		}

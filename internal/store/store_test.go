@@ -1422,3 +1422,35 @@ func TestSearch(t *testing.T) {
 		t.Fatalf("an edited message found by its old words: %+v", hits)
 	}
 }
+
+// A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
+// in it; untagged, the human's reply goes to those who speak in it.
+func TestThread(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("other")
+	ask := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "push?", To: []string{"alice"}})
+	mustPost(t, s, "", "R-1", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes, but"})
+	r1 := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "but what?", Thread: ask.ID[:8]})
+	r2 := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "the branch first", Thread: r1.ID})
+	mustPost(t, s, "other", "R-1", "msg", fold.MsgBody{Text: "elsewhere"})
+	var b fold.MsgBody
+	json.Unmarshal(r2.Body, &b)
+	if b.Thread != ask.ID {
+		t.Fatalf("a reply to a reply hangs from %s, not the root", b.Thread)
+	}
+	if !slices.Equal(b.To, []string{"bot"}) {
+		t.Fatalf("the human's reply went to %v", b.To)
+	}
+	vs, err := s.Thread("R-1", r1.ID[:6])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, v := range vs {
+		kinds = append(kinds, v.Kind)
+	}
+	if !slices.Equal(kinds, []string{"ask", "answer", "msg", "msg"}) {
+		t.Fatalf("thread %v", kinds)
+	}
+}

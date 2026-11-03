@@ -44,7 +44,7 @@ Usage:
   crew ui                                   open the web page
   crew password                             set the username and password other devices sign in to the page by
   crew rooms                                rooms with open questions, leases, tasks
-  crew read ROOM [--n 30]                   card, leases, questions, tasks and recent entries
+  crew read ROOM [--n 30] [--thread ID]     card, leases, questions, tasks and recent entries; a thread whole
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
                                              --edits: TEXT is the new text of your own earlier message ID
   crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
@@ -183,7 +183,7 @@ var commands = map[string]command{
 	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
 	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
 	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
-	"read":  {flags: []string{"n"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
+	"read":  {flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
 	"send":  {flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
 	"ask": {flags: []string{"options", "replaces", "to"}, write: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 2); err != nil {
@@ -494,6 +494,16 @@ func roomsCmd(c *client.Client) error {
 func readCmd(c *client.Client, pos []string, fl map[string]string) error {
 	if err := need("read", pos, 1); err != nil {
 		return err
+	}
+	if fl["thread"] != "" {
+		vs, err := c.Thread(pos[0], fl["thread"])
+		if err != nil {
+			return err
+		}
+		for _, v := range vs {
+			fmt.Println(client.Wrote(v))
+		}
+		return nil
 	}
 	n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
 	st, err := c.Room(pos[0], n)

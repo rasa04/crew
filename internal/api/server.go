@@ -635,6 +635,14 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, withNow(d.Dir, st))
 	})
+	mux.HandleFunc("GET /api/thread", func(w http.ResponseWriter, r *http.Request) {
+		vs, err := s.Thread(r.URL.Query().Get("name"), r.URL.Query().Get("id"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, vs)
+	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		hits, err := s.Search(r.URL.Query().Get("name"), r.URL.Query().Get("q"), 500)
 		if err != nil {

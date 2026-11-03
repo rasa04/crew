@@ -65,13 +65,15 @@ var tools = []tool{
 	{"leave", "Leave Crew: the names this session joined stop listening, their events no longer reach it, and another session may take them; a join brings a name back. Only when your human asks you to leave.",
 		obj(nil, map[string]any{"names": strs("Names to leave as; every one this session joined when empty")})},
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks.", obj(nil, map[string]any{})},
-	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries.",
-		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30")})},
+	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries. With thread, the thread alone: what it hangs from and all said in it.",
+		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30"),
+			"thread": str("Id of any entry of a thread (a message marked «thread #id», a question): read that thread whole")})},
 	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked. A decision you need from someone goes in ask, not at the end of a message: a question inside a message gets no buttons and is not counted as open.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
 			"to":    strs("Recipients by name, or \"all\"; they get woken up"),
 			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here"),
-			"edits": str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it")}))},
+			"edits": str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it"),
+			"thread": str("Id of a message or question to reply under, in its thread: a message marked «thread #id» is answered there, with that id; the room's feed shows only the thread's count, so the talk stays out of it")}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
@@ -242,6 +244,7 @@ type toolArgs struct {
 	Files          []string          `json:"files"`
 	Names          []string          `json:"names"`
 	Edits          string            `json:"edits"`
+	Thread         string            `json:"thread"`
 }
 
 // who picks the caller: the name in as, or the only one that joined.
@@ -375,6 +378,17 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return s.String(), nil
 	case "read":
+		if a.Thread != "" {
+			vs, err := m.c.Thread(a.Room, a.Thread)
+			if err != nil {
+				return "", err
+			}
+			var s strings.Builder
+			for _, v := range vs {
+				s.WriteString(client.Wrote(v) + "\n")
+			}
+			return s.String(), nil
+		}
 		limit := int(a.Limit)
 		if limit <= 0 {
 			limit = 30
@@ -390,7 +404,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files, Edits: a.Edits}))
+		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files, Edits: a.Edits, Thread: a.Thread}))
 	case "ask":
 		return wrote(m.c.Write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
 	case "answer":

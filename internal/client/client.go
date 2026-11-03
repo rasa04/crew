@@ -174,6 +174,13 @@ func (c *Client) Room(name string, limit int) (*store.RoomState, error) {
 	return &st, err
 }
 
+// Thread: the thread an entry of a room is in, from its root on.
+func (c *Client) Thread(room, id string) ([]store.View, error) {
+	var vs []store.View
+	err := c.Get(fmt.Sprintf("/api/thread?name=%s&id=%s", url.QueryEscape(room), url.QueryEscape(id)), &vs)
+	return vs, err
+}
+
 func (c *Client) Write(as, room, kind string, body any) (store.View, error) {
 	b, err := json.Marshal(body)
 	if err != nil {

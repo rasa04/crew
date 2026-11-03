@@ -130,6 +130,12 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 		b.Files[i] = file
 	}
 	var err error
+	if b.Thread != "" { // a thread is flat: a reply to a reply goes to the one it all hangs from
+		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
+			return nil, err
+		}
+		b.Thread = f.threadRoot(w.room, b.Thread)
+	}
 	if w.id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
 		tags, err := f.tagged(b.Text)
 		if err != nil {
@@ -144,17 +150,15 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 	if b.To, err = f.CheckNames(b.To); err != nil {
 		return nil, err
 	}
+	if len(b.To) == 0 && w.id.Kind == "human" && b.Thread != "" { // untagged in a thread, to those who speak in it
+		b.To = f.threadPeople(w.room, b.Thread, w.id.Pub)
+	}
 	if len(b.To) == 0 && w.id.Kind == "human" {
 		// Untagged, a human speaks to the room's responsible agent when its
 		// card names one, else to everyone; a tag reaches anyone else.
 		b.To = []string{"all"}
 		if c, ok := w.room.cardOf("responsible"); ok && c != w.id.Name && f.Known(c) {
 			b.To = []string{c}
-		}
-	}
-	if b.Thread != "" {
-		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
-			return nil, err
 		}
 	}
 	return b, nil
@@ -209,6 +213,7 @@ func (f *Fold) prepareAsk(w write) (any, error) {
 		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
 			return nil, err
 		}
+		b.Thread = f.threadRoot(w.room, b.Thread)
 	}
 	if b.Replaces != "" {
 		if b.Replaces, err = f.resolve(w.room, b.Replaces); err != nil {
@@ -526,6 +531,41 @@ func (f *Fold) CheckNames(to []string) ([]string, error) {
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// threadRoot: the entry a thread hangs from, for any entry of it: a reply's root, an answer's question, else id.
+func (f *Fold) threadRoot(room *Room, id string) string {
+	for _, r := range room.Log {
+		if r.ID != id {
+			continue
+		}
+		var b struct{ Thread, Ask string }
+		json.Unmarshal(r.Body, &b)
+		if (r.Kind == "msg" || r.Kind == "ask") && b.Thread != "" {
+			return b.Thread
+		}
+		if r.Kind == "answer" && b.Ask != "" {
+			return b.Ask
+		}
+		break
+	}
+	return id
+}
+
+// threadPeople: who spoke in a thread, its root's author first, but not who writes now nor a loop.
+func (f *Fold) threadPeople(room *Room, root, me string) []string {
+	var out []string
+	for _, r := range room.Log {
+		var b struct{ Thread, Ask string }
+		json.Unmarshal(r.Body, &b)
+		if r.ID != root && b.Thread != root && !(r.Kind == "answer" && b.Ask == root) {
+			continue
+		}
+		if n := f.Name(r.Author); r.Author != me && f.Kinds[r.Author] != "loop" && !slices.Contains(out, n) && !f.SameHuman(r.Author, me) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // resolve expands a short entry id within a room.
