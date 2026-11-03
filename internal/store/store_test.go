@@ -759,6 +759,34 @@ func TestArchiveFolderTakesItsRooms(t *testing.T) {
 	}
 }
 
+// A folder in a folder goes away with it: an epic whose card puts it in a folder, and «A/B» in A.
+func TestArchiveFolderTakesItsFolders(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	card := func(r, f string) { mustPost(t, s, "", r, "card", fold.CardBody{Fields: map[string]string{"folder": f}}) }
+	mustPost(t, s, "", "research", "msg", fold.MsgBody{Text: "the folder's head"})
+	card("EPIC-1", "research")
+	card("SUB-1", "EPIC-1")
+	card("notes", "research/old")
+	card("loop-a", "loop-b")
+	card("loop-b", "loop-a")
+	away := func() map[string]bool {
+		out := map[string]bool{}
+		for _, r := range s.Rooms() {
+			out[r.Name] = r.Archived
+		}
+		return out
+	}
+	mustPost(t, s, "", "research", "archive", fold.MuteBody{On: true})
+	if a := away(); !a["EPIC-1"] || !a["SUB-1"] || !a["notes"] || a["loop-a"] {
+		t.Fatalf("the folder put away, what is in its folders not: %v", a)
+	}
+	mustPost(t, s, "", "research", "archive", fold.MuteBody{On: false})
+	mustPost(t, s, "", "loop-a", "archive", fold.MuteBody{On: true})
+	if a := away(); a["SUB-1"] || a["notes"] || !a["loop-b"] {
+		t.Fatalf("taken back: %v", a)
+	}
+}
+
 // A task room is a room like any other: a folder only when its card says so.
 func TestRoomsFolderFromCard(t *testing.T) {
 	s := openTest(t, t.TempDir())

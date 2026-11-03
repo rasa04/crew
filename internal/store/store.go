@@ -862,15 +862,25 @@ func (s *Store) Rooms() []RoomInfo {
 		info.waits = waits
 		out = append(out, info)
 	}
-	// A folder put away takes its rooms with it, and brings them back: a room is away while its folder's head is,
-	// unless a question waits on the person there.
-	away := map[string]bool{}
+	// A folder put away takes its rooms with it, and brings them back: a room is away while the head of its folder,
+	// or of a folder that folder sits in, is, unless a question waits on the person there. A folder sits in another
+	// by its name, «A/B» in A, or by its head's card, an epic in a folder.
+	away, in := map[string]bool{}, map[string]string{}
 	for _, r := range out {
-		away[r.Name] = r.Archived
+		away[r.Name], in[r.Name] = r.Archived, r.Folder
+	}
+	up := func(f string) string {
+		if i := strings.Index(f, "/"); i > 0 {
+			return f[:i]
+		}
+		return in[f]
 	}
 	for i, r := range out {
-		if r.Folder != "" && r.Folder != r.Name && away[r.Folder] && !r.waits {
-			out[i].Archived = true
+		for f, n := r.Folder, 0; f != "" && f != r.Name && n < 8 && !r.waits; f, n = up(f), n+1 { // a folder in itself goes round: a few steps up are all there are
+			if away[f] {
+				out[i].Archived = true
+				break
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
