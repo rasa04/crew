@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -999,6 +1000,104 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	}
 	slices.Reverse(st.Entries)
 	return st, nil
+}
+
+// Hit: a message of a room that says what was searched for. At is the entry it is shown in (an answer's
+// question), Depth how many entries back from the newest that one stands: the page reads that far to reach it.
+type Hit struct {
+	ID    string `json:"id"`
+	At    string `json:"at"`
+	From  string `json:"from"`
+	TS    int64  `json:"ts"`
+	Depth int    `json:"depth"`
+	Text  string `json:"text"` // a line round the first place it says it
+}
+
+// Search: the messages, questions and answers of a room whose text holds q in any case, newest first, at most
+// limit; an edited message by its newest words.
+func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.fold.Room(name)
+	if room == nil {
+		return nil, fmt.Errorf("no room %q", name)
+	}
+	want := lowerRunes(strings.TrimSpace(q))
+	hits := []Hit{}
+	if len(want) == 0 {
+		return hits, nil
+	}
+	depth, n := map[string]int{}, 0
+	for i := len(room.Log) - 1; i >= 0; i-- {
+		if r := room.Log[i]; !fold.Service(r.Kind) {
+			n++
+			depth[r.ID] = n
+		}
+	}
+	type said struct {
+		r    *fold.Rec
+		at   string
+		text string
+	}
+	var all []*said
+	byID := map[string]*said{}
+	for _, r := range room.Log { // oldest first: an edit comes after what it edits
+		if r.Kind != "msg" && r.Kind != "ask" && r.Kind != "answer" {
+			continue
+		}
+		var b struct{ Text, Edits, Ask string }
+		json.Unmarshal(r.Body, &b)
+		if o := byID[b.Edits]; r.Kind == "msg" && o != nil && o.r.Author == r.Author { // the page shows the newest words in the message
+			o.text = b.Text
+			continue
+		}
+		x := &said{r, r.ID, b.Text}
+		if r.Kind == "answer" && b.Ask != "" {
+			x.at = b.Ask
+		}
+		all = append(all, x)
+		byID[r.ID] = x
+	}
+	for i := len(all) - 1; i >= 0 && len(hits) < limit; i-- {
+		x := all[i]
+		text := []rune(x.text)
+		at := indexRunes(lowerRunes(x.text), want)
+		if at < 0 {
+			continue
+		}
+		from, to := max(0, at-40), min(len(text), at+len(want)+80)
+		line := strings.Join(strings.Fields(string(text[from:to])), " ")
+		if from > 0 {
+			line = "…" + line
+		}
+		if to < len(text) {
+			line += "…"
+		}
+		d := depth[x.at]
+		if d == 0 {
+			d = depth[x.r.ID]
+		}
+		hits = append(hits, Hit{ID: x.r.ID, At: x.at, From: s.fold.Name(x.r.Author), TS: x.r.TS, Depth: d, Text: line})
+	}
+	return hits, nil
+}
+
+// lowerRunes: s in lower case, a rune for a rune, so a place in it is the same place in s.
+func lowerRunes(s string) []rune {
+	rs := []rune(s)
+	for i, r := range rs {
+		rs[i] = unicode.ToLower(r)
+	}
+	return rs
+}
+
+func indexRunes(s, sub []rune) int {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if slices.Equal(s[i:i+len(sub)], sub) {
+			return i
+		}
+	}
+	return -1
 }
 
 // Subscribe returns what matched after pos and registers for what comes next,

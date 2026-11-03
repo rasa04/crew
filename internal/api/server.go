@@ -630,6 +630,14 @@ func (d *Daemon) routes() *http.ServeMux {
 		}
 		writeJSON(w, withNow(d.Dir, st))
 	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		hits, err := s.Search(r.URL.Query().Get("name"), r.URL.Query().Get("q"), 500)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, hits)
+	})
 	// Files for messages: the page uploads one, then names it in a message.
 	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
 		ref, err := blob.Put(d.Dir, r.URL.Query().Get("name"), r.Body, "")

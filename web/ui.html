@@ -758,13 +758,13 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder[open] .fico svg + svg { display: block; }
 /* An open folder lies on a card of its own, its rooms with it: where it ends is seen. */
 #folders .folder:is(.open, [open]) { --side: var(--card); background: var(--card); border-radius: 10px; margin: 10px -4px 0; padding: 4px; } /* its padding out of its margin: opened, the head stays where it was */
-/* A folder in a folder: a row of its rooms' list; open, a card a shade apart on its folder's. */
+/* A folder in a folder: its head a row as the rooms beside it, on their edge; what it holds under it, on a thin line down from its icon. */
 .rooms li.subf { display: block; padding: 0; cursor: auto; background: none; box-shadow: none; }
-.rooms li.subf > .folder { margin: 2px 0; }
-#folders .folder .folder:is(.open, [open]) { --side: color-mix(in srgb, var(--fg) 5%, var(--card)); background: var(--side); margin: 4px 0; }
+#folders .folder .folder, #folders .folder .folder:is(.open, [open]) { margin: 0; padding: 0; border-radius: 0; background: none; }
+#folders .folder .folder > ul.rooms:not(:first-child) { margin: 0 0 4px 14px; padding-left: 5px; border-left: 1px solid color-mix(in srgb, var(--fg) 14%, transparent); }
 /* A read-only link: one room, nothing to write with. */
 body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
+body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 nav, aside h3, #hTrack { user-select: none; -webkit-user-select: none; } /* a click or a drag in the list selects nothing */
 nav input, nav textarea { user-select: text; -webkit-user-select: text; }
@@ -823,6 +823,15 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
   #headMode .seg input[type=range] { flex: 1; min-width: 48px; width: auto; }
 }
 #headMode .q { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
+/* The search: the words to find over the island's width, how many there are and the way between them. */
+#headMode .findLine { display: flex; align-items: center; gap: 8px; }
+#headMode .findLine > svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+#headMode .findQ { flex: 1; min-width: 0; padding: 4px 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(14px * var(--fs, 1)); outline: none; }
+#headMode .findQ::-webkit-search-cancel-button { display: none; }
+#headMode .findN { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#headMode .findLine .icon { flex: none; width: 28px; height: 28px; }
+::highlight(find) { background-color: color-mix(in srgb, var(--accent) 28%, transparent); }
+::highlight(findOn) { background-color: color-mix(in srgb, #f5b84a 70%, transparent); color: #1a1a1a; }
 #headMode p { margin: 0; }
 /* A question and its controls on one line: the words, then how long, whether with the history, and the step. */
 #headMode .modeLine { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
@@ -1062,7 +1071,10 @@ main.scheme #pinbar { display: none; }
 #pinbar > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
 #pinbar .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #pinbar .t b { font-weight: 600; }
-#pinbar .n { flex: none; color: var(--muted); font-size: calc(12px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+#pinbar .rail { flex: none; width: 3px; height: 28px; overflow: hidden; border-radius: 2px; }
+#pinbar .rail .col { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+#pinbar .rail i { flex: none; height: var(--h); border-radius: 2px; background: color-mix(in srgb, var(--accent) 30%, transparent); transition: background-color .2s; }
+#pinbar .rail i.on { background: var(--accent); }
 #pinbar .x { flex: none; }
 .acts .copy.on { color: var(--accent); }
 #log li.flash > :not(.av, .gap, .acts) { animation: pinFlash 1.6s ease; }
@@ -1767,6 +1779,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="headMode"></div>
+    <button id="searchBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
     <button id="archiveBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg></button>
@@ -1883,6 +1896,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
+  search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
@@ -1953,6 +1967,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
+  search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
@@ -2257,6 +2272,9 @@ function where(tr) {
 const GLYPHS = {
   sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
   back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
   clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -3128,7 +3146,7 @@ function renderFeed(st) {
   if (log.dataset.room === room && !loadingOlder && performance.now() - scrolledAt < 500) {
     log.dataset.key = '';
     clearTimeout(feedLater);
-    feedLater = setTimeout(() => { if (lastSt && lastSt.name === room) renderFeed(lastSt); }, 600);
+    feedLater = setTimeout(() => { if (lastSt && lastSt.name === room) { renderFeed(lastSt); lightFinds(); } }, 600);
     return;
   }
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
@@ -3540,6 +3558,20 @@ function pinButton(v) {
 // renderPinbar: the room's newest pin in the bar under the header; a click goes to its message, the next one to the
 // pin before, round; × takes the one shown off.
 let pinAt = 0;
+// pinRail: a pin a stroke on the bar's left edge, the oldest on top, the one shown lit; more than four, the strokes
+// slide so the lit one is in sight, as a click goes to the one before.
+let railWas = null;
+function pinRail(n, at) {
+  const v = Math.min(n, 4), gap = 2, h = (28 - gap * (v - 1)) / v, top = Math.max(0, Math.min(at - v + 2, n - v)) * (h + gap);
+  const col = el('span', 'col', ...Array.from({length: n}, (_, i) => el('i', i === at ? 'on' : '')));
+  col.style.setProperty('--h', h + 'px');
+  col.style.translate = `0 ${-top}px`;
+  if (railWas !== null && railWas !== top && !still()) col.animate({translate: [`0 ${-railWas}px`, `0 ${-top}px`]}, {duration: 220, easing: 'cubic-bezier(.2, .8, .2, 1)'});
+  railWas = top;
+  const rail = el('span', 'rail', col);
+  rail.setAttribute('aria-label', `${at + 1} / ${n}`);
+  return rail;
+}
 function renderPinbar(st) {
   const ps = st.pinned || [], bar = $('#pinbar');
   $('main').classList.toggle('pinned', ps.length > 0);
@@ -3553,7 +3585,7 @@ function renderPinbar(st) {
     x.setAttribute('aria-label', T.unpin);
     x.onclick = async e => { e.stopPropagation(); if (await post('pin', {entry: p.id, on: false})) refresh(); };
   }
-  bar.replaceChildren(...[icon('pin'), el('span', 't', el('b', '', shown(p.from) + ': '), plain(line)), ps.length > 1 ? el('span', 'n', `${ps.length - pinAt}/${ps.length}`) : null, x].filter(Boolean)); // replaceChildren writes a null as the word
+  bar.replaceChildren(...[pinRail(ps.length, ps.length - 1 - pinAt), icon('pin'), el('span', 't', el('b', '', shown(p.from) + ': '), plain(line)), x].filter(Boolean)); // replaceChildren writes a null as the word
   bar.onclick = bar.onkeydown = e => {
     if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
@@ -4450,6 +4482,7 @@ function show(st) {
   renderFeed(st);
   morphSent(ref, y);
   renderPinbar(st);
+  lightFinds();
   renderInfo(st);
   renderDoing();
   renderSeen();
@@ -6627,10 +6660,11 @@ let headMode = '';
 function setMode(k, ...kids) {
   const h = $('main header'), box = $('#headMode'), from = h.offsetHeight, glide = from && !still();
   for (const a of h.getAnimations({subtree: true})) if (a.id === 'island') a.cancel(); // a glide cut short gives way to this one
+  if (k !== 'search') endSearch();
   headMode = k;
   const was = h.querySelector(':scope > .icon.cur');
   const fit = () => { // closing, the button stays the mode's until the name is back: else it would fold away while the island shrinks
-    for (const [b, m] of [['#inviteBtn', 'invite'], ['#shareBtn', 'share'], ['#archiveBtn', 'archive']]) $(b).classList.toggle('cur', k === m);
+    for (const [b, m] of [['#searchBtn', 'search'], ['#inviteBtn', 'invite'], ['#shareBtn', 'share'], ['#archiveBtn', 'archive']]) $(b).classList.toggle('cur', k === m);
     h.classList.toggle('mode', !!k);
     box.replaceChildren(...k ? kids.filter(Boolean) : []);
     if (!k) was?.querySelector('svg:not(.back)').animate({opacity: [0, 1], rotate: ['90deg', '0deg'], scale: [.6, 1]}, {id: 'island', duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)'}); // its own icon turns back in
@@ -6675,14 +6709,14 @@ $('main header').addEventListener('pointerdown', e => {
   h.animate({scale: [1, 1.012, 1]}, {id: 'tap', duration: 320, easing: 'ease-in-out'});
 });
 // In a mode its button is the way back: its icon turns into an arrow back.
-for (const id of ['#inviteBtn', '#shareBtn', '#archiveBtn']) {
+for (const id of ['#searchBtn', '#inviteBtn', '#shareBtn', '#archiveBtn']) {
   const g = glyph('back');
   g.classList.add('back');
   g.setAttribute('stroke-width', 2);
   $(id).querySelector('svg').after(g);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && headMode) unmode(); });
-document.addEventListener('pointerdown', e => { if (headMode && !e.target.closest('main header')) unmode(); }, true);
+document.addEventListener('pointerdown', e => { if (headMode && headMode !== 'search' && !e.target.closest('main header')) unmode(); }, true); // a search stays while its finds are read
 // Share: the room's live read-only link, made on first click, kept and shown
 // again on the next; revoking ends every link to the room. An invite is the
 // same for another developer's agent, one use.
@@ -6837,6 +6871,82 @@ $('#archiveBtn').onclick = async () => {
   setMode('archive', el('div', 'modeLine', el('div', '', el('b', 'q', T.archiveQ), el('p', 'hint', T.archiveNote)), ok)); // one step: its button by the words
   ok.focus({preventScroll: true});
 };
+// Search: the room's whole history, asked of the daemon; the newest find first, Enter goes further back, and the
+// feed reads back as far as a find stands. Every place the words stand in the feed is lit, the one gone to more.
+let finds = [], findAt = -1, findQ = '', findTimer;
+$('#searchBtn').onclick = () => {
+  if (headMode === 'search') return unmode();
+  const q = el('input', 'findQ'), n = el('span', 'findN hint'), step = (k, d, label) => {
+    const b = el('button', 'icon', glyph(k));
+    [b.type, b.ariaLabel] = ['button', label];
+    b.onclick = () => goFind(findAt + d);
+    return b;
+  };
+  [q.type, q.placeholder, q.ariaLabel] = ['search', T.searchPh, T.search];
+  q.oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(() => runFind(q.value), 250); };
+  q.onkeydown = e => {
+    if (e.key === 'Enter') { e.preventDefault(); goFind(findAt + (e.shiftKey ? -1 : 1)); }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); goFind(findAt + (e.key === 'ArrowUp' ? 1 : -1)); }
+  };
+  setMode('search', el('div', 'findLine', glyph('search'), q, n, step('up', 1, T.olderHit), step('down', -1, T.newerHit)));
+  q.focus({preventScroll: true});
+};
+async function runFind(q) {
+  findQ = q.trim();
+  const r = room;
+  finds = findQ ? await api(`/api/search?name=${encodeURIComponent(r)}&q=${encodeURIComponent(findQ)}`).catch(() => []) : [];
+  if (r !== room || headMode !== 'search') return;
+  findAt = -1;
+  if (finds.length) await goFind(0); else { findCount(); lightFinds(); }
+}
+function findCount() {
+  const n = $('#headMode .findN');
+  if (n) n.textContent = !findQ ? '' : finds.length ? `${findAt + 1} / ${finds.length}` : T.notFound;
+}
+async function goFind(i) {
+  if (!finds.length) return;
+  findAt = Math.max(0, Math.min(finds.length - 1, i));
+  findCount();
+  const f = finds[findAt];
+  if (f.depth > (roomLimit.get(room) || 300) && lastSt?.entries.length >= (roomLimit.get(room) || 300)) { // further back than the feed has read
+    roomLimit.set(room, Math.min(5000, Math.ceil(f.depth / 300) * 300));
+    await loadRoom();
+  }
+  const li = log.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || log.querySelector(`li[data-id="${CSS.escape(f.id)}"]`);
+  lightFinds();
+  if (!li) return;
+  const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
+  if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess, cutsOpen.add(cutKey(cut))];
+  lightFinds();
+  (CSS.highlights?.get('findOn')?.values().next().value?.startContainer.parentElement || li).scrollIntoView({block: 'center', behavior: still() ? 'auto' : 'smooth'});
+}
+// lightFinds marks the words searched for wherever they stand in the feed, those in the find gone to apart.
+function lightFinds() {
+  if (!CSS.highlights) return;
+  if (!findQ || headMode !== 'search') { CSS.highlights.delete('find'); CSS.highlights.delete('findOn'); return; }
+  const want = findQ.toLowerCase(), all = [], on = [], f = finds[findAt];
+  const cur = f && (log.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || log.querySelector(`li[data-id="${CSS.escape(f.id)}"]`));
+  const walk = document.createTreeWalker(log, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const s = n.data.toLowerCase();
+    for (let i = s.indexOf(want); i >= 0; i = s.indexOf(want, i + want.length)) {
+      const r = new Range();
+      r.setStart(n, i);
+      r.setEnd(n, i + want.length);
+      (cur?.contains(n) ? on : all).push(r);
+    }
+  }
+  CSS.highlights.set('find', new Highlight(...all));
+  CSS.highlights.set('findOn', new Highlight(...on));
+}
+function endSearch() {
+  clearTimeout(findTimer);
+  finds = [];
+  findAt = -1;
+  findQ = '';
+  CSS.highlights?.delete('find');
+  CSS.highlights?.delete('findOn');
+}
 function route() {
   if (SHARED) return;
   unmode(); room = pathRoom(); document.body.classList.remove('info');

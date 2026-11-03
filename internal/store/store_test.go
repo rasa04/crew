@@ -762,7 +762,9 @@ func TestArchiveFolderTakesItsRooms(t *testing.T) {
 // A folder in a folder goes away with it: an epic whose card puts it in a folder, and «A/B» in A.
 func TestArchiveFolderTakesItsFolders(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	card := func(r, f string) { mustPost(t, s, "", r, "card", fold.CardBody{Fields: map[string]string{"folder": f}}) }
+	card := func(r, f string) {
+		mustPost(t, s, "", r, "card", fold.CardBody{Fields: map[string]string{"folder": f}})
+	}
 	mustPost(t, s, "", "research", "msg", fold.MsgBody{Text: "the folder's head"})
 	card("EPIC-1", "research")
 	card("SUB-1", "EPIC-1")
@@ -1393,5 +1395,30 @@ func TestPinsKeepTheRoomsTop(t *testing.T) {
 	}
 	if _, err := tryPost(s, "", "r", "pin", fold.PinBody{Entry: card.ID, On: true}); err == nil {
 		t.Error("a card pinned")
+	}
+}
+
+// Search finds a room's words in any case, newest first, an edited message by its newest words, an answer in its
+// question, and how far back each stands.
+func TestSearch(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	first := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "Миграция колонки готова"})
+	mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "Миграция откатилась", Edits: first.ID})
+	ask := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "merge?", To: []string{"alice"}})
+	mustPost(t, s, "", "R-1", "answer", fold.AnswerBody{Ask: ask.ID, Text: "да, МИГРАЦИЮ тоже"})
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "unrelated"})
+	hits, err := s.Search("R-1", "миграц", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 2 || hits[0].At != ask.ID || hits[1].ID != first.ID || !strings.Contains(hits[1].Text, "откатилась") {
+		t.Fatalf("hits %+v", hits)
+	}
+	if hits[1].Depth <= hits[0].Depth {
+		t.Fatalf("the older is not further back: %+v", hits)
+	}
+	if hits, _ := s.Search("R-1", "колонки", 10); len(hits) != 0 {
+		t.Fatalf("an edited message found by its old words: %+v", hits)
 	}
 }
