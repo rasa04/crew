@@ -1292,21 +1292,21 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .opts { margin-top: 8px; }
 .ask .opts button, .pin .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
 .ask .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
-/* The open questions to the human stand over the box: who asks, its first line
-   (a click goes to it in the feed), its answers, and the box itself to answer in. */
+/* The open questions to the human stand over the box, a line each: who asks (a click goes to the question in the
+   feed), its answers, and the box itself to answer in. */
 #pins { max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
 #pins.on { border-color: transparent; animation: rim 5s linear infinite; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 16px -6px var(--accent);
   background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--rim), color-mix(in srgb, var(--accent) 30%, transparent) 0 45%, var(--accent) 75%, color-mix(in srgb, var(--accent) 30%, transparent) 100%) border-box; } /* the frame glows, a light going slowly round it */
 .pin { margin: 0 -12px; padding: 6px 12px 7px; transition: background-color .15s; } /* a question a row, all in one frame */
 .pin + .pin { border-top: 1px solid var(--line); }
 .pin.on { background: none; }
-.pin > .text { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(13px * var(--fs, 1)); line-height: 1.4; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.pin > .text:hover { color: var(--accent-text); }
-.pin .opts { align-items: center; gap: 5px; margin-top: 5px; }
+.pin .opts .who { display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; padding: 2px 4px 2px 0; border: 0; border-radius: 6px; background: none; color: var(--amber); font-weight: 600; cursor: pointer; }
+.pin .opts .who svg { width: 13px; height: 13px; }
+.pin .opts .who:hover { color: var(--fg); }
+.pin .opts { align-items: center; gap: 5px; margin-top: 0; }
 .pin .opts button { font-size: calc(12px * var(--fs, 1)); line-height: 18px; padding: 2px 10px; }
 .pin .inBox { background: none; border: 1px solid var(--line); color: var(--muted); }
 .pin .inBox.on { border-color: var(--accent); background: none; color: var(--accent-text); }
-.pin .who { color: var(--amber); font-weight: 600; }
 .ask .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 #log > li.sys { display: flex; justify-content: center; margin: 6px 0; }
@@ -1896,7 +1896,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
+  toQuestion: n => `К вопросу: ${n}`, search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
@@ -1967,7 +1967,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
+  toQuestion: n => `To the question: ${n}`, search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
@@ -3093,12 +3093,12 @@ function renderPins(st) {
     [inBox.type, inBox.onclick] = ['button', () => answerIn({id: v.id, from: v.from})];
     inBox.setAttribute('aria-pressed', String(on));
     ctl.querySelector('.opts').append(inBox);
-    // Who asks and the question's first line: it is whole in the feed, where a click takes the reader.
-    const line = (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
-    const said = el('button', 'text', el('b', 'who', shown(v.from) + ' · '), plain(line));
-    said.type = 'button';
+    // Who asks, before the answers: the question is in the feed, where a click on the name takes the reader.
+    const said = el('button', 'who', glyph('up'), shown(v.from));
+    [said.type, said.ariaLabel] = ['button', T.toQuestion(shown(v.from))];
     said.onclick = () => showEntry(v.id);
-    return el('div', 'pin' + (on ? ' on' : ''), said, ctl);
+    ctl.querySelector('.opts').prepend(said);
+    return el('div', 'pin' + (on ? ' on' : ''), ctl);
   }));
   box.hidden = !open.length;
   box.classList.toggle('on', !!answering);
