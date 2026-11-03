@@ -1602,6 +1602,8 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person .acting:not(.think, .ask, .q, .wait) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
 .person .acting.ask .t, .person .acting.q .t { color: var(--amber); font-weight: 500; } /* the human is needed: a session's window, or an answer */
 .person .acting.wait .t { color: var(--muted); } /* it waits on someone else: said in words */
+.person .acting.there { cursor: pointer; } /* the question is in another room: a click goes there */
+.person .acting.there:hover .t { text-decoration: underline; }
 .person .acting.think .t { font-style: italic; }
 .person.off .name { color: var(--muted); }
 .cards { display: flex; flex-direction: column; gap: 6px; }
@@ -1867,7 +1869,7 @@ const T = RU ? {
   rolesMany: {default: 'агенты', orchestrator: 'оркестраторы'},
   human: 'человек', agent: 'агент', loop: 'луп', senior: g => g === 'she' ? 'старшая' : 'старший', you: 'ты', listening: 'слушает', deaf: 'не слушает', remote: 'другое устройство', agentOf: n => `агент ${n}`,
   asks: 'спрашивает', askedAgain: '↓ задан заново ниже', question: 'Вопрос', askYou: 'Вопрос тебе', answerInBox: '✎ ответить в поле', answeringIn: '✎ отвечаешь в поле', answerIn: n => `${n} ждёт ответа: пиши, можно с картинкой`, pictureAnswer: '↑ на картинке', waiting: 'ждёт ответа:', reply: 'Ответить', answerPh: 'Свой ответ', stale: 'неактуально',
-  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:', pinnedBy: f => f ? 'закрепила сообщение' : 'закрепил сообщение', unpinnedBy: f => f ? 'открепила сообщение' : 'открепил сообщение',
+  took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsAnswerIn: r => 'вопрос тебе в ' + r, waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила карточку:' : 'обновил карточку:', pinnedBy: f => f ? 'закрепила сообщение' : 'закрепил сообщение', unpinnedBy: f => f ? 'открепила сообщение' : 'открепил сообщение',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, loadOne: {work: ['занят', 'занята'], chill: ['свободен', 'свободна'], off: ['неактивен', 'неактивна']},
@@ -1936,7 +1938,7 @@ const T = RU ? {
   rolesMany: {default: 'agents', orchestrator: 'orchestrators'},
   human: 'human', agent: 'agent', loop: 'loop', senior: () => 'lead', you: 'you', listening: 'listening', deaf: 'not listening', remote: 'another device', agentOf: n => `${n}'s agent`,
   asks: 'asks', askedAgain: '↓ asked again below', question: 'Question', askYou: 'Question for you', answerInBox: '✎ answer in the box', answeringIn: '✎ answering in the box', answerIn: n => `${n} waits for your answer: write, pictures too`, pictureAnswer: '↑ in the picture', waiting: 'waiting for', reply: 'Reply', answerPh: 'Your answer', stale: 'no longer relevant',
-  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:', pinnedBy: () => 'pinned a message', unpinnedBy: () => 'unpinned a message',
+  took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsAnswerIn: r => 'a question in ' + r, waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the card:', pinnedBy: () => 'pinned a message', unpinnedBy: () => 'unpinned a message',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, loadOne: {work: 'busy', chill: 'free', off: 'inactive'},
@@ -4074,7 +4076,8 @@ function renderNow() {
   for (const li of document.querySelectorAll('#people li.person[data-who]')) {
     const n = li.dataset.who, now = li.querySelector('.acting');
     if (!now) continue;
-    const on = isBusy(n), a = asking[n], d = a || doing[n], q = !on && inbox.find(x => x.from === n), w = !on && !q && (roomOf(n) || {}).wait;
+    const on = isBusy(n), a = asking[n], d = a || doing[n], w = !on && !inbox.some(x => x.from === n) && (roomOf(n) || {}).wait;
+    const q = !on && (inbox.find(x => x.from === n && asksIn(x).includes(room)) || inbox.find(x => x.from === n)), there = q && !asksIn(q).includes(room) && q.room; // a question in another room: the line names it and leads there
     const k = on ? (a ? 'ask' : doingKind(d && d.text)) : q ? 'q' : w ? 'wait' : '';
     li.classList.toggle('busy', on);
     li.classList.toggle('said', !!k); // what it does or waits on stands for its role
@@ -4083,7 +4086,9 @@ function renderNow() {
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    if (k) [now.querySelector('.t').textContent, now.title] = a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    if (k) [now.querySelector('.t').textContent, now.title] = a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    now.classList.toggle('there', k === 'q' && !!there);
+    now.onclick = k === 'q' && there ? e => { e.stopPropagation(); go(there); } : null;
   }
 }
 // renderSeen: by the time of one's own message, the agents that have it in
