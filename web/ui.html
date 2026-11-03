@@ -1292,16 +1292,16 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .opts { margin-top: 8px; }
 .ask .opts button, .pin .opts button { border-radius: 999px; background: var(--btn); } /* a question's answers look alike on Home and in its room */
 .ask .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
-/* The open questions to the human stand over the box: who asks, two lines of
-   it (a click shows it whole), its answers, and the box itself to answer in. */
+/* The open questions to the human stand over the box: who asks, its first line
+   (a click goes to it in the feed), its answers, and the box itself to answer in. */
 #pins { max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
 #pins.on { border-color: transparent; animation: rim 5s linear infinite; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 16px -6px var(--accent);
   background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--rim), color-mix(in srgb, var(--accent) 30%, transparent) 0 45%, var(--accent) 75%, color-mix(in srgb, var(--accent) 30%, transparent) 100%) border-box; } /* the frame glows, a light going slowly round it */
 .pin { margin: 0 -12px; padding: 6px 12px 7px; transition: background-color .15s; } /* a question a row, all in one frame */
 .pin + .pin { border-top: 1px solid var(--line); }
 .pin.on { background: none; }
-.pin > .text { font-size: calc(13px * var(--fs, 1)); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
-.pin.open > .text { display: block; cursor: auto; }
+.pin > .text { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(13px * var(--fs, 1)); line-height: 1.4; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.pin > .text:hover { color: var(--accent-text); }
 .pin .opts { align-items: center; gap: 5px; margin-top: 5px; }
 .pin .opts button { font-size: calc(12px * var(--fs, 1)); line-height: 18px; padding: 2px 10px; }
 .pin .inBox { background: none; border: 1px solid var(--line); color: var(--muted); }
@@ -3062,7 +3062,6 @@ const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T
 let answering = null; // {id, from}: the question the box answers; the newest one for this human, unless let go
 const letGo = new Set(); // the questions open when the box was let go: it writes plain messages till a new one comes
 let openAsks = []; // the room's questions for this human, as last drawn
-const pinOpen = new Set(); // the questions read in full
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
 const placeholder = () => { // the box answering a question stays out, its field in sight, empty and unfocused too
   text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0];
@@ -3085,7 +3084,7 @@ function renderPins(st) {
   openAsks = open;
   const newest = open.filter(v => !letGo.has(v.id)).at(-1);
   if (!answering && newest) { answering = {id: newest.id, from: newest.from}; placeholder(); } // what this human writes here answers it
-  const key = open.map(v => v.id + (pinOpen.has(v.id) ? '+' : '')).join() + '|' + (answering?.id || '');
+  const key = open.map(v => v.id).join() + '|' + (answering?.id || '');
   if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
   box.dataset.key = key;
   box.replaceChildren(...open.map(v => {
@@ -3094,14 +3093,12 @@ function renderPins(st) {
     [inBox.type, inBox.onclick] = ['button', () => answerIn({id: v.id, from: v.from})];
     inBox.setAttribute('aria-pressed', String(on));
     ctl.querySelector('.opts').append(inBox);
-    const said = el('div', 'text md', md(v.body.text));
-    (said.querySelector('p') || said).prepend(el('b', 'who', shown(v.from) + ' · ')); // who asks, first in its words
-    said.onclick = e => {
-      if (e.target.closest('a') || getSelection().toString()) return;
-      pinOpen.has(v.id) ? pinOpen.delete(v.id) : pinOpen.add(v.id);
-      renderPins(st);
-    };
-    return el('div', 'pin' + (on ? ' on' : '') + (pinOpen.has(v.id) ? ' open' : ''), said, ctl);
+    // Who asks and the question's first line: it is whole in the feed, where a click takes the reader.
+    const line = (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
+    const said = el('button', 'text', el('b', 'who', shown(v.from) + ' · '), plain(line));
+    said.type = 'button';
+    said.onclick = () => showEntry(v.id);
+    return el('div', 'pin' + (on ? ' on' : ''), said, ctl);
   }));
   box.hidden = !open.length;
   box.classList.toggle('on', !!answering);
