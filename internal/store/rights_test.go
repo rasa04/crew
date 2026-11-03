@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -128,5 +129,27 @@ func TestRightsArrivingLaterJudgeFromTheirDate(t *testing.T) {
 	}
 	if _, err := tryPost(a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "now"}}); err == nil || !strings.Contains(err.Error(), "@auditor") {
 		t.Errorf("a write after them: %v", err)
+	}
+}
+
+// A room's card holds a few fields of its own beyond those Crew and the flows know; changing or clearing one is free.
+func TestCardExtraFieldsLimit(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	set := func(k, v string) error {
+		_, err := tryPost(s, "", "R-1", "card", fold.CardBody{Fields: map[string]string{k: v}})
+		return err
+	}
+	for i := range fold.ExtraFields {
+		if err := set(fmt.Sprintf("x%d", i), "v"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := set("one-more", "v"); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Fatalf("a sixth field of its own: %v", err)
+	}
+	for _, kv := range [][2]string{{"x0", "changed"}, {"branch", "main"}, {"x1", ""}, {"one-more", "now it fits"}} {
+		if err := set(kv[0], kv[1]); err != nil {
+			t.Errorf("%s=%s: %v", kv[0], kv[1], err)
+		}
 	}
 }

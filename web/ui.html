@@ -1668,9 +1668,10 @@ aside summary:hover { color: var(--fg); }
 .field dt .icon svg { width: 14px; height: 14px; }
 .field:hover dt .icon, .field dt .icon:focus-visible { opacity: 1; }
 @media (hover: none) { .field dt .icon { opacity: .6; } } /* no hover to show it: the pencil stays in sight */
-.field dd { margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.field dd.long { cursor: pointer; }
-.field dd.open { display: block; }
+.field dd { margin: 0; overflow-wrap: anywhere; line-height: 1.45; }
+.field dd > :is(p, ul, ol, pre, blockquote, table) { margin: 0; }
+.field dd > * + * { margin-top: 4px; }
+.field dd :is(ul, ol) { padding-left: 18px; }
 .field dd .av { width: 20px; height: 20px; display: inline-grid; vertical-align: -5px; margin-right: 6px; border-radius: 6px; }
 .field textarea { width: 100%; resize: none; padding: 4px 8px; line-height: 1.45; display: block; }
 #cardMore summary { margin-top: 10px; }
@@ -3960,7 +3961,6 @@ let CARD_FIRST = ['branch', 'mr']; // and the fields the plugins' cards hold, in
 const headed = k => ['responsible', 'ticket', 'topic', 'step', 'wait'].includes(k) || STEPS.includes(k); // shown in the header, the people list and the track, not in the card; the steps as the flow has them by now
 const fieldWord = k => T.steps[k] || T.fields[k] || k; // a step's word is its plugin's
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
-const opened = new Set(); // card fields the human expanded, by room and key
 // Who works right now, from the daemon: agents' sessions report their turns.
 const isBusy = n => (busy[n] || 0) > Date.now() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
 // askHost: whose window shows an agent's prompt, unless its own.
@@ -4370,13 +4370,8 @@ function renderInfo(st) {
   const card = st.card.ticket && !st.card.mr ? {...st.card, mr: ''} : st.card;
   const keys = Object.keys(card).filter(k => !headed(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
   $('#card').replaceChildren(...keys.map(k => {
-    const v = card[k], id = room + '\n' + k, who = members.find(m => m.name === v.trim());
-    const dt = el('dt', '', fieldWord(k)), dd = el('dd', opened.has(id) ? 'open' : '', who ? avatar(who.name, who.kind) : null, v ? rich(v) : el('span', 'hint', T.noMR));
-    dd.onclick = e => {
-      if (e.target.closest('a') || !dd.classList.contains('long')) return;
-      dd.classList.toggle('open', !opened.has(id));
-      opened.has(id) ? opened.delete(id) : opened.add(id);
-    };
+    const v = card[k], who = members.find(m => m.name === v.trim());
+    const dt = el('dt', '', fieldWord(k)), dd = el('dd', 'md', who ? avatar(who.name, who.kind) : null, who ? rich(v) : v ? md(v) : el('span', 'hint', T.noMR)); // Markdown, whole: a list a line a point; a person by their face, in the line
     const f = el('div', 'field', dt, dd);
     if (!SHARED) {
       const b = el('button', 'icon', icon('edit'));
@@ -4388,15 +4383,10 @@ function renderInfo(st) {
     }
     return f;
   }));
-  // Long values show four lines; a click opens the rest.
-  requestAnimationFrame(() => $('#card').querySelectorAll('dd').forEach(dd => {
-    const long = dd.classList.contains('open') || dd.scrollHeight > dd.clientHeight + 1;
-    dd.classList.toggle('long', long);
-  }));
 }
 
 // editField swaps a card value for a text box: Enter or leaving it saves,
-// Escape cancels, an empty value removes the field.
+// Shift+Enter starts a line, Escape cancels, an empty value removes the field.
 function editField(dd, k, v) {
   const ta = el('textarea'), size = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   let done = false;
@@ -4405,7 +4395,7 @@ function editField(dd, k, v) {
     done = true;
     const nv = ta.value.trim();
     if (save && nv !== v) {
-      dd.replaceChildren(rich(nv));
+      dd.replaceChildren(md(nv));
       post('card', {fields: {[k]: nv}});
     }
     ta.replaceWith(dd);

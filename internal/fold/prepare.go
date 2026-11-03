@@ -252,6 +252,32 @@ func (f *Fold) prepareCard(w write) (any, error) {
 			return nil, errors.New("mr is for a task tied to a ticket: set the card's ticket first; a room without one has no MRs")
 		}
 	}
+	{ // a field of its own past the room's few is refused; clearing one, or changing one there is, is anyone's
+		extra := map[string]bool{}
+		if w.room != nil {
+			for k, c := range w.room.Card {
+				if c.Val != "" && extraField(k) {
+					extra[k] = true
+				}
+			}
+		}
+		added := false
+		for k, v := range b.Fields {
+			if extraField(k) {
+				added = added || v != "" && !extra[k]
+				extra[k] = v != ""
+			}
+		}
+		n := 0
+		for _, on := range extra {
+			if on {
+				n++
+			}
+		}
+		if added && n > ExtraFields {
+			return nil, fmt.Errorf("a room's card holds at most %d fields of its own: clear one, or put this in one there is (a value takes Markdown, lists on lines of their own)", ExtraFields)
+		}
+	}
 	for k, v := range b.Fields {
 		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)

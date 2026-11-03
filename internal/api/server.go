@@ -106,11 +106,16 @@ func Start(dir string) (*Daemon, error) {
 	} else {
 		trust = cfg.Trust()
 	}
-	if track := flow.Load(flow.Config()).Track; len(track) > 0 { // a task's way is the plugins' to name
+	fl := flow.Load(flow.Config())
+	if len(fl.Track) > 0 { // a task's way is the plugins' to name
 		fold.TrackSteps = nil
-		for _, s := range track {
+		for _, s := range fl.Track {
 			fold.TrackSteps = append(fold.TrackSteps, s.Step)
 		}
+	}
+	fold.CardFields = nil
+	for _, c := range fl.Card {
+		fold.CardFields = append(fold.CardFields, c.Field)
 	}
 	st, err := store.Open(dir, trust)
 	if err != nil {

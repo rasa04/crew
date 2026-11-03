@@ -128,6 +128,20 @@ func Terminal(state string) bool {
 // flow names them; the daemon sets them as it starts. Crew has none of its own.
 var TrackSteps []string
 
+// CardFields: the card fields the Crew plugins' flows name; the daemon sets them as it starts. OwnFields: those
+// Crew itself reads. A room's card holds at most ExtraFields more, so it stays a card, not a notebook.
+var (
+	CardFields []string
+	OwnFields  = []string{"folder", "responsible", "topic", "ticket", "branch", "mr", "wait", "how", "step", "scheme", "pipeline", "dropped"}
+)
+
+const ExtraFields = 5
+
+// extraField: a field neither Crew, its plugins' flows nor their tracks know.
+func extraField(k string) bool {
+	return !slices.Contains(OwnFields, k) && !slices.Contains(CardFields, k) && !slices.Contains(TrackSteps, k)
+}
+
 // SetsTrack: whether a card entry's body sets a step of the track.
 func SetsTrack(body []byte) bool {
 	var b CardBody
