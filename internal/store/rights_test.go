@@ -28,7 +28,10 @@ func TestRights(t *testing.T) {
 	if _, err := tryPost(s, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": ""}}); err != nil {
 		t.Errorf("a task agent could not take its AI audit back after a push: %v", err)
 	}
-	for _, c := range [][2]string{{"auditor", "ai"}, {"tester-2", "e2e"}, {"settings-1", "branch"}, {"", "ai"}} {
+	if err := card("settings-1", "step"); err == nil || !strings.Contains(err.Error(), "only the human") {
+		t.Errorf("a task agent put its room in the pipeline: %v", err)
+	}
+	for _, c := range [][2]string{{"auditor", "ai"}, {"tester-2", "e2e"}, {"settings-1", "branch"}, {"", "ai"}, {"", "step"}} {
 		if err := card(c[0], c[1]); err != nil {
 			t.Errorf("%s setting %s: %v", c[0], c[1], err)
 		}

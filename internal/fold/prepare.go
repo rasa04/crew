@@ -257,6 +257,9 @@ func (f *Fold) prepareCard(w write) (any, error) {
 			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 		}
 		if v != "" { // clearing a step is anyone's: it only takes it back
+			if (k == "step" || k == "scheme" || k == "pipeline") && w.id.Kind != "human" {
+				return nil, fmt.Errorf("the card's %s puts a room in the pipeline: only the human sets it; a task's progress goes in its track's fields", k)
+			}
 			if err := f.refuse(w, "setting the card's "+k, func(r Rights) []string { return r.Card[k] }); err != nil {
 				return nil, err
 			}
