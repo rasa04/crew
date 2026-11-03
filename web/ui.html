@@ -1294,7 +1294,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
 /* The open questions to the human stand over the box, a line each: who asks (a click goes to the question in the
    feed), its answers, and the box itself to answer in. */
-#pins { max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
+#pins { box-sizing: border-box; width: fit-content; max-width: 100%; max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; /* as wide as its answers: no empty run after them */ background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
 #pins.on { border-color: transparent; animation: rim 5s linear infinite; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 16px -6px var(--accent);
   background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--rim), color-mix(in srgb, var(--accent) 30%, transparent) 0 45%, var(--accent) 75%, color-mix(in srgb, var(--accent) 30%, transparent) 100%) border-box; } /* the frame glows, a light going slowly round it */
 .pin { margin: 0 -12px; padding: 6px 12px 7px; transition: background-color .15s; } /* a question a row, all in one frame */
