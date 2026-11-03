@@ -434,11 +434,13 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
   })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go', subagent_type: 'crew-agent-task' })
+  await $.tool.call({ tool: 'Agent', description: 'sub-1', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }), subagent_type: 'crew-agent-task' }) // sent again as the hook made it
   await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
   await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-agent-task' })
   await $.agent.spawn({ description: 'sub-1', prompt: 'go', subagentType: 'crew-agent-task', model: 'haiku' })
   await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
   expect(called).toEqual([
+    { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }) },
     { description: 'sub-1', effort: 'xhigh', prompt: 'go' + speaks({ gender: 'she', display: 'Ева' }) },
     { description: 'look around', effort: undefined, prompt: 'go' },
   ])
