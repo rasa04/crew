@@ -1423,8 +1423,8 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// An agent's words to a human who spoke to it go under the human's: in their thread, the thread of the message itself
-// or of the question they answer, a question of its own too. The feed takes what it raises there, thread "-", and
+// An agent's words to a human who spoke to it go under the human's: in their thread, under their question in the
+// feed, in the thread of the question they answer, a question of its own too; a request in the feed is answered there. The feed takes what it raises there, thread "-", and
 // words to someone else.
 func TestAgentReplyFollowsThread(t *testing.T) {
 	s := openTest(t, t.TempDir())
@@ -1450,6 +1450,10 @@ func TestAgentReplyFollowsThread(t *testing.T) {
 	said := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot what of the tests?", To: []string{"bot"}})
 	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice green"})); got != said.ID {
 		t.Fatalf("the reply to the feed went to %q, not under the words", got)
+	}
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot sort them from the simplest", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice sorted: …"})); got != "" {
+		t.Fatalf("the result of a request in the feed went to the thread %q", got)
 	}
 	ask := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "merge?", To: []string{"alice"}, Thread: "-"})
 	if got := thread(ask); got != "" {

@@ -583,13 +583,15 @@ func (f *Fold) threadPeople(room *Room, root, me string) []string {
 	return out
 }
 
-// replyThread: where an agent's words to a human go when it names no thread. A human's words to it are talked over
-// under them: in their thread, or the thread of the message itself, or of the question they answer. The room's feed
-// is for what the agent raises there itself: thread "-", or words since its own last line in the feed.
+// replyThread: where an agent's words to a human go when it names no thread. Talk goes on where the human's words
+// stand: in the thread they said them in; under their question in the feed (a question, or words that ask, with a
+// «?»); in the thread of the question they answered. A request in the feed — redo, sort, go on — is answered in the
+// feed, where its result is seen: its agent edits what it redoes, or says it anew. Thread "-", or words since the
+// agent's own last line in the feed, stay in the feed.
 func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
 	for i := len(room.Log) - 1; i >= 0; i-- {
 		r := room.Log[i]
-		var b struct{ Thread, Ask string }
+		var b struct{ Thread, Ask, Text string }
 		json.Unmarshal(r.Body, &b)
 		if r.Author == me && (r.Kind == "msg" || r.Kind == "ask") && b.Thread == "" {
 			return "" // it spoke in the feed since
@@ -599,6 +601,9 @@ func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
 		}
 		var at string
 		if (r.Kind == "msg" || r.Kind == "ask") && slices.Contains(r.To, name) {
+			if b.Thread == "" && r.Kind == "msg" && !strings.Contains(b.Text, "?") {
+				return "" // a request in the feed: its result goes there
+			}
 			at = r.ID
 		} else if a := room.Asks[b.Ask]; r.Kind == "answer" && a != nil && a.Author == me {
 			at = a.ID

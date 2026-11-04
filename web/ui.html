@@ -3286,9 +3286,9 @@ function feedOf(st, pane = false) {
   const replaced = new Set(st.entries.filter(v => v.kind === 'ask' && v.body.replaces).map(v => v.body.replaces));
   // A message's edits by its writer, oldest first: it shows the newest text, they no line of their own.
   const edits = {}, byId = new Map(st.entries.map(v => [v.id, v]));
-  // A thread's replies stand in its pane, the feed shows the message they hang from with how many. A quote reply of
-  // before threads (its words open with a quote) stays in the feed, and so does a reply whose root is not read here.
-  const inThread = v => !pane && (v.kind === 'msg' && !v.body.edits || v.kind === 'ask') && !!v.body.thread && byId.has(v.body.thread) && !/^\s*>/.test(v.body.text || '');
+  // A thread's replies stand in its pane, the feed shows the message they hang from with how many; a quote is a reply
+  // like any. A reply whose root is not read here stays in the feed.
+  const inThread = v => !pane && (v.kind === 'msg' && !v.body.edits || v.kind === 'ask') && !!v.body.thread && byId.has(v.body.thread);
   const replies = {};
   for (const v of st.entries) if (inThread(v)) (replies[v.body.thread] ??= []).push(v);
   const threadFoot = (node, v) => {
