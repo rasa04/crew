@@ -95,6 +95,10 @@ type tokenUsage struct {
 	Write int64 `json:"cache_creation_input_tokens"`
 	Read  int64 `json:"cache_read_input_tokens"`
 	Out   int64 `json:"output_tokens"`
+	// Creation: the cache writes by how long they are kept; one kept an hour costs more.
+	Creation struct {
+		H1 int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 func countFile(path string, start time.Time, seen map[string]bool, d *Usage) {

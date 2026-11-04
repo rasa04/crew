@@ -37,6 +37,10 @@ type SpentView struct {
 	Read  int64 `json:"read"`  // read from it
 	Out   int64 `json:"out"`   // output
 	Cost  int64 `json:"cost"`  // all of them weighed against input: a read 0.1, a write 1.25, output 5
+	// USD: what they cost, by each reply's model at its price (prices.go); Unpriced: tokens of a model with no price
+	// known, which USD leaves out.
+	USD      float64 `json:"usd,omitempty"`
+	Unpriced int64   `json:"unpriced,omitempty"`
 }
 
 type SpentAll struct {
@@ -55,9 +59,10 @@ type spentFile struct {
 }
 
 type spentReply struct {
-	at  int64
-	u   tokenUsage
-	key string // message id | request id: a resumed session's file repeats the replies before it
+	at    int64
+	u     tokenUsage
+	model string
+	key   string // message id | request id: a resumed session's file repeats the replies before it
 }
 
 var spentCache struct {
@@ -123,7 +128,7 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 func spentIn(files []spentFile, from, to int64) SpentView {
 	var v SpentView
 	var spans [][2]int64
-	took := map[string]bool{} // of the replies in the window alone
+	took, table := map[string]bool{}, rates() // of the replies in the window alone
 	for _, f := range files {
 		for _, sp := range f.spans {
 			if a, z := max(sp[0], from), min(sp[1], to); a < z {
@@ -134,6 +139,11 @@ func spentIn(files []spentFile, from, to int64) SpentView {
 			if r.at >= from && r.at <= to && !took[r.key] {
 				took[r.key] = true
 				v.In, v.Write, v.Read, v.Out = v.In+r.u.Input, v.Write+r.u.Write, v.Read+r.u.Read, v.Out+r.u.Out
+				if rate, ok := rateOf(table, r.model); ok {
+					v.USD += usd(rate, r.u)
+				} else {
+					v.Unpriced += r.u.Input + r.u.Write + r.u.Read + r.u.Out
+				}
 			}
 		}
 	}
@@ -182,6 +192,7 @@ func readSpent(path string, out spentFile) spentFile {
 			RequestID string    `json:"requestId"`
 			Message   struct {
 				ID    string      `json:"id"`
+				Model string      `json:"model"`
 				Usage *tokenUsage `json:"usage"`
 			} `json:"message"`
 		}
@@ -197,7 +208,7 @@ func readSpent(path string, out spentFile) spentFile {
 		}
 		if key := rec.Message.ID + "|" + rec.RequestID; rec.Message.Usage != nil && !out.seen[key] {
 			out.seen[key] = true
-			out.took = append(out.took, spentReply{at, *rec.Message.Usage, key})
+			out.took = append(out.took, spentReply{at, *rec.Message.Usage, rec.Message.Model, key})
 		}
 	}
 }

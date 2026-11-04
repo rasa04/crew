@@ -49,6 +49,7 @@ func TestSpent(t *testing.T) {
 	all, files := countSpent([]string{dir, dir}, rooms, known, &b, nil, noon)
 	room := SpentView{Work: 5 * 60000, In: 16, Write: 140, Read: 3000, Out: 34}
 	room.Cost = 16 + 140*5/4 + 3000/10 + 34*5
+	room.Unpriced = 16 + 140 + 3000 + 34 // a test's models have no price
 	if got := all.Rooms["ABC-1"]; got != room {
 		t.Fatalf("room: %+v, want %+v", got, room)
 	}
