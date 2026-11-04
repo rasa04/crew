@@ -247,6 +247,9 @@ func (f *Fold) prepareCard(w write) (any, error) {
 	if len(b.Fields) == 0 {
 		return nil, errors.New("no card fields")
 	}
+	if w.room == nil && w.id.Kind != "human" && w.id.Name != "orchestrator" { // a card is a room's: an agent's would open one for a ticket no task is on
+		return nil, fmt.Errorf("no room %q: an agent writes the card of a room there is; a task's room is opened by the human or the orchestrator", w.name)
+	}
 	// MRs are a ticket's task's: a room whose card names no ticket (research, talk) has none.
 	if b.Fields["mr"] != "" {
 		ticket, set := b.Fields["ticket"]

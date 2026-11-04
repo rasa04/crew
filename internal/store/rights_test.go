@@ -19,6 +19,11 @@ func TestRights(t *testing.T) {
 	if _, err := fold.SaveRights(dir, fold.Rights{Card: map[string][]string{"ai": {"auditor"}, "e2e": {"tester*"}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
 		t.Fatal(err)
 	}
+	mustPost(t, s, "", "T-1", "msg", fold.MsgBody{Text: "the room"}) // an agent writes the card of a room there is
+	mustPost(t, s, "", "builds", "msg", fold.MsgBody{Text: "the room"})
+	if _, err := tryPost(s, "settings-1", "T-404", "card", fold.CardBody{Fields: map[string]string{"build": "run main4"}}); err == nil || !strings.Contains(err.Error(), "no room") {
+		t.Errorf("an agent's card opened a room: %v", err)
+	}
 	card := func(as, k string) error {
 		_, err := tryPost(s, as, "T-1", "card", fold.CardBody{Fields: map[string]string{k: "ok"}})
 		return err
@@ -71,6 +76,9 @@ func TestRightsJudgeWhatAnotherDeviceWrote(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.fold.Devices[b.fold.Owner.Pub] = true
 	b.Join("settings-1")
+	b.now = func() time.Time { return time.Now().Add(-2 * time.Minute) }
+	mustPost(t, b, "", "T-0", "msg", fold.MsgBody{Text: "the room"})
+	mustPost(t, b, "", "T-1", "msg", fold.MsgBody{Text: "the room"})
 	b.now = func() time.Time { return time.Now().Add(-time.Minute) }
 	mustPost(t, b, "settings-1", "T-0", "card", fold.CardBody{Fields: map[string]string{"ai": "early"}})
 	if err := a.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
@@ -113,6 +121,7 @@ func TestRightsArrivingLaterJudgeFromTheirDate(t *testing.T) {
 	a.Join("pa")
 	t0 := time.Now().Add(-time.Hour)
 	a.now = func() time.Time { return t0 }
+	mustPost(t, a, "", "T-1", "msg", fold.MsgBody{Text: "the room"})
 	mustPost(t, a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "before"}})
 	mustPost(t, a, "pa", "builds", "lease", fold.LeaseBody{Op: "take", Res: "m5", TTL: fold.MaxTTL})
 	a.now = func() time.Time { return t0.Add(2 * time.Minute) }

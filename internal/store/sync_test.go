@@ -762,6 +762,7 @@ func TestGuestEntryBeforeAdmissionDoesNotCount(t *testing.T) {
 	h, g, h2 := openTest(t, dir), openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	h2.fold.Devices[h.fold.Owner.Pub] = true
 	ga, _ := g.Join("ga")
+	mustPost(t, g, "", "r", "msg", fold.MsgBody{Text: "the room"})
 	mustPost(t, g, "ga", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "theirs"}}) // an early clock
 	mustPost(t, g, "ga", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	for range 5 {
