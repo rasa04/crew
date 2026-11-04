@@ -2673,9 +2673,9 @@ let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], d
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
 let awayShown = prefs.get('awayShown') === true; // the list shows the rooms put away, not those at work
 let unfolding = ''; // the folder or status block just opened: drawn open, its rooms slide out
-let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as the one it sits in, the top ones as all rooms, and they by time; one picked on a folder drops those of its folders
+let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; it orders what stands right in it, its rooms and folders, not the rooms of those folders; unpicked, by time
 let folderUp = {}; // a folder → the folder it sits in, as last drawn
-const sortOf = f => folderSort[f] || (f ? sortOf(folderUp[f] || '') : null);
+const sortOf = f => folderSort[f] || null;
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
 let firstVisit = !seen; // on the very first visit everything already there counts as read
@@ -2703,7 +2703,7 @@ const ordered = (rs, s, need = () => 1) => (o => s.up ? o.reverse() : o)([...rs]
   s.by === 'status' ? need(a) - need(b) || (need(a) ? ORDERS.status : ORDERS.time)(a, b) : (ORDERS[s.by] || ORDERS.time)(a, b)));
 // sortBtn opens the order of a folder, or of all rooms (''): the one in use
 // is marked, picked again it turns round. All rooms go by time, newest first,
-// unless picked; a folder as all rooms, unless it picks an order of its own.
+// unless picked; a folder too, its rooms and folders, not theirs.
 const sortMenu = el('div', '');
 [sortMenu.id, sortMenu.popover] = ['sortMenu', 'auto'];
 document.body.append(sortMenu);
@@ -2718,14 +2718,13 @@ function sortBtn(f) {
     e.stopPropagation();
     if (sortMenu.at === f && wasOpen(sortMenu)) return shut(sortMenu); // pressed again, its menu shuts (the list drawn anew in between, the button is another)
     sortMenu.at = f;
-    const base = (f && sortOf(folderUp[f] || '')) || {by: 'time', up: false}, s = folderSort[f] || base;
+    const base = {by: 'time', up: false}, s = folderSort[f] || base;
     sortMenu.replaceChildren(el('div', 'h', T.sortRooms), ...Object.keys(ORDERS).map(k => {
       const o = el('button', k === s.by ? 'on' : '', T.sortBy[k], k === s.by ? el('span', 'dir', s.up ? '↑' : '↓') : null);
       o.type = 'button';
       o.onclick = () => {
         const next = {by: k, up: k === s.by ? !s.up : false};
         if (next.by === base.by && next.up === base.up) delete folderSort[f]; else folderSort[f] = next;
-        if (f) for (const g in folderSort) for (let p = folderUp[g]; p; p = folderUp[p]) if (p === f) { delete folderSort[g]; break; } // the order picked takes the folders in it too
         prefs.set('folderSort', folderSort);
         sortMenu.hidePopover();
         renderRooms(allRooms, true); // an order picked shows at once, the pointer over the list or not
@@ -2799,7 +2798,7 @@ function renderRooms(rooms, picked = false) {
   for (const f of keys) if (!groups.has(f)) groups.set(f, []); // a folder of folders alone
   const subs = new Map(); // a folder → the folders in it
   for (const f of keys) if (folderUp[f]) subs.set(folderUp[f], [...subs.get(folderUp[f]) || [], f]);
-  for (const [f, rs] of groups) { // each folder in its own order or that of the folder it sits in, its pinned on its top; by time they already are
+  for (const [f, rs] of groups) { // each folder in its own order, its pinned on its top; by time they already are
     const o = sortOf(f);
     if (o && !hold) groups.set(f, [...ordered(rs.filter(isPinned), o, needs), ...ordered(rs.filter(r => !isPinned(r)), o, needs)]);
   }
