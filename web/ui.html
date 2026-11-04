@@ -769,6 +769,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .threadLink .faces .av { width: 18px; height: 18px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
 .threadLink .faces .av + .av { margin-left: -5px; }
 .threadLink .at { color: var(--muted); }
+.threadLink.new { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-bg); } /* replies this human has not read */
+.threadLink .fresh { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; line-height: 18px; }
 /* The thread stands wider than the room's details, and its edge drags it wider still; a double click puts it back. */
 @media (min-width: 1101px) { body.threaded:not(.noroom) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) min(var(--thread-w, 440px), max(320px, 100vw - var(--nav-w, 300px) - 420px)); } } /* the feed keeps 420px */
 #threadGrip { position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; z-index: 3; touch-action: none; }
@@ -1934,7 +1936,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  thread: 'Тред', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
+  freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), thread: 'Тред', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
   toQuestion: n => `К вопросу: ${n}`, search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
@@ -2006,7 +2008,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  thread: 'Thread', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
+  freshReplies: n => n + ' new', thread: 'Thread', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
   toQuestion: n => `To the question: ${n}`, search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
@@ -2685,6 +2687,22 @@ let folderUp = {}; // a folder → the folder it sits in, as last drawn
 const sortOf = f => folderSort[f] || null;
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
 let seenMe = prefs.get('seenMe'); // the same for what was addressed to this human
+// threadSeen: a thread's root → the time of the newest reply its reader saw in it, in this browser; a thread never
+// opened here counts as read up to the day this browser began counting.
+const threadSeen = prefs.get('threadSeen') || {}, threadSince = prefs.get('threadSince') || Date.now();
+prefs.set('threadSince', threadSince);
+const threadRead = root => threadSeen[root] ?? threadSince;
+function readThread(root, vs) {
+  const ts = Math.max(0, ...vs.map(v => v.ts || 0));
+  if (ts <= threadRead(root)) return;
+  threadSeen[root] = ts;
+  const keys = Object.keys(threadSeen); // the newest few hundred: an old thread's mark is the day's anyway
+  if (keys.length > 500) for (const k of keys.sort((a, b) => threadSeen[a] - threadSeen[b]).slice(0, keys.length - 500)) delete threadSeen[k];
+  prefs.set('threadSeen', threadSeen);
+  const link = log.querySelector(`li[data-id="${CSS.escape(root)}"] .threadLink`); // the feed's mark goes at once, not at its next drawing
+  link?.classList.remove('new');
+  link?.querySelector('.fresh')?.remove();
+}
 let firstVisit = !seen; // on the very first visit everything already there counts as read
 let firstMe = !seenMe; // and when this browser first counts what is for the human
 seen ||= {};
@@ -3247,7 +3265,8 @@ function feedOf(st, pane = false) {
     const rs = replies[v.id];
     if (!node || !rs || pane) return;
     const faces = [...new Set(rs.map(r => r.from))].slice(0, 3).map(n => avatar(n, kindOf[n]));
-    const b = el('button', 'threadLink', el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), el('span', 'at', when(rs.at(-1).ts)));
+    const fresh = rs.filter(r => r.from !== me && r.ts > threadRead(v.id)).length; // said since this human last read it
+    const b = el('button', 'threadLink' + (fresh ? ' new' : ''), el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), fresh ? el('span', 'fresh', T.freshReplies(fresh)) : null, el('span', 'at', when(rs.at(-1).ts)));
     b.type = 'button';
     b.onclick = () => openThread(v.id);
     node.querySelector('.bubble').append(b);
@@ -7146,6 +7165,7 @@ async function drawThread(fresh) {
   list.dataset.key = key;
   threadOf = vs[0]?.id || id; // the root, whichever entry of it opened it
   threadVs = vs;
+  readThread(threadOf, vs);
   list.replaceChildren(...feedOf({...lastSt, entries: vs}, true).items);
   list.querySelector(`:scope > li[data-id="${CSS.escape(threadOf)}"]`)?.classList.add('root');
   renderThreadPins();
