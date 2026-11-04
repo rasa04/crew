@@ -2928,17 +2928,20 @@ function renderRooms(rooms, picked = false) {
   $('#roomsSec h3').append(joinBtn, sortBtn(''));
   $('#pinned').replaceChildren(...pins.map(r => item(r, pins))); // the pinned alone are dragged into place
   // A folder's rooms with all in its folders, its head first, as they are drawn: its folders first, then its own.
-  const roomsOf = f => [...lobbies.has(f) ? [lobbies.get(f)] : [], ...(subs.get(f) || []).flatMap(roomsOf), ...groups.get(f) || []];
+  const roomsOf = f => [...lobbies.has(f) ? [lobbies.get(f)] : [], ...subsOf(f).flatMap(b => b.of), ...groups.get(f) || []];
   const newest = b => Math.max(...b.of.map(r => r.last || 0)), behind = b => Math.min(...b.of.map(stepRank)), first = b => Math.min(...b.of.map(r => shownAt.get(r.name) ?? 1e9));
   const waits = b => b.of.some(r => asked[r.name]) ? 0 : 1; // by status, rooms and folders waiting on this human go first, the newest on top
   const key = b => b.r ? stKey(b.r) : ''; // rooms of one status stand together, a folder after them: a block is not cut in two
   const byOrder = o => hold ? ((a, b) => first(a) - first(b)) : {time: (a, b) => newest(b) - newest(a), status: (a, b) => waits(a) - waits(b) || waits(a) && behind(a) - behind(b) || !a.r - !b.r || key(a).localeCompare(key(b)) || newest(b) - newest(a), name: (a, b) => a.name.localeCompare(b.name)}[o.by] || (() => 0);
-  // In a folder its folders go first, in its order, then its rooms.
-  const content = f => {
+  // A folder's folders in its order: so they are drawn, and so their rooms are counted where they stand, the pointer over the list keeping them there.
+  const sorted = new Map(), subsOf = f => sorted.get(f) || (() => {
     const o = sortOf(f) || {by: 'time', up: false}, fs = (subs.get(f) || []).map(s => ({f: s, of: roomsOf(s), name: label(s)})).sort(byOrder(o));
     if (o.up && !hold) fs.reverse();
-    return [...fs.map(b => el('li', 'subf', folder(b.f))), ...listOf(f, groups.get(f) || [])];
-  };
+    sorted.set(f, fs);
+    return fs;
+  })();
+  // In a folder its folders go first, in its order, then its rooms.
+  const content = f => [...subsOf(f).map(b => el('li', 'subf', folder(b.f))), ...listOf(f, groups.get(f) || [])];
   const folder = f => {
     const of = roomsOf(f).filter(r => r !== lobbies.get(f)), waiting = of.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), of.length, waiting);
