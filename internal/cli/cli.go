@@ -47,7 +47,7 @@ Usage:
   crew read ROOM [--n 30] [--thread ID]     card, leases, questions, tasks and recent entries; a thread whole
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
                                              --edits: TEXT is the new text of your own earlier message ID
-  crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID]
+  crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID] [--thread ID]
   crew answer ID TEXT
   crew card ROOM [key=value ...]            show the card, or set fields (empty value clears)
   crew task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
@@ -185,11 +185,11 @@ var commands = map[string]command{
 	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
 	"read":  {flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
 	"send":  {flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
-	"ask": {flags: []string{"options", "replaces", "to"}, write: true, run: func(x call) error {
+	"ask": {flags: []string{"options", "replaces", "to", "thread"}, write: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 2); err != nil {
 			return err
 		}
-		return wrote(x.c.Write(x.as, x.pos[0], "ask", fold.AskBody{Text: said(x.pos[1:]), To: list(x.fl["to"]), Options: list(x.fl["options"]), Replaces: x.fl["replaces"]}))
+		return wrote(x.c.Write(x.as, x.pos[0], "ask", fold.AskBody{Text: said(x.pos[1:]), To: list(x.fl["to"]), Options: list(x.fl["options"]), Replaces: x.fl["replaces"], Thread: x.fl["thread"]}))
 	}},
 	"answer": {write: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 2); err != nil {

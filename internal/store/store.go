@@ -1034,11 +1034,12 @@ func (s *Store) Thread(name, id string) ([]View, error) {
 	if root == "" {
 		return nil, fmt.Errorf("no entry #%s in %s", id, name)
 	}
-	out := []View{}
+	out, in := []View{}, map[string]bool{} // in: the thread's entries so far; an answer to a question of it, or an edit of its words, is of it too
 	for _, r := range room.Log {
-		var b struct{ Thread, Ask string }
+		var b struct{ Thread, Ask, Edits string }
 		json.Unmarshal(r.Body, &b)
-		if r.ID == root || b.Thread == root && (r.Kind == "msg" || r.Kind == "ask") || r.Kind == "answer" && b.Ask == root {
+		if r.ID == root || b.Thread == root && (r.Kind == "msg" || r.Kind == "ask") || r.Kind == "answer" && in[b.Ask] || r.Kind == "msg" && in[b.Edits] {
+			in[r.ID] = true
 			out = append(out, s.view(r))
 		}
 	}

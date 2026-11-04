@@ -58,6 +58,10 @@ var asArg = str("Your name, required when several agents joined in this session"
 
 func withAs(props map[string]any) map[string]any { props["as"] = asArg; return props }
 
+// threadArg: where a message or question goes. Words to a human who spoke to you go under theirs on their own: a
+// thread is named only to go elsewhere.
+const threadArg = "Id of a message or question to say this under, in its thread. Left out, words to a human who spoke to you go under theirs: in the thread they said them in, else the thread of their message or of the question they answered. \"-\" puts it in the room's feed: only a matter of its own, raised for the room"
+
 var tools = []tool{
 	{"join", "Enter Crew. For now a session joins only as `orchestrator`, which one session on this device holds at a time: a join under another name, or as the orchestrator another session holds, is refused, and then this session works without Crew. The orchestrator also joins the name of each agent it starts (from `crew name`, a person's name spelled out) before starting it; a subagent does not join, it passes that name as `as`. Joining a name again resumes it.",
 		obj([]string{"name"}, map[string]any{"name": str("Your Crew name: letters, digits, . _ -"),
@@ -73,11 +77,12 @@ var tools = []tool{
 			"to":    strs("Recipients by name, or \"all\"; they get woken up"),
 			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here"),
 			"edits": str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it"),
-			"thread": str("Id of a message or question to reply under, in its thread: a message marked «thread #id» is answered there, with that id; the room's feed shows only the thread's count, so the talk stays out of it")}))},
+			"thread": str(threadArg)}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
 			"to": strs("Who must answer"), "options": strs("Answer choices, optional"),
-			"replaces": str("Id of your own open question this one replaces; that one closes. Never ask the same thing twice")}))},
+			"replaces": str("Id of your own open question this one replaces; that one closes. Never ask the same thing twice"),
+			"thread":   str(threadArg)}))},
 	{"answer", "Answer a question addressed to you, or close your own that no longer matters (the human decided it in a message, things moved on): the text says why, in a few words.",
 		obj([]string{"ask", "text"}, withAs(map[string]any{"ask": str("Question id (at least 4 chars)"), "text": str("Answer")}))},
 	{"card", "Show the room card, or set fields in it. Keep branch, MR, environment, scope and contract current; read it before acting.",
@@ -406,7 +411,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		}
 		return wrote(m.c.Write(me, a.Room, "msg", fold.MsgBody{Text: blob.PlaceAttached(a.Text, paths, files), To: a.To, Files: files, Edits: a.Edits, Thread: a.Thread}))
 	case "ask":
-		return wrote(m.c.Write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces}))
+		return wrote(m.c.Write(me, a.Room, "ask", fold.AskBody{Text: a.Text, To: a.To, Options: a.Options, Replaces: a.Replaces, Thread: a.Thread}))
 	case "answer":
 		return wrote(m.c.Write(me, a.Room, "answer", fold.AnswerBody{Ask: a.Ask, Text: a.Text}))
 	case "card":

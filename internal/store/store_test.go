@@ -1423,27 +1423,41 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// An agent's reply to the human who spoke to it last in a thread goes in that thread, though it named none; once it
-// speaks in the feed, or writes to someone else, its words stay where it put them.
+// An agent's words to a human who spoke to it go under the human's: in their thread, the thread of the message itself
+// or of the question they answer, a question of its own too. The feed takes what it raises there, thread "-", and
+// words to someone else.
 func TestAgentReplyFollowsThread(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("bot")
-	thread := func(v View) string { var b fold.MsgBody; json.Unmarshal(v.Body, &b); return b.Thread }
+	s.Join("other")
+	thread := func(v View) string { var b struct{ Thread string }; json.Unmarshal(v.Body, &b); return b.Thread }
 	root := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice the VPN is down"})
 	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "it is on", Thread: root.ID})
 	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice still nothing"})); got != root.ID {
 		t.Fatalf("the reply went to %q, not the thread it was asked in", got)
 	}
-	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice and now?"})); got != root.ID {
-		t.Fatalf("the next reply went to %q", got)
+	q := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "reconnect?", To: []string{"alice"}})
+	if got := thread(q); got != root.ID {
+		t.Fatalf("the question went to %q", got)
 	}
-	s.Join("other")
+	ans := mustPost(t, s, "", "R-1", "answer", fold.AnswerBody{Ask: q.ID, Text: "done"})
+	if vs, _ := s.Thread("R-1", root.ID); !slices.ContainsFunc(vs, func(v View) bool { return v.ID == ans.ID }) {
+		t.Fatal("the thread lacks the answer to its question")
+	}
 	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@other the stand is free"})); got != "" {
 		t.Fatalf("words to another went in the thread %q", got)
 	}
-	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot here", To: []string{"bot"}})
-	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice ok"})); got != "" {
-		t.Fatalf("a reply to the feed went in the thread %q", got)
+	said := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot what of the tests?", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice green"})); got != said.ID {
+		t.Fatalf("the reply to the feed went to %q, not under the words", got)
+	}
+	ask := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "merge?", To: []string{"alice"}, Thread: "-"})
+	if got := thread(ask); got != "" {
+		t.Fatalf("a question raised in the feed went to %q", got)
+	}
+	mustPost(t, s, "", "R-1", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice merged"})); got != ask.ID {
+		t.Fatalf("what follows the answer went to %q, not the question's thread", got)
 	}
 }
 

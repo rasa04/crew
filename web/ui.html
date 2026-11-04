@@ -777,17 +777,12 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #threadPane { position: relative; grid-area: info; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); }
 #threadPane[hidden], body.threaded aside { display: none; }
 #threadPane .thTop { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
-#threadLog { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 14px 8px; list-style: none; display: flex; flex-direction: column; gap: 12px; }
-#threadLog .th { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
-#threadLog .th > .av { width: 28px; height: 28px; border-radius: 8px; }
-#threadLog .th.root { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-#threadLog .thWho { display: flex; align-items: baseline; gap: 6px; font-size: calc(13px * var(--fs, 1)); }
-#threadLog .thWho .at { color: var(--muted); font-size: calc(11px * var(--fs, 1)); }
-#threadLog .text { font-size: calc(13.5px * var(--fs, 1)); line-height: 1.45; overflow-wrap: anywhere; }
-#threadLog .text > :first-child { margin-top: 0; }
-#threadLog .text > :last-child { margin-bottom: 0; }
-#threadPane .thBox { display: flex; align-items: flex-end; gap: 6px; margin: 8px 12px 12px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
-#threadText { flex: 1; min-width: 0; max-height: 160px; resize: none; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(13.5px * var(--fs, 1)); line-height: 1.45; padding: 4px 0; outline: none; }
+#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; margin: 0; padding: 4px 12px 8px; list-style: none; }
+#threadLog > li.root { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+#threadForm { margin: 6px 12px 12px; }
+#threadForm .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; background: var(--panel); position: relative; }
+#threadForm.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+#threadAttach { align-self: flex-end; margin-left: -8px; }
 @media (max-width: 1100px) { body.threaded #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
 body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
@@ -1092,8 +1087,8 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 .msg.mine { justify-content: flex-end; }
 /* Only what people wrote is selectable; a button copies a message whole. */
 #log, main header { -webkit-user-select: none; user-select: none; }
-#log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
-#log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
+:is(#log, #threadLog) .text, :is(#log, #threadLog) input, :is(#log, #threadLog) textarea { -webkit-user-select: text; user-select: text; }
+:is(#log, #threadLog) .text .to::before { content: attr(data-to) ' '; white-space: pre; }
 /* The pinned bar: an island under the header's with the newest pin; a click goes to it, and the next to the one before. */
 main.pinned { --pinbar: 36px; }
 main.scheme { --pinbar: 0px; }
@@ -1108,18 +1103,18 @@ main.scheme #pinbar { display: none; }
 #pinbar .rail i.on { background: var(--accent); }
 #pinbar .x { flex: none; padding: 4px 7px; }
 .acts .copy.on { color: var(--accent); }
-#log li.flash > :not(.av, .gap, .acts) { animation: pinFlash 1.6s ease; }
+:is(#log, #threadLog) li.flash > :not(.av, .gap, .acts) { animation: pinFlash 1.6s ease; }
 @keyframes pinFlash { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .acts { flex: none; align-self: flex-end; display: flex; gap: 0; margin-bottom: 4px; } /* reply and copy side by side, by the time */
 .copy { flex: none; align-self: center; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 8px; background: none; color: var(--muted); opacity: 0; transition: opacity .27s ease-out; }
 .copy svg { width: 15px; height: 15px; }
 /* Files: waiting above the composer, then in the message. */
-#attached { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+:is(#attached, #threadAttached) { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .att { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: calc(13px * var(--fs, 1)); max-width: 260px; }
 .att.pic { padding: 0; width: 72px; height: 72px; overflow: hidden; }
 .att.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .att .fname, .files .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.att .drop, #text .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
+.att .drop, :is(#text, #threadText) .blk .drop { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; padding: 0; border-radius: 50%; font-size: calc(14px * var(--fs, 1)); line-height: 20px; background: rgba(0, 0, 0, .55); color: #fff; }
 #composer.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 /* Waiting on the file picker: a light runs round the box's rim, the clip swings on its pin, the words shimmer. */
 @property --rim { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -1207,13 +1202,13 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
   main header .icon, .msg > .copy, .acts .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon { position: relative; }
   :is(main header .icon, #backBtn, .msg > .copy, .acts .copy, .md .codeBox .copy, #spot .x, .schZoom :is(.icon, .schPct), #viewer .vbar .x, .field dt .icon)::before { content: ''; position: absolute; inset: -6px; }
   :is(.schZoom :is(.icon, .schPct), .field dt .icon)::before { inset: -9px -6px; }
-  :is(.ask, .pin) .opts button, #suggest button { min-height: 36px; }
+  :is(.ask, .pin) .opts button, :is(#suggest, #threadSuggest) button { min-height: 36px; }
 }
 .bubble { min-width: 0; max-width: min(80%, 760px); background: var(--bubble); border-radius: 16px; padding: 5px 10px 6px; overflow-wrap: anywhere; display: flow-root; }
 /* Agents talking among themselves are told quieter, so what is said to this human stands out; a hover brings one up. */
 .bubble.aside { background: color-mix(in srgb, var(--bubble) 45%, transparent); color: var(--muted); font-size: .92em; }
-#log li.msg:has(> .bubble.aside) { opacity: .62; transition: opacity .2s; }
-#log li.msg:has(> .bubble.aside):hover { opacity: 1; }
+:is(#log, #threadLog) li.msg:has(> .bubble.aside) { opacity: .62; transition: opacity .2s; }
+:is(#log, #threadLog) li.msg:has(> .bubble.aside):hover { opacity: 1; }
 /* A run of one author's messages reads as one block: the corners between them stay small. */
 .msg.tail .bubble, .msg:has(+ .msg.cont) .bubble { border-bottom-left-radius: 6px; }
 .msg.cont .bubble { border-top-left-radius: 6px; }
@@ -1325,8 +1320,8 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .opts .stale, .pin .opts .stale { background: none; border: 1px dashed var(--line); color: var(--muted); }
 /* The open questions to the human stand over the box, a line each: who asks (a click goes to the question in the
    feed), its answers, and the box itself to answer in. */
-#pins { box-sizing: border-box; width: fit-content; max-width: 100%; max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; /* as wide as its answers: no empty run after them */ background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
-#pins.on { border-color: transparent; animation: rim 5s linear infinite; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 16px -6px var(--accent);
+:is(#pins, #threadPins) { box-sizing: border-box; width: fit-content; max-width: 100%; max-height: 45vh; overflow-y: auto; margin: 0 0 8px; padding: 0 12px; /* as wide as its answers: no empty run after them */ background: var(--panel); border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--line)); border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 0, 0, .22); transition: border-color .15s; }
+:is(#pins, #threadPins).on { border-color: transparent; animation: rim 5s linear infinite; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 16px -6px var(--accent);
   background: linear-gradient(var(--panel), var(--panel)) padding-box, conic-gradient(from var(--rim), color-mix(in srgb, var(--accent) 30%, transparent) 0 45%, var(--accent) 75%, color-mix(in srgb, var(--accent) 30%, transparent) 100%) border-box; } /* the frame glows, a light going slowly round it */
 .pin { margin: 0 -12px; padding: 6px 12px 7px; transition: background-color .15s; } /* a question a row, all in one frame */
 .pin + .pin { border-top: 1px solid var(--line); }
@@ -1340,8 +1335,8 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .pin .inBox.on { border-color: var(--accent); background: none; color: var(--accent-text); }
 .ask .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
-#log > li.sys { display: flex; justify-content: center; margin: 6px 0; }
-#log > li.sys + li.msg { margin-top: 6px; } /* a notice stands as far from the message under it as from the one over it */
+:is(#log, #threadLog) > li.sys { display: flex; justify-content: center; margin: 6px 0; }
+:is(#log, #threadLog) > li.sys + li.msg { margin-top: 6px; } /* a notice stands as far from the message under it as from the one over it */
 .sys .pill { max-width: min(86%, 760px); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
 .sys .clk .full { display: none; } /* a line keeps no room for the seconds: a hover widens it as they slide in */
@@ -1352,12 +1347,12 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ev .head .time { margin-left: auto; padding-left: 10px; font-size: calc(11.5px * var(--fs, 1)); opacity: .75; }
 .ev .ic { font-weight: 700; }
 .ev.ok .ic, .ev.ok .st { color: var(--green); } .ev.fail .ic, .ev.fail .st { color: var(--red); } .ev.run .ic { color: var(--accent-text); }
-#log > li.ev.line { margin: 4px 0; }
+:is(#log, #threadLog) > li.ev.line { margin: 4px 0; }
 /* Notices are words alone, no box; in a row they stand as one column, a line each */
-#log > li.ev.line.inRun { margin: 0; }
-#log > li.ev.line.runFirst { margin-top: 4px; }
-#log > li.ev.line.runLast { margin-bottom: 4px; }
-#log > li.ev.line.inRun .card { width: min(86%, 640px); }
+:is(#log, #threadLog) > li.ev.line.inRun { margin: 0; }
+:is(#log, #threadLog) > li.ev.line.runFirst { margin-top: 4px; }
+:is(#log, #threadLog) > li.ev.line.runLast { margin-bottom: 4px; }
+:is(#log, #threadLog) > li.ev.line.inRun .card { width: min(86%, 640px); }
 .ev.line .card { padding: 3px 12px; font-size: calc(12px * var(--fs, 1)); }
 .ev.line .head b { font-weight: 500; }
 .ev .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1389,9 +1384,9 @@ body:not(.booting) #curtain i { animation-play-state: paused; } /* gone, it stop
 body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
 body.offline main :is(button, input, select, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
 body.offline #err { display: none; } /* every failure now is that one, said on top */
-#suggest { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
-#suggest button { border-radius: 999px; font-size: calc(13px * var(--fs, 1)); padding: 3px 10px; }
-#suggest button.on { background: var(--accent-bg); }
+:is(#suggest, #threadSuggest) { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
+:is(#suggest, #threadSuggest) button { border-radius: 999px; font-size: calc(13px * var(--fs, 1)); padding: 3px 10px; }
+:is(#suggest, #threadSuggest) button.on { background: var(--accent-bg); }
 /* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
@@ -1421,7 +1416,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .clk .full { visibility: hidden; }
 .clk .vis { display: inline-flex; }
 .clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .63s cubic-bezier(.2, .8, .3, 1), opacity .5s, transform .63s cubic-bezier(.2, .8, .3, 1); }
-#log li:hover .clk .sec, #log li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
+:is(#log, #threadLog) li:hover .clk .sec, :is(#log, #threadLog) li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
@@ -1510,17 +1505,17 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing .row.ask::before { background: color-mix(in srgb, var(--amber) 70%, transparent); animation: none; }
 #doing .row.ask::after { background: color-mix(in srgb, var(--amber-bg) 92%, transparent); }
 #doing .row.ask .asks { flex: none; font-weight: 500; }
-#text { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
-#text:empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
+:is(#text, #threadText) { flex: 1; min-width: 0; max-height: min(40vh, 320px); overflow-y: auto; padding: 7px 0; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; outline: none; cursor: text; }
+:is(#text, #threadText):empty::before { content: attr(data-ph); display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; } /* a narrow box keeps who it goes to and cuts the rest */
 /* Quotes and pictures sit in the composer as blocks showing what goes; × takes one out. */
-#text .blk { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; position: relative; margin: 4px 0; cursor: default; -webkit-user-select: none; user-select: none; } /* inline: the cursor can stand right after one */
-#text .q { padding: 3px 30px 4px 10px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--inset); font-size: calc(13px * var(--fs, 1)); }
-#text .q b { display: block; color: var(--accent-text); font-weight: 600; }
-#text .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
-#text .pic .frame { display: inline-block; position: relative; vertical-align: top; }
-#text .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
-#text .q .drop { background: none; color: var(--muted); }
-#text .q .drop:hover { color: var(--fg); background: var(--hover); }
+:is(#text, #threadText) .blk { display: inline-block; width: 100%; box-sizing: border-box; vertical-align: top; position: relative; margin: 4px 0; cursor: default; -webkit-user-select: none; user-select: none; } /* inline: the cursor can stand right after one */
+:is(#text, #threadText) .q { padding: 3px 30px 4px 10px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--inset); font-size: calc(13px * var(--fs, 1)); }
+:is(#text, #threadText) .q b { display: block; color: var(--accent-text); font-weight: 600; }
+:is(#text, #threadText) .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
+:is(#text, #threadText) .pic .frame { display: inline-block; position: relative; vertical-align: top; }
+:is(#text, #threadText) .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
+:is(#text, #threadText) .q .drop { background: none; color: var(--muted); }
+:is(#text, #threadText) .q .drop:hover { color: var(--fg); background: var(--hover); }
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .send:hover { background: var(--accent); filter: brightness(1.08); }
 /* The send button waits out of sight until there is something to send,
@@ -1785,7 +1780,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   #composer .box { transition: border-color .15s !important; }
   .dots i { animation: none; opacity: .7; }
   #sortMenu, #pickMenu, #sure { scale: 1; translate: 0 0; }
-  #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before, #pins.on { animation: none; }
+  #composer.picking .box::before, #composer.picking #attachBtn svg, #composer.picking #text:empty::before, :is(#pins, #threadPins).on { animation: none; }
   #down, #down[hidden], #down svg { transition: opacity .15s, visibility 0s; }
   #curtain { transition: none; } #curtain i { animation: curtainRing .3s .5s both; }
   .clk .sec { transition: none; }
@@ -1871,7 +1866,12 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <div id="threadGrip" role="separator" aria-orientation="vertical"><i></i></div>
   <div class="thTop"><b data-t="thread"></b><button id="threadClose" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
   <ol id="threadLog"></ol>
-  <div class="thBox"><textarea id="threadText" rows="1"></textarea><button id="threadSend" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 14-7-4 14-3-6z"/></svg></button></div>
+  <form id="threadForm">
+    <div id="threadPins" hidden></div>
+    <div id="threadSuggest" hidden></div>
+    <ul id="threadAttached" hidden></ul>
+    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+  </form>
 </section>
 <script>
 // The language picked in settings, else the browser's.
@@ -3112,7 +3112,7 @@ let openAsks = []; // the room's questions for this human, as last drawn
 const seenAsks = new Set(); // the questions drawn over the box once: one not among them is new
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
 const placeholder = () => { // the box answering a question stays out, its field in sight, empty and unfocused too
-  text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0];
+  mainBox.text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : mainBox.text.dataset.base || T.placeholder[0];
   $('#composer').classList.toggle('answering', !!answering);
 };
 function answerIn(a) {
@@ -3122,7 +3122,7 @@ function answerIn(a) {
   } else answering = a;
   placeholder();
   if (lastSt) renderPins(lastSt);
-  if (answering) text.focus();
+  if (answering) mainBox.text.focus();
 }
 function renderPins(st) {
   const box = $('#pins'), closed = new Set();
@@ -3130,9 +3130,9 @@ function renderPins(st) {
   const open = st.name === room ? st.entries.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || [])) : [];
   if (answering && !open.some(v => v.id === answering.id)) { answering = null; placeholder(); } // answered elsewhere, or another room
   openAsks = open;
-  const newest = open.filter(v => !letGo.has(v.id)).at(-1), fresh = newest && !seenAsks.has(newest.id);
+  const newest = open.filter(v => !letGo.has(v.id) && !v.body.thread).at(-1), fresh = newest && !seenAsks.has(newest.id);
   for (const v of open) seenAsks.add(v.id);
-  if (fresh && answering && answering.id !== newest.id && !text.textContent.trim() && !attached.length) answering = null; // a question just come takes the empty box
+  if (fresh && answering && answering.id !== newest.id && !mainBox.text.textContent.trim()) answering = null; // a question just come takes the empty box
   if (!answering && newest) { answering = {id: newest.id, from: newest.from}; placeholder(); } // what this human writes here answers it
   const key = open.map(v => v.id).join() + '|' + (answering?.id || '');
   if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
@@ -3197,6 +3197,26 @@ function renderFeed(st) {
     feedLater = setTimeout(() => { if (lastSt && lastSt.name === room) { renderFeed(lastSt); lightFinds(); } }, 600);
     return;
   }
+  const {items, draw, askIds, titles, kindOf} = feedOf(st);
+  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds, titles, kindOf};
+  const fresh = log.dataset.room !== room;
+  const atEnd = fresh || stick;
+  const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
+  log.replaceChildren(...items);
+  if (typing) { // the same answer field, focused where the caret was
+    const inp = log.querySelector(`input[data-ask="${CSS.escape(typing.dataset.ask)}"]`);
+    if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
+  }
+  log.dataset.room = room;
+  settle(st);
+  stackLines();
+  reopen();
+  if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
+  $('#down').hidden = atEnd;
+}
+// feedOf draws a room's entries as its feed shows them. pane: a thread's, in its pane: all of them there, the feed's
+// counts of replies not.
+function feedOf(st, pane = false) {
   const kindOf = Object.fromEntries(st.members.map(m => [m.name, m.kind]));
   const live = new Set(st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from));
   const answers = {}, titles = {};
@@ -3220,12 +3240,12 @@ function renderFeed(st) {
   const edits = {}, byId = new Map(st.entries.map(v => [v.id, v]));
   // A thread's replies stand in its pane, the feed shows the message they hang from with how many. A quote reply of
   // before threads (its words open with a quote) stays in the feed, and so does a reply whose root is not read here.
-  const inThread = v => (v.kind === 'msg' && !v.body.edits || v.kind === 'ask') && !!v.body.thread && byId.has(v.body.thread) && !/^\s*>/.test(v.body.text || '');
+  const inThread = v => !pane && (v.kind === 'msg' && !v.body.edits || v.kind === 'ask') && !!v.body.thread && byId.has(v.body.thread) && !/^\s*>/.test(v.body.text || '');
   const replies = {};
   for (const v of st.entries) if (inThread(v)) (replies[v.body.thread] ??= []).push(v);
   const threadFoot = (node, v) => {
     const rs = replies[v.id];
-    if (!node || !rs) return;
+    if (!node || !rs || pane) return;
     const faces = [...new Set(rs.map(r => r.from))].slice(0, 3).map(n => avatar(n, kindOf[n]));
     const b = el('button', 'threadLink', el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), el('span', 'at', when(rs.at(-1).ts)));
     b.type = 'button';
@@ -3260,7 +3280,7 @@ function renderFeed(st) {
     li.dataset.id = v.id;
     li.dataset.from = v.from;
     const copy = v.body && v.body.text ? copyButton(forPeople(v.body.text)) : null; // the text as sent, Markdown and all, for people
-    const acts = copy && !SHARED ? el('div', 'acts', threadButton(v), pinButton(v), copy) : copy;
+    const acts = copy && !SHARED ? el('div', 'acts', threadButton(v, pane), pinButton(v), copy) : copy;
     if (mine) li.append(acts, b);
     else li.append(b, acts);
     return li;
@@ -3411,21 +3431,7 @@ function renderFeed(st) {
     return out;
   };
   for (const v of st.entries) draw(v);
-  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds, titles, kindOf};
-  const fresh = log.dataset.room !== room;
-  const atEnd = fresh || stick;
-  const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
-  log.replaceChildren(...items);
-  if (typing) { // the same answer field, focused where the caret was
-    const inp = log.querySelector(`input[data-ask="${CSS.escape(typing.dataset.ask)}"]`);
-    if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
-  }
-  log.dataset.room = room;
-  settle(st);
-  stackLines();
-  reopen();
-  if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
-  $('#down').hidden = atEnd;
+  return {items, draw, askIds, titles, kindOf};
 }
 // pending: messages sent and drawn at once, before they come back: {room, text, top, nodes}. Each stands at the
 // feed's end till the message itself comes, then gives it its place and what is left of its landing.
@@ -3626,11 +3632,12 @@ function copyButton(t) {
 // wanted: a block naming the author over the words; it goes out as Markdown
 // "> name:" and "> " lines, so an agent reads what is answered. A message
 // whole gives its first line. The first quote's message is the thread.
-// threadButton is a message's reply: it opens the thread under it, where the talk on it goes on.
-function threadButton(v) {
+// threadButton is a message's reply: in the feed it opens the thread under it, where the talk on it goes on; in the
+// thread it quotes the message in the thread's box.
+function threadButton(v, pane) {
   const b = el('button', 'copy', icon('reply'));
-  [b.type, b.ariaLabel] = ['button', T.replyInThread];
-  b.onclick = () => openThread(v.body?.edits || v.id);
+  [b.type, b.ariaLabel] = ['button', pane ? T.replyTo : T.replyInThread];
+  b.onclick = () => pane ? replyTo(v, plain((v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim())) : openThread(v.body?.edits || v.id);
   return b;
 }
 // pinButton pins a message to the room's top, or takes it off; an edited one by its first id, as its pin is kept.
@@ -3687,14 +3694,16 @@ function renderPinbar(st) {
     renderPinbar(lastSt);
   };
 }
-// replyTo answers a part of a message in its thread: the part quoted in the thread's box.
+// replyTo answers a message, or a part of it, in its thread: the part a quote in the thread's box, by its author.
 async function replyTo(v, quote) {
   if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
-  await openThread(v.body?.edits || v.id);
-  const t = $('#threadText');
-  t.value = quote.split('\n').map(l => ('> ' + l).trimEnd()).join('\n') + '\n' + t.value;
-  t.oninput({target: t});
-  t.setSelectionRange(t.value.length, t.value.length);
+  if (!threadOf || !threadVs.some(x => x.id === v.id)) await openThread(v.body?.thread || v.body?.edits || v.id);
+  use(threadBox);
+  const md = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
+  const b = block('q', md, el('b', '', shown(v.from)), el('span', 'qt', quote));
+  b.dataset.id = v.id;
+  putBlock(b);
+  ready();
 }
 // quoting addresses a message with quotes to their authors; the daemon adds
 // whoever is tagged outside quotes and code. A loop's report or one's own
@@ -5590,14 +5599,28 @@ function takeNewPage() {
 }
 
 // Composer: Enter sends, Shift+Enter breaks the line, @ suggests people: the room's, the orchestrator, then anyone known.
-const text = $('#text');
+// Two boxes write: the room's and the open thread's, alike in all a box does. The tools below work on the one in use
+// (box): its field (text), its files (attached), its lists; a box comes into use as it takes the focus.
+const mainBox = {form: $('#composer'), text: $('#text'), suggest: $('#suggest'), list: $('#attached'), send: $('#sendBtn'), files: []};
+const threadBox = {form: $('#threadForm'), text: $('#threadText'), suggest: $('#threadSuggest'), list: $('#threadAttached'), send: $('#threadSend'), files: []};
+let box = mainBox, text = mainBox.text;
+function use(b) {
+  if (b === box) return;
+  [box.files, box.caret] = [attached, caret];
+  box.suggest.hidden = true;
+  [box, text, attached, caret] = [b, b.text, b.files, b.caret || null];
+}
+// clearBox empties a box after its words went, whether in use or not.
+function clearBox(b) { b.text.value = ''; if (b === box) { attached = []; showAttached(); suggest(); } else b.files = []; ready(b); }
 text.dataset.ph = T.placeholder[0];
-// The composer's text is its Markdown: typed lines as they are, each block as
-// what it stands for.
-Object.defineProperty(text, 'value', {
-  get: () => markdown(text).replace(/\n{3,}/g, '\n\n'),
-  set: v => { text.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); text.textContent = v; },
+threadBox.text.dataset.ph = T.threadPh;
+threadBox.text.setAttribute('aria-label', T.threadPh);
+// A box's text is its Markdown: typed lines as they are, each block as what it stands for.
+for (const t of [mainBox.text, threadBox.text]) Object.defineProperty(t, 'value', {
+  get: () => markdown(t).replace(/\n{3,}/g, '\n\n'),
+  set: v => { t.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src)); t.textContent = v; },
 });
+for (const b of [mainBox, threadBox]) b.form.addEventListener('focusin', () => use(b));
 function markdown(node) {
   let s = '', after = false; // a block stands on lines of its own: the line break after it is its own
   const own = () => s && !s.endsWith('\n') ? '\n' : '';
@@ -6469,8 +6492,8 @@ function suggest() {
   // The room's people and the orchestrator; a letter typed, anyone this device knows: a tag reaches them in any room.
   const pool = [...new Set([...members.map(x => x.name), ...Object.keys(people).filter(n => q || orch(n))])];
   const names = m ? pool.filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
-  $('#suggest').hidden = !names.length;
-  $('#suggest').replaceChildren(...names.map((n, i) => {
+  box.suggest.hidden = !names.length;
+  box.suggest.replaceChildren(...names.map((n, i) => {
     const b = el('button', i ? '' : 'on', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
     b.type = 'button';
     b.onclick = () => pick(n);
@@ -6482,7 +6505,7 @@ function pick(n) {
   if (m) r.setStart(r.startContainer, r.startOffset - m[0].length);
   document.execCommand('insertText', false, '@' + shown(n) + ' ');
 }
-const ready = () => { $('#sendBtn').disabled = !text.value.trim() && !attached.length; };
+const ready = (b = box) => { b.send.disabled = !b.text.value.trim() && !(b === box ? attached : b.files).length; };
 // Files for the next message: picked, pasted or dropped; sent with it.
 let attached = [];
 const MAX_FILE = 25 << 20;
@@ -6508,10 +6531,10 @@ function attach(files) {
   ready();
 }
 function showAttached() {
-  for (const u of $('#attached').querySelectorAll('img')) URL.revokeObjectURL(u.src);
+  for (const u of box.list.querySelectorAll('img')) URL.revokeObjectURL(u.src);
   const files = attached.filter(f => !f.n); // pictures show in the text
-  $('#attached').hidden = !files.length;
-  $('#attached').replaceChildren(...files.map(f => {
+  box.list.hidden = !files.length;
+  box.list.replaceChildren(...files.map(f => {
     const x = el('button', 'drop', '×');
     x.type = 'button';
     x.setAttribute('aria-label', T.remove + ' ' + f.name);
@@ -6533,13 +6556,13 @@ $('#attachBtn').setAttribute('aria-label', T.attach);
 // While the file picker is open the box waits for it: a light runs round its rim, the clip swings, and it says what it waits for.
 const picking = on => $('#composer').classList.toggle('picking', on);
 $('#attachBtn').onmousedown = e => e.preventDefault(); // no focus: the parked box would slide off under the pointer and the click land elsewhere
-$('#attachBtn').onclick = () => { text.dataset.pick = T.picking; picking(true); $('#fileInput').click(); };
-$('#fileInput').onchange = () => { picking(false); attach($('#fileInput').files); $('#fileInput').value = ''; };
+$('#attachBtn').onclick = () => { use(mainBox); text.dataset.pick = T.picking; picking(true); $('#fileInput').click(); };
+$('#fileInput').onchange = () => { picking(false); use(mainBox); attach($('#fileInput').files); $('#fileInput').value = ''; };
 $('#fileInput').addEventListener('cancel', () => picking(false));
 addEventListener('focus', () => setTimeout(() => picking(false), 400)); // where the picker has no cancel: the window back is the picker gone
 // A long paste — a log, a dump, a whole file — comes as a .txt beside the message, not a wall of text in it.
 const LONG_PASTE = 3000, LONG_LINES = 60;
-text.addEventListener('paste', e => {
+for (const t of [mainBox.text, threadBox.text]) t.addEventListener('paste', e => {
   if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); return; }
   const t = e.clipboardData.getData('text/plain');
   if (t.length <= LONG_PASTE && t.split('\n').length <= LONG_LINES) return;
@@ -6549,7 +6572,17 @@ text.addEventListener('paste', e => {
 for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
   zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) $('#composer').classList.remove('dropping'); }); // crossing a message inside is no leaving: the box would slide in and out
-  zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); $('#composer').classList.remove('dropping'); attach(e.dataTransfer.files); text.focus(); } });
+  zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); $('#composer').classList.remove('dropping'); use(mainBox); attach(e.dataTransfer.files); text.focus(); } });
+}
+$('#threadAttach').setAttribute('aria-label', T.attach);
+$('#threadAttach').onmousedown = e => e.preventDefault();
+$('#threadAttach').onclick = () => { use(threadBox); $('#threadFile').click(); };
+$('#threadFile').onchange = () => { use(threadBox); attach($('#threadFile').files); $('#threadFile').value = ''; };
+{ // a file dropped on the thread goes in its box
+  const zone = $('#threadPane'), f = threadBox.form;
+  zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); f.classList.add('dropping'); } });
+  zone.addEventListener('dragleave', e => { if (!zone.contains(e.relatedTarget)) f.classList.remove('dropping'); });
+  zone.addEventListener('drop', e => { if (e.dataTransfer.files.length) { e.preventDefault(); f.classList.remove('dropping'); use(threadBox); attach(e.dataTransfer.files); } });
 }
 // mention puts @name into the composer at the cursor, once: the name people
 // see; handles() turns it into the handle as the message goes.
@@ -6565,7 +6598,8 @@ const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // anyone this device knows, not only the open room's people (an answer on Home is in another room).
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
-text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); }; // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
+text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); };
+threadBox.text.oninput = () => edited(); // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
 // A letter, a digit, an @ or any sign typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.
 document.addEventListener('keydown', e => {
   const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
@@ -6586,8 +6620,9 @@ function blockBefore() {
   while (n && (n.nodeName === 'BR' || (n.nodeType === 3 && !/\S/.test(n.data)))) n = n.previousSibling;
   return n?.classList?.contains('blk') ? n : null;
 }
-text.onkeydown = e => {
-  if (e.key === 'Escape' && answering) { e.preventDefault(); answerIn(null); return; }
+mainBox.text.onkeydown = threadBox.text.onkeydown = e => {
+  if (e.key === 'Escape' && box === mainBox && answering) { e.preventDefault(); answerIn(null); return; }
+  if (e.key === 'Escape' && box === threadBox) { e.preventDefault(); if (threadAnswering) { threadLetGo.add(threadAnswering.id); threadAnswering = null; renderThreadPins(); } else closeThread(); return; }
   // One Backspace takes back a reply: the line break after the quote goes with it, not a press of its own.
   const blk = e.key === 'Backspace' && !e.isComposing && blockBefore();
   if (blk) {
@@ -6599,7 +6634,7 @@ text.onkeydown = e => {
     text.oninput();
     return;
   }
-  const sug = $('#suggest');
+  const sug = box.suggest;
   if (!sug.hidden && /^(ArrowDown|ArrowUp|Tab|Enter)$/.test(e.key) && !e.shiftKey && !e.isComposing) { // the @ suggestions: arrows move, Tab or Enter picks
     e.preventDefault();
     const bs = [...sug.querySelectorAll('button')], at = Math.max(0, bs.findIndex(b => b.classList.contains('on')));
@@ -6609,17 +6644,17 @@ text.onkeydown = e => {
     } else bs[at].click();
     return;
   }
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); }
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); box.form.requestSubmit(); }
 };
 // A selection inside one message offers to reply to just that part.
 const quoteBtn = $('#quoteBtn');
 quoteBtn.append(icon('reply'), T.replyTo);
 quoteBtn.onmousedown = e => e.preventDefault(); // keep the selection
-$('#log').addEventListener('mouseup', () => setTimeout(() => {
+for (const list of [$('#log'), $('#threadLog')]) list.addEventListener('mouseup', () => setTimeout(() => {
   const sel = getSelection(), rg = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null, at = rg && rg.startContainer;
   const li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li.msg[data-id]');
   if (li && !li.contains(rg.endContainer)) rg.setEnd(li, li.childNodes.length); // a paragraph picked whole runs on to the next message's start: it ends with its own
-  const t = sel.toString().trim(), v = li && lastSt && lastSt.entries.find(e => e.id === li.dataset.id);
+  const t = sel.toString().trim(), v = li && [...lastSt?.entries || [], ...threadVs].find(e => e.id === li.dataset.id);
   if (!t || !v || SHARED) { quoteBtn.hidden = true; return; }
   const r = sel.getRangeAt(0).getBoundingClientRect(), top = $('main header').getBoundingClientRect().bottom; // over a selection, unless the header is there
   quoteBtn.hidden = false;
@@ -6628,47 +6663,62 @@ $('#log').addEventListener('mouseup', () => setTimeout(() => {
   quoteBtn.onclick = () => { sel.removeAllRanges(); quoteBtn.hidden = true; replyTo(v, t); }; // clearing the page's selection after would reset the composer's cursor
 }));
 document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) quoteBtn.hidden = true; });
-$('#log').addEventListener('scroll', () => { quoteBtn.hidden = true; });
-$('#composer').onsubmit = async e => {
-  e.preventDefault();
-  let v = handles(text.value.trim());
-  if (!v && !attached.length) return;
-  $('#sendBtn').disabled = true;
-  const files = [];
+for (const list of [$('#log'), $('#threadLog')]) list.addEventListener('scroll', () => { quoteBtn.hidden = true; });
+// uploads sends a box's files ahead of its words: a picture's place in them gets its address. null: one failed, said.
+async function uploads(v, files) {
+  const refs = [];
   try {
-    for (const f of attached) {
+    for (const f of files) {
       const ref = await upload(f);
-      files.push(ref);
+      refs.push(ref);
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
-  } catch (err) { $('#err').textContent = err.message; ready(); return; }
-  if (answering) { // the words answer it; pictures and files go in its thread, just before
-    const a = answering, names = new Set(files.map(blobName));
-    const said = v.replace(/!?\[[^\]\n]*\]\(([^)\s]+)\)/g, (m, to) => names.has(to) ? '' : m).trim();
-    if ((!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]})) && await post('answer', {ask: a.id, text: said || T.pictureAnswer})) {
-      text.value = ''; attached = []; showAttached(); suggest(); answering = null; placeholder(); $('#log').scrollTop = $('#log').scrollHeight;
-      text.blur();
+  } catch (err) { $('#err').textContent = err.message; return null; }
+  return {v, files: refs};
+}
+// answerWith: a box's words answer a question; its pictures and files go in the question's thread, just before.
+async function answerWith(a, v, files) {
+  const names = new Set(files.map(blobName));
+  const said = v.replace(/!?\[[^\]\n]*\]\(([^)\s]+)\)/g, (m, to) => names.has(to) ? '' : m).trim();
+  return (!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]})) && await post('answer', {ask: a.id, text: said || T.pictureAnswer});
+}
+$('#composer').onsubmit = async e => {
+  e.preventDefault();
+  use(mainBox);
+  if (!text.value.trim() && !attached.length) return;
+  $('#sendBtn').disabled = true;
+  const up = await uploads(handles(text.value.trim()), attached);
+  if (!up) { ready(mainBox); return; }
+  const files = up.files;
+  let v = up.v;
+  if (answering) {
+    if (await answerWith(answering, v, files)) {
+      clearBox(mainBox); answering = null; placeholder(); $('#log').scrollTop = $('#log').scrollHeight;
+      mainBox.text.blur();
     }
-    ready();
+    ready(mainBox);
     return;
   }
   if (spot) v = `📍 ${spot}\n${v}`; // about the part picked on the scheme
   const body = /^\s*>/m.test(v) ? quoting(v) : {text: v}; // a quote stays in the feed: a thread is its own pane
-  const box = $('#composer .box'), bs = getComputedStyle(box), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
-  const was = {rect: box.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before}, full = files.length ? {...body, files} : body;
+  const frame = $('#composer .box'), bs = getComputedStyle(frame), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
+  const was = {rect: frame.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before}, full = files.length ? {...body, files} : body;
   // The message stands in the feed at once and the box turns into it; the words come back to the box if it is not taken.
-  const kept = [...text.childNodes], keptFiles = attached, p = showPending(full);
-  if (p) { text.replaceChildren(); attached = []; showAttached(); suggest(); sent = was; morphSent(p.ref, p.y); }
+  const t = mainBox.text, kept = [...t.childNodes], keptFiles = attached, p = showPending(full);
+  if (p) { t.replaceChildren(); clearBox(mainBox); sent = was; morphSent(p.ref, p.y); }
   if (await post('msg', full)) {
     for (const n of kept) for (const i of n.nodeName === 'IMG' ? [n] : n.querySelectorAll?.('img') || []) URL.revokeObjectURL(i.src);
     pickSpot('');
     if (!p) {
-      text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+      clearBox(mainBox); $('#log').scrollTop = $('#log').scrollHeight;
       sent = was;
-      setTimeout(() => { if (sent === was) { sent = null; if (!text.firstChild) text.blur(); } }, 1500); // no message to turn into: the box slides away
+      setTimeout(() => { if (sent === was) { sent = null; if (!t.firstChild) t.blur(); } }, 1500); // no message to turn into: the box slides away
     }
-  } else if (p) { dropPending(p); if (!text.firstChild) { text.replaceChildren(...kept); attached = keptFiles; showAttached(); text.focus(); } }
-  ready();
+  } else if (p) {
+    dropPending(p);
+    if (!t.firstChild) { t.replaceChildren(...kept); if (mainBox === box) { attached = keptFiles; showAttached(); } else mainBox.files = keptFiles; t.focus(); }
+  }
+  ready(mainBox);
 };
 // morphSent: the box just sent turns into its message: its frame moves and shrinks onto the new bubble, whose words come up as it lands.
 // The box's room goes as the message comes: the feed, ref at y before it came, glides once by the two together, not up and back down.
@@ -6678,10 +6728,10 @@ function morphSent(ref, y) {
   if (!li || li.dataset.id === sent.before) return;
   const was = sent, from = was.rect, b = li.querySelector('.bubble'), bs = getComputedStyle(b);
   sent = null;
-  if (text.firstChild) return; // typing the next one already
+  if (mainBox.text.firstChild) return; // typing the next one already
   const c = $('#composer');
   c.classList.add('sent');
-  text.blur();
+  mainBox.text.blur();
   dock(); // now, not when the composer is seen to shrink: where the bubble lands is measured after
   setTimeout(() => c.classList.remove('sent'), 420);
   const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
@@ -7038,14 +7088,23 @@ function endSearch() {
 // The thread pane: a message and all said under it, every word on the left by its face, as in Slack; a box of its
 // own to reply in. It follows the room's events while open, and another room closes it.
 let threadOf = '', threadSeq = 0;
+let threadVs = []; // the open thread's entries, as last drawn
+let threadAnswering = null; // {id, from}: the thread's question its box answers; the newest one for this human, unless let go
+const threadLetGo = new Set();
+// openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
 async function openThread(id) {
   if (!id || SHARED) return;
+  const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
+  if (other) threadAnswering = null;
   document.body.classList.add('threaded');
-  $('#threadPane').hidden = false;
+  pane.hidden = false;
+  const how = {duration: 240, easing: 'cubic-bezier(.2, .9, .25, 1)'};
+  if (!was && !still()) pane.animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
   $('#threadLog').dataset.key = '';
   await drawThread(true);
-  $('#threadText').focus({preventScroll: true});
+  if (other && !still()) $('#threadLog').animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], how);
+  threadBox.text.focus({preventScroll: true});
 }
 { // the thread's edge: dragged, its width follows the pointer and is kept; a double click puts it back
   const grip = $('#threadGrip'), set = w => w ? document.body.style.setProperty('--thread-w', w + 'px') : document.body.style.removeProperty('--thread-w');
@@ -7066,47 +7125,77 @@ async function openThread(id) {
   };
   grip.ondblclick = () => { set(0); try { localStorage.removeItem('crew.threadW'); } catch {} };
 }
+// closeThread: the pane slides out; its box lets go.
 function closeThread() {
+  const pane = $('#threadPane');
   threadOf = '';
-  document.body.classList.remove('threaded');
-  $('#threadPane').hidden = true;
+  threadAnswering = null;
+  use(mainBox);
+  const done = () => { if (threadOf) return; document.body.classList.remove('threaded'); pane.hidden = true; threadVs = []; }; // opened again meanwhile: it stays
+  if (pane.hidden || still()) return done();
+  pane.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateX(28px)'}], {duration: 180, easing: 'ease-in'}).finished.then(done, done);
 }
+// drawThread draws the open thread as the feed draws a room: its questions, answers, quotes, pictures and edits alike.
 async function drawThread(fresh) {
-  if (!threadOf) return;
+  if (!threadOf || !lastSt) return;
   const id = threadOf, n = ++threadSeq;
   const vs = await api(`/api/thread?name=${encodeURIComponent(room)}&id=${encodeURIComponent(id)}`).catch(() => null);
   if (n !== threadSeq || id !== threadOf || !vs) return;
-  const box = $('#threadLog'), key = vs.map(v => v.id).join(), atEnd = fresh || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  if (box.dataset.key === key) return;
-  box.dataset.key = key;
+  const list = $('#threadLog'), key = vs.map(v => v.id).join(), atEnd = fresh || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  if (list.dataset.key === key) return;
+  list.dataset.key = key;
   threadOf = vs[0]?.id || id; // the root, whichever entry of it opened it
-  box.replaceChildren(...vs.filter(v => !(v.kind === 'msg' && v.body.edits)).map((v, i) => {
-    const b = v.body || {}, text = v.kind === 'answer' ? '✓ ' + b.text : b.text || '';
-    const [body, rest] = mdFiles(text, b.files || []);
-    const li = el('li', 'th' + (i ? '' : ' root'), avatar(v.from, kindOf(v.from), true),
-      el('div', 'thMain', el('div', 'thWho', el('b', '', shown(v.from)), el('span', 'at', clock(v.ts))), el('div', 'text md', body), filesOf(rest)));
-    li.dataset.id = v.id;
-    return li;
-  }));
-  if (atEnd) box.scrollTop = box.scrollHeight;
+  threadVs = vs;
+  list.replaceChildren(...feedOf({...lastSt, entries: vs}, true).items);
+  list.querySelector(`:scope > li[data-id="${CSS.escape(threadOf)}"]`)?.classList.add('root');
+  renderThreadPins();
+  if (atEnd) list.scrollTop = list.scrollHeight;
 }
-async function sendThread() {
-  const t = $('#threadText'), said = t.value.trim();
-  if (!said || !threadOf) return;
-  if (await post('msg', {text: said, thread: threadOf})) {
-    t.value = '';
-    t.style.height = '';
+// The thread's open questions to this human stand over its box, as the room's over the room's.
+function renderThreadPins() {
+  const pins = $('#threadPins'), closed = new Set();
+  for (const v of threadVs) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
+  const open = threadVs.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || []));
+  if (threadAnswering && !open.some(v => v.id === threadAnswering.id)) threadAnswering = null;
+  const newest = open.filter(v => !threadLetGo.has(v.id)).at(-1);
+  if (!threadAnswering && newest && !threadBox.text.textContent.trim()) threadAnswering = {id: newest.id, from: newest.from};
+  threadBox.text.dataset.ph = threadAnswering ? T.answerIn(shown(threadAnswering.from)) : T.threadPh;
+  pins.replaceChildren(...open.map(v => {
+    const on = threadAnswering?.id === v.id, ctl = answerControls({id: v.id, from: v.from, options: v.body.options, room, ts: v.ts}, false);
+    const inBox = el('button', 'inBox' + (on ? ' on' : ''), on ? T.answeringIn : T.answerInBox);
+    inBox.type = 'button';
+    inBox.setAttribute('aria-pressed', String(on));
+    inBox.onclick = () => {
+      if (on) threadLetGo.add(v.id);
+      threadAnswering = on ? null : {id: v.id, from: v.from};
+      renderThreadPins();
+      if (!on) threadBox.text.focus();
+    };
+    ctl.querySelector('.opts').append(inBox);
+    return el('div', 'pin' + (on ? ' on' : ''), ctl);
+  }));
+  pins.hidden = !open.length;
+  pins.classList.toggle('on', !!threadAnswering);
+}
+// The thread's box sends there: a question's answer, or words under the thread, a quote addressing its author.
+threadBox.form.onsubmit = async e => {
+  e.preventDefault();
+  use(threadBox);
+  const root = threadOf, a = threadAnswering;
+  if (!root || !text.value.trim() && !attached.length) return;
+  threadBox.send.disabled = true;
+  const up = await uploads(handles(text.value.trim()), attached);
+  if (!up) { ready(threadBox); return; }
+  const body = /^\s*>/m.test(up.v) ? quoting(up.v, root) : {text: up.v, thread: root};
+  if (a ? await answerWith(a, up.v, up.files) : await post('msg', up.files.length ? {...body, files: up.files} : body)) {
+    clearBox(threadBox);
+    if (a) threadAnswering = null;
+    $('#threadLog').scrollTop = $('#threadLog').scrollHeight;
     refresh();
   }
-}
-$('#threadClose').onclick = closeThread;
-$('#threadSend').onclick = sendThread;
-$('#threadText').placeholder = T.threadPh;
-$('#threadText').oninput = e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 160) + 'px'; };
-$('#threadText').onkeydown = e => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendThread(); }
-  if (e.key === 'Escape') closeThread();
+  ready(threadBox);
 };
+$('#threadClose').onclick = closeThread;
 function route() {
   if (SHARED && !TREE) return;
   closeThread();

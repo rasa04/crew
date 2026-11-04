@@ -130,6 +130,10 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 		b.Files[i] = file
 	}
 	var err error
+	pick := b.Thread == "" && w.id.Kind == "agent"
+	if b.Thread == "-" { // the room's feed, said so
+		b.Thread = ""
+	}
 	if b.Thread != "" { // a thread is flat: a reply to a reply goes to the one it all hangs from
 		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
 			return nil, err
@@ -150,7 +154,7 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 	if b.To, err = f.CheckNames(b.To); err != nil {
 		return nil, err
 	}
-	if b.Thread == "" && w.id.Kind == "agent" && w.room != nil {
+	if pick && w.room != nil {
 		b.Thread = f.replyThread(w.room, w.id.Pub, w.id.Name, b.To)
 	}
 	if len(b.To) == 0 && w.id.Kind == "human" && b.Thread != "" { // untagged in a thread, to those who speak in it
@@ -211,6 +215,11 @@ func (f *Fold) prepareAsk(w write) (any, error) {
 	}
 	if len(b.Options) > 10 {
 		return nil, errors.New("at most 10 options")
+	}
+	if b.Thread == "-" { // the room's feed, said so
+		b.Thread = ""
+	} else if b.Thread == "" && w.id.Kind == "agent" && w.room != nil {
+		b.Thread = f.replyThread(w.room, w.id.Pub, w.id.Name, b.To)
 	}
 	if b.Thread != "" {
 		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
@@ -574,23 +583,32 @@ func (f *Fold) threadPeople(room *Room, root, me string) []string {
 	return out
 }
 
-// replyThread: the thread an agent's reply to a human goes in. A human who spoke to it last in a thread is answered
-// there, not in the room's feed: the newest of a human's words to it, since its own last line in the feed, being in a
-// thread, and its reply to that human.
+// replyThread: where an agent's words to a human go when it names no thread. A human's words to it are talked over
+// under them: in their thread, or the thread of the message itself, or of the question they answer. The room's feed
+// is for what the agent raises there itself: thread "-", or words since its own last line in the feed.
 func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
 	for i := len(room.Log) - 1; i >= 0; i-- {
 		r := room.Log[i]
-		var b struct{ Thread string }
+		var b struct{ Thread, Ask string }
 		json.Unmarshal(r.Body, &b)
 		if r.Author == me && (r.Kind == "msg" || r.Kind == "ask") && b.Thread == "" {
 			return "" // it spoke in the feed since
 		}
-		if (r.Kind == "msg" || r.Kind == "ask") && f.Kinds[r.Author] == "human" && slices.Contains(r.To, name) {
-			if b.Thread != "" && slices.Contains(to, f.Name(r.Author)) {
-				return b.Thread
-			}
-			return ""
+		if f.Kinds[r.Author] != "human" {
+			continue
 		}
+		var at string
+		if (r.Kind == "msg" || r.Kind == "ask") && slices.Contains(r.To, name) {
+			at = r.ID
+		} else if a := room.Asks[b.Ask]; r.Kind == "answer" && a != nil && a.Author == me {
+			at = a.ID
+		} else {
+			continue
+		}
+		if len(to) > 0 && !slices.Contains(to, f.Name(r.Author)) {
+			return "" // to someone else
+		}
+		return f.threadRoot(room, at)
 	}
 	return ""
 }
