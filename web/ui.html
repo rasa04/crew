@@ -3102,6 +3102,7 @@ const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T
 let answering = null; // {id, from}: the question the box answers; the newest one for this human, unless let go
 const letGo = new Set(); // the questions open when the box was let go: it writes plain messages till a new one comes
 let openAsks = []; // the room's questions for this human, as last drawn
+const seenAsks = new Set(); // the questions drawn over the box once: one not among them is new
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
 const placeholder = () => { // the box answering a question stays out, its field in sight, empty and unfocused too
   text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : text.dataset.base || T.placeholder[0];
@@ -3122,7 +3123,9 @@ function renderPins(st) {
   const open = st.name === room ? st.entries.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || [])) : [];
   if (answering && !open.some(v => v.id === answering.id)) { answering = null; placeholder(); } // answered elsewhere, or another room
   openAsks = open;
-  const newest = open.filter(v => !letGo.has(v.id)).at(-1);
+  const newest = open.filter(v => !letGo.has(v.id)).at(-1), fresh = newest && !seenAsks.has(newest.id);
+  for (const v of open) seenAsks.add(v.id);
+  if (fresh && answering && answering.id !== newest.id && !text.textContent.trim() && !attached.length) answering = null; // a question just come takes the empty box
   if (!answering && newest) { answering = {id: newest.id, from: newest.from}; placeholder(); } // what this human writes here answers it
   const key = open.map(v => v.id).join() + '|' + (answering?.id || '');
   if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
