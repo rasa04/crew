@@ -1696,10 +1696,10 @@ main header.mode #viewSeg { display: none; }
 main.docs :is(#feed, #composer, #pinbar, #doing, #scheme, #dayPill) { display: none !important; }
 #docs > h3 { margin: 0 0 6px; font-size: calc(12px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 #docs > :is(h3, #card, #cardMore) { max-width: 760px; }
-#docGraph { position: relative; margin-bottom: 28px; transition: height .38s cubic-bezier(.2, .9, .25, 1); }
+#docGraph { position: relative; margin-bottom: 28px; contain: layout style; }
 #docGraph > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 #docGraph > svg path { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, var(--line)); stroke-width: 1.5; }
-.gnode { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); font: inherit; text-align: left; overflow: hidden; }
+.gnode { position: absolute; box-sizing: border-box; contain: layout paint; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); font: inherit; text-align: left; overflow: hidden; }
 .gnode .gk { font-size: calc(11px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gnode :is(.gt, .gv) { font-size: calc(13px * var(--fs, 1)); line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .gnode .gv > * { display: inline; margin: 0; }
@@ -4602,6 +4602,10 @@ function drawDocs(st) {
   g.dataset.sig = sig;
   const calm = still(), how = {duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1)'};
   const old = new Map([...g.querySelectorAll(':scope > .gnode:not(.gone)')].map(e => [e.dataset.id, e]));
+  // All moves are transforms and fades, drawn by the GPU: nothing is laid out again frame by frame, so a weak laptop
+  // keeps up. Where everything stands now is read once, before anything changes, mid-move too.
+  const g0 = g.getBoundingClientRect(), drawn = new Map([...old].map(([id, e]) => [id, e.getBoundingClientRect()]));
+  const below = [...$('#docs').children].filter(e => e !== g && !e.hidden), top0 = below[0]?.getBoundingClientRect().top;
   const make = n => {
     const kids = n.kind === 'agent' ? [avatar(n.who, kindOf(n.who)), el('span', 'gw', el('span', 'gk', n.key), el('span', 'gt', shown(n.who)))]
       : n.kind === 'tie' ? [el('span', 'gk', n.key), el('span', 'gv md', md(n.value))]
@@ -4612,15 +4616,14 @@ function drawDocs(st) {
     Object.assign(node.style, {left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px'});
     return node;
   };
-  const box = n => ({left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px'});
   for (const n of at) {
     const was = old.get(n.id), node = make(n);
     old.delete(n.id);
-    if (was) {
-      const cs = getComputedStyle(was), from = {left: cs.left, top: cs.top, width: cs.width, height: cs.height}; // where it is drawn now, mid-move too: a second drawing turns it, not jumps it
+    if (was) { // it slides from where its middle is drawn now to where it stands: a second drawing turns it, not jumps it
+      const r = drawn.get(n.id), dx = r.left - g0.left + r.width / 2 - n.x - n.w / 2, dy = r.top - g0.top + r.height / 2 - n.y - n.h / 2;
       for (const a of was.getAnimations()) a.cancel();
       was.replaceWith(node);
-      if (!calm) node.animate([from, box(n)], how);
+      if (!calm && Math.abs(dx) + Math.abs(dy) > 1) node.animate([{transform: `translate(${dx}px, ${dy}px)`}, {transform: 'none'}], how);
     } else {
       g.append(node);
       if (!calm) node.animate([{opacity: 0, transform: 'scale(.94)'}, {opacity: 1, transform: 'none'}], {...how, delay: 140, fill: 'backwards'});
@@ -4642,6 +4645,8 @@ function drawDocs(st) {
   g.prepend(svg);
   if (!calm) svg.animate([{opacity: 0}, {opacity: 1}], {duration: 260, delay: 220, fill: 'backwards'});
   g.style.height = H + 'px';
+  const shift = top0 - below[0]?.getBoundingClientRect().top; // the fields under it slide to where its new height puts them
+  if (!calm && Math.abs(shift) > 1) for (const e of below) e.animate([{transform: `translateY(${shift}px)`}, {transform: 'none'}], how);
 }
 // walkTo goes to a room from its node: the graph turns to it at once, from what the list knows of it, and fills in
 // the rest when the room comes.
