@@ -836,6 +836,7 @@ main header .icon .label:empty { display: none; }
 /* The island's modes (an invite, a link, the archive asked for) take the name's place, the island growing to them. */
 #headMode { display: none; }
 main header.mode { height: auto; min-height: calc(var(--head) - 10px); align-items: flex-start; padding-top: 0; padding-bottom: 0; transform-origin: 50% 0; }
+main header.mode { z-index: 5; } /* grown down, over the pinned bar and the rows at work */
 main header.mode > .icon { margin-top: 11px; } /* where they stand centred at rest, however tall the island grows */
 main header.mode .titles { display: none; }
 main header.mode #headMode { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; margin-right: 12px; align-self: center; padding: 6px 0; } /* two lines fit the island at rest: it grows only for more */
@@ -1094,18 +1095,18 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 #log .text, #log input, #log textarea { -webkit-user-select: text; user-select: text; }
 #log .text .to::before { content: attr(data-to) ' '; white-space: pre; }
 /* The pinned bar: an island under the header's with the newest pin; a click goes to it, and the next to the one before. */
-main.pinned { --pinbar: 46px; }
+main.pinned { --pinbar: 36px; }
 main.scheme { --pinbar: 0px; }
-#pinbar { position: absolute; top: calc(var(--head) + 4px); left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); cursor: pointer; font-size: calc(13.5px * var(--fs, 1)); }
+#pinbar { position: absolute; top: calc(var(--head) + 4px); left: 50%; translate: -50% 0; width: min(560px, 100% - 2 * var(--gut)); z-index: 3; box-sizing: border-box; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); cursor: pointer; font-size: calc(12.5px * var(--fs, 1)); }
 main.scheme #pinbar { display: none; }
-#pinbar > svg { flex: none; width: 16px; height: 16px; color: var(--accent); }
+#pinbar > svg { flex: none; width: 14px; height: 14px; color: var(--accent); }
 #pinbar .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #pinbar .t b { font-weight: 600; }
-#pinbar .rail { flex: none; width: 3px; height: 28px; overflow: hidden; border-radius: 2px; }
+#pinbar .rail { flex: none; width: 3px; height: 20px; overflow: hidden; border-radius: 2px; }
 #pinbar .rail .col { display: flex; flex-direction: column; gap: 2px; width: 100%; }
 #pinbar .rail i { flex: none; height: var(--h); border-radius: 2px; background: color-mix(in srgb, var(--accent) 30%, transparent); transition: background-color .2s; }
 #pinbar .rail i.on { background: var(--accent); }
-#pinbar .x { flex: none; }
+#pinbar .x { flex: none; padding: 4px 7px; }
 .acts .copy.on { color: var(--accent); }
 #log li.flash > :not(.av, .gap, .acts) { animation: pinFlash 1.6s ease; }
 @keyframes pinFlash { 0%, 45% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
@@ -3648,7 +3649,7 @@ let pinAt = 0;
 // slide so the lit one is in sight, as a click goes to the one before.
 let railWas = null;
 function pinRail(n, at) {
-  const v = Math.min(n, 4), gap = 2, h = (28 - gap * (v - 1)) / v, top = Math.max(0, Math.min(at - v + 2, n - v)) * (h + gap);
+  const v = Math.min(n, 4), gap = 2, h = (20 - gap * (v - 1)) / v, top = Math.max(0, Math.min(at - v + 2, n - v)) * (h + gap);
   const col = el('span', 'col', ...Array.from({length: n}, (_, i) => el('i', i === at ? 'on' : '')));
   col.style.setProperty('--h', h + 'px');
   col.style.translate = `0 ${-top}px`;
@@ -4505,6 +4506,7 @@ function editField(dd, k, v) {
 
 async function loadRoom() {
   const settings = room === SETTINGS, home = room === HOME || room === CREW;
+  if (lastSt?.name !== room) { $('#pinbar').hidden = true; $('main').classList.remove('pinned'); } // another room's pin is not this page's
   document.body.classList.toggle('home', room === HOME && !SHARED); // a phone shows the rooms' list then, and Crew's page at CREW
   document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
   $('#prefsBtn').classList.toggle('on', settings);
