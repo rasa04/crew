@@ -47,6 +47,7 @@ type SpentAll struct {
 	Rooms  map[string]SpentView `json:"rooms"`  // a room an agent here leads: that agent, since the room began
 	Agents map[string]SpentView `json:"agents"` // each agent here, today
 	At     int64                `json:"at"`
+	Priced bool                 `json:"priced"` // the price table is in: a dollar figure missing is a model it has not
 }
 
 // spentFile: what a transcript said up to off. Claude Code only appends to
@@ -110,7 +111,7 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 			of[name] = append(of[name], f)
 		}
 	}
-	all := SpentAll{Rooms: map[string]SpentView{}, Agents: map[string]SpentView{}, At: now.UnixMilli()}
+	all := SpentAll{Rooms: map[string]SpentView{}, Agents: map[string]SpentView{}, At: now.UnixMilli(), Priced: rates() != nil}
 	for name, fs := range of {
 		if v := spentIn(fs, today.UnixMilli(), all.At); v.Work > 0 || v.Cost > 0 {
 			all.Agents[name] = v

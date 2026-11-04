@@ -7406,8 +7406,11 @@ function span(ms) {
 // room began, from its transcripts (the daemon reads them, spent.go), and how
 // long the task has stood on its step; a day on one is stuck.
 let spent = {rooms: {}, agents: {}};
+let spentAgain;
 async function loadSpent() {
   try { spent = await api('/api/spent'); } catch { return; }
+  clearTimeout(spentAgain);
+  if (!spent.priced) spentAgain = setTimeout(loadSpent, 2e4); // the price table is on its way: asked again soon, not in five minutes
   if (lastSt && lastSt.name === room) renderSpent();
 }
 // spentTree: what a room and every room under it cost together, when it has any under it with a cost: each room's
@@ -7428,6 +7431,8 @@ function spentTree(top) {
   for (const k of ['work', 'cost', 'in', 'write', 'read', 'out', 'usd', 'unpriced']) sum[k] = sum.list.reduce((n, x) => n + (x.v[k] || 0), 0);
   return sum;
 }
+// tok1: a count of tokens to a tenth, as the costs block writes all its figures.
+const tok1 = n => { const [d, u] = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : n >= 1e3 ? [1e3, 'k'] : [1, '']; return u ? (n / d).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + u : String(n); };
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), own = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
   if (!r || r.step) { $('#spentSec').hidden = true; return; }
@@ -7436,19 +7441,19 @@ function renderSpent() {
   // long the task is on its step.
   const tree = spentTree(room), base = tree || own, has = x => x && (x.work || x.cost);
   const toks = x => x ? (x.in || 0) + (x.write || 0) + (x.read || 0) + (x.out || 0) : 0;
-  const usd = x => x?.usd ? '$' + x.usd.toLocaleString('en', {maximumFractionDigits: x.usd < 10 ? 2 : x.usd < 100 ? 1 : 0}) : '—';
+  const usd = x => x?.usd ? '$' + x.usd.toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '—';
   const pair = (a, b, cls = '') => tree ? el('span', 'pair ' + cls, el('b', '', has(own) ? a : '—'), el('span', 'sl', ' / '), el('span', 'all', b)) : el('b', cls, a);
-  const share = (c, of) => { if (!of) return '—'; const p = c / of * 100; return p >= 1 ? Math.round(p) + '%' : '<1%'; };
+  const share = (c, of) => { if (!of) return '—'; const p = c / of * 100; return p >= .05 || !c ? (Math.round(p * 10) / 10).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1}) + '%' : RU ? '<0,1%' : '<0.1%'; }; // to a tenth
   const head = tree ? el('div', 'subsHead', T.roomVsTree(tree.rooms, tree.agents)) : null;
   const row = (label, a, b) => el('div', 'cRow', el('span', 'lb', label), pair(a, b)); // no tooltips here: the words say it
   const sums = has(base) ? el('div', 'cSums',
     row(T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), span(own?.work || 0), tree && span(tree.work)),
     base.cost ? row(T.price, usd(own), tree && usd(tree)) : null,
-    base.cost ? row(T.tokensShort, kTok(toks(own)), tree && kTok(toks(tree))) : null) : null;
-  const unpriced = base?.unpriced ? el('div', 'unpriced', T.unpriced(kTok(base.unpriced))) : null; // a model the price table has not
+    base.cost ? row(T.tokensShort, tok1(toks(own)), tree && tok1(toks(tree))) : null) : null;
+  const unpriced = base?.unpriced ? el('div', 'unpriced', T.unpriced(tok1(base.unpriced))) : null; // a model the price table has not
   const parts = base?.cost ? ['read', 'write', 'out', 'in'].map(k => [k, base[k] || 0]).filter(p => p[1]).sort((a, b) => b[1] - a[1]) : [];
   const made = parts.length ? [el('div', 'tokBar', ...parts.map(([k, n]) => { const i = el('i', 'p-' + k); i.style.flexGrow = n; return i; })),
-    el('ul', 'tokParts', ...parts.map(([k]) => el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), pair(kTok(own?.[k] || 0), tree && kTok(tree[k] || 0), 'n'),
+    el('ul', 'tokParts', ...parts.map(([k]) => el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), pair(tok1(own?.[k] || 0), tree && tok1(tree[k] || 0), 'n'),
       el('span', 'pc', tree ? `${share(own?.[k] || 0, toks(own))} / ${share(tree[k] || 0, toks(tree))}` : share(own[k] || 0, toks(own))))))] : [];
   const by = x => tree.usd ? x.usd || 0 : toks(x); // who spent what: by dollars, by tokens where none is priced
   const who = tree ? [el('div', 'subsHead', T.whoSpent), el('ul', 'whoSpent', ...tree.list.slice().sort((a, b) => by(b.v) - by(a.v)).slice(0, 6).map(x =>

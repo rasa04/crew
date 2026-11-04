@@ -90,8 +90,10 @@ func fetchPrices() {
 		return
 	}
 	tmp := pricesPath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		platform.Replace(tmp, pricesPath())
+	if os.WriteFile(tmp, b, 0o644) == nil && platform.Replace(tmp, pricesPath()) == nil {
+		spentCache.Lock()
+		spentCache.all.At = 0 // counted again at the next ask, now with prices
+		spentCache.Unlock()
 	}
 }
 
