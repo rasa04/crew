@@ -594,17 +594,21 @@ func (d *Daemon) routes() *http.ServeMux {
 		Stop      bool
 		NoHistory bool // the link shows what comes from now on, not what was said before
 		Invite    bool // a one-time invite for another person's agent instead
+		Tree      bool // the folder the room heads goes with it
 	}) (any, error) {
 		if q.Stop {
 			return map[string]int{"stopped": d.stopShares(q.Room, q.Invite)}, nil
 		}
-		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory, q.Invite)
+		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory, q.Invite, q.Tree)
 		if err != nil {
 			return nil, err
 		}
 		out := map[string]any{"room": sh.Room, "until": sh.Until, "urls": urls}
 		if sh.From > 0 {
 			out["from"] = sh.From
+		}
+		if sh.Tree {
+			out["tree"] = true
 		}
 		if sh.Invite {
 			out["code"] = urls[0] // an invite's urls hold its code: the page shows the link made from this answer

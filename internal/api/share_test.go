@@ -195,7 +195,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	fold.SetPerson(b.Dir, "bob", nil, &bobs, nil, nil)
 	a.Store.SaveRights(fold.Rights{Card: map[string][]string{"ai": {"auditor"}}})
 	b.Store.SaveRights(fold.Rights{Card: map[string][]string{"e2e": {"tester"}}})
-	_, codes, err := a.share("r1", 0, false, true)
+	_, codes, err := a.share("r1", 0, false, true, false)
 	if err != nil || len(codes) != 1 {
 		t.Fatalf("invite: %v %v", err, codes)
 	}
@@ -236,7 +236,7 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if !slices.ContainsFunc(b.Store.Rooms(), func(r store.RoomInfo) bool { return r.Name == "r1" && r.Host == "alice" }) {
 		t.Fatalf("bob's page does not say whose r1 is: %+v", b.Store.Rooms())
 	}
-	if _, _, err := b.share("r1", 0, false, true); err == nil {
+	if _, _, err := b.share("r1", 0, false, true, false); err == nil {
 		t.Fatal("a guest passes on the host's room")
 	}
 	if _, err := b.peers.JoinByInvite(code, "bobbot2"); err == nil {
@@ -286,5 +286,35 @@ func TestShareLinkCountsTabsInSight(t *testing.T) {
 	d.stopShares("open", false)
 	if d.viewers[strings.TrimPrefix(base[strings.LastIndex(base, "/s/"):], "/s/")] != nil {
 		t.Error("a revoked link kept its tabs")
+	}
+}
+
+// A folder link lets in the rooms of the folder its room heads, at any depth, as they come; a room outside stays
+// out, and a room link reads its own room alone.
+func TestFolderLinkReadsItsFolder(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "research", "msg", fold.MsgBody{Text: "head"})
+	c.Write("", "EPIC-1", "card", fold.CardBody{Fields: map[string]string{"folder": "research"}})
+	c.Write("", "SUB-1", "card", fold.CardBody{Fields: map[string]string{"folder": "EPIC-1"}})
+	c.Write("", "secret", "msg", fold.MsgBody{Text: "outside"})
+	var out struct{ Urls []string }
+	if err := c.Post("/api/share", map[string]any{"room": "research", "tree": true}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	tree := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	c.Write("", "notes", "card", fold.CardBody{Fields: map[string]string{"folder": "research/old"}}) // come after the link
+	for room, want := range map[string]int{"SUB-1": 200, "notes": 200, "research": 200, "secret": 404} {
+		if code, _ := httpGet(t, tree+"/api/room?name="+room); code != want {
+			t.Errorf("folder link, %s: %d, want %d", room, code, want)
+		}
+	}
+	_, list := httpGet(t, tree+"/api/rooms")
+	if !strings.Contains(list, `"SUB-1"`) || strings.Contains(list, `"secret"`) {
+		t.Errorf("folder link's rooms: %s", list)
+	}
+	one := shareLink(t, d, c, "research")
+	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) {
+		t.Errorf("a room link read another room: %.120s", body)
 	}
 }

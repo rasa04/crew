@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -48,6 +49,7 @@ type Share struct {
 	URLs   []string `json:"urls,omitempty"`   // in a listing for the page, never stored
 	Code   string   `json:"code,omitempty"`   // an invite's code, the same
 	Seeing int      `json:"seeing,omitempty"` // how many of a link's tabs are in sight now: picked, not just open
+	Tree   bool     `json:"tree,omitempty"`   // the folder the room heads goes with it, its folders and rooms, as they come and go
 }
 
 // seeingFor: a tab in sight says so every 20 s, so one that said nothing for 45 s is gone.
@@ -114,7 +116,7 @@ func (d *Daemon) liveShares(urls bool) []Share {
 	return out
 }
 
-func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite bool) (Share, []string, error) {
+func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree bool) (Share, []string, error) {
 	if _, err := d.Store.RoomState(room, 1); err != nil {
 		return Share{}, nil, err
 	}
@@ -124,7 +126,7 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite bool) (
 	if ttl <= 0 {
 		ttl = defaultShare
 	}
-	sh := Share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli(), Invite: invite}
+	sh := Share{Room: room, Token: rand.Text(), Until: time.Now().Add(ttl).UnixMilli(), Invite: invite, Tree: tree && !invite}
 	if noHistory && !invite { // a guest's Crew takes the room's feeds whole
 		sh.From = time.Now().UnixMilli()
 	}
@@ -284,15 +286,57 @@ func (d *Daemon) shareRoutes() http.Handler {
 	})
 	mux.Handle("/peer/", d.peers.GuestHandler())
 	mux.HandleFunc("GET /s/{token}/fonts/{file}", with(func(w http.ResponseWriter, r *http.Request, _ Share) { web.ServeFont(w, r) }))
+	// in: the room a read is of. A room link's is its own, whatever the read names; a folder link's the one named,
+	// when it is in the folder.
+	in := func(r *http.Request, sh Share) (string, bool) {
+		name := r.URL.Query().Get("name")
+		if !sh.Tree || name == "" || name == sh.Room {
+			return sh.Room, true
+		}
+		return name, s.InFolder(sh.Room, name)
+	}
+	// roomsOf: the rooms a link lets in now: its room, and with a folder link the rest of the folder.
+	roomsOf := func(sh Share) []string {
+		if !sh.Tree {
+			return []string{sh.Room}
+		}
+		var out []string
+		for _, ri := range s.Rooms() {
+			if s.InFolder(sh.Room, ri.Name) {
+				out = append(out, ri.Name)
+			}
+		}
+		return out
+	}
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "ui": web.Rev})
+		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "tree": sh.Tree, "ui": web.Rev})
+	}))
+	// A folder link's rooms, for its list: those of the folder now, none put away.
+	mux.HandleFunc("GET /s/{token}/api/rooms", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
+		if !sh.Tree { // a room link has no list
+			http.NotFound(w, r)
+			return
+		}
+		out := []store.RoomInfo{}
+		for _, ri := range s.Rooms() {
+			if ri.Name == sh.Room || sh.Tree && s.InFolder(sh.Room, ri.Name) {
+				ri.Archived = false
+				out = append(out, ri)
+			}
+		}
+		writeJSON(w, out)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 1000 {
 			limit = 300
 		}
-		st, err := s.RoomState(sh.Room, limit)
+		name, ok := in(r, sh)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		st, err := s.RoomState(name, limit)
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err)
 			return
@@ -316,11 +360,18 @@ func (d *Daemon) shareRoutes() http.Handler {
 	}))
 	mux.HandleFunc("GET /s/{token}/api/watch", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		_, after := filterOf(r, s)
-		serveWatch(revocable{w, d, sh.Token}, r, s, store.Filter{Room: sh.Room, Guest: true, Since: sh.From}, after, nil) // an after of its own replays nothing before the link
+		f := store.Filter{Room: sh.Room, Guest: true, Since: sh.From}
+		if sh.Tree {
+			f.Room, f.Folder = "", sh.Room
+		}
+		serveWatch(revocable{w, d, sh.Token}, r, s, f, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		here := d.membersOf(sh.Room)
+		here := map[string]bool{}
+		for _, n := range roomsOf(sh) {
+			maps.Copy(here, d.membersOf(n))
+		}
 		busy, ctx := map[string]int64{}, map[string]agent.ContextUse{}
 		for n, until := range d.busy.List() {
 			if here[n] {
@@ -335,10 +386,16 @@ func (d *Daemon) shareRoutes() http.Handler {
 		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		writeJSON(w, d.peopleOf(sh.Room))
+		out := map[string]fold.Person{}
+		for _, n := range roomsOf(sh) {
+			maps.Copy(out, d.peopleOf(n))
+		}
+		writeJSON(w, out)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		if !s.RoomHasBlob(sh.Room, r.PathValue("file"), sh.From) && !d.isAvatarIn(sh.Room, r.PathValue("file")) {
+		if !slices.ContainsFunc(roomsOf(sh), func(n string) bool {
+			return s.RoomHasBlob(n, r.PathValue("file"), sh.From) || d.isAvatarIn(n, r.PathValue("file"))
+		}) {
 			http.NotFound(w, r)
 			return
 		}

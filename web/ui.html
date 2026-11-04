@@ -785,8 +785,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #threadText { flex: 1; min-width: 0; max-height: 160px; resize: none; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(13.5px * var(--fs, 1)); line-height: 1.45; padding: 4px 0; outline: none; }
 @media (max-width: 1100px) { body.threaded #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
-body.shared { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
-body.shared nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
+body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
+body.shared:not(.tree) nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
 /* The room list is for clicking and dragging, not for selecting text. */
 nav, aside h3, #hTrack { user-select: none; -webkit-user-select: none; } /* a click or a drag in the list selects nothing */
 nav input, nav textarea { user-select: text; -webkit-user-select: text; }
@@ -974,7 +974,10 @@ main.scheme #feed::before { display: none; } /* under the tree, not the island: 
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 @media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
-body.shared:has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
+body.shared:not(.tree):has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
+/* A folder link's reader: the folder's rooms to walk, nothing of the human's own to do in them. */
+body.shared.tree .brand { pointer-events: none; }
+body.shared.tree :is(#pipeSec, #roomTabs, .joinBtn, .roomActs, #setNav, #prefs, #noOrch, #cache, #pinned) { display: none !important; }
 body:has(> main.scheme) :is(aside, #infoBtn) { display: none !important; }
 main.scheme #dayPill { top: 8px; }
 main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and over it where they meet, over the scheme, clear of its column */
@@ -1709,7 +1712,7 @@ aside summary:hover { color: var(--fg); }
 @media (max-width: 1100px) {
   body, body.noroom { grid-template-columns: min(var(--nav-w, 260px), 45vw) minmax(0, 1fr); grid-template-areas: "nav feed"; }
   #navGrip { left: calc(min(var(--nav-w, 260px), 45vw) - 5px); }
-  body.shared { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); }
+  body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; grid-template-rows: minmax(0, 1fr); }
   #infoBtn { display: inline-block; }
   aside { display: none; }
   body.info aside { --side: var(--panel); display: flex; position: fixed; top: 0; right: 0; bottom: 0; width: min(320px, 90vw); background: var(--panel); box-shadow: -8px 0 24px rgba(0, 0, 0, .25); z-index: 2; }
@@ -1894,7 +1897,7 @@ const T = RU ? {
   pushHere: 'Уведомления на этом устройстве', pushNote: 'когда тебя ждёт вопрос или разрешение, а Crew не открыт ни на одном экране', pushNo: 'открой Crew по https через Tailscale и добавь на экран «Домой»', pushDenied: 'браузер не разрешил уведомления: включи их в настройках сайта',
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', roleOwn: 'как у роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
-  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareTree: 'Вся папка', shareTreeOn: 'вся папка: подпапки и комнаты', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Карточка',
@@ -1966,7 +1969,7 @@ const T = RU ? {
   pushHere: 'Notifications on this device', pushNote: 'when a question or a permission waits on you and Crew is open on no screen', pushNo: 'open Crew over https via Tailscale and add it to the home screen', pushDenied: 'the browser refused notifications: allow them in the site settings',
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", roleOwn: "the role's own", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
-  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareTree: 'The whole folder', shareTreeOn: 'the whole folder: its folders and rooms', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Card',
@@ -2018,7 +2021,7 @@ document.querySelector('#noOrch').title = T.noOrchTitle; // before $ is defined
 const $ = s => document.querySelector(s);
 // Addresses: / is Crew's own page, /settings the settings, /<name> a room;
 // a link from before, /#<name>, comes over to its path.
-const pathRoom = () => location.pathname.startsWith('/s/') ? '' : decodeURIComponent(location.pathname.slice(1));
+const pathRoom = () => location.pathname.startsWith('/s/') ? new URLSearchParams(location.search).get('room') || '' : decodeURIComponent(location.pathname.slice(1)); // a folder link names its room in the query
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(crew|veche)?/, ''));
 let me = '', myNames = [], myAgents = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
 let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, listening = new Set(), busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
@@ -2599,6 +2602,7 @@ const isEnd = s => s === 'completed' || s === 'failed' || s === 'canceled';
 
 // A read-only link (/s/<token>) shows one room: no list, no writing.
 const BASE = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], SHARED = !!BASE;
+let TREE = false, shareRoot = ''; // a folder link: its reader walks the rooms of the folder its room heads
 async function api(path, body, signal) {
   let r;
   try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal}); }
@@ -5425,8 +5429,8 @@ function headButtons() {
   $('#inviteBtn').hidden = $('#shareBtn').hidden = !!(here && here.host); // another person's room: links to it are theirs
 }
 async function loadRooms() {
-  if (SHARED) return;
-  const [asks, rooms] = await Promise.all([api('/api/asks'), api('/api/rooms')]);
+  if (SHARED && !TREE) return;
+  const [asks, rooms] = await Promise.all([SHARED ? [] : api('/api/asks'), api('/api/rooms')]); // a folder link's reader is asked nothing
   inbox = asks;
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
@@ -6084,7 +6088,7 @@ function connCards(conn, mcp) {
 }
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '-/settings', HOME = '', CREW = '-/crew'; // no room's name has a slash; CREW: Crew's page where Home is the rooms' list, on a phone
-const go = name => { history.pushState(null, '', '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name))); route(); };
+const go = name => { history.pushState(null, '', SHARED ? BASE + (name === shareRoot ? '' : '?room=' + encodeURIComponent(name)) : '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name))); route(); };
 let lastRoom = ![SETTINGS, HOME, CREW].includes(room) ? room : '';
 // renderHome draws Crew's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
@@ -6809,15 +6813,16 @@ function showLink(live, invite) {
   const urls = invite ? [] : live.urls || [], cap = w => w[0].toUpperCase() + w.slice(1);
   const copies = invite ? [copyPill(T.copyCode, live.code)] : urls.map(u => copyPill(urls.length > 1 ? cap(tail(u) ? T.tailnet : T.lan) : T.copyLink, u));
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine',
-    el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
+    el('div', '', el('b', 'q', invite ? T.inviteTitle : T.shareTitle), el('p', 'hint', [cap(T.until) + ' ' + hhmm(live.until), live.tree ? T.shareTreeOn : '', live.from ? T.shareFrom(hhmm(live.from)) : '', invite ? T.inviteNote : T.shareNote(urls.some(tail))].filter(Boolean).join(' · '))),
     el('div', 'ctrls', el('div', 'seg', ...copies), r))); // the copies one capsule, alike: none is the link more than another
 }
 // A link serves the room on the network for hours: asked first, not made by a stray click.
 // Whether it shows what was said before is asked with it: the history stays out unless ticked.
 // How long it lives is the slider's, 8 hours unless moved.
 function askLink(invite) {
-  const hist = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'go', iconOf(invite ? '#inviteBtn' : '#shareBtn'), invite ? T.inviteMake : T.shareMake);
-  hist.type = 'checkbox';
+  const hist = el('input'), tree = el('input'), hours = el('input'), left = el('output'), ok = el('button', 'go', iconOf(invite ? '#inviteBtn' : '#shareBtn'), invite ? T.inviteMake : T.shareMake);
+  hist.type = tree.type = 'checkbox';
+  const heads = !invite && allRooms.some(r => r.name !== room && (r.folder === room || r.folder?.startsWith(room + '/'))); // its room heads a folder: the link may take it whole
   Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
   hours.setAttribute('aria-label', T.shareTtl);
   const tell = () => {
@@ -6830,14 +6835,14 @@ function askLink(invite) {
   ok.onclick = async () => {
     ok.classList.add('busy'); // the daemon makes it: the button says it heard
     try {
-      const live = {...await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite}), invite};
+      const live = {...await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite, tree: heads && tree.checked}), invite};
       linksKnown[linkKey(invite)] = live;
       markLink(live, invite);
       showLink(live, invite);
     } catch (e) { ok.classList.remove('busy'); $('#err').textContent = e.message; }
   };
   setMode(invite ? 'invite' : 'share', el('div', 'modeLine', el('div', '', el('b', 'q', invite ? T.inviteQ : T.shareQ), el('p', 'hint', invite ? T.inviteQNote : T.shareQNote)),
-    el('div', 'ctrls', el('div', 'seg', el('div', 'ttl', glyph('clock'), hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory)), ok)));
+    el('div', 'ctrls', el('div', 'seg', el('div', 'ttl', glyph('clock'), hours, left), invite ? null : el('label', 'chip', hist, T.shareHistory), heads ? el('label', 'chip', tree, T.shareTree) : null), ok)));
   ok.focus({preventScroll: true}); // a scroll would carry the island's content up while it is small
 }
 // The step a mode asks for wears its header button's icon.
@@ -7036,9 +7041,9 @@ $('#threadText').onkeydown = e => {
   if (e.key === 'Escape') closeThread();
 };
 function route() {
-  if (SHARED) return;
+  if (SHARED && !TREE) return;
   closeThread();
-  unmode(); room = pathRoom(); document.body.classList.remove('info');
+  unmode(); room = pathRoom() || shareRoot; document.body.classList.remove('info');
   if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   pickSpot(''); // nor a part of its scheme
@@ -7093,8 +7098,10 @@ async function showCache() {
 $('#err').onclick = e => { e.currentTarget.textContent = ''; };
 api('/api/whoami').then(w => {
   if (w.shared) { // the viewer is not this human: nothing here answers for them
-    room = w.room;
+    [TREE, shareRoot] = [!!w.tree, w.room];
+    room = TREE && pathRoom() || w.room; // a folder link opens where its reader last was
     document.body.classList.add('shared');
+    document.body.classList.toggle('tree', TREE);
     document.title = w.room + ' · Crew';
   } else [me, myNames, myAgents] = [w.name, w.names || [], w.agents || []];
   $('#me').textContent = w.name;

@@ -157,6 +157,8 @@ type Filter struct {
 	// Skip: a peer whose entries the listener leaves out, as they came from
 	// it; a catch-up from that peer then never fills the listener's buffer.
 	Skip string
+	// Folder: a folder link's reader hears the rooms of the folder this room heads, its folders' too, as they are now.
+	Folder string
 	// Guest: a share link's reader gets bookkeeping (member, mute, archive)
 	// as a bare event its page redraws on, not the keys those entries name.
 	Guest bool
@@ -1039,6 +1041,39 @@ func (s *Store) Thread(name, id string) ([]View, error) {
 	return out, nil
 }
 
+// InFolder: whether room is head, or is in the folder head heads, at any depth: in it, in a folder «head/…», or in a
+// folder headed by a room that is.
+func (s *Store) InFolder(head, room string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.under(head, room)
+}
+
+// under: InFolder with s.mu held. A folder sits in another by its name, «A/B» in A, or by its head's card.
+func (s *Store) under(head, room string) bool {
+	if room == head {
+		return true
+	}
+	folder := func(name string) string {
+		if r := s.fold.Room(name); r != nil {
+			return r.Card["folder"].Val
+		}
+		return ""
+	}
+	f := folder(room)
+	for n := 0; f != "" && n < 8; n++ { // a folder in itself goes round: a few steps up are all there are
+		if f == head {
+			return true
+		}
+		if i := strings.Index(f, "/"); i > 0 {
+			f = f[:i]
+		} else {
+			f = folder(f)
+		}
+	}
+	return false
+}
+
 // Hit: a message of a room that says what was searched for. At is the entry it is shown in (an answer's
 // question), Depth how many entries back from the newest that one stands: the page reads that far to reach it.
 type Hit struct {
@@ -1311,7 +1346,7 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 	if f.Skip != "" && r.Via == f.Skip || r.TS < f.Since {
 		return false
 	}
-	if f.Room != "" && r.Room.Name != f.Room {
+	if f.Room != "" && r.Room.Name != f.Room || f.Folder != "" && !s.under(f.Folder, r.Room.Name) {
 		return false
 	}
 	if f.For == "" {
