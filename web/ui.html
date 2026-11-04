@@ -3176,6 +3176,7 @@ function renderFeed(st) {
       log.append(...feed.draw(v, st.entries));
     }
     [feed.count, feed.lastId] = [st.entries.length, st.entries.at(-1).id];
+    settle(st);
     stackLines();
     if (atEnd) log.scrollTop = log.scrollHeight;
     $('#down').hidden = atEnd;
@@ -3259,9 +3260,10 @@ function renderFeed(st) {
   };
   const at = new Map(st.entries.map((v, i) => [v.id, i]));
   // draw makes an entry's lines, on the state of all before it, and gives back what it added;
-  // drawn later, alone, its quotes are found among the entries as they are then.
-  const draw = (v, entries = st.entries) => {
-    const out = [];
+  // drawn later, alone, its quotes are found among the entries as they are then. dry: a message on its way,
+  // drawn as it will stand, leaving the run it joins as it was, for the message itself to join when it comes.
+  const draw = (v, entries = st.entries, dry = false) => {
+    const out = [], keep = dry && [prev, prevDay, reports, items.length];
     const day = dayOf(v.ts), b = v.body || {};
     if (day !== prevDay) { // no line in the feed: the day shows over it as the reader scrolls back
       const d = el('li', 'day');
@@ -3398,6 +3400,7 @@ function renderFeed(st) {
       prev = said ? v : null;
       if (said && kindOf[v.from] !== 'loop') reports = {}; // someone spoke: the next report starts its own line
     }
+    if (keep) { [prev, prevDay, reports] = keep; items.length = keep[3]; }
     return out;
   };
   for (const v of st.entries) draw(v);
@@ -3411,10 +3414,40 @@ function renderFeed(st) {
     if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
   }
   log.dataset.room = room;
+  settle(st);
   stackLines();
   reopen();
   if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
   $('#down').hidden = atEnd;
+}
+// pending: messages sent and drawn at once, before they come back: {room, text, top, nodes}. Each stands at the
+// feed's end till the message itself comes, then gives it its place and what is left of its landing.
+let pending = [];
+function showPending(body) {
+  if (!feed || feed.room !== room || lastSt?.name !== room) return null;
+  const ref = log.lastElementChild, y = ref?.getBoundingClientRect().top;
+  const nodes = feed.draw({id: 'local', pos: 0, kind: 'msg', from: me, ts: Date.now(), body}, lastSt.entries, true);
+  if (!nodes.some(n => n.matches('li.msg'))) return null;
+  const p = {room, text: body.text, top: lastSt.entries.reduce((n, v) => Math.max(n, v.pos), 0), nodes, ref, y}, atEnd = stick;
+  pending.push(p);
+  log.append(...nodes);
+  stackLines();
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  return p;
+}
+const dropPending = p => { pending = pending.filter(q => q !== p); p.nodes.forEach(n => n.remove()); };
+function settle(st) {
+  const used = new Set();
+  pending = pending.filter(p => {
+    if (p.room !== st.name) return false;
+    const v = st.entries.find(v => v.kind === 'msg' && v.from === me && v.pos > p.top && v.body.text === p.text && !used.has(v.id));
+    if (!v) { if (!p.nodes[0].isConnected) log.append(...p.nodes); return true; }
+    used.add(v.id);
+    const was = p.nodes.find(n => n.matches('li.msg'))?.querySelector('.bubble'), b = log.querySelector(`li.msg[data-id="${CSS.escape(v.id)}"] .bubble`);
+    if (b && was) for (const a of was.getAnimations()) b.animate(a.effect.getKeyframes(), a.effect.getTiming()).currentTime = a.currentTime;
+    p.nodes.forEach(n => n.remove());
+    return false;
+  });
 }
 // stackLines: notices in a row stand as one block, each a line of it.
 function stackLines() {
@@ -6622,12 +6655,19 @@ $('#composer').onsubmit = async e => {
   if (spot) v = `📍 ${spot}\n${v}`; // about the part picked on the scheme
   const body = /^\s*>/m.test(v) ? quoting(v) : {text: v}; // a quote stays in the feed: a thread is its own pane
   const box = $('#composer .box'), bs = getComputedStyle(box), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
-  const was = {rect: box.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before};
-  if (await post('msg', files.length ? {...body, files} : body)) {
-    text.value = ''; attached = []; showAttached(); suggest(); pickSpot(''); $('#log').scrollTop = $('#log').scrollHeight;
-    sent = was;
-    setTimeout(() => { if (sent === was) { sent = null; if (!text.firstChild) text.blur(); } }, 1500); // no message to turn into: the box slides away
-  }
+  const was = {rect: box.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before}, full = files.length ? {...body, files} : body;
+  // The message stands in the feed at once and the box turns into it; the words come back to the box if it is not taken.
+  const kept = [...text.childNodes], keptFiles = attached, p = showPending(full);
+  if (p) { text.replaceChildren(); attached = []; showAttached(); suggest(); sent = was; morphSent(p.ref, p.y); }
+  if (await post('msg', full)) {
+    for (const n of kept) for (const i of n.nodeName === 'IMG' ? [n] : n.querySelectorAll?.('img') || []) URL.revokeObjectURL(i.src);
+    pickSpot('');
+    if (!p) {
+      text.value = ''; attached = []; showAttached(); suggest(); $('#log').scrollTop = $('#log').scrollHeight;
+      sent = was;
+      setTimeout(() => { if (sent === was) { sent = null; if (!text.firstChild) text.blur(); } }, 1500); // no message to turn into: the box slides away
+    }
+  } else if (p) { dropPending(p); if (!text.firstChild) { text.replaceChildren(...kept); attached = keptFiles; showAttached(); text.focus(); } }
   ready();
 };
 // morphSent: the box just sent turns into its message: its frame moves and shrinks onto the new bubble, whose words come up as it lands.
