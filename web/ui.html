@@ -1961,11 +1961,9 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
-  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'В работе', tokensShort: 'Цена в токенах', priceOf: 'Из чего цена', whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'комната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, atWorkAgents: a => `в работе, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'}, tokPartTip: {read: 'Что агент перечитал из кеша: вся переписка и файлы каждый ход. Дёшево, ×0,1 цены ввода, но этого много.', write: 'Что легло в кеш впервые, ×1,25 цены ввода.', out: 'Что агент написал сам: ответы, код, вызовы. Дороже всего, ×5.', in: 'Ввод мимо кеша, по цене ввода.'}, subsTip: 'Сумма по этой комнате и всем комнатам под ней: время и токены их ответственных агентов. Агент нескольких комнат считается один раз.', onStep: 'На шаге', stuck: 'застряла',
+  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'В работе', tokensShort: 'Цена в токенах', priceOf: 'Из чего цена', whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'комната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, atWorkAgents: a => `в работе, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'}, onStep: 'На шаге', stuck: 'застряла',
   tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
-  workTip: 'С начала комнаты: сумма отрезков, где записи транскрипта агента идут чаще раза в 5 минут. Его сабагенты — вместе с ним, наложения — один раз.',
-  tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
-  stepTip: t => `Дорожка не менялась с ${t}. Больше суток без смены шага — застряла.`, dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
+      dayTip: (t, c) => `сегодня ${t} в работе · ≈ ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
   pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
@@ -2033,11 +2031,9 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
-  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'At work', tokensShort: 'Price in tokens', priceOf: 'What the price is made of', whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, atWorkAgents: a => `at work, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'}, tokPartTip: {read: 'What the agent read again from the cache: the whole talk and files every turn. Cheap, ×0.1 of input, but a lot of it.', write: 'What went into the cache first, ×1.25 of input.', out: 'What the agent wrote itself: answers, code, calls. The dearest, ×5.', in: 'Input past the cache, at the price of input.'}, subsTip: 'The sum over this room and every room under it: the time and tokens of their responsible agents. An agent of several rooms counts once.', onStep: 'On step', stuck: 'stuck',
+  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'At work', tokensShort: 'Price in tokens', priceOf: 'What the price is made of', whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, atWorkAgents: a => `at work, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'}, onStep: 'On step', stuck: 'stuck',
   tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
-  workTip: 'Since the room began: the stretches where the agent\'s transcript gets an entry at least every 5 minutes. Its subagents count with it, overlaps once.',
-  tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
-  stepTip: t => `The track has not changed since ${t}. Over a day on one step is stuck.`, dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
+      dayTip: (t, c) => `today ${t} at work · ≈ ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
   pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
@@ -7440,28 +7436,20 @@ function renderSpent() {
   const pair = (a, b, cls = '') => tree ? el('span', 'pair ' + cls, el('b', '', has(own) ? a : '—'), el('span', 'sl', ' / '), el('span', 'all', b)) : el('b', cls, a);
   const share = (c, of) => { if (!of) return '—'; const p = c / of * 100; return p >= 1 ? Math.round(p) + '%' : '<1%'; };
   const head = tree ? el('div', 'subsHead', T.roomVsTree(tree.rooms, tree.agents)) : null;
-  const row = (label, a, b, tip) => { const d = el('div', 'cRow', el('span', 'lb', label), pair(a, b)); d.dataset.tip = tip; return d; };
+  const row = (label, a, b) => el('div', 'cRow', el('span', 'lb', label), pair(a, b)); // no tooltips here: the words say it
   const sums = has(base) ? el('div', 'cSums',
-    row(T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), span(own?.work || 0), tree && span(tree.work), tree ? T.subsTip : T.workTip),
-    base.cost ? row(T.tokensShort, '≈ ' + kTok(own?.cost || 0), tree && '≈ ' + kTok(tree.cost), T.tokTip) : null) : null;
+    row(T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), span(own?.work || 0), tree && span(tree.work)),
+    base.cost ? row(T.tokensShort, '≈ ' + kTok(own?.cost || 0), tree && '≈ ' + kTok(tree.cost)) : null) : null;
   const parts = base?.cost ? [['read', 1 / 10], ['out', 5], ['write', 5 / 4], ['in', 1]].map(([k, x]) => [k, x, (base[k] || 0) * x]).filter(p => p[2]).sort((a, b) => b[2] - a[2]) : [];
   const made = parts.length ? [el('div', 'subsHead', T.priceOf), el('div', 'tokBar', ...parts.map(([k, , c]) => { const i = el('i', 'p-' + k); i.style.flexGrow = c; return i; })),
-    el('ul', 'tokParts', ...parts.map(([k, x]) => {
-      const li = el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), pair(kTok(own?.[k] || 0), tree && kTok(tree[k] || 0), 'n'),
-        el('span', 'pc', tree ? `${share((own?.[k] || 0) * x, own?.cost)} / ${share((tree[k] || 0) * x, tree.cost)}` : share((own[k] || 0) * x, own.cost)));
-      li.dataset.tip = T.tokPartTip[k];
-      return li;
-    }))] : [];
-  const who = tree ? [el('div', 'subsHead', T.whoSpent), el('ul', 'whoSpent', ...tree.list.slice(0, 6).map(x => {
-    const li = el('li', '', avatar(x.who, 'agent'), el('span', 'nm', shown(x.who)), el('span', 'rm', x.room.topic || x.room.name), el('span', 'pc', share(x.v.cost, tree.cost)));
-    li.dataset.tip = `${x.room.name} · ${span(x.v.work)} · ≈ ${kTok(x.v.cost)}`;
-    return li;
-  }))] : [];
+    el('ul', 'tokParts', ...parts.map(([k, x]) => el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), pair(kTok(own?.[k] || 0), tree && kTok(tree[k] || 0), 'n'),
+      el('span', 'pc', tree ? `${share((own?.[k] || 0) * x, own?.cost)} / ${share((tree[k] || 0) * x, tree.cost)}` : share((own[k] || 0) * x, own.cost)))))] : [];
+  const who = tree ? [el('div', 'subsHead', T.whoSpent), el('ul', 'whoSpent', ...tree.list.slice(0, 6).map(x =>
+    el('li', '', avatar(x.who, 'agent'), el('span', 'nm', shown(x.who)), el('span', 'rm', x.room.topic || x.room.name), el('span', 'pc', share(x.v.cost, tree.cost)))))] : [];
   let step = null;
   if (w && r.moved && !STEPS.some(k => (SLOW.has(k) || k === STEPS.at(-1)) && r.track[k])) {
     step = el('div', 'stepAt', el('span', '', `${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`), el('b', '', span(Date.now() - r.moved)),
       Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null);
-    step.dataset.tip = T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved));
   }
   const kids = [sums && head, sums, ...made, ...who, step].filter(Boolean);
   $('#spentSec').hidden = !kids.length;
