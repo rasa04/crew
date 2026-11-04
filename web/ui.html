@@ -1746,6 +1746,12 @@ button.gnode:hover { border-color: var(--accent); background: var(--panel); }
 #spent .tokParts .dot { width: 8px; height: 8px; border-radius: 2px; }
 #spent .tokParts .nm { color: var(--muted); }
 #spent .tokParts .pc { text-align: right; color: var(--muted); }
+#spent .spentSeg { justify-self: start; align-self: flex-start; }
+#spent .whoSpent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: calc(12px * var(--fs, 1)); }
+#spent .whoSpent li { display: grid; grid-template-columns: 18px auto 1fr 3.2em; align-items: center; gap: 8px; min-width: 0; }
+#spent .whoSpent .av { width: 18px; height: 18px; border-radius: 6px; }
+#spent .whoSpent .rm { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#spent .whoSpent .pc { text-align: right; color: var(--muted); }
 #spent .subsHead { margin-top: 4px; font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); }
 #spent .stepAt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); }
 #spent .stepAt b { color: var(--fg); font-weight: 600; }
@@ -1951,7 +1957,7 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
-  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'в работе', tokensShort: 'токенов, взвешенно', tokPart: {read: 'из кеша', write: 'в кеш', in: 'вход', out: 'выход'}, withSubs: (r, a) => `Вместе с подкомнатами: ${r} ${r % 10 === 1 && r % 100 !== 11 ? 'комната' : [2, 3, 4].includes(r % 10) && ![12, 13, 14].includes(r % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, atWorkAll: 'в работе, все агенты', subsTip: 'Сумма по этой комнате и всем комнатам под ней: время и токены их ответственных агентов. Агент нескольких комнат считается один раз.', onStep: 'На шаге', stuck: 'застряла',
+  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'в работе', tokensShort: 'цена в токенах', priceOf: 'Из чего цена', whoSpent: 'Кто сколько', thisRoom: 'Комната', withRooms: n => `С подкомнатами · ${n}`, atWorkAgents: a => `в работе, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'}, tokPartTip: {read: 'Что агент перечитал из кеша: вся переписка и файлы каждый ход. Дёшево, ×0,1 цены ввода, но этого много.', write: 'Что легло в кеш впервые, ×1,25 цены ввода.', out: 'Что агент написал сам: ответы, код, вызовы. Дороже всего, ×5.', in: 'Ввод мимо кеша, по цене ввода.'}, subsTip: 'Сумма по этой комнате и всем комнатам под ней: время и токены их ответственных агентов. Агент нескольких комнат считается один раз.', onStep: 'На шаге', stuck: 'застряла',
   tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
   workTip: 'С начала комнаты: сумма отрезков, где записи транскрипта агента идут чаще раза в 5 минут. Его сабагенты — вместе с ним, наложения — один раз.',
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
@@ -2023,7 +2029,7 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
-  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'at work', tokensShort: 'tokens, weighted', tokPart: {read: 'cache read', write: 'cache write', in: 'input', out: 'output'}, withSubs: (r, a) => `With the rooms under it: ${r} room${r === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, atWorkAll: 'at work, all agents', subsTip: 'The sum over this room and every room under it: the time and tokens of their responsible agents. An agent of several rooms counts once.', onStep: 'On step', stuck: 'stuck',
+  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'at work', tokensShort: 'price in tokens', priceOf: 'What the price is made of', whoSpent: 'Who spent what', thisRoom: 'Room', withRooms: n => `With rooms under · ${n}`, atWorkAgents: a => `at work, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'}, tokPartTip: {read: 'What the agent read again from the cache: the whole talk and files every turn. Cheap, ×0.1 of input, but a lot of it.', write: 'What went into the cache first, ×1.25 of input.', out: 'What the agent wrote itself: answers, code, calls. The dearest, ×5.', in: 'Input past the cache, at the price of input.'}, subsTip: 'The sum over this room and every room under it: the time and tokens of their responsible agents. An agent of several rooms counts once.', onStep: 'On step', stuck: 'stuck',
   tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
   workTip: 'Since the room began: the stretches where the agent\'s transcript gets an entry at least every 5 minutes. Its subagents count with it, overlaps once.',
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
@@ -7411,36 +7417,50 @@ function spentTree(top) {
   const under = n => { for (let u = upOf(n), i = 0; u && i < 16; u = upOf(u), i++) if (u === top) return true; return false; };
   const rooms = allRooms.filter(r => r.name === top || under(r.name));
   if (rooms.length < 2) return null;
-  const best = new Map(); // agent → its costliest room's count
+  const best = new Map(); // agent → its costliest room and its count
   for (const r of rooms) {
     const v = spent.rooms[r.name], who = r.responsible || r.name;
-    if (v && (v.work || v.cost) && !(best.get(who)?.cost >= v.cost)) best.set(who, v);
+    if (v && (v.work || v.cost) && !(best.get(who)?.v.cost >= v.cost)) best.set(who, {who, room: r, v});
   }
-  const vs = [...best.values()];
-  if (!vs.length) return null;
-  return {rooms: rooms.length - 1, agents: vs.length, work: vs.reduce((n, v) => n + (v.work || 0), 0), cost: vs.reduce((n, v) => n + (v.cost || 0), 0)};
+  if (!best.size) return null;
+  const sum = {rooms: rooms.length - 1, agents: best.size, list: [...best.values()].sort((a, b) => b.v.cost - a.v.cost)};
+  for (const k of ['work', 'cost', 'in', 'write', 'read', 'out']) sum[k] = sum.list.reduce((n, x) => n + (x.v[k] || 0), 0);
+  return sum;
 }
+let spentScope = prefs.get('spentScope') || 'tree'; // the costs of the room alone, or of it with the rooms under it
 function renderSpent() {
-  const r = allRooms.find(x => x.name === room), v = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
+  const r = allRooms.find(x => x.name === room), own = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
   if (!r || r.step) { $('#spentSec').hidden = true; return; }
-  // Two figures side by side — time at work, tokens at the price of input — then what the tokens are made of, a bar
-  // by their share of the price with each part's count under it, then how long the task stands on its step.
+  // The room alone or with the rooms under it, picked over it; either way the same plain parts: time at work and the
+  // price, what the price is made of, and with the rooms under it who spent what. Then how long the task is on its step.
+  const tree = spentTree(room), scope = tree && (spentScope === 'tree' || !own) ? 'tree' : 'room', v = scope === 'tree' ? tree : own;
+  const pick = tree ? el('div', 'seg spentSeg', ...[['room', T.thisRoom], ['tree', T.withRooms(tree.rooms)]].map(([k, label]) => {
+    const b = el('button', k === scope ? 'on' : '', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(k === scope));
+    b.onclick = () => { spentScope = k; prefs.set('spentScope', k); renderSpent(); };
+    return b;
+  })) : null;
   const stat = (num, label, tip) => { const t = el('div', 'stat', el('b', '', num), el('span', '', label)); t.dataset.tip = tip; return t; };
-  const stats = [v && (v.work || v.cost) && stat(span(v.work), T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), T.workTip), v && v.cost && stat('≈ ' + kTok(v.cost), T.tokensShort, T.tokTip)].filter(Boolean);
+  const stats = v && (v.work || v.cost) ? el('div', 'stats', stat(span(v.work), scope === 'tree' ? T.atWorkAgents(tree.agents) : T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), scope === 'tree' ? T.subsTip : T.workTip),
+    v.cost ? stat('≈ ' + kTok(v.cost), T.tokensShort, T.tokTip) : null) : null;
   const parts = v && v.cost ? [['read', v.read, v.read / 10], ['out', v.out, v.out * 5], ['write', v.write, v.write * 5 / 4], ['in', v.in, v.in]].filter(p => p[1]).sort((a, b) => b[2] - a[2]) : [];
   const share = c => { const p = c / v.cost * 100; return p >= 1 ? Math.round(p) + '%' : '<1%'; };
-  const bar = parts.length ? el('div', 'tokBar', ...parts.map(([k, , c]) => { const i = el('i', 'p-' + k); i.style.flexGrow = c; return i; })) : null;
-  if (bar) bar.dataset.tip = T.tokTip;
-  const legend = parts.length ? el('ul', 'tokParts', ...parts.map(([k, n, c]) => el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), el('span', 'n', kTok(n)), el('span', 'pc', share(c))))) : null;
+  const made = parts.length ? [el('div', 'subsHead', T.priceOf), el('div', 'tokBar', ...parts.map(([k, , c]) => { const i = el('i', 'p-' + k); i.style.flexGrow = c; return i; })),
+    el('ul', 'tokParts', ...parts.map(([k, n, c]) => { const li = el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), el('span', 'n', kTok(n)), el('span', 'pc', share(c))); li.dataset.tip = T.tokPartTip[k]; return li; }))] : [];
+  const who = scope === 'tree' ? [el('div', 'subsHead', T.whoSpent), el('ul', 'whoSpent', ...tree.list.slice(0, 6).map(x => {
+    const li = el('li', '', avatar(x.who, 'agent'), el('span', 'nm', shown(x.who)), el('span', 'rm', x.room.topic || x.room.name), el('span', 'pc', share(x.v.cost)));
+    li.dataset.tip = `${x.room.name} · ${span(x.v.work)} · ≈ ${kTok(x.v.cost)}`;
+    return li;
+  }))] : [];
   let step = null;
   if (w && r.moved && !STEPS.some(k => (SLOW.has(k) || k === STEPS.at(-1)) && r.track[k])) {
     step = el('div', 'stepAt', el('span', '', `${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`), el('b', '', span(Date.now() - r.moved)),
       Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null);
     step.dataset.tip = T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved));
   }
-  const subs = spentTree(room), tree = subs ? [el('div', 'subsHead', T.withSubs(subs.rooms, subs.agents)), el('div', 'stats', stat(span(subs.work), T.atWorkAll, T.subsTip), stat('≈ ' + kTok(subs.cost), T.tokensShort, T.subsTip))] : [];
-  const kids = [stats.length ? el('div', 'stats', ...stats) : null, bar, legend, ...tree, step].filter(Boolean);
-  $('#spentSec').hidden = !kids.length;
+  const kids = [pick, stats, ...made, ...who, step].filter(Boolean);
+  $('#spentSec').hidden = !kids.some(k => k !== pick);
   $('#spent').replaceChildren(...kids);
 }
 
