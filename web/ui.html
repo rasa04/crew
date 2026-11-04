@@ -2673,7 +2673,7 @@ let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], d
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
 let awayShown = prefs.get('awayShown') === true; // the list shows the rooms put away, not those at work
 let unfolding = ''; // the folder or status block just opened: drawn open, its rooms slide out
-let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as the one it sits in, the top ones as all rooms, and they by time
+let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; a folder without one goes as the one it sits in, the top ones as all rooms, and they by time; one picked on a folder drops those of its folders
 let folderUp = {}; // a folder → the folder it sits in, as last drawn
 const sortOf = f => folderSort[f] || (f ? sortOf(folderUp[f] || '') : null);
 let pinned = prefs.get('pinned') || []; // rooms kept on top, above folders
@@ -2725,6 +2725,7 @@ function sortBtn(f) {
       o.onclick = () => {
         const next = {by: k, up: k === s.by ? !s.up : false};
         if (next.by === base.by && next.up === base.up) delete folderSort[f]; else folderSort[f] = next;
+        if (f) for (const g in folderSort) for (let p = folderUp[g]; p; p = folderUp[p]) if (p === f) { delete folderSort[g]; break; } // the order picked takes the folders in it too
         prefs.set('folderSort', folderSort);
         sortMenu.hidePopover();
         renderRooms(allRooms, true); // an order picked shows at once, the pointer over the list or not
