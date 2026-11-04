@@ -71,7 +71,7 @@
 00:43 [TASK-1] crew: you lost stand to tester: their lease came first from another device; stop using it
 00:01 [main4] room created by alice (new room: check the name)
 # TASK-1
-here: ali, alice, eva, watch-x (loop)
+here: ali, alice, eva (Арсения), watch-x (loop)
 card:
   ai=ok
   branch=TASK-1-widget
@@ -113,7 +113,7 @@ todo=ok
 topic=Fix the widget
 work=run
 # dans
-here: alice, dan, eva
+here: alice, dan, eva (Арсения)
 ---
 00:39 [dans] dan → all: our room, welcome
 00:42 [dans] eva → dan: eva here
@@ -133,7 +133,7 @@ here: alice, carol, kim (another device)
 00:38 [joint] ✓ alice on #36de29ed «may I push to the shared branch?»: yes
 card joint:
 # main4
-here: ali, alice, builder, eva, tester (another device)
+here: ali, alice, builder (Еремей), eva (Арсения), tester (another device)
 card:
   responsible=builder
   step=build
@@ -152,7 +152,7 @@ responsible=builder
 step=build
 topic=Stand builds
 # noisy
-here: alice (muted), builder
+here: alice (muted), builder (Еремей)
 ---
 00:30 [noisy] builder → all: build log follows
 card noisy:

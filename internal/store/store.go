@@ -106,6 +106,7 @@ type MemberView struct {
 	Listening bool   `json:"listening,omitempty"`
 	Remote    bool   `json:"remote,omitempty"` // an agent on another device: its listening is not visible here
 	Of        string `json:"of,omitempty"`     // the person whose agent this is, when another person's
+	Display   string `json:"display,omitempty"` // the name people call it by, where it is not the handle
 }
 
 type RoomInfo struct {
@@ -923,9 +924,12 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		return nil, fmt.Errorf("no room %q", name)
 	}
 	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}, Pinned: []PinView{}}
-	people := map[string]bool{}
+	people, names := map[string]bool{}, fold.LoadPeople(s.dir)
 	for pub := range room.Members {
 		m := MemberView{Name: s.fold.Name(pub), Kind: s.fold.Kinds[pub], Muted: room.Muted[pub]}
+		if d := names[m.Name].Display; !strings.EqualFold(d, m.Name) {
+			m.Display = d
+		}
 		if m.Kind == "human" {
 			if people[m.Name] {
 				continue // the same person from another device

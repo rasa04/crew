@@ -136,6 +136,9 @@ func RoomText(st *store.RoomState) string {
 		var names []string
 		for _, m := range st.Members {
 			n := m.Name
+			if m.Display != "" { // people call it so: «Ким» is orchestrator
+				n += " (" + m.Display + ")"
+			}
 			if m.Kind == "loop" {
 				n += " (loop)"
 			}
