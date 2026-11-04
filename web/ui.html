@@ -4530,7 +4530,12 @@ function setView(v) {
   if (docs) { use(mainBox); if (lastSt?.name === room) drawDocs(lastSt); }
   else if (stick) log.scrollTop = log.scrollHeight;
 }
-for (const b of $('#viewSeg').children) { b.textContent = T[b.dataset.v + 'Tab']; b.onclick = () => setView(b.dataset.v); }
+for (const b of $('#viewSeg').children) { // the page opens on the talk: that tab lit from the start, not only after a room is picked
+  b.textContent = T[b.dataset.v + 'Tab'];
+  b.onclick = () => setView(b.dataset.v);
+  b.classList.toggle('on', b.dataset.v === roomView);
+  b.setAttribute('aria-selected', String(b.dataset.v === roomView));
+}
 new ResizeObserver(() => { if (roomView === 'docs' && lastSt?.name === room) drawDocs(lastSt); }).observe($('#docs'));
 // drawDocs draws the room as a graph: the room heading its folder over it, the rooms of the folder it heads under it,
 // who answers for it on its left, what it is tied to — ticket, MR, branch, stand, contract — on its right. A room's
