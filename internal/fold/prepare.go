@@ -150,6 +150,9 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 	if b.To, err = f.CheckNames(b.To); err != nil {
 		return nil, err
 	}
+	if b.Thread == "" && w.id.Kind == "agent" && w.room != nil {
+		b.Thread = f.replyThread(w.room, w.id.Pub, w.id.Name, b.To)
+	}
 	if len(b.To) == 0 && w.id.Kind == "human" && b.Thread != "" { // untagged in a thread, to those who speak in it
 		b.To = f.threadPeople(w.room, b.Thread, w.id.Pub)
 	}
@@ -569,6 +572,27 @@ func (f *Fold) threadPeople(room *Room, root, me string) []string {
 		}
 	}
 	return out
+}
+
+// replyThread: the thread an agent's reply to a human goes in. A human who spoke to it last in a thread is answered
+// there, not in the room's feed: the newest of a human's words to it, since its own last line in the feed, being in a
+// thread, and its reply to that human.
+func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
+	for i := len(room.Log) - 1; i >= 0; i-- {
+		r := room.Log[i]
+		var b struct{ Thread string }
+		json.Unmarshal(r.Body, &b)
+		if r.Author == me && (r.Kind == "msg" || r.Kind == "ask") && b.Thread == "" {
+			return "" // it spoke in the feed since
+		}
+		if (r.Kind == "msg" || r.Kind == "ask") && f.Kinds[r.Author] == "human" && slices.Contains(r.To, name) {
+			if b.Thread != "" && slices.Contains(to, f.Name(r.Author)) {
+				return b.Thread
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 // resolve expands a short entry id within a room.

@@ -1423,6 +1423,30 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// An agent's reply to the human who spoke to it last in a thread goes in that thread, though it named none; once it
+// speaks in the feed, or writes to someone else, its words stay where it put them.
+func TestAgentReplyFollowsThread(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	thread := func(v View) string { var b fold.MsgBody; json.Unmarshal(v.Body, &b); return b.Thread }
+	root := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice the VPN is down"})
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "it is on", Thread: root.ID})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice still nothing"})); got != root.ID {
+		t.Fatalf("the reply went to %q, not the thread it was asked in", got)
+	}
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice and now?"})); got != root.ID {
+		t.Fatalf("the next reply went to %q", got)
+	}
+	s.Join("other")
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@other the stand is free"})); got != "" {
+		t.Fatalf("words to another went in the thread %q", got)
+	}
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot here", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice ok"})); got != "" {
+		t.Fatalf("a reply to the feed went in the thread %q", got)
+	}
+}
+
 // A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
 // in it; untagged, the human's reply goes to those who speak in it.
 func TestThread(t *testing.T) {

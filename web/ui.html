@@ -769,7 +769,12 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .threadLink .faces .av { width: 18px; height: 18px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
 .threadLink .faces .av + .av { margin-left: -5px; }
 .threadLink .at { color: var(--muted); }
-#threadPane { grid-area: info; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); }
+/* The thread stands wider than the room's details, and its edge drags it wider still; a double click puts it back. */
+@media (min-width: 1101px) { body.threaded:not(.noroom) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) min(var(--thread-w, 440px), max(320px, 100vw - var(--nav-w, 300px) - 420px)); } } /* the feed keeps 420px */
+#threadGrip { position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; z-index: 3; touch-action: none; }
+#threadGrip i { position: absolute; left: 3px; top: calc(50% - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .15s; }
+#threadGrip:hover i, #threadGrip.on i { opacity: .6; }
+#threadPane { position: relative; grid-area: info; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); }
 #threadPane[hidden], body.threaded aside { display: none; }
 #threadPane .thTop { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
 #threadLog { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 14px 8px; list-style: none; display: flex; flex-direction: column; gap: 12px; }
@@ -783,7 +788,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #threadLog .text > :last-child { margin-bottom: 0; }
 #threadPane .thBox { display: flex; align-items: flex-end; gap: 6px; margin: 8px 12px 12px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
 #threadText { flex: 1; min-width: 0; max-height: 160px; resize: none; border: 0; background: none; color: var(--fg); font: inherit; font-size: calc(13.5px * var(--fs, 1)); line-height: 1.45; padding: 4px 0; outline: none; }
-@media (max-width: 1100px) { body.threaded #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
+@media (max-width: 1100px) { body.threaded #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
 body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared:not(.tree) nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -1862,6 +1867,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <section id="threadPane" hidden>
+  <div id="threadGrip" role="separator" aria-orientation="vertical"><i></i></div>
   <div class="thTop"><b data-t="thread"></b><button id="threadClose" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
   <ol id="threadLog"></ol>
   <div class="thBox"><textarea id="threadText" rows="1"></textarea><button id="threadSend" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 14-7-4 14-3-6z"/></svg></button></div>
@@ -3253,7 +3259,7 @@ function renderFeed(st) {
     li.dataset.id = v.id;
     li.dataset.from = v.from;
     const copy = v.body && v.body.text ? copyButton(forPeople(v.body.text)) : null; // the text as sent, Markdown and all, for people
-    const acts = copy && !SHARED ? el('div', 'acts', replyButton(v), threadButton(v), pinButton(v), copy) : copy;
+    const acts = copy && !SHARED ? el('div', 'acts', threadButton(v), pinButton(v), copy) : copy;
     if (mine) li.append(acts, b);
     else li.append(b, acts);
     return li;
@@ -3619,19 +3625,9 @@ function copyButton(t) {
 // wanted: a block naming the author over the words; it goes out as Markdown
 // "> name:" and "> " lines, so an agent reads what is answered. A message
 // whole gives its first line. The first quote's message is the thread.
-function replyButton(v) {
-  const b = el('button', 'copy', icon('reply'));
-  b.type = 'button';
-  b.setAttribute('aria-label', T.replyTo);
-  b.onclick = () => {
-    const line = (v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
-    replyTo(v, plain(line));
-  };
-  return b;
-}
-// threadButton opens the thread under a message, to reply in it.
+// threadButton is a message's reply: it opens the thread under it, where the talk on it goes on.
 function threadButton(v) {
-  const b = el('button', 'copy', glyph('thread'));
+  const b = el('button', 'copy', icon('reply'));
   [b.type, b.ariaLabel] = ['button', T.replyInThread];
   b.onclick = () => openThread(v.body?.edits || v.id);
   return b;
@@ -3690,12 +3686,14 @@ function renderPinbar(st) {
     renderPinbar(lastSt);
   };
 }
-function replyTo(v, quote) {
+// replyTo answers a part of a message in its thread: the part quoted in the thread's box.
+async function replyTo(v, quote) {
   if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
-  const md = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
-  const b = block('q', md, el('b', '', shown(v.from)), el('span', 'qt', quote));
-  b.dataset.id = v.id;
-  putBlock(b);
+  await openThread(v.body?.edits || v.id);
+  const t = $('#threadText');
+  t.value = quote.split('\n').map(l => ('> ' + l).trimEnd()).join('\n') + '\n' + t.value;
+  t.oninput({target: t});
+  t.setSelectionRange(t.value.length, t.value.length);
 }
 // quoting addresses a message with quotes to their authors; the daemon adds
 // whoever is tagged outside quotes and code. A loop's report or one's own
@@ -7046,6 +7044,25 @@ async function openThread(id) {
   $('#threadLog').dataset.key = '';
   await drawThread(true);
   $('#threadText').focus({preventScroll: true});
+}
+{ // the thread's edge: dragged, its width follows the pointer and is kept; a double click puts it back
+  const grip = $('#threadGrip'), set = w => w ? document.body.style.setProperty('--thread-w', w + 'px') : document.body.style.removeProperty('--thread-w');
+  const fit = w => Math.round(Math.max(320, Math.min(w, innerWidth - $('nav').getBoundingClientRect().width - 420)));
+  try { const w = +localStorage.getItem('crew.threadW'); if (w) set(fit(w)); } catch {}
+  grip.title = T.navGrip;
+  grip.onpointerdown = e => {
+    e.preventDefault();
+    try { grip.setPointerCapture(e.pointerId); } catch {} // a pointer the page made up has nothing to capture
+    grip.classList.add('on');
+    const right = $('#threadPane').getBoundingClientRect().right;
+    grip.onpointermove = m => set(fit(right - m.clientX));
+    grip.onpointerup = () => {
+      grip.onpointermove = grip.onpointerup = null;
+      grip.classList.remove('on');
+      try { localStorage.setItem('crew.threadW', parseFloat(document.body.style.getPropertyValue('--thread-w')) || ''); } catch {}
+    };
+  };
+  grip.ondblclick = () => { set(0); try { localStorage.removeItem('crew.threadW'); } catch {} };
 }
 function closeThread() {
   threadOf = '';
