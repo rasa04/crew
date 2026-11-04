@@ -88,9 +88,12 @@ type RoomState struct {
 	Tasks   []TaskView        `json:"tasks"`
 	Entries []View            `json:"entries"`
 	Pinned  []PinView         `json:"pinned"` // pinned to the room's top, oldest pinned first: the page has them however far back
-	// The room's place among rooms, as its docs draw it: the room heading the folder it is in, the rooms in the folder it heads.
-	Up    string   `json:"up,omitempty"`
-	Under []string `json:"under,omitempty"`
+	// The room's place among rooms, as its docs draw it: the room heading the folder it is in, the rooms over it up
+	// to the top (the top first), the rooms in the folder it heads, and what each of them is about.
+	Up     string            `json:"up,omitempty"`
+	Path   []string          `json:"path,omitempty"`
+	Under  []string          `json:"under,omitempty"`
+	Topics map[string]string `json:"topics,omitempty"`
 }
 
 // PinView: a pinned message or question as it reads now, its last edit's text.
@@ -961,12 +964,23 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			st.Card[k] = v.Val
 		}
 	}
-	if up := st.Card["folder"]; up != "" && up != name && s.fold.Room(up) != nil {
-		st.Up = up
+	st.Topics = map[string]string{}
+	for at, n := room, 0; n < 16; n++ { // a folder named in a loop ends the climb where it began
+		up := at.Card["folder"].Val
+		if up == "" || up == at.Name || up == name || slices.Contains(st.Path, up) || s.fold.Room(up) == nil {
+			break
+		}
+		at = s.fold.Room(up)
+		st.Path = append([]string{up}, st.Path...)
+		st.Topics[up] = at.Card["topic"].Val
+	}
+	if len(st.Path) > 0 {
+		st.Up = st.Path[len(st.Path)-1]
 	}
 	for _, r := range s.fold.Rooms {
 		if r.Name != name && r.Card["folder"].Val == name {
 			st.Under = append(st.Under, r.Name)
+			st.Topics[r.Name] = r.Card["topic"].Val
 		}
 	}
 	slices.Sort(st.Under)

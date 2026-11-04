@@ -1696,7 +1696,7 @@ main header.mode #viewSeg { display: none; }
 main.docs :is(#feed, #composer, #pinbar, #doing, #scheme, #dayPill) { display: none !important; }
 #docs > h3 { margin: 0 0 6px; font-size: calc(12px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 #docs > :is(h3, #card, #cardMore) { max-width: 760px; }
-#docGraph { position: relative; margin-bottom: 28px; }
+#docGraph { position: relative; margin-bottom: 28px; transition: height .38s cubic-bezier(.2, .9, .25, 1); }
 #docGraph > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 #docGraph > svg path { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, var(--line)); stroke-width: 1.5; }
 .gnode { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); font: inherit; text-align: left; overflow: hidden; }
@@ -4502,6 +4502,9 @@ function renderInfo(st) {
   // A Jira task's MRs have a place of their own, empty until its agent fills it; a room with no ticket has none.
   const card = st.card.ticket && !st.card.mr ? {...st.card, mr: ''} : st.card;
   const keys = Object.keys(card).filter(k => !headed(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
+  const swap = $('#card').dataset.room !== st.name; // another room's fields come up in place of these, not at a jump
+  $('#card').dataset.room = st.name;
+  if (swap && roomView === 'docs' && !still()) $('#card').animate([{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}], {duration: 280, easing: 'cubic-bezier(.2, .9, .25, 1)'});
   $('#card').replaceChildren(...keys.map(k => {
     const v = card[k], who = members.find(m => m.name === v.trim());
     const dt = el('dt', '', fieldWord(k)), dd = el('dd', 'md', who ? avatar(who.name, who.kind) : null, who ? rich(v) : v ? md(v) : el('span', 'hint', T.noMR)); // Markdown, whole: a list a line a point; a person by their face, in the line
@@ -4544,14 +4547,14 @@ function drawDocs(st) {
   const g = $('#docGraph'), W = g.clientWidth;
   if (roomView !== 'docs' || !W) return;
   const c = st.card || {}, val = k => (c[k] || '').trim(), info = n => allRooms.find(r => r.name === n);
-  const roomNode = (n, key) => ({kind: 'room', key, title: info(n)?.topic || n, sub: info(n)?.topic ? n : '', go: n});
+  const roomNode = (n, key) => ({id: 'room:' + n, kind: 'room', key, title: info(n)?.topic || n, sub: info(n)?.topic ? n : '', go: n}); // a room's node is the same node wherever it stands: its place changes, it moves
   const lead = val('responsible');
-  let left = lead ? [{kind: 'agent', key: fieldWord('responsible'), who: lead}] : [];
-  let right = ['ticket', 'mr', 'branch', 'stand', 'contract'].filter(val).map(k => ({kind: 'tie', key: fieldWord(k), value: val(k)}));
+  let left = lead ? [{id: 'agent:' + lead, kind: 'agent', key: fieldWord('responsible'), who: lead}] : [];
+  let right = ['ticket', 'mr', 'branch', 'stand', 'contract'].filter(val).map(k => ({id: `tie:${st.name}:${k}`, kind: 'tie', key: fieldWord(k), value: val(k)}));
   const up = st.up ? roomNode(st.up, T.docUp) : null;
   let under = (st.under || []).map(n => roomNode(n, ''));
   const NH = 62, CH = 70, gap = 12, rowGap = 40, at = [], put = (n, x, y, w, h, d) => at.push({...n, x, y, w, h, d});
-  const me0 = {kind: 'me', title: c.topic || st.name, sub: c.topic ? st.name : ''};
+  const me0 = {id: 'room:' + st.name, kind: 'me', title: c.topic || st.name, sub: c.topic ? st.name : ''};
   let H;
   if (W < 640) { // narrow: a tree, the room on top and all it is tied to on one line down its left
     const y1 = up ? NH + 28 : 0, list = [...left, ...right, ...under], tx = 14, x = 34;
@@ -4575,21 +4578,64 @@ function drawDocs(st) {
     });
     H = under.length ? y0 + Math.ceil(under.length / per) * (NH + gap) - gap : top + band;
   }
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width', W);
-  svg.setAttribute('height', H);
-  for (const n of at) if (n.d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', n.d); svg.append(p); }
-  g.style.height = H + 'px';
-  g.replaceChildren(svg, ...at.map(n => {
+  // Drawn again only when something in it changed; then each node that stays moves from where it stood to its new
+  // place, what is gone fades out, what came fades in after, and the lines come once the nodes have settled.
+  const sig = JSON.stringify(at.map(n => [n.id, n.x, n.y, n.w, n.h, n.kind, n.key, n.title, n.sub, n.value]));
+  if (g.dataset.sig === sig) return;
+  g.dataset.sig = sig;
+  const calm = still(), how = {duration: 380, easing: 'cubic-bezier(.2, .9, .25, 1)'};
+  const old = new Map([...g.querySelectorAll(':scope > .gnode:not(.gone)')].map(e => [e.dataset.id, e]));
+  const make = n => {
     const kids = n.kind === 'agent' ? [avatar(n.who, kindOf(n.who)), el('span', 'gw', el('span', 'gk', n.key), el('span', 'gt', shown(n.who)))]
       : n.kind === 'tie' ? [el('span', 'gk', n.key), el('span', 'gv md', md(n.value))]
       : [n.key || n.sub ? el('span', 'gk', [n.key, n.sub].filter(Boolean).join(' · ')) : null, el('span', 'gt', n.title)];
     const node = el(n.go ? 'button' : 'div', 'gnode ' + n.kind, ...kids);
-    if (n.go) [node.type, node.onclick] = ['button', () => { go(n.go); setView('docs'); }]; // walking the graph stays on it
+    node.dataset.id = n.id;
+    if (n.go) [node.type, node.onclick] = ['button', () => walkTo(n.go)];
     Object.assign(node.style, {left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px'});
     return node;
-  }));
+  };
+  const box = n => ({left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px'});
+  for (const n of at) {
+    const was = old.get(n.id), node = make(n);
+    old.delete(n.id);
+    if (was) {
+      const cs = getComputedStyle(was), from = {left: cs.left, top: cs.top, width: cs.width, height: cs.height}; // where it is drawn now, mid-move too: a second drawing turns it, not jumps it
+      for (const a of was.getAnimations()) a.cancel();
+      was.replaceWith(node);
+      if (!calm) node.animate([from, box(n)], how);
+    } else {
+      g.append(node);
+      if (!calm) node.animate([{opacity: 0, transform: 'scale(.94)'}, {opacity: 1, transform: 'none'}], {...how, delay: 140, fill: 'backwards'});
+    }
+  }
+  for (const gone of old.values()) {
+    gone.classList.add('gone');
+    if (calm) { gone.remove(); continue; }
+    gone.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'scale(.94)'}], {duration: 200, easing: 'ease-in', fill: 'forwards'}).finished.then(() => gone.remove(), () => gone.remove());
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  for (const n of at) if (n.d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', n.d); svg.append(p); }
+  for (const was of g.querySelectorAll(':scope > svg')) {
+    if (calm) { was.remove(); continue; }
+    was.animate([{opacity: 1}, {opacity: 0}], {duration: 160, fill: 'forwards'}).finished.then(() => was.remove(), () => was.remove());
+  }
+  g.prepend(svg);
+  if (!calm) svg.animate([{opacity: 0}, {opacity: 1}], {duration: 260, delay: 220, fill: 'backwards'});
+  g.style.height = H + 'px';
 }
+// walkTo goes to a room from its node: the graph turns to it at once, from what the list knows of it, and fills in
+// the rest when the room comes.
+function walkTo(name) {
+  const r = info0(name), path = [];
+  for (let u = r.folder; u && u !== name && info0(u).name && !path.includes(u) && path.length < 16; u = info0(u).folder) path.unshift(u);
+  go(name);
+  setView('docs');
+  if (lastSt?.name !== name) drawDocs({name, card: {topic: r.topic || '', responsible: r.responsible || ''}, up: path.at(-1) || '', under: allRooms.filter(x => x.folder === name && x.name !== name).map(x => x.name).sort()});
+}
+const info0 = n => allRooms.find(r => r.name === n) || {};
 
 // editField swaps a card value for a text box: Enter or leaving it saves,
 // Shift+Enter starts a line, Escape cancels, an empty value removes the field.

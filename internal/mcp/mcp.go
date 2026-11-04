@@ -68,7 +68,8 @@ var tools = []tool{
 			"rooms": strs("Rooms to become a member of, so their room-wide messages reach you; missing ones are created")})},
 	{"leave", "Leave Crew: the names this session joined stop listening, their events no longer reach it, and another session may take them; a join brings a name back. Only when your human asks you to leave.",
 		obj(nil, map[string]any{"names": strs("Names to leave as; every one this session joined when empty")})},
-	{"rooms", "List rooms with counts of open questions, active leases and running tasks.", obj(nil, map[string]any{})},
+	{"rooms", "List rooms with counts of open questions, active leases and running tasks. With tree, the rooms as their folders hold them: a task's room under its epic's, each with its topic, responsible and what it waits on — the way to find the rooms near yours and read them.",
+		obj(nil, map[string]any{"tree": str("A room's name: its branch — the rooms over it, then it and all under it; \"*\": the whole tree")})},
 	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries. With thread, the thread alone: what it hangs from and all said in it.",
 		obj([]string{"room"}, map[string]any{"room": str("Room name"), "limit": num("How many recent entries, default 30"),
 			"thread": str("Id of any entry of a thread (a message marked «thread #id», a question): read that thread whole")})},
@@ -250,6 +251,7 @@ type toolArgs struct {
 	Names          []string          `json:"names"`
 	Edits          string            `json:"edits"`
 	Thread         string            `json:"thread"`
+	Tree           string            `json:"tree"`
 }
 
 // who picks the caller: the name in as, or the only one that joined.
@@ -371,6 +373,9 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		var rooms []store.RoomInfo
 		if err := m.c.Get("/api/rooms", &rooms); err != nil {
 			return "", err
+		}
+		if a.Tree != "" {
+			return client.TreeText(rooms, strings.TrimPrefix(a.Tree, "*"))
 		}
 		if len(rooms) == 0 {
 			return "no rooms yet; send creates one", nil

@@ -129,16 +129,125 @@ func CardText(card map[string]string) string {
 	return s.String()
 }
 
-// PlaceText: where the room stands among rooms, a line each — the room heading its folder, the rooms in the folder it heads.
+// PlaceText: where the room stands among rooms — the rooms over it from the top, then the rooms in the folder it
+// heads, each with what it is about; rooms tree draws the whole branch.
 func PlaceText(st *store.RoomState) string {
 	var s strings.Builder
-	if st.Up != "" {
-		fmt.Fprintf(&s, "in the folder of: %s\n", st.Up)
+	if len(st.Path) > 0 {
+		fmt.Fprintf(&s, "path: %s › %s\n", strings.Join(st.Path, " › "), st.Name)
 	}
 	if len(st.Under) > 0 {
-		fmt.Fprintf(&s, "rooms under it: %s\n", strings.Join(st.Under, ", "))
+		s.WriteString("rooms under it:\n")
+		for _, n := range st.Under {
+			fmt.Fprintf(&s, "  %s\n", withTopic(n, st.Topics[n]))
+		}
 	}
 	return s.String()
+}
+
+func withTopic(name, topic string) string {
+	if topic == "" {
+		return name
+	}
+	return name + " — " + topic
+}
+
+// TreeText draws the rooms as their folders hold them, a room a line under the room heading its folder (a folder no
+// room heads stands as «name/»). at: a room's branch alone — the rooms over it, then it and all under it, put away
+// ones too; the whole tree leaves out what is put away. A line: name — topic [responsible; put away; waits: …].
+func TreeText(rooms []store.RoomInfo, at string) (string, error) {
+	by := map[string]store.RoomInfo{}
+	for _, r := range rooms {
+		by[r.Name] = r
+	}
+	up := func(n string) string {
+		if r, ok := by[n]; ok {
+			if r.Folder != n {
+				return r.Folder
+			}
+			return ""
+		}
+		if i := strings.LastIndex(n, "/"); i > 0 {
+			return n[:i]
+		}
+		return ""
+	}
+	nodes := map[string]bool{}
+	for _, r := range rooms {
+		for n := r.Name; n != "" && !nodes[n]; n = up(n) {
+			nodes[n] = true
+		}
+	}
+	kids, roots := map[string][]string{}, []string{}
+	for n := range nodes {
+		if p := up(n); p != "" && nodes[p] {
+			kids[p] = append(kids[p], n)
+		} else {
+			roots = append(roots, n)
+		}
+	}
+	var live func(string) bool // in use: not put away, or over a room that is not
+	live = func(n string) bool {
+		if r, ok := by[n]; ok && !r.Archived {
+			return true
+		}
+		return slices.ContainsFunc(kids[n], live)
+	}
+	line := func(n string) string {
+		r, ok := by[n]
+		if !ok {
+			return n + "/"
+		}
+		var tags []string
+		if r.Responsible != "" {
+			tags = append(tags, r.Responsible)
+		}
+		if r.Archived {
+			tags = append(tags, "put away")
+		}
+		if w, _, _ := strings.Cut(r.Wait, "\n"); w != "" {
+			if rs := []rune(w); len(rs) > 80 {
+				w = string(rs[:80]) + "…"
+			}
+			tags = append(tags, "waits: "+w)
+		}
+		s := withTopic(n, r.Topic)
+		if len(tags) > 0 {
+			s += " [" + strings.Join(tags, "; ") + "]"
+		}
+		return s
+	}
+	var s strings.Builder
+	var walk func(n string, depth int, all bool)
+	walk = func(n string, depth int, all bool) {
+		if !all && !live(n) {
+			return
+		}
+		fmt.Fprintf(&s, "%s%s\n", strings.Repeat("  ", depth), line(n))
+		ks := slices.Sorted(slices.Values(kids[n]))
+		for _, k := range ks {
+			walk(k, depth+1, all)
+		}
+	}
+	if at == "" {
+		slices.Sort(roots)
+		for _, n := range roots {
+			walk(n, 0, false)
+		}
+		return s.String(), nil
+	}
+	if !nodes[at] {
+		return "", fmt.Errorf("no room %q", at)
+	}
+	var path []string
+	for n := up(at); n != "" && nodes[n] && !slices.Contains(path, n) && n != at; n = up(n) {
+		path = append([]string{n}, path...)
+	}
+	for i, n := range path {
+		fmt.Fprintf(&s, "%s%s\n", strings.Repeat("  ", i), line(n))
+	}
+	walk(at, len(path), true)
+	return s.String(), nil
 }
 
 func RoomText(st *store.RoomState) string {

@@ -44,6 +44,7 @@ Usage:
   crew ui                                   open the web page
   crew password                             set the username and password other devices sign in to the page by
   crew rooms                                rooms with open questions, leases, tasks
+  crew tree [ROOM]                          rooms as their folders hold them; a room: its branch, the rooms over it and under it
   crew read ROOM [--n 30] [--thread ID]     card, leases, questions, tasks and recent entries; a thread whole
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
                                              --edits: TEXT is the new text of your own earlier message ID
@@ -183,8 +184,21 @@ var commands = map[string]command{
 	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
 	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
 	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
-	"read":  {flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
-	"send":  {flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
+	"tree": {run: func(x call) error {
+		var rooms []store.RoomInfo
+		if err := x.c.Get("/api/rooms", &rooms); err != nil {
+			return err
+		}
+		at := ""
+		if len(x.pos) > 0 {
+			at = x.pos[0]
+		}
+		s, err := client.TreeText(rooms, at)
+		fmt.Print(s)
+		return err
+	}},
+	"read": {flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
+	"send": {flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
 	"ask": {flags: []string{"options", "replaces", "to", "thread"}, write: true, run: func(x call) error {
 		if err := need(x.name, x.pos, 2); err != nil {
 			return err
