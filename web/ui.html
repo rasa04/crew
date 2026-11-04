@@ -3122,22 +3122,17 @@ function draggable(li, name, group) {
 const sentWith = (ans, thread) => (thread || []).filter(r => r.from === ans.from && (r.body.files || []).length && ans.ts - r.ts >= 0 && ans.ts - r.ts < 6e4);
 const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T.pictureAnswer in either language: said for a picture alone
 // The open questions to this human stand over the box with their answers: a
-// field inside a message was cramped and took no picture. One of them can take
-// the box's words as its answer (answering); its pictures go in its thread.
-let answering = null; // {id, from}: the question the box answers; the newest one for this human, unless let go
-const letGo = new Set(); // the questions open when the box was let go: it writes plain messages till a new one comes
-let openAsks = []; // the room's questions for this human, as last drawn
-const seenAsks = new Set(); // the questions drawn over the box once: one not among them is new
+// field inside a message was cramped and took no picture. One of them takes the
+// box's words as its answer (answering) only once picked there — «answer in the
+// box»: unpicked, the box writes messages, and a question come meanwhile takes nothing.
+let answering = null; // {id, from}: the question the box answers, picked by this human
 const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
 const placeholder = () => { // the box answering a question stays out, its field in sight, empty and unfocused too
   mainBox.text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : mainBox.text.dataset.base || T.placeholder[0];
   $('#composer').classList.toggle('answering', !!answering);
 };
 function answerIn(a) {
-  if (!a || answering?.id === a.id) { // the same one again, or Escape, lets the box go
-    for (const v of openAsks) letGo.add(v.id);
-    answering = null;
-  } else answering = a;
+  answering = !a || answering?.id === a.id ? null : a; // the same one again, or Escape, lets the box go
   placeholder();
   if (lastSt) renderPins(lastSt);
   if (answering) mainBox.text.focus();
@@ -3147,11 +3142,6 @@ function renderPins(st) {
   for (const v of st.entries) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
   const open = st.name === room ? st.entries.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || [])) : [];
   if (answering && !open.some(v => v.id === answering.id)) { answering = null; placeholder(); } // answered elsewhere, or another room
-  openAsks = open;
-  const newest = open.filter(v => !letGo.has(v.id) && !v.body.thread).at(-1), fresh = newest && !seenAsks.has(newest.id);
-  for (const v of open) seenAsks.add(v.id);
-  if (fresh && answering && answering.id !== newest.id && !mainBox.text.textContent.trim()) answering = null; // a question just come takes the empty box
-  if (!answering && newest) { answering = {id: newest.id, from: newest.from}; placeholder(); } // what this human writes here answers it
   const key = open.map(v => v.id).join() + '|' + (answering?.id || '');
   if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
   box.dataset.key = key;
@@ -6641,7 +6631,7 @@ function blockBefore() {
 }
 mainBox.text.onkeydown = threadBox.text.onkeydown = e => {
   if (e.key === 'Escape' && box === mainBox && answering) { e.preventDefault(); answerIn(null); return; }
-  if (e.key === 'Escape' && box === threadBox) { e.preventDefault(); if (threadAnswering) { threadLetGo.add(threadAnswering.id); threadAnswering = null; renderThreadPins(); } else closeThread(); return; }
+  if (e.key === 'Escape' && box === threadBox) { e.preventDefault(); if (threadAnswering) { threadAnswering = null; renderThreadPins(); } else closeThread(); return; }
   // One Backspace takes back a reply: the line break after the quote goes with it, not a press of its own.
   const blk = e.key === 'Backspace' && !e.isComposing && blockBefore();
   if (blk) {
@@ -7108,8 +7098,7 @@ function endSearch() {
 // own to reply in. It follows the room's events while open, and another room closes it.
 let threadOf = '', threadSeq = 0;
 let threadVs = []; // the open thread's entries, as last drawn
-let threadAnswering = null; // {id, from}: the thread's question its box answers; the newest one for this human, unless let go
-const threadLetGo = new Set();
+let threadAnswering = null; // {id, from}: the thread's question its box answers, picked there as over the room's box
 // openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
 async function openThread(id) {
   if (!id || SHARED) return;
@@ -7177,8 +7166,6 @@ function renderThreadPins() {
   for (const v of threadVs) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
   const open = threadVs.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || []));
   if (threadAnswering && !open.some(v => v.id === threadAnswering.id)) threadAnswering = null;
-  const newest = open.filter(v => !threadLetGo.has(v.id)).at(-1);
-  if (!threadAnswering && newest && !threadBox.text.textContent.trim()) threadAnswering = {id: newest.id, from: newest.from};
   threadBox.text.dataset.ph = threadAnswering ? T.answerIn(shown(threadAnswering.from)) : T.threadPh;
   pins.replaceChildren(...open.map(v => {
     const on = threadAnswering?.id === v.id, ctl = answerControls({id: v.id, from: v.from, options: v.body.options, room, ts: v.ts}, false);
@@ -7186,7 +7173,6 @@ function renderThreadPins() {
     inBox.type = 'button';
     inBox.setAttribute('aria-pressed', String(on));
     inBox.onclick = () => {
-      if (on) threadLetGo.add(v.id);
       threadAnswering = on ? null : {id: v.id, from: v.from};
       renderThreadPins();
       if (!on) threadBox.text.focus();
