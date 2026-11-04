@@ -830,7 +830,11 @@ func (d *Daemon) routes() *http.ServeMux {
 		writeJSON(w, withStarts(agent.LoadPrefs(d.Dir)))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
+		was := withStarts(agent.LoadPrefs(d.Dir))
 		p, err := agent.SavePrefs(d.Dir, q)
+		if err == nil {
+			restartsSaid(s, agent.Restarts(was.Prefs, withStarts(p).Prefs))
+		}
 		return withStarts(p), err
 	}))
 	// What the orchestrator's harness offers its agents: its mod tells as its session enters Crew, the page reads it.
@@ -1211,5 +1215,28 @@ func setUpPipeline(st *store.Store, f flow.Flow) {
 		if _, err := st.Post(store.PostReq{Room: p.Room, Kind: "card", Body: body}); err != nil {
 			log.Printf("pipeline %s: %v", p.Room, err)
 		}
+	}
+}
+
+// restartsSaid tells the orchestrator, in the room it answers for, that agents of some roles start otherwise now:
+// a running agent keeps what it started with, so it restarts them between their steps. Nothing changed, or no
+// room of the orchestrator's: nothing said.
+func restartsSaid(s *store.Store, changed []string) {
+	if len(changed) == 0 {
+		return
+	}
+	var at string
+	for _, r := range s.Rooms() {
+		if r.Responsible == "orchestrator" && !r.Archived && (at == "" || r.Pipeline != "") {
+			at = r.Name
+		}
+	}
+	if at == "" {
+		return
+	}
+	text := "@orchestrator агенты стартуют иначе:\n- " + strings.Join(changed, "\n- ") + "\nЗапущенные держат прежнее. Перезапусти агентов этих ролей между их шагами: останови и запусти снова с журналом."
+	body, _ := json.Marshal(fold.MsgBody{Text: text, To: []string{"orchestrator"}})
+	if _, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body}); err != nil {
+		log.Printf("crew: telling the orchestrator of new agent starts: %v", err)
 	}
 }

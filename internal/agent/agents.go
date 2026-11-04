@@ -20,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/rasa04/crew/internal/flow"
@@ -168,4 +169,48 @@ func fill[V any](m map[string]V, k string, v V) map[string]V {
 		m[k] = v
 	}
 	return m
+}
+
+// Restarts: what changed in how each role's agents start, from p to q (each as WithStarts gives it) — its model,
+// effort or window — a line a role: "default" a task's agent, "all" every role without its own. A running agent
+// keeps what it started with; these are the ones to start again.
+func Restarts(p, q Prefs) []string {
+	roles := map[string]bool{"default": true}
+	for _, m := range []map[string]string{p.Models, q.Models, p.Efforts, q.Efforts} {
+		for r := range m {
+			roles[r] = true
+		}
+	}
+	for _, m := range []map[string]int{p.Context, q.Context} {
+		for r := range m {
+			roles[r] = true
+		}
+	}
+	start := func(x Prefs, r string) [3]string {
+		c := ""
+		if n := x.Context[r]; n > 0 {
+			c = fmt.Sprint(n)
+		}
+		return [3]string{cmp.Or(x.Models[r], x.Model), cmp.Or(x.Efforts[r], x.Effort), c}
+	}
+	own := func(r string, i int) bool { // a value of the role's own, before or after: else «all» says it
+		return [3]bool{p.Models[r] != "" || q.Models[r] != "", p.Efforts[r] != "" || q.Efforts[r] != "", true}[i]
+	}
+	var out []string
+	if p.Model != q.Model || p.Effort != q.Effort {
+		out = append(out, fmt.Sprintf("all: %s/%s → %s/%s", p.Model, p.Effort, q.Model, q.Effort))
+	}
+	for _, r := range slices.Sorted(maps.Keys(roles)) {
+		a, b := start(p, r), start(q, r)
+		var said []string
+		for i, what := range []string{"model", "effort", "window"} {
+			if a[i] != b[i] && own(r, i) {
+				said = append(said, fmt.Sprintf("%s %s → %s", what, cmp.Or(a[i], "—"), cmp.Or(b[i], "—")))
+			}
+		}
+		if len(said) > 0 {
+			out = append(out, r+": "+strings.Join(said, ", "))
+		}
+	}
+	return out
 }
