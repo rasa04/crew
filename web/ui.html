@@ -1688,6 +1688,28 @@ aside summary::before { content: "▸"; display: inline-block; width: 14px; }
 aside details[open] summary::before { content: "▾"; }
 aside details[open] > .cards, aside details[open] > form { margin-top: 8px; }
 aside summary:hover { color: var(--fg); }
+/* A room's docs, in place of its talk: where it stands among rooms and what it is tied to, a graph round it, then its fields. */
+#viewSeg { margin: 0 6px 0 8px; }
+main header.mode #viewSeg { display: none; }
+#docs { position: absolute; inset: 0; overflow-y: auto; padding: calc(var(--head) + 18px) var(--gut) 40px; }
+#docs[hidden] { display: none; }
+main.docs :is(#feed, #composer, #pinbar, #doing, #scheme, #dayPill) { display: none !important; }
+#docs > h3 { margin: 0 0 6px; font-size: calc(12px * var(--fs, 1)); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+#docs > :is(h3, #card, #cardMore) { max-width: 760px; }
+#docGraph { position: relative; margin-bottom: 28px; }
+#docGraph > svg { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
+#docGraph > svg path { fill: none; stroke: color-mix(in srgb, var(--accent) 40%, var(--line)); stroke-width: 1.5; }
+.gnode { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); font: inherit; text-align: left; overflow: hidden; }
+.gnode .gk { font-size: calc(11px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gnode :is(.gt, .gv) { font-size: calc(13px * var(--fs, 1)); line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gnode .gv > * { display: inline; margin: 0; }
+.gnode.me { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+.gnode.me .gt { font-weight: 600; font-size: calc(14px * var(--fs, 1)); }
+button.gnode { cursor: pointer; transition: border-color .15s; }
+button.gnode:hover { border-color: var(--accent); background: var(--panel); }
+.gnode.agent { flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; }
+.gnode.agent .av { width: 28px; height: 28px; border-radius: 8px; flex: none; }
+.gnode .gw { display: flex; flex-direction: column; min-width: 0; }
 #card { margin: 0; display: flex; flex-direction: column; }
 .field { padding: 5px 8px; margin: 0 -8px; border-radius: 8px; }
 .field:hover { background: var(--hover); }
@@ -1808,6 +1830,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <button id="backBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
   <header hidden>
     <div class="titles"><h2 id="title"></h2><span id="sub" class="hint"></span><div id="hTrack" hidden></div></div><div id="headMode"></div>
+    <div id="viewSeg" class="seg" role="tablist"><button type="button" data-v="chat" role="tab"></button><button type="button" data-v="docs" role="tab"></button></div>
     <button id="searchBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
     <button id="inviteBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg><span class="label"></span></button>
     <button id="shareBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="translate(-1 -1) scale(.8)"><path vector-effect="non-scaling-stroke" d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path vector-effect="non-scaling-stroke" d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g><path d="M13 18.5s1.8-3.5 5-3.5 5 3.5 5 3.5-1.8 3.5-5 3.5-5-3.5-5-3.5z"/><circle cx="18" cy="18.5" r="1"/></svg><span class="label"></span></button>
@@ -1819,6 +1842,14 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <div id="doing" hidden></div>
   <div id="settingsPage" hidden></div>
   <div id="homePage" hidden></div>
+  <div id="docs" hidden>
+    <div id="docGraph"></div>
+    <h3 data-t="docFields"></h3>
+    <dl id="card"></dl>
+    <details id="cardMore"><summary data-t="addField"></summary>
+      <form id="cardAdd"><input id="cardKey" aria-label="key"><textarea id="cardVal" rows="2" aria-label="value"></textarea><button class="primary" data-t="add"></button></form>
+    </details>
+  </div>
   <div id="feed" hidden><ol id="log"></ol><div id="dayPill" aria-hidden="true"></div><button id="down" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
   <button id="quoteBtn" type="button" hidden></button>
   <form id="composer" hidden>
@@ -1836,13 +1867,6 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
   <section id="watchSec" hidden><h3><span data-t="watches"></span></h3><ul id="watches"></ul></section>
   <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
-  <section>
-    <h3><span data-t="card"></span></h3>
-    <dl id="card"></dl>
-    <details id="cardMore"><summary data-t="addField"></summary>
-      <form id="cardAdd"><input id="cardKey" aria-label="key"><textarea id="cardVal" rows="2" aria-label="value"></textarea><button class="primary" data-t="add"></button></form>
-    </details>
-  </section>
   <section id="spentSec" hidden><h3><span data-t="spent"></span></h3><dl id="spent"></dl></section>
   <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
@@ -1909,7 +1933,7 @@ const T = RU ? {
   tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareTree: 'Вся папка', shareTreeOn: 'вся папка: подпапки и комнаты', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
-  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация',
+  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
   spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', onStep: 'На шаге', stuck: 'застряла',
   tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
   workTip: 'С начала комнаты: сумма отрезков, где записи транскрипта агента идут чаще раза в 5 минут. Его сабагенты — вместе с ним, наложения — один раз.',
@@ -1981,7 +2005,7 @@ const T = RU ? {
   tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareTree: 'The whole folder', shareTreeOn: 'the whole folder: its folders and rooms', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
-  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs',
+  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
   spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', onStep: 'On step', stuck: 'stuck',
   tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
   workTip: 'Since the room began: the stretches where the agent\'s transcript gets an entry at least every 5 minutes. Its subagents count with it, overlaps once.',
@@ -4491,6 +4515,74 @@ function renderInfo(st) {
       dd.ondblclick = e => { if (!e.target.closest('a')) editField(dd, k, v); };
     }
     return f;
+  }));
+  drawDocs(st);
+}
+
+// The room's view: its talk (chat) or its docs, picked in its island; another room opens on its talk.
+let roomView = 'chat';
+function setView(v) {
+  roomView = v;
+  const docs = v === 'docs';
+  $('main').classList.toggle('docs', docs);
+  $('#docs').hidden = !docs;
+  for (const b of $('#viewSeg').children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', String(b.dataset.v === v)); }
+  if (docs) { use(mainBox); if (lastSt?.name === room) drawDocs(lastSt); }
+  else if (stick) log.scrollTop = log.scrollHeight;
+}
+for (const b of $('#viewSeg').children) { b.textContent = T[b.dataset.v + 'Tab']; b.onclick = () => setView(b.dataset.v); }
+new ResizeObserver(() => { if (roomView === 'docs' && lastSt?.name === room) drawDocs(lastSt); }).observe($('#docs'));
+// drawDocs draws the room as a graph: the room heading its folder over it, the rooms of the folder it heads under it,
+// who answers for it on its left, what it is tied to — ticket, MR, branch, stand, contract — on its right. A room's
+// node opens it. Narrow, all but the folder's head stand under it.
+function drawDocs(st) {
+  const g = $('#docGraph'), W = g.clientWidth;
+  if (roomView !== 'docs' || !W) return;
+  const c = st.card || {}, val = k => (c[k] || '').trim(), info = n => allRooms.find(r => r.name === n);
+  const roomNode = (n, key) => ({kind: 'room', key, title: info(n)?.topic || n, sub: info(n)?.topic ? n : '', go: n});
+  const lead = val('responsible');
+  let left = lead ? [{kind: 'agent', key: fieldWord('responsible'), who: lead}] : [];
+  let right = ['ticket', 'mr', 'branch', 'stand', 'contract'].filter(val).map(k => ({kind: 'tie', key: fieldWord(k), value: val(k)}));
+  const up = st.up ? roomNode(st.up, T.docUp) : null;
+  let under = (st.under || []).map(n => roomNode(n, ''));
+  const NH = 62, CH = 70, gap = 12, rowGap = 40, at = [], put = (n, x, y, w, h, d) => at.push({...n, x, y, w, h, d});
+  const me0 = {kind: 'me', title: c.topic || st.name, sub: c.topic ? st.name : ''};
+  let H;
+  if (W < 640) { // narrow: a tree, the room on top and all it is tied to on one line down its left
+    const y1 = up ? NH + 28 : 0, list = [...left, ...right, ...under], tx = 14, x = 34;
+    if (up) put(up, 0, 0, W, NH, '');
+    put(me0, 0, y1, W, CH, up ? `M${W / 2} ${NH} V${y1}` : '');
+    list.forEach((n, i) => { const y = y1 + CH + 16 + i * (NH + gap); put(n, x, y, W - x, NH, `M${tx} ${y1 + CH} V${y + NH / 2} H${x}`); });
+    H = y1 + CH + (list.length ? 16 + list.length * (NH + gap) - gap : 0);
+  } else { // wide: the folder's head over it, who answers for it on the left, what it is tied to on the right, its rooms under it
+    const cw = Math.min(300, W * .34), nw = Math.min(240, (W - cw) / 2 - 40), stack = n => n * NH + Math.max(0, n - 1) * gap;
+    const top = up ? NH + rowGap : 0, band = Math.max(CH, stack(left.length), stack(right.length)), cx = (W - cw) / 2, cy = top + (band - CH) / 2, mx = W / 2, mid = cy + CH / 2;
+    put(me0, cx, cy, cw, CH, '');
+    if (up) put(up, (W - nw) / 2, 0, nw, NH, `M${mx} ${cy} C${mx} ${cy - 20} ${mx} ${NH + 20} ${mx} ${NH}`);
+    left.forEach((n, i) => { const y = top + (band - stack(left.length)) / 2 + i * (NH + gap), ny = y + NH / 2; put(n, 0, y, nw, NH, `M${cx} ${mid} C${cx - 24} ${mid} ${nw + 24} ${ny} ${nw} ${ny}`); });
+    right.forEach((n, i) => { const y = top + (band - stack(right.length)) / 2 + i * (NH + gap), ny = y + NH / 2, x = W - nw; put(n, x, y, nw, NH, `M${cx + cw} ${mid} C${cx + cw + 24} ${mid} ${x - 24} ${ny} ${x} ${ny}`); });
+    // Its rooms in rows: the first hangs on a line from it, each further one under the room over it.
+    const per = Math.max(1, Math.floor((W + gap) / (nw + gap))), y0 = top + band + rowGap, bus = y0 - rowGap / 2;
+    under.forEach((n, i) => {
+      const row = Math.floor(i / per), inRow = Math.min(per, under.length - row * per), x0 = (W - inRow * nw - (inRow - 1) * gap) / 2;
+      const x = x0 + (i % per) * (nw + gap), y = y0 + row * (NH + gap), nx = x + nw / 2;
+      put(n, x, y, nw, NH, row ? `M${nx} ${y - gap} V${y}` : `M${mx} ${cy + CH} V${bus} H${nx} V${y}`);
+    });
+    H = under.length ? y0 + Math.ceil(under.length / per) * (NH + gap) - gap : top + band;
+  }
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  for (const n of at) if (n.d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', n.d); svg.append(p); }
+  g.style.height = H + 'px';
+  g.replaceChildren(svg, ...at.map(n => {
+    const kids = n.kind === 'agent' ? [avatar(n.who, kindOf(n.who)), el('span', 'gw', el('span', 'gk', n.key), el('span', 'gt', shown(n.who)))]
+      : n.kind === 'tie' ? [el('span', 'gk', n.key), el('span', 'gv md', md(n.value))]
+      : [n.key || n.sub ? el('span', 'gk', [n.key, n.sub].filter(Boolean).join(' · ')) : null, el('span', 'gt', n.title)];
+    const node = el(n.go ? 'button' : 'div', 'gnode ' + n.kind, ...kids);
+    if (n.go) [node.type, node.onclick] = ['button', () => { go(n.go); setView('docs'); }]; // walking the graph stays on it
+    Object.assign(node.style, {left: n.x + 'px', top: n.y + 'px', width: n.w + 'px', height: n.h + 'px'});
+    return node;
   }));
 }
 
@@ -7205,6 +7297,7 @@ $('#threadClose').onclick = closeThread;
 function route() {
   if (SHARED && !TREE) return;
   closeThread();
+  setView('chat');
   unmode(); room = pathRoom() || shareRoot; document.body.classList.remove('info');
   if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another

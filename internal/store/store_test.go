@@ -1492,3 +1492,19 @@ func TestThread(t *testing.T) {
 		t.Fatalf("thread %v", kinds)
 	}
 }
+
+// A room knows its place among rooms: the room heading the folder it is in, and the rooms of the folder it heads.
+func TestRoomPlace(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "EPIC-1", "msg", fold.MsgBody{Text: "the epic"})
+	for _, n := range []string{"SUB-2", "SUB-1"} {
+		mustPost(t, s, "", n, "card", fold.CardBody{Fields: map[string]string{"folder": "EPIC-1"}})
+	}
+	mustPost(t, s, "", "LOOSE", "card", fold.CardBody{Fields: map[string]string{"folder": "no-room"}})
+	epic, _ := s.RoomState("EPIC-1", 1)
+	sub, _ := s.RoomState("SUB-1", 1)
+	loose, _ := s.RoomState("LOOSE", 1)
+	if !slices.Equal(epic.Under, []string{"SUB-1", "SUB-2"}) || epic.Up != "" || sub.Up != "EPIC-1" || loose.Up != "" {
+		t.Fatalf("epic under %v up %q, sub up %q, loose up %q", epic.Under, epic.Up, sub.Up, loose.Up)
+	}
+}

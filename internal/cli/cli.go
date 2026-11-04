@@ -538,7 +538,7 @@ func cardCmd(c *client.Client, as string, pos []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Print(client.CardText(st.Card))
+		fmt.Print(client.CardText(st.Card) + client.PlaceText(st))
 		return nil
 	}
 	fields, err := kv(pos[1:])

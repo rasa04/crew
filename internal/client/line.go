@@ -129,6 +129,18 @@ func CardText(card map[string]string) string {
 	return s.String()
 }
 
+// PlaceText: where the room stands among rooms, a line each — the room heading its folder, the rooms in the folder it heads.
+func PlaceText(st *store.RoomState) string {
+	var s strings.Builder
+	if st.Up != "" {
+		fmt.Fprintf(&s, "in the folder of: %s\n", st.Up)
+	}
+	if len(st.Under) > 0 {
+		fmt.Fprintf(&s, "rooms under it: %s\n", strings.Join(st.Under, ", "))
+	}
+	return s.String()
+}
+
 func RoomText(st *store.RoomState) string {
 	var s strings.Builder
 	fmt.Fprintf(&s, "# %s\n", st.Name)
@@ -158,6 +170,7 @@ func RoomText(st *store.RoomState) string {
 			fmt.Fprintf(&s, "  %s\n", l)
 		}
 	}
+	s.WriteString(PlaceText(st))
 	for _, l := range st.Leases {
 		fmt.Fprintf(&s, "lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
 		if l.Note != "" {

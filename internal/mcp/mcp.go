@@ -424,10 +424,10 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if len(st.Card) == 0 {
+		if len(st.Card) == 0 && st.Up == "" && len(st.Under) == 0 {
 			return "the card is empty", nil
 		}
-		return client.CardText(st.Card), nil
+		return client.CardText(st.Card) + client.PlaceText(st), nil
 	case "task":
 		text, err := wrote(m.c.Write(me, a.Room, "task", fold.TaskBody{Task: a.ID, State: a.State, Progress: a.Progress, Text: a.Text}))
 		if err != nil || a.ID != "" {

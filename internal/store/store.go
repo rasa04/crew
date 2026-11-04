@@ -88,6 +88,9 @@ type RoomState struct {
 	Tasks   []TaskView        `json:"tasks"`
 	Entries []View            `json:"entries"`
 	Pinned  []PinView         `json:"pinned"` // pinned to the room's top, oldest pinned first: the page has them however far back
+	// The room's place among rooms, as its docs draw it: the room heading the folder it is in, the rooms in the folder it heads.
+	Up    string   `json:"up,omitempty"`
+	Under []string `json:"under,omitempty"`
 }
 
 // PinView: a pinned message or question as it reads now, its last edit's text.
@@ -958,6 +961,15 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			st.Card[k] = v.Val
 		}
 	}
+	if up := st.Card["folder"]; up != "" && up != name && s.fold.Room(up) != nil {
+		st.Up = up
+	}
+	for _, r := range s.fold.Rooms {
+		if r.Name != name && r.Card["folder"].Val == name {
+			st.Under = append(st.Under, r.Name)
+		}
+	}
+	slices.Sort(st.Under)
 	for res, l := range room.Leases {
 		if held, _ := s.fold.ActiveLease(res, s.now().UnixMilli()); held == l { // a lost one is no lease
 			st.Leases = append(st.Leases, s.leaseView(res, l))
