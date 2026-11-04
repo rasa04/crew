@@ -2909,8 +2909,10 @@ function renderRooms(rooms, picked = false) {
     head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
     head.classList.add('lobby');
     if (!open && waiting && !mine[lobby.name]) {
-      head.querySelector('.preview .stage')?.remove(); // folded, the epic carries its subtasks' questions as its status
-      head.querySelector('.preview').append(el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)));
+      const c = el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)); // folded, the epic carries its subtasks' questions as its status, in place of what it waits on: after that, a long one hid it
+      c.dataset.tip = roomsOf(f).filter(r => r !== lobby && mine[r.name]).map(r => r.topic || r.name).join('\n'); // where they wait
+      head.querySelector('.preview').replaceChildren(c);
+      head.classList.remove('one');
     }
     const box = el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...content(f)) : null);
     box.dataset.f = f;
