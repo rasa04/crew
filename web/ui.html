@@ -1265,7 +1265,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md tbody tr:last-child td { border-bottom: 0; }
 .md a, aside a, .ev a { color: var(--link); text-decoration: none; }
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
-.md a.url, aside a.url { display: inline-block; max-width: 34ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.md a.url, aside a.url { display: inline-block; max-width: min(34ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .kind { font-size: calc(10px * var(--fs, 1)); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent-text); font-weight: 500; }
