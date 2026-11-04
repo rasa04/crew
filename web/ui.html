@@ -1729,10 +1729,26 @@ button.gnode:hover { border-color: var(--accent); background: var(--panel); }
 #cardAdd input, #cardAdd textarea { min-width: 0; padding: 5px 9px; resize: none; }
 #cardAdd button { align-self: flex-end; }
 /* What a task cost: its agent's time and tokens, how long it stands on its step. */
-#spent { margin: 0; display: flex; flex-direction: column; }
-#spent dd { font-variant-numeric: tabular-nums; }
-#spent dd .sub { display: block; color: var(--muted); font-size: calc(11px * var(--fs, 1)); line-height: 16px; }
-#spent dd .state { margin-left: 6px; vertical-align: 1px; }
+#spent { display: flex; flex-direction: column; gap: 10px; font-variant-numeric: tabular-nums; }
+#spent .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+#spent .stat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--hover); min-width: 0; }
+#spent .stat b { font-size: calc(17px * var(--fs, 1)); font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+#spent .stat span { font-size: calc(11.5px * var(--fs, 1)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#spent .tokBar { display: flex; gap: 2px; height: 8px; border-radius: 4px; overflow: hidden; }
+#spent .tokBar i { min-width: 3px; }
+#spent .p-read { --c: color-mix(in srgb, var(--accent) 35%, var(--hover)); }
+#spent .p-write { --c: color-mix(in srgb, var(--accent) 60%, var(--hover)); }
+#spent .p-in { --c: color-mix(in srgb, var(--fg) 45%, transparent); }
+#spent .p-out { --c: var(--accent); }
+#spent .tokBar i, #spent .tokParts .dot { background: var(--c); }
+#spent .tokParts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: calc(12px * var(--fs, 1)); }
+#spent .tokParts li { display: grid; grid-template-columns: 8px 1fr auto 3.2em; align-items: center; gap: 8px; }
+#spent .tokParts .dot { width: 8px; height: 8px; border-radius: 2px; }
+#spent .tokParts .nm { color: var(--muted); }
+#spent .tokParts .pc { text-align: right; color: var(--muted); }
+#spent .stepAt { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); }
+#spent .stepAt b { color: var(--fg); font-weight: 600; }
+#spent .stepAt .state { vertical-align: 1px; }
 
 @media (max-width: 1100px) {
   body, body.noroom { grid-template-columns: min(var(--nav-w, 260px), 45vw) minmax(0, 1fr); grid-template-areas: "nav feed"; }
@@ -1867,7 +1883,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
   <section id="watchSec" hidden><h3><span data-t="watches"></span></h3><ul id="watches"></ul></section>
   <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
-  <section id="spentSec" hidden><h3><span data-t="spent"></span></h3><dl id="spent"></dl></section>
+  <section id="spentSec" hidden><h3><span data-t="spent"></span></h3><div id="spent"></div></section>
   <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
   <template id="ic-sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></template>
@@ -1934,7 +1950,7 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
-  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', onStep: 'На шаге', stuck: 'застряла',
+  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'в работе', tokensShort: 'токенов, взвешенно', tokPart: {read: 'из кеша', write: 'в кеш', in: 'вход', out: 'выход'}, onStep: 'На шаге', stuck: 'застряла',
   tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
   workTip: 'С начала комнаты: сумма отрезков, где записи транскрипта агента идут чаще раза в 5 минут. Его сабагенты — вместе с ним, наложения — один раз.',
   tokTip: 'Токены агента с начала комнаты, взвешенные к цене входа: чтение кеша ×0,1, запись в кеш ×1,25, выход ×5.',
@@ -2006,7 +2022,7 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
-  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', onStep: 'On step', stuck: 'stuck',
+  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'at work', tokensShort: 'tokens, weighted', tokPart: {read: 'cache read', write: 'cache write', in: 'input', out: 'output'}, onStep: 'On step', stuck: 'stuck',
   tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
   workTip: 'Since the room began: the stretches where the agent\'s transcript gets an entry at least every 5 minutes. Its subagents count with it, overlaps once.',
   tokTip: 'The agent\'s tokens since the room began, weighed against the price of input: a cache read ×0.1, a cache write ×1.25, output ×5.',
@@ -4302,7 +4318,7 @@ function renderSeen() {
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
-const kTok = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n);
+const kTok = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e8 ? Math.round(n / 1e6) + 'M' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n); // 1.3B, not 1295.1M
 function ctxTip(node, name) {
   if (name) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)];
   return node;
@@ -4523,7 +4539,7 @@ function renderInfo(st) {
 }
 
 // The room's view: its talk (chat) or its docs, picked in its island; another room opens on its talk.
-let roomView = 'chat';
+let roomView = 'chat', feedDue = false; // feedDue: the room came while its docs were open; its talk is drawn on the way back
 function setView(v) {
   roomView = v;
   const docs = v === 'docs';
@@ -4531,6 +4547,7 @@ function setView(v) {
   $('#docs').hidden = !docs;
   for (const b of $('#viewSeg').children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', String(b.dataset.v === v)); }
   if (docs) { use(mainBox); if (lastSt?.name === room) drawDocs(lastSt); }
+  else if (feedDue && lastSt?.name === room) show(lastSt);
   else if (stick) log.scrollTop = log.scrollHeight;
 }
 for (const b of $('#viewSeg').children) { // the page opens on the talk: that tab lit from the start, not only after a room is picked
@@ -4718,6 +4735,12 @@ async function older() {
 function show(st) {
   members = st.members;
   lastSt = st;
+  if (roomView === 'docs') { // the talk is not in sight: its hundreds of messages are drawn when it is, not under the graph's move
+    feedDue = true;
+    renderInfo(st);
+    return;
+  }
+  feedDue = false;
   const ref = sent && log.lastElementChild, y = ref?.getBoundingClientRect().top; // where the feed stood before the message sent comes
   renderFeed(st);
   morphSent(ref, y);
@@ -7348,8 +7371,8 @@ $('#threadClose').onclick = closeThread;
 function route() {
   if (SHARED && !TREE) return;
   closeThread();
-  setView('chat');
   unmode(); room = pathRoom() || shareRoot; document.body.classList.remove('info');
+  setView('chat'); // after the room is the new one: the old one's talk is not drawn on the way
   if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another
   pickSpot(''); // nor a part of its scheme
@@ -7376,15 +7399,25 @@ async function loadSpent() {
 }
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), v = spent.rooms[room], w = r && where(r.track), lead = lastSt?.card.responsible;
-  const row = (dt, tip, ...dd) => { const f = el('div', 'field', el('dt', '', dt), el('dd', '', ...dd)); f.dataset.tip = tip; return f; };
-  const rows = r && !r.step ? [
-    v && (v.work || v.cost) && row(T.atWork + (lead ? ' · ' + shown(lead) : ''), T.workTip, span(v.work)),
-    v && v.cost && row(T.tokens, T.tokTip, '≈ ' + kTok(v.cost), el('span', 'sub', T.tokParts(kTok(v.in), kTok(v.write), kTok(v.read), kTok(v.out)))),
-    w && r.moved && !STEPS.some(k => (SLOW.has(k) || k === STEPS.at(-1)) && r.track[k]) && row(`${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`, T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved)), span(Date.now() - r.moved),
-      Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null),
-  ].filter(Boolean) : [];
-  $('#spentSec').hidden = !rows.length;
-  $('#spent').replaceChildren(...rows);
+  if (!r || r.step) { $('#spentSec').hidden = true; return; }
+  // Two figures side by side — time at work, tokens at the price of input — then what the tokens are made of, a bar
+  // by their share of the price with each part's count under it, then how long the task stands on its step.
+  const stat = (num, label, tip) => { const t = el('div', 'stat', el('b', '', num), el('span', '', label)); t.dataset.tip = tip; return t; };
+  const stats = [v && (v.work || v.cost) && stat(span(v.work), T.atWorkShort + (lead ? ' · ' + shown(lead) : ''), T.workTip), v && v.cost && stat('≈ ' + kTok(v.cost), T.tokensShort, T.tokTip)].filter(Boolean);
+  const parts = v && v.cost ? [['read', v.read, v.read / 10], ['out', v.out, v.out * 5], ['write', v.write, v.write * 5 / 4], ['in', v.in, v.in]].filter(p => p[1]).sort((a, b) => b[2] - a[2]) : [];
+  const share = c => { const p = c / v.cost * 100; return p >= 1 ? Math.round(p) + '%' : '<1%'; };
+  const bar = parts.length ? el('div', 'tokBar', ...parts.map(([k, , c]) => { const i = el('i', 'p-' + k); i.style.flexGrow = c; return i; })) : null;
+  if (bar) bar.dataset.tip = T.tokTip;
+  const legend = parts.length ? el('ul', 'tokParts', ...parts.map(([k, n, c]) => el('li', 'p-' + k, el('span', 'dot'), el('span', 'nm', T.tokPart[k]), el('span', 'n', kTok(n)), el('span', 'pc', share(c))))) : null;
+  let step = null;
+  if (w && r.moved && !STEPS.some(k => (SLOW.has(k) || k === STEPS.at(-1)) && r.track[k])) {
+    step = el('div', 'stepAt', el('span', '', `${T.onStep} «${T.stepShort[w.k] || T.steps[w.k]}»`), el('b', '', span(Date.now() - r.moved)),
+      Date.now() - r.moved > 864e5 && !r.archived ? el('span', 'state failed', T.stuck) : null);
+    step.dataset.tip = T.stepTip((dayOf(r.moved) === new Date().toDateString() ? '' : when(r.moved) + ' ') + hhmm(r.moved));
+  }
+  const kids = [stats.length ? el('div', 'stats', ...stats) : null, bar, legend, step].filter(Boolean);
+  $('#spentSec').hidden = !kids.length;
+  $('#spent').replaceChildren(...kids);
 }
 
 // The daemon counts today's prompt cache every 5 minutes; asking more often
