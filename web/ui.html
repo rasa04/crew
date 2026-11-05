@@ -1932,7 +1932,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 const RU = (() => { try { const l = JSON.parse(localStorage.getItem('crew.lang')); if (l) return l === 'ru'; } catch {} return (navigator.language || '').toLowerCase().startsWith('ru'); })();
 const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
-  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, cleared: 'убрано',
+  fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, 
   job: 'джоба', message: 'Сообщение',
   context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
@@ -2002,7 +2002,7 @@ const T = RU ? {
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
-  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, cleared: 'cleared',
+  fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, 
   job: 'job', message: 'Message',
   context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
@@ -3474,7 +3474,6 @@ function feedOf(st, pane = false) {
         break;
       case 'card':
         node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(fieldWord).join(', ')}`);
-        node.firstChild.dataset.tip = Object.entries(b.fields).map(([k, x]) => `${fieldWord(k)}: ${x ? (x.length > 160 ? x.slice(0, 160) + '…' : x) : T.cleared}`).join('\n'); // what it now says, on hover
         break;
     }
     if (node) {
