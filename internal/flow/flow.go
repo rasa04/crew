@@ -204,6 +204,17 @@ func Load(config string) Flow {
 
 func read(p string) []byte { b, _ := os.ReadFile(p); return b }
 
+// OwnStart: as a plugin, the window Crew's own role, a task's developer, takes from its file in this repository,
+// found as the skill finds it, by the skill's link. Only the window: its model and effort are the page's for all.
+func OwnStart(config string) Plugin {
+	link, err := filepath.EvalSymlinks(filepath.Join(config, "skills", "crew"))
+	if err != nil {
+		return Plugin{}
+	}
+	s := startOf(filepath.Join(filepath.Dir(link), ".claude", "agents", "crew-agent-default.md"))
+	return Plugin{Starts: map[string]RoleStart{"default": {Context: s.Context}}}
+}
+
 // Config: Claude Code's config dir, $CLAUDE_CONFIG_DIR or ~/.claude.
 func Config() string {
 	home, _ := os.UserHomeDir()

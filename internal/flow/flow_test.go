@@ -52,3 +52,20 @@ func TestLoad(t *testing.T) {
 		t.Errorf("no plugin: %+v", g)
 	}
 }
+
+func TestOwnStart(t *testing.T) {
+	repo, config := t.TempDir(), t.TempDir()
+	if s := OwnStart(config).Starts["default"]; s.Context != 0 { // no skill linked: nothing known
+		t.Fatalf("no link: %+v", s)
+	}
+	os.MkdirAll(filepath.Join(repo, ".claude", "agents"), 0o755)
+	os.MkdirAll(filepath.Join(repo, "skill"), 0o755)
+	os.WriteFile(filepath.Join(repo, ".claude", "agents", "crew-agent-default.md"), []byte("---\nname: x\neffort: high\nautoCompactWindow: 300000\n---\nbody"), 0o644)
+	os.MkdirAll(filepath.Join(config, "skills"), 0o755)
+	if err := os.Symlink(filepath.Join(repo, "skill"), filepath.Join(config, "skills", "crew")); err != nil {
+		t.Fatal(err)
+	}
+	if s := OwnStart(config).Starts["default"]; s.Context != 300000 || s.Effort != "" {
+		t.Fatalf("the window alone, from the file: %+v", s)
+	}
+}

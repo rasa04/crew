@@ -824,7 +824,7 @@ func (d *Daemon) routes() *http.ServeMux {
 		Own agent.Prefs `json:"own"`
 	}
 	withStarts := func(p agent.Prefs) starts {
-		return starts{agent.WithStarts(p, flow.Load(flow.Config()).Plugins, agent.LoadHarness(d.Dir)), p}
+		return starts{agent.WithStarts(p, append(flow.Load(flow.Config()).Plugins, flow.OwnStart(flow.Config())), agent.LoadHarness(d.Dir)), p}
 	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, withStarts(agent.LoadPrefs(d.Dir)))
