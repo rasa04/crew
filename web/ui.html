@@ -2562,8 +2562,8 @@ function rich(text) {
   while ((m = re.exec(text))) {
     let at = m.index, node;
     if (m[1] !== undefined) node = el('code', '', m[2]);
-    else if (m[3] !== undefined) node = link(m[4], rich(m[3]));
-    else if (m[5] !== undefined) node = link(m[5], urlLabel(m[5]), true);
+    else if (m[3] !== undefined) node = ticketLink(m[4], m[3]) || link(m[4], rich(m[3]));
+    else if (m[5] !== undefined) node = ticketLink(m[5]) || link(m[5], urlLabel(m[5]), true);
     else if (m[6] !== undefined) node = el('strong', '', rich(m[6]));
     else if (m[7] !== undefined) node = el('s', '', rich(m[7]));
     else if (m[8] !== undefined || m[9] !== undefined) node = el('em', '', rich(m[8] ?? m[9]));
@@ -2591,6 +2591,16 @@ function urlLabel(u) {
   if ((m = /\/-\/merge_requests\/(\d+)\/?$/.exec(u))) return '!' + m[1];
   if ((m = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u))) return m[1];
   return u.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
+// ticketLink: a link that only repeats a ticket's key says what the task is, its room's topic, the key in the tip.
+// Words of the message's own stay, and so does the key of a ticket with no room or no topic.
+function ticketLink(u, label) {
+  const key = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u)?.[1];
+  const topic = key && (label ?? key).replace(/`/g, '') === key && allRooms.find(r => r.name === key)?.topic;
+  if (!topic) return null;
+  const a = link(u, topic);
+  a.title = key;
+  return a;
 }
 function link(href, label, bare) {
   const a = el('a', bare ? 'url' : '', label);
@@ -5697,7 +5707,8 @@ function refresh(roomToo = true) {
       }
       const withRoom = roomDue;
       roomDue = false;
-      await Promise.all([loadRooms(), withRoom && loadRoom()]);
+      const rooms = loadRooms(); // a ticket's link says its room's topic: the page's first draw of a feed waits for the list
+      await Promise.all([rooms, withRoom && (allRooms.length ? loadRoom() : rooms.then(loadRoom))]);
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; }
