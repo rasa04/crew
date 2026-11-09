@@ -1638,12 +1638,13 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person .kick { margin-left: auto; width: 26px; height: 26px; padding: 0; justify-content: center; font-size: calc(17px * var(--fs, 1)); opacity: 0; }
 .person:hover .kick, .person .kick:focus-visible { opacity: 1; }
 @media (hover: none) { .person .kick { opacity: .6; } }
-.person .role { font-size: calc(12px * var(--fs, 1)); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .nameRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.person .nameRow .kind { flex: none; white-space: nowrap; }
 .person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
-.person .acting:empty, .person.said .role { display: none; } /* what it does or waits on stands for its role */
+.person .acting:empty { display: none; }
 .person .acting .act { width: 13px; height: 13px; }
 .person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .acting:not(.think, .ask, .q, .wait) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
+.person .acting:not(.think, .ask, .q, .wait, .idle) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
 .person .acting.ask .t, .person .acting.q .t { color: var(--amber); font-weight: 500; } /* the human is needed: a session's window, or an answer */
 .person .acting.wait .t { color: var(--muted); } /* it waits on someone else: said in words */
 .person .acting.there { cursor: pointer; } /* the question is in another room: a click goes there */
@@ -4303,15 +4304,14 @@ function renderNow() {
     if (!now) continue;
     const on = isBusy(n), a = asking[n], d = a || doing[n], w = !on && !inbox.some(x => x.from === n) && (roomOf(n) || {}).wait;
     const q = !on && (inbox.find(x => x.from === n && asksIn(x).includes(room)) || inbox.find(x => x.from === n)), there = q && !asksIn(q).includes(room) && q.room; // a question in another room: the line names it and leads there
-    const k = on ? (a ? 'ask' : doingKind(d && d.text)) : q ? 'q' : w ? 'wait' : '';
+    const k = on ? (a ? 'ask' : doingKind(d && d.text)) : q ? 'q' : w ? 'wait' : 'idle'; // an agent's line always says something: at rest, how it stands
     li.classList.toggle('busy', on);
-    li.classList.toggle('said', !!k); // what it does or waits on stands for its role
     if (now.dataset.kind !== k) {
-      now.replaceChildren(...k ? [actIcon(k), el('span', 't')] : []);
+      now.replaceChildren(...k === 'idle' ? [el('span', 't')] : [actIcon(k), el('span', 't')]);
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    if (k) [now.querySelector('.t').textContent, now.title] = a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    [now.querySelector('.t').textContent, now.title] = k === 'idle' ? [li.dataset.idle, ''] : a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
     now.classList.toggle('there', k === 'q' && !!there);
     now.onclick = k === 'q' && there ? e => { e.stopPropagation(); go(there); } : null;
   }
@@ -4435,19 +4435,18 @@ function renderInfo(st) {
   const leads = !!st.card.step && folks.some(m => m.name !== lead && !!people[lead]?.role && people[m.name]?.role === people[lead].role);
   const roleIn = n => n === lead && leads ? T.senior(people[n].gender) + ' ' + roleOf(n) : roleOf(n);
   const rows = folks.map(m => {
-    const human = m.kind === 'human', on = m.listening, work = !human && isBusy(m.name);
+    const human = m.kind === 'human', on = m.listening;
     const state = human ? '' : m.of ? T.agentOf(shown(m.of)) : m.remote ? T.remote // a deaf agent stands under «не в сети», which says it
-      : m.listening ? (work ? '' : T.listening) : '';
+      : m.listening ? T.listening : T.deafHead.toLowerCase();
     const pres = el('span', 'pres' + (human || m.remote ? ' none' : on ? ' on' : ''), avatar(m.name, m.kind), human ? null : mood(m.name, true, !m.remote));
     const face = ctxTip(away(m) ? pres : ring(pres, m.name), human ? '' : m.name); // offline, its face wears no context bar: the dot says enough
     if (!human && !(SHARED && m.name !== lead)) face.append(leadButton(m.name, lead)); // the crown sits on the face
     const li = taggable(el('li', 'person' + (human || on || m.remote ? '' : ' off'), face,
-      el('span', 'who', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null),
-        // the dot says it listens, the crown leads; words for what an agent does and what is wrong
-        human || roleOf(m.name) || state && state !== T.listening ? el('span', 'role', [human ? T.human : roleIn(m.name), state === T.listening ? '' : state].filter(Boolean).join(' · ')) : null,
-        human ? null : el('span', 'acting')),
+      el('span', 'who', el('span', 'nameRow', el('span', 'name', shown(m.name), m.name === me ? el('span', 'you', ` (${T.you})`) : null), el('span', 'kind', human ? T.human : roleIn(m.name) || T.agent)), // who it is by the name
+        human ? null : el('span', 'acting')), // and under it, always, what it does
       human || SHARED ? null : kickButton(m.name)), m.name);
     li.dataset.who = m.name;
+    li.dataset.idle = state;
     return li;
   });
   const off = folks.findIndex(away);
