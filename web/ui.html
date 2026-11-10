@@ -1310,7 +1310,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask.done .asks, .ask.gone .asks { background: var(--inset); color: var(--muted); }
 .ask .answer { display: flow-root; margin-top: 8px; padding: 5px 10px 6px; border-left: 3px solid var(--green); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--green) 10%, transparent); }
 .ask .answer b { display: block; font-size: calc(12px * var(--fs, 1)); font-weight: 600; color: var(--green); }
-.ask .answer p { margin: 0; }
+.ask .answer .md > :last-child { margin-bottom: 0; } /* an answer is written as any message: quotes, lists, code */
 .ask .answer.gone { border-left-color: var(--muted); background: var(--inset); }
 .ask .answer.thread { border-left-color: var(--accent); background: var(--inset); }
 .ask .answer.thread b { color: var(--fg); }
@@ -3441,9 +3441,11 @@ function feedOf(st, pane = false) {
         if (head) head.append(tag); else bub.prepend(el('div', 'head', tag));
         // Its answer and replies are messages of their own; one its asker closed it with stays under it.
         if (ans && ans.from === v.from) {
-          bub.append(el('div', 'answer gone', el('b', '', '✕ ' + T.withdrawn), el('p', '', ans.body.text, stamp(ans.ts))));
+          bub.append(el('div', 'answer gone', el('b', '', '✕ ' + T.withdrawn), el('div', 'md', md(ans.body.text)), stamp(ans.ts)));
         } else if (ans) { // the answer under it, in a line: what was said after it is in its thread
-          bub.append(el('div', 'answer', el('b', '', '✓ ' + shown(ans.from)), el('p', '', ans.body.text)), stamp(v.ts));
+          const said = el('div', 'md', md(ans.body.text));
+          for (const q of said.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, entries); // a quote in it is headed as in a message
+          bub.append(el('div', 'answer', el('b', '', '✓ ' + shown(ans.from)), said), stamp(v.ts));
         } else if (swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
         } else {
