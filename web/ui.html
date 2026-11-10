@@ -2347,6 +2347,11 @@ function where(tr) {
     return {k, text, group: tidy(words.replace(/\s*·?\s*\{(note|count)\}/g, '')), cls: w?.tone || s, steps}; // group: as rooms of one stand together, without a room's own note
   };
   const k = STEPS[i], g = FLOW.together.find(t => t.steps.includes(k));
+  // A failed step sends the task back: once a step before it is redone (under way, waiting, or taken back by new
+  // commits), the task stands on the first such, not on the old verdict, until the failed step is asked again.
+  const lo = g ? Math.min(...g.steps.map(m => STEPS.indexOf(m))) : i, first = STEPS.findIndex(m => x(m).s);
+  const back = (g ? g.steps : [k]).some(m => x(m).s === 'fail') && STEPS.slice(first, lo).find(m => !done(x(m)));
+  if (back) return x(back).s ? say(back, x(back).s) : where(Object.fromEntries(STEPS.slice(0, STEPS.indexOf(back)).map(m => [m, tr[m]]))); // taken back: the step before it is done, it waits
   if (!g) return say(k, x(k).s);
   const on = g.steps.filter(m => tr[m]), fail = on.find(m => x(m).s === 'fail');
   if (fail) return say(fail, 'fail', on);
