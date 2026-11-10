@@ -1339,8 +1339,9 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ask .reply input { background: var(--bg); }
 .ask .hint { margin-top: 6px; }
 :is(#log, #threadLog) > li.sys { display: flex; justify-content: center; margin: 6px 0; }
+:is(#log, #threadLog) > li.sys + li.sys { margin-top: -6px; } /* notices in a row stand close: they are one run of small news */
 :is(#log, #threadLog) > li.sys + li.msg { margin-top: 6px; } /* a notice stands as far from the message under it as from the one over it */
-.sys .pill { max-width: min(86%, 760px); color: var(--muted); font-size: calc(12px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
+.sys .pill { max-width: min(86%, 760px); color: var(--muted); font-size: calc(10.8px * var(--fs, 1)); line-height: 1.45; border-radius: 12px; padding: 3px 12px; text-align: center; overflow-wrap: anywhere; }
 .sys .time { margin-left: 6px; opacity: .75; }
 .sys .clk .full { display: none; } /* a line keeps no room for the seconds: a hover widens it as they slide in */
 /* A task's start and end, and a loop's: who, how, what, when, in one line */
@@ -2494,9 +2495,11 @@ function showTrack(card) {
     rail.onpointerleave = () => { if (trackHover) hoverStep(''); };
     rail.style.setProperty('--n', STEPS.length);
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / Math.max(1, STEPS.length - 1)})`);
-    const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), waits = waiting && !stepOn;
-    const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
-    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told] || T.steps[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
+    // The step told: its state and note, who set it, and how long it has stood so while it runs or waits.
+    const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), set = lastSt?.steps?.[told];
+    const by = set?.by ? shown(set.by) : '', long = set?.since && (x.s === 'run' || x.s === 'wait') ? span(Date.now() - set.since) : '';
+    const said = el('span', '', [x.note || T.states[x.s] || '—', by, long].filter(Boolean).join(' · '));
+    const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told] || T.steps[told]), x.note ? el('span', 'state', T.states[x.s]) : null, said);
     kids.push(rail, now);
     // Another step told comes in where the last one stood: rising a little out of a blur.
     if (box.told !== told && box.told && !still()) now.animate({opacity: [0, 1], translate: ['0 5px', '0 0'], filter: ['blur(2px)', 'blur(0)']}, {duration: 260, easing: 'cubic-bezier(.2, .8, .2, 1)'});

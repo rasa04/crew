@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/journal"
@@ -35,7 +36,12 @@ type Card struct {
 	Val     string
 	Lamport uint64
 	Author  string
+	Since   int64  // ms: when its state word (a track step's first word) became what it is; a note's change keeps it
+	By      string // who set it last: the one at it now
 }
+
+// stateWord: a track step's state, its value's first word.
+func stateWord(v string) string { w, _, _ := strings.Cut(strings.TrimSpace(v), " "); return w }
 
 // Ask is a question, open until answered or replaced.
 type Ask struct {
@@ -320,7 +326,11 @@ func (f *Fold) applyCard(room *Room, r *Rec) {
 		}
 		for k, v := range b.Fields {
 			if cur, ok := room.Card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.Lamport, cur.Author) {
-				room.Card[k] = Card{Val: v, Lamport: r.Lamport, Author: r.Author}
+				c := Card{Val: v, Lamport: r.Lamport, Author: r.Author, Since: r.TS, By: f.Names[r.Author]}
+				if ok && cur.Val != "" && v != "" && stateWord(cur.Val) == stateWord(v) {
+					c.Since = cur.Since
+				}
+				room.Card[k] = c
 			}
 		}
 	}

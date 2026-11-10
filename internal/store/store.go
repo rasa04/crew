@@ -79,10 +79,17 @@ type TaskView struct {
 	Now      string `json:"now,omitempty"` // a watching loop's: where what it watches stands, as the daemon adds it (withNow)
 }
 
+// StepAt: who set a track step last, and since when (ms) it stands in its state: a new note in it keeps the time.
+type StepAt struct {
+	By    string `json:"by"`
+	Since int64  `json:"since"`
+}
+
 type RoomState struct {
 	Name    string            `json:"name"`
 	Members []MemberView      `json:"members"`
 	Card    map[string]string `json:"card"`
+	Steps   map[string]StepAt `json:"steps,omitempty"` // a track step's field: who set its state, and since when
 	Leases  []LeaseView       `json:"leases"`
 	Asks    []AskView         `json:"asks"`
 	Tasks   []TaskView        `json:"tasks"`
@@ -962,6 +969,12 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	for k, v := range room.Card {
 		if v.Val != "" {
 			st.Card[k] = v.Val
+			if slices.Contains(fold.TrackSteps, k) {
+				if st.Steps == nil {
+					st.Steps = map[string]StepAt{}
+				}
+				st.Steps[k] = StepAt{By: v.By, Since: v.Since}
+			}
 		}
 	}
 	st.Topics = map[string]string{}
