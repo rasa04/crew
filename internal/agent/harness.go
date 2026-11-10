@@ -5,12 +5,17 @@ package agent
 // takes. The page offers these, and a save takes no other.
 
 import (
+	"bufio"
 	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
@@ -75,4 +80,81 @@ func (h Harness) EffortNames() []string {
 		return h.Efforts
 	}
 	return agentEfforts
+}
+
+// Resolved: the full id each model name last started an agent on (opus → claude-opus-5-5), as Claude Code's own
+// records say: a subagent's meta file holds the name it was started under, its transcript the model that answered.
+// The newest start of each name tells, so a harness update shows with the first agent started after it; a name no
+// agent was started under of late is not in it. Looked up at most once a minute.
+func Resolved() map[string]string {
+	resolvedCache.Lock()
+	defer resolvedCache.Unlock()
+	if time.Since(resolvedCache.at) > time.Minute {
+		resolvedCache.m, resolvedCache.at = resolvedIn(claudeDirs(), time.Now()), time.Now()
+	}
+	return resolvedCache.m
+}
+
+var resolvedCache struct {
+	sync.Mutex
+	m  map[string]string
+	at time.Time
+}
+
+// resolvedSpan: how far back a start still tells what a name resolves to.
+const resolvedSpan = 14 * 24 * time.Hour
+
+func resolvedIn(dirs []string, now time.Time) map[string]string {
+	type start struct {
+		path string
+		at   time.Time
+	}
+	newest := map[string]start{}
+	for _, dir := range slices.Compact(slices.Sorted(slices.Values(dirs))) {
+		metas, _ := filepath.Glob(filepath.Join(dir, "*", "*", "subagents", "agent-*.meta.json"))
+		for _, p := range metas {
+			fi, err := os.Stat(p)
+			if err != nil || now.Sub(fi.ModTime()) > resolvedSpan {
+				continue
+			}
+			var meta struct {
+				Model string `json:"model"`
+			}
+			platform.LoadJSON(p, &meta)
+			if name := strings.TrimSuffix(meta.Model, "[1m]"); name != "" && !strings.HasPrefix(name, "claude-") && fi.ModTime().After(newest[name].at) {
+				newest[name] = start{strings.TrimSuffix(p, ".meta.json") + ".jsonl", fi.ModTime()}
+			}
+		}
+	}
+	out := map[string]string{}
+	for name, s := range newest {
+		if id := firstModel(s.path); id != "" {
+			out[name] = id
+		}
+	}
+	return out
+}
+
+// firstModel: the model of a transcript's first reply; "" when it has none yet (an error's reply names no model).
+func firstModel(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	r := bufio.NewReaderSize(f, 1<<20)
+	for {
+		line, err := r.ReadBytes('\n')
+		if err != nil {
+			return ""
+		}
+		var rec struct {
+			Message struct {
+				Model string `json:"model"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &rec) == nil && strings.HasPrefix(rec.Message.Model, "claude-") {
+			return rec.Message.Model
+		}
+	}
 }

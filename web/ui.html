@@ -6102,7 +6102,15 @@ function pill(label, now, options, choose, none = T.notSet) {
 // model setting lists but opusplan, a plan mode's switch, the efforts its API takes.
 let launch = {}, harness = {};
 const modelName = m => m.replace(/^claude-/, '').replace(/\[1m\]$/, ' 1M').replace(/-(\d+)-(\d+)$/, ' $1.$2').replace(/^opusplan$/, 'opus plan').replace(/^./, c => c.toUpperCase());
-const harnessModels = () => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => m !== 'opusplan').map(m => [m, modelName(m)]);
+// versioned: a model's name with the version it resolves to now (Opus → Opus 5.5), as the agents' own records say
+// (harness.resolved); a name that is no family's says both (Best · Fable 5.1); one no agent started under of late stays bare.
+const versioned = m => {
+  const base = m.replace(/\[1m\]$/, ''), id = harness.resolved?.[base], name = modelName(m);
+  if (!id) return name;
+  const full = modelName(id.replace(/-\d{8}$/, '')) + (base === m ? '' : ' 1M');
+  return full.toLowerCase().startsWith(base.toLowerCase()) ? full : `${name} · ${full}`;
+};
+const harnessModels = () => (harness.models?.length ? harness.models : ['opus', 'sonnet', 'haiku']).filter(m => m !== 'opusplan').map(m => [m, versioned(m)]);
 const harnessEfforts = () => (harness.efforts?.length ? harness.efforts : ['medium', 'high', 'xhigh']).map(e => [e, T.efforts[e] || e]);
 // ctxSlide: a role's window on a slider, from what the harness takes at least (100k unsaid; never under 64k)
 // to the most the harness and its model take; set as it is let go, × gives the role its own again.
