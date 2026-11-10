@@ -36,12 +36,19 @@ type Card struct {
 	Val     string
 	Lamport uint64
 	Author  string
-	Since   int64  // ms: when its state word (a track step's first word) became what it is; a note's change keeps it
+	Since   int64  // ms: when the step was taken up — its state word became what it is, wait and run one stretch; a note keeps it
 	By      string // who set it last: the one at it now
 }
 
-// stateWord: a track step's state, its value's first word.
-func stateWord(v string) string { w, _, _ := strings.Cut(strings.TrimSpace(v), " "); return w }
+// stateWord: a track step's state, its value's first word; wait and run are one stretch, the step taken up and not
+// yet done: a tester's time counts from taking the run, its wait for a build too.
+func stateWord(v string) string {
+	w, _, _ := strings.Cut(strings.TrimSpace(v), " ")
+	if w == "wait" {
+		return "run"
+	}
+	return w
+}
 
 // Ask is a question, open until answered or replaced.
 type Ask struct {
