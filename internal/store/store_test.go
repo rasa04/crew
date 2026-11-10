@@ -952,6 +952,10 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@bot look"}); err == nil || !strings.Contains(err.Error(), "removed") {
 		t.Fatalf("a tag to a removed agent: %v", err)
 	}
+	// One the page addressed by itself, a thread's speaker, is left out: the words go to the rest.
+	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "how bad?", To: []string{"bot", "alice"}}); err != nil || strings.Contains(string(v.Body), `"bot"`) {
+		t.Fatalf("a reply in a thread a removed agent spoke in: %v %+v", err, v.Body)
+	}
 	if err := s.Drop(Orchestrator); err == nil {
 		t.Fatal("the orchestrator was removed")
 	}

@@ -633,17 +633,30 @@ func (s *Store) Post(q PostReq) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	var to []string
+	// A removed agent gets nothing: a tag of it is refused, so no one counts on it; one the page addressed by itself
+	// (a thread it spoke in) is left out, and the words go to the rest.
+	keep := func(to []string, text string) ([]string, error) {
+		out := to[:0:0]
+		for _, n := range to {
+			if !s.dropped[n] {
+				out = append(out, n)
+			} else if strings.Contains(text, "@"+n) {
+				return nil, fmt.Errorf("%s was removed from Crew: it gets nothing; tag someone else", n)
+			}
+		}
+		return out, nil
+	}
 	switch b := body.(type) {
 	case fold.MsgBody:
-		to = b.To
-	case fold.AskBody:
-		to = b.To
-	}
-	for _, n := range to {
-		if s.dropped[n] {
-			return View{}, fmt.Errorf("%s was removed from Crew: it gets nothing; tag someone else", n)
+		if b.To, err = keep(b.To, b.Text); err != nil {
+			return View{}, err
 		}
+		body = b
+	case fold.AskBody:
+		if b.To, err = keep(b.To, b.Text); err != nil {
+			return View{}, err
+		}
+		body = b
 	}
 	// Measured as stored, which is what peers check: the encoding turns each
 	// <, > and & into six bytes.
