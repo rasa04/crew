@@ -2495,7 +2495,6 @@ function showTrack(card) {
     rail.style.setProperty('--done', `calc((100% - var(--nd)) * ${Math.max(0, lastOk) / Math.max(1, STEPS.length - 1)})`);
     const stepOn = trackHover || trackPick, told = stepOn || furthest, x = at(told), waits = waiting && !stepOn;
     const said = el('span', '', ...(waits ? [glyph('wait'), waiting] : [x.note || T.states[x.s] || '—']));
-    said.title = waits ? T.waits + ': ' + waiting : x.note || ''; // cut short, the tip says it whole
     const now = el('div', 'nowTxt ' + (x.s || ''), el('b', '', T.stepShort[told] || T.steps[told]), stepOn && x.note ? el('span', 'state', T.states[x.s]) : null, said);
     kids.push(rail, now);
     // Another step told comes in where the last one stood: rising a little out of a blur.
