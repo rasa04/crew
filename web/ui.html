@@ -1266,7 +1266,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .md a, aside a, .ev a { color: var(--link); text-decoration: none; }
 .md a:hover, aside a:hover, .ev a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .md a.url, aside a.url { display: inline-block; max-width: min(34ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.kind { font-size: calc(10px * var(--fs, 1)); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.kind { align-self: center; font-size: calc(10.5px * var(--fs, 1)); font-weight: 500; line-height: 1.6; color: var(--muted); background: color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 999px; padding: 0 7px; } /* who someone is, a pill as the page's other tags: no frame, no capitals */
 .to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent-text); font-weight: 500; }
 .timer { font-variant-numeric: tabular-nums; } /* a running clock keeps its width */
@@ -1642,7 +1642,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .person:hover .kick, .person .kick:focus-visible { opacity: 1; }
 @media (hover: none) { .person .kick { opacity: .6; } }
 .person .nameRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.person .nameRow .kind { flex: none; white-space: nowrap; font-size: calc(8.5px * var(--fs, 1)); letter-spacing: .03em; padding: 0 3px; line-height: 1.35; }
+.person .nameRow .kind { flex: none; white-space: nowrap; font-size: calc(10px * var(--fs, 1)); padding: 0 6px; }
 .person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
 .person .acting:empty { display: none; }
 .person .acting .act { width: 13px; height: 13px; }
