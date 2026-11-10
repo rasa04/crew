@@ -2512,7 +2512,24 @@ function runTimer(since) {
   t.dataset.since = since;
   return t;
 }
-setInterval(() => { if (!document.hidden) for (const t of document.querySelectorAll('.timer[data-since]')) t.textContent = runClock(Date.now() - +t.dataset.since); }, 1000);
+// soonTimer: a loop's next look, counted down — «через 1:29», then «сейчас» while it runs.
+function soonTimer(loop) {
+  const t = el('span', 'timer', '');
+  t.dataset.loop = loop;
+  return t;
+}
+function tickTimers() {
+  if (document.hidden) return;
+  for (const t of document.querySelectorAll('.timer[data-since]')) t.textContent = runClock(Date.now() - +t.dataset.since);
+  let overdue = false;
+  for (const t of document.querySelectorAll('.timer[data-until]')) { const left = +t.dataset.until - Date.now(); t.textContent = left > 1000 ? T.inTime(runClock(left)) : T.soon; overdue ||= left < -5000; }
+  if (overdue && !loopsAsked && !SHARED) { // a run that changed nothing redraws nothing: its next look is asked for
+    loopsAsked = true;
+    api('/api/loops').then(ls => { loopsSeen = Object.fromEntries(ls.map(lp => [lp.name, lp])); for (const t of document.querySelectorAll('#watches .timer[data-loop]')) { const at = loopsSeen[t.dataset.loop]?.next; if (at) t.dataset.until = at; } }, () => {}).finally(() => setTimeout(() => { loopsAsked = false; }, 5000));
+  }
+}
+let loopsAsked = false;
+setInterval(tickTimers, 1000);
 // A step picked is told until its node is pressed again, Esc, or a press elsewhere.
 const pickStep = k => { trackPick = k; if (lastSt) showTrack(lastSt.card); };
 const hoverStep = k => { trackHover = k; if (lastSt) showTrack(lastSt.card); };
@@ -4543,7 +4560,8 @@ function renderInfo(st) {
   };
   // Loops at work are watches, told apart from the agents' tasks.
   const watching = st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state));
-  if (watching.length && !SHARED) api('/api/loops').then(ls => { loopsSeen = Object.fromEntries(ls.map(lp => [lp.name, lp])); }, () => {});
+  const nextLook = () => { for (const t of document.querySelectorAll('#watches .timer[data-loop]')) { const at = loopsSeen[t.dataset.loop]?.next; if (at) t.dataset.until = at; } };
+  if (watching.length && !SHARED) api('/api/loops').then(ls => { loopsSeen = Object.fromEntries(ls.map(lp => [lp.name, lp])); nextLook(); tickTimers(); }, () => {});
   $('#watchSec').hidden = !watching.length;
   $('#watches').replaceChildren(...watching.map(t => {
     const [, , , cmd] = LOOP.exec(t.title), url = /https?:\/\/\S+/.exec(cmd), runner = st.members.find(x => x.name === t.from);
@@ -4554,10 +4572,11 @@ function renderInfo(st) {
     const now = t.now ? t.now.split('\n').map(plain) : said ? [(said.body.text || '').split('\n')[0].replace(/^~ /, '').replace(/^done · /, '').replace(key + ' ', '')] : []; // the key is in the row's name
     const li = el('li', 'watch' + (runner && !runner.listening && !runner.remote ? ' off' : ''), avatar(t.from, 'loop'),
       el('span', 'what', kind, url ? link(url[0], urlLabel(url[0]), true) : el('code', '', cmd)), el('span', 'ago', said ? when(said.ts) : ''),
-      el('span', 'said', now.join(' · ') || '—'), SHARED ? null : stopButton(t.from));
+      el('span', 'said', soonTimer(t.from)), SHARED ? null : stopButton(t.from)); // when it looks next, ticking; what it saw is in its tip
     [li.dataset.tip, li.tipOf] = ['1', () => loopsSeen[t.from] ? loopTip(loopsSeen[t.from]) : now.length ? el('div', '', ...now.map(l => el('div', '', l))) : ''];
     return li;
   }));
+  nextLook();
   const tasks = st.tasks.filter(t => !watching.includes(t));
   const active = tasks.filter(t => !isEnd(t.state)), finished = tasks.filter(t => isEnd(t.state));
   $('#tasksSec').hidden = !active.length; // what is done is in the feed: the section is for work at hand

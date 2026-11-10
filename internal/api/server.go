@@ -559,11 +559,19 @@ func (d *Daemon) routes() *http.ServeMux {
 			loop.Loop
 			Now    string       `json:"now,omitempty"` // where what it watches stands, as its watcher keeps it
 			Checks []loop.Check `json:"checks"`
+			Next   int64        `json:"next"` // its next look (unix ms): the soonest of what it asks, at its next run
 		}
 		var out []view
 		for _, lp := range d.loops.List() {
 			b, _ := os.ReadFile(loop.NowPath(d.Dir, lp.Name))
-			out = append(out, view{lp, string(b), loop.Checks(d.Dir, lp)})
+			cs, run := loop.Checks(d.Dir, lp), max(lp.Ran+lp.Pace().Milliseconds(), time.Now().UnixMilli())
+			next := int64(0)
+			for _, c := range cs {
+				if at := max(c.Next, run); next == 0 || at < next { // a check due before the run is asked at the run
+					next = at
+				}
+			}
+			out = append(out, view{lp, string(b), cs, cmp.Or(next, run)})
 		}
 		writeJSON(w, out)
 	})
