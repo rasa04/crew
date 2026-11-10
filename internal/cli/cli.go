@@ -96,6 +96,7 @@ Usage:
   crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
   crew join NAME                            create an agent identity
   crew leave NAME[,NAME...]                 its watches here end, and start again only after it joins
+  crew remove NAME[,NAME...]                removes agents from Crew, as the page does: out of every room, unheard, untaggable; a join brings one back
   crew mcp                                  MCP server on stdio (Claude Code, Codex)
   crew peer                                 this device's key, peers and their state
   crew peer listen ADDR|off                 accept peers on ADDR (e.g. a tailnet IP:7879)
@@ -181,9 +182,10 @@ var commands = map[string]command{
 		}
 		return platform.OpenURL("http://" + api.UILocal() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
 	}},
-	"join":  {run: func(x call) error { return joinCmd(x.c, x.pos) }},
-	"leave": {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
-	"rooms": {run: func(x call) error { return roomsCmd(x.c) }},
+	"join":   {run: func(x call) error { return joinCmd(x.c, x.pos) }},
+	"leave":  {run: func(x call) error { return leaveCmd(x.c, x.pos) }},
+	"remove": {run: func(x call) error { return removeCmd(x.c, x.pos) }},
+	"rooms":  {run: func(x call) error { return roomsCmd(x.c) }},
 	"tree": {run: func(x call) error {
 		var rooms []store.RoomInfo
 		if err := x.c.Get("/api/rooms", &rooms); err != nil {
@@ -480,6 +482,23 @@ func leaveCmd(c *client.Client, pos []string) error {
 		return err
 	}
 	return c.Post("/api/unlisten", map[string][]string{"names": list(pos[0])}, nil)
+}
+
+// removeCmd: the human removes agents from Crew, as the page does.
+func removeCmd(c *client.Client, pos []string) error {
+	if err := need("remove", pos, 1); err != nil {
+		return err
+	}
+	if inAgent() {
+		return errors.New("removing an agent is the human's or the orchestrator's (its tool remove): run crew remove in a terminal of your own")
+	}
+	for _, n := range list(pos[0]) {
+		if err := c.Post("/api/drop", map[string]string{"name": n}, nil); err != nil {
+			return fmt.Errorf("%s: %w", n, err)
+		}
+		fmt.Println(n, "removed")
+	}
+	return nil
 }
 
 func roomsCmd(c *client.Client) error {

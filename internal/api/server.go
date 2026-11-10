@@ -735,9 +735,14 @@ func (d *Daemon) routes() *http.ServeMux {
 		writeJSON(w, m)
 	})
 	// The human removes an agent: out of every room and out of Crew, its name and look gone; not one at work.
-	mux.HandleFunc("POST /api/drop", takes(func(r *http.Request, q struct{ Name string }) (any, error) {
-		if !fromUI(r) {
-			return nil, status{http.StatusForbidden, errors.New("an agent is removed on the page, by the human")}
+	// The human removes an agent — on the page, in a terminal of theirs — or the orchestrator does, its session
+	// telling: no other agent removes one.
+	mux.HandleFunc("POST /api/drop", takes(func(r *http.Request, q struct {
+		Name    string
+		Session int
+	}) (any, error) {
+		if !fromUI(r) && q.Session > 1 && !s.Orchestrates(q.Session) {
+			return nil, status{http.StatusForbidden, fmt.Errorf("an agent is removed by the human or by %s", store.Orchestrator)}
 		}
 		if _, on := d.busy.List()[q.Name]; on {
 			return nil, status{http.StatusConflict, fmt.Errorf("%s is at work: remove it once it is done", q.Name)}

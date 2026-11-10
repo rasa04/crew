@@ -559,3 +559,27 @@ func TestSchemeFound(t *testing.T) {
 		t.Fatal("a root outside the home")
 	}
 }
+
+// An agent is removed by the human — the page, a terminal of no session — or by the orchestrator's session; another
+// session removes none.
+func TestDropByOrchestratorOrHuman(t *testing.T) {
+	_, c := startTest(t)
+	me := os.Getppid()
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": me}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"eva", "ivan"} {
+		if err := c.Post("/api/join", map[string]any{"name": n, "session": me, "rooms": []string{"r"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Post("/api/drop", map[string]any{"name": "eva", "session": me + 7}, nil); err == nil {
+		t.Fatal("a session not the orchestrator's removed an agent")
+	}
+	if err := c.Post("/api/drop", map[string]any{"name": "eva", "session": me}, nil); err != nil {
+		t.Fatalf("the orchestrator's session: %v", err)
+	}
+	if err := c.Post("/api/drop", map[string]any{"name": "ivan"}, nil); err != nil {
+		t.Fatalf("the human's terminal: %v", err)
+	}
+}

@@ -68,6 +68,8 @@ var tools = []tool{
 			"rooms": strs("Rooms to become a member of, so their room-wide messages reach you; missing ones are created")})},
 	{"leave", "Leave Crew: the names this session joined stop listening, their events no longer reach it, and another session may take them; a join brings a name back. Only when your human asks you to leave.",
 		obj(nil, map[string]any{"names": strs("Names to leave as; every one this session joined when empty")})},
+	{"remove", "Orchestrator only, when your human asks: remove agents from Crew — out of every room, their listeners ended, what came for them forgotten, a tag of them refused; a join brings one back. An agent at work is refused: stop it first.",
+		obj([]string{"names"}, map[string]any{"names": strs("Names of the agents to remove")})},
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks. With tree, the rooms as their folders hold them: a task's room under its epic's, each with its topic, responsible and what it waits on — the way to find the rooms near yours and read them.",
 		obj(nil, map[string]any{"tree": str("A room's name: its branch — the rooms over it, then it and all under it; \"*\": the whole tree")})},
 	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries. With thread, the thread alone: what it hangs from and all said in it.",
@@ -75,9 +77,9 @@ var tools = []tool{
 			"thread": str("Id of any entry of a thread (a message marked «thread #id», a question): read that thread whole")})},
 	{"send", "Post a message. Write when your result unblocks someone or changes what they build on. The first line must stand on its own. Everyone it reaches reads all of it: a few lines, details in a file or when asked. A decision you need from someone goes in ask, not at the end of a message: a question inside a message gets no buttons and is not counted as open.",
 		obj([]string{"room", "text"}, withAs(map[string]any{"room": str("Room name; created if missing"), "text": str("Message"),
-			"to":    strs("Recipients by name, or \"all\"; they get woken up"),
-			"files": strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here"),
-			"edits": str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it"),
+			"to":     strs("Recipients by name, or \"all\"; they get woken up"),
+			"files":  strs("Absolute paths of local files to attach: a screenshot, a log, a report. A picture shows where the text has ![what](its path), and is attached without being listed here"),
+			"edits":  str("Id of your own earlier message in this room: text becomes its new text, marked edited, its versions kept to compare; it wakes no one, so say in a message of your own what you corrected. Only text goes with it"),
 			"thread": str(threadArg)}))},
 	{"ask", "Ask a person (or agent) a question and get the answer as an event. Use for decisions that are not yours and for anything leaving the machine.",
 		obj([]string{"room", "text", "to"}, withAs(map[string]any{"room": str("Room name"), "text": str("Question"),
@@ -350,6 +352,19 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			text += fmt.Sprintf(" Several agents share this session (%s): every call passes as with the caller's name.", strings.Join(joined, ", "))
 		}
 		return text, nil
+	case "remove":
+		if me != store.Orchestrator { // a subagent shares its orchestrator's session: the name tells
+			return "", fmt.Errorf("an agent is removed by the human or by %s, not by %s", store.Orchestrator, me)
+		}
+		if len(a.Names) == 0 {
+			return "", errors.New("name the agents to remove")
+		}
+		for _, n := range a.Names {
+			if err := m.c.Post("/api/drop", map[string]any{"name": n, "session": os.Getppid()}, nil); err != nil {
+				return "", fmt.Errorf("%s: %w", n, err)
+			}
+		}
+		return "Removed from Crew: " + strings.Join(a.Names, ", ") + ".", nil
 	case "leave":
 		m.mu.Lock()
 		names := a.Names
