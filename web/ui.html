@@ -1421,7 +1421,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .clk .full { visibility: hidden; }
 .clk .vis { display: inline-flex; }
 .clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .63s cubic-bezier(.2, .8, .3, 1), opacity .5s, transform .63s cubic-bezier(.2, .8, .3, 1); }
-:is(#log, #threadLog) li:hover .clk .sec, :is(#log, #threadLog) li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; }
+:is(#log, #threadLog) li:hover .clk .sec, :is(#log, #threadLog) li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; transition-delay: 5s; } /* seconds for one who stays on a message, not for a pointer passing over the feed; they leave at once */
 .meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
