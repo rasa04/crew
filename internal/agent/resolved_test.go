@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -24,8 +25,13 @@ func TestResolvedByNewestStart(t *testing.T) {
 	put("a3", "fable", "claude-fable-5-1", time.Hour)
 	put("a4", "claude-fable-5-2", "claude-fable-5-2", time.Minute) // an id is no name to resolve
 	put("a5", "haiku", "claude-haiku-4-5", 30*24*time.Hour)        // too long ago to tell
-	got := resolvedIn([]string{dir}, now)
+	// A session run on a model of late: its id is seen, though no agent was started under it.
+	os.WriteFile(filepath.Join(dir, "proj", "sess.jsonl"), []byte(`{"type":"assistant","message":{"model":"claude-sonnet-5-5","usage":{}}}`+"\n"), 0o600)
+	got, seen := modelsIn([]string{dir}, now)
 	if len(got) != 2 || got["opus"] != "claude-opus-5-5" || got["fable"] != "claude-fable-5-1" {
 		t.Fatalf("resolved: %v", got)
+	}
+	if want := []string{"claude-fable-5-1", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"}; !slices.Equal(seen, want) {
+		t.Fatalf("seen: %v, want %v", seen, want)
 	}
 }

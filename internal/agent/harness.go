@@ -10,12 +10,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
@@ -82,57 +85,101 @@ func (h Harness) EffortNames() []string {
 	return agentEfforts
 }
 
-// Resolved: the full id each model name last started an agent on (opus → claude-opus-5-5), as Claude Code's own
-// records say: a subagent's meta file holds the name it was started under, its transcript the model that answered.
-// The newest start of each name tells, so a harness update shows with the first agent started after it; a name no
-// agent was started under of late is not in it. Looked up at most once a minute.
-func Resolved() map[string]string {
-	resolvedCache.Lock()
-	defer resolvedCache.Unlock()
-	if time.Since(resolvedCache.at) > time.Minute {
-		resolvedCache.m, resolvedCache.at = resolvedIn(claudeDirs(), time.Now()), time.Now()
+// Models: what Claude Code's own records say of its models. Resolved: the full id each model name last started
+// an agent on (opus → claude-opus-5-5) — a subagent's meta file holds the name it was started under, its transcript
+// the model that answered; the newest start of each name tells, so a harness update shows with the first agent
+// started after it, and a name no agent was started under of late is not in it. Seen: the full ids that answered
+// of late, an agent started under one or a session run on one: a model newer than its name resolves to is offered
+// by its id. Looked up at most once a minute.
+func Models() (resolved map[string]string, seen []string) {
+	if testing.Testing() { // a test reads no transcripts of the machine it runs on
+		return nil, nil
 	}
-	return resolvedCache.m
+	modelsCache.Lock()
+	defer modelsCache.Unlock()
+	if time.Since(modelsCache.at) > time.Minute {
+		modelsCache.resolved, modelsCache.seen = modelsIn(claudeDirs(), time.Now())
+		modelsCache.at = time.Now()
+	}
+	return modelsCache.resolved, modelsCache.seen
 }
 
-var resolvedCache struct {
+var modelsCache struct {
 	sync.Mutex
-	m  map[string]string
-	at time.Time
+	resolved map[string]string
+	seen     []string
+	at       time.Time
 }
 
-// resolvedSpan: how far back a start still tells what a name resolves to.
-const resolvedSpan = 14 * 24 * time.Hour
+// modelsSpan: how far back a start still tells what a name resolves to, and a model in use is still offered.
+const modelsSpan = 14 * 24 * time.Hour
 
-func resolvedIn(dirs []string, now time.Time) map[string]string {
+var modelID = regexp.MustCompile(`"model":"(claude-[a-z0-9.-]+)"`)
+
+func modelsIn(dirs []string, now time.Time) (map[string]string, []string) {
 	type start struct {
 		path string
 		at   time.Time
 	}
-	newest := map[string]start{}
+	newest, ids := map[string]start{}, map[string]bool{}
+	recent := func(p string) (time.Time, bool) {
+		fi, err := os.Stat(p)
+		if err != nil || now.Sub(fi.ModTime()) > modelsSpan {
+			return time.Time{}, false
+		}
+		return fi.ModTime(), true
+	}
 	for _, dir := range slices.Compact(slices.Sorted(slices.Values(dirs))) {
 		metas, _ := filepath.Glob(filepath.Join(dir, "*", "*", "subagents", "agent-*.meta.json"))
 		for _, p := range metas {
-			fi, err := os.Stat(p)
-			if err != nil || now.Sub(fi.ModTime()) > resolvedSpan {
+			at, ok := recent(p)
+			if !ok {
 				continue
 			}
 			var meta struct {
 				Model string `json:"model"`
 			}
 			platform.LoadJSON(p, &meta)
-			if name := strings.TrimSuffix(meta.Model, "[1m]"); name != "" && !strings.HasPrefix(name, "claude-") && fi.ModTime().After(newest[name].at) {
-				newest[name] = start{strings.TrimSuffix(p, ".meta.json") + ".jsonl", fi.ModTime()}
+			switch name := strings.TrimSuffix(meta.Model, "[1m]"); {
+			case strings.HasPrefix(name, "claude-"):
+				ids[name] = true // started under an id: it answers to it
+			case name != "" && at.After(newest[name].at):
+				newest[name] = start{strings.TrimSuffix(p, ".meta.json") + ".jsonl", at}
+			}
+		}
+		// A session's own model is in its last replies: the tail of its transcript, not the whole of it.
+		sessions, _ := filepath.Glob(filepath.Join(dir, "*", "*.jsonl"))
+		for _, p := range sessions {
+			if _, ok := recent(p); !ok {
+				continue
+			}
+			for _, m := range modelID.FindAllSubmatch(tail(p, 64<<10), -1) {
+				ids[string(m[1])] = true
 			}
 		}
 	}
-	out := map[string]string{}
+	resolved := map[string]string{}
 	for name, s := range newest {
 		if id := firstModel(s.path); id != "" {
-			out[name] = id
+			resolved[name] = id
+			ids[id] = true
 		}
 	}
-	return out
+	return resolved, slices.Sorted(maps.Keys(ids))
+}
+
+// tail: the last n bytes of a file.
+func tail(path string, n int64) []byte {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && fi.Size() > n {
+		f.Seek(-n, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, n))
+	return b
 }
 
 // firstModel: the model of a transcript's first reply; "" when it has none yet (an error's reply names no model).

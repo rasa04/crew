@@ -73,6 +73,9 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	p, models, efforts := LoadPrefs(dir), LoadHarness(dir).ModelNames(), LoadHarness(dir).EffortNames()
+	if _, seen := Models(); len(seen) > 0 { // a full id that answered of late is a model to start on too
+		models = append(slices.Clone(models), seen...)
+	}
 	if q.Model != "" {
 		if !slices.Contains(models, q.Model) {
 			return p, fmt.Errorf("model %q: one of %v", q.Model, models)

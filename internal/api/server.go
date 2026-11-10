@@ -853,10 +853,12 @@ func (d *Daemon) routes() *http.ServeMux {
 	// What the orchestrator's harness offers its agents: its mod tells as its session enters Crew, the page reads it.
 	mux.HandleFunc("GET /api/harness", func(w http.ResponseWriter, r *http.Request) {
 		// With what each model name resolves to now, as agents' own records say: the page names the version.
+		resolved, seen := agent.Models()
 		writeJSON(w, struct {
 			agent.Harness
 			Resolved map[string]string `json:"resolved,omitempty"`
-		}{agent.LoadHarness(d.Dir), agent.Resolved()})
+			Seen     []string          `json:"seen,omitempty"` // full ids in use of late: one newer than its name gives is offered too
+		}{agent.LoadHarness(d.Dir), resolved, seen})
 	})
 	mux.HandleFunc("POST /api/harness", local("a session's mod reports it", takes(func(r *http.Request, q agent.Harness) (any, error) {
 		return agent.SaveHarness(d.Dir, q)
