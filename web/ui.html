@@ -1269,6 +1269,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .kind { font-size: calc(10px * var(--fs, 1)); font-weight: 500; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent-text); font-weight: 500; }
+.roomRef .cq { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* quotes a copy carries, not drawn: the link already reads as a name */
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .mention.tag:hover, .to.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
 .av { width: 28px; height: 28px; display: grid; place-items: center; font-size: calc(11px * var(--fs, 1)); font-weight: 700; flex: none; letter-spacing: -.02em; }
@@ -2433,10 +2434,10 @@ const need = r => {
 // what the agent waits on; a room with no track goes by that wait alone.
 const chip = (r, grouped) => {
   const w = where(r.track);
-  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), el('span', '', r.wait)) : null;
+  if (!w) return r.wait ? el('span', 'q wait', glyph('wait'), el('span', '', roomWords(r.wait))) : null;
   const c = el('span', 'stage', el('span', w.cls, glyph(w.k), el('span', '', grouped ? w.group : w.text))); // over a group, the status its rooms share
   c.dataset.tip = T.track;
-  c.tipOf = () => el('div', '', ...w.steps.map(k => stepRow(k, stepOf(r.track[k]))), r.wait ? el('div', 'waitNow', glyph('wait'), `${T.waits}: ${r.wait}`) : '');
+  c.tipOf = () => el('div', '', ...w.steps.map(k => stepRow(k, stepOf(r.track[k]))), r.wait ? el('div', 'waitNow', glyph('wait'), `${T.waits}: ${roomWords(r.wait)}`) : '');
   return c;
 };
 // stepRow: a step told in a line — its name, its state in words, its notes
@@ -2461,7 +2462,7 @@ const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(STEP_I
 let trackPick = '', trackHover = '';
 function showTrack(card) {
   const tr = Object.fromEntries(STEPS.filter(k => card[k]).map(k => [k, card[k]]));
-  const waiting = card.wait && !(card.responsible && isBusy(card.responsible)) ? card.wait : '';
+  const waiting = card.wait && !(card.responsible && isBusy(card.responsible)) ? roomWords(card.wait) : '';
   const box = $('#hTrack');
   box.hidden = !Object.keys(tr).length && !waiting;
   $('#sub').hidden = !box.hidden; // the header's second line: the track, or who is in the room
@@ -2581,10 +2582,10 @@ function rich(text) {
       if (who && name !== 'all') taggable(node, name); // a click tags them in the composer, as their name over a message does
       re.lastIndex = at + 1 + name.length;
     }
-    f.append(text.slice(last, at), node);
+    f.append(roomRefs(text.slice(last, at)), node);
     last = re.lastIndex;
   }
-  f.append(text.slice(last));
+  f.append(roomRefs(text.slice(last)));
   return f;
 }
 // urlLabel names what a bare URL points at: a pipeline, a merge request, a
@@ -2599,6 +2600,27 @@ function urlLabel(u) {
 }
 // ticketLink: a link that only repeats a ticket's key says what the task is, its room's topic, the key in the tip.
 // Words of the message's own stay, and so does the key of a ticket with no room or no topic.
+// A task's room is named in words by its name (its ticket's key): the page shows its topic, a link into the room for
+// whoever can open it; copied, it is the topic in quotes. Rooms with no topic, and pipeline rooms, stay as written.
+const ROOM_KEY = /(?<![\w/-])([A-Z][A-Z0-9]*-\d+)(?![\w-])/g;
+const topicRoom = k => allRooms.find(r => r.name === k && r.topic && !r.step);
+function roomRefs(s) {
+  if (!s || !s.match(ROOM_KEY)) return s;
+  const f = document.createDocumentFragment();
+  let last = 0;
+  for (const m of s.matchAll(ROOM_KEY)) {
+    const r = topicRoom(m[1]);
+    if (!r) continue;
+    const a = el('a', 'roomRef', el('span', 'cq', '«'), r.topic, el('span', 'cq', '»'));
+    a.href = SHARED ? BASE + '?room=' + encodeURIComponent(r.name) : '/' + encodeURIComponent(r.name);
+    a.onclick = e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(r.name); };
+    f.append(s.slice(last, m.index), a);
+    last = m.index + m[1].length;
+  }
+  f.append(s.slice(last));
+  return f;
+}
+const roomWords = s => (s || '').replace(ROOM_KEY, (m, k) => (r => r ? '«' + r.topic + '»' : m)(topicRoom(k))); // a status line, as words
 function ticketLink(u, label) {
   const key = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u)?.[1];
   const topic = key && (label ?? key).replace(/`/g, '') === key && allRooms.find(r => r.name === key)?.topic;
@@ -3840,7 +3862,7 @@ function quoteHead(q, authors, entries) {
   if (!m || !authors.has(m[1])) return;
   const said = words([...q.childNodes].map(n => n === p ? [...p.childNodes].slice(1).map(c => c.textContent).join(' ') : n.textContent).join(' ')), want = said.slice(0, 80);
   // the quote's words are read as drawn, a mention by the name people see: so are theirs
-  if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(named(v.body.text || '')).includes(want))) return; // a question is quoted as a message is
+  if (!entries.some(v => v.from === m[1] && (v.kind === 'msg' || v.kind === 'ask') && words(roomWords(named(v.body.text || ''))).includes(want))) return; // a question is quoted as a message is
   t.remove();
   if (p.firstChild && p.firstChild.nodeName === 'BR') p.firstChild.remove();
   q.classList.add('re');
@@ -4308,7 +4330,7 @@ function renderNow() {
   for (const li of document.querySelectorAll('#people li.person[data-who]')) {
     const n = li.dataset.who, now = li.querySelector('.acting');
     if (!now) continue;
-    const on = isBusy(n), a = asking[n], d = a || doing[n], w = !on && !inbox.some(x => x.from === n) && (roomOf(n) || {}).wait;
+    const on = isBusy(n), a = asking[n], d = a || doing[n], w = !on && !inbox.some(x => x.from === n) && roomWords((roomOf(n) || {}).wait);
     const q = !on && (inbox.find(x => x.from === n && asksIn(x).includes(room)) || inbox.find(x => x.from === n)), there = q && !asksIn(q).includes(room) && q.room; // a question in another room: the line names it and leads there
     const k = on ? (a ? 'ask' : doingKind(d && d.text)) : q ? 'q' : w ? 'wait' : 'idle'; // an agent's line always says something: at rest, how it stands
     li.classList.toggle('busy', on);
@@ -4370,7 +4392,7 @@ function agentTip(name) {
   const r = roomOf(name), w = r && where(r.track);
   const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
-  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${r.wait}` : '';
+  const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${roomWords(r.wait)}` : '';
   const ld = loadOf(name), word = [T.loadOne[ld]].flat()[people[name]?.gender === 'she' ? 1 : 0] || T.loadOne[ld]; // busy, free or inactive, as the settings group it
   const c = ctxs[name], p = c ? ctxPct(c) : 0, fill = el('i'), day = spent.agents[name];
   fill.style.width = Math.min(p, 100) + '%';
