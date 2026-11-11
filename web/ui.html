@@ -1581,7 +1581,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 /* One tooltip for the page, glass as the islands: a title's text, or the steps of a track. */
 #tip { position: fixed; z-index: 60; max-width: 300px; padding: 6px 10px; border-radius: 10px;
   font-size: calc(12px * var(--fs, 1)); line-height: 17px; font-variant-numeric: tabular-nums; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none;
-  opacity: 0; }
+  opacity: 0; background: color-mix(in srgb, var(--panel) 55%, transparent); } /* lighter glass than the islands: a glance, not a pane */
 /* It gathers out of a mist where it stands and melts back into it, the one the other run backwards: a cloud a
    little wider and higher settling into its place, torn into wisps by #fog's noise (fog() draws the noise in as
    it condenses and lets it out as it goes). */
