@@ -719,9 +719,9 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
 .fold:hover { color: var(--fg); background: none; } /* the row's own tint is its hover: a button's fill would be a tall bar behind the icon */
-/* An open epic: its agent's face peeks out of the open folder, a little smaller than it, its lower part inside, under the
-   folder's front edge (10 of the icon's 24 down); shut, the folder alone. */
-.fold.peek > .av { position: absolute; z-index: 1; top: -.75px; left: 3px; width: 12px; height: 12px; border-radius: 4px; font-size: calc(6px * var(--fs, 1)); clip-path: inset(0 0 4px 0); }
+/* An open epic: its agent's face peeks out of the open folder, a little smaller than it, over the folder's back, cut
+   along its front's edge (peekClip); shut, the folder alone. */
+.fold.peek > .av { position: absolute; z-index: 1; top: -1px; left: 4px; width: 11px; height: 11px; border-radius: 3.5px; font-size: calc(5.5px * var(--fs, 1)); }
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
 :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button)::before { content: ''; position: absolute; inset: -3px; }
 :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .fold) { position: relative; }
@@ -2424,8 +2424,7 @@ const GLYPHS = {
   ask: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
   mute: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
-  folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',
-  scheme: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
+  folderOpen: '<path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/>',  scheme: '<rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/>',
   // A scheme's node by its type: a running agent, a file, its settings, a skill, a package of code, data.
   tAgent: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
   tFile: '<path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/>', // an instruction: a scroll of text
@@ -2443,6 +2442,10 @@ const glyph = k => {
   g.innerHTML = GLYPHS[k] ?? ''; // a step this page no longer draws (jira) stays blank
   return g;
 };
+// peekClip: of an open epic's face, the part above the open folder's front edge, its stroke whole: the icon is drawn 15px
+// at 1.5px, 1px of the mark (folderOpen's front edge from 6,14 up to 9.24,10, across to 20,10 and down to 21.94,12.5,
+// its left side closing from 2,18), the face 11px at 4px, -1px. dy lowers the face into the folder.
+const peekClip = (dy = 0) => `polygon(0 -20px, 11px -20px, ${[[11, 8.79], [10, 7.5], [3.28, 7.5], [2.19, 8.19], [1.25, 10], [0, 11.25]].map(([x, y]) => `${x}px ${y - dy}px`).join(', ')})`;
 // roomOf: the room an agent is responsible for, not put away.
 const roomOf = n => allRooms.find(x => x.responsible === n && !x.archived);
 const atWork = r => r.responsible && isBusy(r.responsible) ? r.responsible : // a pipeline room: any of its staff, the agents of its responsible's role
@@ -3075,8 +3078,9 @@ function renderRooms(rooms, picked = false) {
     if (open && lobby.responsible) { // open, its agent's face peeks out of the folder; just opened, it climbs out, its cut staying on the folder's edge
       const face = avatar(lobby.responsible);
       fold.classList.add('peek');
-      fold.prepend(face);
-      if (unfolding === f && !still()) face.animate({transform: ['translateY(8px)', 'none'], clipPath: ['inset(0 0 12px 0)', 'inset(0 0 4px 0)']}, {duration: 420, delay: 60, easing: 'cubic-bezier(.34, 1.56, .64, 1)', fill: 'backwards'});
+      fold.append(face);
+      face.style.clipPath = peekClip();
+      if (unfolding === f && !still()) face.animate({transform: ['translateY(8px)', 'none'], clipPath: [peekClip(8), peekClip()], opacity: [0, 1, 1]}, {duration: 380, delay: 60, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'backwards'}); // its cut stays on the folder's edge
     }
     head.firstChild.replaceWith(fold);
     head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
