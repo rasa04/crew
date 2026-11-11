@@ -1140,6 +1140,9 @@ main.scheme #pinbar { display: none; }
 .files a.pic { display: block; line-height: 0; }
 .files a.pic img { max-width: min(360px, 60vw); max-height: 280px; border-radius: 10px; } /* not a % of the bubble: a bubble sized by its content would take the picture's full width */
 .files a.pic { cursor: zoom-in; }
+.files a.gdoc { display: block; line-height: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: #fff; transition: border-color .15s; } /* a page's top, as a card */
+.files a.gdoc:hover { border-color: var(--accent); }
+.files a.gdoc img { display: block; width: 260px; max-width: 60vw; height: 150px; object-fit: cover; object-position: top; }
 /* The picture viewer: the picture fitted to the window over a dimmed page, its name and the original in a corner;
    .full shows it at its own size, scrolling. A click beside the picture lands on the dialog itself and closes it. */
 #viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; outline: none; }
@@ -3501,7 +3504,8 @@ function feedOf(st, pane = false) {
           c.onclick = () => pickSpot(asks[1], true);
           text.prepend(c);
         }
-        const files = filesOf(rest);
+        const docs = gdocs(said), files = filesOf(rest) || (docs.length ? el('div', 'files') : null);
+        files?.append(...docs);
         const aside = kindOf[v.from] !== 'human' && (b.to || []).length > 0 && !forMe(b.to); // one agent to another: this human only overhears
         node = bubble(v, cont, aside ? 'aside' : '', text, files);
         const fold = aside && (text.textContent.length > 280 || text.children.length > 2); // overheard, a long one folds: the time stays under it
@@ -3636,6 +3640,25 @@ const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
 // filesOf shows a message's files: pictures in place, the rest to download.
 // A blob is named by its hash and the extension of its name, as the daemon
 // stores it.
+// gdocs: a Google Docs, Sheets or Slides link shows the top of its first page under the message. The picture comes
+// from Drive under the viewer's own Google sign-in: with none, or no access, there is none, and the page asks no more.
+const GDOC = /https:\/\/(?:docs|drive)\.google\.com\/(?:document|spreadsheets|presentation|file)\/d\/([\w-]{20,})[^\s<>)\]]*/g;
+const gdocSeen = new Map(); // id → whether its picture came, for the page's life: a feed drawn again shows it at once
+function gdocs(text) {
+  const ids = new Map();
+  for (const m of text.matchAll(GDOC)) if (!ids.has(m[1]) && gdocSeen.get(m[1]) !== false) ids.set(m[1], m[0]);
+  return [...ids].slice(0, 3).map(([id, url]) => {
+    const img = el('img');
+    [img.alt, img.referrerPolicy] = ['', 'no-referrer'];
+    const a = link(url, img, true);
+    a.className = 'gdoc';
+    a.hidden = !gdocSeen.get(id); // until it comes: one that never does takes no room
+    img.onload = () => { gdocSeen.set(id, true); a.hidden = false; };
+    img.onerror = () => { gdocSeen.set(id, false); a.remove(); };
+    img.src = `https://drive.google.com/thumbnail?id=${id}&sz=w520`;
+    return a;
+  });
+}
 function filesOf(files) {
   if (!files || !files.length) return null;
   return el('div', 'files', ...files.map(fileNode));
