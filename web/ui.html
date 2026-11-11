@@ -719,9 +719,9 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .fold svg, .fico svg { width: 15px; height: 15px; }
 .rooms li > .fold { align-self: stretch; height: auto; align-items: start; padding-top: 1px; } /* the whole head's height is its hit area, its icon by the title */
 .fold:hover { color: var(--fg); background: none; } /* the row's own tint is its hover: a button's fill would be a tall bar behind the icon */
-/* An open epic: its agent's face in the marks' column, as a room's, the open folder small at its corner; shut, the folder alone. */
-.fold.peek > .av { width: 18px; height: 18px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
-.fold.peek > svg { position: absolute; top: 12px; right: -5px; width: 10px; height: 10px; }
+/* An open epic: its agent's face peeks out of the open folder, a little smaller than it, its lower part inside, under the
+   folder's front edge (10 of the icon's 24 down); shut, the folder alone. */
+.fold.peek > .av { position: absolute; z-index: 1; top: -.75px; left: 3px; width: 12px; height: 12px; border-radius: 4px; font-size: calc(6px * var(--fs, 1)); clip-path: inset(0 0 4px 0); }
 /* Small controls take a finger's touch: a 24 px hit area around what they draw. */
 :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button)::before { content: ''; position: absolute; inset: -3px; }
 :is(.sortBtn, .watch .kick, .joinBtn, .roomActs button, .fold) { position: relative; }
@@ -3072,14 +3072,11 @@ function renderRooms(rooms, picked = false) {
     fold.onkeydown = e => e.stopPropagation(); // Enter folds, not opens the lobby
     fold.classList.add('lead');
     fold.append(glyph(open ? 'folderOpen' : 'folder'));
-    if (open && lobby.responsible) { // open, its agent's face is the mark, the folder at its corner; just opened, the face climbs out of it
+    if (open && lobby.responsible) { // open, its agent's face peeks out of the folder; just opened, it climbs out, its cut staying on the folder's edge
       const face = avatar(lobby.responsible);
       fold.classList.add('peek');
       fold.prepend(face);
-      if (unfolding === f && !still()) {
-        fold.lastChild.animate({transform: ['translate(-9px, -8px) scale(1.5)', 'none']}, {duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)'});
-        face.animate({transform: ['translate(9px, 7px) scale(.15)', 'none'], opacity: [0, 1]}, {duration: 420, delay: 90, easing: 'cubic-bezier(.34, 1.56, .64, 1)', fill: 'backwards'});
-      }
+      if (unfolding === f && !still()) face.animate({transform: ['translateY(8px)', 'none'], clipPath: ['inset(0 0 12px 0)', 'inset(0 0 4px 0)']}, {duration: 420, delay: 60, easing: 'cubic-bezier(.34, 1.56, .64, 1)', fill: 'backwards'});
     }
     head.firstChild.replaceWith(fold);
     head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
