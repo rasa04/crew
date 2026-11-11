@@ -1423,13 +1423,11 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
   body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend) { display: none; }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { display: none; }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadWrite { display: inline-flex; }
-  /* folded, a side shows a bubble that opens it, not its paperclip: two clips side by side read as one button twice */
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { display: none; }
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #roomWrite { display: inline-flex; pointer-events: auto; }
+  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { visibility: hidden; }
+  /* folded, a side is the bar's bare end: its paperclip beside the other's read as one button twice. A click in a pane
+     and a key bring its own box back (use) */
+  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { visibility: hidden; pointer-events: none; }
 }
-.icon.fold { display: none; align-self: flex-end; }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
@@ -1907,7 +1905,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
     <div id="spot" hidden><span class="t"></span><button class="icon x" type="button">×</button></div>
-    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><button id="roomWrite" class="icon fold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
 <div id="err" role="alert"></div>
@@ -1946,7 +1944,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     <div id="threadPins" hidden></div>
     <div id="threadSuggest" hidden></div>
     <ul id="threadAttached" hidden></ul>
-    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><button id="threadWrite" class="icon fold" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </section>
 <script>
@@ -2002,7 +2000,7 @@ const T = RU ? {
   took: f => f ? 'взяла' : 'взял', released: f => f ? 'освободила' : 'освободил', held: f => f ? 'держала' : 'держал', until: 'до', min: 'мин', h: 'ч', sec: 'с', thinking: 'думает', waitsAnswer: 'ждёт твоего ответа', waitsAnswerIn: r => 'вопрос тебе в ' + r, waitsOn: t => 'ждёт: ' + t, perm: 'ждёт разрешения', permIn: h => h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале', permTip: (n, h, t) => `${n} ${h ? `ждёт разрешения в окне «${h}»` : 'ждёт разрешения в терминале'}: ${t}`, seenBy: n => 'Увидели: ' + n, cardBy: f => f ? 'обновила документацию:' : 'обновил документацию:', pinnedBy: f => f ? 'закрепила сообщение' : 'закрепил сообщение', unpinnedBy: f => f ? 'открепила сообщение' : 'открепил сообщение',
   done: n => `Завершённые (${n})`, today: 'Сегодня', yesterday: 'Вчера',
   pasted: 'вставка',
-  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', toRoom: 'Написать в комнату', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
+  ctxOf: (p, t, w) => `контекст ${p}% · ${t} из ${w}`, kick: 'Убрать из комнаты', stopWatch: 'Остановить луп', attach: 'Прикрепить файл', picking: 'Жду файл…', remove: 'Убрать', tooBig: n => `${n}: файлы до 25 МБ`, pic: 'картинка', notHere: 'файл ещё не дошёл до этого устройства',
   withdrawn: 'снят', quoteMore: 'развернуть', quoteLess: 'свернуть', edited: 'изменено', original: 'исходное', version: n => `версия ${n}`, working: 'работает', workingAs: n => `${n} работает`, loadOne: {work: ['занят', 'занята'], chill: ['свободен', 'свободна'], off: ['неактивен', 'неактивна']},
   people_n: (n, l) => `${n} в комнате · слушают ${l}`, edit: 'Изменить', addField: 'Добавить поле', makeLead: 'Назначить ответственным', dropLead: 'Снять ответственного',
   makeLeadQ: n => `Ответственный — ${n}?`, makeLeadNote: was => (was ? `Сейчас — ${was}. ` : '') + 'Сообщения без тега будут уходить только этому агенту.',
@@ -2073,7 +2071,7 @@ const T = RU ? {
   took: () => 'took', released: () => 'released', held: () => 'held', until: 'until', min: 'min', h: 'h', sec: 's', thinking: 'thinking', waitsAnswer: 'waits for your answer', waitsAnswerIn: r => 'a question in ' + r, waitsOn: t => 'waits on: ' + t, perm: 'waits for permission', permIn: h => h ? `waits for permission in ${h}'s window` : 'waits for permission in the terminal', permTip: (n, h, t) => `${n} waits for permission ${h ? `in ${h}'s window` : 'in the terminal'}: ${t}`, seenBy: n => 'Seen by ' + n, cardBy: () => 'updated the docs:', pinnedBy: () => 'pinned a message', unpinnedBy: () => 'unpinned a message',
   done: n => `Finished (${n})`, today: 'Today', yesterday: 'Yesterday',
   pasted: 'pasted',
-  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', toRoom: 'Write to the room', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
+  ctxOf: (p, t, w) => `context ${p}% · ${t} of ${w}`, kick: 'Take out of the room', stopWatch: 'Stop the loop', attach: 'Attach a file', picking: 'Waiting for a file…', remove: 'Remove', tooBig: n => `${n}: files are up to 25 MB`, pic: 'picture', notHere: 'this file has not reached this device yet',
   withdrawn: 'withdrawn', quoteMore: 'show more', quoteLess: 'show less', edited: 'edited', original: 'original', version: n => `version ${n}`, working: 'working', workingAs: n => `${n} is working`, loadOne: {work: 'busy', chill: 'free', off: 'inactive'},
   people_n: (n, l) => `${n} here · ${l} listening`, edit: 'Edit', addField: 'Add field', makeLead: 'Make responsible', dropLead: 'Drop the responsible',
   makeLeadQ: n => `Make ${n} responsible?`, makeLeadNote: was => (was ? `Now ${was}. ` : '') + 'Untagged messages will go only to this agent.',
@@ -6869,9 +6867,9 @@ async function upload(f) {
 }
 const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
 $('#attachBtn').setAttribute('aria-label', T.attach);
-[$('#roomWrite').ariaLabel, $('#threadWrite').ariaLabel] = [T.toRoom, T.replyInThread];
-$('#roomWrite').onclick = () => text.focus();
-$('#threadWrite').onclick = () => $('#threadText').focus();
+// With a thread open, a click in a pane puts its box in use: the next key typed lands there, not in the other one.
+$('#feed').addEventListener('pointerdown', () => use(mainBox));
+$('#threadPane').addEventListener('pointerdown', () => use(threadBox));
 // While the file picker is open the box waits for it: a light runs round its rim, the clip swings, and it says what it waits for.
 const picking = on => $('#composer').classList.toggle('picking', on);
 $('#attachBtn').onmousedown = e => e.preventDefault(); // no focus: the parked box would slide off under the pointer and the click land elsewhere
