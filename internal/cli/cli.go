@@ -59,6 +59,7 @@ Usage:
                                              for a plugin's ROLE, or none idle, a new one
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
+  crew person                               the human: name, the name shown, she or he — how agents speak of and to them
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
   crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
                                              as the plugin names them, for eval; empty takes one off
@@ -617,8 +618,17 @@ func nameCmd(c *client.Client, pos []string) error {
 }
 
 func personCmd(c *client.Client, pos []string) error {
-	if len(pos) == 0 {
-		return errors.New("usage: crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD] (empty takes it off)")
+	if len(pos) == 0 { // the human: who agents speak to, and how (the mod tells its agents)
+		var who struct{ Name string }
+		var m map[string]fold.Person
+		if err := c.Get("/api/whoami", &who); err != nil {
+			return err
+		}
+		if err := c.Get("/api/people", &m); err != nil {
+			return err
+		}
+		p := m[who.Name]
+		return json.NewEncoder(os.Stdout).Encode(map[string]string{"name": who.Name, "display": p.Display, "gender": p.Gender})
 	}
 	if len(pos) == 1 {
 		var m map[string]fold.Person

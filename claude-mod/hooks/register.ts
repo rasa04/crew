@@ -121,6 +121,7 @@ type Mod = {
   restored?: boolean // the names saved for this session were listened to again, once per load of the module
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
   prefs?: { at: number; got: Prefs } // what subagents under Crew names run on
+  human?: { at: number; got: { name?: string; display?: string; gender?: string } } // who the agents' human is, and she or he
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
   warned: Set<string> // what the status line said the mod goes without (warn)
@@ -530,7 +531,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     if (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS) return false
     type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
     if (type === undefined || !ROLE.test(type)) return false
-    const prompt = `You take over as ${name}: your predecessor under this name ran its context full. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}`
+    const prompt = `You take over as ${name}: your predecessor under this name ran its context full. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
     const started = await $.agent.spawn({ description: name, prompt, subagentType: type })
@@ -566,6 +567,31 @@ async function tellHarness($: EngineInterface, m: Mod) {
 // names (crew agents), a role's own in place of them; a failure is nothing
 // set, until the next look.
 type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string> }
+
+// aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
+// person); nothing set, nothing said. Without it an agent guesses from the words it reads, and guesses wrong.
+export function humanLine(h: { name?: string; display?: string; gender?: string }): string {
+  const who = h.display || h.name
+  if (!who) return ''
+  if (h.gender === 'he') return ` Your human ${who} is a he: in Russian, of him and to him in the masculine (он сказал, ты сделал).`
+  if (h.gender === 'she') return ` Your human ${who} is a she: in Russian, of her and to her in the feminine (она сказала, ты сделала).`
+  return ''
+}
+
+async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
+  if (m.human === undefined || Date.now() - m.human.at > CACHE_MS) {
+    let got = {}
+    try {
+      const { exitCode, stdout } = await $.process.run(['crew', 'person'], { timeoutMs: ASK_MS })
+      const h = exitCode === 0 ? JSON.parse(stdout) : {}
+      if (typeof h.name === 'string' && h.name !== '') got = h // the human's record names them: an older crew prints none
+    } catch {
+      // the daemon is down or slow
+    }
+    m.human = { at: Date.now(), got }
+  }
+  return humanLine(m.human.got)
+}
 
 async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
   if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
@@ -863,7 +889,7 @@ export const register: Register = on => {
     if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
     // Said once: a call sent again with the words already in it goes as it is, so auto mode's review of it holds.
-    const add = speaks(m.people.get(call.description))
+    const add = speaks(m.people.get(call.description)) + await aboutHuman($, m)
     const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add) ? call.prompt + add : call.prompt
     const r = role ?? m.people.get(call.description)?.role
     const ran = await next({ ...e, effort: call.effort ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt })

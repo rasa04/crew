@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, forSubagent, frame, mayRun, speaks, split, tight } from './register'
+import { agentSpec, forSubagent, frame, humanLine, mayRun, speaks, split, tight } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -1242,4 +1242,10 @@ test('an event line drops its reader as the only addressee and folds what it ans
     .toBe('16:49 [r] rasa: ↩ orchestrator «чтение транскриптов для «×N».» а точно ли стоит? (re #1918c299)')
   const long = '> bot: ⏎ > ' + 'слово '.repeat(30) + '⏎ ok'
   expect(tight(long)).toMatch(/^↩ bot «.{59}…» ok$/)
+})
+
+test('the human\'s she or he is told to agents, nothing when unset', () => {
+  expect(humanLine({ name: 'rasa', display: 'Абдурасул', gender: 'he' })).toContain('Абдурасул is a he')
+  expect(humanLine({ name: 'rasa', gender: 'she' })).toContain('rasa is a she')
+  expect(humanLine({ name: 'rasa' })).toBe('')
 })
