@@ -1271,6 +1271,8 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .to { color: var(--accent-text); font-weight: 500; } /* whom it is for, said as a mention */
 .mention { color: var(--accent-text); font-weight: 500; }
 .timer { font-variant-numeric: tabular-nums; } /* a running clock keeps its width */
+/* A room named in a message: its topic up to a line's part, the rest in its tip; copied, it is whole */
+.roomRef { display: inline-block; max-width: min(22em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .roomRef .cq { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* quotes a copy carries, not drawn: the link already reads as a name */
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .mention.tag:hover, .to.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -2659,6 +2661,7 @@ function roomRefs(s) {
     const r = topicRoom(m[1]);
     if (!r) continue;
     const a = el('a', 'roomRef', el('span', 'cq', '«'), r.topic, el('span', 'cq', '»'));
+    a.title = r.topic;
     a.href = SHARED ? BASE + '?room=' + encodeURIComponent(r.name) : '/' + encodeURIComponent(r.name);
     a.onclick = e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(r.name); };
     f.append(s.slice(last, m.index), a);
@@ -2673,7 +2676,8 @@ function ticketLink(u, label) {
   const topic = key && (label ?? key).replace(/`/g, '') === key && allRooms.find(r => r.name === key)?.topic;
   if (!topic) return null;
   const a = link(u, topic);
-  a.title = key;
+  a.classList.add('roomRef');
+  a.title = `${topic} · ${key}`;
   return a;
 }
 function link(href, label, bare) {
