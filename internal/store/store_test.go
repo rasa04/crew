@@ -1469,6 +1469,34 @@ func TestAgentReplyFollowsThread(t *testing.T) {
 	}
 }
 
+// A thread an agent names, carried over from earlier talk, gives way to where its human has since spoken to it and
+// waits: the reply goes under their newest words. Once it answered there, or to another, the thread named stands.
+func TestAgentNamedThreadFollowsHuman(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("other")
+	thread := func(v View) string { var b struct{ Thread string }; json.Unmarshal(v.Body, &b); return b.Thread }
+	old := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot is the token needed?", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice no", Thread: old.ID})); got != old.ID {
+		t.Fatalf("the reply went to %q, not the thread named", got)
+	}
+	asked := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot and the account API?", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice not all of it", Thread: old.ID})); got != asked.ID {
+		t.Fatalf("the reply to the newest words went to %q, not under them", got)
+	}
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice one more thing on the token", Thread: old.ID})); got != old.ID {
+		t.Fatalf("a thread named after the words were answered went to %q", got)
+	}
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot and the widgets?", To: []string{"bot"}})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@other look at the token", Thread: old.ID})); got != old.ID {
+		t.Fatalf("words to another agent went to %q, not the thread named", got)
+	}
+	q := mustPost(t, s, "bot", "R-1", "ask", fold.AskBody{Text: "the widgets too?", To: []string{"alice"}, Thread: old.ID})
+	if got := thread(q); got == old.ID {
+		t.Fatal("a question to the human stayed in the old thread, away from where they asked")
+	}
+}
+
 // A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
 // in it; untagged, the human's reply goes to those who speak in it.
 func TestThread(t *testing.T) {
