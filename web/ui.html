@@ -4154,9 +4154,11 @@ function glideFrom(ref, y) {
 new ResizeObserver(dock).observe($('#composer'));
 // The on-screen keyboard takes the window's foot: the page keeps to what is left above it, the box over the keys and
 // the header on top, where a phone would pan the whole page up under them instead.
-if (window.visualViewport) {
+// The page fits above an on-screen keyboard: on a touch device alone. On a desktop the visual viewport is shorter than
+// the window for other reasons (a scrollbar, a find bar, a resize caught midway), and the page stayed cut short.
+if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
   const vv = visualViewport, fit = () => {
-    const keys = vv.scale < 1.01 && innerHeight - vv.height > 1;
+    const keys = vv.scale < 1.01 && innerHeight - vv.height > 80; // a keyboard, not a bar
     document.body.style.height = keys ? vv.height + 'px' : '';
     if (keys && scrollY) scrollTo(0, 0);
   };
