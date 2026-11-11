@@ -1409,6 +1409,21 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
 }
 #text { transition: opacity .3s; }
+/* A thread open beside the room: the room's box and the thread's are one bar along the bottom, the thread's edge their
+   seam. The one typed into stretches; the other, empty, folds to its paperclip against the seam. */
+@media (min-width: 1101px) {
+  body.threaded:not(.noroom) #composer { padding-right: 0; }
+  body.threaded:not(.noroom) #composer .box { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-color: transparent; }
+  body.threaded:not(.noroom) #threadForm { margin: 6px 12px max(18px, env(safe-area-inset-bottom)) 0; }
+  body.threaded:not(.noroom) #threadForm .box { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
+    transition: width .4s cubic-bezier(.2, .9, .25, 1), border-color .15s; width: 100%; box-sizing: border-box; overflow: hidden; }
+}
+@media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
+  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
+  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
+  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend) { display: none; }
+  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { margin-left: 0; }
+}
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
