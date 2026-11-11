@@ -3841,13 +3841,16 @@ function renderPinbar(st) {
   bar.onclick = bar.onkeydown = e => {
     if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    const li = log.querySelector(`li[data-id="${p.id}"]`);
-    if (li) {
+    const flash = li => {
+      if (!li) return;
       paneTo(li);
       li.classList.remove('flash');
       void li.offsetWidth; // the flash again on a second click
       li.classList.add('flash');
-    }
+    };
+    const li = log.querySelector(`li[data-id="${p.id}"]`);
+    if (li) flash(li);
+    else if (p.thread) openThread(p.thread).then(() => flash($('#threadLog').querySelector(`li[data-id="${p.id}"]`))); // said in a thread: it opens there
     pinAt++;
     renderPinbar(lastSt);
   };

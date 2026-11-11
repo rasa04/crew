@@ -105,11 +105,12 @@ type RoomState struct {
 
 // PinView: a pinned message or question as it reads now, its last edit's text.
 type PinView struct {
-	ID   string `json:"id"`
-	From string `json:"from"`
-	Kind string `json:"kind"`
-	TS   int64  `json:"ts"`
-	Text string `json:"text"`
+	ID     string `json:"id"`
+	From   string `json:"from"`
+	Kind   string `json:"kind"`
+	TS     int64  `json:"ts"`
+	Text   string `json:"text"`
+	Thread string `json:"thread,omitempty"` // said in a thread: the thread's first message
 }
 
 type MemberView struct {
@@ -117,8 +118,8 @@ type MemberView struct {
 	Kind      string `json:"kind"`
 	Muted     bool   `json:"muted,omitempty"`
 	Listening bool   `json:"listening,omitempty"`
-	Remote    bool   `json:"remote,omitempty"` // an agent on another device: its listening is not visible here
-	Of        string `json:"of,omitempty"`     // the person whose agent this is, when another person's
+	Remote    bool   `json:"remote,omitempty"`  // an agent on another device: its listening is not visible here
+	Of        string `json:"of,omitempty"`      // the person whose agent this is, when another person's
 	Display   string `json:"display,omitempty"` // the name people call it by, where it is not the handle
 }
 
@@ -1036,11 +1037,11 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	for _, id := range room.Pinned {
 		var p PinView
 		for _, r := range room.Log {
-			var b struct{ Text, Edits string }
+			var b struct{ Text, Edits, Thread string }
 			json.Unmarshal(r.Body, &b)
 			switch {
 			case r.ID == id:
-				p = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text}
+				p = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread}
 			case r.Kind == "msg" && b.Edits == id && p.ID != "":
 				p.Text = b.Text
 			}
