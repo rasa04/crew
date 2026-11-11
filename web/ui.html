@@ -3806,7 +3806,7 @@ function renderPinbar(st) {
     e.preventDefault();
     const li = log.querySelector(`li[data-id="${p.id}"]`);
     if (li) {
-      li.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+      paneTo(li);
       li.classList.remove('flash');
       void li.offsetWidth; // the flash again on a second click
       li.classList.add('flash');
@@ -3911,7 +3911,7 @@ function showEntry(id, quoted) {
   const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
   if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess, cutsOpen.add(cutKey(cut))];
   const part = quoted ? markWords(li.querySelector('.text'), quoted) : null;
-  (part ? part[0] : li).scrollIntoView({block: 'center', behavior: 'smooth'});
+  paneTo(part ? part[0] : li);
   if (part) return;
   li.classList.remove('flash');
   void li.offsetWidth;
@@ -4156,9 +4156,17 @@ new ResizeObserver(dock).observe($('#composer'));
 // the header on top, where a phone would pan the whole page up under them instead.
 // The page fits above an on-screen keyboard: on a touch device alone. On a desktop the visual viewport is shorter than
 // the window for other reasons (a scrollbar, a find bar, a resize caught midway), and the page stayed cut short.
-// The page itself never scrolls: its panes do. A jump to a message (scrollIntoView) scrolls every ancestor it can,
-// the viewport too, and the whole page rode up over an empty band; the viewport is put back at once.
-addEventListener('scroll', () => { if (scrollY || scrollX) scrollTo(0, 0); });
+// paneTo: an element brought into view by scrolling its own pane alone. scrollIntoView scrolls every ancestor it
+// can, the page too: a jump to a message rode the whole page up over an empty band.
+function paneTo(target, {block = 'center', smooth = true} = {}) {
+  let p = target.parentElement;
+  while (p && p !== document.body && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
+  if (!p || p === document.body) return;
+  const t = target.getBoundingClientRect(), r = p.getBoundingClientRect();
+  const off = t.top - r.top, top = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height > r.height ? p.scrollTop + off + t.height - r.height : p.scrollTop)
+    : p.scrollTop + off - (r.height - t.height) / 2;
+  p.scrollTo({top: Math.max(0, top), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'});
+}
 if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
   const vv = visualViewport, fit = () => {
     const keys = vv.scale < 1.01 && innerHeight - vv.height > 80; // a keyboard, not a bar
@@ -7338,7 +7346,7 @@ async function goFind(i) {
   const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
   if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess, cutsOpen.add(cutKey(cut))];
   lightFinds();
-  (CSS.highlights?.get('findOn')?.values().next().value?.startContainer.parentElement || li).scrollIntoView({block: 'center', behavior: still() ? 'auto' : 'smooth'});
+  paneTo(CSS.highlights?.get('findOn')?.values().next().value?.startContainer.parentElement || li, {smooth: !still()});
 }
 // lightFinds marks the words searched for wherever they stand in the feed, those in the find gone to apart.
 function lightFinds() {
