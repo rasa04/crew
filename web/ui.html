@@ -1431,10 +1431,11 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
   body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend) { display: none; }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { visibility: hidden; }
-  /* folded, a side is the bar's bare end: its paperclip beside the other's read as one button twice. A click in a pane
-     and a key bring its own box back (use) */
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { visibility: hidden; pointer-events: none; }
+  /* one paperclip on the bar: the room's peeks from its side of the seam, as with no thread open; the thread's shows
+     once its box is in use, the room's then gone: two side by side read as one button twice. A click in a pane and a
+     key bring its own box back (use) */
+  body.threaded:not(.noroom) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { visibility: hidden; }
+  body.threaded:not(.noroom):has(#threadForm .box:focus-within, #threadText:not(:empty)) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { visibility: hidden; pointer-events: none; }
 }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
