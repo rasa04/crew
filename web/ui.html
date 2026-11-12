@@ -7500,7 +7500,8 @@ async function drawThread(fresh) {
 // The thread's open questions to this human stand over its box, as the room's over the room's.
 function renderThreadPins() {
   const pins = $('#threadPins'), closed = new Set();
-  for (const v of threadVs) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
+  // closed by any entry of the room: a question asked again in another thread is gone from this one
+  for (const v of lastSt?.entries || threadVs) if (v.kind === 'answer') closed.add(v.body.ask); else if (v.kind === 'ask' && v.body.replaces) closed.add(v.body.replaces);
   const open = threadVs.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || []));
   if (threadAnswering && !open.some(v => v.id === threadAnswering.id)) threadAnswering = null;
   threadBox.text.dataset.ph = threadAnswering ? T.answerIn(shown(threadAnswering.from)) : T.threadPh;
