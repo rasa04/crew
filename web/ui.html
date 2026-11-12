@@ -1427,7 +1427,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
   body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend) { display: none; }
+  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend, #threadMic) { display: none; }
   /* one paperclip on the bar, the room's: it peeks from the room's side of the seam, as with no thread open, and stays
      there as the thread's box is used, attaching to the thread then (attachBtn): a clip of the thread's own jumped
      across the seam as its box took the focus. A click in a pane and a key bring its own box back (use) */
@@ -1545,6 +1545,10 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 :is(#text, #threadText) .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
 :is(#text, #threadText) .q .drop { background: none; color: var(--muted); }
 :is(#text, #threadText) .q .drop:hover { color: var(--fg); background: var(--hover); }
+.mic { align-self: flex-end; flex: none; transition: margin .18s, color .15s, background .15s; }
+.box:has(.send:disabled) .mic { margin-right: -42px; } /* nothing to send: it stands in the send button's place */
+.mic.on { color: var(--red); background: var(--red-bg); animation: connGlow 1.6s infinite; } /* listening */
+:is(#text, #threadText) .interim { opacity: .55; } /* heard, not yet sure */
 .send { width: 34px; height: 34px; padding: 0; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); flex: none; }
 .send:hover { background: var(--accent); filter: brightness(1.08); }
 /* The send button waits out of sight until there is something to send,
@@ -1910,7 +1914,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     <div id="suggest" hidden></div>
     <ul id="attached" hidden></ul>
     <div id="spot" hidden><span class="t"></span><button class="icon x" type="button">×</button></div>
-    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="attachBtn" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="fileInput" type="file" multiple hidden><div id="text" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Message"></div><button id="micBtn" class="icon mic" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button id="sendBtn" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </main>
 <div id="err" role="alert"></div>
@@ -1949,7 +1953,7 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
     <div id="threadPins" hidden></div>
     <div id="threadSuggest" hidden></div>
     <ul id="threadAttached" hidden></ul>
-    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadMic" class="icon mic" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </section>
 <script>
@@ -1995,6 +1999,7 @@ const T = RU ? {
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
   pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
+  mic: 'Сказать голосом', micStop: 'Остановить диктовку', micErr: {'not-allowed': 'Браузер не дал микрофон: разреши его странице', 'service-not-allowed': 'Распознавание речи выключено в браузере или системе', 'audio-capture': 'Микрофон не найден', network: 'Распознаванию речи нужна сеть'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
   noRooms: 'Комнат пока нет. Они появятся, когда кто-то напишет: например, агент после «зайди в crew».',
   placeholder: ['Комната слушает', 'Пиши — все прочтут'], placeholderTo: n => [`${n} на проводе`, `${n} ждёт ценных указаний`, `Пиши — ${n} прочтёт`, `${n} слушает, говори`], placeholderDeaf: n => `${n} сейчас не слушает — оставь записку`,
@@ -2066,6 +2071,7 @@ const T = RU ? {
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
   pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
+  mic: 'Dictate', micStop: 'Stop dictation', micErr: {'not-allowed': 'The browser gave no microphone: allow it for this page', 'service-not-allowed': 'Speech recognition is off in the browser or the system', 'audio-capture': 'No microphone found', network: 'Speech recognition needs the network'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
   noRooms: 'No rooms yet. They appear when someone writes — e.g. an agent after it joins Crew.',
   placeholder: ['The room is listening', 'Type away — everyone reads it'], placeholderTo: n => [`${n} is on the line`, `${n} awaits wise orders`, `Type away — ${n} reads it`, `${n} is listening`], placeholderDeaf: n => `${n} is not listening — leave a note`,
@@ -6003,7 +6009,7 @@ function beforeCaret() {
 }
 // edited: a picture taken out of the text is no longer attached.
 function edited() {
-  if (!/\S/.test(text.textContent) && !text.querySelector('.blk')) text.replaceChildren(); // a leftover <br> or line breaks alone: empty
+  if (!/\S/.test(text.textContent) && !text.querySelector('.blk, .interim')) text.replaceChildren(); // a leftover <br> or line breaks alone: empty; words still being heard stay
   attached = attached.filter(f => !f.n || text.querySelector(`.pic[data-n="${f.n}"]`));
   showAttached(); suggest(); ready();
 }
@@ -7104,6 +7110,52 @@ tip($('#infoBtn'), T.details);
 tip($('#backBtn'), T.back);
 $('#backBtn').onclick = () => go(HOME);
 tip($('#sendBtn'), T.send);
+// Dictation: the box's words by voice, heard by the browser's own recognition (Chrome, Edge, Safari, Opera); a browser
+// without it (Firefox), or a page on plain http other than this machine's, has no microphone to give: no button there.
+// What is being heard stands greyed at the caret; once heard for sure it is the box's words, sent like typed ones.
+const Hear = window.SpeechRecognition || window.webkitSpeechRecognition;
+let hearing = null; // {rec, b, mic, part}: the box listened for, its button, the words not yet sure
+for (const [b, mic] of [[mainBox, $('#micBtn')], [threadBox, $('#threadMic')]]) {
+  if (!Hear || !isSecureContext) break;
+  mic.hidden = false;
+  tip(mic, T.mic);
+  mic.onclick = () => hearing?.b === b ? hearing.rec.stop() : listen(b, mic);
+  b.form.addEventListener('submit', () => { if (hearing?.b === b) hearing.rec.abort(); }, true); // sent: what is still heard goes nowhere
+}
+function listen(b, mic) {
+  hearing?.rec.abort();
+  const rec = new Hear(), part = el('span', 'interim');
+  [rec.lang, rec.continuous, rec.interimResults] = [RU ? 'ru-RU' : navigator.language || 'en-US', true, true];
+  hearing = {rec, b, mic, part};
+  use(b);
+  b.text.focus();
+  const sel = getSelection(); // the caret's place in the box, or its end
+  if (!sel.rangeCount || !b.text.contains(sel.anchorNode)) { sel.selectAllChildren(b.text); sel.collapseToEnd(); }
+  const at = sel.getRangeAt(0);
+  at.deleteContents(); // words picked in the box are said anew
+  at.insertNode(part);
+  at.setStartAfter(part); at.collapse(true); sel.removeAllRanges(); sel.addRange(at); // the caret after what is heard: no word stays picked
+  const said = () => b.text.dispatchEvent(new Event('input', {bubbles: true}));
+  rec.onresult = e => {
+    let sure = '', maybe = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) (e.results[i].isFinal ? (sure += e.results[i][0].transcript) : (maybe += e.results[i][0].transcript));
+    const before = part.previousSibling?.textContent || '', gap = s => s && before && !/\s$/.test(before) ? ' ' + s.trimStart() : s;
+    if (sure) part.before(document.createTextNode(gap(sure)));
+    part.textContent = gap(maybe);
+    said();
+  };
+  rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') $('#err').textContent = T.micErr[e.error] || e.error; };
+  rec.onend = () => {
+    if (hearing?.rec !== rec) return;
+    part.replaceWith(document.createTextNode(part.textContent)); // the last words not yet sure stay as they were heard
+    b.text.normalize();
+    hearing = null;
+    tip(mic, T.mic);
+    said();
+  };
+  try { rec.start(); } catch (err) { $('#err').textContent = err.message; hearing = null; part.remove(); return; }
+  tip(mic, T.micStop, true);
+}
 $('#down').setAttribute('aria-label', T.latest); // no tooltip: an arrow down says it
 const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
