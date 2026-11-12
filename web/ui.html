@@ -2811,10 +2811,14 @@ function answerControls(a, field = true) {
 }
 
 // Questions for this human are answered in their rooms; the list only marks
-// those rooms, and the tab title counts them.
+// those rooms, and the tab's icon counts them in a badge: a narrow tab cut a count in the title to «(1) C».
+const favicon = $('link[rel=icon]'), ICON = favicon.getAttribute('href');
 function renderInbox() {
   const n = inbox.length + Object.keys(asking).length; // a prompt in a session's window waits on this human too
-  document.title = (n ? `(${n}) ` : '') + 'Crew';
+  document.title = n ? `Crew (${n})` : 'Crew';
+  const badge = `<circle cx='45' cy='19' r='19' fill='#e5484d' stroke='#1f1c28' stroke-width='4'/><text x='45' y='${n > 9 ? 27 : 29}' font-family='system-ui,sans-serif' font-size='${n > 9 ? 21 : 28}' font-weight='700' fill='#fff' text-anchor='middle'>${n > 9 ? '9+' : n}</text>`;
+  const href = n ? ICON.replace(/%3C\/svg%3E$/, encodeURIComponent(badge) + '%3C/svg%3E') : ICON;
+  if (favicon.getAttribute('href') !== href) favicon.setAttribute('href', href);
 }
 
 // View preferences of this browser: the order rooms were dragged into and
