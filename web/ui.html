@@ -1412,6 +1412,9 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @media (hover: hover) and (pointer: fine) { /* a touch screen has no key to bring it back: there the box stays, as a messenger's does */
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 46px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { pointer-events: auto; }
+#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty):has(#micBtn:not([hidden])) { transform: translateX(calc(100% + var(--gut) - 84px)); } /* the microphone peeks beside the clip */
+#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { order: -2; }
+#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #micBtn { order: -1; margin-right: 0; pointer-events: auto; }
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
 }
 #text { transition: opacity .3s; }
@@ -1426,6 +1429,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 }
 @media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
   body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
+  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty):has(#micBtn:not([hidden])) { transform: translateX(calc(100% - 84px)); }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend, #threadMic) { display: none; }
   /* one paperclip on the bar, the room's: it peeks from the room's side of the seam, as with no thread open, and stays
@@ -7114,19 +7118,20 @@ tip($('#sendBtn'), T.send);
 // without it (Firefox), or a page on plain http other than this machine's, has no microphone to give: no button there.
 // What is being heard stands greyed at the caret; once heard for sure it is the box's words, sent like typed ones.
 const Hear = window.SpeechRecognition || window.webkitSpeechRecognition;
-let hearing = null; // {rec, b, mic, part}: the box listened for, its button, the words not yet sure
+let hearing = null; // {rec, b, part, held}: the box listened for, the words not yet sure, whether Space holds it
 for (const [b, mic] of [[mainBox, $('#micBtn')], [threadBox, $('#threadMic')]]) {
   if (!Hear || !isSecureContext) break;
   mic.hidden = false;
   tip(mic, T.mic);
-  mic.onclick = () => hearing?.b === b ? hearing.rec.stop() : listen(b, mic);
+  b.mic = mic;
+  mic.onclick = () => hearing?.b === b ? hearing.rec.stop() : listen(b);
   b.form.addEventListener('submit', () => { if (hearing?.b === b) hearing.rec.abort(); }, true); // sent: what is still heard goes nowhere
 }
-function listen(b, mic) {
+function listen(b, held = false) {
   hearing?.rec.abort();
-  const rec = new Hear(), part = el('span', 'interim');
+  const rec = new Hear(), part = el('span', 'interim'), mic = b.mic;
   [rec.lang, rec.continuous, rec.interimResults] = [RU ? 'ru-RU' : navigator.language || 'en-US', true, true];
-  hearing = {rec, b, mic, part};
+  hearing = {rec, b, part, held};
   use(b);
   b.text.focus();
   const sel = getSelection(); // the caret's place in the box, or its end
@@ -7156,6 +7161,24 @@ function listen(b, mic) {
   try { rec.start(); } catch (err) { $('#err').textContent = err.message; hearing = null; part.remove(); return; }
   tip(mic, T.micStop, true);
 }
+// Space held down dictates, as a walkie-talkie: in a box once the key repeats (a tap stays a space), anywhere off a
+// field or a button after a moment; let go, the words stay in the box.
+let holdTimer = 0;
+document.addEventListener('keydown', e => {
+  if (e.code !== 'Space' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || !box.mic || box.mic.hidden) return;
+  if (e.target === mainBox.text || e.target === threadBox.text) {
+    if (!e.repeat) return;
+    e.preventDefault();
+    if (!hearing) { document.execCommand('delete'); listen(box, true); } // the space the press typed gives way to the words
+    return;
+  }
+  if (e.target.closest?.('button, a, input, textarea, select, summary, label, [contenteditable], [tabindex]') || !box.text.offsetParent) return;
+  e.preventDefault();
+  if (!e.repeat && !holdTimer) holdTimer = setTimeout(() => { holdTimer = 0; if (!hearing) listen(box, true); }, 250);
+});
+const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; if (hearing?.held) hearing.rec.stop(); };
+document.addEventListener('keyup', e => { if (e.code === 'Space') letGo(); });
+addEventListener('blur', letGo); // the key let go in another window
 $('#down').setAttribute('aria-label', T.latest); // no tooltip: an arrow down says it
 const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
