@@ -3541,9 +3541,10 @@ function feedOf(st, pane = false) {
         if (ans && ans.from === v.from) {
           bub.append(el('div', 'answer gone', el('b', '', '✕ ' + T.withdrawn), el('div', 'md', md(ans.body.text)), stamp(ans.ts)));
         } else if (ans) { // the answer under it, in a line: what was said after it is in its thread
-          const said = el('div', 'md', md(ans.body.text));
+          const pics = sentWith(ans, threads[v.id]).flatMap(r => r.body.files); // the pictures given with it show in it: the feed hides their message
+          const said = el('div', 'md', md(pics.length && PICTURE_ANSWER.includes(ans.body.text) ? '' : ans.body.text));
           for (const q of said.querySelectorAll(':scope > blockquote')) quoteHead(q, authors, entries); // a quote in it is headed as in a message
-          bub.append(el('div', 'answer', el('b', '', '✓ ' + shown(ans.from)), said), stamp(v.ts));
+          bub.append(el('div', 'answer', el('b', '', '✓ ' + shown(ans.from)), said, filesOf(pics)), stamp(v.ts));
         } else if (swapped) {
           bub.append(el('div', 'answer gone', el('b', '', T.askedAgain)), stamp(v.ts));
         } else {
