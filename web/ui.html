@@ -1431,11 +1431,10 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
   body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; }
   body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend) { display: none; }
-  /* one paperclip on the bar: the room's peeks from its side of the seam, as with no thread open; the thread's shows
-     once its box is in use, the room's then gone: two side by side read as one button twice. A click in a pane and a
-     key bring its own box back (use) */
-  body.threaded:not(.noroom) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) #threadAttach { visibility: hidden; }
-  body.threaded:not(.noroom):has(#threadForm .box:focus-within, #threadText:not(:empty)) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { visibility: hidden; pointer-events: none; }
+  /* one paperclip on the bar, the room's: it peeks from the room's side of the seam, as with no thread open, and stays
+     there as the thread's box is used, attaching to the thread then (attachBtn): a clip of the thread's own jumped
+     across the seam as its box took the focus. A click in a pane and a key bring its own box back (use) */
+  body.threaded:not(.noroom) #threadAttach { display: none; }
 }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
@@ -6921,7 +6920,11 @@ $('#threadPane').addEventListener('pointerdown', () => use(threadBox));
 // While the file picker is open the box waits for it: a light runs round its rim, the clip swings, and it says what it waits for.
 const picking = on => $('#composer').classList.toggle('picking', on);
 $('#attachBtn').onmousedown = e => e.preventDefault(); // no focus: the parked box would slide off under the pointer and the click land elsewhere
-$('#attachBtn').onclick = () => { use(mainBox); text.dataset.pick = T.picking; picking(true); $('#fileInput').click(); };
+$('#attachBtn').onclick = () => {
+  // a thread beside the room keeps one paperclip on the bar, this one: while the thread's box is in use it attaches there
+  if (getComputedStyle($('#threadAttach')).display === 'none' && $('#threadForm .box').matches(':focus-within, :has(#threadText:not(:empty))')) return $('#threadAttach').click();
+  use(mainBox); text.dataset.pick = T.picking; picking(true); $('#fileInput').click();
+};
 $('#fileInput').onchange = () => { picking(false); use(mainBox); attach($('#fileInput').files); $('#fileInput').value = ''; };
 $('#fileInput').addEventListener('cancel', () => picking(false));
 addEventListener('focus', () => setTimeout(() => picking(false), 400)); // where the picker has no cancel: the window back is the picker gone
