@@ -7124,7 +7124,9 @@ for (const [b, mic] of [[mainBox, $('#micBtn')], [threadBox, $('#threadMic')]]) 
   mic.hidden = false;
   tip(mic, T.mic);
   b.mic = mic;
-  mic.onclick = () => hearing?.b === b ? hearing.rec.stop() : listen(b);
+  const toggle = () => hearing?.b === b ? halt() : listen(b);
+  mic.onmousedown = e => { e.preventDefault(); toggle(); }; // at the press: the parked box slides in under the pointer, a click would miss
+  mic.onclick = e => { if (!e.detail) toggle(); }; // a key on the focused button
   b.form.addEventListener('submit', () => { if (hearing?.b === b) hearing.rec.abort(); }, true); // sent: what is still heard goes nowhere
 }
 function listen(b, held = false) {
@@ -7150,14 +7152,18 @@ function listen(b, held = false) {
     said();
   };
   rec.onerror = e => { if (e.error !== 'aborted' && e.error !== 'no-speech') $('#err').textContent = T.micErr[e.error] || e.error; };
-  rec.onend = () => {
+  rec.onstart = () => { hearing && (hearing.started = true); };
+  rec.onend = done;
+  function done() {
     if (hearing?.rec !== rec) return;
     part.replaceWith(document.createTextNode(part.textContent)); // the last words not yet sure stay as they were heard
     b.text.normalize();
     hearing = null;
     tip(mic, T.mic);
     said();
-  };
+  }
+  hearing.done = done;
+  setTimeout(() => { if (hearing?.rec === rec && !hearing.started) { $('#err').textContent = T.micErr['not-allowed']; halt(); } }, 4000); // never began: no microphone given
   try { rec.start(); } catch (err) { $('#err').textContent = err.message; hearing = null; part.remove(); return; }
   tip(mic, T.micStop, true);
 }
@@ -7176,7 +7182,16 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   if (!e.repeat && !holdTimer) holdTimer = setTimeout(() => { holdTimer = 0; if (!hearing) listen(box, true); }, 250);
 });
-const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; if (hearing?.held) hearing.rec.stop(); };
+// halt: the button lets go at once; words still on their way come for a moment, then it is over either way
+function halt() {
+  const h = hearing;
+  if (!h) return;
+  tip(h.b.mic, T.mic);
+  if (!h.started) { h.rec.abort(); h.done(); return; }
+  h.rec.stop();
+  setTimeout(() => { if (hearing === h) { h.rec.abort(); h.done(); } }, 1500);
+}
+const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; if (hearing?.held) halt(); };
 document.addEventListener('keyup', e => { if (e.code === 'Space') letGo(); });
 addEventListener('blur', letGo); // the key let go in another window
 $('#down').setAttribute('aria-label', T.latest); // no tooltip: an arrow down says it
