@@ -4537,7 +4537,11 @@ function leadButton(name, lead) {
 }
 
 let peopleOrder = []; // the room's people as last drawn
+let infoRoom = ''; // the room the panel last showed: another room's panel comes up in place, without a glide
 function renderInfo(st) {
+  // A section that comes or goes above («В работе» as a task starts or ends) moves the rest: they glide there, not jump.
+  const tops = infoRoom === st.name && !still() ? new Map([...document.querySelectorAll('aside > section')].map(s => [s, s.hidden ? null : s.getBoundingClientRect().top])) : null;
+  infoRoom = st.name;
   // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
   // Me, the responsible, the orchestrator, other people, then agents by what
@@ -4654,6 +4658,12 @@ function renderInfo(st) {
   $('#done').hidden = !finished.length;
   $('#done summary').textContent = T.done(finished.length);
   $('#done ul').replaceChildren(...finished.map(task));
+  for (const [s, y] of tops || []) {
+    if (s.hidden) continue;
+    const d = y === null ? 0 : y - s.getBoundingClientRect().top, ease = {duration: 280, easing: 'cubic-bezier(.2, .9, .25, 1)'};
+    if (y === null) s.animate([{opacity: 0}, {opacity: 1}], ease); // one just come fades in where it stands
+    else if (d) s.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], ease);
+  }
 
   if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
   // A Jira task's MRs have a place of their own, empty until its agent fills it; a room with no ticket has none.
