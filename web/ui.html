@@ -2649,10 +2649,10 @@ function rich(text) {
       if (who && name !== 'all') taggable(node, name); // a click tags them in the composer, as their name over a message does
       re.lastIndex = at + 1 + name.length;
     }
-    f.append(roomRefs(text.slice(last, at)), node);
+    f.append(nameRefs(text.slice(last, at)), node);
     last = re.lastIndex;
   }
-  f.append(roomRefs(text.slice(last)));
+  f.append(nameRefs(text.slice(last)));
   return f;
 }
 // urlLabel names what a bare URL points at: a pipeline, a merge request, a
@@ -2671,6 +2671,24 @@ function urlLabel(u) {
 // whoever can open it; copied, it is the topic in quotes. Rooms with no topic, and pipeline rooms, stay as written.
 const ROOM_KEY = /(?<![\w/-])([A-Z][A-Z0-9]*-\d+)(?![\w-])/g;
 const topicRoom = k => allRooms.find(r => r.name === k && r.topic && !r.step);
+// nameRefs: a participant's bare handle in the text (auditor-4) shows as the name people know it by (Нурлан), as its
+// tag does, and tags it at a click; a handle inside a word, a path or a code span stays as it is.
+let handleRe = null, handleKey = '';
+function nameRefs(s) {
+  const names = Object.keys(people).filter(n => people[n].display && people[n].display !== n).sort((a, b) => b.length - a.length);
+  if (names.join() !== handleKey) [handleKey, handleRe] = [names.join(), names.length ? new RegExp(`(?<![A-Za-z0-9_@./-])(${names.map(n => n.replace(/[.-]/g, '\\$&')).join('|')})(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])`, 'g') : null];
+  if (!s || !handleRe) return roomRefs(s);
+  const f = document.createDocumentFragment();
+  let last = 0;
+  for (const m of s.matchAll(handleRe)) {
+    const n = taggable(el('span', 'mention' + (m[1] === me ? ' me' : ''), shown(m[1])), m[1]);
+    n.title = '@' + m[1];
+    f.append(roomRefs(s.slice(last, m.index)), n);
+    last = m.index + m[1].length;
+  }
+  f.append(roomRefs(s.slice(last)));
+  return f;
+}
 function roomRefs(s) {
   if (!s || !s.match(ROOM_KEY)) return s;
   const f = document.createDocumentFragment();

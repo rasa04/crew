@@ -498,8 +498,13 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000']]))
 })
 
-test('a crew subagent the session did not join over MCP still gets its kind as its role, and nothing else', async ($, on) => {
-  const called: unknown[] = [], ran: string[][] = []
+test('a crew subagent the session does not hear gets its kind as its role and is heard from then on; a helper is not', async ($, on) => {
+  const clock = mock.clock(on)
+  const called: unknown[] = [], ran: string[][] = [], watched: string[][] = []
+  on('process.spawn', async function* (_$, e) {
+    watched.push(e.argv)
+    return { value: { code: 0, signal: null } }
+  })
   on('tool.call', { tool: 'Agent' }, (_$, e) => {
     const { effort, description, prompt } = e as { effort?: string; description?: string; prompt?: string }
     called.push({ description, effort, prompt })
@@ -513,6 +518,8 @@ test('a crew subagent the session did not join over MCP still gets its kind as i
   await $.tool.call({ tool: 'Agent', description: 'look around', prompt: 'go', subagent_type: 'Explore' })
   expect(ran).toContainEqual(['crew', 'person', 'khariton', 'role=task'])
   expect(ran.filter(a => a[1] === 'person' && a[2] === 'look around')).toEqual([])
+  await clock.advance(50) // the names heard in a moment are batched first
+  expect(watched).toEqual([['crew', 'watch', '--for', 'khariton']]) // else its events reach no one, and the page shows it away
   expect(called).toEqual([
     { description: 'khariton', effort: undefined, prompt: 'go' },
     { description: 'look around', effort: undefined, prompt: 'go' },

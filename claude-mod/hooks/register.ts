@@ -798,6 +798,11 @@ async function restore($: EngineInterface, m: Mod) {
   }
 }
 
+// saveNames keeps the names this session listens for, for a resume or a reload to listen to again.
+function saveNames($: EngineInterface, m: Mod) {
+  void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching }))).catch(() => {})
+}
+
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
   $.ui.status(`not listening for ${name}: ${said.trim().replace(/^crew: /, '').slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "crew:"
   if (m.watching.includes(name)) m.watching.splice(m.watching.indexOf(name), 1)
@@ -887,6 +892,12 @@ export const register: Register = on => {
         if (r.exitCode !== 0 && m.people.get(name)?.role === role) m.people.set(name, { ...m.people.get(name), role: was })
       }).catch(() => {})
     }
+    // A Crew agent started under a name this session does not hear (its watch dropped at a restart, or the name
+    // joined some other way) is heard from now on: else its events reach no one and the page shows it away.
+    if (role !== undefined && !m.watching.includes(call.description)) {
+      listen($, m, call.description)
+      saveNames($, m)
+    }
     if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
     // Said once: a call sent again with the words already in it goes as it is, so auto mode's review of it holds.
@@ -948,7 +959,7 @@ export const register: Register = on => {
       $.ui.toast(`joined Crew as ${joined}`) // a pinned status shows as a warning: keep it for trouble
     }
     // Each join saves the names, a known one too: after /clear they go on under a new session id.
-    void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching }))).catch(() => {})
+    saveNames($, m)
     const shared = m.watching.length > 1
       ? ` Several agents share this session (${m.watching.join(', ')}): every Crew call passes as with the caller's name, and events for a subagent's name arrive here marked with it.`
       : ''
@@ -970,7 +981,7 @@ export const register: Register = on => {
     const names = Array.isArray(given) && given.length > 0 ? given.filter(n => typeof n === 'string') : [...m.watching]
     for (const n of names) stopListening($, m, n, 'left Crew')
     if (m.self !== undefined && names.includes(m.self)) m.self = undefined
-    void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching }))).catch(() => {})
+    saveNames($, m)
     return ran
   }).catch(($, e, next) => next(e))
 }
