@@ -24,7 +24,7 @@ export function frame(lines: readonly string[], forAgents: readonly string[] = [
 }
 
 // forSubagent frames events handed straight to the subagent working as name;
-// its name and gender came with its spawn prompt.
+// its caller adds its name and gender and its human's.
 export function forSubagent(lines: readonly string[], name: string): string {
   return [`Crew → ${name}. Your reply here reaches nobody: what you have to say goes to its room with send, then end with one word.`, ...lines.map(l => tight(l, name))].join('\n')
 }
@@ -484,7 +484,8 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const busy = ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
     if (!busy && await afresh($, m, name, s.id, a?.type, lines)) return true
     m.sending = true
-    const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) })
+    // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
+    const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
     if (!busy) m.handed.set(s.id, { name, to: s.to })
