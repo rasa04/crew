@@ -4575,11 +4575,13 @@ function renderInfo(st) {
   // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
   // Me, the responsible, the orchestrator, other people, then agents by what
-  // they are up to: at work, asking this human, waiting on something, idle;
-  // by the name people see within each. Agents not listening, the responsible
-  // and the orchestrator too, stand apart under them, as a messenger's offline.
+  // they are up to: asking this human, waiting on something, idle; by the name
+  // people see within each. Thinking moves no one: an agent starts and ends a
+  // turn every minute, and its row jumped up and back down each time — the
+  // line under its name says it. Agents not listening, the responsible and the
+  // orchestrator too, stand apart under them, as a messenger's offline.
   const away = m => m.kind !== 'human' && !m.remote && !m.listening;
-  const up = m => isBusy(m.name) ? 0 : inbox.some(a => a.from === m.name) ? 1 : (roomOf(m.name) || {}).wait ? 2 : m.listening ? 3 : 4;
+  const up = m => inbox.some(a => a.from === m.name) ? 1 : (roomOf(m.name) || {}).wait ? 2 : m.listening ? 3 : 4;
   const rank = m => m.name === me ? 0 : m.name === lead ? 1 : orch(m.name) ? 2 : m.kind === 'human' ? 3 : 4 + up(m);
   const held = $('#people').matches(':hover') ? peopleOrder : []; // pointed at, it keeps still, as the room list does
   const at = n => held.indexOf(n);
