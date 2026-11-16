@@ -1408,26 +1408,14 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
 }
 #text { transition: opacity .3s; }
-/* A thread open beside the room: the room's box and the thread's are one bar along the bottom, the thread's edge their
-   seam. The one typed into stretches; the other, empty, folds to its paperclip against the seam. */
+/* A thread open beside the room: each pane's box is whole, its clip, words and microphone in one frame. The room's,
+   parked empty, hides whole there: its clip peeking at the thread's edge stood apart from the box it attaches to. A
+   click in the room's pane and a key bring it back (use). */
 @media (min-width: 1101px) {
-  body.threaded:not(.noroom) #composer { padding-right: 0; }
-  body.threaded:not(.noroom) #composer .box { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-color: transparent; }
-  body.threaded:not(.noroom) #threadForm { margin: 6px 12px max(18px, env(safe-area-inset-bottom)) 0; }
-  body.threaded:not(.noroom) #threadForm .box { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
-    transition: width .4s cubic-bezier(.2, .9, .25, 1), border-color .15s; width: 100%; box-sizing: border-box; overflow: hidden; }
+  body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); }
 }
 @media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
-  /* the folded box stands as tall as the one in use beside it (--*-box-h, set as they resize): one bar, not a stub;
-     and only its clip shows, the box in use has its own microphone */
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% - 46px)); min-height: var(--thread-box-h, 0px); }
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #micBtn { display: none; }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) { width: 46px; padding-left: 6px; min-height: var(--room-box-h, 0px); }
-  body.threaded:not(.noroom):has(#composer .box:focus-within, #text:not(:empty)) #threadForm:not(.dropping) .box:not(:focus-within):has(#threadText:empty) :is(#threadText, #threadSend, #threadMic) { display: none; }
-  /* one paperclip on the bar, the room's: it peeks from the room's side of the seam, as with no thread open, and stays
-     there as the thread's box is used, attaching to the thread then (attachBtn): a clip of the thread's own jumped
-     across the seam as its box took the focus. A click in a pane and a key bring its own box back (use) */
-  body.threaded:not(.noroom) #threadAttach { display: none; }
+  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { visibility: hidden; }
 }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
@@ -6927,8 +6915,6 @@ $('#threadPane').addEventListener('pointerdown', () => use(threadBox));
 const picking = on => $('#composer').classList.toggle('picking', on);
 $('#attachBtn').onmousedown = e => e.preventDefault(); // no focus: the parked box would slide off under the pointer and the click land elsewhere
 $('#attachBtn').onclick = () => {
-  // a thread beside the room keeps one paperclip on the bar, this one: while the thread's box is in use it attaches there
-  if (getComputedStyle($('#threadAttach')).display === 'none' && $('#threadForm .box').matches(':focus-within, :has(#threadText:not(:empty))')) return $('#threadAttach').click();
   use(mainBox); text.dataset.pick = T.picking; picking(true); $('#fileInput').click();
 };
 $('#fileInput').onchange = () => { picking(false); use(mainBox); attach($('#fileInput').files); $('#fileInput').value = ''; };
@@ -7135,10 +7121,6 @@ tip($('#sendBtn'), T.send);
 // Dictation: the box's words by voice, heard by the browser's own recognition (Chrome, Edge, Safari, Opera); a browser
 // without it (Firefox), or a page on plain http other than this machine's, has no microphone to give: no button there.
 // What is being heard stands greyed at the caret; once heard for sure it is the box's words, sent like typed ones.
-// The room's box and the thread's are one bar: each one's height is the other's when folded (the threaded CSS).
-// Each box's height is set on the other box, which stands as tall when folded: set on the body it was the whole page's style anew.
-const boxH = new ResizeObserver(es => { for (const e of es) { const inThread = !!e.target.closest('#threadForm'); (inThread ? mainBox : threadBox).form.querySelector('.box').style.setProperty(inThread ? '--thread-box-h' : '--room-box-h', e.borderBoxSize[0].blockSize + 'px'); } });
-for (const b of [mainBox, threadBox]) boxH.observe(b.form.querySelector('.box'));
 const Hear = window.SpeechRecognition || window.webkitSpeechRecognition;
 let hearing = null; // {rec, b, part, held}: the box listened for, the words not yet sure, whether Space holds it
 for (const [b, mic] of [[mainBox, $('#micBtn')], [threadBox, $('#threadMic')]]) {
