@@ -3913,7 +3913,9 @@ function quoting(v, thread) {
 // unfold: the button that opens a .cut body and folds it back, there only
 // while the body is cut short: it is measured once it is laid out, and again as it changes.
 const folds = new ResizeObserver(es => { // a button that comes after the feed went to its end moves the end: the feed follows, as for a picture
-  for (const e of es) e.target.nextElementSibling.hidden = !e.target.classList.contains('open') && e.target.scrollHeight <= e.target.clientHeight + 1;
+  // every block measured before any button shows or hides: a measure after a change lays the whole page out again, a room of many folds took seconds
+  const whole = es.map(e => !e.target.classList.contains('open') && e.target.scrollHeight <= e.target.clientHeight + 1);
+  es.forEach((e, i) => { e.target.nextElementSibling.hidden = whole[i]; });
   toEnd();
 });
 function unfold(body) {
