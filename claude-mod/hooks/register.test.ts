@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, forSubagent, frame, humanLine, mayRun, speaks, split, tight } from './register'
+import { agentSpec, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -306,6 +306,47 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   // Events the orchestrator hands over in the mod's frame are answered in Crew again.
   await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: forSubagent(['09:05 [t-1] rasa → sub-1: and this'], 'sub-1') })
   expect((await $.prompt.submit({ text: back })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
+})
+
+test('a stop, a cancel or «срочно» is urgent in a message alone, and not in a report of one', () => {
+  for (const t of ['стопай тесты', 'бля отмен', 'срочно я сказал', '@kay стоп, rasa отменил', 'остановись', 'Stop the run', 'хватит'])
+    expect([t, urgent(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, true])
+  for (const t of ['тесты остановлены', 'rasa отменил тесты', 'не срочно, глянь потом', 'стопроцентно так', 'ок'])
+    expect([t, urgent(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, false])
+  expect(urgent('18:08 [S-1] card by kay: wait=стоп')).toBe(false)
+  expect(urgent('18:08 [S-1] kay: Тесты остановлены, стоп сказал')).toBe(true)
+})
+
+test('an urgent message stops its subagent mid-command and wakes it with it; any other waits for the command', async ($, on) => {
+  quick(on)
+  const sent: unknown[] = [], stopped: unknown[] = []
+  let status = 'running'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    sent.push((e as { message?: unknown }).message)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('tool.call', { tool: 'TaskStop' }, (_$, e) => {
+    stopped.push((e as { task_id?: unknown }).task_id)
+    status = 'killed'
+    return { result: { content: [{ type: 'text', text: 'stopped' }] } }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status }] }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name !== 'sub-1') return
+    yield { stream: 'stdout', text: '18:06 [t-1] rasa → sub-1: и ещё кейс 7\n' }
+    await new Promise(resolve => setTimeout(resolve, 300))
+    yield { stream: 'stdout', text: '18:07 [t-1] rasa → sub-1: стопай тесты\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(sent.length).toBe(2))
+  expect(stopped).toEqual(['ag1'])
+  expect(sent).toEqual([
+    forSubagent(['18:06 [t-1] rasa → sub-1: и ещё кейс 7'], 'sub-1'),
+    expect.stringContaining(forSubagent([CUT, '18:07 [t-1] rasa → sub-1: стопай тесты'], 'sub-1')),
+  ])
 })
 
 test('an event that names the session itself reaches it, though a subagent took it too; one to all stays the subagent\'s', async ($, on) => {

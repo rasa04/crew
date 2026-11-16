@@ -499,6 +499,37 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   }
 }
 
+// URGENT: words that stop an agent at once, in a message's own text: a stop, a cancel, «срочно». Whole words and
+// the imperative alone: a report of a stop («отменил», «остановлены») stops nobody, nor «стопроцентно» or «не срочно».
+export const URGENT = /(?<![\p{L}\p{N}])(?<!не )(?:стоп(?:ай|айте|ни|ните)?|останови(?:сь|те|тесь)?|отмен(?:а|и|ите|яй)?|срочно|хватит|прекрати(?:те)?|stop|abort)(?![\p{L}\p{N}])/iu
+
+// urgent: the line is a message, whoever it is from, whose text holds such a word.
+export const urgent = (line: string) => URGENT.test(/^\S+ \[[^\]]+\] [^\s:]+(?: → [^:]+)?: (.*)$/s.exec(line)?.[1] ?? '')
+
+// CUT: what the agent stopped for an urgent message reads first.
+export const CUT = 'You were stopped mid-command for the urgent message below: before anything else, see what the cut command left half done.'
+
+// pinch stops the subagent at work as name, mid-command: handed over by SendMessage, an urgent message waited for its
+// command to end, a test run or a build minutes long. The events go to it next and wake it where it stood, its
+// context whole. False when it was not at work or could not be stopped: the events go as any.
+async function pinch($: EngineInterface, m: Mod, name: string): Promise<boolean> {
+  try {
+    const s = await subagent($, m, name)
+    if (s === undefined) return false
+    const busy = async () => ['running', 'waiting'].includes(String((await $.agent.list()).find(x => x.id === s.id)?.status))
+    if (!await busy()) return false
+    const r = await $.tool.call({ tool: 'TaskStop', task_id: s.id })
+    if (r.deny !== undefined || r.isError === true) {
+      $.ui.status(`${name} not stopped for an urgent message: TaskStop refused`)
+      return false
+    }
+    for (let i = 0; i < 30 && await busy(); i++) await $.clock.sleep(100) // stopped, it is resumed by the send, not queued on
+    return true
+  } catch {
+    return false
+  }
+}
+
 // FRESH_AT: an idle subagent's context past this, and its next events start a
 // successor from its journal instead of waking it (afresh).
 // Each call of a turn re-reads the whole context; a successor starts at ~80k (prompt, tools, skills 45-68k, journal 7k, room tail 4k, measured), so 150k halves each call's read: replayed over 53 crew agents' transcripts it saves ~13% of input (120k ~15%, 200k ~7%), ~8% with a 100k successor where 120k falls to ~4%, and is half the roles' 300k windows.
@@ -669,7 +700,10 @@ async function flush($: EngineInterface, m: Mod) {
   }
   for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
   const taken = new Set<string>() // agents whose subagent took their events
-  for (const [agent, got] of perAgent) if (await toSubagent($, m, agent, got)) taken.add(agent)
+  for (const [agent, got] of perAgent) {
+    const cut = got.some(urgent) && await pinch($, m, agent)
+    if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got)) taken.add(agent)
+  }
   const prompts = new Map<string, string[]>() // whose → lines, in the order they came
   for (const [line, names] of lines) {
     const agents = [...names].filter(n => n !== m.self)
