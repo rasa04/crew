@@ -942,6 +942,10 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
   background: linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   -webkit-mask: linear-gradient(#000 45%, transparent); mask: linear-gradient(#000 45%, transparent); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px + var(--pinbar, 0px)) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header and the pinned bar, the last the composer */
+/* Only the messages in sight are laid out: a room opens in a tenth of a second, not a quarter, and a change lays out what shows.
+   One first drawn as the reader scrolls back grows from its guess: the browser keeps what they read in place then (.back). */
+#log > li { content-visibility: auto; contain-intrinsic-size: auto 90px; }
+#log.back { overflow-anchor: auto; }
 #dayPill { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 /* A room's scheme is its ground: from under the header's island to the window's foot, wall to wall, the talk lying
@@ -1181,11 +1185,11 @@ main.scheme #pinbar { display: none; }
 .msg.flash { --wash: color-mix(in srgb, var(--accent) 18%, transparent); animation: flash 1.6s ease-out; }
 @media (prefers-reduced-motion: no-preference) { .msg.flash .bubble { animation: lift .5s cubic-bezier(.2, .8, .2, 1); } }
 mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: quoted 2.4s ease-out forwards; }
-.bubble:has(.files a.pic) { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
-.bubble:has(.files a.pic) > .head, .bubble:has(.files a.pic) > .meta { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
-.bubble:has(.files a.pic) .text > :not(.files, .pics) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
-.bubble:has(.files a.pic) .text > :first-child:not(.files, .pics), .bubble:has(.files a.pic) > .head { padding-top: 2px; }
-.bubble:has(.files a.pic) .files a.pic img { border-radius: 12px; }
+.bubble.withPic { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
+.bubble.withPic > .head, .bubble.withPic > .meta { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
+.bubble.withPic .text > :not(.files, .pics) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
+.bubble.withPic .text > :first-child:not(.files, .pics), .bubble.withPic > .head { padding-top: 2px; }
+.bubble.withPic .files a.pic img { border-radius: 12px; }
 @keyframes flash { /* the shadow carries the wash sideways, the feed's own scroll box cuts it at its edges, the clip keeps it to the row's height */
   from, 35% { background-color: var(--wash); box-shadow: 0 0 0 100vmax var(--wash); clip-path: inset(-4px -100vmax); }
   to { background-color: transparent; box-shadow: 0 0 0 100vmax transparent; clip-path: inset(-4px -100vmax); }
@@ -2673,10 +2677,13 @@ const ROOM_KEY = /(?<![\w/-])([A-Z][A-Z0-9]*-\d+)(?![\w-])/g;
 const topicRoom = k => allRooms.find(r => r.name === k && r.topic && !r.step);
 // nameRefs: a participant's bare handle in the text (auditor-4) shows as the name people know it by (Нурлан), as its
 // tag does, and tags it at a click; a handle inside a word, a path or a code span stays as it is.
-let handleRe = null, handleKey = '';
+let handleRe = null, handleOf = null; // the handles' pattern, made once per people read: not for each of a feed's thousands of words
 function nameRefs(s) {
-  const names = Object.keys(people).filter(n => people[n].display && people[n].display !== n).sort((a, b) => b.length - a.length);
-  if (names.join() !== handleKey) [handleKey, handleRe] = [names.join(), names.length ? new RegExp(`(?<![A-Za-z0-9_@./-])(${names.map(n => n.replace(/[.-]/g, '\\$&')).join('|')})(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])`, 'g') : null];
+  if (handleOf !== people) {
+    handleOf = people;
+    const names = Object.keys(people).filter(n => people[n].display && people[n].display !== n).sort((a, b) => b.length - a.length);
+    handleRe = names.length ? new RegExp(`(?<![A-Za-z0-9_@./-])(${names.map(n => n.replace(/[.-]/g, '\\$&')).join('|')})(?![A-Za-z0-9_/-]|\\.[A-Za-z0-9])`, 'g') : null;
+  }
   if (!s || !handleRe) return roomRefs(s);
   const f = document.createDocumentFragment();
   let last = 0;
@@ -3402,7 +3409,7 @@ function renderFeed(st) {
   settle(st);
   stackLines();
   reopen();
-  if (atEnd) { stick = true; log.scrollTop = log.scrollHeight; }
+  if (atEnd) { stick = true; log.classList.remove('back'); log.scrollTop = log.scrollHeight; }
   $('#down').hidden = atEnd;
 }
 // feedOf draws a room's entries as its feed shows them. pane: a thread's, in its pane: all of them there, the feed's
@@ -3452,6 +3459,7 @@ function feedOf(st, pane = false) {
   const bubble = (v, cont, cls, ...kids) => {
     const mine = v.from === me, kind = kindOf[v.from];
     const b = el('div', 'bubble ' + cls, ...kids);
+    if (b.querySelector('.files a.pic')) b.classList.add('withPic'); // a class, not :has(): that made every change in the feed restyle it all
     if (!mine && !cont) {
       const who = taggable(el('span', 'who', shown(v.from)), v.from);
       who.style.setProperty('--hue', hue(v.from));
@@ -4883,7 +4891,8 @@ async function loadRoom() {
   headButtons();
   if (!SHARED) for (const invite of [false, true]) showShare(false, invite).catch(() => {});
   const name = room;
-  if (seenStates.has(name) && lastSt?.name !== name) show(seenStates.get(name)); // a room looked at before shows at once, then comes fresh
+  const cached = seenStates.has(name) && lastSt?.name !== name ? seenStates.get(name) : null;
+  if (cached) show(cached); // a room looked at before shows at once, then comes fresh
   roomFetch?.abort(); // another room picked meanwhile: its 300 entries need not come
   roomFetch = new AbortController();
   const st = await api(`/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), null, roomFetch.signal).catch(e => {
@@ -4892,10 +4901,11 @@ async function loadRoom() {
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
   if (!st) return; // left for another room
+  const same = cached && lastSt === cached && JSON.stringify(st) === JSON.stringify(cached); // nothing new since: not drawn twice, a hitch a second after the room came
   seenStates.delete(name); // the rooms looked at last, five of them
-  seenStates.set(name, st);
+  seenStates.set(name, same ? cached : st);
   if (seenStates.size > 5) seenStates.delete(seenStates.keys().next().value);
-  if (name === room) show(st); // another room was picked meanwhile
+  if (name === room && !same) show(st); // another room was picked meanwhile
 }
 const seenStates = new Map(); // room → its state when last fetched
 const roomLimit = new Map(); // room → how many entries its reader scrolled back to; 300 at first
@@ -7150,7 +7160,8 @@ tip($('#sendBtn'), T.send);
 // without it (Firefox), or a page on plain http other than this machine's, has no microphone to give: no button there.
 // What is being heard stands greyed at the caret; once heard for sure it is the box's words, sent like typed ones.
 // The room's box and the thread's are one bar: each one's height is the other's when folded (the threaded CSS).
-const boxH = new ResizeObserver(es => { for (const e of es) document.body.style.setProperty(e.target.closest('#threadForm') ? '--thread-box-h' : '--room-box-h', e.borderBoxSize[0].blockSize + 'px'); });
+// Each box's height is set on the other box, which stands as tall when folded: set on the body it was the whole page's style anew.
+const boxH = new ResizeObserver(es => { for (const e of es) { const inThread = !!e.target.closest('#threadForm'); (inThread ? mainBox : threadBox).form.querySelector('.box').style.setProperty(inThread ? '--thread-box-h' : '--room-box-h', e.borderBoxSize[0].blockSize + 'px'); } });
 for (const b of [mainBox, threadBox]) boxH.observe(b.form.querySelector('.box'));
 const Hear = window.SpeechRecognition || window.webkitSpeechRecognition;
 let hearing = null; // {rec, b, part, held}: the box listened for, the words not yet sure, whether Space holds it
@@ -7241,6 +7252,7 @@ log.onscroll = () => {
   // Scrolled back at all, nothing pulls the reader down. Only back: a picture
   // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
   stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
+  log.classList.toggle('back', !stick);
   lastTop = log.scrollTop;
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });
   $('#down').hidden = stick;
