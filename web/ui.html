@@ -1297,24 +1297,14 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .watch:not(.off) .av.loop .run, .av.loop.live .run { animation: bob .28s ease-in-out infinite alternate; }
 @keyframes turn { to { transform: rotate(360deg); } }
 @keyframes bob { to { transform: translateY(-.6px); } }
-/* Agents live like the loops' hamsters: one at work hops, and what it wears on its head moves; open eyes blink now
-   and then, one face at a time (blink() below). */
+/* Agents live like the loops' hamsters: one at work hops, its open eyes blink now and then, one face at a time (blink()
+   below). What it wears holds still, and so does a face in the feed: a shape moving inside a picture is drawn again by
+   the page itself, sixty times a second, and a room of them kept the fans going; a whole face hopping is the screen's
+   own work. */
 .av.face.live { animation: hop 1.2s ease-in-out infinite; }
+:is(#log, #threadLog) .av.face.live { animation: none; }
 @keyframes hop { 50% { transform: translateY(-1.5px); } }
 .av.face, .av.face * { animation-delay: var(--born, 0s) !important; } /* over every shorthand above: see avatar() */
-.av.face.live .bulb { animation: glow .9s ease-in-out infinite alternate; }
-.av.face.live .prop { transform-origin: 16px 3px; animation: whirl .3s linear infinite; }
-.av.face.live .sprout { transform-origin: 16px 9px; animation: sway 1.2s ease-in-out infinite alternate; }
-.av.face.live .hat { transform-origin: 16px 9px; animation: tilt .7s ease-in-out infinite alternate; }
-.av.face.live .bowtie { transform-origin: 16px 6px; animation: beat .8s ease-in-out infinite; }
-.av.face.live .phones { transform-origin: 16px 19px; animation: beat .5s ease-in-out infinite; }
-.av.face.live .halo { animation: hover 1.4s ease-in-out infinite alternate; }
-@keyframes beat { 50% { transform: scale(1.12); } }
-@keyframes glow { to { opacity: .3; } }
-@keyframes whirl { 50% { transform: scaleX(-1); } }
-@keyframes sway { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
-@keyframes tilt { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
-@keyframes hover { to { transform: translateY(-1.2px); } }
 /* A question carries its answer, or the way to give one. */
 .bubble.ask.need { background: var(--amber-bg); } /* waits for this human's decision */
 .asks { display: inline-flex; align-items: center; gap: 4px; align-self: center; height: 18px; padding: 0 7px 0 5px; border-radius: 999px; background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); font-size: calc(11px * var(--fs, 1)); font-weight: 600; white-space: nowrap; }
@@ -1461,16 +1451,16 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 .meta .seen .av + .av { margin-left: -4px; }
 #doing { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: var(--gut); right: var(--gut); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
 #doing .row { pointer-events: auto; }
-/* A row floats like a drop of glass: it rises in from a blur and springs, bobs
-   and gives a little as it hangs there, and colour runs round its rim; each in
-   a phase of its own (--i), and it sinks away when done. The rim is a conic
-   gradient under the row's fill, showing in a 1px ring round it; it turns whole,
-   on the compositor: smooth, and nothing is painted again each frame (an angle
-   animated in the gradient itself was, and kept the page from ever going idle). */
+/* A row hangs like a drop of glass: it rises in from a blur and springs, colour
+   runs round its rim, each in a phase of its own (--i), and it sinks away when
+   done. The rim is a conic gradient under the row's fill, showing in a 1px ring
+   round it; it turns whole, on the compositor: smooth, and nothing is painted
+   again each frame (an angle animated in the gradient itself was, and kept the
+   page from ever going idle). The row holds still under it: bobbing as well, it
+   had the page draw both itself, sixty times a second. */
 #doing .row { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 7px; max-width: 100%; min-width: 0; box-sizing: border-box; height: 26px; line-height: 18px; padding: 4px 12px 4px 10px; /* one height whatever it says: a row a fraction taller moved the feed */ border-radius: 999px;
-  font-size: calc(12px * var(--fs, 1)); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); will-change: translate, scale; /* no backdrop blur: redrawn each frame it floats, it made the feed lag */
-  animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both, rowFloat 4.2s ease-in-out infinite;
-  animation-delay: 0s, calc(var(--i, 0) * -.9s); }
+  font-size: calc(12px * var(--fs, 1)); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); /* no backdrop blur: redrawn each frame the rim turns, it made the feed lag */
+  animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both; }
 #doing .row::before { content: ''; position: absolute; z-index: -2; left: 50%; top: 50%; width: calc(100% + 60px); aspect-ratio: 1; transform: translate(-50%, -50%); /* wide enough to cover the row at any turn */
   background: conic-gradient(color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent));
   animation: rowFlow 5s linear infinite; animation-delay: calc(var(--i, 0) * -1.3s); }
@@ -1478,7 +1468,6 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing .row.out { animation: rowOut .4s ease-in forwards; }
 @keyframes rowIn { from { opacity: 0; transform: translateY(12px) scale(.86); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes rowOut { to { opacity: 0; transform: translateY(8px) scale(.9); filter: blur(5px); } }
-@keyframes rowFloat { 0%, 100% { translate: 0 0; scale: 1 1; } 30% { translate: 0 -2.5px; scale: 1.008 .985; } 62% { translate: 0 -.8px; scale: .994 1.01; } }
 @keyframes rowFlow { to { transform: translate(-50%, -50%) rotate(1turn); } }
 #doing b { flex: none; color: var(--fg); font-weight: 600; }
 #doing code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: calc(12px * var(--fs, 1))/18px var(--mono); color: var(--fg); }
@@ -1487,9 +1476,9 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #doing span.think { font-style: italic; }
 /* A click shows the whole call, wrapped; another folds it back. A row is a thing to press, not text to select. */
 #doing .row { cursor: pointer; -webkit-user-select: none; user-select: none; touch-action: none; }
-/* A row taken off and put anywhere: it hangs there for its agent, over the page; held, it stops bobbing. */
+/* A row taken off and put anywhere: it hangs there for its agent, over the page. */
 #doing .row.free { position: fixed; z-index: 20; max-width: min(560px, calc(100vw - 16px)); }
-#doing .row.held { cursor: grabbing; animation-play-state: paused; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
+#doing .row.held { cursor: grabbing; box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
 #doing .row.open { height: auto; align-items: flex-start; border-radius: 13px; }
 #doing .row.open::after { border-radius: 12px; }
 #doing .row.open code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1499,6 +1488,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
    it starts, a star turns for a skill, a wrench works for the rest. */
 .act { flex: none; width: 15px; height: 15px; color: var(--green); overflow: visible; }
 #doing .act { animation: actPop .45s cubic-bezier(.2, .9, .3, 1.6) both; } /* a new kind of call pops its face in */
+#people .act * { animation: none; } /* in the people's list a call's face holds still */
+#doing .act * { animation-iteration-count: 2; } /* over the feed it plays twice as a new kind of call comes, then holds: a shape moving inside a picture is drawn by the page itself each frame, and kept it busy for as long as an agent worked */
 @keyframes actPop { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
 .act.think { color: var(--accent-text); }
 .act * { transform-box: fill-box; transform-origin: center; }
@@ -1877,6 +1868,10 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   .clk .sec { transition: none; }
   #tip.on, #tip.out { animation: none; }
 }
+/* A window in the background holds still: what moves only for the eye waits until the window is looked at again, and the
+   page draws nothing meanwhile. Left open beside the work, it drew sixty frames a second all day and kept the fans going. */
+body.away :is(.av, .av *, .act *, .mood, .mood *, .dots i, .bar i, .loadHead i, .ctile i, #pins, #threadPins),
+body.away .node::after, body.away #doing .row::before { animation-play-state: paused !important; }
 </style>
 </head>
 <body class="noroom booting">
@@ -2621,7 +2616,7 @@ function avatar(name, kind, pic) {
 // blink: now and then one face in sight closes its eyes, or slides its shades down its nose. One short animation in a
 // while: a blink running for ever on every face kept a weak machine repainting them each frame, its scroll stuttering.
 setInterval(() => {
-  if (document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (document.hidden || !document.hasFocus() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const faces = [...document.querySelectorAll('.av.face :is(.blinky, .peek .shades)')].filter(g => { const r = g.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
   const g = faces[Math.floor(Math.random() * faces.length)];
   if (!g) return;
@@ -7242,6 +7237,8 @@ function halt() {
 const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; if (hearing?.held) halt(); };
 document.addEventListener('keyup', e => { if (e.code === 'Space') letGo(); });
 addEventListener('blur', letGo); // the key let go in another window
+for (const t of ['blur', 'focus']) addEventListener(t, e => document.body.classList.toggle('away', e.type === 'blur')); // body.away: a window in the background holds still
+document.body.classList.toggle('away', !document.hasFocus());
 $('#down').setAttribute('aria-label', T.latest); // no tooltip: an arrow down says it
 const log = $('#log');
 let stick = true; // the reader is at the newest: the feed keeps them there as it grows
