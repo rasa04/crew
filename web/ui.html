@@ -714,6 +714,21 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #roomTabs[data-dir="l"] .drop { transition-duration: .3s, .55s; transition-delay: 0s, .06s; }
 @media (prefers-reduced-motion: reduce) { #roomTabs .drop { transition: none; } }
 #roomTabs .count { font-variant-numeric: tabular-nums; }
+/* The room's people and what it spent: two tabs in one head, the room switch's drop under the one shown; with nothing spent, the plain heading. */
+#sideTabs { display: contents; }
+#sideTabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; background: none; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; cursor: default; }
+#sideTabs .drop { display: none; }
+#sideTabs.duo { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; flex: 1; margin: -4px 0; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(12px * var(--fs, 1)); }
+#sideTabs.duo button { position: relative; z-index: 1; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 999px; padding: 3px 9px; white-space: nowrap; color: var(--muted); cursor: pointer; transition: color .3s; }
+#sideTabs.duo button:hover { color: var(--fg); }
+#sideTabs.duo button.on { color: var(--accent-text); font-weight: 600; }
+#sideTabs.duo .n { opacity: 1; color: inherit; font-weight: inherit; }
+#sideTabs.duo .drop { display: block; position: absolute; top: 0; bottom: 0; left: 0; right: calc(50% + 2px); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 14px -6px var(--accent); pointer-events: none; transition: left .5s cubic-bezier(.5, 0, .2, 1.25), right .5s cubic-bezier(.5, 0, .2, 1.25); }
+#sideTabs.duo[data-side="spent"] .drop { left: calc(50% + 2px); right: 0; }
+#sideTabs.duo[data-dir="r"] .drop { transition-duration: .55s, .3s; transition-delay: .06s, 0s; }
+#sideTabs.duo[data-dir="l"] .drop { transition-duration: .3s, .55s; transition-delay: 0s, .06s; }
+@media (prefers-reduced-motion: reduce) { #sideTabs .drop { transition: none; } }
 #roomTabs svg { width: 14px; height: 14px; flex: none; }
 .fold { grid-row: span 2; align-self: stretch; flex: none; display: grid; place-items: center; width: 18px; background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; border-radius: 6px; }
 .fold svg, .fico svg { width: 15px; height: 15px; }
@@ -1912,8 +1927,7 @@ body.away .node::after, body.away #doing .row::before { animation-play-state: pa
   <section id="tasksSec"><h3><span data-t="inWork"></span><span id="tasksN" class="n"></span></h3><ul id="tasks" class="cards"></ul><details id="done"><summary></summary><ul class="cards"></ul></details></section>
   <section id="leasesSec"><h3><span data-t="leases"></span></h3><ul id="leases" class="cards"></ul></section>
   <section id="watchSec" hidden><h3><span data-t="watches"></span></h3><ul id="watches"></ul></section>
-  <section><h3><span data-t="people"></span><span id="peopleN" class="n"></span></h3><ul id="people"></ul></section>
-  <section id="spentSec" hidden><h3><span data-t="spent"></span></h3><div id="spent"></div></section>
+  <section><h3><span id="sideTabs"><button type="button" data-side="people"><span data-t="people"></span><span id="peopleN" class="n"></span></button><button type="button" data-side="spent" hidden><span data-t="spent"></span></button><i class="drop"></i></span></h3><ul id="people"></ul><div id="spent" hidden></div></section>
   <template id="ic-edit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.17 6.81a1 1 0 0 0-3.99-3.99L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/><path d="m15 5 4 4"/></svg></template>
   <template id="ic-copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></template>
   <template id="ic-sliders"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg></template>
@@ -2841,6 +2855,7 @@ const prefs = {
 };
 let order = prefs.get('order') || [], seen = prefs.get('seen'), allRooms = [], dragged = null;
 let closed = prefs.get('closed') || {}; // folders folded away in this browser
+let sideShown = prefs.get('sideShown') === 'spent' ? 'spent' : 'people'; // the room's panel shows its people or what it spent
 let awayShown = prefs.get('awayShown') === true; // the list shows the rooms put away, not those at work
 let unfolding = ''; // the folder or status block just opened: drawn open, its rooms slide out
 let folderSort = prefs.get('folderSort') || {}; // folder → {by, up} picked in this browser, '' all rooms'; it orders what stands right in it, its rooms and folders, not the rooms of those folders; unpicked, by time
@@ -7692,7 +7707,7 @@ function spentTree(top) {
 const tok1 = n => { const [d, u] = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : n >= 1e3 ? [1e3, 'k'] : [1, '']; return u ? (n / d).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + u : String(n); };
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), own = spent.rooms[room], lead = lastSt?.card.responsible;
-  if (!r || r.step) { $('#spentSec').hidden = true; return; }
+  if (!r || r.step) { sideTabs(false); return; }
   // Each figure for the room and, after a slash, for it with the rooms under it: time at work, the price in dollars by
   // each model's own price, the tokens and their parts as they are, by count; then who spent what under it, and how
   // long the task is on its step.
@@ -7716,8 +7731,27 @@ function renderSpent() {
   const who = tree ? [el('div', 'subsHead', T.whoSpent), el('ul', 'whoSpent', ...tree.list.slice().sort((a, b) => by(b.v) - by(a.v)).slice(0, 6).map(x =>
     el('li', '', avatar(x.who, 'agent'), el('span', 'nm', shown(x.who)), el('span', 'rm', x.room.topic || x.room.name), el('span', 'pc', share(by(x.v), by(tree))))))] : [];
   const kids = [sums && head, sums, unpriced, ...made, ...who].filter(Boolean); // how long the task stands on its step, the header tells
-  $('#spentSec').hidden = !kids.length;
   $('#spent').replaceChildren(...kids);
+  sideTabs(kids.length > 0);
+}
+// sideTabs: the people and the costs as two tabs when there is something spent; the drop flows to the one picked.
+function sideTabs(duo) {
+  const t = $('#sideTabs'), side = duo ? sideShown : 'people';
+  t.classList.toggle('duo', duo);
+  t.querySelector('[data-side="spent"]').hidden = !duo;
+  $('#people').hidden = side !== 'people';
+  $('#spent').hidden = side !== 'spent';
+  for (const b of t.querySelectorAll('button')) {
+    const on = duo && b.dataset.side === side;
+    b.classList.toggle('on', on);
+    if (duo) b.setAttribute('aria-pressed', String(on)); else b.removeAttribute('aria-pressed');
+    b.onclick = duo ? () => { sideShown = b.dataset.side; prefs.set('sideShown', sideShown); sideTabs(true); } : null;
+  }
+  if (duo && t.dataset.side && t.dataset.side !== side) {
+    t.dataset.dir = side === 'spent' ? 'r' : 'l';
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) t.querySelector('.drop').animate([{scale: '1 1'}, {scale: '1.04 .8', offset: .45}, {scale: '.98 1.06', offset: .75}, {scale: '1 1'}], {duration: 560, easing: 'ease-out'});
+  }
+  t.dataset.side = side;
 }
 
 // The daemon counts today's prompt cache every 5 minutes; asking more often
