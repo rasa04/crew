@@ -162,3 +162,22 @@ func TestCardExtraFieldsLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestCardWaitOneLine(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	set := func(v string) error {
+		_, err := tryPost(s, "", "R-1", "card", fold.CardBody{Fields: map[string]string{"wait": v}})
+		return err
+	}
+	if err := set("rasa: принять тикет"); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []string{"- rasa: одно\n- QA: другое", strings.Repeat("ж", fold.WaitMax+1)} {
+		if err := set(v); err == nil || !strings.Contains(err.Error(), "one line") {
+			t.Errorf("wait %.20q: %v", v, err)
+		}
+	}
+	if err := set(""); err != nil {
+		t.Fatal(err)
+	}
+}
