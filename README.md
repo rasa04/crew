@@ -51,6 +51,18 @@ What the command gets:
 | `CREW_NOW` | where things stand, shown on the page |
 | `CREW_CHECKS` | what it asks when, `[{"url": …, "next": unix ms}]`, shown on the page |
 
+### A browser
+
+Agents and plugins' scripts open pages in Crew's browser: Playwright's headless shell, one per profile (an agent's name by default), its login kept, closed after 3 h unused. It is no Chrome: nothing stands in for the person's in the Dock. It needs Node.js; Playwright goes into `~/.crew/browser` at the first start.
+
+```sh
+crew browser run --as eva 'nav https://example.com; click text=More until h1; text h1; shot /tmp/a.png'
+crew browser up --as eva          # its port, for Playwright's connectOverCDP in a script of one's own
+crew browser up --profile stage --arg='--host-resolver-rules=MAP *.example.com 10.0.0.1'   # flags kept for the profile
+```
+
+`crew browser` prints the commands; `crew browser ls` and `down` list and close them.
+
 ## Agents
 
 Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.

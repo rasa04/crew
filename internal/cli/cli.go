@@ -29,6 +29,7 @@ import (
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/browser"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -94,6 +95,7 @@ Usage:
                                              for a look), and where to keep what it saw (CREW_STATE), where things stand
                                              (CREW_NOW, crew loops shows it) and what it asks when (CREW_CHECKS);
                                              "нет связи с HOST" as its last error holds the loop until HOST answers
+  crew browser up|down|ls | CMD …       a headless browser of Playwright's per agent: crew browser for its commands
   crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt
   crew join NAME                            create an agent identity
   crew leave NAME[,NAME...]                 its watches here end, and start again only after it joins
@@ -384,6 +386,9 @@ func Run(args []string) error {
 	if len(args) == 0 {
 		fmt.Println(usage)
 		return nil
+	}
+	if args[0] == "browser" { // its steps carry words of their own: they are not Crew's flags
+		return browser.Cmd(platform.Home(), args[1:])
 	}
 	x := call{name: args[0]}
 	if i := slices.Index(args, "--"); i > 0 {

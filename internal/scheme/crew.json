@@ -45,9 +45,23 @@
 		]
 	},
 	{
+		"path": "internal/browser",
+		"opens": [
+			"DevToolsActivePort",
+			"args",
+			"host.lock",
+			"host.log",
+			"node_modules",
+			"stop",
+			"up.lock",
+			"used"
+		]
+	},
+	{
 		"path": "internal/cli",
 		"imports": [
 			"internal/api",
+			"internal/browser",
 			"internal/mcp"
 		],
 		"opens": [
@@ -120,6 +134,7 @@
 			"internal/agent",
 			"internal/api",
 			"internal/blob",
+			"internal/browser",
 			"internal/cli",
 			"internal/client",
 			"internal/fold",

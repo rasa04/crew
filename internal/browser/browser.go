@@ -1,0 +1,376 @@
+// Package browser is Crew's browser for agents: Playwright's chromium headless shell, a process of its own beside
+// the person's Chrome (never a second Chrome in the Dock), one per profile — an agent's name by default — its login
+// kept in the profile, closed after 3 h without use. Pages are driven by run.mjs on Playwright: by what is on the
+// page, not by coordinates.
+package browser
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rasa04/crew/internal/platform"
+)
+
+// PW: the playwright-core Crew puts into its own folder; its headless shell is the one Playwright downloads for it.
+const PW = "1.64.1"
+
+// Idle: a browser no up or run has touched for this long closes; CREW_BROWSER_IDLE sets another.
+func idle() time.Duration {
+	if d, err := time.ParseDuration(platform.Getenv("BROWSER_IDLE")); err == nil && d > 0 {
+		return d
+	}
+	return 3 * time.Hour
+}
+
+//go:embed run.mjs
+var runJS []byte
+
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+func root(home string) string             { return filepath.Join(home, "browser") }
+func profileDir(home, name string) string { return filepath.Join(root(home), "profiles", name) }
+
+// Cmd: crew browser …, its arguments raw: a run's steps carry words of their own (--pick, --dry).
+func Cmd(home string, args []string) error {
+	var name, port string
+	var rest, extra []string
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--profile", "--as", "--port", "--arg":
+			if i+1 == len(args) {
+				return fmt.Errorf("%s needs a value", args[i])
+			}
+			if args[i] == "--port" {
+				port = args[i+1]
+			} else if args[i] == "--arg" {
+				extra = append(extra, args[i+1])
+			} else if name == "" || args[i] == "--profile" {
+				name = args[i+1]
+			}
+			i++
+		default:
+			rest = append(rest, args[i])
+		}
+	}
+	name = cmp(name, platform.Getenv("AS"), "human")
+	if !nameRe.MatchString(name) {
+		return fmt.Errorf("browser profile %q: letters, digits, - and _", name)
+	}
+	if len(rest) == 0 {
+		return errors.New(Usage)
+	}
+	switch rest[0] {
+	case "up":
+		if extra != nil {
+			if err := setArgs(home, name, extra); err != nil {
+				return err
+			}
+		}
+		p, err := Up(home, name, port)
+		if err == nil {
+			fmt.Printf("browser on %d, profile %s\n", p, name)
+		}
+		return err
+	case "down":
+		return Down(home, name)
+	case "ls":
+		return ls(home)
+	case "host": // started by up, detached: the browser's keeper
+		if len(rest) < 2 {
+			return errors.New("browser host PORT")
+		}
+		return host(home, name, rest[1])
+	}
+	return Run(home, name, rest)
+}
+
+const Usage = `crew browser — a headless browser of Playwright's for agents, one per profile (--profile, else your Crew name)
+  crew browser up [--port N] [--arg A]…   start it (once), print its port; it closes after 3 h without use;
+                                    --arg: the browser's own flags for this profile, kept for its later starts
+                                    (--arg='--host-resolver-rules=MAP *.example.com 10.0.0.1')
+  crew browser down | ls            close it | the profiles and the browsers up
+  crew browser nav URL | click T | fill T TEXT | wait T [SEC] | gone T [SEC] | text [T] | url | eval JS | shot FILE | key K
+  crew browser click X until Y [SEC]   click X until Y shows (!Y: is gone), 3 clicks at most
+  crew browser xhr on [RE]|off|clear|log [RE] [--pick a.b]|body N|resend N [JS]   the page's XHR and fetch
+  crew browser cookies JAR          a curl cookie jar into the browser
+  crew browser run [--dry] 'nav URL; click text=Save until .done; shot a.png'   steps in one call, stops at the first that fails
+T: a CSS selector or text=Words. Any Playwright script reaches the browser at http://127.0.0.1:PORT (connectOverCDP).`
+
+func cmp(s ...string) string {
+	for _, x := range s {
+		if x != "" {
+			return x
+		}
+	}
+	return ""
+}
+
+// alive: the port of the profile's browser if it answers.
+func alive(dir string) int {
+	b, err := os.ReadFile(filepath.Join(dir, "DevToolsActivePort"))
+	if err != nil {
+		return 0
+	}
+	p, _ := strconv.Atoi(strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0]))
+	if p == 0 {
+		return 0
+	}
+	c := http.Client{Timeout: 2 * time.Second}
+	r, err := c.Get("http://127.0.0.1:" + strconv.Itoa(p) + "/json/version")
+	if err != nil {
+		return 0
+	}
+	r.Body.Close()
+	return p
+}
+
+func touch(dir string) {
+	now := time.Now()
+	if os.Chtimes(filepath.Join(dir, "used"), now, now) != nil {
+		os.WriteFile(filepath.Join(dir, "used"), nil, 0o600)
+	}
+}
+
+// Up: the profile's browser, started if it is not up; its port.
+func Up(home, name, port string) (int, error) {
+	dir := profileDir(home, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return 0, err
+	}
+	touch(dir)
+	if p := alive(dir); p != 0 {
+		if port != "" && port != strconv.Itoa(p) {
+			return 0, fmt.Errorf("profile %s is up on %d, not %s: crew browser down --profile %s first", name, p, port, name)
+		}
+		return p, nil
+	}
+	if _, err := Ensure(home); err != nil {
+		return 0, err
+	}
+	lock, err := platform.LockWait(filepath.Join(dir, "up.lock")) // two ups at once start one browser
+	if err != nil {
+		return 0, err
+	}
+	defer lock.Close()
+	if p := alive(dir); p != 0 {
+		return p, nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return 0, err
+	}
+	os.Remove(filepath.Join(dir, "stop"))
+	log, _ := os.OpenFile(filepath.Join(dir, "host.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if log != nil {
+		defer log.Close()
+	}
+	if err := platform.StartDetached(exe, []string{"browser", "host", cmp(port, "0"), "--profile", name}, dir, log); err != nil {
+		return 0, err
+	}
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if p := alive(dir); p != 0 {
+			return p, nil
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "host.log"))
+	return 0, fmt.Errorf("the browser of profile %s did not answer in 20 s: %s", name, strings.TrimSpace(string(b)))
+}
+
+// host keeps the browser: one per profile (its lock), closed at a stop, after idle() unused, with its own end.
+func host(home, name, port string) error {
+	dir := profileDir(home, name)
+	lock, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+	if errors.Is(err, platform.ErrLocked) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	defer lock.Close()
+	shell, err := Ensure(home)
+	if err != nil {
+		return err
+	}
+	os.Remove(filepath.Join(dir, "DevToolsActivePort"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	argv := []string{"--remote-debugging-port=" + port, "--user-data-dir=" + dir, "--ignore-certificate-errors", "--window-size=1440,900", "--no-first-run"}
+	if b, err := os.ReadFile(filepath.Join(dir, "args")); err == nil {
+		argv = append(argv, strings.FieldsFunc(string(b), func(r rune) bool { return r == '\n' })...)
+	}
+	cmd := exec.CommandContext(ctx, shell, append(argv, "about:blank")...)
+	platform.Child(cmd) // its renderers go with it
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	for {
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(2 * time.Second):
+		}
+		st, err := os.Stat(filepath.Join(dir, "used"))
+		if _, stop := os.Stat(filepath.Join(dir, "stop")); stop == nil || err != nil || time.Since(st.ModTime()) > idle() {
+			cancel()
+			<-done
+			os.Remove(filepath.Join(dir, "stop"))
+			os.Remove(filepath.Join(dir, "DevToolsActivePort"))
+			return nil
+		}
+	}
+}
+
+// setArgs: the browser's own flags for the profile, one a line, read by each start; a browser up keeps the ones
+// it started with, so new ones wait for a down.
+func setArgs(home, name string, args []string) error {
+	dir := profileDir(home, name)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	old, _ := os.ReadFile(filepath.Join(dir, "args"))
+	now := strings.Join(slices.DeleteFunc(args, func(a string) bool { return a == "" }), "\n")
+	if string(old) == now {
+		return nil
+	}
+	if alive(dir) != 0 {
+		return fmt.Errorf("profile %s is up with other flags: crew browser down --profile %s first", name, name)
+	}
+	return platform.WriteFile(filepath.Join(dir, "args"), []byte(now))
+}
+
+// Down closes the profile's browser.
+func Down(home, name string) error {
+	dir := profileDir(home, name)
+	if alive(dir) == 0 {
+		fmt.Printf("profile %s: no browser up\n", name)
+		return nil
+	}
+	if err := os.WriteFile(filepath.Join(dir, "stop"), nil, 0o600); err != nil {
+		return err
+	}
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		if alive(dir) == 0 {
+			fmt.Printf("profile %s: browser closed\n", name)
+			return nil
+		}
+	}
+	return fmt.Errorf("profile %s: the browser still answers after 10 s", name)
+}
+
+func ls(home string) error {
+	es, _ := os.ReadDir(filepath.Join(root(home), "profiles"))
+	for _, e := range es {
+		if !e.IsDir() {
+			continue
+		}
+		if p := alive(profileDir(home, e.Name())); p != 0 {
+			fmt.Printf("%s\tup on %d\n", e.Name(), p)
+		} else {
+			fmt.Printf("%s\tdown\n", e.Name())
+		}
+	}
+	return nil
+}
+
+// Run: a page command or a run of steps in the profile's browser, started if it is not up.
+func Run(home, name string, args []string) error {
+	port, err := Up(home, name, "")
+	if err != nil {
+		return err
+	}
+	js := filepath.Join(root(home), "run.mjs")
+	if b, _ := os.ReadFile(js); !slices.Equal(b, runJS) {
+		if err := platform.WriteFile(js, runJS); err != nil {
+			return err
+		}
+	}
+	cmd := exec.Command("node", append([]string{js}, args...)...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), "CDP_PORT="+strconv.Itoa(port), "PW_DIR="+filepath.Join(root(home), "pw"),
+		"BROWSER_DIR="+profileDir(home, name))
+	err = cmd.Run()
+	touch(profileDir(home, name))
+	var ee *exec.ExitError
+	if errors.As(err, &ee) {
+		os.Exit(ee.ExitCode()) // run.mjs said why
+	}
+	return err
+}
+
+// Ensure: Playwright in Crew's folder and its headless shell, put there once; the shell's path.
+func Ensure(home string) (string, error) {
+	if _, err := exec.LookPath("node"); err != nil {
+		return "", errors.New("crew browser needs Node.js (18 or later) on PATH")
+	}
+	dir := filepath.Join(root(home), "pw")
+	pkg := filepath.Join(dir, "node_modules", "playwright-core")
+	if b, _ := os.ReadFile(filepath.Join(pkg, "package.json")); !strings.Contains(string(b), `"version": "`+PW+`"`) {
+		os.MkdirAll(dir, 0o700)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		if out, err := exec.CommandContext(ctx, "npm", "install", "--prefix", dir, "--no-audit", "--no-fund", "--silent", "playwright-core@"+PW).CombinedOutput(); err != nil {
+			return "", fmt.Errorf("npm install playwright-core@%s: %v %s", PW, err, strings.TrimSpace(string(out)))
+		}
+	}
+	if s := shellPath(); s != "" {
+		return s, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, "node", filepath.Join(pkg, "cli.js"), "install", "chromium-headless-shell").CombinedOutput(); err != nil {
+		return "", fmt.Errorf("playwright install chromium-headless-shell: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	if s := shellPath(); s != "" {
+		return s, nil
+	}
+	return "", errors.New("Playwright's headless shell is not where Playwright keeps its browsers")
+}
+
+// shellPath: the newest headless shell in Playwright's browsers folder.
+func shellPath() string {
+	base := os.Getenv("PLAYWRIGHT_BROWSERS_PATH")
+	if base == "" {
+		h, _ := os.UserHomeDir()
+		switch runtime.GOOS {
+		case "darwin":
+			base = filepath.Join(h, "Library", "Caches", "ms-playwright")
+		case "windows":
+			base = filepath.Join(os.Getenv("LOCALAPPDATA"), "ms-playwright")
+		default:
+			base = filepath.Join(h, ".cache", "ms-playwright")
+		}
+	}
+	exe := "chrome-headless-shell"
+	if runtime.GOOS == "windows" {
+		exe += ".exe"
+	}
+	m, _ := filepath.Glob(filepath.Join(base, "chromium_headless_shell-*", "chrome-headless-shell-*", exe))
+	slices.SortFunc(m, func(a, b string) int { return revision(b) - revision(a) })
+	if len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+
+func revision(p string) int {
+	for _, part := range strings.Split(filepath.ToSlash(p), "/") {
+		if r, ok := strings.CutPrefix(part, "chromium_headless_shell-"); ok {
+			n, _ := strconv.Atoi(r)
+			return n
+		}
+	}
+	return 0
+}
