@@ -6942,7 +6942,11 @@ for (const t of [mainBox.text, threadBox.text]) t.addEventListener('paste', e =>
   const t = e.clipboardData.getData('text/plain');
   if (t.length <= LONG_PASTE && t.split('\n').length <= LONG_LINES) return;
   e.preventDefault();
-  attach([new File([t], `${T.pasted}-${hhmm(Date.now()).replace(':', '-')}.txt`, {type: 'text/plain'})]);
+  // Pastes of one minute are told apart by a number: вставка-14-05, вставка-14-05-2…
+  const base = `${T.pasted}-${hhmm(Date.now()).replace(':', '-')}`, names = new Set(attached.map(a => a.name));
+  let name = base + '.txt';
+  for (let k = 2; names.has(name); k++) name = `${base}-${k}.txt`;
+  attach([new File([t], name, {type: 'text/plain'})]);
 });
 for (const zone of [$('#feed'), $('#composer')]) {
   zone.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('#composer').classList.add('dropping'); } });
