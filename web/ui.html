@@ -1171,7 +1171,11 @@ main.scheme #pinbar { display: none; }
 @media (prefers-reduced-motion: no-preference) { #viewer[open] img { animation: viewIn .18s ease-out; } @keyframes viewIn { from { opacity: 0; scale: .97; } } }
 .md .pics { margin: 6px 0; }
 .md .pics .files { margin: 0; }
-.files a.file { display: inline-flex; gap: 8px; align-items: baseline; max-width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--inset); color: var(--fg); text-decoration: none; }
+.files a.file { display: inline-flex; gap: 10px; align-items: center; max-width: 100%; padding: 6px 12px 6px 6px; border-radius: 12px; background: var(--inset); color: var(--fg); text-decoration: none; }
+.ficon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-bg); color: var(--accent-text); }
+.ficon svg { width: 18px; height: 18px; }
+.fmeta { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.fmeta .hint { font-size: .85em; }
 .files a.file:hover { background: var(--hover); }
 .msg:hover .copy, .copy:focus-visible, .copy.done { opacity: 1; }
 .md .codeBox .copy { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 7px; background: var(--btn); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); opacity: 0; } /* a chip over the block, on its hover */
@@ -1541,7 +1545,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 :is(#text, #threadText) .q { padding: 3px 30px 4px 10px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--inset); font-size: calc(13px * var(--fs, 1)); }
 :is(#text, #threadText) .q b { display: block; color: var(--accent-text); font-weight: 600; }
 :is(#text, #threadText) .q .qt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); }
-:is(#text, #threadText) .file { display: inline-flex; width: auto; max-width: 100%; align-items: center; gap: 8px; padding: 6px 30px 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: calc(13px * var(--fs, 1)); }
+:is(#text, #threadText) .file { display: inline-flex; width: auto; max-width: 100%; align-items: center; gap: 10px; padding: 6px 30px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: calc(13px * var(--fs, 1)); }
 :is(#text, #threadText) .pic .frame { display: inline-block; position: relative; vertical-align: top; }
 :is(#text, #threadText) .pic img { display: block; height: 72px; max-width: 220px; object-fit: cover; border-radius: 10px; }
 :is(#text, #threadText) .q .drop { background: none; color: var(--muted); }
@@ -3707,11 +3711,17 @@ function fileNode(f) {
     a.onclick = e => { if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; e.preventDefault(); viewPic(a); }; // with a modifier: a tab, as a link
     return a;
   }
-  const a = link(url, el('span', 'fname', '📄 ' + f.name), true);
+  const a = link(url, fileIcon(), true);
   a.className = 'file';
   a.download = f.name;
-  a.append(el('span', 'hint', size(f.size)));
+  a.append(el('span', 'fmeta', el('span', 'fname', f.name), el('span', 'hint', size(f.size))));
   return a;
+}
+// fileIcon is a file's mark: a page with lines, on a tile in the accent.
+function fileIcon() {
+  const p = d => svgEl('path', {d});
+  return el('span', 'ficon', svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'},
+    p('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'), p('M14 2v4a2 2 0 0 0 2 2h4'), p('M16 13H8'), p('M16 17H8'), p('M10 9H8')));
 }
 // The viewer opens a chat picture over the page: fitted to the window, a click on
 // it shows it at its own size, ← → step through the pictures on the page, Esc or a
@@ -6912,7 +6922,7 @@ function attach(files) {
       img.alt = label;
       b = block('pic', `![${label}]`, img);
       b.prepend(el('span', 'frame', img, b.querySelector('.drop'))); // × sits on the picture
-    } else b = block('file', '', el('span', 'fname', f.name), el('span', 'hint', size(f.size)));
+    } else b = block('file', '', fileIcon(), el('span', 'fmeta', el('span', 'fname', f.name), el('span', 'hint', size(f.size))));
     b.dataset.n = n;
     putBlock(b);
   }
