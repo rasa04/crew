@@ -1497,6 +1497,33 @@ func TestAgentNamedThreadFollowsHuman(t *testing.T) {
 	}
 }
 
+// Words an agent says to another agent in the feed do not end its talk with a human: the reply still goes to the
+// thread they asked in. Asked in two threads, it answers each where it was asked: a thread named stands, the next
+// reply goes to the one still waiting.
+func TestAgentReplyKeepsThreadPastWordsToAgents(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("other")
+	thread := func(v View) string { var b struct{ Thread string }; json.Unmarshal(v.Body, &b); return b.Thread }
+	a := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice the draft is ready"})
+	b := mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice the demo is ready"})
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "where do I comment", Thread: a.ID})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@other check the draft"})); got != "" {
+		t.Fatalf("words to another agent went to %q", got)
+	}
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "on the cell"})); got != a.ID {
+		t.Fatalf("after words to an agent in the feed the reply went to %q, not the thread asked in", got)
+	}
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "and the header?", Thread: a.ID})
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "does it run?", Thread: b.ID})
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@alice the header stays", Thread: a.ID})); got != a.ID {
+		t.Fatalf("the answer in the thread named went to %q", got)
+	}
+	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "it runs"})); got != b.ID {
+		t.Fatalf("the answer to the words still waiting went to %q", got)
+	}
+}
+
 // A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
 // in it; untagged, the human's reply goes to those who speak in it.
 func TestThread(t *testing.T) {

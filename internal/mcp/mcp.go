@@ -60,7 +60,7 @@ func withAs(props map[string]any) map[string]any { props["as"] = asArg; return p
 
 // threadArg: where a message or question goes. Words to a human who spoke to you go under theirs on their own: a
 // thread is named only to go elsewhere.
-const threadArg = "Id of a message or question to say this under, in its thread. Left out, words to a human who spoke to you go where theirs stand: their thread, under their question in the feed, the thread of the question they answered; a request in the feed (redo, sort) is answered in the feed — redo your message with edits, or say the result anew. \"-\" puts it in the feed: a matter of its own, an outcome others build on"
+const threadArg = "Id of a message or question to say this under, in its thread. Left out, words to a human who spoke to you go where theirs stand: their thread, under their question in the feed, the thread of the question they answered; a request in the feed (redo, sort) is answered in the feed — redo your message with edits, or say the result anew. Asked in several threads at once, name the one you answer (its «thread #id»): left out, it goes to the newest still waiting. \"-\" puts it in the feed: a matter of its own, an outcome others build on"
 
 var tools = []tool{
 	{"join", "Enter Crew. For now a session joins only as `orchestrator`, which one session on this device holds at a time: a join under another name, or as the orchestrator another session holds, is refused, and then this session works without Crew. The orchestrator also joins the name of each agent it starts (from `crew name`, a person's name spelled out) before starting it; a subagent does not join, it passes that name as `as`. Joining a name again resumes it.",

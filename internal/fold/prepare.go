@@ -594,45 +594,76 @@ func (f *Fold) threadPeople(room *Room, root, me string) []string {
 // replyThread: where an agent's words to a human go when it names no thread. Talk goes on where the human's words
 // stand: in the thread they said them in; under their question in the feed (a question, or words that ask, with a
 // «?»); in the thread of the question they answered. A request in the feed — redo, sort, go on — is answered in the
-// feed, where its result is seen: its agent edits what it redoes, or says it anew. Thread "-", or words since the
-// agent's own last line in the feed, stay in the feed.
+// feed, where its result is seen: its agent edits what it redoes, or says it anew. Asked in several threads at once,
+// it answers the newest still waiting, then the older ones. Thread "-", or words since the agent's own last line to a
+// human in the feed, stay in the feed; its words to other agents there do not end the talk.
 func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
-	at, _, _ := f.spokeTo(room, me, name, to)
-	return at
+	ts := f.spokeTo(room, me, name, to)
+	for _, t := range ts {
+		if t.open {
+			return t.at
+		}
+	}
+	if len(ts) > 0 {
+		return ts[0].at
+	}
+	return ""
 }
 
 // carried: a thread an agent names for its words to a human gives way to the place that human has since spoken to it
 // in and still waits on it, when that is elsewhere: a thread id carried over from earlier talk, the reply to the
-// newest words lands in the old thread and the human does not see it where they asked.
+// newest words lands in the old thread and the human does not see it where they asked. A thread they wait in too
+// stands: asked in two threads, the agent answers each by its id.
 func (f *Fold) carried(room *Room, me, name, thread string, to []string) string {
-	if at, who, open := f.spokeTo(room, me, name, to); open && at != thread && slices.Contains(to, who) {
-		return at
+	ts := f.spokeTo(room, me, name, to)
+	if slices.ContainsFunc(ts, func(t talk) bool { return t.open && t.at == thread }) {
+		return thread
+	}
+	for _, t := range ts {
+		if t.open && slices.Contains(to, t.who) {
+			return t.at
+		}
 	}
 	return thread
 }
 
-// spokeTo: where a human's newest words to an agent stand, as replyThread places a reply to them, whose they are, and
-// whether they still wait on it there: it has said nothing in that place since. No such words, words since its own
-// last line in the feed, or words to someone else than to: none.
-func (f *Fold) spokeTo(room *Room, me, name string, to []string) (at, who string, open bool) {
+// talk: where a human's words to an agent stand, as a reply to them is placed, whose they are, and whether they still
+// wait on it there: it has said nothing in that place since.
+type talk struct {
+	at, who string
+	open    bool
+}
+
+// spokeTo: the places a human spoke to an agent in since it last answered, the newest words first: the batch its next
+// reply answers, ended by its own line before them. No such words, its line to a human in the feed since, or words
+// to someone else than to: none.
+func (f *Fold) spokeTo(room *Room, me, name string, to []string) (out []talk) {
 	said := map[string]bool{} // the threads it spoke in since
 	for i := len(room.Log) - 1; i >= 0; i-- {
 		r := room.Log[i]
 		var b struct{ Thread, Ask, Text string }
 		json.Unmarshal(r.Body, &b)
 		if r.Author == me && (r.Kind == "msg" || r.Kind == "ask") {
-			if b.Thread == "" {
-				return "", "", false // it spoke in the feed since
+			switch {
+			case len(out) > 0:
+				return out // words before it it answered then
+			case b.Thread != "":
+				said[b.Thread] = true
+			case !f.toAgents(r.To):
+				return nil // it spoke to a human in the feed since
 			}
-			said[b.Thread] = true
 			continue
 		}
 		if f.Kinds[r.Author] != "human" {
 			continue
 		}
+		var at string
 		if (r.Kind == "msg" || r.Kind == "ask") && slices.Contains(r.To, name) {
 			if b.Thread == "" && r.Kind == "msg" && !strings.Contains(b.Text, "?") {
-				return "", f.Name(r.Author), true // a request in the feed: its result goes there
+				if len(out) > 0 {
+					return out
+				}
+				return []talk{{"", f.Name(r.Author), true}} // a request in the feed: its result goes there
 			}
 			at = r.ID
 		} else if a := room.Asks[b.Ask]; r.Kind == "answer" && a != nil && a.Author == me {
@@ -640,13 +671,26 @@ func (f *Fold) spokeTo(room *Room, me, name string, to []string) (at, who string
 		} else {
 			continue
 		}
-		if len(to) > 0 && !slices.Contains(to, f.Name(r.Author)) {
-			return "", "", false // to someone else
+		who := f.Name(r.Author)
+		if len(to) > 0 && !slices.Contains(to, who) {
+			if len(out) == 0 {
+				return nil // to someone else
+			}
+			continue
 		}
-		at = f.threadRoot(room, at)
-		return at, f.Name(r.Author), !said[at]
+		if at = f.threadRoot(room, at); !slices.ContainsFunc(out, func(t talk) bool { return t.at == at }) {
+			out = append(out, talk{at, who, !said[at]})
+		}
 	}
-	return "", "", false
+	return out
+}
+
+// toAgents: words to agents or loops alone, none to a human nor to all.
+func (f *Fold) toAgents(to []string) bool {
+	return len(to) > 0 && !slices.ContainsFunc(to, func(n string) bool {
+		k := f.Kinds[f.PubOf(n)]
+		return k != "agent" && k != "loop"
+	})
 }
 
 // resolve expands a short entry id within a room.
