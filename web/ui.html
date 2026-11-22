@@ -160,7 +160,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 /* A card a row, but the small ones share theirs, growing to fill it: a role of a few agents, the human's own card,
    the notifications. One alone fills its row. */
 .setPane > * { flex: 1 1 100%; min-width: 0; }
-.setPane > .slim { flex: 1 1 380px; }
+.setPane > .slim { flex: 1 1 480px; }
 #settingsPage, #pickMenu { -webkit-user-select: none; user-select: none; } /* a page of controls: nothing on it is text to pick, but what is typed into a field */
 #settingsPage :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 .paneHead { margin: 26px 0 4px; }
@@ -214,6 +214,24 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .spill[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .spill[aria-expanded="true"] svg { rotate: 180deg; }
 .spill.stook { animation: stook .6s ease-out; }
+/* A role's start is one bar by its name, a cell a setting: what it is, small, over what it holds. Cells are as wide
+   as their words ask, the bar no wider than reads well; the window's cell holds its slider under the number. */
+.sbar { flex: 1 1 440px; max-width: 580px; min-width: 0; display: flex; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.sbar:has(> :only-child) { flex: 0 0 auto; }
+.sbar > .spill { flex: 1 1 auto; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 6px; padding: 5px 9px 6px 12px; border: 0; border-radius: 0; background: none; text-align: left; }
+.sbar > .spill + .spill { border-left: 1px solid var(--line); }
+.sbar > .spill:first-child { border-radius: 11px 0 0 11px; } .sbar > .spill:last-child { border-radius: 0 11px 11px 0; } .sbar > .spill:only-child { border-radius: 11px; }
+.sbar > .spill small { grid-column: 1 / -1; font-size: calc(10.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+.sbar > .spill b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sbar > .spill:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.sbar > .spill[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sbar > .sslide { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 4px; padding-right: 10px; cursor: default; }
+.sbar > .sslide:hover { background: none; }
+.sbar > .sslide small { grid-area: 1 / 1; }
+.sbar > .sslide b { grid-area: 1 / 2; min-width: 0; text-align: right; font-size: calc(11.5px * var(--fs, 1)); }
+.sbar > .sslide .clr { grid-area: 1 / 3; width: 16px; height: 16px; }
+.sbar > .sslide .clr svg { width: 11px; height: 11px; }
+.sbar > .sslide input[type=range] { grid-area: 2 / 1 / 3 / -1; width: 100%; min-width: 88px; height: 17px; }
 @keyframes stook { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
 #pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border-radius: 12px; }
 #pickMenu .h { padding: 5px 10px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
@@ -365,13 +383,30 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .rec > .sdrop:hover { background: var(--red-bg); color: var(--red); }
 .rec > .sdrop svg { width: 15px; height: 15px; }
 /* An agent's line in its role's card: its face, then its fields, then the arrow that clears them. */
-.rec.ag { grid-template-columns: 96px minmax(0, 1fr) 28px; padding: 4px 10px 6px 4px; }
-.rec.ag > .agName { padding-left: 10px; font-size: calc(12.5px * var(--fs, 1)); overflow: hidden; }
-.rec.ag > .flds { grid-column: 2; }
-.rec.ag > .sdrop { grid-column: 3; align-self: end; margin-bottom: 2px; }
+/* The agents' lines share their columns (--n fields): a field is as wide as the longest value in its column, so the
+   lines stand as a table and no field runs wider than what it holds. */
+.recs:has(> .rec.ag) { display: grid; grid-template-columns: 172px repeat(var(--n, 3), minmax(0, max-content)) 28px; justify-content: start; gap: 2px 8px; margin-inline: -6px; }
+.rec.ag { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 0 8px; padding: 4px 6px 4px 2px; border: 0; border-radius: 12px; background: none; transition: background .18s; }
+.rec.ag:hover, .rec.ag:focus-within { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+/* Its face small, its name beside it: a line an agent, not a tile. */
+.rec.ag > .tile { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 4px 22px 4px 8px; border-radius: 10px; }
+.rec.ag > .tile:hover { translate: none; }
+.rec.ag > .tile .faceWrap .av { width: 34px; height: 34px; border-radius: 11px; font-size: calc(12.5px * var(--fs, 1)); }
+.rec.ag > .tile .faceWrap.ctxbar::before { left: 3px; right: 3px; bottom: -6px; height: 3px; }
+.rec.ag > .tile .sex { width: 17px; height: 17px; right: -6px; bottom: -4px; border-width: 1.5px; font-size: calc(9.5px * var(--fs, 1)); }
+.rec.ag > .tile .nm { text-align: left; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
+.rec.ag > .tile .sdrop { top: 50%; right: 0; translate: 0 -50%; }
+.rec.ag > .agName { padding-left: 8px; overflow: hidden; }
+/* Its fields in the line, each with its word inside it before the value. */
+.rec.ag > .flds { display: contents; }
+.rec.ag > .sdrop { grid-column: -2 / -1; }
+.rec.ag .fld { flex-direction: row; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); transition: border-color .18s, box-shadow .18s; }
+.rec.ag .fld:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.rec.ag .fld > span { flex: none; white-space: nowrap; }
+.rec.ag .fld input { flex: 1; field-sizing: content; min-width: 11ch; max-width: 38ch; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .recs.gone { margin-top: 8px; }
 .loadHead + .recs { margin-top: 8px; }
-@media (max-width: 560px) { .rec.ag { grid-template-columns: minmax(0, 1fr) 28px; } .rec.ag > .tile { justify-self: start; flex-direction: row; } .rec.ag > .flds { grid-column: 1 / -1; grid-row: 2; } .rec.ag > .sdrop { grid-column: 2; grid-row: 1; align-self: center; } }
+@media (max-width: 700px) { .recs:has(> .rec.ag) { grid-template-columns: minmax(0, 1fr) 28px; } .rec.ag > .flds { display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1; grid-row: 2; margin: 2px 0 6px 8px; } .rec.ag .fld input { max-width: none; } }
 .addBtn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 7px 14px 7px 11px; border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px; background: none; color: var(--accent-text); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; transition: background .18s, border-style .18s; }
 .addBtn:hover { border-style: solid; background: var(--accent-bg); }
 .addBtn svg { width: 15px; height: 15px; }
@@ -6346,10 +6381,10 @@ function roleLaunch(k) {
     if (got) launch = got;
     return !!got;
   };
-  if (k === 'orchestrator') return el('div', 'spills', pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels()], save(v => ({explore: v}))));
+  if (k === 'orchestrator') return el('div', 'sbar', pill(T.explore, launch.explore, [['inherit', T.inherit], ...harnessModels()], save(v => ({explore: v}))));
   // A role set here on its own gets a way back to its file's start, or the one for all.
   const back = kind => launch.own?.[kind]?.[k] ? [['', T.roleOwn]] : [];
-  return el('div', 'spills',
+  return el('div', 'sbar',
     pill(T.model, launch.models?.[k] ?? launch.model, [...back('models'), ...harnessModels()], save(v => ({models: {[k]: v}})), T.inherit),
     pill(T.effort, launch.efforts?.[k] ?? launch.effort, [...back('efforts'), ...harnessEfforts()], save(v => ({efforts: {[k]: v}})), T.inherit),
     ctxSlide(k), toolsPill(k));
@@ -6565,16 +6600,17 @@ function tileLoad(t) {
 // agent a line, its face and its fields beside it, the setting's note under the head.
 const roleCards = (ns, setOf = () => null) => [...Map.groupBy(ns, n => orch(n) ? 'orchestrator' : people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) => {
   const set = setOf(k), note = set && say(set.s.note);
+  const recs = (cls, kids) => { const d = el('div', 'recs ' + cls, ...kids); d.style.setProperty('--n', set.s.fields.length); return d; }; // its lines share a column a field
   const card = el('section', 'scard role' + (set ? '' : ' slim'), el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
     note ? el('p', 'hint', note) : null,
     ...['work', 'chill', 'off'].flatMap(st => {
       const of = g.filter(n => loadOf(n) === st);
       return of.length ? [el('div', 'loadHead ' + st, el('i'), T.agentLoad[st], el('span', 'scnt', String(of.length))),
-        set ? el('div', 'recs ' + st, ...of.map((n, j) => agentRec(set.s, n, set.m[n], j))) : el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
+        set ? recs(st, of.map((n, j) => agentRec(set.s, n, set.m[n], j))) : el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
     }),
     // What is kept for a name no longer of the role: shown, to be cleared.
-    set && Object.keys(set.m).some(n => !g.includes(n)) ? el('div', 'recs gone', ...Object.keys(set.m).filter(n => !g.includes(n)).sort().map(n => agentRec(set.s, n, set.m[n]))) : null);
-  if (!set) card.style.flexBasis = Math.max(380, 42 + g.length * 100) + 'px'; // 100: a face's tile and its gap
+    set && Object.keys(set.m).some(n => !g.includes(n)) ? recs('gone', Object.keys(set.m).filter(n => !g.includes(n)).sort().map(n => agentRec(set.s, n, set.m[n]))) : null);
+  if (!set) card.style.flexBasis = Math.max(480, 42 + g.length * 100) + 'px'; // 100: a face's tile and its gap
   return card;
 });
 // agentRec: an agent's line in its role's card: its face as in any role's, and what the role's setting holds for
