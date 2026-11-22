@@ -1672,6 +1672,13 @@ body.noroom aside { display: none; }
 aside section { padding: 14px 0; }
 @media (max-width: 700px) { body.info main ~ aside { top: 76px; border-top-left-radius: 16px; } body.info #composer { visibility: hidden; } } /* the panel comes in under the header's island, not behind it, and the box steps away from it */
 aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* between sections; none above the first one shown */
+/* Beside the feed the right column is the left one's like: no backing of its own, each of its sections an island
+   over the sky, as tall as what it holds; it scrolls with no bar. In a narrow window, a drawer, it stays a panel. */
+@media (min-width: 1101px) {
+  aside { --side: var(--isle); --card: var(--isle-card); background: none; border-left: 0; padding: 10px 12px 10px 10px; gap: 10px; scrollbar-width: none; }
+  aside::-webkit-scrollbar { display: none; }
+  aside section { flex: none; padding: 12px 14px; background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+}
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
 .person { display: flex; gap: 9px; align-items: center; padding: 3px 6px; margin: 0 -6px; border-radius: 8px; }
