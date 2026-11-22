@@ -8038,6 +8038,16 @@ threadBox.form.onsubmit = async e => {
   }
   ready(threadBox);
 };
+// The thread's box floats over its list as the room's does over the feed: the list ends above it and whatever
+// stands over it — a question's answers — so they cover no message, and a reader at the newest stays there as
+// it grows. Where the box stands in the pane's own flow (a touch screen), the list needs no room for it.
+new ResizeObserver(() => {
+  const list = $('#threadLog'), f = $('#threadForm'), cs = getComputedStyle(f);
+  if (cs.position !== 'absolute') return void list.style.removeProperty('padding-bottom');
+  const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.style.paddingBottom = f.offsetHeight + (parseFloat(cs.bottom) || 0) + 12 + 'px';
+  if (atEnd) list.scrollTop = list.scrollHeight;
+}).observe($('#threadForm'));
 $('#threadClose').onclick = closeThread;
 $('#threadClose').setAttribute('aria-label', T.leaveThread);
 tip($('#threadClose'), T.leaveThread);
