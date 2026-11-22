@@ -105,7 +105,7 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 `crew ui`. Rooms, the pipeline, the architecture scheme and the settings:
 
 - **General**: the human's name and picture, theme, typeface, text size, language, phone notifications.
-- **Agents**: Crew's roles, each with the model, effort and context window its agents start on and the tools they may call (a built-in by name, an MCP server's as one; a change holds from an agent's next call); the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
+- **Agents**: Crew's roles, each with the model, effort and context window its agents start on and the tools they may call: a window of tiles by kind, a built-in each and an MCP server as one, the one picked told at the side in its own words, a server's tools switched one by one too (a change holds from an agent's next call); the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
 - **Plugins**: each plugin's roles and agents; a role's setting (`crew setting`) stands in the role's card, a line an agent with its fields.
 - **Rights**: who sets a track's step, takes a resource, runs a skill.
 - **Connections**: the plugins' services and their tokens, the orchestrator's MCP servers.

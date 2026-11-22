@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -177,6 +178,11 @@ func TestAgentToolsOff(t *testing.T) {
 	}
 	if h, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}}); err != nil || len(h.Tools) != 2 {
 		t.Fatalf("tools = %v %v", h.Tools, err)
+	}
+	// What each does is kept for its tools alone, cut short.
+	h, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"Bash"}, About: map[string]string{"Bash": strings.Repeat("я", 400), "Gone": "x"}})
+	if err != nil || len([]rune(h.About["Bash"])) != 300 || len(h.About) != 1 {
+		t.Fatalf("about = %d runes of %d, %v", len([]rune(h.About["Bash"])), len(h.About), err)
 	}
 	if _, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"a b"}}); err == nil {
 		t.Fatal("a tool that is no name was taken")

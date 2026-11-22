@@ -583,6 +583,12 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
   }
 }
 
+// brief: a tool's description down to its first paragraph, a few lines at most, cut at a word.
+export function brief(text: string): string {
+  const s = text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ')
+  return s.length > 280 ? s.slice(0, 279).replace(/\s+\S*$/, '') + '…' : s
+}
+
 // tellHarness: what this harness offers agents, told to the daemon once a load, as the session enters Crew —
 // the models its own model setting lists (its default is no model), the levels its effort takes, and the
 // windows an agent may compact at, the most no more than its model's.
@@ -593,9 +599,11 @@ async function tellHarness($: EngineInterface, m: Mod) {
   m.told = true
   const models = ((await $.config.list()).find(r => r.key === 'model')?.options ?? []).filter(o => o !== 'default')
   const window = await $.session.usage().then(u => Math.min(AGENT_WINDOW[1], u.context.window || AGENT_WINDOW[1]), () => AGENT_WINDOW[1])
-  // Its tools, for the page to switch off by role: a built-in by name, an MCP server's as one.
-  const tools = [...new Set((await $.tool.list().catch(() => [])).map(t => t.mcp ? t.name.replace(/^(mcp__.+?__).*$/, '$1*') : t.name))].filter(t => /^[\w.-]{1,128}\*?$/.test(t)).slice(0, 400)
-  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(tools.length > 0 ? [`tools=${tools.join(',')}`] : [])])
+  // Its tools, for the page to switch off by role, each with what it does in its own first words: on stdin, too many for arguments.
+  const about: Record<string, string> = {}
+  for (const t of await $.tool.list().catch(() => [])) if (/^[\w.-]{1,128}$/.test(t.name) && Object.keys(about).length < 2000) about[t.name] = brief(t.description)
+  const some = Object.keys(about).length > 0
+  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify(about) } : undefined)
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew

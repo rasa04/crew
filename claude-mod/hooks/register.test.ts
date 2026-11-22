@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
+import { agentSpec, brief, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -552,9 +552,11 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'dark', options: ['dark'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false },
     { key: 'model', label: 'Model', kind: 'choice', value: 'opus', options: ['default', 'sonnet', 'opus', 'opus[1m]'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
-  on('tool.list', () => ({ value: [{ name: 'Bash', description: '', mcp: false }, { name: 'mcp__crew__send', description: '', mcp: true }, { name: 'mcp__crew__read', description: '', mcp: true }, { name: 'mcp__claude_ai_Slack__slack_read_channel', description: '', mcp: true }] }))
+  on('tool.list', () => ({ value: [{ name: 'Bash', description: 'Runs a command.\n\n- `cd` carries on', mcp: false }, { name: 'mcp__crew__send', description: 'Send  a\nmessage', mcp: true }] }))
+  let told = ''
   on('process.run', (_$, e) => {
     ran.push([...e.argv])
+    if (e.argv[1] === 'harness') told = String(e.init?.stdin)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
   on('process.spawn', async function* () {
@@ -562,8 +564,10 @@ test('a session entering Crew tells the daemon the models its harness lists and 
     return { value: { code: 0, signal: null } }
   })
   for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
-  // Its tools too, an MCP server's as one.
-  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=Bash,mcp__crew__*,mcp__claude_ai_Slack__*']]))
+  // Its tools too, on stdin, each with the first paragraph of what it does.
+  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=-']]))
+  expect(JSON.parse(told)).toEqual({ Bash: 'Runs a command.', mcp__crew__send: 'Send a message' })
+  expect(brief(`${'word '.repeat(80)}`).length).toBeLessThanOrEqual(280)
 })
 
 test('a crew subagent the session does not hear gets its kind as its role and is heard from then on; a helper is not', async ($, on) => {

@@ -58,8 +58,8 @@ func alias(m string) string { return cmp.Or(byID[m], m) }
 // The least window an agent works in: below it a turn's own reading fills it.
 const leastWindow = 64_000
 
-// The most tools a harness tells and a role is refused.
-const maxTools = 400
+// The most tools a role is refused and a harness tells, and the most runes that say what one does.
+const maxTools, maxHarnessTools, maxAbout = 400, 2000, 300
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 

@@ -215,20 +215,65 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .spill[aria-expanded="true"] svg { rotate: 180deg; }
 .spill.stook { animation: stook .6s ease-out; }
 @keyframes stook { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
-#pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; max-height: min(64vh, 460px); overflow-y: auto; border-radius: 12px; } /* a role's tools are dozens: they scroll */
+#pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border-radius: 12px; }
 #pickMenu .h { padding: 5px 10px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #pickMenu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; font-size: calc(13px * var(--fs, 1)); text-align: left; }
 #pickMenu button:hover { background: var(--hover); }
 #pickMenu button.on { color: var(--accent-text); font-weight: 600; }
 #pickMenu button svg { width: 15px; height: 15px; }
 #pickMenu .swho { display: flex; align-items: center; gap: 9px; }
-/* A tool of a role, on or off: on in the page's own ink with a check, off muted and struck. */
-#pickMenu button.tool { color: var(--muted); }
-#pickMenu button.tool:not(.on) .swho { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
-#pickMenu button.tool.on { color: var(--fg); font-weight: 400; }
-#pickMenu button.tool svg { color: var(--accent-text); }
-#pickMenu button.tool small { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(10.5px * var(--fs, 1)); text-decoration: none; }
-/* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
+/* The tools' window: in the middle of the page over a dimmed one, its tiles by kind on the left, the one picked told on the right. */
+#toolsBox { position: fixed; inset: 0; margin: auto; width: min(920px, calc(100vw - 24px)); height: min(640px, calc(100dvh - 24px)); padding: 0; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; color: var(--fg);
+  background: color-mix(in srgb, var(--panel) 88%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 24px 70px rgba(0, 0, 0, .45), inset 0 1px 0 rgb(255 255 255 / .06);
+  opacity: 0; scale: .97; transition: opacity .14s ease-in, scale .14s ease-in, display .14s allow-discrete, overlay .14s allow-discrete; }
+#toolsBox:popover-open { display: grid; grid-template-rows: auto minmax(0, 1fr); opacity: 1; scale: 1; transition: opacity .2s ease-out, scale .28s cubic-bezier(.2, .8, .2, 1), display .28s allow-discrete, overlay .28s allow-discrete; }
+@starting-style { #toolsBox:popover-open { opacity: 0; scale: .97; } }
+#toolsBox::backdrop { background: rgb(0 0 0 / .4); }
+.tbHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 12px 20px; border-bottom: 1px solid var(--line); }
+.tbHead h3 { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--fg); text-transform: none; letter-spacing: 0; font-size: calc(15.5px * var(--fs, 1)); font-weight: 650; }
+.tbHead h3 small { color: var(--muted); font-size: calc(13px * var(--fs, 1)); font-weight: 500; }
+.tbHead .scnt { padding: 1px 9px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; }
+.tbShut { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(18px * var(--fs, 1)); line-height: 1; }
+.tbShut:hover { background: var(--hover); color: var(--fg); }
+.tbBody { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+.tbList { min-height: 0; overflow-y: auto; padding: 2px 16px 18px 20px; }
+.tbList h4 { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tbList h4 .scnt { padding: 0 7px; border-radius: 999px; background: var(--hover); font-size: calc(11px * var(--fs, 1)); letter-spacing: 0; }
+.tbGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.tbTile { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px 8px 8px; border: 1px solid var(--line); border-radius: 13px; background: color-mix(in srgb, var(--bg) 50%, transparent); cursor: pointer; outline: none; transition: border-color .18s, background .18s; }
+.tbTile:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.tbTile.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.tbTile:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.tbTile .nm { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tbTile .nm b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
+.tbTile .nm small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
+.tbIc { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: var(--accent-bg); color: var(--accent-text); transition: background .18s, color .18s; }
+.tbIc svg { width: 17px; height: 17px; }
+.tbIc.big { width: 44px; height: 44px; border-radius: 14px; } .tbIc.big svg { width: 22px; height: 22px; }
+:is(.tbTile, .tbSide).off .tbIc { background: var(--hover); color: var(--muted); }
+.tbTile.off .nm b { color: var(--muted); }
+/* A switch: its bead to the right and its track the accent when on. */
+.sw { position: relative; flex: none; width: 32px; height: 19px; padding: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--fg) 20%, transparent); transition: background .2s; }
+.sw:hover { background: color-mix(in srgb, var(--fg) 28%, transparent); }
+.sw::after { content: ''; position: absolute; top: 2.5px; left: 2.5px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: translate .22s cubic-bezier(.2, .9, .3, 1.3); }
+.sw[aria-checked="true"], .sw[aria-checked="true"]:hover { background: var(--accent); }
+.sw[aria-checked="true"]::after { translate: 13px 0; }
+.sw:disabled { opacity: .45; cursor: default; }
+.tbSide { min-height: 0; overflow-y: auto; padding: 18px 18px 20px; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 35%, transparent); }
+.tbTop { display: flex; align-items: center; gap: 12px; }
+.tbTop h4 { margin: 0; font-size: calc(15px * var(--fs, 1)); font-weight: 650; overflow-wrap: anywhere; }
+.tbTop small { color: var(--muted); font-size: calc(12px * var(--fs, 1)); }
+.tbAbout { margin: 14px 0 0; font-size: calc(13px * var(--fs, 1)); line-height: 1.5; overflow-wrap: anywhere; }
+.tbState { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; font-size: calc(12.5px * var(--fs, 1)); }
+.tbSide.off .tbState span { color: var(--muted); }
+.tbTools { margin-top: 14px; display: flex; flex-direction: column; }
+.tbTools li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 9px 2px; border-top: 1px solid var(--line); }
+.tbTools li > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tbTools li b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; overflow-wrap: anywhere; }
+.tbTools li small { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tbTools li.off b { color: var(--muted); }
+.tbTools .sw { margin-top: 1px; }
+@media (max-width: 700px) { .tbBody { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 42%); } .tbSide { border-left: 0; border-top: 1px solid var(--line); } }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer; padding: 10px 4px 8px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
 .tile:hover { background: var(--hover); translate: 0 -2px; }
@@ -1985,7 +2030,7 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, 
   job: 'джоба', message: 'Сообщение',
-  context: 'Контекст', tools: 'Инструменты', toolsAll: 'все', toolsOff: n => 'без ' + n, toolsTip: 'Что могут вызывать агенты роли. Выключенное агент не вызовет со следующего же шага, включённое вернётся так же: без перезапуска', clearRec: 'Стереть заданное', clearQ: n => `${n}: стереть заданное?`, model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
+  context: 'Контекст', tools: 'Инструменты', toolsAll: 'все', toolsOff: n => 'без ' + n, toolsOffOf: (n, of) => `без ${n} из ${of}`, toolOnSay: 'Доступен агентам роли', toolOffSay: 'Выключен', noAbout: 'Описания нет: этот инструмент сессия оркестратора сейчас не называет', mcpServer: 'MCP-сервер', toolKinds: {files: 'Файлы', shell: 'Команды', web: 'Сеть', agents: 'Агенты', session: 'Сессия', skills: 'Скиллы и MCP', schedule: 'Расписание', publish: 'Публикации', other: 'Другое', mcp: 'MCP-серверы'}, toolsTip: 'Что могут вызывать агенты роли. Выключенное агент не вызовет со следующего же шага, включённое вернётся так же: без перезапуска', clearRec: 'Стереть заданное', clearQ: n => `${n}: стереть заданное?`, model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
   rights: 'Права', signin: 'Вход',
   auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
@@ -2057,7 +2102,7 @@ const T = RU ? {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, 
   job: 'job', message: 'Message',
-  context: 'Context', tools: 'Tools', toolsAll: 'all', toolsOff: n => n + ' off', toolsTip: "What the role's agents may call. A tool switched off is refused from an agent's next step, one switched on is back the same way: no restart", clearRec: 'Clear what is set', clearQ: n => `${n}: clear what is set?`, model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
+  context: 'Context', tools: 'Tools', toolsAll: 'all', toolsOff: n => n + ' off', toolsOffOf: (n, of) => `${n} of ${of} off`, toolOnSay: "The role's agents may call it", toolOffSay: 'Switched off', noAbout: "No description: the orchestrator's session does not list this tool now", mcpServer: 'MCP server', toolKinds: {files: 'Files', shell: 'Commands', web: 'Web', agents: 'Agents', session: 'Session', skills: 'Skills and MCP', schedule: 'Schedule', publish: 'Publishing', other: 'Other', mcp: 'MCP servers'}, toolsTip: "What the role's agents may call. A tool switched off is refused from an agent's next step, one switched on is back the same way: no restart", clearRec: 'Clear what is set', clearQ: n => `${n}: clear what is set?`, model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
   rights: 'Rights', signin: 'Sign-in',
   auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
@@ -6305,50 +6350,151 @@ function roleLaunch(k) {
     pill(T.effort, launch.efforts?.[k] ?? launch.effort, [...back('efforts'), ...harnessEfforts()], save(v => ({efforts: {[k]: v}})), T.inherit),
     ctxSlide(k), toolsPill(k));
 }
-// toolsPill: the tools a role's agents may call, as the orchestrator's harness lists them (its mod told them): a
-// built-in by its name, an MCP server's as one, each on or off at a click. The mod asks at every call, so one
-// switched off is refused from an agent's next call and one switched on runs again: no agent starts anew. One
-// off that the harness no longer lists stays in the menu, to be switched on. No tools told yet, no pill.
+// toolsPill: the tools a role's agents may call, a pill that says how many are off and opens their window.
+// No tools told by the orchestrator's harness yet and none off, no pill.
 function toolsPill(k) {
-  const off = () => launch.off?.[k] || [];
-  const all = [...new Set([...(harness.tools || []), ...off()])].sort((a, b) => a.startsWith('mcp__') - b.startsWith('mcp__') || a.localeCompare(b));
-  if (!all.length) return null;
+  if (!(harness.tools || []).length && !(launch.off?.[k] || []).length) return null;
   const b = el('button', 'spill');
-  const show = () => b.replaceChildren(el('small', '', T.tools), el('b', '', off().length ? T.toolsOff(off().length) : T.toolsAll), icon('chev'));
-  const name = t => t.startsWith('mcp__') ? [t.slice(5).replace(/__\*?$/, '').replace(/^claude_ai_/, '').replace(/_/g, ' '), el('small', '', 'MCP')] : [t];
-  const row = t => {
-    const o = el('button', 'tool');
-    const draw = () => {
-      const on = !off().includes(t);
-      o.classList.toggle('on', on);
-      o.setAttribute('aria-checked', String(on));
-      o.replaceChildren(el('span', 'swho', ...name(t)), ...(on ? [icon('check')] : []));
-    };
-    [o.type, o.role] = ['button', 'menuitemcheckbox'];
-    o.onclick = async () => {
-      const now = new Set(off());
-      now.has(t) ? now.delete(t) : now.add(t);
-      const got = await post0('/api/agents', {off: {[k]: [...now]}});
-      if (got) launch = got;
-      draw();
-      show();
-    };
-    draw();
-    return o;
-  };
+  const show = () => { const n = (launch.off?.[k] || []).length; b.replaceChildren(el('small', '', T.tools), el('b', '', n ? T.toolsOff(n) : T.toolsAll), icon('chev')); };
   [b.type, b.dataset.tip] = ['button', T.toolsTip];
-  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-haspopup', 'dialog');
   b.setAttribute('aria-expanded', 'false');
   show();
   b.onclick = () => {
-    if (pickMenu.at === b && wasOpen(pickMenu)) return shut(pickMenu);
-    pickMenu.at = b;
-    pickMenu.replaceChildren(el('div', 'h', T.tools), ...all.map(row));
-    pickMenu.showPopover();
+    if (toolsBox.at === b && wasOpen(toolsBox)) return shut(toolsBox);
+    toolsBox.at = b;
+    toolsWindow(k, show);
+    toolsBox.showPopover();
     b.setAttribute('aria-expanded', 'true');
-    placeNear(pickMenu, b, true);
   };
   return b;
+}
+// The tools' window: a role's tools as tiles by kind, a built-in each and an MCP server as one, each with a switch;
+// the one picked is told at the side in its own words, as the orchestrator's harness's mod told them, a server
+// with its tools, each on or off by itself. The mod asks at every call: a tool switched off is refused from an
+// agent's next call, one switched on runs again, and no agent starts anew. One off that the harness no longer
+// lists stays, to be switched on.
+const TOOL_ICONS = {
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  filePlus: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M9 15h6"/><path d="M12 18v-6"/>',
+  notebook: '<path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M16 2v20"/>',
+  folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+  terminal: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  stop: '<circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+  bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  workflow: '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+  help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  plan: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+  branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
+  xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>',
+  panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
+  flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/>',
+  wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+};
+// A name here that is no drawing above is one of the page's own icons.
+const toolIcon = k => {
+  if (!TOOL_ICONS[k]) return icon(k);
+  const g = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'});
+  g.innerHTML = TOOL_ICONS[k];
+  return g;
+};
+// The built-ins by kind, each with its icon; one not here stands under «other».
+const TOOL_KINDS = {
+  files: {Read: 'file', Edit: 'edit', Write: 'filePlus', NotebookEdit: 'notebook', Glob: 'folder', Grep: 'search'},
+  shell: {Bash: 'terminal', Monitor: 'eye', TaskStop: 'stop'},
+  web: {WebFetch: 'globe', WebSearch: 'globe'},
+  agents: {Agent: 'bot', ListAgents: 'users', SendMessage: 'send', Workflow: 'workflow'},
+  session: {AskUserQuestion: 'help', EnterPlanMode: 'plan', ExitPlanMode: 'plan', EnterWorktree: 'branch', ExitWorktree: 'branch', EndConversation: 'xCircle', SendFeedback: 'message', PushNotification: 'bell'},
+  skills: {Skill: 'puzzle', ToolSearch: 'search', ListMcpResourcesTool: 'database', ReadMcpResourceTool: 'database', ReadMcpResourceDirTool: 'database'},
+  schedule: {CronCreate: 'clock', CronDelete: 'clock', CronList: 'clock', ScheduleWakeup: 'clock', RemoteTrigger: 'zap'},
+  publish: {Artifact: 'panel', ArtifactComments: 'message', ArtifactData: 'database', DesignSync: 'sliders', PublishPlugin: 'upload', ShareOnboardingGuide: 'upload', ReportFindings: 'flag'},
+};
+const toolsBox = el('div', '');
+[toolsBox.id, toolsBox.popover] = ['toolsBox', 'auto'];
+toolsBox.setAttribute('role', 'dialog');
+document.body.append(toolsBox);
+addEventListener('pointerdown', () => { toolsBox.openAtPress = toolsBox.matches(':popover-open'); }, true);
+addEventListener('click', () => setTimeout(() => { toolsBox.openAtPress = false; }), true);
+toolsBox.addEventListener('toggle', e => { if (e.newState === 'closed') toolsBox.at?.setAttribute('aria-expanded', 'false'); });
+let toolPicked = ''; // the tile last picked, the next opening's too
+function toolsWindow(k, changed) {
+  const off = () => launch.off?.[k] || [];
+  const names = [...new Set([...(harness.tools || []), ...off()])].sort((a, b) => a.localeCompare(b));
+  // Its items: a built-in each, and a server each with the tools the harness lists under it (mcp__server__tool).
+  const items = [], servers = new Map();
+  for (const t of names) {
+    const m = /^(mcp__.+?__)(.*)$/.exec(t);
+    if (!m) {
+      const kind = Object.keys(TOOL_KINDS).find(g => TOOL_KINDS[g][t]) || 'other';
+      items.push({id: t, kind, icon: TOOL_KINDS[kind]?.[t] || 'wrench', name: t});
+      continue;
+    }
+    if (!servers.has(m[1])) { servers.set(m[1], {id: m[1] + '*', kind: 'mcp', icon: 'plug', name: mcpName(m[1].slice(5, -2)), tools: []}); items.push(servers.get(m[1])); }
+    if (m[2] && m[2] !== '*') servers.get(m[1]).tools.push(t);
+  }
+  const on = id => !off().includes(id);
+  const gone = it => it.tools ? it.tools.filter(t => !on(t)).length : 0; // of a server's tools, those off by themselves
+  const flip = async id => {
+    const now = new Set(off());
+    now.has(id) ? now.delete(id) : now.add(id);
+    const got = await post0('/api/agents', {off: {[k]: [...now]}});
+    if (got) launch = got;
+    draw();
+    changed();
+  };
+  const sw = (id, label, locked) => {
+    const s = el('button', 'sw');
+    [s.type, s.role, s.disabled] = ['button', 'switch', !!locked];
+    s.setAttribute('aria-label', label);
+    s.setAttribute('aria-checked', String(on(id) && !locked));
+    s.onclick = () => flip(id);
+    return s;
+  };
+  const kindSay = it => it.tools ? [T.mcpServer, it.tools.length && T.nTools(it.tools.length)].filter(Boolean).join(' · ') : T.toolKinds[it.kind];
+  const sub = it => !on(it.id) ? T.toolOffSay : it.tools ? gone(it) ? T.toolsOffOf(gone(it), it.tools.length) : it.tools.length ? T.nTools(it.tools.length) : '' : '';
+  const short = t => t.replace(/^mcp__.+?__/, '');
+  const tile = it => {
+    const t = el('div', 'tbTile' + (on(it.id) ? '' : ' off') + (it.id === toolPicked ? ' sel' : ''), el('span', 'tbIc', toolIcon(it.icon)), el('span', 'nm', el('b', '', it.name), sub(it) ? el('small', '', sub(it)) : null), sw(it.id, it.name));
+    [t.tabIndex, t.dataset.id] = [0, it.id];
+    t.setAttribute('role', 'option');
+    t.setAttribute('aria-selected', String(it.id === toolPicked));
+    const pick = () => { if (toolPicked === it.id) return; toolPicked = it.id; draw(); };
+    t.onclick = pick;
+    t.onfocus = pick;
+    t.onkeydown = e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === t) { e.preventDefault(); flip(it.id); } };
+    return t;
+  };
+  const side = it => el('div', 'tbSide' + (on(it.id) ? '' : ' off'),
+    el('div', 'tbTop', el('span', 'tbIc big', toolIcon(it.icon)), el('div', '', el('h4', '', it.name), el('small', '', kindSay(it)))),
+    it.tools ? null : el('p', 'tbAbout', harness.about?.[it.id] || T.noAbout),
+    el('div', 'tbState', el('span', '', on(it.id) ? T.toolOnSay : T.toolOffSay), sw(it.id, it.name)),
+    it.tools?.length ? el('ul', 'tbTools', ...it.tools.map(t => el('li', on(t) && on(it.id) ? '' : 'off', el('div', '', el('b', '', short(t)), harness.about?.[t] ? el('small', '', harness.about[t]) : null), sw(t, short(t), !on(it.id))))) : null);
+  const list = el('div', 'tbList'), body = el('div', 'tbBody', list), count = el('span', 'scnt');
+  list.setAttribute('role', 'listbox');
+  const draw = () => {
+    const y = list.scrollTop, had = toolsBox.contains(document.activeElement) && document.activeElement.closest('.tbTile')?.dataset.id;
+    const kinds = [...Object.keys(TOOL_KINDS), 'other', 'mcp'].map(g => [g, items.filter(x => x.kind === g)]).filter(x => x[1].length);
+    const it = items.find(x => x.id === toolPicked) || kinds[0]?.[1][0]; // none picked yet: the first tile
+    toolPicked = it?.id || '';
+    list.replaceChildren(...kinds.flatMap(([g, of]) => [el('h4', '', T.toolKinds[g], el('span', 'scnt', String(of.length))), el('div', 'tbGrid', ...of.map(tile))]));
+    body.querySelector('.tbSide')?.remove();
+    if (it) body.append(side(it));
+    count.textContent = off().length ? T.toolsOff(off().length) : T.toolsAll;
+    list.scrollTop = y;
+    if (had) [...list.querySelectorAll('.tbTile')].find(t => t.dataset.id === had)?.focus({preventScroll: true}); // the focus stays on its tile through a redraw
+  };
+  toolsBox.setAttribute('aria-label', `${T.tools}: ${roleTitle(k, 2)}`);
+  toolsBox.replaceChildren(el('div', 'tbHead', el('h3', '', T.tools, el('small', '', roleTitle(k, 2)), count), btn('tbShut', '×', T.close, () => shut(toolsBox))), body);
+  draw();
 }
 // The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a
 // click flips — the gender gives the face and how it speaks of itself (the first join gives the one fewer
@@ -6857,7 +7003,7 @@ async function renderSettings() {
   // never under an open menu or question.
   let loads = '';
   setRedraw = () => {
-    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus')) return; // nor under a field being typed
+    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || toolsBox.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus')) return; // nor under a field being typed
     const now = rosterNames().map(n => n + loadOf(n)).join();
     if (now !== loads && loads) show(setTab);
     else pane.querySelectorAll('.tile[data-who]').forEach(tileLoad);

@@ -30,12 +30,13 @@ type Harness struct {
 	Efforts []string `json:"efforts"`
 	// MinWindow, MaxWindow: the compaction windows it takes for an agent, the
 	// most capped by its model's window.
-	MinWindow int   `json:"minWindow,omitempty"`
-	MaxWindow int   `json:"maxWindow,omitempty"`
-	// Tools: what its session's agents can call, for the page to switch off by role: a built-in by its name,
-	// an MCP server's as one, mcp__server__*.
-	Tools []string `json:"tools,omitempty"`
-	At        int64 `json:"at"` // ms, when the mod told
+	MinWindow int `json:"minWindow,omitempty"`
+	MaxWindow int `json:"maxWindow,omitempty"`
+	// Tools: what its session's agents can call, by name, for the page to switch off by role; About: what
+	// each does, in the tool's own words, cut short.
+	Tools []string          `json:"tools,omitempty"`
+	About map[string]string `json:"about,omitempty"`
+	At    int64             `json:"at"` // ms, when the mod told
 }
 
 var harnessName = regexp.MustCompile(`^[a-z0-9][a-z0-9.:\[\]_-]{0,63}$`)
@@ -61,14 +62,22 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	if h.MinWindow < 0 || h.MaxWindow < 0 || h.MaxWindow > 0 && h.MaxWindow < h.MinWindow || h.MaxWindow > 10_000_000 {
 		return h, fmt.Errorf("windows %d to %d: the least first, ten million at most", h.MinWindow, h.MaxWindow)
 	}
-	if len(h.Tools) > maxTools || slices.ContainsFunc(h.Tools, func(t string) bool { return !toolName.MatchString(t) }) {
-		return h, fmt.Errorf("tools: names, mcp__server__* for a server's, %d at most", maxTools)
+	if len(h.Tools) > maxHarnessTools || slices.ContainsFunc(h.Tools, func(t string) bool { return !toolName.MatchString(t) }) {
+		return h, fmt.Errorf("tools: names, %d at most", maxHarnessTools)
+	}
+	for t, a := range h.About { // of its tools alone, each a few lines
+		if r := []rune(a); !slices.Contains(h.Tools, t) {
+			delete(h.About, t)
+		} else if len(r) > maxAbout {
+			h.About[t] = string(r[:maxAbout-1]) + "…"
+		}
 	}
 	h.At = time.Now().UnixMilli()
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
 	if len(h.Tools) == 0 { // a mod from before it told them: the last told stand
-		h.Tools = LoadHarness(dir).Tools
+		was := LoadHarness(dir)
+		h.Tools, h.About = was.Tools, was.About
 	}
 	return h, platform.SaveJSON(harnessPath(dir), h)
 }
