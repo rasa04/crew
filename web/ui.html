@@ -900,8 +900,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 }
 body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 1); }
 #threadPane[hidden], body.threaded aside { display: none; }
-#threadPane .thTop { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
-#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* a long link in a narrow pane is cut, the list never scrolls sideways */ overflow-anchor: none; margin: 0; padding: 4px 12px 8px; list-style: none; }
+#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* a long link in a narrow pane is cut, the list never scrolls sideways */ overflow-anchor: none; margin: 0; padding: 12px 12px 8px; list-style: none; }
 #threadLog > li.root { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 /* A thread is narrow: a bubble there may fill its line, and where a pointer hovers a message's buttons float over
    its corner when it is pointed at, taking no room beside it — standing by the bubble, they left it half the pane. */
@@ -915,7 +914,9 @@ body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 
 #threadForm { margin: 6px 12px 12px; }
 #threadForm .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; background: var(--panel); position: relative; }
 #threadForm.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
-#threadAttach { align-self: flex-end; margin-left: -8px; }
+/* The way out of the thread is the first thing in its box, the cross at its left end; the pane has no head. */
+#threadClose { align-self: flex-end; margin-left: -8px; }
+#threadAttach { align-self: flex-end; margin-left: -6px; }
 @media (max-width: 1100px) { #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
 body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) var(--info-w); grid-template-areas: "feed info"; }
@@ -1538,6 +1539,9 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 :is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) { width: 48px; padding: 6px 7px; gap: 6px; pointer-events: none; }
 :is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)):has(.mic:not([hidden])) { width: 86px; } /* the microphone beside the clip */
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { margin-top: calc(-1 * var(--boxh, 48px)); }
+#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { width: 86px; } /* the thread's keeps its cross: the way out */
+#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty):has(.mic:not([hidden])) { width: 124px; }
+#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) #threadClose { order: -3; margin-left: 0; pointer-events: auto; }
 :is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#attachBtn, #threadAttach) { order: -2; margin-left: 0; pointer-events: auto; }
 :is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) .mic { order: -1; margin-right: 0; pointer-events: auto; }
 :is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#text, #threadText) { flex: 0 0 0px; width: 0; padding-inline: 0; overflow: hidden; opacity: 0; } /* the clip alone, not a letter of the words */
@@ -2080,12 +2084,11 @@ body.away .node::after, body.away #doing .row::before { animation-play-state: pa
 </aside>
 <section id="threadPane" hidden>
   <div id="threadGrip" role="separator" aria-orientation="vertical"><i></i></div>
-  <div class="thTop"><b data-t="thread"></b><button id="threadClose" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
   <ol id="threadLog"></ol>
   <form id="threadForm">
     <div id="threadPins" hidden></div>
     <div id="threadSuggest" hidden></div>
-    <div class="box"><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadMic" class="icon mic" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
+    <div class="box"><button id="threadClose" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button><button id="threadAttach" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button><input id="threadFile" type="file" multiple hidden><div id="threadText" contenteditable="plaintext-only" role="textbox" aria-multiline="true"></div><button id="threadMic" class="icon mic" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg></button><button id="threadSend" class="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg></button></div>
   </form>
 </section>
 <script>
@@ -2151,7 +2154,7 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), thread: 'Тред', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
+  freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), thread: 'Тред', leaveThread: 'Выйти из треда (Esc)', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
   toQuestion: n => `К вопросу: ${n}`, search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
@@ -2225,7 +2228,7 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  freshReplies: n => n + ' new', thread: 'Thread', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
+  freshReplies: n => n + ' new', thread: 'Thread', leaveThread: 'Leave the thread (Esc)', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
   toQuestion: n => `To the question: ${n}`, search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
@@ -3971,7 +3974,7 @@ function copyButton(t) {
 // threadButton is a message's reply: in the feed it opens the thread under it, where the talk on it goes on; in the
 // thread it quotes the message in the thread's box.
 function threadButton(v, pane) {
-  const b = el('button', 'copy', icon('reply'));
+  const b = el('button', 'copy' + (pane ? '' : ' thr'), icon('reply'));
   [b.type, b.ariaLabel] = ['button', pane ? T.replyTo : T.replyInThread];
   b.onclick = () => pane ? replyTo(v, plain((v.body.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim())) : openThread(v.body?.edits || v.id);
   return b;
@@ -7262,7 +7265,8 @@ async function upload(f) {
 const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
 $('#attachBtn').setAttribute('aria-label', T.attach);
 // With a thread open, a click in a pane puts its box in use: the next key typed lands there, not in the other one.
-$('#feed').addEventListener('pointerdown', () => use(mainBox));
+$('#feed').addEventListener('pointerdown', e => { if (!e.target.closest('.threadLink, .thr')) use(mainBox); }); // what opens a thread leaves the side to it: the island does not come over and go back
+$('#feed').addEventListener('mousedown', e => { if (e.target.closest('.threadLink, .thr')) e.preventDefault(); }); // nor does it take the focus: the thread's box, open, stays open
 $('#threadPane').addEventListener('pointerdown', () => use(threadBox));
 // While the file picker is open the box waits for it: a light runs round its rim, the clip swings, and it says what it waits for.
 const picking = on => $('#composer').classList.toggle('picking', on);
@@ -8010,6 +8014,17 @@ threadBox.form.onsubmit = async e => {
   ready(threadBox);
 };
 $('#threadClose').onclick = closeThread;
+$('#threadClose').setAttribute('aria-label', T.leaveThread);
+tip($('#threadClose'), T.leaveThread);
+$('#threadClose').onmousedown = e => e.preventDefault(); // no focus: its box, folded, would open under the pointer
+// Escape leaves the open thread wherever the focus is, once nothing nearer took it: a menu or a question open, a
+// mode of the header, a field of its own. In the thread's box its own handler leaves (or drops the answer first).
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || !threadOf || e.target === threadBox.text) return;
+  if (document.querySelector(':popover-open') || headMode || spot || trackPick || tipPinned) return;
+  if (e.target !== mainBox.text && e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  closeThread();
+});
 function route() {
   if (SHARED && !TREE) return;
   closeThread();
