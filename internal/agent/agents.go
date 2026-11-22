@@ -37,6 +37,9 @@ type Prefs struct {
 	// Models, Efforts: by role, in place of Model and Effort for its agents.
 	Models  map[string]string `json:"models,omitempty"`
 	Efforts map[string]string `json:"efforts,omitempty"`
+	// Off: by role, the tools its agents may not call, each a tool's name or a server's whole set
+	// (mcp__server__*). The mod asks at every call, so a change holds from an agent's next call, with no restart.
+	Off map[string][]string `json:"off,omitempty"`
 }
 
 // Models by the names the orchestrator's harness lists them under (Harness): its aliases, each the latest of
@@ -44,6 +47,7 @@ type Prefs struct {
 var (
 	agentEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 	agentRole    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	toolName     = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}\*?$`) // Bash, mcp__crew__send, mcp__crew__*
 	// settable: a role whose agents start on what the page sets; the orchestrator, a session, starts on its harness's.
 	settable = func(role string) bool { return agentRole.MatchString(role) && role != "orchestrator" }
 	byID     = map[string]string{"claude-opus-5-5": "opus", "claude-sonnet-5-5": "sonnet", "claude-haiku-5-5": "haiku"}
@@ -53,6 +57,9 @@ func alias(m string) string { return cmp.Or(byID[m], m) }
 
 // The least window an agent works in: below it a turn's own reading fills it.
 const leastWindow = 64_000
+
+// The most tools a harness tells and a role is refused.
+const maxTools = 400
 
 func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json") }
 
@@ -137,8 +144,26 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 			}
 		}
 	}
-	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 {
-		return p, errors.New("nothing to set: model, effort, explore, context, models or efforts")
+	for role, ts := range q.Off {
+		if !settable(role) || len(ts) > maxTools || slices.ContainsFunc(ts, func(t string) bool { return !toolName.MatchString(t) }) {
+			return p, fmt.Errorf("off %s: an agents' role and its tools by name, mcp__server__* for a server's, %d at most", role, maxTools)
+		}
+	}
+	if len(q.Off) > 0 {
+		p.Off = maps.Clone(p.Off)
+		if p.Off == nil {
+			p.Off = map[string][]string{}
+		}
+		for role, ts := range q.Off { // none: every tool again
+			if len(ts) == 0 {
+				delete(p.Off, role)
+			} else {
+				p.Off[role] = slices.Compact(slices.Sorted(slices.Values(ts)))
+			}
+		}
+	}
+	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 && len(q.Off) == 0 {
+		return p, errors.New("nothing to set: model, effort, explore, context, models, efforts or off")
 	}
 	return p, platform.SaveJSON(agentPrefsPath(dir), p)
 }

@@ -52,11 +52,9 @@ body { margin: 0; background: var(--bg); color: var(--fg); font: calc(14px * var
 body.noroom { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr); grid-template-areas: "nav feed"; }
 /* The room list's edge drags it wider; a double click puts it back. */
 #navGrip { position: fixed; top: 0; bottom: 0; left: calc(var(--nav-w, 300px) - 5px); width: 10px; cursor: col-resize; z-index: 3; outline: none; touch-action: none; } /* a finger's drag is the grip's, not a pan */
-/* No line along the edge: a short bead where the pointer is, longer while it pulls. */
-#navGrip i { position: absolute; left: 3px; top: calc(var(--gy, 50vh) - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; scale: 1 .5;
-  transition: opacity .2s, scale .3s cubic-bezier(.2, .9, .3, 1.4); pointer-events: none; }
-#navGrip:hover i, #navGrip:focus-visible i { opacity: .6; scale: 1; }
-#navGrip.on i { opacity: .9; scale: 1 1.5; }
+/* No line along the edge and no mark under the pointer: its cursor says it pulls. A bead shows only where the keyboard's focus is. */
+#navGrip i { position: absolute; left: 3px; top: calc(50vh - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .2s; pointer-events: none; }
+#navGrip:focus-visible i { opacity: .6; }
 body.resizing, body.resizing * { cursor: col-resize !important; -webkit-user-select: none !important; user-select: none !important; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 body.shared #navGrip { display: none; }
@@ -215,13 +213,19 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .spill[aria-expanded="true"] svg { rotate: 180deg; }
 .spill.stook { animation: stook .6s ease-out; }
 @keyframes stook { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 9px transparent; } }
-#pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; border-radius: 12px; }
+#pickMenu { position: fixed; inset: auto; margin: 0; padding: 4px; min-width: 180px; max-height: min(64vh, 460px); overflow-y: auto; border-radius: 12px; } /* a role's tools are dozens: they scroll */
 #pickMenu .h { padding: 5px 10px 6px; font-size: calc(11px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #pickMenu button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; font-size: calc(13px * var(--fs, 1)); text-align: left; }
 #pickMenu button:hover { background: var(--hover); }
 #pickMenu button.on { color: var(--accent-text); font-weight: 600; }
 #pickMenu button svg { width: 15px; height: 15px; }
 #pickMenu .swho { display: flex; align-items: center; gap: 9px; }
+/* A tool of a role, on or off: on in the page's own ink with a check, off muted and struck. */
+#pickMenu button.tool { color: var(--muted); }
+#pickMenu button.tool:not(.on) .swho { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 60%, transparent); }
+#pickMenu button.tool.on { color: var(--fg); font-weight: 400; }
+#pickMenu button.tool svg { color: var(--accent-text); }
+#pickMenu button.tool small { display: inline-block; padding: 0 6px; border-radius: 999px; background: var(--hover); color: var(--muted); font-size: calc(10.5px * var(--fs, 1)); text-decoration: none; }
 /* The agents: a face each, its gender a sign on it that flips with a click; the way out shows on the tile in hand. */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; margin: 0 -6px -6px; }
 .tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 12px; cursor: pointer; padding: 10px 4px 8px; border-radius: 14px; transition: background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
@@ -230,8 +234,8 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .tile .faceWrap .av { width: 46px; height: 46px; border-radius: 15px; font-size: calc(15px * var(--fs, 1)); transition: scale .25s cubic-bezier(.2, .9, .3, 1.4); }
 .tile:hover .faceWrap .av { scale: 1.06; }
 .tile .faceWrap.ctxbar::before { left: 4px; right: 4px; bottom: -9px; height: 4px; }
-.tiles.off .tile { opacity: .5; transition: opacity .2s, background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
-.tiles.off .tile:hover { opacity: 1; }
+.tiles.off .tile, .recs.off .tile { opacity: .5; transition: opacity .2s, background .2s, translate .2s cubic-bezier(.2, .8, .2, 1); }
+.tiles.off .tile:hover, .recs.off .tile:hover { opacity: 1; }
 .loadHead { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .shead + .loadHead { margin-top: 2px; }
 .loadHead i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
@@ -310,8 +314,17 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .fld > span { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
 .fld input { min-width: 0; padding: 7px 10px; border-radius: 9px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, box-shadow .18s; }
 .fld input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.rec .sdrop { grid-row: 1; grid-column: 2; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(16px * var(--fs, 1)); }
-.rec .sdrop:hover { background: var(--red-bg); color: var(--red); }
+.rec > .sdrop { grid-row: 1; grid-column: 2; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(16px * var(--fs, 1)); }
+.rec > .sdrop:hover { background: var(--red-bg); color: var(--red); }
+.rec > .sdrop svg { width: 15px; height: 15px; }
+/* An agent's line in its role's card: its face, then its fields, then the arrow that clears them. */
+.rec.ag { grid-template-columns: 96px minmax(0, 1fr) 28px; padding: 4px 10px 6px 4px; }
+.rec.ag > .agName { padding-left: 10px; font-size: calc(12.5px * var(--fs, 1)); overflow: hidden; }
+.rec.ag > .flds { grid-column: 2; }
+.rec.ag > .sdrop { grid-column: 3; align-self: end; margin-bottom: 2px; }
+.recs.gone { margin-top: 8px; }
+.loadHead + .recs { margin-top: 8px; }
+@media (max-width: 560px) { .rec.ag { grid-template-columns: minmax(0, 1fr) 28px; } .rec.ag > .tile { justify-self: start; flex-direction: row; } .rec.ag > .flds { grid-column: 1 / -1; grid-row: 2; } .rec.ag > .sdrop { grid-column: 2; grid-row: 1; align-self: center; } }
 .addBtn { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 7px 14px 7px 11px; border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 999px; background: none; color: var(--accent-text); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; transition: background .18s, border-style .18s; }
 .addBtn:hover { border-style: solid; background: var(--accent-bg); }
 .addBtn svg { width: 15px; height: 15px; }
@@ -793,8 +806,6 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 /* The thread stands wider than the room's details, and its edge drags it wider still; a double click puts it back. */
 @media (min-width: 1101px) { body.threaded:not(.noroom) { grid-template-columns: var(--nav-w, 300px) minmax(0, 1fr) min(var(--thread-w, 440px), max(320px, 100vw - var(--nav-w, 300px) - 420px)); } } /* the feed keeps 420px */
 #threadGrip { position: absolute; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; z-index: 3; touch-action: none; }
-#threadGrip i { position: absolute; left: 3px; top: calc(50% - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .15s; }
-#threadGrip:hover i, #threadGrip.on i { opacity: .6; }
 #threadPane { position: relative; grid-area: info; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); }
 #threadPane[hidden], body.threaded aside { display: none; }
 #threadPane .thTop { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
@@ -1953,7 +1964,7 @@ body.away .node::after, body.away #doing .row::before { animation-play-state: pa
   <template id="ic-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
 </aside>
 <section id="threadPane" hidden>
-  <div id="threadGrip" role="separator" aria-orientation="vertical"><i></i></div>
+  <div id="threadGrip" role="separator" aria-orientation="vertical"></div>
   <div class="thTop"><b data-t="thread"></b><button id="threadClose" class="icon" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
   <ol id="threadLog"></ol>
   <form id="threadForm">
@@ -1969,7 +1980,7 @@ const T = RU ? {
   openTicket: 'Открыть тикет', avatarPick: 'Сменить', avatarDrop: 'убрать фото', displayName: 'Имя', navGrip: 'Потяни, чтобы сделать шире; двойной клик — как было', displayNote: 'так тебя видят и отмечают', replyTo: 'Ответить',
   fields: {folder: 'папка', responsible: 'ответственный', branch: 'ветка', mr: 'MR', wait: 'чего ждёт', topic: 'тема', ticket: 'тикет', how: 'описание', step: 'шаг', scheme: 'схема', pipeline: 'пайплайн', dropped: 'неактуально'}, 
   job: 'джоба', message: 'Сообщение',
-  context: 'Контекст', model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
+  context: 'Контекст', tools: 'Инструменты', toolsAll: 'все', toolsOff: n => 'без ' + n, toolsTip: 'Что могут вызывать агенты роли. Выключенное агент не вызовет со следующего же шага, включённое вернётся так же: без перезапуска', clearRec: 'Стереть заданное', clearQ: n => `${n}: стереть заданное?`, model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
   general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
   rights: 'Права', signin: 'Вход',
   auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
@@ -2041,7 +2052,7 @@ const T = RU ? {
   openTicket: 'Open the ticket', avatarPick: 'Change', avatarDrop: 'remove the photo', displayName: 'Name', navGrip: 'Drag to widen; double-click to reset', displayNote: 'how people see and tag you', replyTo: 'Reply',
   fields: {folder: 'folder', responsible: 'responsible', branch: 'branch', mr: 'MR', wait: 'waits on', topic: 'topic', ticket: 'ticket', how: 'about', step: 'step', scheme: 'scheme', pipeline: 'pipeline', dropped: 'dropped'}, 
   job: 'job', message: 'Message',
-  context: 'Context', model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
+  context: 'Context', tools: 'Tools', toolsAll: 'all', toolsOff: n => n + ' off', toolsTip: "What the role's agents may call. A tool switched off is refused from an agent's next step, one switched on is back the same way: no restart", clearRec: 'Clear what is set', clearQ: n => `${n}: clear what is set?`, model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
   general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
   rights: 'Rights', signin: 'Sign-in',
   auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
@@ -5899,7 +5910,6 @@ function refresh(roomToo = true) {
   if (w0) set(w0);
   grip.append(el('i'));
   grip.setAttribute('aria-label', T.navGrip);
-  grip.addEventListener('pointermove', m => grip.style.setProperty('--gy', m.clientY + 'px'));
   let springs = null, target = 0, held = false, frame = 0, done = null;
   const step = () => {
     let wide = 0, moving = held;
@@ -6287,7 +6297,52 @@ function roleLaunch(k) {
   return el('div', 'spills',
     pill(T.model, launch.models?.[k] ?? launch.model, [...back('models'), ...harnessModels()], save(v => ({models: {[k]: v}})), T.inherit),
     pill(T.effort, launch.efforts?.[k] ?? launch.effort, [...back('efforts'), ...harnessEfforts()], save(v => ({efforts: {[k]: v}})), T.inherit),
-    ctxSlide(k));
+    ctxSlide(k), toolsPill(k));
+}
+// toolsPill: the tools a role's agents may call, as the orchestrator's harness lists them (its mod told them): a
+// built-in by its name, an MCP server's as one, each on or off at a click. The mod asks at every call, so one
+// switched off is refused from an agent's next call and one switched on runs again: no agent starts anew. One
+// off that the harness no longer lists stays in the menu, to be switched on. No tools told yet, no pill.
+function toolsPill(k) {
+  const off = () => launch.off?.[k] || [];
+  const all = [...new Set([...(harness.tools || []), ...off()])].sort((a, b) => a.startsWith('mcp__') - b.startsWith('mcp__') || a.localeCompare(b));
+  if (!all.length) return null;
+  const b = el('button', 'spill');
+  const show = () => b.replaceChildren(el('small', '', T.tools), el('b', '', off().length ? T.toolsOff(off().length) : T.toolsAll), icon('chev'));
+  const name = t => t.startsWith('mcp__') ? [t.slice(5).replace(/__\*?$/, '').replace(/^claude_ai_/, '').replace(/_/g, ' '), el('small', '', 'MCP')] : [t];
+  const row = t => {
+    const o = el('button', 'tool');
+    const draw = () => {
+      const on = !off().includes(t);
+      o.classList.toggle('on', on);
+      o.setAttribute('aria-checked', String(on));
+      o.replaceChildren(el('span', 'swho', ...name(t)), ...(on ? [icon('check')] : []));
+    };
+    [o.type, o.role] = ['button', 'menuitemcheckbox'];
+    o.onclick = async () => {
+      const now = new Set(off());
+      now.has(t) ? now.delete(t) : now.add(t);
+      const got = await post0('/api/agents', {off: {[k]: [...now]}});
+      if (got) launch = got;
+      draw();
+      show();
+    };
+    draw();
+    return o;
+  };
+  [b.type, b.dataset.tip] = ['button', T.toolsTip];
+  b.setAttribute('aria-haspopup', 'menu');
+  b.setAttribute('aria-expanded', 'false');
+  show();
+  b.onclick = () => {
+    if (pickMenu.at === b && wasOpen(pickMenu)) return shut(pickMenu);
+    pickMenu.at = b;
+    pickMenu.replaceChildren(el('div', 'h', T.tools), ...all.map(row));
+    pickMenu.showPopover();
+    b.setAttribute('aria-expanded', 'true');
+    placeNear(pickMenu, b, true);
+  };
+  return b;
 }
 // The agents of this device, a card a role: its start on top, then a face each, its gender a sign on it that a
 // click flips — the gender gives the face and how it speaks of itself (the first join gives the one fewer
@@ -6346,12 +6401,52 @@ function tileLoad(t) {
   ring(t.querySelector('.faceWrap'), loadOf(n) === 'off' ? '' : n);
 }
 // A role's card asks a row as wide as its faces, a few no less than a small card: roles of a few agents share one.
-const roleCards = ns => [...Map.groupBy(ns, n => orch(n) ? 'orchestrator' : people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) =>
-  Object.assign(el('section', 'scard role slim', el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
+// A role a plugin's setting is for (setOf gives it and what it holds) is one card with it, the whole row: each
+// agent a line, its face and its fields beside it, the setting's note under the head.
+const roleCards = (ns, setOf = () => null) => [...Map.groupBy(ns, n => orch(n) ? 'orchestrator' : people[n].role || '')].sort(([a], [b]) => roleOrder(a) - roleOrder(b) || a.localeCompare(b)).map(([k, g]) => {
+  const set = setOf(k), note = set && say(set.s.note);
+  const card = el('section', 'scard role' + (set ? '' : ' slim'), el('div', 'shead', el('h3', '', roleTitle(k, g.length), el('span', 'scnt', String(g.length))), k ? roleLaunch(k) : null),
+    note ? el('p', 'hint', note) : null,
     ...['work', 'chill', 'off'].flatMap(st => {
       const of = g.filter(n => loadOf(n) === st);
-      return of.length ? [el('div', 'loadHead ' + st, el('i'), T.agentLoad[st], el('span', 'scnt', String(of.length))), el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
-    })), {style: `flex-basis: ${Math.max(380, 42 + g.length * 100)}px`})); // 100: a face's tile and its gap
+      return of.length ? [el('div', 'loadHead ' + st, el('i'), T.agentLoad[st], el('span', 'scnt', String(of.length))),
+        set ? el('div', 'recs ' + st, ...of.map((n, j) => agentRec(set.s, n, set.m[n], j))) : el('div', 'tiles ' + st, ...of.map(agentTile))] : [];
+    }),
+    // What is kept for a name no longer of the role: shown, to be cleared.
+    set && Object.keys(set.m).some(n => !g.includes(n)) ? el('div', 'recs gone', ...Object.keys(set.m).filter(n => !g.includes(n)).sort().map(n => agentRec(set.s, n, set.m[n]))) : null);
+  if (!set) card.style.flexBasis = Math.max(380, 42 + g.length * 100) + 'px'; // 100: a face's tile and its gap
+  return card;
+});
+// agentRec: an agent's line in its role's card: its face as in any role's, and what the role's setting holds for
+// it, a field each, saved as it is left; the page never gets a secret back, only that one is set. The arrow at
+// its end clears what is set, once something is. j: its place among the faces; none, a name with no face here.
+function agentRec(s, n, u = {}, j) {
+  let has = Object.keys(u).length > 0;
+  const took = got => { has = Object.keys(got[n] || {}).length > 0; clear.hidden = !has; };
+  const clear = btn('sdrop', icon('reset'), `${T.clearRec}: ${shown(n)}`, () => sure(clear, T.clearQ(shown(n)), T.dropRecNote, T.clearRec, async () => {
+    const got = await post0('/api/settings', {key: s.key, name: n, fields: Object.fromEntries(s.fields.map(f => [f.key, '']))});
+    if (!got) return;
+    for (const i of ins) [i.value, i.placeholder] = ['', ''];
+    took(got);
+    if (j === undefined) renderSettings(); // nothing left of a name that is no agent of the role
+  }));
+  const ins = s.fields.map(f => {
+    const i = el('input');
+    [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : '', f.secret ? '' : u[f.key] || '', 'off'];
+    i.setAttribute('aria-label', `${shown(n)}: ${say(f.label) || f.key}`);
+    i.onchange = async () => {
+      if (!has && !i.value) return;
+      const got = await post0('/api/settings', {key: s.key, name: n, fields: {[f.key]: i.value}});
+      if (!got) return;
+      if (f.secret) [i.value, i.placeholder] = ['', got[n]?.[f.key] ? T.secretSet : ''];
+      took(got);
+    };
+    i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+    return i;
+  });
+  clear.hidden = !has;
+  return el('div', 'rec ag', j === undefined ? agName(n, false) : agentTile(n, j), el('div', 'flds', ...s.fields.map((f, x) => el('label', 'fld', el('span', '', say(f.label) || f.key), ins[x]))), clear);
+}
 const crewRoster = () => roleCards(rosterNames().filter(n => !pluginOf(n)));
 // Rights: who of the agents sets a step of the track, takes a resource, runs a skill; set on the page only. A card a
 // kind, a rule a row, its roles chips that light up at a click; none lit is anyone. A name that is no role rides
@@ -6756,7 +6851,7 @@ async function renderSettings() {
   // never under an open menu or question.
   let loads = '';
   setRedraw = () => {
-    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || sureBox.matches(':popover-open')) return;
+    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus')) return; // nor under a field being typed
     const now = rosterNames().map(n => n + loadOf(n)).join();
     if (now !== loads && loads) show(setTab);
     else pane.querySelectorAll('.tile[data-who]').forEach(tileLoad);
@@ -6784,9 +6879,12 @@ const say = m => m?.[RU ? 'ru' : 'en'] || m?.en || '';
 // A plugin: its mark, its name and what it brings, then its roles' cards and its settings'.
 function pluginCards(p, vals, rts) {
   const ns = rosterNames().filter(n => pluginOf(n) === p), bits = [p.version && 'v' + p.version, ns.length && T.nAgents(ns.length), p.settings.length && T.nSettings(p.settings.length)].filter(Boolean);
+  // A role's one setting stands in the role's card, a line an agent; a role with no agent yet, or with several
+  // settings, keeps a card a setting.
+  const sole = s => ns.some(n => people[n].role === s.role) && p.settings.filter(x => x.role === s.role).length === 1;
   return [el('div', 'plugHead', el('span', 'plugIc', icon('puzzle')), el('div', '', el('h3', '', p.name), el('small', '', bits.join(' · ')))),
-    ...roleCards(ns),
-    ...p.settings.map(s => el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', say(s.label) || s.key), say(s.note) ? el('p', '', say(s.note)) : null)), recordBox(s, vals[s.key] || {}))),
+    ...roleCards(ns, k => (s => s && {s, m: vals[s.key] || {}})(p.settings.find(s => s.role === k && sole(s)))),
+    ...p.settings.filter(s => !sole(s)).map(s => el('section', 'scard', el('div', 'shead', el('div', '', el('h3', '', say(s.label) || s.key), say(s.note) ? el('p', '', say(s.note)) : null)), recordBox(s, vals[s.key] || {}))),
     ...rightsCards(rts, p),
     ns.length || p.settings.length || p.resources.length || p.skills.length ? null : el('p', 'hint', T.noSettings)];
 }

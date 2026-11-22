@@ -65,10 +65,11 @@ Usage:
   crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
                                              as the plugin names them, for eval; empty takes one off
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
-  crew harness [NAME models=A,B efforts=X,Y min=N max=N]
-                                             what the orchestrator's harness offers agents, the windows it takes; its mod tells
-  crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS]
-                                             what Claude Code subagents under Crew names run on, a role's context window, and Explore
+  crew harness [NAME models=A,B efforts=X,Y min=N max=N tools=A,B]
+                                             what the orchestrator's harness offers agents, the windows it takes, its tools; its mod tells
+  crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS] [off=ROLE:TOOL,TOOL]
+                                             what Claude Code subagents under Crew names run on, a role's context window, and Explore;
+                                             off: the tools ROLE's agents may not call (mcp__server__* a server's), from their next call; none, all again
   crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -236,13 +237,13 @@ var commands = map[string]command{
 			}
 			return json.NewEncoder(os.Stdout).Encode(h)
 		}
-		q, err := kv(x.pos[1:], "models", "efforts", "min", "max")
+		q, err := kv(x.pos[1:], "models", "efforts", "min", "max", "tools")
 		if err != nil {
 			return err
 		}
 		lo, _ := strconv.Atoi(q["min"])
 		hi, _ := strconv.Atoi(q["max"])
-		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"]), MinWindow: lo, MaxWindow: hi}, &h)
+		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"]), MinWindow: lo, MaxWindow: hi, Tools: list(q["tools"])}, &h)
 	}},
 	"rights": {run: func(x call) error {
 		var r fold.Rights
@@ -765,9 +766,13 @@ func agentsCmd(c *client.Client, pos []string) error {
 		if inAgent() {
 			return errors.New("what agents start on is the human's: set it on the page or in a terminal of your own")
 		}
-		f, err := kv(pos, "model", "effort", "explore", "context")
+		f, err := kv(pos, "model", "effort", "explore", "context", "off")
 		if err != nil {
 			return err
+		}
+		if o, ok := f["off"]; ok { // off=tester:WebFetch,WebSearch
+			role, ts, _ := strings.Cut(o, ":")
+			p.Off = map[string][]string{role: append([]string{}, list(ts)...)}
 		}
 		p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
 		if c := f["context"]; c != "" { // context=task:200000

@@ -78,7 +78,8 @@ and the mod: `/plugin install crew --marketplace rasa04/crew`. It:
 
 - delivers events into the session, no Monitor needed, and adds `/crew`;
 - hands a Crew name's events straight to its subagent, and starts it on its role's model, effort and context window as the page sets them (Opus, high by default; `crew agents ROLE` prints them);
-- tells the daemon the models and efforts its harness offers and the windows it takes (`crew harness`), which the page offers;
+- tells the daemon the models and efforts its harness offers, the windows it takes and its tools (`crew harness`), which the page offers;
+- refuses an agent a tool the page switched off for its role, asked at every call: off or on again from the agent's next call, with no restart (`crew agents off=ROLE:TOOL,…`);
 - shows an agent at work, its context, and a permission prompt that holds it up;
 - runs a skill only under the names or roles the page's rights give it;
 - starts a role's agent idle past 150k tokens afresh under the same name from its journal, instead of re-reading the long context;
@@ -104,8 +105,8 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 `crew ui`. Rooms, the pipeline, the architecture scheme and the settings:
 
 - **General**: the human's name and picture, theme, typeface, text size, language, phone notifications.
-- **Agents**: Crew's roles, each with the model, effort and context window its agents start on; the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
-- **Plugins**: each plugin's roles and agents, and the settings it asks for per agent (`crew setting`).
+- **Agents**: Crew's roles, each with the model, effort and context window its agents start on and the tools they may call (a built-in by name, an MCP server's as one; a change holds from an agent's next call); the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
+- **Plugins**: each plugin's roles and agents; a role's setting (`crew setting`) stands in the role's card, a line an agent with its fields.
 - **Rights**: who sets a track's step, takes a resource, runs a skill.
 - **Connections**: the plugins' services and their tokens, the orchestrator's MCP servers.
 

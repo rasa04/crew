@@ -32,6 +32,9 @@ type Harness struct {
 	// most capped by its model's window.
 	MinWindow int   `json:"minWindow,omitempty"`
 	MaxWindow int   `json:"maxWindow,omitempty"`
+	// Tools: what its session's agents can call, for the page to switch off by role: a built-in by its name,
+	// an MCP server's as one, mcp__server__*.
+	Tools []string `json:"tools,omitempty"`
 	At        int64 `json:"at"` // ms, when the mod told
 }
 
@@ -58,9 +61,15 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	if h.MinWindow < 0 || h.MaxWindow < 0 || h.MaxWindow > 0 && h.MaxWindow < h.MinWindow || h.MaxWindow > 10_000_000 {
 		return h, fmt.Errorf("windows %d to %d: the least first, ten million at most", h.MinWindow, h.MaxWindow)
 	}
+	if len(h.Tools) > maxTools || slices.ContainsFunc(h.Tools, func(t string) bool { return !toolName.MatchString(t) }) {
+		return h, fmt.Errorf("tools: names, mcp__server__* for a server's, %d at most", maxTools)
+	}
 	h.At = time.Now().UnixMilli()
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
+	if len(h.Tools) == 0 { // a mod from before it told them: the last told stand
+		h.Tools = LoadHarness(dir).Tools
+	}
 	return h, platform.SaveJSON(harnessPath(dir), h)
 }
 

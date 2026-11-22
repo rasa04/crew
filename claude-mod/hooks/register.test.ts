@@ -521,12 +521,38 @@ test('a role the page set its own model and effort for starts on them; the rest 
   expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }])
 })
 
+test('a tool the page switched off for a role is refused its agents at once, and runs again once it is on', async ($, on) => {
+  quick(on)
+  const ran: string[] = []
+  let off = '{"off":{"tester":["WebSearch","mcp__figma__*"]}}'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  for (const tool of ['WebSearch', 'Read', 'mcp__figma__get_screenshot']) on('tool.call', { tool }, () => { ran.push(tool); return { result: { content: [{ type: 'text', text: 'ok' }] } } })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? off : e.argv[1] === 'person' ? '{"gender":"he","role":"tester"}' : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  expect('deny' in await $.tool.call({ tool: 'WebSearch', query: 'x' })).toBe(false) // no Crew here yet: the human's own session
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tester-2' })
+  const search = async () => ((await $.tool.call({ tool: 'WebSearch', query: 'x' })) as { deny?: string }).deny
+  const till = async (ok: (deny?: string) => boolean, ms: number) => { for (const end = Date.now() + ms; !ok(await search()) && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 20)) }
+  await till(deny => deny !== undefined, 2000) // its role comes with its join, a moment after
+  expect(await search()).toContain('switched off for tester')
+  expect(((await $.tool.call({ tool: 'mcp__figma__get_screenshot' })) as { deny?: string }).deny).toContain('mcp__figma__get_screenshot')
+  expect('deny' in await $.tool.call({ tool: 'Read', file_path: '/x' })).toBe(false)
+  off = '{}' // switched on again on the page: no restart, a call two seconds on runs
+  await till(deny => deny === undefined, 4000)
+  expect(await search()).toBeUndefined()
+  expect(ran).toContain('WebSearch')
+})
+
 test('a session entering Crew tells the daemon the models its harness lists and the efforts it takes, once', async ($, on) => {
   quick(on)
   const ran: string[][] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('config.list', () => ({ value: [{ key: 'theme', label: 'Theme', kind: 'choice', value: 'dark', options: ['dark'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false },
     { key: 'model', label: 'Model', kind: 'choice', value: 'opus', options: ['default', 'sonnet', 'opus', 'opus[1m]'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  on('tool.list', () => ({ value: [{ name: 'Bash', description: '', mcp: false }, { name: 'mcp__crew__send', description: '', mcp: true }, { name: 'mcp__crew__read', description: '', mcp: true }, { name: 'mcp__claude_ai_Slack__slack_read_channel', description: '', mcp: true }] }))
   on('process.run', (_$, e) => {
     ran.push([...e.argv])
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
@@ -536,7 +562,8 @@ test('a session entering Crew tells the daemon the models its harness lists and 
     return { value: { code: 0, signal: null } }
   })
   for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
-  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000']]))
+  // Its tools too, an MCP server's as one.
+  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=Bash,mcp__crew__*,mcp__claude_ai_Slack__*']]))
 })
 
 test('a crew subagent the session does not hear gets its kind as its role and is heard from then on; a helper is not', async ($, on) => {

@@ -120,7 +120,8 @@ type Mod = {
   introduced?: boolean // the session's own name and gender went in a prompt already
   restored?: boolean // the names saved for this session were listened to again, once per load of the module
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
-  prefs?: { at: number; got: Prefs } // what subagents under Crew names run on
+  prefs?: { at: number; got: Prefs; ok: boolean } // what subagents under Crew names run on, and the tools off by role; ok: the daemon answered
+  asking?: Promise<Prefs> // the asking for them under way
   human?: { at: number; got: { name?: string; display?: string; gender?: string } } // who the agents' human is, and she or he
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
@@ -592,13 +593,15 @@ async function tellHarness($: EngineInterface, m: Mod) {
   m.told = true
   const models = ((await $.config.list()).find(r => r.key === 'model')?.options ?? []).filter(o => o !== 'default')
   const window = await $.session.usage().then(u => Math.min(AGENT_WINDOW[1], u.context.window || AGENT_WINDOW[1]), () => AGENT_WINDOW[1])
-  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`])
+  // Its tools, for the page to switch off by role: a built-in by name, an MCP server's as one.
+  const tools = [...new Set((await $.tool.list().catch(() => [])).map(t => t.mcp ? t.name.replace(/^(mcp__.+?__).*$/, '$1*') : t.name))].filter(t => /^[\w.-]{1,128}\*?$/.test(t)).slice(0, 400)
+  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(tools.length > 0 ? [`tools=${tools.join(',')}`] : [])])
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew
 // names (crew agents), a role's own in place of them; a failure is nothing
 // set, until the next look.
-type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string> }
+type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; off?: Record<string, string[]> }
 
 // aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
 // person); nothing set, nothing said. Without it an agent guesses from the words it reads, and guesses wrong.
@@ -625,18 +628,38 @@ async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
   return humanLine(m.human.got)
 }
 
-async function agentPrefs($: EngineInterface, m: Mod): Promise<Prefs> {
-  if (m.prefs === undefined || Date.now() - m.prefs.at > CACHE_MS) {
-    let got = {}
+// fresh: how old they may be; a daemon that gave no answer is asked again only in CACHE_MS, and calls at
+// once share one asking.
+async function agentPrefs($: EngineInterface, m: Mod, fresh = CACHE_MS): Promise<Prefs> {
+  if (m.prefs !== undefined && Date.now() - m.prefs.at <= (m.prefs.ok ? fresh : CACHE_MS)) return m.prefs.got
+  m.asking ??= (async () => {
+    let got = {}, ok = false
     try {
       const { exitCode, stdout } = await $.process.run(['crew', 'agents'], { timeoutMs: ASK_MS })
-      if (exitCode === 0) got = JSON.parse(stdout)
+      if (exitCode === 0) [got, ok] = [JSON.parse(stdout), true]
     } catch {
       // the daemon is down or slow
     }
-    m.prefs = { at: Date.now(), got }
-  }
-  return m.prefs.got
+    m.prefs = { at: Date.now(), got, ok }
+    m.asking = undefined
+    return got
+  })()
+  return m.asking
+}
+
+// OFF_MS: how old the page's word on a role's tools may be at a call: a tool switched off or on there holds
+// from an agent's next call, with no restart of it.
+const OFF_MS = 2_000
+
+// toolDeny: why a call of a tool the page switched off for the caller's role is refused, or undefined: a rule
+// is the tool's name or a server's whole set (mcp__server__*).
+async function toolDeny($: EngineInterface, m: Mod, agentId: string | undefined, tool: string): Promise<string | undefined> {
+  if (m.watching.length === 0) return undefined
+  const name = await nameOf($, m, agentId).catch(() => undefined)
+  const role = name === undefined ? undefined : m.people.get(name)?.role
+  if (role === undefined) return undefined
+  const off = (await agentPrefs($, m, OFF_MS)).off?.[role]
+  return off?.some(w => glob(w).test(tool)) ? `${tool} is switched off for ${role} agents in Crew's settings. Do without it; if the work needs it, say so to your human in your room.` : undefined
 }
 
 // readSubagents learns the ids of the session's subagents from the files
@@ -971,9 +994,11 @@ export const register: Register = on => {
   })
   // /reload-plugins loads the module afresh and may start no session: the
   // first prompt (above) or tool call after it listens again.
+  // A tool the page switched off for the caller's role is refused, at this call and until it is on again.
   on('tool.call', async ($, e, next) => {
     await restore($, m)
-    return next(e)
+    const deny = await toolDeny($, m, e.agentId, e.tool)
+    return deny === undefined ? next(e) : { deny }
   })
 
   on('command.run', { command: 'crew' }, async $ => {
