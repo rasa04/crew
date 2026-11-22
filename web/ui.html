@@ -1195,7 +1195,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
   .schSide.key { align-items: flex-end; } /* the zoom keeps its place at the right, the legend opening leftwards under it */
   .schSide.key .schKey { color: var(--accent-text); } }
 /* The part picked, over the box: what the next message asks about; a message that asked starts with it, a click shows it on the scheme. */
-#spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 44px); /* clear of the parked box's paperclip */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
+#spot { display: flex; align-items: center; gap: 4px; width: fit-content; max-width: calc(100% - 96px); /* clear of the folded box's island */ margin: 0 0 8px; padding: 2px 2px 2px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 999px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); font-size: calc(12.5px * var(--fs, 1)); }
 #spot .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #spot .icon.x { width: 24px; height: 24px; border-radius: 50%; }
@@ -1509,29 +1509,33 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
   transition: border-color .15s, transform .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; }
-/* Idle and empty, the box waits behind the right edge, its paperclip alone showing for a file from the Finder: a key
-   typed or a paste anywhere slides it in, and emptied it slides back; sent, it turns into its message (morphSent).
-   The composer clips its right side, so it comes from the edge. */
-#composer { overflow-x: clip; } /* a clip, not hidden: the parked box makes no overflow the page could be scrolled to */
+/* Idle and empty, the box is a small island at the feed's right foot, its paperclip and microphone alone: a key
+   typed or a paste anywhere opens it to the left, and emptied it folds back; sent, it turns into its message
+   (morphSent). It folds by its width, whole in its own frame: slid past the feed's edge and cut there, it stood
+   as half a box over the sky once the right column was islands. */
+#composer { overflow-x: clip; } /* a clip, not hidden: nothing here the page could be scrolled to */
 /* Gone, it gives back its height (--boxh): dock() moves the feed's end at once and glides what moved, so a reader at the newest sees the feed come down and go up with it. */
 @media (hover: hover) and (pointer: fine) { /* a touch screen has no key to bring it back: there the box stays, as a messenger's does */
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { transform: translateX(calc(100% + var(--gut) - 46px)); pointer-events: none; margin-top: calc(-1 * var(--boxh, 48px)); }
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { pointer-events: auto; }
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty):has(#micBtn:not([hidden])) { transform: translateX(calc(100% + var(--gut) - 84px)); } /* the microphone peeks beside the clip */
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #attachBtn { order: -2; }
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #micBtn { order: -1; margin-right: 0; pointer-events: auto; }
-#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) #text { opacity: 0; } /* the clip alone peeks, not a letter of the words */
+:is(#composer, #threadForm) .box { width: 100%; overflow: clip; overflow-clip-margin: 3px; transition: border-color .15s, width .4s cubic-bezier(.2, .9, .25, 1), padding .4s cubic-bezier(.2, .9, .25, 1), gap .4s, opacity .3s; }
+#composer .box { margin-left: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) { width: 48px; padding: 6px 7px; gap: 6px; pointer-events: none; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)):has(.mic:not([hidden])) { width: 86px; } /* the microphone beside the clip */
+#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { margin-top: calc(-1 * var(--boxh, 48px)); }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#attachBtn, #threadAttach) { order: -2; margin-left: 0; pointer-events: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) .mic { order: -1; margin-right: 0; pointer-events: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#text, #threadText) { flex: 0 0 0px; width: 0; padding-inline: 0; overflow: hidden; opacity: 0; } /* the clip alone, not a letter of the words */
+/* A thread open beside the room: the island is one for both. The thread's box floats at its pane's foot as the
+   room's does, and folded it is the same island; of the two folded, only the one of the side in hand shows
+   (body.inthread: the thread's, a click in its pane or its opening) — it opens to the right there, over the
+   thread, and to the left in the room. */
+#threadForm { position: absolute; left: 12px; right: 12px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 2; margin: 0; pointer-events: none; }
+#threadForm > * { pointer-events: auto; }
+#threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+#threadLog { padding-bottom: 78px; }
+body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; }
 }
+@media (min-width: 1101px) and (pointer: coarse) { body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); } } /* a touch screen's thread box stands whole in its pane */
 #text { transition: opacity .3s; }
-/* A thread open beside the room: each pane's box is whole, its clip, words and microphone in one frame. The room's,
-   parked empty, hides whole there: its clip peeking at the thread's edge stood apart from the box it attaches to. A
-   click in the room's pane and a key bring it back (use). */
-@media (min-width: 1101px) {
-  body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); }
-}
-@media (min-width: 1101px) and (hover: hover) and (pointer: fine) {
-  body.threaded:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { visibility: hidden; }
-}
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
 .ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
@@ -3586,8 +3590,8 @@ function feedOf(st, pane = false) {
     li.dataset.from = v.from;
     const copy = v.body && v.body.text ? copyButton(forPeople(v.body.text)) : null; // the text as sent, Markdown and all, for people
     const acts = copy && !SHARED ? el('div', 'acts', threadButton(v, pane), pinButton(v), copy) : copy;
-    if (mine) li.append(acts, b);
-    else li.append(b, acts);
+    if (mine) li.append(...[acts, b].filter(Boolean)); // a message of files alone has nothing to copy: no «null» in its place
+    else li.append(...[b, acts].filter(Boolean));
     return li;
   };
   const at = new Map(st.entries.map((v, i) => [v.id, i]));
@@ -6089,6 +6093,7 @@ function use(b) {
   [box.files, box.caret] = [attached, caret];
   box.suggest.hidden = true;
   [box, text, attached, caret] = [b, b.text, b.files, b.caret || null];
+  document.body.classList.toggle('inthread', b === threadBox); // the side in hand: its folded box is the island that shows
 }
 // clearBox empties a box after its words went, whether in use or not.
 function clearBox(b) { b.text.value = ''; if (b === box) { attached = []; suggest(); } else b.files = []; ready(b); }
@@ -7879,6 +7884,7 @@ async function openThread(id) {
   $('#threadLog').dataset.key = '';
   await drawThread(true);
   if (other && !still()) $('#threadLog').animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], how);
+  use(threadBox); // its folded box shows only once its side is in hand: nothing hidden takes the focus
   threadBox.text.focus({preventScroll: true});
 }
 { // the thread's edge: dragged, its width follows the pointer and is kept; a double click puts it back
@@ -7945,7 +7951,7 @@ function renderThreadPins() {
     inBox.onclick = () => {
       threadAnswering = on ? null : {id: v.id, from: v.from};
       renderThreadPins();
-      if (!on) threadBox.text.focus();
+      if (!on) { use(threadBox); threadBox.text.focus(); }
     };
     ctl.querySelector('.opts').append(inBox);
     return el('div', 'pin' + (on ? ' on' : ''), ctl);
