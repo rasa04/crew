@@ -67,7 +67,7 @@ Usage:
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
   crew harness [NAME models=A,B efforts=X,Y min=N max=N tools=A,B|-]
                                              what the orchestrator's harness offers agents, the windows it takes, its tools; its mod tells
-                                             (tools=-: a JSON object on stdin, each tool's name to what it does)
+                                             (tools=-: JSON on stdin, what each tool does and what each role's file gives of them)
   crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS] [off=ROLE:TOOL,TOOL]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore;
                                              off: the tools ROLE's agents may not call (mcp__server__* a server's), from their next call; none, all again
@@ -244,14 +244,18 @@ var commands = map[string]command{
 		}
 		lo, _ := strconv.Atoi(q["min"])
 		hi, _ := strconv.Atoi(q["max"])
-		tools, about := list(q["tools"]), map[string]string(nil)
-		if q["tools"] == "-" { // with what each does: a JSON object on stdin, the tool's name to its words
-			if err := json.NewDecoder(os.Stdin).Decode(&about); err != nil {
-				return fmt.Errorf("tools=-: a JSON object on stdin, a tool's name to what it does: %w", err)
-			}
-			tools = slices.Sorted(maps.Keys(about))
+		tools := list(q["tools"])
+		var told struct { // tools=-: on stdin, what each tool does and what each role's file gives of them
+			About map[string]string          `json:"about"`
+			Roles map[string]agent.RoleTools `json:"roles"`
 		}
-		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"]), MinWindow: lo, MaxWindow: hi, Tools: tools, About: about}, &h)
+		if q["tools"] == "-" {
+			if err := json.NewDecoder(os.Stdin).Decode(&told); err != nil {
+				return fmt.Errorf(`tools=-: JSON on stdin, {"about": {tool: what it does}, "roles": {role: {"tools": […], "no": […]}}}: %w`, err)
+			}
+			tools = slices.Sorted(maps.Keys(told.About))
+		}
+		return x.c.Post("/api/harness", agent.Harness{Name: x.pos[0], Models: list(q["models"]), Efforts: list(q["efforts"]), MinWindow: lo, MaxWindow: hi, Tools: tools, About: told.About, Roles: told.Roles}, &h)
 	}},
 	"rights": {run: func(x call) error {
 		var r fold.Rights

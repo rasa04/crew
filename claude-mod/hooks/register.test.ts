@@ -546,6 +546,35 @@ test('a tool the page switched off for a role is refused its agents at once, and
   expect(ran).toContain('WebSearch')
 })
 
+test('the daemon is told what each role\'s file gives its agents of the session\'s tools', async ($, on) => {
+  quick(on)
+  let told = ''
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('config.list', () => ({ value: [{ key: 'model', label: 'Model', kind: 'choice', value: 'opus', options: ['default', 'opus'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  on('tool.list', () => ({ value: [{ name: 'Bash', description: 'Runs a command.', mcp: false }] }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('fs.read', (_$, e) => {
+    const files: Record<string, string> = {
+      '/w/proj/.claude/agents/crew-agent-default.md': '---\nname: crew-agent-default\ndescription: dev\ndisallowedTools: Agent\n---\ngo',
+      '/w/proj/.claude/agents/crew-agent-tester.md': '---\nname: crew-agent-tester\ndescription: tests\ntools: Bash, Read, mcp__crew__*, Bash(git:*)\n---\ntest',
+    }
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
+  })
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'harness') told = String(e.init?.stdin)
+    return { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"models":{"tester":"opus","builder":"opus"}}' : '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'orchestrator' })
+  // The only tools a file names, the ones it takes away; a role with no file (builder) is not told, a tool written with arguments left out.
+  await until(() => expect(JSON.parse(told).roles).toEqual({ default: { tools: [], no: ['Agent'] }, tester: { tools: ['Bash', 'Read', 'mcp__crew__*'], no: [] } }))
+})
+
 test('a session entering Crew tells the daemon the models its harness lists and the efforts it takes, once', async ($, on) => {
   quick(on)
   const ran: string[][] = []
@@ -566,7 +595,7 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
   // Its tools too, on stdin, each with the first paragraph of what it does.
   await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=-']]))
-  expect(JSON.parse(told)).toEqual({ Bash: 'Runs a command.', mcp__crew__send: 'Send a message' })
+  expect(JSON.parse(told)).toEqual({ about: { Bash: 'Runs a command.', mcp__crew__send: 'Send a message' }, roles: {} }) // no role's file here
   expect(brief(`${'word '.repeat(80)}`).length).toBeLessThanOrEqual(280)
 })
 

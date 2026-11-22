@@ -603,7 +603,16 @@ async function tellHarness($: EngineInterface, m: Mod) {
   const about: Record<string, string> = {}
   for (const t of await $.tool.list().catch(() => [])) if (/^[\w.-]{1,128}$/.test(t.name) && Object.keys(about).length < 2000) about[t.name] = brief(t.description)
   const some = Object.keys(about).length > 0
-  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify(about) } : undefined)
+  // And what each role's file gives its agents of them — the only tools it names, the ones it takes away —
+  // so the page shows a role what its agents have: the roles the page starts, as the daemon lists them.
+  const roles: Record<string, { tools?: string[]; no?: string[] }> = {}
+  const named = (v: unknown) => Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string' && /^[\w.-]{1,128}\*?$/.test(t)) : []
+  const p = some ? await agentPrefs($, m) : {}
+  for (const role of new Set(['default', ...Object.keys({ ...p.models, ...p.efforts, ...p.context })])) {
+    const found = await specOf($, m, role).catch(() => undefined)
+    if (found) roles[role] = { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) }
+  }
+  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify({ about, roles }) } : undefined)
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew

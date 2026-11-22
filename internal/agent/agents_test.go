@@ -180,9 +180,13 @@ func TestAgentToolsOff(t *testing.T) {
 		t.Fatalf("tools = %v %v", h.Tools, err)
 	}
 	// What each does is kept for its tools alone, cut short.
-	h, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"Bash"}, About: map[string]string{"Bash": strings.Repeat("я", 400), "Gone": "x"}})
-	if err != nil || len([]rune(h.About["Bash"])) != 300 || len(h.About) != 1 {
-		t.Fatalf("about = %d runes of %d, %v", len([]rune(h.About["Bash"])), len(h.About), err)
+	h, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"Bash"}, About: map[string]string{"Bash": strings.Repeat("я", 400), "Gone": "x"},
+		Roles: map[string]RoleTools{"tester": {Tools: []string{"Bash", "mcp__crew__*"}}, "default": {No: []string{"Agent"}}}})
+	if err != nil || len([]rune(h.About["Bash"])) != 300 || len(h.About) != 1 || len(h.Roles) != 2 {
+		t.Fatalf("about = %d runes of %d, roles %v, %v", len([]rune(h.About["Bash"])), len(h.About), h.Roles, err)
+	}
+	if _, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"Bash"}, Roles: map[string]RoleTools{"tester": {Tools: []string{"Bash(git:*)"}}}}); err == nil {
+		t.Fatal("a role's tool that is no name was taken")
 	}
 	if _, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"a b"}}); err == nil {
 		t.Fatal("a tool that is no name was taken")

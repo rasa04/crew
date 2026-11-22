@@ -36,7 +36,16 @@ type Harness struct {
 	// each does, in the tool's own words, cut short.
 	Tools []string          `json:"tools,omitempty"`
 	About map[string]string `json:"about,omitempty"`
-	At    int64             `json:"at"` // ms, when the mod told
+	// Roles: by role, what its agent file gives its agents of those tools — Tools, the only ones it names (none,
+	// all of them), No, the ones it takes away — each a name or a pattern (mcp__crew__*): the page shows a role
+	// only what its agents have.
+	Roles map[string]RoleTools `json:"roles,omitempty"`
+	At    int64                `json:"at"` // ms, when the mod told
+}
+
+type RoleTools struct {
+	Tools []string `json:"tools,omitempty"`
+	No    []string `json:"no,omitempty"`
 }
 
 var harnessName = regexp.MustCompile(`^[a-z0-9][a-z0-9.:\[\]_-]{0,63}$`)
@@ -65,6 +74,11 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	if len(h.Tools) > maxHarnessTools || slices.ContainsFunc(h.Tools, func(t string) bool { return !toolName.MatchString(t) }) {
 		return h, fmt.Errorf("tools: names, %d at most", maxHarnessTools)
 	}
+	for r, rt := range h.Roles {
+		if !agentRole.MatchString(r) || len(h.Roles) > 100 || slices.ContainsFunc(slices.Concat(rt.Tools, rt.No), func(t string) bool { return !toolName.MatchString(t) }) {
+			return h, fmt.Errorf("roles: %s: a role and its file's tools by name or pattern", r)
+		}
+	}
 	for t, a := range h.About { // of its tools alone, each a few lines
 		if r := []rune(a); !slices.Contains(h.Tools, t) {
 			delete(h.About, t)
@@ -77,7 +91,7 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 	defer prefsMu.Unlock()
 	if len(h.Tools) == 0 { // a mod from before it told them: the last told stand
 		was := LoadHarness(dir)
-		h.Tools, h.About = was.Tools, was.About
+		h.Tools, h.About, h.Roles = was.Tools, was.About, was.Roles
 	}
 	return h, platform.SaveJSON(harnessPath(dir), h)
 }
