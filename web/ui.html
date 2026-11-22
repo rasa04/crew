@@ -6522,7 +6522,13 @@ function toolsWindow(k, changed) {
   // names, less the ones it takes away, each a name or a pattern (mcp__crew__*). What is off stays in sight.
   const file = harness.roles?.[k], fits = (w, t) => w === t || w.endsWith('*') && t.startsWith(w.slice(0, -1));
   const given = t => !file || (!file.tools?.length || file.tools.some(w => fits(w, t))) && !(file.no || []).some(w => fits(w, t));
-  const names = [...new Set([...(harness.tools || []).filter(given), ...off()])].sort((a, b) => a.localeCompare(b));
+  // Surer than the file: what the harness offered an agent of the role when one last started (got) — less what it
+  // keeps for its main loop, with what it gives agents alone. A role none has started yet goes by its file, less
+  // what no agent has: a role given every tool was offered all an agent may have, but for what its file took away.
+  const wide = Object.values(harness.roles || {}).find(r => r.got?.length && !r.tools?.length);
+  const agents = t => !wide || wide.got.some(w => fits(w, t)) || (wide.no || []).some(w => fits(w, t));
+  const has = file?.got?.length ? [...(harness.tools || []).filter(t => file.got.some(w => fits(w, t))), ...file.got.filter(w => !w.endsWith('*'))] : (harness.tools || []).filter(t => given(t) && agents(t));
+  const names = [...new Set([...has, ...off()])].sort((a, b) => a.localeCompare(b));
   // Its items: a built-in each, and a server each with the tools the harness lists under it (mcp__server__tool).
   const items = [], servers = new Map();
   for (const t of names) {

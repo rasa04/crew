@@ -575,6 +575,41 @@ test('the daemon is told what each role\'s file gives its agents of the session\
   await until(() => expect(JSON.parse(told).roles).toEqual({ default: { tools: [], no: ['Agent'] }, tester: { tools: ['Bash', 'Read', 'mcp__crew__*'], no: [] } }))
 })
 
+test('what the engine offers a role\'s agent as it starts is told the daemon as the role\'s tools, a server offered whole as one pattern', async ($, on) => {
+  quick(on)
+  const told: string[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('config.list', () => ({ value: [{ key: 'model', label: 'Model', kind: 'choice', value: 'opus', options: ['default', 'opus'], provider: { plugin: 'engine', tier: 'core' }, isLocked: false }] }))
+  // The session's own pool: AskUserQuestion is the main loop's alone, WebFetch an agent's alone.
+  on('tool.list', () => ({ value: ['Bash', 'Read', 'AskUserQuestion', 'mcp__crew__send', 'mcp__crew__read', 'mcp__figma__a', 'mcp__figma__b'].map(name => ({ name, description: name, mcp: name.startsWith('mcp__') })) }))
+  on('tool.offer', () => ({ isOffered: true }))
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'harness' && e.init?.stdin !== undefined) told.push(String(e.init.stdin))
+    // What the daemon keeps of an earlier load: a builder was offered these.
+    return { value: { exitCode: 0, stdout: e.argv[1] === 'harness' ? '{"roles":{"builder":{"got":["Bash","mcp__crew__*"]}}}' : '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'orchestrator' })
+  await until(() => told.length === 1)
+  const offer = (agentId: string, tools: string[]) => Promise.all(tools.map(tool => $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, agentId, subagentType: 'crew-team:crew-agent-tester' })))
+  // An agent at work since before this load is asked about the tool it calls alone: no pool of a role.
+  await offer('old', ['Read'])
+  await $.tool.call({ tool: 'Read', file_path: '/x', agentId: 'old' })
+  // One starting is asked about its whole pool before its first call.
+  await offer('new', ['Bash', 'Read', 'WebFetch', 'SubagentHandback', 'Skill', 'ToolSearch', 'mcp__crew__send', 'mcp__crew__read', 'mcp__figma__a'])
+  await $.tool.call({ tool: 'Read', file_path: '/x', agentId: 'new' })
+  await until(() => told.length === 2)
+  expect(JSON.parse(told[1]).roles).toEqual({ builder: { got: ['Bash', 'mcp__crew__*'] }, tester: { got: ['Bash', 'Read', 'Skill', 'ToolSearch', 'WebFetch', 'mcp__crew__*', 'mcp__figma__a'] } })
+  await offer('new', ['Monitor']) // a call of its later: told nothing more
+  await $.tool.call({ tool: 'Read', file_path: '/x', agentId: 'new' })
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(told.length).toBe(2)
+})
+
 test('a session entering Crew tells the daemon the models its harness lists and the efforts it takes, once', async ($, on) => {
   quick(on)
   const ran: string[][] = []
@@ -585,7 +620,7 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   let told = ''
   on('process.run', (_$, e) => {
     ran.push([...e.argv])
-    if (e.argv[1] === 'harness') told = String(e.init?.stdin)
+    if (e.argv[1] === 'harness' && e.argv.length > 2) told = String(e.init?.stdin)
     return { value: { exitCode: 0, stdout: '', stderr: '' } }
   })
   on('process.spawn', async function* () {
@@ -594,7 +629,7 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   })
   for (const name of ['orchestrator', 'builder']) await $.tool.call({ tool: 'mcp__crew__join', name })
   // Its tools too, on stdin, each with the first paragraph of what it does.
-  await until(() => expect(ran.filter(a => a[1] === 'harness')).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=-']]))
+  await until(() => expect(ran.filter(a => a[1] === 'harness' && a.length > 2)).toEqual([['crew', 'harness', 'claude-code', 'models=sonnet,opus,opus[1m]', 'efforts=low,medium,high,xhigh,max', 'min=100000', 'max=1000000', 'tools=-']]))
   expect(JSON.parse(told)).toEqual({ about: { Bash: 'Runs a command.', mcp__crew__send: 'Send a message' }, roles: {} }) // no role's file here
   expect(brief(`${'word '.repeat(80)}`).length).toBeLessThanOrEqual(280)
 })

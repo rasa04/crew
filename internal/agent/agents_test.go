@@ -181,7 +181,7 @@ func TestAgentToolsOff(t *testing.T) {
 	}
 	// What each does is kept for its tools alone, cut short.
 	h, err := SaveHarness(dir, Harness{Name: "claude-code", Models: []string{"opus"}, Tools: []string{"Bash"}, About: map[string]string{"Bash": strings.Repeat("я", 400), "Gone": "x"},
-		Roles: map[string]RoleTools{"tester": {Tools: []string{"Bash", "mcp__crew__*"}}, "default": {No: []string{"Agent"}}}})
+		Roles: map[string]RoleTools{"tester": {Tools: []string{"Bash", "mcp__crew__*"}, Got: []string{"Bash", "WebFetch", "mcp__crew__*"}}, "default": {No: []string{"Agent"}}}})
 	if err != nil || len([]rune(h.About["Bash"])) != 300 || len(h.About) != 1 || len(h.Roles) != 2 {
 		t.Fatalf("about = %d runes of %d, roles %v, %v", len([]rune(h.About["Bash"])), len(h.About), h.Roles, err)
 	}

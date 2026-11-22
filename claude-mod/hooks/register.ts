@@ -97,6 +97,11 @@ type Mod = {
   watching: string[]
   self?: string // the session's own name: the first the main loop joined as
   told?: boolean // the daemon has heard what this harness offers agents
+  telling?: Promise<void> // the telling under way, the next goes after it
+  // Agent id → the tools the engine offered its loop so far, under its role; 'done' once it made a call: what it is
+  // asked about after is the tool of each call, not its pool.
+  offered: Map<string, { role: string; tools: Set<string> } | 'done'>
+  got: Map<string, string[]> // role → the tools its agent was offered as it last started in this load
   pending: Map<string, Set<string>> // line → names it woke
   delivered: Map<string, { at: number; names: Set<string> }>
   gathering?: Timer
@@ -603,16 +608,49 @@ async function tellHarness($: EngineInterface, m: Mod) {
   const about: Record<string, string> = {}
   for (const t of await $.tool.list().catch(() => [])) if (/^[\w.-]{1,128}$/.test(t.name) && Object.keys(about).length < 2000) about[t.name] = brief(t.description)
   const some = Object.keys(about).length > 0
-  // And what each role's file gives its agents of them — the only tools it names, the ones it takes away —
-  // so the page shows a role what its agents have: the roles the page starts, as the daemon lists them.
-  const roles: Record<string, { tools?: string[]; no?: string[] }> = {}
+  // And what a role's agents have of them. Its file's word — the only tools it names, the ones it takes away —
+  // and, once an agent of the role has started, what the engine offered it (got): the file says nothing of the
+  // tools the engine keeps for the main loop, or gives agents alone. This load's, else what the daemon keeps of
+  // an earlier one. The roles: of the page's settings, of the people here, of what was told before.
+  const roles: Record<string, { tools?: string[]; no?: string[]; got?: string[] }> = {}
   const named = (v: unknown) => Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string' && /^[\w.-]{1,128}\*?$/.test(t)) : []
   const p = some ? await agentPrefs($, m) : {}
-  for (const role of new Set(['default', ...Object.keys({ ...p.models, ...p.efforts, ...p.context })])) {
-    const found = await specOf($, m, role).catch(() => undefined)
-    if (found) roles[role] = { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) }
+  let was: typeof roles = {}
+  try {
+    const { exitCode, stdout } = some ? await $.process.run(['crew', 'harness'], { timeoutMs: ASK_MS }) : { exitCode: 1, stdout: '' }
+    if (exitCode === 0) was = (JSON.parse(stdout) as { roles?: typeof roles }).roles ?? {}
+  } catch {
+    // the daemon is down, or said nothing to read
+  }
+  for (const role of new Set(['default', ...Object.keys({ ...p.models, ...p.efforts, ...p.context, ...was }), ...m.got.keys(), ...[...m.people.values()].flatMap(q => q.role ?? [])])) {
+    const found = await specOf($, m, role).catch(() => undefined), got = named(m.got.get(role) ?? was[role]?.got)
+    if (found || got.length > 0) roles[role] = { ...(found ? { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) } : {}), ...(got.length > 0 ? { got } : {}) }
   }
   if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify({ about, roles }) } : undefined)
+}
+
+// FULL: the fewest tools a loop is asked about as it starts — a Crew agent has Crew's own and a few more. Fewer
+// before its first call seen here: a loop running since before this load, asked about the tool it calls.
+const FULL = 8
+const PLUMBING = new Set(['SubagentHandback', 'StructuredOutput']) // how an agent answers, no tool of its work
+const SERVER = /^mcp__.+?__/
+
+// roleTools: an agent of a role made its first call, so the engine has asked about its whole pool: what it was
+// offered is what the role's agents have, told to the daemon when it differs from this load's last. A server
+// offered whole is one pattern (mcp__server__*).
+async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: Set<string> }) {
+  if (m.watching.length === 0) return
+  const by = new Map<string, string[]>()
+  for (const { name } of await $.tool.list()) {
+    const s = SERVER.exec(name)?.[0]
+    if (s !== undefined) by.set(s, [...(by.get(s) ?? []), name])
+  }
+  const whole = [...by].filter(([, ts]) => ts.every(t => o.tools.has(t))).map(([s]) => s)
+  const got = [...[...o.tools].filter(t => !PLUMBING.has(t) && !whole.includes(SERVER.exec(t)?.[0] ?? '')), ...whole.map(s => `${s}*`)].sort()
+  if (got.join() === m.got.get(o.role)?.join()) return
+  m.got.set(o.role, got)
+  m.telling = (m.telling ?? Promise.resolve()).then(() => { m.told = false; return tellHarness($, m) }).catch(() => {})
+  await m.telling
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew
@@ -883,7 +921,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -1011,9 +1049,21 @@ export const register: Register = on => {
   })
   // /reload-plugins loads the module afresh and may start no session: the
   // first prompt (above) or tool call after it listens again.
+  // What the engine offers a role's agent as its loop starts is what the page shows of the role's tools: heard
+  // here, changed in nothing.
+  on('tool.offer', async (_$, e, next) => {
+    const offer = await next(e), role = ROLE.exec(e.subagentType ?? '')?.[1], o = e.agentId === undefined ? 'done' : m.offered.get(e.agentId)
+    if (e.agentId !== undefined && role !== undefined && offer.isOffered && o !== 'done') m.offered.set(e.agentId, { role, tools: (o?.tools ?? new Set<string>()).add(e.tool) })
+    return offer
+  })
   // A tool the page switched off for the caller's role is refused, at this call and until it is on again.
   on('tool.call', async ($, e, next) => {
     await restore($, m)
+    const o = e.agentId === undefined ? 'done' : m.offered.get(e.agentId)
+    if (e.agentId !== undefined && o !== 'done') {
+      m.offered.set(e.agentId, 'done')
+      if (o !== undefined && o.tools.size >= FULL) void roleTools($, m, o).catch(() => {})
+    }
     const deny = await toolDeny($, m, e.agentId, e.tool)
     return deny === undefined ? next(e) : { deny }
   })

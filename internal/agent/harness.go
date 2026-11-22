@@ -36,9 +36,10 @@ type Harness struct {
 	// each does, in the tool's own words, cut short.
 	Tools []string          `json:"tools,omitempty"`
 	About map[string]string `json:"about,omitempty"`
-	// Roles: by role, what its agent file gives its agents of those tools — Tools, the only ones it names (none,
-	// all of them), No, the ones it takes away — each a name or a pattern (mcp__crew__*): the page shows a role
-	// only what its agents have.
+	// Roles: by role, what its agents have of tools. Its agent file's word — Tools, the only ones it names (none,
+	// all of them), No, the ones it takes away — and Got, what the harness offered an agent of the role when one
+	// last started: the file says nothing of the tools a harness keeps for its main loop, or gives agents alone.
+	// Each a name or a pattern (mcp__crew__*): the page shows a role only what its agents have.
 	Roles map[string]RoleTools `json:"roles,omitempty"`
 	At    int64                `json:"at"` // ms, when the mod told
 }
@@ -46,6 +47,7 @@ type Harness struct {
 type RoleTools struct {
 	Tools []string `json:"tools,omitempty"`
 	No    []string `json:"no,omitempty"`
+	Got   []string `json:"got,omitempty"`
 }
 
 var harnessName = regexp.MustCompile(`^[a-z0-9][a-z0-9.:\[\]_-]{0,63}$`)
@@ -75,7 +77,7 @@ func SaveHarness(dir string, h Harness) (Harness, error) {
 		return h, fmt.Errorf("tools: names, %d at most", maxHarnessTools)
 	}
 	for r, rt := range h.Roles {
-		if !agentRole.MatchString(r) || len(h.Roles) > 100 || slices.ContainsFunc(slices.Concat(rt.Tools, rt.No), func(t string) bool { return !toolName.MatchString(t) }) {
+		if !agentRole.MatchString(r) || len(h.Roles) > 100 || len(rt.Got) > maxHarnessTools || slices.ContainsFunc(slices.Concat(rt.Tools, rt.No, rt.Got), func(t string) bool { return !toolName.MatchString(t) }) {
 			return h, fmt.Errorf("roles: %s: a role and its file's tools by name or pattern", r)
 		}
 	}
