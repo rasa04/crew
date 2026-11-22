@@ -6594,7 +6594,7 @@ function toolsWindow(k, changed) {
 // click flips — the gender gives the face and how it speaks of itself (the first join gives the one fewer
 // have). Crew's own stand in the tab Agents, a plugin's in the tab Plugins. An agent no longer wanted goes: its
 // name, gender and role off this device, until it joins again.
-const rosterNames = () => Object.keys(people).filter(n => people[n].gender).sort((a, b) => shown(a).localeCompare(shown(b)));
+const rosterNames = () => Object.keys(people).filter(n => people[n].gender && n !== me && !myNames.includes(n)).sort((a, b) => shown(a).localeCompare(shown(b)));
 const pluginOf = n => (FLOW.plugins || []).find(p => p.roles.includes(people[n].role));
 const roleOrder = k => k === 'orchestrator' ? -1 : k === 'default' ? 98 : k === '' ? 99 : (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(k));
 const roleTitle = (k, n) => { const t = k ? (n > 1 && T.rolesMany[k]) || T.roles[k] || k : T.noRole; return t[0].toUpperCase() + t.slice(1); };
