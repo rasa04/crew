@@ -1294,7 +1294,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .mention { color: var(--accent-text); font-weight: 500; }
 .timer { font-variant-numeric: tabular-nums; } /* a running clock keeps its width */
 /* A room named in a message: its topic up to a line's part, the rest in its tip; copied, it is whole */
-.roomRef { display: inline-block; max-width: min(17.5em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.roomRef { position: relative; display: inline-block; max-width: min(17.5em, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; } /* relative: its clip holds the closing quote too; stood after the whole cut topic, outside, it widened the page by hundreds of pixels */
 .roomRef .cq { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* quotes a copy carries, not drawn: the link already reads as a name */
 .mention.me { background: var(--accent-bg); border-radius: 4px; padding: 0 2px; }
 .mention.tag:hover, .to.tag:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -4246,6 +4246,9 @@ new ResizeObserver(dock).observe($('#composer'));
 // the header on top, where a phone would pan the whole page up under them instead.
 // The page fits above an on-screen keyboard: on a touch device alone. On a desktop the visual viewport is shorter than
 // the window for other reasons (a scrollbar, a find bar, a resize caught midway), and the page stayed cut short.
+// The page itself never scrolls sideways: the body's clip goes to the window as hidden, which a focus or a caret
+// still scrolls, and whatever stuck out past the right edge pulled the columns left under a band of nothing.
+addEventListener('scroll', () => { if (scrollX) scrollTo(0, scrollY); });
 // paneTo: an element brought into view by scrolling its own pane alone. scrollIntoView scrolls every ancestor it
 // can, the page too: a jump to a message rode the whole page up over an empty band.
 function paneTo(target, {block = 'center', smooth = true} = {}) {
@@ -6994,7 +6997,7 @@ document.addEventListener('keydown', e => {
   const paste = (e.metaKey || e.ctrlKey) && !e.altKey && (e.code === 'KeyV' || /^[vм]$/i.test(e.key)); // Cmd+V on either layout
   if (!paste && (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !/^\S$/u.test(e.key))) return;
   if (e.target.closest?.('input, textarea, select, [contenteditable]') || !text.offsetParent) return;
-  text.focus();
+  text.focus({preventScroll: true}); // the box parked past the edge slides in by itself; a scroll to it moved the whole page sideways
   getSelection().selectAllChildren(text);
   getSelection().collapseToEnd();
 });
