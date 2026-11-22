@@ -194,9 +194,4 @@ CREW_HOME=~/.crew-ux CREW_UI_ADDR=127.0.0.1:7979 CREW_PEER_ADDR=127.0.0.1:7980 ~
 pkill -f '.crew-ux.bin serve'
 ```
 
-Land a build on the live daemon (launchd `lab.crew.daemon`); loops and watches come back by themselves:
-
-```sh
-go build -o ~/.local/bin/crew.new ./cmd/crew && mv ~/.local/bin/crew.new ~/.local/bin/crew
-launchctl kickstart -k gui/$(id -u)/lab.crew.daemon
-```
+Land a build on the live daemon (launchd `lab.crew.daemon`) with `scripts/ship.sh`: the tests above, a build into `~/.local/bin/crew`, a restart, and with `-m "…" <paths>` a commit of those paths; it stops at the first failure. `--dry-run` runs the tests and prints the rest, `--no-tests` skips them. Loops and watches come back by themselves.
