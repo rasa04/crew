@@ -891,15 +891,23 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 #threadGrip i { position: absolute; left: 3px; top: calc(50% - 18px); width: 4px; height: 36px; border-radius: 2px; background: var(--accent); opacity: 0; transition: opacity .15s; }
 #threadGrip:hover i, #threadGrip.on i { opacity: .6; }
 #threadPane { position: relative; grid-area: info; display: flex; flex-direction: column; min-height: 0; background: var(--side); border-left: 1px solid var(--line); }
+/* Beside the feed the thread is an island, as the room's details it stands in place of. As it comes and goes the
+   right column glides to its width (body.sliding, set for that moment only: a drag of an edge is not slowed), the
+   feed with it; going, it fades over the details coming back. */
+@media (min-width: 1101px) {
+  #threadPane { --side: var(--isle); --card: var(--isle-card); margin: 10px 12px 10px 10px; border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+  #threadGrip { left: -11px; }
+}
+body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 1); }
 #threadPane[hidden], body.threaded aside { display: none; }
 #threadPane .thTop { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 8px 16px; }
-#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; margin: 0; padding: 4px 12px 8px; list-style: none; }
+#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* a long link in a narrow pane is cut, the list never scrolls sideways */ overflow-anchor: none; margin: 0; padding: 4px 12px 8px; list-style: none; }
 #threadLog > li.root { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 #threadForm { margin: 6px 12px 12px; }
 #threadForm .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; background: var(--panel); position: relative; }
 #threadForm.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 #threadAttach { align-self: flex-end; margin-left: -8px; }
-@media (max-width: 1100px) { body.threaded #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
+@media (max-width: 1100px) { #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
 body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed info"; }
 body.shared:not(.tree) nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -1532,7 +1540,9 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #threadForm > * { pointer-events: auto; }
 #threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 #threadLog { padding-bottom: 78px; }
-body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; }
+body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { opacity: 0; visibility: hidden; /* it fades as the other comes, folding if it stood open */
+  transition: border-color .15s, width .4s cubic-bezier(.2, .9, .25, 1), padding .4s cubic-bezier(.2, .9, .25, 1), gap .4s, opacity .2s, visibility 0s .2s; }
+@media (min-width: 1101px) { #threadForm { bottom: 12px; } #threadLog { padding-bottom: 72px; } } /* in the thread's island */
 }
 @media (min-width: 1101px) and (pointer: coarse) { body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); } } /* a touch screen's thread box stands whole in its pane */
 #text { transition: opacity .3s; }
@@ -7877,6 +7887,7 @@ async function openThread(id) {
   const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
   if (other) threadAnswering = null;
+  if (!was) slide();
   document.body.classList.add('threaded');
   pane.hidden = false;
   const how = {duration: 240, easing: 'cubic-bezier(.2, .9, .25, 1)'};
@@ -7906,15 +7917,27 @@ async function openThread(id) {
   };
   grip.ondblclick = () => { set(0); try { localStorage.removeItem('crew.threadW'); } catch {} };
 }
-// closeThread: the pane slides out; its box lets go.
+// slide: for the moment a thread comes or goes, the right column glides to its new width.
+function slide() {
+  if (still()) return;
+  document.body.classList.add('sliding');
+  clearTimeout(slide.over);
+  slide.over = setTimeout(() => document.body.classList.remove('sliding'), 320);
+}
+// closeThread: the pane slides out over the room's details coming back, the column gliding to their width; its box
+// lets go and folds, and the island is the room's again.
 function closeThread() {
-  const pane = $('#threadPane');
+  const pane = $('#threadPane'), open = !pane.hidden && document.body.classList.contains('threaded');
   threadOf = '';
   threadAnswering = null;
+  threadBox.text.blur();
   use(mainBox);
   if (lastSt) renderPins(lastSt); // its questions come back over the room's box
-  const done = () => { if (threadOf) return; document.body.classList.remove('threaded'); pane.hidden = true; threadVs = []; }; // opened again meanwhile: it stays
-  if (pane.hidden || still()) return done();
+  const done = () => { if (threadOf) return; pane.hidden = true; threadVs = []; }; // opened again meanwhile: it stays
+  if (open) slide();
+  document.body.classList.remove('threaded');
+  if (!open || still()) return done();
+  $('aside').animate([{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'ease-out'});
   pane.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateX(28px)'}], {duration: 180, easing: 'ease-in'}).finished.then(done, done);
 }
 // drawThread draws the open thread as the feed draws a room: its questions, answers, quotes, pictures and edits alike.
