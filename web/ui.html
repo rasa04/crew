@@ -1553,8 +1553,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #threadForm > * { pointer-events: auto; }
 #threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 #threadLog { padding-bottom: 78px; }
-body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { opacity: 0; visibility: hidden; /* it fades as the other comes, folding if it stood open */
-  transition: border-color .15s, width .4s cubic-bezier(.2, .9, .25, 1), padding .4s cubic-bezier(.2, .9, .25, 1), gap .4s, opacity .2s, visibility 0s .2s; }
+body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; } /* gone at once: the other flows from its place (use) */
 @media (min-width: 1101px) { #threadForm { bottom: 12px; } #threadLog { padding-bottom: 72px; } } /* in the thread's island */
 }
 @media (min-width: 1101px) and (pointer: coarse) { body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); } } /* a touch screen's thread box stands whole in its pane */
@@ -4348,10 +4347,12 @@ function sure(at, q, note, yes, go) {
 // room: a row that comes, goes or changes moves nothing under its reader. A reader at
 // the newest stays there as the box grows (text, a picture).
 let dockGone = null;
+// FOLDED: a box idle and empty, folded to its island (the CSS's own words).
+const FOLDED = {main: '#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)', thread: '#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)'};
 const parks = matchMedia('(hover: hover) and (pointer: fine)'); // the box parks only where a key brings it back
 function dock() {
   const box = $('#composer .box');
-  const gone = parks.matches && box.matches('#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)');
+  const gone = parks.matches && box.matches(FOLDED.main);
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
   $('main').style.setProperty('--park', gone ? box.offsetHeight + 'px' : '0px');
   const toggled = dockGone !== null && gone !== dockGone;
@@ -6110,12 +6111,28 @@ function takeNewPage() {
 const mainBox = {form: $('#composer'), text: $('#text'), suggest: $('#suggest'), send: $('#sendBtn'), files: []};
 const threadBox = {form: $('#threadForm'), text: $('#threadText'), suggest: $('#threadSuggest'), send: $('#threadSend'), files: []};
 let box = mainBox, text = mainBox.text;
+const boxEl = b => b.form.querySelector('.box'), inSight = n => n.offsetParent && getComputedStyle(n).visibility !== 'hidden';
 function use(b) {
   if (b === box) return;
+  const was = box, o = boxEl(was), from = inSight(o) ? o.getBoundingClientRect() : null; // where the island stands now, whole or folded
+  if (document.activeElement === was.text) was.text.blur(); // it lets go at once: folded, it is gone as the other comes from its place
   [box.files, box.caret] = [attached, caret];
   box.suggest.hidden = true;
   [box, text, attached, caret] = [b, b.text, b.files, b.caret || null];
   document.body.classList.toggle('inthread', b === threadBox); // the side in hand: its folded box is the island that shows
+  // The island is one: the box of the side now in hand flows from where the other's stood, to its own foot. Once
+  // this step of the script is over — a focus that follows opens it, and then it flows there as it opens; left
+  // folded, it takes the other's width down to its own. A box left standing with words in it is no island gone:
+  // nothing flows.
+  if (from && !still()) queueMicrotask(() => {
+    const n = boxEl(b);
+    if (box !== b || inSight(o) || !inSight(n)) return;
+    const to = n.getBoundingClientRect(), right = b === mainBox; // the room's box holds to its right end, the thread's to its left
+    const at = {transform: `translate(${right ? from.right - to.right : from.left - to.left}px, ${from.bottom - to.bottom}px)`};
+    const end = {transform: 'none'};
+    if (n.matches(b === mainBox ? FOLDED.main : FOLDED.thread)) [at.width, end.width] = [from.width + 'px', to.width + 'px'];
+    n.animate([at, end], {duration: 360, easing: 'cubic-bezier(.2, .9, .25, 1)'});
+  });
 }
 // clearBox empties a box after its words went, whether in use or not.
 function clearBox(b) { b.text.value = ''; if (b === box) { attached = []; suggest(); } else b.files = []; ready(b); }
@@ -7904,7 +7921,15 @@ async function openThread(id) {
   document.body.classList.add('threaded');
   pane.hidden = false;
   const how = {duration: 240, easing: 'cubic-bezier(.2, .9, .25, 1)'};
-  if (!was && !still()) pane.animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
+  // Beside the feed its frame fades in and its words slide in, its box left as it is: the island flows into it from
+  // the room's foot. Over a narrow window the pane slides in whole, a drawer.
+  if (!was && !still()) {
+    if (matchMedia('(max-width: 1100px)').matches) pane.animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
+    else {
+      pane.animate([{backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: 'none'}, {}], how);
+      $('#threadLog').animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
+    }
+  }
   $('#threadLog').dataset.key = '';
   await drawThread(true);
   if (other && !still()) $('#threadLog').animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], how);
