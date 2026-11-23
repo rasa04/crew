@@ -137,6 +137,7 @@ func Start(dir string) (*Daemon, error) {
 		log.Printf("loops: %v", err)
 	}
 	go st.KeepWaits(ctx, 10*time.Second)
+	go d.sweepNightly(ctx)
 	setUpPipeline(st, flow.Load(flow.Config()))
 	d.push = newPusher(dir, st)
 	go d.push.watch(ctx)
@@ -752,14 +753,7 @@ func (d *Daemon) routes() *http.ServeMux {
 		if !fromUI(r) && q.Session > 1 && !s.Orchestrates(q.Session) {
 			return nil, status{http.StatusForbidden, fmt.Errorf("an agent is removed by the human or by %s", store.Orchestrator)}
 		}
-		if _, on := d.busy.List()[q.Name]; on {
-			return nil, status{http.StatusConflict, fmt.Errorf("%s is at work: remove it once it is done", q.Name)}
-		}
-		if err := s.Drop(q.Name); err != nil {
-			return nil, err
-		}
-		empty := ""
-		return fold.SetPerson(d.Dir, q.Name, &empty, &empty, &empty, &empty)
+		return d.dropAgent(q.Name)
 	}))
 	// The flow the Crew plugins bring: the track's steps and words, the pipeline rooms.
 	mux.HandleFunc("GET /api/flow", func(w http.ResponseWriter, r *http.Request) {
@@ -1257,5 +1251,47 @@ func restartsSaid(s *store.Store, changed []string) {
 	body, _ := json.Marshal(fold.MsgBody{Text: text, To: []string{"orchestrator"}})
 	if _, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body}); err != nil {
 		log.Printf("crew: telling the orchestrator of new agent starts: %v", err)
+	}
+}
+
+// dropAgent: an agent out of every room and out of Crew, its name and look gone; not one at work.
+func (d *Daemon) dropAgent(name string) (map[string]fold.Person, error) {
+	if _, on := d.busy.List()[name]; on {
+		return nil, status{http.StatusConflict, fmt.Errorf("%s is at work: remove it once it is done", name)}
+	}
+	if err := d.Store.Drop(name); err != nil {
+		return nil, err
+	}
+	empty := ""
+	return fold.SetPerson(d.Dir, name, &empty, &empty, &empty, &empty)
+}
+
+// staleAge, sweepHour: each night past sweepHour, local time, the daemon removes the agents idle for staleAge
+// (Store.Stale), as the human would on the page; a Mac asleep then sweeps as it wakes.
+const (
+	staleAge  = 72 * time.Hour
+	sweepHour = 4
+)
+
+func (d *Daemon) sweepNightly(ctx context.Context) {
+	var done string // the day swept
+	tick := time.NewTicker(10 * time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			if day := now.Format(time.DateOnly); now.Hour() >= sweepHour && day != done {
+				done = day
+				for _, n := range d.Store.Stale(staleAge) {
+					if _, err := d.dropAgent(n); err != nil {
+						log.Printf("sweep: %s: %v", n, err)
+					} else {
+						log.Printf("sweep: %s removed, idle for %v", n, staleAge)
+					}
+				}
+			}
+		}
 	}
 }

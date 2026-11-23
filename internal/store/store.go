@@ -1683,3 +1683,41 @@ func (s *Store) KindOf(name string) string {
 	defer s.mu.Unlock()
 	return s.fold.Kinds[s.fold.PubOf(name)]
 }
+
+// Stale: the agents of this device idle for longer than age — nobody listens for them now, none read for them, they
+// wrote nothing and joined no room in that time — and responsible for no room still open: the nightly sweep removes
+// them, as the human would one by one. The orchestrator is never one.
+func (s *Store) Stale(age time.Duration) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cut := s.now().Add(-age).UnixMilli()
+	last := map[string]int64{}
+	for _, r := range s.all {
+		n := s.fold.Names[r.Author]
+		if r.Kind == "member" { // a join is a sign of life for the one joined, whoever wrote it
+			var b fold.MemberBody
+			if json.Unmarshal(r.Body, &b) == nil && b.Pub != "" {
+				n = s.fold.Names[b.Pub]
+			}
+		}
+		if n != "" && r.TS > last[n] {
+			last[n] = r.TS
+		}
+	}
+	held := map[string]bool{}
+	for _, r := range s.fold.Rooms {
+		archived := slices.ContainsFunc(slices.Collect(maps.Keys(r.Archived)), func(k string) bool { return s.fold.SameHuman(k, s.fold.Owner.Pub) })
+		if n := r.Card["responsible"].Val; r.Name != "" && n != "" && !archived {
+			held[n] = true
+		}
+	}
+	var out []string
+	for n, id := range s.fold.Idents {
+		if id.Kind != "agent" || n == Orchestrator || s.dropped[n] || held[n] || s.listening(n, "") || max(last[n], s.heardAt[n]) > cut {
+			continue
+		}
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}

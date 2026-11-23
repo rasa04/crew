@@ -1571,3 +1571,23 @@ func TestRoomPlace(t *testing.T) {
 		t.Fatalf("epic under %v up %q, sub up %q, loose up %q", epic.Under, epic.Up, sub.Up, loose.Up)
 	}
 }
+
+// The nightly sweep takes the agents idle for long: not one that spoke since, nor one still responsible for an open room.
+func TestStaleAgents(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	for _, n := range []string{"old", "lead", "fresh"} {
+		s.Join(n)
+		mustPost(t, s, n, "r-"+n, "msg", fold.MsgBody{Text: "hi"})
+	}
+	mustPost(t, s, "", "r-lead", "card", fold.CardBody{Fields: map[string]string{"responsible": "lead"}})
+	t0 := time.Now()
+	s.now = func() time.Time { return t0.Add(4 * 24 * time.Hour) }
+	mustPost(t, s, "fresh", "r-fresh", "msg", fold.MsgBody{Text: "still here"})
+	if got := s.Stale(72 * time.Hour); !slices.Equal(got, []string{"old"}) {
+		t.Fatalf("stale: %v", got)
+	}
+	s.now = time.Now
+	if got := s.Stale(72 * time.Hour); len(got) != 0 {
+		t.Fatalf("none idle for 3 days yet: %v", got)
+	}
+}
