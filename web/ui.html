@@ -900,7 +900,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 }
 body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 1); }
 #threadPane[hidden], body.threaded aside { display: none; }
-#threadLog { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* a long link in a narrow pane is cut, the list never scrolls sideways */ overflow-anchor: none; margin: 0; padding: 12px 12px 8px; list-style: none; }
+#threadLog { container-type: inline-size; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; /* a long link in a narrow pane is cut, the list never scrolls sideways */ overflow-anchor: none; margin: 0; padding: 12px 12px 8px; list-style: none; }
 #threadLog > li.root { padding-bottom: 8px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
 /* A thread is narrow: a bubble there may fill its line, and where a pointer hovers a message's buttons float over
    its corner when it is pointed at, taking no room beside it — standing by the bubble, they left it half the pane. */
@@ -1269,14 +1269,18 @@ main.scheme #pinbar { display: none; }
 .files a.pic { display: block; line-height: 0; }
 .files a.pic img { max-width: min(360px, 60vw); max-height: 280px; border-radius: 10px; } /* not a % of the bubble: a bubble sized by its content would take the picture's full width */
 .files a.pic { cursor: zoom-in; }
+:is(.files, .pics).two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: min(520px, 72vw, 100cqw - 52px); } /* cqw: the thread's narrow pane less the face beside a bubble and its rim; the bubble's own width follows the pictures */
+.pics.two .files { margin: 0; }
+:is(.files, .pics).two a.pic img { width: 100%; height: auto; max-width: none; max-height: 360px; object-fit: cover; object-position: top; }
+.files.two a.file { grid-column: 1 / -1; } /* a file to download beside them takes a row of its own */
 /* The picture viewer: the picture fitted to the window over a dimmed page, its name and the original in a corner;
    .full shows it at its own size, scrolling. A click beside the picture lands on the dialog itself and closes it. */
 #viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; outline: none; }
 #viewer[open] { display: flex; align-items: center; justify-content: center; }
 #viewer::backdrop { background: rgb(0 0 0 / .88); }
-#viewer img { max-width: 94vw; max-height: calc(100dvh - 96px); object-fit: contain; border-radius: 8px; cursor: zoom-in; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
+#viewer img { max-width: 75vw; max-height: calc((100dvh - 96px) * .8); object-fit: contain; border-radius: 8px; box-shadow: 0 12px 40px rgb(0 0 0 / .5); }
 #viewer.full { overflow: auto; align-items: flex-start; justify-content: flex-start; }
-#viewer.full img { flex: none; max-width: none; max-height: none; border-radius: 0; cursor: zoom-out; margin: auto; }
+#viewer.full img { flex: none; max-width: none; max-height: none; border-radius: 0; margin: auto; }
 #viewer .vbar { position: fixed; top: 12px; right: 16px; left: 16px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: #fff; font-size: calc(13px * var(--fs, 1)); text-shadow: 0 1px 3px rgb(0 0 0 / .6); pointer-events: none; }
 #viewer .vbar > * { pointer-events: auto; }
 #viewer .vbar .name { margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
@@ -2901,9 +2905,14 @@ function md(text) {
         list.append(li);
       }
       out.append(list);
-    } else if (PIC_LINE.test(l)) {
-      out.append(el('div', 'pics', rich(l.trim())));
-      i++;
+    } else if (PIC_LINE.test(l)) { // pictures one after another, blank lines between too, are one block
+      const box = el('div', 'pics');
+      for (let j = i; ; i = j) {
+        box.append(rich(lines[i].trim()));
+        for (j = i + 1; j < lines.length && !lines[j].trim(); j++);
+        if (j >= lines.length || !PIC_LINE.test(lines[j])) { i++; break; }
+      }
+      out.append(twoUp(box));
     } else if (!l.trim()) {
       i++;
     } else {
@@ -3822,7 +3831,12 @@ const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
 // stores it.
 function filesOf(files) {
   if (!files || !files.length) return null;
-  return el('div', 'files', ...files.map(fileNode));
+  return twoUp(el('div', 'files', ...files.map(fileNode)));
+}
+// twoUp: several pictures stand two in a row, as a messenger's album; one keeps its own size.
+function twoUp(box) {
+  box.classList.toggle('two', box.querySelectorAll('a.pic').length > 1);
+  return box;
 }
 const blobName = f => f.sha + ((/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0]);
 // The message being drawn: its files by blob name, until its text places them;
@@ -3865,16 +3879,14 @@ function fileIcon() {
   return el('span', 'ficon', svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'},
     p('M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z'), p('M14 2v4a2 2 0 0 0 2 2h4'), p('M16 13H8'), p('M16 17H8'), p('M10 9H8')));
 }
-// The viewer opens a chat picture over the page: fitted to the window, a click on
-// it shows it at its own size, ← → step through the pictures on the page, Esc or a
-// click beside it closes.
+// The viewer opens a chat picture over the page, a fifth under what fits the window: a pinch on the trackpad
+// or the screen zooms it, ← → step through the pictures on the page, Esc or a click beside it closes.
 const viewer = el('dialog', '');
 viewer.id = 'viewer';
 document.body.append(viewer);
 function viewPic(a) {
   const img = el('img');
   [img.src, img.alt] = [a.href, a.querySelector('img')?.alt || ''];
-  img.onclick = () => { img.style.width = ''; viewer.classList.toggle('full'); };
   const x = el('button', 'x', '×');
   [x.type, x.title] = ['button', T.close];
   x.onclick = () => viewer.close();
@@ -3884,10 +3896,26 @@ function viewPic(a) {
   if (!viewer.open) viewer.showModal();
 }
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
-// Two fingers on a touch screen zoom the picture about their middle, at its own size and scrolling as a click
-// shows it; back under the window's width it fits again. The page itself does not zoom: the viewport and touch-action.
+// Two fingers zoom the picture about their middle, scrolling once it outgrows the window; back under the size it
+// opened at it fits again. On a touch screen as they move; on a trackpad a pinch comes as the wheel with ctrlKey.
+// The page itself does not zoom: the viewport, touch-action and the ctrl wheel are held.
 {
   let d0 = 0, w0 = 0, fit = 0;
+  const about = (img, w, x, y) => { // the point under the fingers stays there
+    const r = img.getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
+    viewer.classList.add('full');
+    img.style.width = Math.min(img.naturalWidth * 4, w) + 'px';
+    const n = img.getBoundingClientRect();
+    viewer.scrollBy(n.left + fx * n.width - x, n.top + fy * n.height - y);
+  };
+  viewer.addEventListener('wheel', e => {
+    const img = viewer.querySelector('img');
+    if (!e.ctrlKey || !img) return;
+    e.preventDefault();
+    if (!viewer.classList.contains('full')) fit = img.offsetWidth;
+    const w = img.offsetWidth * Math.exp(-e.deltaY / 100);
+    if (w <= fit) { img.style.width = ''; viewer.classList.remove('full'); } else about(img, w, e.clientX, e.clientY);
+  }, {passive: false});
   const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
   viewer.addEventListener('touchstart', e => {
     const img = viewer.querySelector('img');
@@ -3900,11 +3928,8 @@ viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close();
     const img = viewer.querySelector('img');
     if (e.touches.length !== 2 || !d0 || !img) return;
     e.preventDefault();
-    const [d, x, y] = two(e.touches), r = img.getBoundingClientRect(), fx = (x - r.left) / r.width, fy = (y - r.top) / r.height;
-    viewer.classList.add('full');
-    img.style.width = Math.min(img.naturalWidth * 4, w0 * d / d0) + 'px';
-    const n = img.getBoundingClientRect();
-    viewer.scrollBy(n.left + fx * n.width - x, n.top + fy * n.height - y); // the point under the fingers stays there
+    const [d, x, y] = two(e.touches);
+    about(img, w0 * d / d0, x, y);
   }, {passive: false});
   for (const t of ['touchend', 'touchcancel']) viewer.addEventListener(t, e => {
     if (e.touches.length >= 2 || !d0) return;
@@ -3914,6 +3939,7 @@ viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close();
   });
 }
 viewer.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); viewer.close(); return; } // the viewer alone: the thread under it stays
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   const pics = [...document.querySelectorAll('.files a.pic')], next = pics[pics.indexOf(viewer.at) + (e.key === 'ArrowRight' ? 1 : -1)];
   e.preventDefault();
