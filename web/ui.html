@@ -1289,7 +1289,6 @@ main.scheme #pinbar { display: none; }
 :is(.files, .pics).two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; width: min(520px, 72vw, 100cqw - 52px); } /* cqw: the thread's narrow pane less the face beside a bubble and its rim; the bubble's own width follows the pictures */
 .pics.two .files { margin: 0; }
 :is(.files, .pics).two a.pic img { width: 100%; height: auto; max-width: none; max-height: 360px; object-fit: cover; object-position: top; }
-.files.two a.file { grid-column: 1 / -1; } /* a file to download beside them takes a row of its own */
 :is(.files, .pics).two > :first-child:nth-last-child(odd) { grid-column: 1 / -1; } /* an odd count: the first takes the whole row, the rest go in pairs */
 /* The picture viewer: the picture fitted to the window over a dimmed page, its name and the original in a corner;
    .full shows it at its own size, scrolling. A click beside the picture lands on the dialog itself and closes it. */
@@ -1338,8 +1337,8 @@ main.scheme #pinbar { display: none; }
 mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: quoted 2.4s ease-out forwards; }
 .bubble.withPic { width: min-content; min-width: min(240px, 100%); padding: 4px; } /* a picture sets its bubble's width, as in a messenger: the words wrap under it */
 .bubble.withPic > .head, .bubble.withPic > .meta { padding: 0 6px; } /* the picture near the edge, a hair of the bubble round it; the words keep their room */
-.bubble.withPic .text > :not(.files, .pics) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
-.bubble.withPic .text > :first-child:not(.files, .pics), .bubble.withPic > .head { padding-top: 2px; }
+.bubble.withPic .text > :not(.files, .pics, .fileset) { margin-inline: 6px; } /* by a margin: a list's room for its numbers and a quote's own padding stay */
+.bubble.withPic .text > :first-child:not(.files, .pics, .fileset), .bubble.withPic > .head { padding-top: 2px; }
 .bubble.withPic .files a.pic img { border-radius: 12px; }
 @keyframes flash { /* the shadow carries the wash sideways, the feed's own scroll box cuts it at its edges, the clip keeps it to the row's height */
   from, 35% { background-color: var(--wash); box-shadow: 0 0 0 100vmax var(--wash); clip-path: inset(-4px -100vmax); }
@@ -3849,7 +3848,9 @@ const icon = id => $('#ic-' + id).content.firstElementChild.cloneNode(true);
 // stores it.
 function filesOf(files) {
   if (!files || !files.length) return null;
-  return twoUp(el('div', 'files', ...files.map(fileNode)));
+  const pics = files.filter(isPic), docs = files.filter(f => !isPic(f));
+  if (!pics.length || !docs.length) return twoUp(el('div', 'files', ...files.map(fileNode)));
+  return el('div', 'fileset', twoUp(el('div', 'files', ...pics.map(fileNode))), el('div', 'files', ...docs.map(fileNode))); // pictures and files never share a row
 }
 // twoUp: several pictures stand two in a row, as a messenger's album; one keeps its own size.
 function twoUp(box) {
