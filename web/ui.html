@@ -1805,11 +1805,11 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 @media (hover: none) { .person .kick { opacity: .6; } }
 .person .nameRow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .person .nameRow .kind { flex: none; white-space: nowrap; font-size: calc(10px * var(--fs, 1)); padding: 0 6px; }
-.person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: calc(12px * var(--fs, 1)); color: var(--muted); }
+.person .acting { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: calc(12px * var(--fs, 1)); line-height: calc(16px * var(--fs, 1)); color: var(--muted); } /* one height for words and a command alike: the mono line stood half a pixel taller, and each change of what an agent does shook the people block */
 .person .acting:empty { display: none; }
 .person .acting .act { width: 13px; height: 13px; }
 .person .acting .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.person .acting:not(.think, .ask, .q, .wait, .idle) .t { font: calc(11.5px * var(--fs, 1))/1.4 var(--mono); color: var(--fg); }
+.person .acting:not(.think, .ask, .q, .wait, .idle) .t { font-family: var(--mono); font-size: calc(11.5px * var(--fs, 1)); color: var(--fg); }
 .person .acting.ask .t, .person .acting.q .t { color: var(--amber); font-weight: 500; } /* the human is needed: a session's window, or an answer */
 .person .acting.wait .t { color: var(--muted); } /* it waits on someone else: said in words */
 .person .acting.there { cursor: pointer; } /* the question is in another room: a click goes there */
