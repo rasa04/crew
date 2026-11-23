@@ -321,7 +321,11 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .sex:hover { scale: 1.18; filter: brightness(1.1); }
 .tile .sdrop { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); font-size: calc(14px * var(--fs, 1)); line-height: 1; opacity: 0; scale: .8; transition: opacity .18s, scale .18s; }
 .tile .scomp { position: absolute; top: 5px; left: 5px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); opacity: 0; scale: .8; transition: opacity .18s, scale .18s; }
-.tile .scomp svg { width: 13px; height: 13px; }
+.tile .scomp svg { width: 14px; height: 14px; overflow: visible; }
+.tile .scomp .fold { transform-origin: 8.5px 12px; transition: scale .35s cubic-bezier(.3, 1.6, .5, 1); }
+.tile .scomp .spark { opacity: .35; transform-origin: 19px 5.5px; transition: opacity .25s, rotate .45s, scale .35s; }
+.tile .scomp:hover .fold { scale: 1 .45; }
+.tile .scomp:hover .spark { opacity: 1; rotate: 90deg; scale: 1.25; color: var(--accent-text); }
 .tile:hover .scomp, .tile .scomp:focus-visible { opacity: 1; scale: 1; }
 .tile .scomp:hover { background: var(--hover); color: var(--fg); }
 @media (hover: none) { .tile .scomp { opacity: .8; scale: 1; } }
@@ -6699,8 +6703,9 @@ function agentTile(n, j) {
 // its session's mod takes — an agent's successor starts from its journal once its turn ends, the orchestrator
 // compacts its conversation. Said in the chat, the same words do the same.
 function compactButton(n) {
-  const p = d => svgEl('path', {d}), squeeze = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'},
-    p('M4 14h6v6'), p('M20 10h-6V4'), p('M14 10l7-7'), p('M3 21l7-7')); // two arrows pressing in: made smaller
+  // The context as a ribbon folded like an accordion: pointed at, it presses together and a spark says it starts fresh.
+  const p = (d, cls) => svgEl('path', cls ? {d, class: cls} : {d}), squeeze = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'},
+    p('M3 4.5 14 7.5 3 10.5 14 13.5 3 16.5 14 19.5', 'fold'), p('M19 3.5v4M17 5.5h4', 'spark'));
   const b = btn('scomp', squeeze, `${T.compactAgent}: ${shown(n)}`, e => {
     e.stopPropagation(); // the tile's own click shows its tip
     sure(b, T.compactQ(shown(n)), T.compactNote, T.compactAgent, async () => {
