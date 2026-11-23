@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, brief, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
+import { agentSpec, brief, compactOf, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -1299,6 +1299,7 @@ function crowd(on: On, subs: Record<string, Sub>) {
   })
   on('process.run', (_$, e) => {
     ran.push([...e.argv])
+    if (e.argv[1] === 'person' && e.argv.length === 2) return { value: { exitCode: 0, stdout: '{"name":"rasa"}', stderr: '' } } // the human
     if (e.argv[1] !== 'context') return { value: { exitCode: 0, stdout: '', stderr: '' } }
     const id = /agent-(ag-[\w-]+)\.jsonl$/.exec(e.argv[2])?.[1]
     const context = id?.endsWith('-2') ? Object.entries(subs).find(([n]) => `ag-${n}-2` === id)?.[1].successor ?? '80000' : Object.entries(subs).find(([n]) => `ag-${n}` === id)?.[1].context
@@ -1366,6 +1367,31 @@ test('a subagent gone from the list that a send does not wake and that no succes
   expect(spawned).toEqual([])
   expect(submitted[0]).toContain(first)
   expect(busy.filter(a => a[1] === 'busy' && a[2] === 'sub-1' && a[3] === '--for')).toEqual([]) // a send that woke nobody shows nobody at work
+})
+
+test('the human\'s /compact to an agent starts its successor from its journal once its turn is over, and reaches nobody as an event', async ($, on) => {
+  on('clock.sleep', async (_$, e) => { await new Promise(resolve => setTimeout(resolve, e.ms / 100)); return { value: undefined } })
+  const ask = '09:00 [T-1] rasa → sub-1: /compact', theirs = '09:00 [T-1] eva → sub-1: /compact'
+  const { sent, spawned, submitted, toasts, list } = crowd(on, { 'sub-1': { status: 'running', context: '90000', events: [theirs, ask] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(sent).toEqual(['ag-sub-1'])) // an agent's /compact is a message like any
+  await new Promise(resolve => setTimeout(resolve, 400))
+  expect(spawned).toEqual([]) // at work: it waits for the turn's end
+  list[0].status = 'idle'
+  await until(() => expect(spawned.length).toBe(1))
+  expect(spawned[0].prompt).toStartWith('You take over as sub-1: your predecessor under this name had its context compacted at its human\'s word. Read your journal first')
+  expect(spawned[0].prompt).toContain('Nothing new waits for you')
+  expect(toasts).toContain('sub-1 starts afresh from its journal: its context was 90k, compacted at your word')
+  expect(sent).toEqual(['ag-sub-1'])
+  expect(submitted).toEqual([])
+})
+
+test('compactOf: who sent /compact alone', () => {
+  expect(compactOf('09:00 [T-1] rasa → sub-1: /compact')).toBe('rasa')
+  expect(compactOf('09:00 [T-1] rasa → sub-1, sub-2: /compact ')).toBe('rasa')
+  expect(compactOf('09:00 [T-1] rasa → sub-1: /compact please')).toBeUndefined()
+  expect(compactOf('09:00 [T-1] rasa: /compact')).toBeUndefined() // to nobody
 })
 
 test('a subagent under the mark, at work past it, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {

@@ -503,7 +503,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     // stopped, or of the session's earlier process, took a human's messages for days. Not up in a few seconds, its
     // successor takes the events from its journal. Marked at work only once it is: a send that woke nobody showed
     // the name thinking for as long as events kept coming.
-    if (a === undefined && !await woke($, s.id)) return await afresh($, m, name, s.id, undefined, lines, true) // else the orchestrator gets them, and nobody is shown at work
+    if (a === undefined && !await woke($, s.id)) return await afresh($, m, name, s.id, undefined, lines, 'dead') // else the orchestrator gets them, and nobody is shown at work
     if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
     follow($, m, s.id)
@@ -513,6 +513,22 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   } finally {
     m.sending = false
   }
+}
+
+// compactOf: who asked, of a line that is a message saying `/compact` and nothing else.
+export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+: \/compact\s*$/.exec(line)?.[1]
+
+// compactAgent: the session's own name compacts its conversation, as /compact does; a subagent's successor starts
+// from its journal once its turn is over (30 min at most), as when its context runs full.
+async function compactAgent($: EngineInterface, m: Mod, name: string) {
+  if (name === m.self) {
+    await $.session.compact()
+    return
+  }
+  const s = await subagent($, m, name)
+  if (s === undefined) return
+  for (let i = 0; i < 360 && atWork(await $.agent.list(), s.id); i++) await $.clock.sleep(5_000)
+  await afresh($, m, name, s.id, (await $.agent.list()).find(x => x.id === s.id)?.type, [], 'asked')
 }
 
 // WAKE_MS: how long a send to an agent gone from the list waits for it to show up at work.
@@ -582,17 +598,19 @@ const ROLE = /^(?:[\w-]+:)?crew-agent-([a-z][a-z0-9-]*)$/
 // differs from the file's. Only a role's agent: its rules say where its journal is. A context
 // it cannot learn (a crew without `context`), or a spawn refused or failing,
 // and old is woken as before.
-// dead: old could not be woken at all (stopped, or of a process gone), so the successor starts whatever its context.
-async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[], dead = false): Promise<boolean> {
+// why: old could not be woken at all (stopped, or of a process gone), or its human asked its context compacted; either
+// way the successor starts whatever old's context.
+async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[], why?: 'dead' | 'asked'): Promise<boolean> {
   try {
     const file = `${await sessionDir($)}/subagents/agent-${old}`
     const { exitCode, stdout } = await $.process.run(['crew', 'context', `${file}.jsonl`], { timeoutMs: ASK_MS })
     const tokens = exitCode === 0 ? Number(stdout.trim()) : 0
-    if (!dead && (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS)) return false
+    if (why === undefined && (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS)) return false
     type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
     if (type === undefined || !ROLE.test(type)) return false
-    const why = dead ? 'could not be woken' : 'ran its context full'
-    const prompt = `You take over as ${name}: your predecessor under this name ${why}. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
+    const said = { dead: 'could not be woken', asked: 'had its context compacted at its human\'s word' }[why ?? 'full'] ?? 'ran its context full'
+    const after = lines.length > 0 ? `; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}` : '. Nothing new waits for you: pick up what your journal says is open, else end with one word.'
+    const prompt = `You take over as ${name}: your predecessor under this name ${said}. Read your journal first (your rules say where), then your room with \`read\` and its card${after}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
     const started = await $.agent.spawn({ description: name, prompt, subagentType: type })
@@ -603,7 +621,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     m.freshAt.set(name, Date.now())
     m.names.set(id, name)
     m.handed.set(id, { name, to: id })
-    $.ui.toast(dead ? `${name} starts afresh from its journal: its predecessor did not wake` : `${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
+    $.ui.toast(why === 'dead' ? `${name} starts afresh from its journal: its predecessor did not wake` : `${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k${why === 'asked' ? ', compacted at your word' : ''}`)
     follow($, m, id)
     return true
   } catch {
@@ -800,6 +818,16 @@ async function flush($: EngineInterface, m: Mod) {
     for (const a of names) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
   }
   for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
+  // `/compact` from the human to a name compacts it, as the page's button asks: no event to anyone.
+  const human = lines.length > 0 ? (await aboutHuman($, m), m.human?.got.name) : undefined
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const [line, names] = lines[i]
+    if (human === undefined || compactOf(line) !== human) continue
+    for (const n of names) void compactAgent($, m, n).catch(() => {})
+    for (const n of names) perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
+    for (const [n, got] of perAgent) if (got.length === 0) perAgent.delete(n)
+    lines.splice(i, 1)
+  }
   const taken = new Set<string>() // agents whose subagent took their events
   for (const [agent, got] of perAgent) {
     const cut = got.some(urgent) && await pinch($, m, agent)

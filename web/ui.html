@@ -319,6 +319,11 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .sex.she:hover { background: light-dark(#d6408c, #e2609f); } .sex.he:hover { background: light-dark(#2f6fd6, #4b8cf0); }
 .sex:hover { scale: 1.18; filter: brightness(1.1); }
 .tile .sdrop { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); font-size: calc(14px * var(--fs, 1)); line-height: 1; opacity: 0; scale: .8; transition: opacity .18s, scale .18s; }
+.tile .scomp { position: absolute; top: 5px; left: 5px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--panel); color: var(--muted); opacity: 0; scale: .8; transition: opacity .18s, scale .18s; }
+.tile .scomp svg { width: 13px; height: 13px; }
+.tile:hover .scomp, .tile .scomp:focus-visible { opacity: 1; scale: 1; }
+.tile .scomp:hover { background: var(--hover); color: var(--fg); }
+@media (hover: none) { .tile .scomp { opacity: .8; scale: 1; } }
 .tile:hover .sdrop, .tile .sdrop:focus-visible { opacity: 1; scale: 1; }
 .tile .sdrop:hover { background: var(--red-bg); color: var(--red); }
 @media (hover: none) { .tile .sdrop { opacity: .8; scale: 1; } }
@@ -2132,7 +2137,7 @@ const T = RU ? {
   plugins: 'Плагины', noSettings: 'Настроек нет',
   secretSet: 'задан · новый', addRec: 'Добавить', dropRec: 'Убрать', dropAgent: 'Убрать агента', noRole: 'без роли', ctxOwn: 'Вернуть окно роли', roleOwn: 'как у роли', roleModel: 'Модель роли · сменить только этому агенту', ownModel: 'Своя модель агента, поверх модели роли', agentLoad: {work: 'Заняты', chill: 'Свободны', off: 'Неактивны'}, notSet: 'не задано', fromFile: 'из файла роли', flipGender: 'нажми, чтобы сменить', anyone: 'любой агент', nAgents: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'агент' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'агента' : 'агентов'), nSettings: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'настройка' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'настройки' : 'настроек'),
   meSexLbl: 'Агенты о тебе', meSex: {he: 'Он', she: 'Она'},
-  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareTree: 'Вся папка', shareTreeOn: 'вся папка: подпапки и комнаты', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
+  tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, compactAgent: 'Сжать контекст', compactQ: n => `Сжать контекст: ${n}?`, compactNote: 'Агент закончит ход и начнёт заново со своего журнала; оркестратор сожмёт разговор, как /compact. В чате то же: @имя /compact.', compactNoRoom: n => `${n} не в комнате: некуда отправить`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareTree: 'Вся папка', shareTreeOn: 'вся папка: подпапки и комнаты', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
@@ -2206,7 +2211,7 @@ const T = RU ? {
   plugins: 'Plugins', noSettings: 'No settings',
   secretSet: 'set · a new one', addRec: 'Add', dropRec: 'Remove', dropAgent: 'Remove the agent', noRole: 'no role', ctxOwn: "Back to the role's own window", roleOwn: "the role's own", roleModel: "The role's model · change it for this agent alone", ownModel: "The agent's own model, over its role's", agentLoad: {work: 'Busy', chill: 'Free', off: 'Inactive'}, notSet: 'not set', fromFile: "role file's", flipGender: 'click to switch', anyone: 'any agent', nAgents: n => `${n} agent${n === 1 ? '' : 's'}`, nSettings: n => `${n} setting${n === 1 ? '' : 's'}`,
   meSexLbl: 'Agents call you', meSex: {he: 'He', she: 'She'},
-  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareTree: 'The whole folder', shareTreeOn: 'the whole folder: its folders and rooms', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
+  tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, compactAgent: 'Compact the context', compactQ: n => `Compact ${n}'s context?`, compactNote: 'The agent ends its turn and starts afresh from its journal; the orchestrator compacts its conversation, as /compact does. In the chat: @name /compact.', compactNoRoom: n => `${n} is in no room to send it to`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareTree: 'The whole folder', shareTreeOn: 'the whole folder: its folders and rooms', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
@@ -6676,7 +6681,9 @@ function agentTile(n, j) {
   tile.style.setProperty('--j', j);
   tile.dataset.who = n;
   tileLoad(tile);
-  if (n === me || orch(n)) return tile; // the session in Crew is no agent to drop
+  if (n === me) return tile;
+  tile.append(compactButton(n));
+  if (orch(n)) return tile; // the session in Crew is no agent to drop
   tile.append(modelChip(n));
   const drop = btn('sdrop', '×', `${T.dropAgent}: ${shown(n)}`, () => sure(drop, T.dropQ(shown(n)), T.dropAgentNote, T.dropRec, async () => {
     if (!(await post0('/api/drop', {name: n}))) return;
@@ -6686,6 +6693,21 @@ function agentTile(n, j) {
   }));
   tile.append(drop);
   return tile;
+}
+// compactButton: the agent's context compacted, once asked: `/compact` from the human to it, in a room it is in, which
+// its session's mod takes — an agent's successor starts from its journal once its turn ends, the orchestrator
+// compacts its conversation. Said in the chat, the same words do the same.
+function compactButton(n) {
+  const b = btn('scomp', icon('reset'), `${T.compactAgent}: ${shown(n)}`, e => {
+    e.stopPropagation(); // the tile's own click shows its tip
+    sure(b, T.compactQ(shown(n)), T.compactNote, T.compactAgent, async () => {
+      const r = roomOf(n) || allRooms.find(x => !x.archived && (x.agents || []).includes(n));
+      if (!r) { $('#err').textContent = T.compactNoRoom(shown(n)); return; }
+      await post('msg', {text: '/compact', to: [n]}, r.name);
+    });
+  });
+  b.dataset.tip = T.compactAgent;
+  return b;
 }
 // modelChip: the model an agent starts on under its face — its role's, or one set here for it alone over the role's
 // (the role's lead on a smarter one). It takes at the agent's next start; one at work keeps its own.
