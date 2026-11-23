@@ -1536,15 +1536,15 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 @media (hover: hover) and (pointer: fine) { /* a touch screen has no key to bring it back: there the box stays, as a messenger's does */
 :is(#composer, #threadForm) .box { width: 100%; overflow: clip; overflow-clip-margin: 3px; transition: border-color .15s, width .4s cubic-bezier(.2, .9, .25, 1), padding .4s cubic-bezier(.2, .9, .25, 1), gap .4s, opacity .3s; }
 #composer .box { margin-left: auto; }
-:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) { width: 48px; padding: 6px 7px; gap: 6px; pointer-events: none; }
-:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)):has(.mic:not([hidden])) { width: 86px; } /* the microphone beside the clip */
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)) { width: 48px; padding: 6px 7px; gap: 6px; pointer-events: none; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)):has(.mic:not([hidden])) { width: 86px; } /* the microphone beside the clip */
 #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty) { margin-top: calc(-1 * var(--boxh, 48px)); }
-#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { width: 86px; } /* the thread's keeps its cross: the way out */
-#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty):has(.mic:not([hidden])) { width: 124px; }
-#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) #threadClose { order: -3; margin-left: 0; pointer-events: auto; }
-:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#attachBtn, #threadAttach) { order: -2; margin-left: 0; pointer-events: auto; }
-:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) .mic { order: -1; margin-right: 0; pointer-events: auto; }
-:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)) :is(#text, #threadText) { flex: 0 0 0px; width: 0; padding-inline: 0; overflow: hidden; opacity: 0; } /* the clip alone, not a letter of the words */
+#threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty) { width: 86px; } /* the thread's keeps its cross: the way out */
+#threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty):has(.mic:not([hidden])) { width: 124px; }
+#threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty) #threadClose { order: -3; margin-left: 0; pointer-events: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)) :is(#attachBtn, #threadAttach) { order: -2; margin-left: 0; pointer-events: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)) .mic { order: -1; margin-right: 0; pointer-events: auto; }
+:is(#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)) :is(#text, #threadText) { flex: 0 0 0px; width: 0; padding-inline: 0; overflow: hidden; opacity: 0; } /* the clip alone, not a letter of the words */
 /* A thread open beside the room: the island is one for both. The thread's box floats at its pane's foot as the
    room's does, and folded it is the same island; of the two folded, only the one of the side in hand shows
    (body.inthread: the thread's, a click in its pane or its opening) — it opens to the right there, over the
@@ -1553,7 +1553,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 #threadForm > * { pointer-events: auto; }
 #threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
 #threadLog { padding-bottom: 78px; }
-body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; } /* gone at once: the other flows from its place (use) */
+body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; } /* gone at once: the other flows from its place (use) */
 @media (min-width: 1101px) { #threadForm { bottom: 12px; } #threadLog { padding-bottom: 72px; } } /* in the thread's island */
 }
 @media (min-width: 1101px) and (pointer: coarse) { body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); } } /* a touch screen's thread box stands whole in its pane */
@@ -4348,7 +4348,7 @@ function sure(at, q, note, yes, go) {
 // the newest stays there as the box grows (text, a picture).
 let dockGone = null;
 // FOLDED: a box idle and empty, folded to its island (the CSS's own words).
-const FOLDED = {main: '#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)', thread: '#threadForm:not(.dropping):not(:has(#threadPins:not([hidden]))) .box:not(:focus-within):has(#threadText:empty)'};
+const FOLDED = {main: '#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)', thread: '#threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)'};
 const parks = matchMedia('(hover: hover) and (pointer: fine)'); // the box parks only where a key brings it back
 function dock() {
   const box = $('#composer .box');
@@ -8025,6 +8025,7 @@ function renderThreadPins() {
   }));
   pins.hidden = !open.length;
   pins.classList.toggle('on', !!threadAnswering);
+  $('#threadForm').classList.toggle('answering', !!threadAnswering); // as the room's: a question picked to answer in the box holds it open, a question alone folds it
 }
 // The thread's box sends there: a question's answer, or words under the thread, a quote addressing its author.
 threadBox.form.onsubmit = async e => {
