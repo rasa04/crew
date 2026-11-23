@@ -202,15 +202,20 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
   return m.names.get(agentId)
 }
 
-// helped: whether a loop waits on its own background work, or anything it
-// started still runs; for the session (no agentId), a helper it started
-// under no Crew name of its own.
+// atWork: an agent takes steps, or a helper it started does. Background
+// commands alone keep it 'waiting' too, yet its turn is over: a server it left
+// up for the human ran for hours with the page saying it thinks.
+function atWork(list: { id: string; parentId?: string; status: string }[], id: string): boolean {
+  const status = list.find(x => x.id === id)?.status
+  return status === 'running' || status === 'pending' || list.some(x => x.parentId === id && atWork(list, x.id))
+}
+
+// helped: whether anything a loop started still works; for the session (no
+// agentId), a helper it started under no Crew name of its own.
 async function helped($: EngineInterface, m: Mod, agentId: string | undefined): Promise<boolean> {
   const list = await $.agent.list()
-  const live = (x: { status: string }) => ['running', 'waiting', 'pending'].includes(x.status)
-  if (agentId === undefined) return list.some(x => x.parentId === undefined && live(x) && !named(m, x))
-  const under = (id: string): boolean => list.some(x => x.parentId === id && (live(x) || under(x.id)))
-  return list.find(x => x.id === agentId)?.status === 'waiting' || under(agentId)
+  if (agentId === undefined) return list.some(x => x.parentId === undefined && !named(m, x) && atWork(list, x.id))
+  return list.some(x => x.parentId === agentId && atWork(list, x.id))
 }
 
 // named: an agent working under a Crew name of this session.
@@ -264,7 +269,7 @@ function follow($: EngineInterface, m: Mod, id: string) {
   const look = () => $.clock.after(BEAT_MS, () => {
     void $.agent.list().then(list => {
       const status = list.find(x => x.id === id)?.status
-      if (['running', 'waiting', 'pending'].includes(String(status))) {
+      if (atWork(list, id)) {
         void working($, m, id, true).catch(() => {})
         look()
         return

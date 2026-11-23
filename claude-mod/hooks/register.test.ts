@@ -1220,6 +1220,31 @@ test('a subagent that ends its turn on helpers still at work stays at work', asy
   await until(() => expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off']))
 })
 
+test('a subagent that ends its turn on its background commands alone is off: a server it left up is no work', async ($, on) => {
+  quick(on)
+  const busy: string[][] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'tristan', type: 'crew-agent-task', status: 'waiting' }] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('process.run', (_$, e) => {
+    busy.push(e.argv)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tristan' })
+  await $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId: 'ag1', reason: 'answer' })
+  await until(() => expect(busy.filter(argv => argv[1] === 'busy').map(argv => argv.slice(0, 4))).toContainEqual(['crew', 'busy', 'tristan', '--off']))
+})
+
 test('the script of a skill is kept to its runner after a cd into the skill too', async ($, on) => {
   quick(on)
   const ran: string[] = []
