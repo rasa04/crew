@@ -494,7 +494,7 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('see you as Ева')
 })
 
-test('a role the page set its own model and effort for starts on them, an agent set a model of its own on that; the rest on the page\'s for all', async ($, on) => {
+test('a role the page set its own model and effort for starts on them, an agent set a model and effort of its own on that; the rest on the page\'s for all', async ($, on) => {
   quick(on)
   const called: unknown[] = [], spawned: unknown[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -507,7 +507,7 @@ test('a role the page set its own model and effort for starts on them, an agent 
     spawned.push({ description: e.description, model: e.model })
     return { model: e.model ?? 'inherit', agentId: 'ag-' + e.description }
   })
-  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh","models":{"auditor":"claude-haiku-5-5"},"efforts":{"auditor":"medium"},"named":{"aud-2":"fable"}}' : '', stderr: '' } }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh","models":{"auditor":"claude-haiku-5-5"},"efforts":{"auditor":"medium"},"named":{"aud-2":"fable"},"namedEfforts":{"aud-2":"max"}}' : '', stderr: '' } }))
   on('process.spawn', async function* () {
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
@@ -519,7 +519,7 @@ test('a role the page set its own model and effort for starts on them, an agent 
   await $.agent.spawn({ description: 'aud-1', prompt: 'go', subagentType: 'crew-agent-auditor' })
   await $.agent.spawn({ description: 'dev-1', prompt: 'go', subagentType: 'crew-agent-task' })
   await $.agent.spawn({ description: 'aud-2', prompt: 'go', subagentType: 'crew-agent-auditor' })
-  expect(called).toEqual([{ description: 'aud-1', effort: 'medium' }, { description: 'dev-1', effort: 'xhigh' }, { description: 'aud-2', effort: 'medium' }])
+  expect(called).toEqual([{ description: 'aud-1', effort: 'medium' }, { description: 'dev-1', effort: 'xhigh' }, { description: 'aud-2', effort: 'max' }])
   expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }, { description: 'aud-2', model: 'fable' }])
 })
 

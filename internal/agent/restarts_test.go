@@ -39,6 +39,16 @@ func TestNamedModel(t *testing.T) {
 	if got := Restarts(p, q); !slices.Equal(got, []string{"agent auditor: model its role's → sonnet"}) {
 		t.Fatalf("restarts: %q", got)
 	}
+	e, err := SavePrefs(dir, Prefs{NamedEfforts: map[string]string{"auditor": "max"}})
+	if err != nil || e.NamedEfforts["auditor"] != "max" {
+		t.Fatalf("named effort: %+v %v", e, err)
+	}
+	if got := Restarts(q, e); !slices.Equal(got, []string{"agent auditor: effort its role's → max"}) {
+		t.Fatalf("restarts of an effort: %q", got)
+	}
+	if _, err := SavePrefs(dir, Prefs{NamedEfforts: map[string]string{"auditor": "huge"}}); err == nil {
+		t.Fatal("an unknown effort was taken")
+	}
 	if r, err := SavePrefs(dir, Prefs{Named: map[string]string{"auditor": ""}}); err != nil || len(r.Named) != 0 {
 		t.Fatalf("taken off: %+v %v", r, err)
 	}

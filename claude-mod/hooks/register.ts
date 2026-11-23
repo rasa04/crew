@@ -697,7 +697,7 @@ async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: S
 // agentPrefs: the model and effort the page set for subagents under Crew
 // names (crew agents), a role's own in place of them; a failure is nothing
 // set, until the next look.
-type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; named?: Record<string, string>; off?: Record<string, string[]> }
+type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; named?: Record<string, string>; namedEfforts?: Record<string, string>; off?: Record<string, string[]> }
 
 // aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
 // person); nothing set, nothing said. Without it an agent guesses from the words it reads, and guesses wrong.
@@ -1067,7 +1067,7 @@ export const register: Register = on => {
     const add = speaks(m.people.get(call.description)) + await aboutHuman($, m)
     const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add) ? call.prompt + add : call.prompt
     const r = role ?? m.people.get(call.description)?.role
-    const ran = await next({ ...e, effort: call.effort ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt })
+    const ran = await next({ ...e, effort: call.effort ?? p.namedEfforts?.[call.description] ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt }) // the agent's own over its role's
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
     if (typeof id === 'string') m.names.set(id, call.description)
     return ran
