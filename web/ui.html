@@ -1276,6 +1276,7 @@ main.scheme #pinbar { display: none; }
 .pics.two .files { margin: 0; }
 :is(.files, .pics).two a.pic img { width: 100%; height: auto; max-width: none; max-height: 360px; object-fit: cover; object-position: top; }
 .files.two a.file { grid-column: 1 / -1; } /* a file to download beside them takes a row of its own */
+:is(.files, .pics).two > :first-child:nth-last-child(odd) { grid-column: 1 / -1; } /* an odd count: the first takes the whole row, the rest go in pairs */
 /* The picture viewer: the picture fitted to the window over a dimmed page, its name and the original in a corner;
    .full shows it at its own size, scrolling. A click beside the picture lands on the dialog itself and closes it. */
 #viewer { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; outline: none; }
@@ -3899,6 +3900,7 @@ function viewPic(a) {
   if (!viewer.open) viewer.showModal();
 }
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+viewer.addEventListener('close', () => viewer.at?.blur()); // the dialog gives the focus back to the picture's link, and its ring stood round it in the feed
 // Two fingers zoom the picture about their middle, scrolling once it outgrows the window; back under the size it
 // opened at it fits again. On a touch screen as they move; on a trackpad a pinch comes as the wheel with ctrlKey.
 // The page itself does not zoom: the viewport, touch-action and the ctrl wheel are held.
