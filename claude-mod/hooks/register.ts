@@ -499,6 +499,11 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     if (r.deny !== undefined || r.isError === true) return false
+    // Gone from the list, a send by its id wakes it, or lands nowhere and says so no more than a queued one: an agent
+    // stopped, or of the session's earlier process, took a human's messages for days. Not up in a few seconds, its
+    // successor takes the events from its journal. Marked at work only once it is: a send that woke nobody showed
+    // the name thinking for as long as events kept coming.
+    if (a === undefined && !await woke($, s.id)) return await afresh($, m, name, s.id, undefined, lines, true) // else the orchestrator gets them, and nobody is shown at work
     if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
     follow($, m, s.id)
@@ -508,6 +513,17 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   } finally {
     m.sending = false
   }
+}
+
+// WAKE_MS: how long a send to an agent gone from the list waits for it to show up at work.
+const WAKE_MS = 5_000
+
+async function woke($: EngineInterface, id: string): Promise<boolean> {
+  for (let t = 0; t < WAKE_MS; t += 250) {
+    if (['running', 'pending'].includes(String((await $.agent.list()).find(x => x.id === id)?.status))) return true
+    await $.clock.sleep(250)
+  }
+  return false
 }
 
 // URGENT: words that stop an agent at once, in a message's own text: a stop, a cancel, «срочно». Whole words and
@@ -566,15 +582,17 @@ const ROLE = /^(?:[\w-]+:)?crew-agent-([a-z][a-z0-9-]*)$/
 // differs from the file's. Only a role's agent: its rules say where its journal is. A context
 // it cannot learn (a crew without `context`), or a spawn refused or failing,
 // and old is woken as before.
-async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[]): Promise<boolean> {
+// dead: old could not be woken at all (stopped, or of a process gone), so the successor starts whatever its context.
+async function afresh($: EngineInterface, m: Mod, name: string, old: string, type: string | undefined, lines: string[], dead = false): Promise<boolean> {
   try {
     const file = `${await sessionDir($)}/subagents/agent-${old}`
     const { exitCode, stdout } = await $.process.run(['crew', 'context', `${file}.jsonl`], { timeoutMs: ASK_MS })
     const tokens = exitCode === 0 ? Number(stdout.trim()) : 0
-    if (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS) return false
+    if (!dead && (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS)) return false
     type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
     if (type === undefined || !ROLE.test(type)) return false
-    const prompt = `You take over as ${name}: your predecessor under this name ran its context full. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
+    const why = dead ? 'could not be woken' : 'ran its context full'
+    const prompt = `You take over as ${name}: your predecessor under this name ${why}. Read your journal first (your rules say where), then your room with \`read\` and its card; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
     const started = await $.agent.spawn({ description: name, prompt, subagentType: type })
@@ -585,7 +603,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     m.freshAt.set(name, Date.now())
     m.names.set(id, name)
     m.handed.set(id, { name, to: id })
-    $.ui.toast(`${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
+    $.ui.toast(dead ? `${name} starts afresh from its journal: its predecessor did not wake` : `${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k`)
     follow($, m, id)
     return true
   } catch {

@@ -673,7 +673,7 @@ test('a subagent gone from the list is still reached by the id it started with',
     sent.push((e as { to?: unknown }).to)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [] }))
+  on('agent.list', () => ({ value: sent.length > 0 ? [{ id: 'ag7', description: 'sub-1', type: 'crew-agent-task', status: 'running' as const }] : [] })) // the send wakes it
   on('process.run', () => ({ value: { exitCode: 0, stdout: '{}', stderr: '' } }))
   on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'sub-1') {
@@ -696,7 +696,7 @@ test('a subagent started before the mod loaded is found by its file', async ($, 
     sent.push((e as { to?: unknown }).to)
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
-  on('agent.list', () => ({ value: [] }))
+  on('agent.list', () => ({ value: sent.map(id => ({ id: String(id), description: 'sub-1', type: 'crew-agent-task', status: 'running' as const })) })) // the send wakes it
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
@@ -732,7 +732,7 @@ test('a subagent known before its files are read stays the newest under its name
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   // The successor is listed at first, then idles out of the list.
-  on('agent.list', () => ({ value: gone ? [] : [{ id: 'new2', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
+  on('agent.list', () => ({ value: gone && sent.length === 0 ? [] : [{ id: 'new2', description: 'sub-1', type: 'crew-agent-task', status: gone ? 'running' : 'idle' }] })) // the send wakes it
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
@@ -1273,7 +1273,7 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
 type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; events: string[] }
 function crowd(on: On, subs: Record<string, Sub>) {
   quick(on)
-  const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string }[] = [], submitted: string[] = [], toasts: string[] = []
+  const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string }[] = [], submitted: string[] = [], toasts: string[] = [], ran: string[][] = []
   const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-agent-task', status: s.status ?? 'idle' }))
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
@@ -1298,6 +1298,7 @@ function crowd(on: On, subs: Record<string, Sub>) {
     return { value: undefined }
   })
   on('process.run', (_$, e) => {
+    ran.push([...e.argv])
     if (e.argv[1] !== 'context') return { value: { exitCode: 0, stdout: '', stderr: '' } }
     const id = /agent-(ag-[\w-]+)\.jsonl$/.exec(e.argv[2])?.[1]
     const context = id?.endsWith('-2') ? Object.entries(subs).find(([n]) => `ag-${n}-2` === id)?.[1].successor ?? '80000' : Object.entries(subs).find(([n]) => `ag-${n}` === id)?.[1].context
@@ -1314,7 +1315,7 @@ function crowd(on: On, subs: Record<string, Sub>) {
     submitted.push(e.text)
     return { text: e.text }
   })
-  return { sent, spawned, submitted, toasts }
+  return { sent, spawned, submitted, toasts, list, ran }
 }
 
 test('an idle subagent past the mark gets a successor with its events, and the successor gets the next', async ($, on) => {
@@ -1331,6 +1332,40 @@ test('an idle subagent past the mark gets a successor with its events, and the s
   expect(submitted).toEqual([]) // the orchestrator knows nothing of it
   expect(toasts).toContain('sub-1 starts afresh from its journal: its context was 150k')
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag-sub-1-2</task-id>' })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
+})
+
+test('a subagent gone from the list that a send does not wake gets a successor with the events, whatever its context', async ($, on) => {
+  on('clock.sleep', async (_$, e) => { await new Promise(resolve => setTimeout(resolve, e.ms / 25)); return { value: undefined } }) // the wait for it to wake, sped up
+  const first = '09:00 [T-1] rasa → sub-1: ало'
+  const { sent, spawned, toasts, list, submitted } = crowd(on, { 'sub-1': { context: '40000', events: [first] } })
+  on('fs.read', () => ({ value: JSON.stringify({ agentType: 'crew-agent-task' }) })) // gone from the list: its kind from its file
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 20)) // its id remembered as it joined
+  list.splice(0) // stopped days ago, or of the session's earlier process
+  await until(() => expect(spawned.length).toBe(1))
+  expect(sent).toEqual(['ag-sub-1']) // tried first: an idle one dropped from the list wakes by its id
+  expect(spawned[0].prompt).toStartWith('You take over as sub-1: your predecessor under this name could not be woken. Read your journal first')
+  expect(spawned[0].prompt).toContain(forSubagent([first], 'sub-1'))
+  expect(toasts).toContain('sub-1 starts afresh from its journal: its predecessor did not wake')
+  expect(submitted).toEqual([])
+})
+
+test('a subagent gone from the list that a send does not wake and that no successor can take leaves its events to the orchestrator, and is not shown at work', async ($, on) => {
+  on('clock.sleep', async (_$, e) => { await new Promise(resolve => setTimeout(resolve, e.ms / 25)); return { value: undefined } })
+  const first = '09:00 [T-1] rasa → sub-1: ало'
+  const { sent, spawned, submitted, list, ran: busy } = crowd(on, { 'sub-1': { context: '40000', events: [first] } })
+  on('fs.read', () => { throw new Error('no such file') }) // its kind unknown: no successor
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  list.splice(0)
+  busy.length = 0
+  await until(() => expect(submitted.length).toBe(1))
+  expect(sent).toEqual(['ag-sub-1'])
+  expect(spawned).toEqual([])
+  expect(submitted[0]).toContain(first)
+  expect(busy.filter(a => a[1] === 'busy' && a[2] === 'sub-1' && a[3] === '--for')).toEqual([]) // a send that woke nobody shows nobody at work
 })
 
 test('a subagent under the mark, at work past it, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {
