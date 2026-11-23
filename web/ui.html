@@ -3748,9 +3748,19 @@ function feedOf(st, pane = false) {
       case 'pin':
         node = sys('📌', `${shown(v.from)} ${(b.on ? T.pinnedBy : T.unpinnedBy)(she)}`);
         break;
-      case 'card':
-        node = sys('✎', `${shown(v.from)} ${T.cardBy(she)} ${Object.keys(b.fields).map(fieldWord).join(', ')}`);
+      case 'card': { // one author's card changes in a row are one line: the fields of all, how many, from when to when
+        const run = items[items.length - 1]?.cardRun, fields = Object.keys(b.fields).map(fieldWord);
+        const text = r => `${shown(v.from)} ${T.cardBy(she)} ${r.fields.join(', ')}${r.n > 1 ? ' ×' + r.n : ''}`;
+        if (run && run.from === v.from && !dry) {
+          Object.assign(run, {n: run.n + 1, fields: [...new Set([...run.fields, ...fields])]});
+          run.node.querySelector('.t').textContent = '✎ ' + text(run);
+          run.node.querySelector(".time").replaceChildren(hhmm(run.ts) === hhmm(v.ts) ? clock(v.ts) : `${hhmm(run.ts)}–${hhmm(v.ts)}`); // clock: an element
+          break;
+        }
+        node = sys('✎', text({fields, n: 1}));
+        node.cardRun = {from: v.from, ts: v.ts, n: 1, fields, node};
         break;
+      }
     }
     if (node) {
       const said = v.kind === 'msg' || v.kind === 'ask'; // a question goes on its author's run
