@@ -494,7 +494,7 @@ test('a subagent started under a Crew name gets the page\'s model and effort, is
   expect(speaks({ gender: 'she', display: 'Ева' })).toContain('see you as Ева')
 })
 
-test('a role the page set its own model and effort for starts on them; the rest on the page\'s for all', async ($, on) => {
+test('a role the page set its own model and effort for starts on them, an agent set a model of its own on that; the rest on the page\'s for all', async ($, on) => {
   quick(on)
   const called: unknown[] = [], spawned: unknown[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
@@ -507,18 +507,20 @@ test('a role the page set its own model and effort for starts on them; the rest 
     spawned.push({ description: e.description, model: e.model })
     return { model: e.model ?? 'inherit', agentId: 'ag-' + e.description }
   })
-  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh","models":{"auditor":"claude-haiku-5-5"},"efforts":{"auditor":"medium"}}' : '', stderr: '' } }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"model":"claude-sonnet-5-5","effort":"xhigh","models":{"auditor":"claude-haiku-5-5"},"efforts":{"auditor":"medium"},"named":{"aud-2":"fable"}}' : '', stderr: '' } }))
   on('process.spawn', async function* () {
     await new Promise(resolve => setTimeout(resolve, 300))
     return { value: { code: 0, signal: null } }
   })
-  for (const name of ['aud-1', 'dev-1']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  for (const name of ['aud-1', 'aud-2', 'dev-1']) await $.tool.call({ tool: 'mcp__crew__join', name })
   await $.tool.call({ tool: 'Agent', description: 'aud-1', prompt: 'go', subagent_type: 'crew-agent-auditor' })
   await $.tool.call({ tool: 'Agent', description: 'dev-1', prompt: 'go', subagent_type: 'crew-agent-task' })
+  await $.tool.call({ tool: 'Agent', description: 'aud-2', prompt: 'go', subagent_type: 'crew-agent-auditor' })
   await $.agent.spawn({ description: 'aud-1', prompt: 'go', subagentType: 'crew-agent-auditor' })
   await $.agent.spawn({ description: 'dev-1', prompt: 'go', subagentType: 'crew-agent-task' })
-  expect(called).toEqual([{ description: 'aud-1', effort: 'medium' }, { description: 'dev-1', effort: 'xhigh' }])
-  expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }])
+  await $.agent.spawn({ description: 'aud-2', prompt: 'go', subagentType: 'crew-agent-auditor' })
+  expect(called).toEqual([{ description: 'aud-1', effort: 'medium' }, { description: 'dev-1', effort: 'xhigh' }, { description: 'aud-2', effort: 'medium' }])
+  expect(spawned).toEqual([{ description: 'aud-1', model: 'claude-haiku-5-5' }, { description: 'dev-1', model: 'claude-sonnet-5-5' }, { description: 'aud-2', model: 'fable' }])
 })
 
 test('a tool the page switched off for a role is refused its agents at once, and runs again once it is on', async ($, on) => {

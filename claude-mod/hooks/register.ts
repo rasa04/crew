@@ -661,7 +661,7 @@ async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: S
 // agentPrefs: the model and effort the page set for subagents under Crew
 // names (crew agents), a role's own in place of them; a failure is nothing
 // set, until the next look.
-type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; off?: Record<string, string[]> }
+type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; named?: Record<string, string>; off?: Record<string, string[]> }
 
 // aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
 // person); nothing set, nothing said. Without it an agent guesses from the words it reads, and guesses wrong.
@@ -990,7 +990,7 @@ export const register: Register = on => {
   })
 
   // A subagent started under a Crew name of this session runs on the model
-  // and effort set on the page for its role (else for all), unless the call names its own: the model, a
+  // and effort set on the page for its role (else for all), a model set for its name over both, unless the call names its own: the model, a
   // name the harness lists, is set as the spawn happens; the effort on the call. Its prompt gives its name on the
   // page and says whether it is a she or a he, as its face there. Its kind
   // (crew-agent-tester) is its role on the page (tester).
@@ -1039,7 +1039,7 @@ export const register: Register = on => {
     }
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
     const p = await agentPrefs($, m), r = m.people.get(e.description)?.role
-    const model = (r === undefined ? undefined : p.models?.[r]) ?? p.model
+    const model = p.named?.[e.description] ?? (r === undefined ? undefined : p.models?.[r]) ?? p.model // the agent's own over its role's
     return next(model === undefined ? e : { ...e, model })
   })
 

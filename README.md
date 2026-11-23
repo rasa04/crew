@@ -77,7 +77,7 @@ ln -s "$(pwd)/skill" ~/.claude/skills/crew
 and the mod: `/plugin install crew --marketplace rasa04/crew`. It:
 
 - delivers events into the session, no Monitor needed, and adds `/crew`;
-- hands a Crew name's events straight to its subagent, and starts it on its role's model, effort and context window as the page sets them (Opus, high by default; `crew agents ROLE` prints them);
+- hands a Crew name's events straight to its subagent, and starts it on its role's model, effort and context window as the page sets them (Opus, high by default; `crew agents ROLE` prints them), on a model set for its name alone over its role's (`crew agents named=auditor:fable`);
 - tells the daemon the models and efforts its harness offers, the windows it takes and its tools (`crew harness`), which the page offers; of the tools, what each role's agents have: what the engine offered one as it last started, before that what the role's file gives;
 - refuses an agent a tool the page switched off for its role, asked at every call: off or on again from the agent's next call, with no restart (`crew agents off=ROLE:TOOL,…`);
 - shows an agent at work, its context, and a permission prompt that holds it up;
@@ -105,7 +105,7 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 `crew ui`. Rooms, the pipeline, the architecture scheme and the settings:
 
 - **General**: the human's name and picture, theme, typeface, text size, language, phone notifications.
-- **Agents**: Crew's roles, each with the model, effort and context window its agents start on and the tools they may call: a window of tiles by kind, a built-in each and an MCP server as one, the one picked told at the side in its own words, a server's tools switched one by one too (a change holds from an agent's next call); only the tools the role's agents have, not the ones the harness keeps for its main loop; the agents by load (busy, free, inactive), each a face whose sign is its gender. The orchestrator's model is its harness's; only `Explore` is set here.
+- **Agents**: Crew's roles, each with the model, effort and context window its agents start on and the tools they may call: a window of tiles by kind, a built-in each and an MCP server as one, the one picked told at the side in its own words, a server's tools switched one by one too (a change holds from an agent's next call); only the tools the role's agents have, not the ones the harness keeps for its main loop; the agents by load (busy, free, inactive), each a face whose sign is its gender and under it the model it starts on: its role's, or one picked for it alone over the role's. The orchestrator's model is its harness's; only `Explore` is set here.
 - **Plugins**: each plugin's roles and agents; a role's setting (`crew setting`) stands in the role's card, a line an agent with its fields.
 - **Rights**: who sets a track's step, takes a resource, runs a skill.
 - **Connections**: the plugins' services and their tokens, the orchestrator's MCP servers.

@@ -37,6 +37,8 @@ type Prefs struct {
 	// Models, Efforts: by role, in place of Model and Effort for its agents.
 	Models  map[string]string `json:"models,omitempty"`
 	Efforts map[string]string `json:"efforts,omitempty"`
+	// Named: by an agent's Crew name, the model it starts on over its role's: the role's lead on a smarter one.
+	Named map[string]string `json:"named,omitempty"`
 	// Off: by role, the tools its agents may not call, each a tool's name or a server's whole set
 	// (mcp__server__*). The mod asks at every call, so a change holds from an agent's next call, with no restart.
 	Off map[string][]string `json:"off,omitempty"`
@@ -69,8 +71,10 @@ func LoadPrefs(dir string) Prefs {
 	p := Prefs{Model: "opus", Effort: "high", Explore: "haiku"} // a search needs no Opus
 	platform.LoadJSON(agentPrefsPath(dir), &p)
 	p.Model, p.Explore = alias(p.Model), alias(p.Explore)
-	for r, m := range p.Models {
-		p.Models[r] = alias(m)
+	for _, ms := range []map[string]string{p.Models, p.Named} {
+		for k, m := range ms {
+			ms[k] = alias(m)
+		}
 	}
 	return p
 }
@@ -124,7 +128,7 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 		got   map[string]string
 		to    *map[string]string
 		kinds []string
-	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}} {
+	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}, {q.Named, &p.Named, models}} { // a name is checked as a role is: a handle of the same shape
 		for role, v := range x.got {
 			if !settable(role) || v != "" && !slices.Contains(x.kinds, v) {
 				return p, fmt.Errorf("%s=%s: an agents' role and one of %v, or none to give it its own", role, v, x.kinds)
@@ -162,8 +166,8 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 			}
 		}
 	}
-	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 && len(q.Off) == 0 {
-		return p, errors.New("nothing to set: model, effort, explore, context, models, efforts or off")
+	if q.Model == "" && q.Effort == "" && q.Explore == "" && len(q.Context) == 0 && len(q.Models) == 0 && len(q.Efforts) == 0 && len(q.Named) == 0 && len(q.Off) == 0 {
+		return p, errors.New("nothing to set: model, effort, explore, context, models, efforts, named or off")
 	}
 	return p, platform.SaveJSON(agentPrefsPath(dir), p)
 }
@@ -238,6 +242,18 @@ func Restarts(p, q Prefs) []string {
 		}
 		if len(said) > 0 {
 			out = append(out, r+": "+strings.Join(said, ", "))
+		}
+	}
+	names := map[string]bool{}
+	for n := range p.Named {
+		names[n] = true
+	}
+	for n := range q.Named {
+		names[n] = true
+	}
+	for _, n := range slices.Sorted(maps.Keys(names)) {
+		if a, b := p.Named[n], q.Named[n]; a != b {
+			out = append(out, fmt.Sprintf("agent %s: model %s → %s", n, cmp.Or(a, "its role's"), cmp.Or(b, "its role's")))
 		}
 	}
 	return out

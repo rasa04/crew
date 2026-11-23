@@ -68,9 +68,10 @@ Usage:
   crew harness [NAME models=A,B efforts=X,Y min=N max=N tools=A,B|-]
                                              what the orchestrator's harness offers agents, the windows it takes, its tools; its mod tells
                                              (tools=-: JSON on stdin, what each tool does and what each role's file gives of them)
-  crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS] [off=ROLE:TOOL,TOOL]
+  crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS] [off=ROLE:TOOL,TOOL] [named=AGENT:MODEL]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore;
                                              off: the tools ROLE's agents may not call (mcp__server__* a server's), from their next call; none, all again
+                                             named: AGENT starts on MODEL over its role's; none, its role's again
   crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -778,13 +779,17 @@ func agentsCmd(c *client.Client, pos []string) error {
 		if inAgent() {
 			return errors.New("what agents start on is the human's: set it on the page or in a terminal of your own")
 		}
-		f, err := kv(pos, "model", "effort", "explore", "context", "off")
+		f, err := kv(pos, "model", "effort", "explore", "context", "off", "named")
 		if err != nil {
 			return err
 		}
 		if o, ok := f["off"]; ok { // off=tester:WebFetch,WebSearch
 			role, ts, _ := strings.Cut(o, ":")
 			p.Off = map[string][]string{role: append([]string{}, list(ts)...)}
+		}
+		if nm, ok := f["named"]; ok { // named=auditor:fable, named=auditor: its role's again
+			name, model, _ := strings.Cut(nm, ":")
+			p.Named = map[string]string{name: model}
 		}
 		p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
 		if c := f["context"]; c != "" { // context=task:200000

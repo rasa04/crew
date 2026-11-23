@@ -13,7 +13,7 @@ import (
 
 func TestAgentPrefs(t *testing.T) {
 	dir := t.TempDir()
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"opus", "high", "haiku", nil, nil, nil, nil}) {
+	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"opus", "high", "haiku", nil, nil, nil, nil, nil}) {
 		t.Fatalf("default = %+v", p)
 	}
 	if _, err := SavePrefs(dir, Prefs{Model: "gpt"}); err == nil {
@@ -32,7 +32,7 @@ func TestAgentPrefs(t *testing.T) {
 		t.Fatalf("explore inherit: %+v %v", p, err)
 	}
 	SavePrefs(dir, Prefs{Explore: "haiku"})
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "xhigh", "haiku", nil, nil, nil, nil}) {
+	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "xhigh", "haiku", nil, nil, nil, nil, nil}) {
 		t.Fatalf("after two saves = %+v", p)
 	}
 	// The page and the terminal at once: both changes land, neither fails.
@@ -47,7 +47,7 @@ func TestAgentPrefs(t *testing.T) {
 		if err1, err2 := <-errs, <-errs; err1 != nil || err2 != nil {
 			t.Fatal(err1, err2)
 		}
-		if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "low", "haiku", nil, nil, nil, nil}) {
+		if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "low", "haiku", nil, nil, nil, nil, nil}) {
 			t.Fatalf("after two saves at once = %+v", p)
 		}
 	}
