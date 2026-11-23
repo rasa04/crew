@@ -6698,7 +6698,9 @@ function agentTile(n, j) {
 // its session's mod takes — an agent's successor starts from its journal once its turn ends, the orchestrator
 // compacts its conversation. Said in the chat, the same words do the same.
 function compactButton(n) {
-  const b = btn('scomp', icon('reset'), `${T.compactAgent}: ${shown(n)}`, e => {
+  const p = d => svgEl('path', {d}), squeeze = svgEl('svg', {viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'},
+    p('M4 14h6v6'), p('M20 10h-6V4'), p('M14 10l7-7'), p('M3 21l7-7')); // two arrows pressing in: made smaller
+  const b = btn('scomp', squeeze, `${T.compactAgent}: ${shown(n)}`, e => {
     e.stopPropagation(); // the tile's own click shows its tip
     sure(b, T.compactQ(shown(n)), T.compactNote, T.compactAgent, async () => {
       const r = roomOf(n) || allRooms.find(x => !x.archived && (x.agents || []).includes(n));
