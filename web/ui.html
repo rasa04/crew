@@ -309,8 +309,12 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .loadHead.off i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
 .loadHead .scnt { padding: 0 7px; border-radius: 999px; background: var(--hover); font-size: calc(11px * var(--fs, 1)); letter-spacing: 0; }
 .tile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12.5px * var(--fs, 1)); }
-.tile .achips { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; max-width: 100%; margin-top: -2px; }
-.tile .amod { max-width: 100%; padding: 1px 7px; border-radius: 999px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
+.tile .achips { display: flex; max-width: 100%; margin-top: -2px; border-radius: 999px; background: color-mix(in srgb, var(--hover) 60%, transparent); overflow: hidden; } /* one pill, model | effort: one row */
+.tile .amod { min-width: 0; padding: 1px 6px; border-radius: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(11px * var(--fs, 1)); color: var(--muted); }
+.tile .ebars { display: inline-flex; align-items: flex-end; gap: 1.5px; height: 12px; vertical-align: -1px; }
+.tile .ebars i { width: 2.5px; border-radius: 1px; background: currentColor; opacity: .3; }
+.tile .ebars i.on { opacity: 1; }
+.tile .amod + .amod { box-shadow: inset 1px 0 color-mix(in srgb, var(--muted) 30%, transparent); }
 .tile .amod:hover { background: var(--hover); color: var(--fg); }
 .tile .amod.own { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; } /* its own, over its role's: it stands out */
 .sex { position: absolute; right: -7px; bottom: -6px; width: 22px; height: 22px; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--panel) 90%, var(--bg));
@@ -6721,13 +6725,13 @@ function compactButton(n) {
 // it alone over the role's (the role's lead on a smarter one). They take at the agent's next start; one at work keeps its own.
 function startChips(n) {
   const role = people[n]?.role || '';
-  const chip = (title, own, roleV, options, body) => {
+  const chip = (title, own, roleV, options, body, face) => {
     const b = el('button', 'amod');
     const show = () => {
-      const o = launch[own]?.[n], v = o || roleV();
+      const o = launch[own]?.[n], v = o || roleV(), word = v ? options().find(x => x[0] === v)?.[1] ?? v : T.roleOwn;
       b.classList.toggle('own', !!o);
-      b.textContent = v ? options().find(x => x[0] === v)?.[1] ?? v : T.roleOwn;
-      b.dataset.tip = o ? T.ownModel : T.roleModel;
+      b.replaceChildren(face ? face(v) : word);
+      b.dataset.tip = `${title}: ${word} · ${o ? T.ownModel : T.roleModel}`;
     };
     b.type = 'button';
     b.setAttribute('aria-haspopup', 'menu');
@@ -6744,7 +6748,12 @@ function startChips(n) {
   const models = () => harnessModels().map(([m, label]) => [m, label]);
   return el('div', 'achips',
     chip(T.model, 'named', () => launch.models?.[role] || launch.model, () => [...models(), ...[...new Set([launch.named?.[n]])].filter(m => m && !models().some(o => o[0] === m)).map(m => [m, versioned(m)])], v => ({named: {[n]: v}})),
-    chip(T.effort, 'namedEfforts', () => launch.efforts?.[role] || launch.effort, harnessEfforts, v => ({namedEfforts: {[n]: v}})));
+    chip(T.effort, 'namedEfforts', () => launch.efforts?.[role] || launch.effort, harnessEfforts, v => ({namedEfforts: {[n]: v}}), effortBars));
+}
+// effortBars: an effort as bars rising to its level among the harness's, as a signal's: the word in the chip's tip.
+function effortBars(v) {
+  const all = harnessEfforts().map(o => o[0]), at = all.indexOf(v);
+  return el('span', 'ebars', ...all.map((_, i) => { const b = el('i', i <= at ? 'on' : ''); b.style.height = 4 + i * 2 + 'px'; return b; }));
 }
 // How loaded an agent is: busy, free (in Crew with nothing to do), or inactive (out of it); the bar under its face
 // how full its context is.
