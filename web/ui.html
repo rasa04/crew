@@ -7509,6 +7509,9 @@ for (const list of [$('#log'), $('#threadLog')]) list.addEventListener('mouseup'
   const sel = getSelection(), rg = sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null, at = rg && rg.startContainer;
   const li = at && (at.nodeType === 1 ? at : at.parentElement).closest('li.msg[data-id]');
   if (li && !li.contains(rg.endContainer)) rg.setEnd(li, li.childNodes.length); // a paragraph picked whole runs on to the next message's start: it ends with its own
+  const ref = n => (n.nodeType === 1 ? n : n.parentElement).closest('.roomRef'); // a room's name is one word: picked into, it is picked whole
+  if (rg && ref(rg.startContainer)) rg.setStartBefore(ref(rg.startContainer));
+  if (rg && ref(rg.endContainer)) rg.setEndAfter(ref(rg.endContainer));
   const t = sel.toString().trim(), v = li && [...lastSt?.entries || [], ...threadVs].find(e => e.id === li.dataset.id);
   if (!t || !v || SHARED) { quoteBtn.hidden = true; return; }
   const r = sel.getRangeAt(0).getBoundingClientRect(), top = $('main header').getBoundingClientRect().bottom; // over a selection, unless the header is there
