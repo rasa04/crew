@@ -159,6 +159,13 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 	} else if b.Thread != "" && w.id.Kind == "agent" {
 		b.Thread = f.carried(w.room, w.id.Pub, w.id.Name, b.Thread, b.To)
 	}
+	if w.id.Kind == "agent" && w.room != nil { // words where a human waits on it reach them, tagged or not
+		for _, t := range f.spokeTo(w.room, w.id.Pub, w.id.Name, nil) {
+			if t.open && t.at == b.Thread && !slices.Contains(b.To, t.who) {
+				b.To = append(b.To, t.who)
+			}
+		}
+	}
 	if len(b.To) == 0 && w.id.Kind == "human" && b.Thread != "" { // untagged in a thread, to those who speak in it
 		b.To = f.threadPeople(w.room, b.Thread, w.id.Pub)
 	}

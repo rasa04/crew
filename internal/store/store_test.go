@@ -887,8 +887,11 @@ func TestUntaggedGoesToResponsible(t *testing.T) {
 	if got := to(mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@boss look"})); !slices.Equal(got, []string{"boss"}) {
 		t.Fatalf("tagged: to = %v, want boss", got)
 	}
+	if got := to(mustPost(t, s, "boss", "r1", "msg", fold.MsgBody{Text: "seen"})); !slices.Equal(got, []string{"alice"}) {
+		t.Fatalf("an agent's untagged answer: to = %v, want who asked", got)
+	}
 	if got := to(mustPost(t, s, "boss", "r1", "msg", fold.MsgBody{Text: "note"})); len(got) != 0 {
-		t.Fatalf("an agent's untagged message: to = %v, want nobody", got)
+		t.Fatalf("an agent's untagged message nobody waits on: to = %v, want nobody", got)
 	}
 }
 
@@ -1521,6 +1524,25 @@ func TestAgentReplyKeepsThreadPastWordsToAgents(t *testing.T) {
 	}
 	if got := thread(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "it runs"})); got != b.ID {
 		t.Fatalf("the answer to the words still waiting went to %q", got)
+	}
+}
+
+// An agent's words where its human waits on it reach the human though they tag only another agent, or no one.
+func TestAgentReplyReachesWhoAsked(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("other")
+	to := func(v View) []string { var b struct{ To []string }; json.Unmarshal(v.Body, &b); return b.To }
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot what depends on what", To: []string{"bot"}})
+	if got := to(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "none; @other adds the exit"})); !slices.Equal(got, []string{"other", "alice"}) {
+		t.Fatalf("the answer went to %v", got)
+	}
+	if got := to(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "@other one more"})); !slices.Equal(got, []string{"other"}) {
+		t.Fatalf("words after the answer went to %v", got)
+	}
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot and the tests?", To: []string{"bot"}})
+	if got := to(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "green"})); !slices.Equal(got, []string{"alice"}) {
+		t.Fatalf("the untagged answer went to %v", got)
 	}
 }
 
