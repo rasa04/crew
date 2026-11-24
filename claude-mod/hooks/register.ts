@@ -591,8 +591,8 @@ const ROLE = /^(?:[\w-]+:)?crew-agent-([a-z][a-z0-9-]*)$/
 // afresh hands lines to a new subagent of old's type under name, in its place,
 // when old is idle with its context past FRESH_AT: agents rewrite their
 // journal at every turn's end, so between turns the successor loses nothing.
-// Its model and its role's copy come from the agent.spawn hook below, as for
-// the orchestrator's spawns; its effort is its agent file's, a spawn takes
+// Its model is the one the agent.spawn hook below gives the orchestrator's
+// spawns, set here; its role's copy comes from that hook; its effort is its agent file's, a spawn takes
 // none. ponytail: the page's effort reaches only the Agent tool's spawns; a
 // copy of each role with that effort (as copyRoles does for windows) when it
 // differs from the file's. Only a role's agent: its rules say where its journal is. A context
@@ -613,7 +613,9 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     const prompt = `You take over as ${name}: your predecessor under this name ${said}. Read your journal first (your rules say where), then your room with \`read\` and its card${after}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
-    const started = await $.agent.spawn({ description: name, prompt, subagentType: type })
+    const p = await agentPrefs($, m), r = m.people.get(name)?.role
+    const model = p.named?.[name] ?? (r === undefined ? undefined : p.models?.[r]) ?? p.model // the mod's own spawn skips its agent.spawn hook: said here
+    const started = await $.agent.spawn({ description: name, prompt, subagentType: type, ...(model === undefined ? {} : { model }) })
     // An answer that names no agent (a hook's own, which started none; a test's engine): the one that appeared under name, if any.
     const id = started.agentId ?? (started.deny === undefined ? (await under()).find(x => !had.includes(x)) : undefined)
     if (id === undefined) return false
