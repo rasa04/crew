@@ -8037,7 +8037,7 @@ async function openThread(id) {
   const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
   if (other) threadAnswering = null;
-  if (!was) slide();
+  if (!was) glideColumn();
   document.body.classList.add('threaded');
   pane.hidden = false;
   const how = {duration: 240, easing: 'cubic-bezier(.2, .9, .25, 1)'};
@@ -8075,12 +8075,12 @@ async function openThread(id) {
   };
   grip.ondblclick = () => { set(0); try { localStorage.removeItem('crew.threadW'); } catch {} };
 }
-// slide: for the moment a thread comes or goes, the right column glides to its new width.
-function slide() {
+// glideColumn: for the moment a thread comes or goes, the right column glides to its new width.
+function glideColumn() {
   if (still()) return;
   document.body.classList.add('sliding');
-  clearTimeout(slide.over);
-  slide.over = setTimeout(() => document.body.classList.remove('sliding'), 320);
+  clearTimeout(glideColumn.over);
+  glideColumn.over = setTimeout(() => document.body.classList.remove('sliding'), 320);
 }
 // closeThread: the pane slides out over the room's details coming back, the column gliding to their width; its box
 // lets go and folds, and the island is the room's again.
@@ -8092,7 +8092,7 @@ function closeThread() {
   use(mainBox);
   if (lastSt) renderPins(lastSt); // its questions come back over the room's box
   const done = () => { if (threadOf) return; pane.hidden = true; threadVs = []; }; // opened again meanwhile: it stays
-  if (open) slide();
+  if (open) glideColumn();
   document.body.classList.remove('threaded');
   if (!open || still()) return done();
   $('aside').animate([{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'ease-out'});
