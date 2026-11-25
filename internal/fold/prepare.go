@@ -619,15 +619,16 @@ func (f *Fold) replyThread(room *Room, me, name string, to []string) string {
 
 // carried: a thread an agent names for its words to a human gives way to the place that human has since spoken to it
 // in and still waits on it, when that is elsewhere: a thread id carried over from earlier talk, the reply to the
-// newest words lands in the old thread and the human does not see it where they asked. A thread they wait in too
-// stands: asked in two threads, the agent answers each by its id.
+// newest words lands in the old thread and the human does not see it where they asked. Untagged words give way too:
+// they are its answer to whoever waits on it. A thread they wait in too stands: asked in two threads, the agent
+// answers each by its id.
 func (f *Fold) carried(room *Room, me, name, thread string, to []string) string {
 	ts := f.spokeTo(room, me, name, to)
 	if slices.ContainsFunc(ts, func(t talk) bool { return t.open && t.at == thread }) {
 		return thread
 	}
 	for _, t := range ts {
-		if t.open && slices.Contains(to, t.who) {
+		if t.open && (len(to) == 0 || slices.Contains(to, t.who)) { // untagged, its words answer whoever waits on it
 			return t.at
 		}
 	}

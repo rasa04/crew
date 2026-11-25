@@ -1546,6 +1546,21 @@ func TestAgentReplyReachesWhoAsked(t *testing.T) {
 	}
 }
 
+// An agent's untagged words in an old thread, while its human waits on it in the feed, are its answer: they go to the
+// feed, to the human, where builder's went to an old thread and to no one.
+func TestUntaggedAnswerLeavesOldThread(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	var b fold.MsgBody
+	old := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot build it", To: []string{"bot"}})
+	mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "building", Thread: old.ID})
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@bot make a branch for main6", To: []string{"bot"}})
+	json.Unmarshal(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "the branch is there", Thread: old.ID}).Body, &b)
+	if b.Thread != "" || !slices.Equal(b.To, []string{"alice"}) {
+		t.Fatalf("the answer went to %v in thread %q", b.To, b.Thread)
+	}
+}
+
 // A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
 // in it; untagged, the human's reply goes to those who speak in it.
 func TestThread(t *testing.T) {
