@@ -140,6 +140,9 @@ const ExtraFields = 5
 // WaitMax: a card's wait is one line under the agent's name, not a list of open matters.
 const WaitMax = 160
 
+// TitleMax: a room's title, its topic, as long as a room's name.
+const TitleMax = 64
+
 // extraField: a field neither Crew, its plugins' flows nor their tracks know.
 func extraField(k string) bool {
 	return !slices.Contains(OwnFields, k) && !slices.Contains(CardFields, k) && !slices.Contains(TrackSteps, k)

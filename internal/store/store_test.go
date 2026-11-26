@@ -1669,3 +1669,15 @@ func TestRoomByTitle(t *testing.T) {
 		}
 	}
 }
+
+// A room's title, its topic, is one line of at most 64 characters, as long as a room's name.
+func TestTitleIsShort(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	if _, err := tryPost(s, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": strings.Repeat("я", 65)}}); err == nil {
+		t.Fatal("a 65-character title passed")
+	}
+	if _, err := tryPost(s, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": "two\nlines"}}); err == nil {
+		t.Fatal("a title of two lines passed")
+	}
+	mustPost(t, s, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": strings.Repeat("я", 64)}})
+}

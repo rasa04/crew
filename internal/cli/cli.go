@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/api"
@@ -612,6 +613,9 @@ func roomCmd(c *client.Client, as string, pos []string) error {
 		return errors.New("usage: crew room new TITLE")
 	}
 	title := strings.Join(pos[1:], " ")
+	if utf8.RuneCountInString(title) > fold.TitleMax {
+		return fmt.Errorf("a room's title is at most %d characters", fold.TitleMax)
+	}
 	id := make([]byte, 6)
 	rand.Read(id)
 	name := hex.EncodeToString(id)

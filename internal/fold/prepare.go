@@ -317,6 +317,9 @@ func (f *Fold) prepareCard(w write) (any, error) {
 		if k == "" || utf8.RuneCountInString(k) > 64 || len(v) > 4096 {
 			return nil, fmt.Errorf("card field %q: key 1-64 chars, value up to 4 KiB", k)
 		}
+		if k == "topic" && (strings.Contains(v, "\n") || utf8.RuneCountInString(v) > TitleMax) {
+			return nil, fmt.Errorf("the card's topic is the room's title: one line of at most %d characters", TitleMax)
+		}
 		if k == "wait" && (strings.Contains(v, "\n") || utf8.RuneCountInString(v) > WaitMax) {
 			return nil, fmt.Errorf("the card's wait is one line of at most %d characters, the one thing your next step waits on (`rasa: принять тикет`): it stands under your name in the people's list and in the tree. Other open matters go in your journal; a decision a human owes, in ask", WaitMax)
 		}
