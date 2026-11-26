@@ -1653,3 +1653,19 @@ func TestStaleAgents(t *testing.T) {
 		t.Fatalf("none idle for 3 days yet: %v", got)
 	}
 }
+
+// A room opened by its title alone has a hidden id for a name: words and reads by the title reach it.
+func TestRoomByTitle(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "a1b2c3d4e5f6", "card", fold.CardBody{Fields: map[string]string{"topic": "Флоу тестирования"}})
+	mustPost(t, s, "", "Флоу тестирования", "msg", fold.MsgBody{Text: "here"})
+	st, err := s.RoomState("Флоу тестирования", 10)
+	if err != nil || st.Name != "a1b2c3d4e5f6" || len(st.Entries) < 2 {
+		t.Fatalf("by its title: %v %+v", err, st)
+	}
+	for _, r := range s.Rooms() {
+		if r.Name == "Флоу тестирования" {
+			t.Fatal("the title opened a room of its own")
+		}
+	}
+}

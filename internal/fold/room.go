@@ -139,12 +139,22 @@ func New(dir string) *Fold {
 }
 
 // Room finds a room by name, preferring the one whose id the name derives;
-// rooms made before ids were derived are still found by name.
+// rooms made before ids were derived are still found by name. A room opened by
+// its title alone is found by that title too (its topic): its name is a hidden id.
 func (f *Fold) Room(name string) *Room {
 	if r := f.Rooms[journal.RoomID(name)]; r != nil && r.Name == name {
 		return r
 	}
-	return f.byName[name]
+	if r := f.byName[name]; r != nil {
+		return r
+	}
+	var found *Room
+	for _, r := range f.Rooms { // ponytail: a scan of every room, an index by topic if rooms grow to thousands
+		if r.Name != "" && r.Card["topic"].Val == name && r.Card["ticket"].Val == "" && (found == nil || r.ID < found.ID) {
+			found = r
+		}
+	}
+	return found
 }
 
 // Apply folds one entry into the room's derived state. It must give the same

@@ -4810,12 +4810,14 @@ function renderInfo(st) {
   $('#people').replaceChildren(...rows);
   renderNow();
   $('#peopleN').textContent = folks.length;
-  // The card's ticket links the room's name, its topic says under it what the room is about.
+  // The card's ticket links the room's name (its key), its topic says beside it what the task is. A room with no
+  // ticket is known by its topic alone, its title: its name is an id, no one reads it.
   const ticket = /^https?:\/\/\S+$/.test(st.card.ticket || '') ? st.card.ticket : '', topic = st.card.topic || '';
   const a = ticket ? el('a', '', room, icon('out')) : null;
   if (a) [a.href, a.target, a.rel, a.title] = [ticket, '_blank', 'noopener', T.openTicket];
   const t = topic ? el('span', 'htopic', topic) : null;
-  $('#title').replaceChildren(a || room, t || '');
+  if (a) $('#title').replaceChildren(a, t || '');
+  else $('#title').replaceChildren(topic || room);
   // The human's own bridge listens everywhere: only agents and loops count.
   const counted = st.card.step ? folks : st.members; // a pipeline room counts the people it shows
   $('#sub').replaceChildren(el('span', '', T.people_n(counted.length, counted.filter(m => m.listening && m.kind !== 'human').length)));

@@ -10,6 +10,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +54,7 @@ Usage:
   crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID] [--thread ID]
   crew answer ID TEXT
   crew card ROOM [key=value ...]            show the card, or set fields (empty value clears)
+  crew room new TITLE                       open a room known by its title alone: prints its id, which the page does not show; ROOM takes either
   crew task ROOM STATE [TEXT] [--id ID] [--progress 3/10]
   crew lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
@@ -285,6 +288,7 @@ var commands = map[string]command{
 	"unmute":    {write: true, run: mute},
 	"archive":   {write: true, run: mute},
 	"unarchive": {write: true, run: mute},
+	"room":      {write: true, run: func(x call) error { return roomCmd(x.c, x.as, x.pos) }},
 	"pin":       {write: true, run: pin},
 	"unpin":     {write: true, run: pin},
 	"watch":     {flags: []string{"for", "room", "session"}, run: func(x call) error { return watchFor(x.c, x.as, x.fl) }},
@@ -599,6 +603,23 @@ func cardCmd(c *client.Client, as string, pos []string) error {
 		return err
 	}
 	return wrote(c.Write(as, pos[0], "card", fold.CardBody{Fields: fields}))
+}
+
+// roomCmd: crew room new TITLE opens a room people know by its title alone: its name is a random id the page does not
+// show, and the title is its topic.
+func roomCmd(c *client.Client, as string, pos []string) error {
+	if len(pos) < 2 || pos[0] != "new" {
+		return errors.New("usage: crew room new TITLE")
+	}
+	title := strings.Join(pos[1:], " ")
+	id := make([]byte, 6)
+	rand.Read(id)
+	name := hex.EncodeToString(id)
+	if _, err := c.Write(as, name, "card", fold.CardBody{Fields: map[string]string{"topic": title}}); err != nil {
+		return err
+	}
+	fmt.Println(name)
+	return nil
 }
 
 // leaseCmd: crew lease or crew release, as cmd says.

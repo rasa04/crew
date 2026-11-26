@@ -62,6 +62,9 @@ func (f *Fold) Prepare(id *Ident, kind, roomName string, body json.RawMessage, n
 		return f.prepareAnswer(id, roomName, body)
 	}
 	name := strings.TrimSpace(roomName)
+	if r := f.Room(name); r != nil && r.Name != "" { // named by its title
+		name = r.Name
+	}
 	if err := CheckName(name); err != nil {
 		return nil, nil, err
 	}
