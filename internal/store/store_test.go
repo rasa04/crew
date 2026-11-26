@@ -728,6 +728,15 @@ func TestArchiveHoldsTillThePersonWritesOrIsAsked(t *testing.T) {
 	if archived() {
 		t.Fatal("the person wrote there and the room stayed away")
 	}
+	s.Join("orchestrator")
+	mustPost(t, s, "orchestrator", "old", "archive", fold.MuteBody{On: true})
+	if !archived() {
+		t.Fatal("the orchestrator did not put the room away for its human")
+	}
+	mustPost(t, s, "orchestrator", "old", "archive", fold.MuteBody{On: false})
+	if archived() {
+		t.Fatal("the orchestrator did not bring the room back for its human")
+	}
 }
 
 // A folder put away takes its rooms with it, and taken back brings them back; a question to the person keeps one out.

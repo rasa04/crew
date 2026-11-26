@@ -282,15 +282,20 @@ func (f *Fold) applyMute(room *Room, r *Rec) {
 func (f *Fold) applyArchive(room *Room, r *Rec) {
 	// Per person, not per key or login: the same human on another device
 	// sees it, and takes it back, too.
+	// The orchestrator puts a room away, or brings it back, for its human.
 	var b MuteBody
-	if f.Kinds[r.Author] == "human" && json.Unmarshal(r.Body, &b) == nil {
+	who := r.Author
+	if f.Kinds[who] == "agent" && f.Names[who] == "orchestrator" {
+		who = f.OwnerOf[who]
+	}
+	if f.Kinds[who] == "human" && json.Unmarshal(r.Body, &b) == nil {
 		for k := range room.Archived {
-			if f.SameHuman(k, r.Author) {
+			if f.SameHuman(k, who) {
 				delete(room.Archived, k)
 			}
 		}
 		if b.On {
-			room.Archived[r.Author] = true
+			room.Archived[who] = true
 		}
 	}
 }

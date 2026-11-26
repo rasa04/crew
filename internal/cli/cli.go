@@ -77,7 +77,7 @@ Usage:
                                              mark an agent of this device as working, with its context; its session's mod does it
   crew context TRANSCRIPT                   how full a Claude Code transcript's context is: its last reply's input tokens, 0 unknown
   crew mute ROOM | unmute ROOM              stop being woken by a room; writing there again unmutes
-  crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you
+  crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you; the orchestrator does it for its human
   crew pin ROOM ID | unpin ROOM ID          pin a message or question (its id or a prefix) to the room's top, or take it off
   crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
   crew share stop ROOM | crew shares       revoke its links | list live links

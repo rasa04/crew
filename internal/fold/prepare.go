@@ -447,9 +447,9 @@ func (f *Fold) prepareMute(w write) (any, error) {
 	if w.room == nil {
 		return nil, fmt.Errorf("no room %q", w.name)
 	}
-	if w.id.Kind != "human" { // an agent is woken by what is addressed to it: no room is too loud for it
+	if w.id.Kind != "human" && !(w.kind == "archive" && w.id.Name == "orchestrator") { // an agent is woken by what is addressed to it: no room is too loud for it
 		if w.kind == "archive" {
-			return nil, errors.New("rooms are archived by their human, from a terminal or the page")
+			return nil, errors.New("rooms are archived by their human or the orchestrator for them")
 		}
 		return nil, errors.New("rooms are muted by their human: an agent is woken only by what is addressed to it")
 	}
