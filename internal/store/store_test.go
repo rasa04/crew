@@ -1561,6 +1561,22 @@ func TestUntaggedAnswerLeavesOldThread(t *testing.T) {
 	}
 }
 
+// A thread an agent was brought into, where its human spoke last, stands though the human still waits on it in an
+// older one: karp passed rasa's request to the orchestrator, and the answer went to rasa's thread of an hour before.
+func TestBroughtInThreadStands(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("peer")
+	var b fold.MsgBody
+	mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@peer @bot what is left?", To: []string{"peer", "bot"}})
+	now := mustPost(t, s, "", "R-1", "msg", fold.MsgBody{Text: "@peer bring part 5 back", To: []string{"peer"}})
+	mustPost(t, s, "peer", "R-1", "msg", fold.MsgBody{Text: "@bot unarchive them", To: []string{"bot"}, Thread: now.ID})
+	json.Unmarshal(mustPost(t, s, "bot", "R-1", "msg", fold.MsgBody{Text: "only you can", To: []string{"alice"}, Thread: now.ID}).Body, &b)
+	if b.Thread != now.ID {
+		t.Fatalf("the answer went to thread %q", b.Thread)
+	}
+}
+
 // A thread is flat: a reply to a reply hangs from the root; it reads whole from any entry of it, a question's answer
 // in it; untagged, the human's reply goes to those who speak in it.
 func TestThread(t *testing.T) {
