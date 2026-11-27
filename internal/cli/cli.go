@@ -75,7 +75,8 @@ Usage:
   crew agents [model=NAME] [effort=high] [explore=NAME|inherit] [context=ROLE:TOKENS] [off=ROLE:TOOL,TOOL] [named=AGENT:MODEL] [named-effort=AGENT:EFFORT]
                                              what Claude Code subagents under Crew names run on, a role's context window, and Explore;
                                              off: the tools ROLE's agents may not call (mcp__server__* a server's), from their next call; none, all again
-                                             named, named-effort: AGENT starts on MODEL, EFFORT over its role's; none, its role's again
+                                             named, named-effort: AGENT starts on MODEL, EFFORT over its role's; none, its role's again;
+                                             the human's, these two the orchestrator's too (--as orchestrator)
   crew agents ROLE                          the model and effort (and window) ROLE's agents start on, for the spawn call
   crew busy NAME [--for 3m] [--off] [--tokens N] [--transcript FILE] [--window N]
                                              mark an agent of this device as working, with its context; its session's mod does it
@@ -283,7 +284,7 @@ var commands = map[string]command{
 		fmt.Println(b.String())
 		return nil
 	}},
-	"agents":    {run: func(x call) error { return agentsCmd(x.c, x.pos) }},
+	"agents":    {run: func(x call) error { return agentsCmd(x.c, x.as, x.pos) }},
 	"busy":      {flags: []string{"for", "off", "tokens", "transcript", "window"}, run: func(x call) error { return busyCmd(x.c, x.pos, x.fl) }},
 	"mute":      {write: true, run: mute},
 	"unmute":    {write: true, run: mute},
@@ -769,7 +770,7 @@ func settingCmd(c *client.Client, pos []string, fl map[string]string) error {
 	return nil
 }
 
-func agentsCmd(c *client.Client, pos []string) error {
+func agentsCmd(c *client.Client, as string, pos []string) error {
 	var p agent.Prefs
 	if len(pos) == 1 && !strings.Contains(pos[0], "=") { // a role's start, for an orchestrator to pass in its spawn call
 		if err := c.Get("/api/agents", &p); err != nil {
@@ -801,8 +802,10 @@ func agentsCmd(c *client.Client, pos []string) error {
 		return nil
 	}
 	if len(pos) > 0 {
-		if inAgent() {
-			return errors.New("what agents start on is the human's: set it on the page or in a terminal of your own")
+		if inAgent() && !(as == store.Orchestrator && !slices.ContainsFunc(pos, func(a string) bool { // one agent's model, the orchestrator sets for its human
+			return !strings.HasPrefix(a, "named=") && !strings.HasPrefix(a, "named-effort=")
+		})) {
+			return errors.New("what agents start on is the human's: set it on the page or in a terminal of your own; the orchestrator sets one agent's, named= and named-effort=, for its human")
 		}
 		f, err := kv(pos, "model", "effort", "explore", "context", "off", "named", "named-effort")
 		if err != nil {
