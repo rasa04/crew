@@ -1130,7 +1130,7 @@ main.scheme #feed::before { display: none; } /* under the tree, not the island: 
 }
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
-@media (min-width: 1101px) { body:has(> main.scheme) { grid-template-columns: var(--nav-w, 270px) minmax(0, 1fr); grid-template-areas: "nav feed"; } }
+@media (min-width: 1101px) { body:not(.threaded):has(> main.scheme) { grid-template-columns: var(--nav-w, 270px) minmax(0, 1fr); grid-template-areas: "nav feed"; } } /* a thread opened keeps its column: two areas over three columns squeezed it to a strip */
 body.shared:not(.tree):has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
 /* A folder link's reader: the folder's rooms to walk, nothing of the human's own to do in them. */
 body.shared.tree .brand { pointer-events: none; }
