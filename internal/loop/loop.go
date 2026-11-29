@@ -466,10 +466,11 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 		}
 		lr.Ran = time.Now().UnixMilli()
 		next := lr.Pace()
+		cur = lr.Loop // under the lock: Repoint writes it meanwhile
 		l.save()
 		l.mu.Unlock()
 		if said != "" {
-			if _, err := l.post(lr.Loop, "msg", fold.MsgBody{Text: said, To: to}); err != nil {
+			if _, err := l.post(cur, "msg", fold.MsgBody{Text: said, To: to}); err != nil {
 				log.Printf("loop %s: %v", lr.Name, err)
 			}
 		}
@@ -477,7 +478,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			l.finish(lr, "completed", FirstLine(out), false)
 			return
 		}
-		wait = min(next, time.Until(time.UnixMilli(lr.Ends))) // a backoff pause ends with --max
+		wait = min(next, time.Until(time.UnixMilli(cur.Ends))) // a backoff pause ends with --max
 	}
 }
 
