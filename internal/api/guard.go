@@ -1,6 +1,7 @@
 package api
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -130,7 +132,7 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 		}
 		if !byToken && sess == "" {
 			if r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") {
-				loginPage(w)
+				loginPage(w, r)
 				return
 			}
 			http.Error(w, "This tab is not signed in. Sign in on Crew's page, or run `crew ui` in a terminal: it opens Crew signed in.", http.StatusUnauthorized)
@@ -138,4 +140,60 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess)))
 	})
+}
+
+// gzipFrom: a JSON answer shorter than this goes as it is.
+const gzipFrom = 1 << 10
+
+var gzPool = sync.Pool{New: func() any { z, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed); return z }}
+
+// gzipped compresses the JSON a browser takes compressed: a room's entries
+// and the list of rooms go in a fifth of their bytes, which a phone on the
+// tailnet feels. A stream, a file and a short answer go as they are.
+func gzipped(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		g := &gzWriter{ResponseWriter: w}
+		defer g.close()
+		next.ServeHTTP(g, r)
+	})
+}
+
+// gzWriter decides at an answer's first bytes: writeJSON writes one whole.
+type gzWriter struct {
+	http.ResponseWriter
+	z     *gzip.Writer
+	began bool
+}
+
+func (g *gzWriter) WriteHeader(code int) {
+	g.began = true // an error's answer, a redirect: short
+	g.ResponseWriter.WriteHeader(code)
+}
+
+func (g *gzWriter) Write(b []byte) (int, error) {
+	if h := g.Header(); !g.began && len(b) >= gzipFrom && h.Get("Content-Type") == "application/json" && h.Get("Content-Encoding") == "" {
+		h.Set("Content-Encoding", "gzip")
+		h.Add("Vary", "Accept-Encoding")
+		g.z = gzPool.Get().(*gzip.Writer)
+		g.z.Reset(g.ResponseWriter)
+	}
+	g.began = true
+	if g.z != nil {
+		return g.z.Write(b)
+	}
+	return g.ResponseWriter.Write(b)
+}
+
+// Unwrap: a stream flushes the writer under this one.
+func (g *gzWriter) Unwrap() http.ResponseWriter { return g.ResponseWriter }
+
+func (g *gzWriter) close() {
+	if g.z != nil {
+		g.z.Close()
+		gzPool.Put(g.z)
+	}
 }

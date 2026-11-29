@@ -147,7 +147,7 @@ func Start(dir string) (*Daemon, error) {
 			return nil, err
 		}
 		d.uiAddr = tl.Addr().String()
-		d.ui = &http.Server{Handler: guard(mux, token, d.uiAddr, d.auth), ReadHeaderTimeout: 5 * time.Second}
+		d.ui = &http.Server{Handler: gzipped(guard(mux, token, d.uiAddr, d.auth)), ReadHeaderTimeout: 5 * time.Second}
 		go d.ui.Serve(tl)
 	}
 	if err := d.peers.Start(ctx); err != nil {

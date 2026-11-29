@@ -526,11 +526,9 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 
 // loginPage: what a browser not signed in gets: Crew's own page, which asks
 // GET /api/login whether it is signed in and shows its login when it is not.
-func loginPage(w http.ResponseWriter) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+func loginPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-	w.WriteHeader(http.StatusUnauthorized)
-	w.Write(web.Page)
+	web.ServePage(w, r, http.StatusUnauthorized)
 }

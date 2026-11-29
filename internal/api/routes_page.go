@@ -10,10 +10,9 @@ import (
 // pageRoutes: the page, what it is drawn with, and the notifications a device takes from it.
 func (d *Daemon) pageRoutes(mux *http.ServeMux) {
 	page := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("X-Frame-Options", "DENY") // no page frames it to borrow a click; it frames nothing of its own
 		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
-		w.Write(web.Page)
+		web.ServePage(w, r, http.StatusOK)
 	}
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path

@@ -239,7 +239,7 @@ func (d *Daemon) listenShares() error {
 		return fmt.Errorf("share listener %s: %w", addr, err)
 	}
 	d.shareAddr = ln.Addr().String()
-	d.shareSrv = &http.Server{Handler: d.shareRoutes(), ReadHeaderTimeout: 5 * time.Second}
+	d.shareSrv = &http.Server{Handler: gzipped(d.shareRoutes()), ReadHeaderTimeout: 5 * time.Second}
 	go d.shareSrv.Serve(ln)
 	log.Printf("shares: serving read-only links on %s", d.shareAddr)
 	return nil
@@ -263,8 +263,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 		}
 	}
 	mux.HandleFunc("GET /s/{token}", with(func(w http.ResponseWriter, r *http.Request, _ Share) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(web.Page)
+		web.ServePage(w, r, http.StatusOK)
 	}))
 	// Another person's Crew joins by an invite's code, and syncs the room it
 	// let them into.

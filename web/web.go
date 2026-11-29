@@ -3,10 +3,13 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 )
 
@@ -45,3 +48,36 @@ func serve(w http.ResponseWriter, r *http.Request, typ string, b []byte) {
 // Rev names this build's page: an open tab whose daemon came back with
 // another one reloads.
 var Rev = fmt.Sprintf("%x", sha256.Sum256(Page))[:12]
+
+var pageGz = sync.OnceValue(func() []byte {
+	var b bytes.Buffer
+	z, _ := gzip.NewWriterLevel(&b, gzip.BestCompression)
+	z.Write(Page)
+	z.Close()
+	return b.Bytes()
+})
+
+// ServePage sends the page with the status code: compressed to a browser that
+// takes it so, under a third of its bytes, and to one that already has this
+// build's, nothing. A page some header keeps out of the cache (a share
+// link's, the login's) is sent whole each time.
+func ServePage(w http.ResponseWriter, r *http.Request, code int) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Vary", "Accept-Encoding")
+	b := Page
+	if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+		h.Set("Content-Encoding", "gzip")
+		b = pageGz()
+	}
+	if tag := `"` + Rev + `"`; code == http.StatusOK && h.Get("Cache-Control") == "" {
+		h.Set("Cache-Control", "no-cache") // asked again each time, as the fonts are
+		h.Set("ETag", tag)
+		if r.Header.Get("If-None-Match") == tag {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+	}
+	w.WriteHeader(code)
+	w.Write(b)
+}
