@@ -24,7 +24,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		writeJSON(w, agent.Today())
 	})
 	mux.HandleFunc("GET /api/spent", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, agent.Spent(d.Store, &d.busy))
+		writeJSON(w, d.spent.Count(d.Store, &d.busy))
 	})
 	// How the page shows a name: a picture uploaded as a blob, a display name.
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {

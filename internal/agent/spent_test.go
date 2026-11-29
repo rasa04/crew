@@ -78,6 +78,33 @@ func TestSpent(t *testing.T) {
 	if all, _ = countSpent([]string{dir}, rooms, known, &b, files, noon); all.Rooms["ABC-1"].In != 1116 {
 		t.Fatalf("the line made whole: %+v", all.Rooms["ABC-1"])
 	}
+
+	// What was read outlives the daemon: the next one reads no transcript
+	// again, so one written anew at the same length changes nothing.
+	kept := filepath.Join(t.TempDir(), "spent.gob")
+	sp := Spend{}
+	sp.Keep(kept) // no file yet
+	want := sp.count([]string{dir}, rooms, known, &b, noon)
+	if err := sp.Save(); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ = os.ReadFile(a1)
+	os.WriteFile(a1, []byte(strings.Repeat("x", len(raw))), 0o600)
+	var next Spend
+	next.Keep(kept)
+	if got := next.count([]string{dir}, rooms, known, &b, noon); got.Rooms["ABC-1"] != want.Rooms["ABC-1"] || got.Agents["eva"] != want.Agents["eva"] {
+		t.Fatalf("after a restart: %+v, want %+v", got, want)
+	}
+	if next.dirty {
+		t.Fatal("nothing new was read, yet it is to be written again")
+	}
+	// A file of another version is not read.
+	os.WriteFile(kept, []byte("old"), 0o600)
+	var none Spend
+	none.Keep(kept)
+	if none.load(); len(none.files) != 0 {
+		t.Fatalf("read %d files of a broken file", len(none.files))
+	}
 }
 
 // A resumed session's file starts with the replies of the one it resumed:

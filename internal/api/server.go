@@ -63,6 +63,7 @@ type Daemon struct {
 
 	loops *loop.Loops
 	busy  agent.Busy
+	spent agent.Spend
 	push  *pusher
 	auth  *auth
 
@@ -113,6 +114,7 @@ func Start(dir string) (*Daemon, error) {
 	st.SetFlow(track, fields)
 	d := &Daemon{Store: st, Dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{}), peers: peer.New(st, dir)}
 	d.busy.Load(filepath.Join(dir, "busy.json"))
+	d.spent.Keep(filepath.Join(dir, "spent.gob"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
 	ln, err := net.Listen("unix", d.sock)
 	if err != nil {
@@ -178,6 +180,9 @@ func (d *Daemon) Close() {
 	}
 	if err := d.busy.Save(filepath.Join(d.Dir, "busy.json")); err != nil {
 		log.Printf("busy: %v", err)
+	}
+	if err := d.spent.Save(); err != nil {
+		log.Printf("spent: %v", err)
 	}
 	os.Remove(d.sock)
 	d.Store.Close()
