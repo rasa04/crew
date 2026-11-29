@@ -53,6 +53,7 @@ check() { # name dir cmd...
 if ((tests)); then
   check go . go test -race ./...
   check plugin claude-mod claude plugin test .
+  check beholder mods/beholder node --test index.test.mjs
 fi
 
 step go build -o "$bin.new" ./cmd/crew
