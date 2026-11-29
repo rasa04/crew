@@ -1,8 +1,9 @@
 // Crew's mod for Beholder (its harness, DSH), as Crew's mod for Claude Code is
 // there: what Crew says to the names an agent joined reaches that agent, or
 // the subagent working under the name (its description); a subagent under a
-// Crew name starts with its role's rules, from the Crew plugins installed for
-// Claude Code; a resting subagent wakes for its events; the page shows an
+// Crew name starts with its role's rules: a plugin's role from where Claude
+// Code installed the plugin, Crew's own agent from Crew's folder with what the
+// plugins add to it; a resting subagent wakes for its events; the page shows an
 // agent at work while it works; the names an agent joined come back with its
 // session after a restart, and go when it leaves Crew. A Cordis plugin loaded
 // by its path from the profile's cordis.patch.yml; no dependencies.
@@ -16,6 +17,7 @@ import { createInterface } from 'node:readline'
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const name = 'crew'
 export const inject = ['agents']
@@ -23,6 +25,8 @@ export const inject = ['agents']
 const SOURCE = Object.freeze({ kind: 'plugin', plugin: 'crew' })
 const GATHER_MS = 100 // lines that come together go together
 const BEAT_MS = 30_000 // how often a step at work says so; crew busy lasts 10 minutes
+const OWN = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.claude', 'agents') // Crew's own role, the default agent's, in Crew's folder
+const ROLES_KEPT = 500 // subagents whose role is remembered across restarts: the oldest go past it
 
 // message: a user message of the plugin's, as Beholder's agents take it.
 export const message = text => Object.freeze({ id: randomUUID(), role: 'user', content: [{ type: 'text', text }], source: SOURCE })
@@ -60,13 +64,14 @@ export function front(text) {
 const read = p => { try { return readFileSync(p, 'utf8') } catch { return null } }
 
 // roleText: a Crew role's rules as its subagent starts with them — the role
-// file crew-agent-<role>.md of a plugin installed for Claude Code, then each
-// skill it preloads; null with no such role.
-export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')) {
+// file crew-agent-<role>.md, Crew's own (own) or a plugin's installed for
+// Claude Code, then each skill it preloads, then the files the plugins add to
+// Crew's own agent (rules, as crew rules prints them); null with no such role.
+export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), own = OWN, rules = []) {
   let inst = {}
   try { inst = JSON.parse(read(join(config, 'plugins', 'installed_plugins.json')) ?? '{}').plugins ?? {} } catch {}
   const homes = Object.values(inst).flat().map(i => i.installPath).filter(Boolean)
-  const file = homes.map(h => join(h, 'agents', `crew-agent-${role}.md`)).find(existsSync)
+  const file = [own, ...homes.map(h => join(h, 'agents'))].map(d => join(d, `crew-agent-${role}.md`)).find(existsSync)
   if (!file) return null
   const { skills, body } = front(read(file))
   const parts = [`Your role in Crew, ${role} (${file}):\n\n${body}`]
@@ -75,11 +80,16 @@ export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(ho
     const path = [join(config, 'skills', short, 'SKILL.md'), ...homes.map(h => join(h, 'skills', short, 'SKILL.md'))].find(existsSync)
     if (path) parts.push(`Skill ${short}:\n\n${front(read(path)).body}`)
   }
+  for (const r of rules) {
+    const text = read(r)
+    if (text !== null) parts.push(`Rules a Crew plugin adds to your role (${r}):\n\n${front(text).body}`)
+  }
   return parts.join('\n\n---\n\n')
 }
 
-// Saved: the names each session's agent joined, by session id, so they come back with it.
-export function saved(path) {
+// Saved: the names each session's agent joined, by session id, so they come back with it. With cap, the ids
+// kept at most: the oldest go first.
+export function saved(path, cap = Infinity) {
   let all = {}
   try { all = JSON.parse(read(path) ?? '{}') } catch {}
   return {
@@ -87,6 +97,7 @@ export function saved(path) {
     add(id, name) {
       if ((all[id] ??= []).includes(name)) return
       all[id].push(name)
+      for (const old of Object.keys(all).slice(0, -cap)) delete all[old]
       write()
     },
     // drop: names that left Crew, whichever session joined them.
@@ -107,7 +118,7 @@ export function apply(ctx, config = {}) {
   const crew = config.crewBin || 'crew'
   const home = process.env.DSH_HOME || join(homedir(), '.beholder')
   const keep = saved(join(home, 'storages', 'crew.json'))
-  const roles = saved(join(home, 'storages', 'crew-roles.json')) // a subagent's id → the role it was given
+  const roles = saved(join(home, 'storages', 'crew-roles.json'), ROLES_KEPT) // a subagent's id → the role it was given
   const names = new Map() // a Crew name → the agent that joined it
   const self = new Map() // an agent's id → the name it joined first: its own
   const labels = new Map() // a subagent's id → its description
@@ -143,6 +154,9 @@ export function apply(ctx, config = {}) {
   const roleOf = who => new Promise(done => execFile(crew, ['person', who], { timeout: 10_000 }, (err, out) => {
     try { done(err ? null : JSON.parse(out).role || 'default') } catch { done(null) }
   }))
+
+  // rulesOf: the files the installed plugins add to Crew's own agent, as crew rules prints them.
+  const rulesOf = () => new Promise(done => execFile(crew, ['rules'], { timeout: 10_000 }, (err, out) => done(err ? [] : out.split('\n').filter(Boolean))))
 
   // child: owner's subagent working under the name, live or resting, if any.
   const child = async (owner, who) => {
@@ -252,7 +266,7 @@ export function apply(ctx, config = {}) {
     }
     if (d.kind !== 'enter' || self.get(a.id) === n || roles.of(a.id).length > 0) return d
     const role = await roleOf(n)
-    const text = role && roleText(role)
+    const text = role && roleText(role, undefined, config.ownAgents, role === 'default' ? await rulesOf() : [])
     if (role) roles.add(a.id, role)
     return text ? { ...d, messages: [message(text), ...d.messages] } : d
   })

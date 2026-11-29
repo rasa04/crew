@@ -47,6 +47,23 @@ test("a role's rules: its file from an installed plugin, then the skills it prel
   assert.equal(roleText('nobody', cfg), null)
 })
 
+test("Crew's own agent: its file in Crew's folder, its skills, then the files the plugins add to it", () => {
+  const cfg = mkdtempSync(join(tmpdir(), 'crew-mod-'))
+  const own = join(cfg, 'crew', '.claude', 'agents')
+  mkdirSync(own, { recursive: true })
+  mkdirSync(join(cfg, 'skills', 'crew'), { recursive: true })
+  writeFileSync(join(own, 'crew-agent-default.md'), '---\nname: crew-agent-default\nskills:\n  - crew\n---\nOne task, one room.')
+  writeFileSync(join(cfg, 'skills', 'crew', 'SKILL.md'), 'Crew rules.')
+  writeFileSync(join(cfg, 'track.md'), '---\nname: track\n---\nWalk the track.')
+  const t = roleText('default', cfg, own, [join(cfg, 'track.md'), join(cfg, 'gone.md')])
+  assert.match(t, /^Your role in Crew, default .*\n\nOne task, one room\./s)
+  assert.match(t, /Skill crew:\n\nCrew rules\./)
+  assert.match(t, /Rules a Crew plugin adds to your role \(.*track\.md\):\n\nWalk the track\.$/s)
+  assert.doesNotMatch(t, /gone\.md/) // a file that is not there adds nothing
+  assert.equal(roleText('default', cfg, join(cfg, 'nowhere')), null)
+  assert.match(roleText('default'), /^Your role in Crew, default /) // Crew's own file, found from where the mod sits
+})
+
 test('the names a session joined are kept and come back', () => {
   const p = join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'st', 'crew.json')
   const s = saved(p)
@@ -59,6 +76,9 @@ test('the names a session joined are kept and come back', () => {
   s.drop(['eva', 'tim'])
   assert.deepEqual(saved(p).of('s1'), ['orchestrator'])
   assert.deepEqual(saved(p).of('s2'), [])
+  const few = saved(join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'roles.json'), 2) // at most two ids: the oldest goes
+  for (const id of ['a', 'b', 'c']) few.add(id, 'tester')
+  assert.deepEqual([few.of('a'), few.of('b'), few.of('c')], [[], ['tester'], ['tester']])
 })
 
 // apply against a stand-in Beholder and a stand-in crew: a join listens, an
@@ -70,7 +90,8 @@ test('events reach the owner or the subagent under the name; roles come first; a
   writeFileSync(bin, `#!/bin/sh
 case "$1" in
   watch) sleep 0.3; printf 'boss\\t09:00 [r] kim → boss: hi\\neva\\t09:01 [r] kim → eva: go\\n'; exec sleep 5 ;;
-  person) echo '{"role":"tester"}' ;;
+  person) case "$2" in tim) echo '{}' ;; *) echo '{"role":"tester"}' ;; esac ;;
+  rules) echo "${tmp}/track.md" ;;
   busy) echo "$@" >> "${tmp}/busy" ;;
 esac
 `, { mode: 0o755 })
@@ -79,6 +100,9 @@ esac
   mkdirSync(join(tmp, 'claude', 'plugins'), { recursive: true })
   writeFileSync(join(tmp, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'ctx@m': [{ installPath: plug }] } }))
   writeFileSync(join(plug, 'agents', 'crew-agent-tester.md'), 'Тестер.')
+  mkdirSync(join(tmp, 'own'))
+  writeFileSync(join(tmp, 'own', 'crew-agent-default.md'), 'Одна задача.')
+  writeFileSync(join(tmp, 'track.md'), 'Иди по треку.')
   const env = { DSH_HOME: process.env.DSH_HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }
   process.env.DSH_HOME = join(tmp, 'dsh')
   process.env.CLAUDE_CONFIG_DIR = join(tmp, 'claude')
@@ -86,7 +110,7 @@ esac
 
   const hooks = {}, steered = [], prompted = []
   const live = new Map()
-  const children = [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }]
+  const children = [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }, { kind: 'child', id: 'c2', label: 'tim', mode: 'continuable', activity: 'inactive' }]
   let dispose
   const ctx = {
     on: (ev, fn) => { hooks[ev] = fn },
@@ -96,7 +120,7 @@ esac
       : s === 'subagents' ? { listChildren: async () => children, prompt: async r => { prompted.push(r); return { messageId: 'm' } } }
       : undefined,
   }
-  apply(ctx, { crewBin: bin })
+  apply(ctx, { crewBin: bin, ownAgents: join(tmp, 'own') })
   t.after(() => dispose())
   const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
   const post = exec => hooks['tools/post-execute'](exec, { isError: false }, async () => ({ kind: 'accept' }))
@@ -117,6 +141,14 @@ esac
   assert.match(first.messages[0].content[0].text, /^Your role in Crew, tester .*\n\nТестер\.$/s)
   assert.equal(first.messages[1].content[0].text, 'task')
   assert.equal((await step()).messages.length, 1) // once
+
+  // A subagent with no role of a plugin's is Crew's own agent: its file from Crew's folder, then what the plugins add to it.
+  await post({ name: 'mcp__crew__join', arguments: { name: 'tim' }, agent: boss })
+  const tim = { id: 'c2', session: { header: { parentSession: 'boss' } } }
+  live.set('c2', tim)
+  const own = await hooks['agent/pre-step']({ agent: tim }, async () => ({ kind: 'enter', messages: [message('task')] }))
+  assert.match(own.messages[0].content[0].text, /^Your role in Crew, default .*\n\nОдна задача\.\n\n---\n\nRules a Crew plugin adds to your role \(.*track\.md\):\n\nИди по треку\.$/s)
+  assert.deepEqual(JSON.parse(readFileSync(join(tmp, 'dsh', 'storages', 'crew-roles.json'), 'utf8')), { c1: ['tester'], c2: ['default'] })
   for (let i = 0; i < 100 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
   assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
 
