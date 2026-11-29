@@ -11,7 +11,7 @@
 // says (CREW_STATE), and a loop whose command does says a line again when it
 // comes again (Watches); the page shows where things stand (CREW_NOW) and what
 // it asks when (CREW_CHECKS); a host it cannot reach, said as its last error
-// (Offline), holds the loop without a word. A Crew plugin's commands are such.
+// (OfflineRe), holds the loop without a word. A Crew plugin's commands are such.
 package loop
 
 import (
@@ -112,10 +112,8 @@ type Loops struct {
 	cut       context.CancelFunc
 }
 
-// Offline is a command's word that a host it asks does not answer: the VPN is off,
+// OfflineRe: a command's last word that a host it asks does not answer: the VPN is off,
 // or the network is. That is no error to tell: the loop holds until the host is back.
-func Offline(host string) error { return fmt.Errorf("нет связи с %s", host) }
-
 var OfflineRe = regexp.MustCompile(`нет связи с (\S+)$`)
 
 // NowPath: where a loop's command keeps where things stand, in words for

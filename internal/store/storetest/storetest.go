@@ -13,7 +13,6 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
-	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/store"
 )
 
@@ -57,11 +56,6 @@ func Lines(s *store.Store) [][]byte {
 		}
 	}
 	return lines
-}
-
-// FeedOf: the stored lines name wrote in room.
-func FeedOf(s *store.Store, room, name string) [][]byte {
-	return s.FeedAfter(journal.RoomID(room), s.PubOf(name), 0, 1000)
 }
 
 // Texts: a room's entries as kind:text, joined by |.
