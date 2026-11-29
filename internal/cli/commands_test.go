@@ -1,0 +1,316 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/flow"
+	"github.com/rasa04/crew/internal/fold"
+)
+
+// humanShell: the environment of the human's own terminal against c's daemon, whatever shell the tests run in.
+func humanShell(t *testing.T, c *client.Client) {
+	t.Helper()
+	t.Setenv("CREW_HOME", c.Dir)
+	for _, k := range []string{"CLAUDECODE", "CREW_AGENT", "CREW_AS", "CREW_LOOP", "CREW_ROOM"} {
+		t.Setenv(k, "")
+	}
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "CODEX_") {
+			t.Setenv(k, "")
+			os.Unsetenv(k)
+		}
+	}
+}
+
+// run gives a command's output, its error's words after it.
+func run(t *testing.T, args ...string) string {
+	t.Helper()
+	got, err := stdout(t, func() error { return Run(args) })
+	if err != nil {
+		got += "error: " + err.Error()
+	}
+	return got
+}
+
+// expect runs a command and fails unless its output, or its error, says want.
+func expect(t *testing.T, want string, args ...string) string {
+	t.Helper()
+	got := run(t, args...)
+	if !strings.Contains(got, want) {
+		t.Fatalf("crew %s: %q, want %q in it", strings.Join(args, " "), got, want)
+	}
+	return got
+}
+
+var shortID = regexp.MustCompile(`#([0-9a-f]{8})`)
+
+// An agent's life from the human's terminal: named, joined, marked at work, written to, removed.
+func TestAgentCommands(t *testing.T) {
+	d, c := startTest(t)
+	humanShell(t, c)
+	expect(t, "crew — a chat", "help")
+	expect(t, "crew ", "version")
+	expect(t, `unknown command "jion"`, "jion", "eva", "--as", "x") // a typo names itself, whatever its flags
+
+	name := strings.Fields(expect(t, "\t", "name"))[0] // handle, a tab, the name people see
+	if d.Store.Known(name) {
+		t.Fatalf("crew name joined %s: it only names", name)
+	}
+	if pub := strings.Fields(expect(t, "eva ", "join", "eva")); len(pub) < 2 || pub[1] != d.Store.PubOf("eva") {
+		t.Fatalf("join printed %q, not eva's key", pub)
+	}
+	expect(t, "join needs 1 argument(s)", "join")
+
+	expect(t, "", "busy", "eva", "--for", "1m", "--tokens", "5000", "--window", "200000")
+	var busy struct {
+		Busy map[string]any
+		Ctx  map[string]struct{ Tokens, Window int64 }
+	}
+	if err := c.Get("/api/busy", &busy); err != nil || busy.Busy["eva"] == nil || busy.Ctx["eva"].Tokens != 5000 || busy.Ctx["eva"].Window != 200000 {
+		t.Fatalf("busy %+v %v", busy, err)
+	}
+	expect(t, "", "busy", "eva", "--off")
+	var after struct{ Busy map[string]any } // a new one: decoding into the old keeps its keys
+	if c.Get("/api/busy", &after); after.Busy["eva"] != nil {
+		t.Fatalf("still busy after --off: %+v", after.Busy)
+	}
+	expect(t, "not an agent of this device", "busy", "nobody")
+	expect(t, "invalid duration", "busy", "eva", "--for", "soon")
+
+	id := shortID.FindStringSubmatch(expect(t, "ship?", "ask", "r", "ship?", "--to", "eva", "--options", "yes,no"))
+	if id == nil {
+		id = shortID.FindStringSubmatch(run(t, "read", "r"))
+	}
+	if id == nil {
+		t.Fatal("no question id in what ask or read printed")
+	}
+	expect(t, "yes", "answer", id[1], "yes", "--as", "eva")
+	expect(t, "answer needs 2 argument(s)", "answer", id[1])
+
+	expect(t, "eva removed", "remove", "eva")
+	expect(t, "was removed from Crew", "send", "r", "@eva are you there")
+	expect(t, "no agent of this device to remove", "remove", "alice")
+	t.Setenv("CREW_AGENT", "1")
+	expect(t, "the human's or the orchestrator's", "remove", "eva")
+}
+
+// A room's commands past the first test's: a room by its title, pins, putting away, the tree.
+func TestRoomCommands(t *testing.T) {
+	d, c := startTest(t)
+	humanShell(t, c)
+	room := strings.TrimSpace(expect(t, "", "room", "new", "Release", "notes"))
+	if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(room) {
+		t.Fatalf("room new printed %q, not a room's id", room)
+	}
+	if got := d.Store.Card(room, "topic"); got != "Release notes" {
+		t.Fatalf("the room's title is %q", got)
+	}
+	expect(t, "topic=Release notes", "card", "Release notes") // found by its title too
+	expect(t, "usage: crew room new TITLE", "room", "old", "x")
+	expect(t, "at most 64 characters", "room", "new", strings.Repeat("я", 65))
+
+	id := shortID.FindStringSubmatch(expect(t, "keep this", "send", room, "keep this"))
+	if id == nil {
+		t.Fatal("send printed no id")
+	}
+	expect(t, "pinned #"+id[1]+" in "+room, "pin", room, id[1])
+	if st, err := d.Store.RoomState(room, 10); err != nil || len(st.Pinned) != 1 || st.Pinned[0].Text != "keep this" {
+		t.Fatalf("pinned %+v %v", st, err)
+	}
+	expect(t, "unpinned #"+id[1], "unpin", room, "#"+id[1])
+	if st, _ := d.Store.RoomState(room, 10); len(st.Pinned) != 0 {
+		t.Fatalf("still pinned: %+v", st.Pinned)
+	}
+	expect(t, "pin needs 2 argument(s)", "pin", room)
+
+	expect(t, "keep this", "read", room, "--thread", id[1])
+	expect(t, room, "tree")
+	expect(t, "archived "+room, "archive", room)
+	if rs := d.Store.Rooms(); len(rs) != 1 || !rs[0].Archived {
+		t.Fatalf("not put away: %+v", rs)
+	}
+	expect(t, "unarchived "+room, "unarchive", room)
+	expect(t, "muted "+room, "mute", room)
+	expect(t, "unmuted "+room, "unmute", room)
+	if rs := d.Store.Rooms(); rs[0].Archived || rs[0].Muted {
+		t.Fatalf("still away or muted: %+v", rs[0])
+	}
+}
+
+// Loops and links from the human's terminal, and what an agent's shell is refused.
+func TestLoopAndShareCommands(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, ": hi", "send", "r", "hi")
+	expect(t, "eva ", "join", "eva")
+
+	expect(t, "loop tick in r → eva, ", "loop", "r", "tick", "--every", "1h", "--max", "2h", "--to", "eva", "--", "echo", "hi")
+	expect(t, "tick in r → eva, ", "loops")
+	expect(t, "loop tick now runs ", "loop", "tick", "--", "echo", "other")
+	expect(t, "echo other", "loops") // its command, before its first report
+	expect(t, "usage: crew loop ROOM NAME", "loop", "r")
+	expect(t, "--every: ", "loop", "r", "bad", "--every", "soon", "--", "echo", "hi")
+	expect(t, "executable file not found", "loop", "r", "bad", "--", "no-such-command-of-crew")
+	expect(t, "stopped tick", "loop", "stop", "tick")
+	expect(t, "error: ", "loop", "stop", "tick") // gone: nothing to stop
+
+	link := expect(t, "read-only link to r until ", "share", "r", "--hours", "1")
+	if !strings.Contains(link, "http://") {
+		t.Fatalf("share printed no address: %q", link)
+	}
+	expect(t, "r until ", "shares")
+	expect(t, "revoked 1 link(s) to r", "share", "stop", "r")
+	if got := run(t, "shares"); got != "" {
+		t.Fatalf("a revoked link is still listed: %q", got)
+	}
+	expect(t, "share needs 1 argument(s)", "share")
+
+	expect(t, "0 files, 0.0 MB", "gc")
+	expect(t, "deleted 0 files", "gc", "--yes")
+
+	t.Setenv("CREW_AGENT", "1")
+	expect(t, "sharing a room is the human's decision", "share", "r")
+	expect(t, "deleting files is the human's decision", "gc", "--yes")
+	expect(t, "pass --as", "send", "r", "as whom?")
+}
+
+// plugin installs a Crew plugin for the daemon the test starts next: a role with a start of its own, a setting,
+// a track, a pipeline room, a connection and a rules file. The track it brings is Crew's until the test ends.
+func plugin(t *testing.T) string {
+	t.Helper()
+	cfg := t.TempDir()
+	dir := filepath.Join(cfg, "cache", "ctx")
+	for _, d := range []string{filepath.Join(cfg, "plugins"), filepath.Join(dir, ".claude-plugin"), filepath.Join(dir, "agents")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, body := range map[string]string{
+		filepath.Join(cfg, "plugins", "installed_plugins.json"): `{"plugins":{"ctx@m":[{"installPath":"` + dir + `"}]}}`,
+		filepath.Join(dir, ".claude-plugin", "plugin.json"):     `{"name":"ctx","version":"1.2.3"}`,
+		filepath.Join(dir, "agents", "crew-agent-tester.md"):    "---\nname: crew-agent-tester\nmodel: sonnet\neffort: high\nautoCompactWindow: 300000\n---\n",
+		filepath.Join(dir, flow.File): `{"settings":[{"key":"testers","role":"tester","fields":[{"key":"login","env":"E2E_LOGIN"},{"key":"password","env":"E2E_PASSWORD","secret":true}]}],
+			"track":[{"step":"ai"},{"step":"e2e"}],"card":[{"field":"stand"}],"pipeline":[{"room":"e2e","step":"e2e","topic":"E2E runs","responsible":"tester"}],
+			"connections":[{"name":"Jira","secrets":[{"env":"CREW_TEST_NO_SUCH_TOKEN","file":".crew-test-no-such-token"}]}],"agent":["rules/track.md"]}`,
+	} {
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	track, fields := fold.TrackSteps, fold.CardFields
+	t.Cleanup(func() { fold.TrackSteps, fold.CardFields = track, fields })
+	return dir
+}
+
+// What a Crew plugin brings, as the commands show it: its pipeline room, its rules, its settings and connections.
+func TestPluginCommands(t *testing.T) {
+	dir := plugin(t)
+	d, c := startTest(t)
+	humanShell(t, c)
+	if got := d.Store.Card("e2e", "step") + " " + d.Store.Card("e2e", "responsible") + " " + d.Store.Card("e2e", "topic"); got != "e2e tester E2E runs" {
+		t.Fatalf("the pipeline room's card: %q", got)
+	}
+	if !slices.Equal(fold.TrackSteps, []string{"ai", "e2e"}) || !slices.Equal(fold.CardFields, []string{"stand"}) {
+		t.Fatalf("track %v, card fields %v: not the plugin's", fold.TrackSteps, fold.CardFields)
+	}
+	expect(t, filepath.Join(dir, "rules", "track.md"), "rules")
+
+	expect(t, "ctx\ttesters\ttester", "setting")
+	expect(t, "no plugin has the setting nope", "setting", "nope")
+	expect(t, "", "setting", "testers", "tester", "login=bob", "password=s3cret")
+	if got := run(t, "setting", "testers"); got != "tester\tlogin=bob password=set\n" { // a secret only whether it is set
+		t.Fatalf("setting testers: %q", got)
+	}
+	if got := run(t, "setting", "testers", "tester"); got != "login=bob password=set\n" {
+		t.Fatalf("setting testers tester: %q", got)
+	}
+	env := expect(t, "E2E_LOGIN=", "setting", "testers", "tester", "--env")
+	if !strings.Contains(env, "bob") || !strings.Contains(env, "E2E_PASSWORD=") || !strings.Contains(env, "s3cret") {
+		t.Fatalf("--env: %q", env)
+	}
+	expect(t, "error: ", "setting", "testers", "tester", "token=x") // no such field
+	var seen map[string]map[string]map[string]string
+	if err := c.Get("/api/settings", &seen); err != nil || seen["testers"]["tester"]["password"] != "s3cret" { // the socket reads them whole: an agent's command needs the secret
+		t.Fatalf("settings over the socket: %v %v", seen, err)
+	}
+	var conns []struct {
+		Name, Files string
+		Ready       bool
+	}
+	if err := c.Get("/api/connections", &conns); err != nil || len(conns) != 1 || conns[0].Name != "Jira" || conns[0].Ready || conns[0].Files != "~/.crew-test-no-such-token" {
+		t.Fatalf("connections %+v %v", conns, err)
+	}
+	var fl flow.Flow
+	if err := c.Get("/api/flow", &fl); err != nil || len(fl.Track) != 2 || len(fl.Plugins) != 1 || fl.Plugins[0].Version != "1.2.3" {
+		t.Fatalf("flow %+v %v", fl, err)
+	}
+
+	start := expect(t, "effort=high", "agents", "tester") // the role file's start, for the spawn call
+	if !strings.Contains(start, "context=300000") {
+		t.Fatalf("agents tester: %q", start)
+	}
+	if got := run(t, "agents", "orchestrator"); got != "" { // a session starts on its own harness's
+		t.Fatalf("agents orchestrator: %q", got)
+	}
+	t.Setenv("CREW_AGENT", "1")
+	expect(t, "plugin settings are the human's", "setting", "testers", "tester", "login=eve")
+}
+
+// What agents start on: the human sets it, the orchestrator one agent's for its human, and the orchestrator hears
+// of a change in the room it answers for.
+func TestAgentsCommand(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, "orchestrator ", "join", "orchestrator")
+	expect(t, "card by", "card", "ops", "responsible=orchestrator")
+	expect(t, `"model"`, "agents")
+	expect(t, `"eva":"opus"`, "agents", "named=eva:opus", "named-effort=eva:high")
+	expect(t, `"eva":"high"`, "agents")
+	said := expect(t, "агенты стартуют иначе", "read", "ops")
+	if !strings.Contains(said, "eva") {
+		t.Fatalf("the orchestrator was not told whose start changed: %q", said)
+	}
+	expect(t, "context=tester:lots: a role and its tokens", "agents", "context=tester:lots")
+	expect(t, "error: ", "agents", "colour=red")
+	expect(t, `"tester":250000`, "agents", "context=tester:250000")
+
+	t.Setenv("CREW_AGENT", "1")
+	expect(t, "what agents start on is the human's", "agents", "named=eva:sonnet")
+	expect(t, "what agents start on is the human's", "agents", "model=sonnet", "--as", "orchestrator")
+	expect(t, "what agents start on is the human's", "agents", "named=eva:sonnet", "model=sonnet", "--as", "orchestrator")
+	expect(t, `"eva":"sonnet"`, "agents", "named=eva:sonnet", "--as", "orchestrator")
+	expect(t, `"eva":"sonnet"`, "agents") // reading is anyone's
+}
+
+// How a participant is shown: the human sets an agent's look and role from a terminal; an agent's shell does
+// not change a role, and nobody dresses up as the human.
+func TestPersonCommand(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, "eva ", "join", "eva")
+	expect(t, `"name":"alice"`, "person")
+	expect(t, "", "person", "eva", "display=Ева", "gender=she", "role=tester")
+	got := expect(t, `"display":"Ева"`, "person", "eva")
+	if !strings.Contains(got, `"gender":"she"`) || !strings.Contains(got, `"role":"tester"`) {
+		t.Fatalf("person eva: %q", got)
+	}
+	expect(t, "is the human's name", "person", "eva", "display=Alice")
+	expect(t, "the human's own look changes on the page", "person", "alice", "display=Boss")
+	expect(t, "error: ", "person", "eva", "colour=red")
+	expect(t, "", "person", "eva", "role=") // empty takes it off
+	if got := run(t, "person", "eva"); strings.Contains(got, `"role"`) {
+		t.Fatalf("the role stayed: %q", got)
+	}
+	expect(t, "", "person", "eva", "role=auditor")
+	t.Setenv("CREW_AGENT", "1")
+	expect(t, "eva's role changes on the page", "person", "eva", "role=builder")
+	expect(t, "", "person", "eva", "display=Eve") // its look is its own to change
+}

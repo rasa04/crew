@@ -405,6 +405,9 @@ func Run(args []string) error {
 		return err
 	}
 	cmd, known := commands[x.name]
+	if !known { // before the daemon is dialed: a typo starts none
+		return fmt.Errorf("unknown command %q; see crew help", x.name)
+	}
 	for k := range x.fl {
 		if k != "as" && !slices.Contains(cmd.flags, k) { // a typo of --until must not start a loop that never stops
 			return fmt.Errorf("crew %s takes no --%s; see crew help", x.name, k)
@@ -420,9 +423,6 @@ func Run(args []string) error {
 	x.as = cmp.Or(x.fl["as"], platform.Getenv("AS"))
 	if cmd.write && !(x.name == "card" && len(x.pos) == 1) && x.as == "" && inAgent() { // reading a card is anyone's
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
-	}
-	if !known {
-		return fmt.Errorf("unknown command %q; see crew help", x.name)
 	}
 	return cmd.run(x)
 }
