@@ -27,8 +27,31 @@ func Open(t testing.TB, dir string) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetFlow(Track, nil)
 	t.Cleanup(func() { s.Close() })
 	return s
+}
+
+// Install puts a Crew plugin that brings Track, and nothing else, under a Claude Code config folder: a daemon
+// started with CLAUDE_CONFIG_DIR there walks the fixtures' track, as it would a real plugin's.
+func Install(config string) error {
+	dir := filepath.Join(config, "track")
+	if err := os.MkdirAll(filepath.Join(config, "plugins"), 0o755); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	var steps []map[string]string
+	for _, s := range Track {
+		steps = append(steps, map[string]string{"step": s})
+	}
+	fl, _ := json.Marshal(map[string]any{"track": steps})
+	inst, _ := json.Marshal(map[string]any{"plugins": map[string]any{"track@test": []map[string]string{{"installPath": dir}}}})
+	if err := os.WriteFile(filepath.Join(dir, "crew-flow.json"), fl, 0o644); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(config, "plugins", "installed_plugins.json"), inst, 0o644)
 }
 
 // MustPost writes body as as (empty: the human), failing the test on an error.

@@ -98,21 +98,19 @@ func Start(dir string) (*Daemon, error) {
 		trust = cfg.Trust()
 	}
 	fl := flow.Installed()
-	if len(fl.Track) > 0 { // a task's way is the plugins' to name
-		fold.TrackSteps = nil
-		for _, s := range fl.Track {
-			fold.TrackSteps = append(fold.TrackSteps, s.Step)
-		}
-	}
-	fold.CardFields = nil
-	for _, c := range fl.Card {
-		fold.CardFields = append(fold.CardFields, c.Field)
-	}
 	st, err := store.Open(dir, trust)
 	if err != nil {
 		lock.Close()
 		return nil, err
 	}
+	var track, fields []string // a task's way and its card's fields are the plugins' to name
+	for _, s := range fl.Track {
+		track = append(track, s.Step)
+	}
+	for _, c := range fl.Card {
+		fields = append(fields, c.Field)
+	}
+	st.SetFlow(track, fields)
 	d := &Daemon{Store: st, Dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{}), peers: peer.New(st, dir)}
 	d.busy.Load(filepath.Join(dir, "busy.json"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it

@@ -211,7 +211,7 @@ func (s *Store) Rooms() []RoomInfo {
 		}
 		info := RoomInfo{Name: r.Name, Archived: !waits && s.away(r), Folder: r.Card["folder"].Val, Responsible: r.Card["responsible"].Val, Topic: r.Card["topic"].Val, Step: r.Card["step"].Val, Scheme: r.Card["scheme"].Val, Pipeline: r.Card["pipeline"].Val, Wait: r.Card["wait"].Val, Dropped: r.Card["dropped"].Val}
 		moved := int64(0)
-		for _, k := range fold.TrackSteps {
+		for _, k := range s.fold.Track {
 			c := r.Card[k]
 			moved = max(moved, c.At)
 			if c.Val != "" {
@@ -354,7 +354,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	for k, v := range room.Card {
 		if v.Val != "" {
 			st.Card[k] = v.Val
-			if slices.Contains(fold.TrackSteps, k) {
+			if slices.Contains(s.fold.Track, k) {
 				if st.Steps == nil {
 					st.Steps = map[string]StepAt{}
 				}

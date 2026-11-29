@@ -16,9 +16,7 @@ import (
 )
 
 // The track the fixtures' cards walk, as a plugin would give it: Crew has none of its own.
-func init() {
-	fold.TrackSteps = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
-}
+var testTrack = []string{"todo", "work", "ai", "build", "e2e", "audit", "qa", "ship", "prod", "accepted"}
 
 func openTest(t testing.TB, dir string) *Store {
 	t.Helper()
@@ -27,6 +25,7 @@ func openTest(t testing.TB, dir string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetFlow(testTrack, nil)
 	t.Cleanup(func() { s.Close() })
 	return s
 }

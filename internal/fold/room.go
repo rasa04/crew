@@ -118,6 +118,8 @@ func NewRoom(id string) *Room {
 type Fold struct {
 	Roster
 	Rooms   map[string]*Room // by id
+	Track   []string         // the card fields of a task's way, in order, as the Crew plugins' flow names them: Crew has none of its own
+	Fields  []string         // the card fields the plugins' flows name besides
 	Missing map[string]bool  // blob files entries name that are not on this device: a round asks for them
 	dir     string           // the store's: its blobs, rights.json and people.json
 	byName  map[string]*Room

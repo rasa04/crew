@@ -31,6 +31,7 @@ func openFixture(t *testing.T) (*Store, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.SetFlow(testTrack, nil)
 	t.Cleanup(func() { s.Close() })
 	return s, dir
 }

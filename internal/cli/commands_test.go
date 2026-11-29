@@ -4,13 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/flow"
-	"github.com/rasa04/crew/internal/fold"
 )
 
 // humanShell: the environment of the human's own terminal against c's daemon, whatever shell the tests run in.
@@ -182,7 +180,7 @@ func TestLoopAndShareCommands(t *testing.T) {
 }
 
 // plugin installs a Crew plugin for the daemon the test starts next: a role with a start of its own, a setting,
-// a track, a pipeline room, a connection and a rules file. The track it brings is Crew's until the test ends.
+// a track, a pipeline room, a connection and a rules file.
 func plugin(t *testing.T) string {
 	t.Helper()
 	cfg := t.TempDir()
@@ -205,8 +203,6 @@ func plugin(t *testing.T) string {
 		}
 	}
 	t.Setenv("CLAUDE_CONFIG_DIR", cfg)
-	track, fields := fold.TrackSteps, fold.CardFields
-	t.Cleanup(func() { fold.TrackSteps, fold.CardFields = track, fields })
 	return dir
 }
 
@@ -218,8 +214,10 @@ func TestPluginCommands(t *testing.T) {
 	if got := d.Store.Card("e2e", "step") + " " + d.Store.Card("e2e", "responsible") + " " + d.Store.Card("e2e", "topic"); got != "e2e tester E2E runs" {
 		t.Fatalf("the pipeline room's card: %q", got)
 	}
-	if !slices.Equal(fold.TrackSteps, []string{"ai", "e2e"}) || !slices.Equal(fold.CardFields, []string{"stand"}) {
-		t.Fatalf("track %v, card fields %v: not the plugin's", fold.TrackSteps, fold.CardFields)
+	expect(t, "card by", "card", "T-1", "ai=run", "stand=main4", "a=1", "b=2", "c=3", "d=4", "e=5") // the plugin's step and field, and five of the room's own
+	expect(t, "error: ", "card", "T-1", "f=6")                                                      // a sixth is refused: stand is not counted among them
+	if rs := d.Store.Rooms(); len(rs) == 0 || rs[0].Name != "T-1" || rs[0].Track["ai"] != "run" || rs[0].Moved == 0 {
+		t.Fatalf("the plugin's track on the room: %+v", rs)
 	}
 	expect(t, filepath.Join(dir, "rules", "track.md"), "rules")
 

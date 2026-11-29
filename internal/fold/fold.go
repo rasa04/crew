@@ -123,16 +123,9 @@ func Terminal(state string) bool {
 	return state == "completed" || state == "failed" || state == "canceled"
 }
 
-// TrackSteps: the card fields of a task's way, in order, as the Crew plugins'
-// flow names them; the daemon sets them as it starts. Crew has none of its own.
-var TrackSteps []string
-
-// CardFields: the card fields the Crew plugins' flows name; the daemon sets them as it starts. OwnFields: those
-// Crew itself reads. A room's card holds at most ExtraFields more, so it stays a card, not a notebook.
-var (
-	CardFields []string
-	OwnFields  = []string{"folder", "responsible", "topic", "ticket", "branch", "mr", "wait", "how", "step", "scheme", "pipeline", "dropped"}
-)
+// OwnFields: the card fields Crew itself reads; the Crew plugins' flows name more (Fold.Track, Fold.Fields). A
+// room's card holds at most ExtraFields past those, so it stays a card, not a notebook.
+var OwnFields = []string{"folder", "responsible", "topic", "ticket", "branch", "mr", "wait", "how", "step", "scheme", "pipeline", "dropped"}
 
 const ExtraFields = 5
 
@@ -143,6 +136,6 @@ const WaitMax = 160
 const TitleMax = 64
 
 // extraField: a field neither Crew, its plugins' flows nor their tracks know.
-func extraField(k string) bool {
-	return !slices.Contains(OwnFields, k) && !slices.Contains(CardFields, k) && !slices.Contains(TrackSteps, k)
+func (f *Fold) extraField(k string) bool {
+	return !slices.Contains(OwnFields, k) && !slices.Contains(f.Fields, k) && !slices.Contains(f.Track, k)
 }

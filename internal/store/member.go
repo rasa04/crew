@@ -101,6 +101,14 @@ func (s *Store) AddDevice(pub string) {
 	}
 }
 
+// SetFlow: what the Crew plugins' flows name of a room's card: the steps of a task's track, in order, and the
+// fields besides.
+func (s *Store) SetFlow(track, fields []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fold.Track, s.fold.Fields = track, fields
+}
+
 // SaveRights saves the page's rights as their newest version.
 func (s *Store) SaveRights(r fold.Rights) error {
 	s.mu.Lock()

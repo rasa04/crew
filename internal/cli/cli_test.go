@@ -19,8 +19,11 @@ import (
 // Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
-	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
-	fold.TrackSteps = storetest.Track                                   // the fixtures' cards walk a plugin's track
+	cfg := filepath.Join(os.TempDir(), "crew-test-claude") // no Crew plugin of this machine's: one that brings the track the fixtures' cards walk
+	os.Setenv("CLAUDE_CONFIG_DIR", cfg)
+	if err := storetest.Install(cfg); err != nil {
+		panic(err)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := Run(os.Args[1:]); err != nil {
 			os.Exit(1)

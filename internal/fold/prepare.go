@@ -291,14 +291,14 @@ func (f *Fold) prepareCard(w write) (any, error) {
 		extra := map[string]bool{}
 		if w.room != nil {
 			for k, c := range w.room.Card {
-				if c.Val != "" && extraField(k) {
+				if c.Val != "" && f.extraField(k) {
 					extra[k] = true
 				}
 			}
 		}
 		added := false
 		for k, v := range b.Fields {
-			if extraField(k) {
+			if f.extraField(k) {
 				added = added || v != "" && !extra[k]
 				extra[k] = v != ""
 			}
