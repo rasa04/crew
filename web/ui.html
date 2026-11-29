@@ -19,8 +19,7 @@
   --sky: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 1000' preserveAspectRatio='xMidYMid slice'><filter id='a' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0021 0.0034' numOctaves='4' seed='4'/><feColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.32 0 0 0 0 1 2.8 0 0 0 -1.3'/></filter><radialGradient id='am'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='ak'><ellipse cx='330' cy='180' rx='760' ry='520' fill='url(%23am)'/></mask><rect width='1600' height='1000' filter='url(%23a)' mask='url(%23ak)' opacity='0.24750000000000003'/><filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0026 0.0019' numOctaves='4' seed='9'/><feColorMatrix values='0 0 0 0 0.08 0 0 0 0 0.78 0 0 0 0 0.9 2.6 0 0 0 -1.3'/></filter><radialGradient id='bm'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='bk'><ellipse cx='1350' cy='850' rx='700' ry='480' fill='url(%23bm)'/></mask><rect width='1600' height='1000' filter='url(%23b)' mask='url(%23bk)' opacity='0.171'/><filter id='c' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.0035 0.0045' numOctaves='4' seed='2'/><feColorMatrix values='0 0 0 0 0.95 0 0 0 0 0.3 0 0 0 0 0.7 3 0 0 0 -1.6'/></filter><radialGradient id='cm'><stop offset='0' stop-color='white'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient><mask id='ck'><ellipse cx='1050' cy='380' rx='420' ry='300' fill='url(%23cm)'/></mask><rect width='1600' height='1000' filter='url(%23c)' mask='url(%23ck)' opacity='0.1125'/><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' seed='5'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/></filter><rect width='1600' height='1000' filter='url(%23g)'/></svg>") center / cover no-repeat;
   --bg: light-dark(#ffffff, #151515); --side: light-dark(#f7f7f5, #111111); --panel: light-dark(#f3f3f1, #212121); --fg: light-dark(#1f1e1d, #ecebe8);
   --muted: light-dark(#666560, #9b9993); --line: light-dark(#e6e5e1, #2a2a2a); --hover: light-dark(#efeeea, #1d1d1d); --sel: light-dark(#e7e6e2, #333333);
-  --card: light-dark(#eeeeeb, #1b1b1a); /* an open folder's backing */
-  --isle: light-dark(#fbfbfa, #19191b); --isle-card: light-dark(#efefec, #232325); /* the left column's islands, an open folder in them */
+  --isle: light-dark(#fbfbfa, #19191b); /* the left column's islands */
   --btn: light-dark(#ecebe8, #383838); --accent: light-dark(#6a3ee0, #9b80ff); --accent-text: light-dark(#5b2fd0, #a990ff); --accent-bg: light-dark(#ece6fd, #2a2340);
   --on-accent: light-dark(#ffffff, #1f1e1d); --code: light-dark(#9a3a9e, #e39be0); --amber: light-dark(#9a5b00, #e8b04a); --amber-bg: light-dark(#fbefd9, #2a2316);
   --green: light-dark(#2f7d4f, #74c08a); --green-bg: light-dark(#e3f2e8, #1a2a1e); --red: light-dark(#b3261e, #f07a78); --red-bg: light-dark(#fbe9e7, #2e1a19);
@@ -75,7 +74,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 /* The left column has no backing of its own: over the sky its lists and the human stand as islands, as the header
    and the box do over the chat. The name, the pipeline and the human stay; the rooms scroll between them. In the
    settings their tabs stand in the lists' place, and the human's island is the way back. */
-nav { grid-area: nav; --side: var(--isle); --card: var(--isle-card); overflow: hidden; padding: 14px 10px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+nav { grid-area: nav; --side: var(--isle); overflow: hidden; padding: 14px 10px 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 nav > .brand, #pipeSec, #setNav, #prefs { flex: none; }
 #pipeSec, #roomsSec, #setNav, #prefs { background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); } /* no shadow cast: the column is the islands alone, no halo of a box behind them */
 #pipeSec { padding: 12px 12px 4px; }
@@ -130,8 +129,7 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .sheet > * + * { border-top: 1px solid var(--line); }
 .lbl { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lbl small { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); font-weight: 400; }
-.sheet input, .sheet select { min-width: 0; padding: 5px 9px; border-radius: 7px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); }
-.sheet select { font: inherit; font-size: calc(12.5px * var(--fs, 1)); color: var(--fg); border: 1px solid var(--line); }
+.sheet input { min-width: 0; padding: 5px 9px; border-radius: 7px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); }
 .icon.x { flex: none; width: 26px; height: 26px; padding: 0; justify-content: center; font-size: calc(16px * var(--fs, 1)); }
 .linkBtn { padding: 0; border: 0; background: none; color: var(--muted); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .linkBtn:hover { background: none; color: var(--fg); }
@@ -182,7 +180,6 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .scard h4 { margin: 16px 0 8px; font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .scard > .shead + h4 { margin-top: 0; }
 /* A setting a pill: what it is, what it holds, and a caret; its choices drop under it. */
-.spills { display: flex; flex-wrap: wrap; gap: 6px; }
 .spill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--bg) 55%, transparent);
   font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, background .18s, translate .18s; }
 .spill small { color: var(--muted); font-size: inherit; }
@@ -912,7 +909,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
    right column glides to its width (body.sliding, set for that moment only: a drag of an edge is not slowed), the
    feed with it; going, it fades over the details coming back. */
 @media (min-width: 1101px) {
-  #threadPane { --side: var(--isle); --card: var(--isle-card); margin: 10px 12px 10px 10px; border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+  #threadPane { --side: var(--isle); margin: 10px 12px 10px 10px; border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
   #threadGrip { left: -11px; }
 }
 body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 1); }
@@ -1537,7 +1534,7 @@ body:not(.booting) #curtain i { animation-play-state: paused; } /* gone, it stop
 @keyframes curtainSpin { to { rotate: 1turn; } }
 @keyframes curtainRing { from { opacity: 0; } }
 body.offline::after { content: attr(data-offline); position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 20; padding: 6px 12px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); pointer-events: none; }
-body.offline main :is(button, input, select, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
+body.offline main :is(button, input, textarea, [contenteditable]) { pointer-events: none; opacity: .5; }
 body.offline #err { display: none; } /* every failure now is that one, said on top */
 :is(#suggest, #threadSuggest) { display: flex; gap: 6px; padding: 0 0 6px; flex-wrap: wrap; }
 :is(#suggest, #threadSuggest) button { border-radius: 999px; font-size: calc(13px * var(--fs, 1)); padding: 3px 10px; }
@@ -1722,7 +1719,7 @@ aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* 
 /* Beside the feed the right column is the left one's like: no backing of its own, each of its sections an island
    over the sky, as tall as what it holds; it scrolls with no bar. In a narrow window, a drawer, it stays a panel. */
 @media (min-width: 1101px) {
-  aside { --side: var(--isle); --card: var(--isle-card); background: none; border-left: 0; padding: 10px 12px 10px 10px; gap: 10px; scrollbar-width: none; }
+  aside { --side: var(--isle); background: none; border-left: 0; padding: 10px 12px 10px 10px; gap: 10px; scrollbar-width: none; }
   aside::-webkit-scrollbar { display: none; }
   aside section { flex: none; padding: 12px 14px; background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
 }
@@ -2121,7 +2118,7 @@ const T = RU ? {
   context: 'Контекст', tools: 'Инструменты', toolsAll: 'все', toolsOff: n => 'без ' + n, toolsOffOf: (n, of) => `без ${n} из ${of}`, toolOnSay: 'Доступен агентам роли', toolOffSay: 'Выключен', noAbout: 'Описания нет: этот инструмент сессия оркестратора сейчас не называет', mcpServer: 'MCP-сервер', serverAbout: n => `Инструменты MCP-сервера ${n}, подключённого к сессии оркестратора. Сервер выключается целиком или по одному инструменту.`, crewAbout: 'Сам Crew: сообщения, вопросы, карточки, аренда. Без него агент в Crew не скажет ни слова.',
   toolAbout: {Read: "Читает файл с диска: текст, картинки, PDF, ноутбуки.", Edit: "Правит файл: заменяет точный фрагмент текста новым.", Write: "Создаёт файл или перезаписывает его целиком.", NotebookEdit: "Правит ячейки Jupyter-ноутбука.", Glob: "Ищет файлы по шаблону имени, например src/**/*.go.", Grep: "Ищет по содержимому файлов регулярным выражением.", Bash: "Выполняет команду в шелле: git, сборка, тесты, любые CLI. Без него агент не запустит ни одной команды.", Monitor: "Следит за фоновым процессом или логом и будит агента, когда появится нужная строка.", TaskStop: "Останавливает фоновую задачу, которую агент запустил сам.", WebFetch: "Открывает страницу по адресу и читает её содержимое.", WebSearch: "Ищет в интернете и возвращает найденные страницы.", Agent: "Запускает подагента под отдельную задачу.", ListAgents: "Показывает агентов и сессии, которым можно написать через SendMessage.", SendMessage: "Пишет другому агенту или сессии по имени.", Workflow: "Запускает сценарий, который раздаёт работу сразу нескольким подагентам.", SubagentHandback: "Отдаёт отчёт подагента сессии, которая его запустила.", AskUserQuestion: "Задаёт человеку вопрос с вариантами ответа прямо в терминале сессии.", EnterPlanMode: "Переходит в режим плана: сначала план, правки после одобрения.", ExitPlanMode: "Выходит из режима плана и показывает план на одобрение.", EnterWorktree: "Переходит в отдельную рабочую копию репозитория (git worktree).", ExitWorktree: "Возвращается из отдельной рабочей копии репозитория.", EndConversation: "Завершает разговор: по просьбе человека или после злоупотреблений.", SendFeedback: "Готовит черновик отзыва о Claude Code; без согласия человека он не уходит.", PushNotification: "Шлёт человеку уведомление на его устройство.", Skill: "Запускает скилл: готовую инструкцию под задачу, например сборку стенда, аудит или e2e.", ToolSearch: "Подгружает инструменты, которых нет в списке сразу, в основном инструменты MCP-серверов. Без него они недоступны.", ListMcpResourcesTool: "Показывает ресурсы, которые отдают MCP-серверы.", ReadMcpResourceTool: "Читает ресурс MCP-сервера.", ReadMcpResourceDirTool: "Читает папку ресурсов MCP-сервера.", CronCreate: "Ставит задачу по расписанию.", CronDelete: "Удаляет задачу по расписанию.", CronList: "Показывает задачи по расписанию.", ScheduleWakeup: "Назначает, когда агенту проснуться и продолжить работу в цикле.", Artifact: "Публикует страницу (отчёт, дашборд) на claude.ai и обновляет её.", ArtifactComments: "Читает комментарии к опубликованной странице и отвечает на них.", ArtifactData: "Читает и пишет общую базу опубликованной страницы.", PublishPlugin: "Публикует мод в библиотеку организации на claude.ai; сначала показывает человеку все файлы.", ShareOnboardingGuide: "Загружает ONBOARDING.md и даёт ссылку, по которой его откроют коллеги.", ReportFindings: "Отдаёт находки код-ревью списком, чтобы интерфейс показал их по файлам."},
   toolKinds: {files: 'Файлы', shell: 'Команды', web: 'Сеть', agents: 'Агенты', session: 'Сессия', skills: 'Скиллы и MCP', schedule: 'Расписание', publish: 'Публикации', other: 'Другое', mcp: 'MCP-серверы'}, toolsTip: 'Что могут вызывать агенты роли. Выключенное агент не вызовет со следующего же шага, включённое вернётся так же: без перезапуска', clearRec: 'Стереть заданное', clearQ: n => `${n}: стереть заданное?`, model: 'Модель', effort: 'Усилие', efforts: {low: 'низкое', medium: 'среднее', high: 'высокое', xhigh: 'очень высокое', max: 'максимальное'}, explore: 'Explore', inherit: 'как у сессии',
-  general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', original: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
+  general: 'Общее', back: 'К комнатам', noMR: 'пока нет: агент задачи впишет свои MR', look: 'Вид', textSize: 'Размер текста', font: 'Шрифт', system: 'Системный', close: 'Закрыть', openOriginal: 'Открыть оригинал', roster: 'Агенты', noneAtStep: 'На этом этапе задач нет', dropped: 'Неактуально', she: 'она', he: 'он',
   rights: 'Права', signin: 'Вход',
   auth: {title: 'Вход в Crew', note: 'Войди как владелец этого Crew', user: 'Имя пользователя', pass: 'Пароль', go: 'Войти', pk: 'Войти по ключу доступа', or: 'или',
     wrong: 'Неверное имя пользователя или пароль', wait: t => `Слишком много неудачных попыток: снова через ${t}`, none: 'Учётной записи ещё нет',
@@ -2148,11 +2145,10 @@ const T = RU ? {
   tabNotes: {general: 'Как Crew выглядит на этом устройстве и как зовёт тебя', roster: 'Роли Crew: на чём стартуют их агенты. Значок на лице — пол: он задаёт лицо и род, в котором агент пишет о себе; нажми, чтобы сменить', plugins: 'Что приносит каждый плагин: его роли, их агентов, настройки и права на его ресурсы и скиллы', rights: 'Кто из агентов ставит шаг дорожки, берёт ресурс и запускает скилл. Никто не выбран — любой; человек может всё', connections: 'Куда ходят команды плагинов и что ещё есть у оркестратора и его агентов', signin: 'Как войти в этот Crew с телефона или другого компьютера в той же сети или tailnet'}, dropAgentNote: 'Он выйдет из всех комнат, перестанет слушать Crew, теги ему не пройдут; имя, пол и роль сотрутся. Вернётся, только если его запустят снова.', dropQ: n => `Убрать ${n}?`, compactAgent: 'Сжать контекст', compactQ: n => `Сжать контекст: ${n}?`, compactNote: 'Агент закончит ход и начнёт заново со своего журнала; оркестратор сожмёт разговор, как /compact. В чате то же: @имя /compact.', compactNoRoom: n => `${n} не в комнате: некуда отправить`, shareQ: 'Открыть комнату по ссылке?', shareQNote: 'Её читает без входа любой в твоей сети.', shareTtl: 'Срок ссылки', shareMake: 'Сделать ссылку', shareHistory: 'С историей', shareTree: 'Вся папка', shareTreeOn: 'вся папка: подпапки и комнаты', shareFrom: t => `без истории, с ${t}`, dropRecNote: 'Всё заданное сотрётся, секрет страница не покажет снова.', kickQ: n => `Убрать ${n} из комнаты?`,
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
-  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', card: 'Документация', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
-  spent: 'Затраты', atWork: 'Время в работе', d: 'д', tokens: 'Токены, взвешенно', atWorkShort: 'В работе', tokensShort: 'Токены', price: 'Цена', unpriced: n => `${n} токенов моделей без известной цены — в цене их нет`, whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'комната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, atWorkAgents: a => `в работе, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'},
-  tokParts: (i, w, r, o) => `вход ${i} · в кеш ${w} · из кеша ${r} · выход ${o}`,
+  needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
+  spent: 'Затраты', d: 'д', atWorkShort: 'В работе', tokensShort: 'Токены', price: 'Цена', unpriced: n => `${n} токенов моделей без известной цены — в цене их нет`, whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'комната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'},
       dayTip: (t, c) => `сегодня ${t} в работе · ${c} ток.`,
-  devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, offline: 'не в сети', seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
+  devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
   pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
@@ -2174,11 +2170,11 @@ const T = RU ? {
   dropLeadQ: 'Снять ответственного?', dropLeadNote: 'Сообщения без тега пойдут всем.', assign: 'Назначить', drop: 'Снять', cancel: 'Отмена',
   s: 'с', every: d => `каждые ${d}`, slows: d => `от ${d} до часа`, till: s => `до ${s}`,
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
-  freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), thread: 'Тред', leaveThread: 'Выйти из треда (Esc)', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
+  freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), leaveThread: 'Выйти из треда (Esc)', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
   toQuestion: n => `К вопросу: ${n}`, search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
   archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
-  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', code: 'код', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
+  invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
   share: 'Поделиться', sharedUntil: t => `Открыта до ${t}`, seeing: n => `${n % 10 === 1 && n % 100 !== 11 ? 'смотрит' : 'смотрят'} ${n}`, shareTitle: 'Ссылка только на просмотр этой комнаты',
   shareNote: tail => tail ? 'обычный HTTP: в чужой сети шли Tailnet' : 'обычный HTTP: только своя сеть', copy: 'Копировать', copyLink: 'Скопировать ссылку', copyCode: 'Скопировать код',
@@ -2195,7 +2191,7 @@ const T = RU ? {
   context: 'Context', tools: 'Tools', toolsAll: 'all', toolsOff: n => n + ' off', toolsOffOf: (n, of) => `${n} of ${of} off`, toolOnSay: "The role's agents may call it", toolOffSay: 'Switched off', noAbout: "No description: the orchestrator's session does not list this tool now", mcpServer: 'MCP server', serverAbout: n => `The tools of the MCP server ${n}, connected to the orchestrator's session. Switch the server off whole, or its tools one by one.`, crewAbout: 'Crew itself: messages, questions, cards, leases. Without it an agent says no word in Crew.',
   toolAbout: {Read: "Reads a file from disk: text, images, PDFs, notebooks.", Edit: "Edits a file: replaces an exact piece of text with a new one.", Write: "Creates a file or overwrites it whole.", NotebookEdit: "Edits the cells of a Jupyter notebook.", Glob: "Finds files by a name pattern, such as src/**/*.go.", Grep: "Searches the contents of files with a regular expression.", Bash: "Runs a shell command: git, builds, tests, any CLI. Without it an agent runs no command at all.", Monitor: "Watches a background process or a log and wakes the agent when the line it waits for comes.", TaskStop: "Stops a background task the agent started itself.", WebFetch: "Opens a page by its address and reads it.", WebSearch: "Searches the web and returns the pages found.", Agent: "Starts a subagent for a task of its own.", ListAgents: "Lists the agents and sessions SendMessage can write to.", SendMessage: "Writes to another agent or session by name.", Workflow: "Runs a script that hands work to several subagents at once.", SubagentHandback: "Hands a subagent's report to the session that started it.", AskUserQuestion: "Asks the human a question with options, in the session's terminal.", EnterPlanMode: "Enters plan mode: a plan first, edits once it is approved.", ExitPlanMode: "Leaves plan mode and shows the plan for approval.", EnterWorktree: "Moves into a separate working copy of the repository (a git worktree).", ExitWorktree: "Comes back from the separate working copy.", EndConversation: "Ends the conversation: when the human asks, or after abuse.", SendFeedback: "Drafts feedback about Claude Code; it is not sent without the human's yes.", PushNotification: "Sends a notification to the human's device.", Skill: "Runs a skill: ready instructions for a task, such as a stand build, an audit or e2e.", ToolSearch: "Loads the tools not listed at once, mostly MCP servers' tools. Without it they cannot be called.", ListMcpResourcesTool: "Lists the resources MCP servers offer.", ReadMcpResourceTool: "Reads an MCP server's resource.", ReadMcpResourceDirTool: "Reads a folder of an MCP server's resources.", CronCreate: "Schedules a task.", CronDelete: "Removes a scheduled task.", CronList: "Lists the scheduled tasks.", ScheduleWakeup: "Sets when the agent wakes to go on with its loop.", Artifact: "Publishes a page (a report, a dashboard) on claude.ai and updates it.", ArtifactComments: "Reads the comments on a published page and answers them.", ArtifactData: "Reads and writes a published page's shared database.", PublishPlugin: "Publishes a mod to the organization's library on claude.ai; it shows the human every file first.", ShareOnboardingGuide: "Uploads ONBOARDING.md and gives a link teammates open it by.", ReportFindings: "Hands code-review findings over as a list, for the interface to show them by file."},
   toolKinds: {files: 'Files', shell: 'Commands', web: 'Web', agents: 'Agents', session: 'Session', skills: 'Skills and MCP', schedule: 'Schedule', publish: 'Publishing', other: 'Other', mcp: 'MCP servers'}, toolsTip: "What the role's agents may call. A tool switched off is refused from an agent's next step, one switched on is back the same way: no restart", clearRec: 'Clear what is set', clearQ: n => `${n}: clear what is set?`, model: 'Model', effort: 'Effort', efforts: {low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'max'}, explore: 'Explore', inherit: 'as the session',
-  general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', original: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
+  general: 'General', back: 'To the rooms', noMR: 'none yet: the agent of the task writes its MRs here', look: 'Look', textSize: 'Text size', font: 'Typeface', system: 'System', close: 'Close', openOriginal: 'Open original', roster: 'Agents', noneAtStep: 'No tasks at this step', dropped: 'Dropped', she: 'she', he: 'he',
   rights: 'Rights', signin: 'Sign-in',
   auth: {title: 'Sign in to Crew', note: "Sign in as this Crew's owner", user: 'Username', pass: 'Password', go: 'Sign in', pk: 'Sign in with a passkey', or: 'or',
     wrong: 'Wrong username or password', wait: t => `Too many failed attempts: try again in ${t}`, none: 'No account yet',
@@ -2222,11 +2218,10 @@ const T = RU ? {
   tabNotes: {general: 'How Crew looks on this device and what it calls you', roster: "Crew's roles: what their agents start on. The sign on a face is the gender: it sets the face and how the agent speaks of itself; click to switch", plugins: 'What each plugin brings: its roles, their agents, its settings and the rights to its resources and skills', rights: 'Who of the agents sets a step of the track, takes a resource, runs a skill. None picked — anyone; the human may do all', connections: "Where the plugins' commands reach, and what else the orchestrator and its agents have", signin: 'How to sign in to this Crew from a phone or another computer on the same network or tailnet'}, dropAgentNote: 'It leaves every room and stops listening; a tag to it is refused; its name, gender and role go. It is back only if started again.', dropQ: n => `Remove ${n}?`, compactAgent: 'Compact the context', compactQ: n => `Compact ${n}'s context?`, compactNote: 'The agent ends its turn and starts afresh from its journal; the orchestrator compacts its conversation, as /compact does. In the chat: @name /compact.', compactNoRoom: n => `${n} is in no room to send it to`, shareQ: 'Open the room by a link?', shareQNote: 'Anyone on your network reads it, no sign-in.', shareTtl: 'How long the link lives', shareMake: 'Make a link', shareHistory: 'With history', shareTree: 'The whole folder', shareTreeOn: 'the whole folder: its folders and rooms', shareFrom: t => `no history, from ${t}`, dropRecNote: 'All of it goes; the page cannot show a secret again.', kickQ: n => `Take ${n} out of the room?`,
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
-  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', card: 'Docs', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
-  spent: 'Spent', atWork: 'Time at work', d: 'd', tokens: 'Tokens, weighted', atWorkShort: 'At work', tokensShort: 'Tokens', price: 'Price', unpriced: n => `${n} tokens of models with no known price are left out of it`, whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, atWorkAgents: a => `at work, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'},
-  tokParts: (i, w, r, o) => `input ${i} · cache write ${w} · cache read ${r} · output ${o}`,
+  needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
+  spent: 'Spent', d: 'd', atWorkShort: 'At work', tokensShort: 'Tokens', price: 'Price', unpriced: n => `${n} tokens of models with no known price are left out of it`, whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'},
       dayTip: (t, c) => `today ${t} at work · ${c} tokens`,
-  devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, offline: 'offline', seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
+  devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
   pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
@@ -2248,11 +2243,11 @@ const T = RU ? {
   dropLeadQ: 'Drop the responsible?', dropLeadNote: 'Untagged messages will go to everyone.', assign: 'Assign', drop: 'Drop', cancel: 'Cancel',
   s: 's', every: d => `every ${d}`, slows: d => `${d} to hourly`, till: s => `until ${s}`,
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
-  freshReplies: n => n + ' new', thread: 'Thread', leaveThread: 'Leave the thread (Esc)', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
+  freshReplies: n => n + ' new', leaveThread: 'Leave the thread (Esc)', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
   toQuestion: n => `To the question: ${n}`, search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
   archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
-  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', code: 'code', inviteNote: 'for one agent · it holds the address, the room and the password',
+  invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
   share: 'Share', sharedUntil: t => `Shared until ${t}`, seeing: n => `${n} looking`, shareTitle: 'A read-only link to this room',
   shareNote: tail => tail ? 'plain HTTP: on a network you do not trust, send Tailnet' : 'plain HTTP: your own network only', copy: 'Copy', copyLink: 'Copy the link', copyCode: 'Copy the code',
@@ -2640,14 +2635,12 @@ const chip = (r, grouped) => {
 // its status, toned by what it says.
 const NOTE = /^(?:(\S+)\s+)?([A-Z][A-Z0-9]+-\d+)\s+(.+)$/;
 const toneOf = t => /не\s*ок|not ok|fail|отклон/i.test(t) ? 'fail' : /(^|\s)(ок|ok)$|пройден|готов|done|влит/i.test(t) ? 'ok' : /процесс|progress/i.test(t) ? 'run' : 'wait';
-const noteRow = (n, jira) => {
+const noteRow = n => {
   const m = NOTE.exec(n);
   if (!m) return el('span', 'note', n);
-  const key = el(jira ? 'a' : 'span', 'key', m[2]);
-  if (jira) [key.href, key.target, key.rel] = [jira + '/browse/' + m[2], '_blank', 'noopener'];
-  return el('span', 'note kv' + (m[1] ? '' : ' one'), m[1] ? el('span', 'side', m[1]) : null, key, el('span', 'st ' + toneOf(m[3]), m[3]));
+  return el('span', 'note kv' + (m[1] ? '' : ' one'), m[1] ? el('span', 'side', m[1]) : null, el('span', 'key', m[2]), el('span', 'st ' + toneOf(m[3]), m[3]));
 };
-const stepRow = (k, x, jira) => el('div', 'now ' + (x.s || 'todo'), glyph(STEP_ICONS[k] || k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(n => noteRow(n, jira)) : []);
+const stepRow = (k, x) => el('div', 'now ' + (x.s || 'todo'), glyph(STEP_ICONS[k] || k), el('b', '', T.steps[k], el('span', 'state', T.states[x.s] || '—')), ...x.note ? x.note.split(' · ').map(noteRow) : []);
 // showTrack draws the way in the room's header: a rail of the steps, the
 // furthest the task has reached told beside it, and what its agent waits on;
 // a step pointed at tells itself there while the pointer is on it, a click
@@ -3641,7 +3634,6 @@ function feedOf(st, pane = false) {
     else li.append(...[b, acts].filter(Boolean));
     return li;
   };
-  const at = new Map(st.entries.map((v, i) => [v.id, i]));
   // draw makes an entry's lines, on the state of all before it, and gives back what it added;
   // drawn later, alone, its quotes are found among the entries as they are then. dry: a message on its way,
   // drawn as it will stand, leaving the run it joins as it was, for the message itself to join when it comes.
@@ -3746,7 +3738,6 @@ function feedOf(st, pane = false) {
       case 'answer': {
         if (!askIds.has(b.ask)) { node = sys('✓', `${shown(v.from)}: ${b.text}`); break; }
         break; // under its question, and in its thread with what was said after it
-        break;
       }
       case 'task': {
         const title = titles[b.task || v.id] || '';
@@ -3910,7 +3901,7 @@ function viewPic(a) {
   [x.type, x.title] = ['button', T.close];
   x.onclick = () => viewer.close();
   viewer.classList.remove('full');
-  viewer.replaceChildren(img, el('div', 'vbar', el('span', 'name', img.alt), link(a.href, T.original), x));
+  viewer.replaceChildren(img, el('div', 'vbar', el('span', 'name', img.alt), link(a.href, T.openOriginal), x));
   viewer.at = a;
   if (!viewer.open) viewer.showModal();
 }
@@ -5901,7 +5892,7 @@ function pinchRest() {
   [c.scrollLeft, c.scrollTop] = [nx - vx, ny - vy];
   sharpen(p);
 }
-const zoomBy = (k, cx, cy) => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k), cx, cy); // fit may have gone below the range: further out stays, in comes back to it
+const zoomBy = k => zoomTo(Math.max(Math.min(zoom, ZMIN), zoom * k)); // fit may have gone below the range: further out stays, in comes back to it
 // schemeInfo tells a node by its box, over the talk: the one pointed at, else the one picked.
 function schemeInfo(b) {
   const n = b && schemeData?.sections[b.dataset.sec]?.nodes?.find(x => String(x.id) === b.dataset.id);
@@ -6302,7 +6293,6 @@ function seg(label, now, options, pick) {
   return group;
 }
 // A page's rows: what a row sets on the left, a note under it, its control on the right.
-const sheet = (cls, ...rows) => el('div', 'sheet' + (cls ? ' ' + cls : ''), ...rows);
 const agName = (n, role = true) => el('span', 'agName', avatar(n, 'agent'), el('span', '', shown(n), role && roleOf(n) ? el('small', '', roleOf(n)) : null));
 let ROLE_ORDER = ['default']; // the plugins' roles in their order, then Crew's own agent: loadFlow sets it
 const roleRank = n => (i => i < 0 ? ROLE_ORDER.length : i)(ROLE_ORDER.indexOf(people[n] && people[n].role));
@@ -7323,7 +7313,6 @@ function avatarPref() {
   };
   const face = el('button', 'face', avatar(me, 'human')), drop = people[me] && people[me].avatar ? el('button', 'linkBtn', T.avatarDrop) : null;
   face.type = 'button';
-  face.dataset.l = T.avatarPick;
   face.setAttribute('aria-label', T.avatarPick);
   face.onclick = () => input.click();
   if (drop) { drop.type = 'button'; drop.onclick = () => setMe({avatar: ''}); }
