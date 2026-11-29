@@ -204,6 +204,20 @@ func Load(config string) Flow {
 
 func read(p string) []byte { b, _ := os.ReadFile(p); return b }
 
+// Guest: the flow as a share link's reader gets it, what its page draws a room with: the track, the card's words,
+// the pipeline's steps in order, how a status reads, the roles' words. Nothing of this device goes along: no
+// connections, settings, rules' paths, resources, skills, pipeline rooms, or what agents start on.
+func (f Flow) Guest() Flow {
+	out := Flow{Track: f.Track, Card: f.Card, Pipeline: []Pipe{}, Says: f.Says, Together: f.Together, Connect: []Connection{}, Agent: []string{}, Plugins: []Plugin{}}
+	for _, p := range f.Pipeline {
+		out.Pipeline = append(out.Pipeline, Pipe{Step: p.Step})
+	}
+	for _, p := range f.Plugins {
+		out.Plugins = append(out.Plugins, Plugin{Name: p.Name, Settings: []Setting{}, Roles: p.Roles, Words: p.Words, Starts: map[string]RoleStart{}, Resources: []string{}, Skills: []string{}})
+	}
+	return out
+}
+
 // Installed: the flow as the plugins installed now give it, read afresh: a plugin updated is seen without a restart.
 func Installed() Flow { return Load(Config()) }
 

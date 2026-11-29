@@ -1,6 +1,8 @@
 package flow
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +32,15 @@ func TestLoad(t *testing.T) {
 	if len(f.Plugins) != 1 || f.Plugins[0].Name != "ctx" || f.Plugins[0].Version != "1.2.3" || len(f.Plugins[0].Settings) != 1 || !slices.Equal(f.Plugins[0].Roles, []string{"tester", "auditor"}) || len(f.Plugins[0].Words) != 1 || f.Plugins[0].Words[0].Many["ru"] != "тестеры" || f.Plugins[0].Starts["tester"] != (RoleStart{"claude-sonnet-5-5", "high", 300000}) ||
 		!slices.Equal(f.Plugins[0].Resources, []string{"main4"}) || !slices.Equal(f.Plugins[0].Skills, []string{"stand-reload"}) { // its settings under it, once; its roles by its agents' files, in its flow's order
 		t.Errorf("plugins %+v", f.Plugins)
+	}
+	g := f.Guest() // a share link's reader: the track and its words, nothing of this device
+	if len(g.Track) != 2 || g.Says["ai"]["ok"].Words["ru"] != "ИИ ок" || len(g.Pipeline) != 1 || g.Pipeline[0] != (Pipe{Step: "e2e"}) ||
+		len(g.Connect) != 0 || len(g.Agent) != 0 || len(g.Plugins) != 1 || !slices.Equal(g.Plugins[0].Roles, []string{"tester", "auditor"}) || g.Plugins[0].Words[0].Many["ru"] != "тестеры" ||
+		len(g.Plugins[0].Settings) != 0 || len(g.Plugins[0].Starts) != 0 || len(g.Plugins[0].Resources) != 0 || len(g.Plugins[0].Skills) != 0 || g.Plugins[0].Version != "" {
+		t.Errorf("guest flow %+v", g)
+	}
+	if b, _ := json.Marshal(g); bytes.Contains(b, []byte(plug)) || bytes.Contains(b, []byte("FLOW_TEST_TOKEN")) || bytes.Contains(b, []byte("main4")) || bytes.Contains(b, []byte("null")) {
+		t.Errorf("guest flow tells of this device, or holds a null the page would trip on: %s", b)
 	}
 	if s, ok := f.Setting("testers"); !ok || s.Role != "tester" || !s.Fields[1].Secret {
 		t.Errorf("setting %+v %v", s, ok)

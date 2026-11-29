@@ -33,6 +33,7 @@ import (
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
@@ -310,6 +311,10 @@ func (d *Daemon) shareRoutes() http.Handler {
 	}
 	mux.HandleFunc("GET /s/{token}/api/whoami", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		writeJSON(w, map[string]any{"name": s.Owner(), "room": sh.Room, "shared": true, "tree": sh.Tree, "ui": web.Rev})
+	}))
+	// The track its room's card walks, in the plugins' words: what the page draws it with, nothing of this device.
+	mux.HandleFunc("GET /s/{token}/api/flow", with(func(w http.ResponseWriter, r *http.Request, _ Share) {
+		writeJSON(w, flow.Installed().Guest())
 	}))
 	// A folder link's rooms, for its list: those of the folder now, none put away.
 	mux.HandleFunc("GET /s/{token}/api/rooms", with(func(w http.ResponseWriter, r *http.Request, sh Share) {

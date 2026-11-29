@@ -7,12 +7,14 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
@@ -316,5 +318,23 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	one := shareLink(t, d, c, "research")
 	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) {
 		t.Errorf("a room link read another room: %.120s", body)
+	}
+}
+
+// A share link's page draws its room's track: it gets the steps, and nothing of the device the plugin sits on.
+func TestShareLinkGetsTheTrack(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "T-1", "card", fold.CardBody{Fields: map[string]string{"work": "run"}})
+	code, body := httpGet(t, shareLink(t, d, c, "T-1")+"/api/flow")
+	var f flow.Flow
+	if err := json.Unmarshal([]byte(body), &f); code != 200 || err != nil || len(f.Track) != len(storetest.Track) || f.Track[1].Step != "work" {
+		t.Fatalf("the link's flow: %d %v %s", code, err, body)
+	}
+	if strings.Contains(body, os.TempDir()) || strings.Contains(body, "null") {
+		t.Fatalf("the link's flow names a path of this device, or holds a null: %s", body)
+	}
+	if code, _ := httpGet(t, "http://"+d.shareAddr+"/s/no-such-link/api/flow"); code == 200 {
+		t.Fatal("a link nobody made reads the flow")
 	}
 }
