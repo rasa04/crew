@@ -251,11 +251,11 @@ func agentsCmd(c *client.Client, as string, pos []string) error {
 			p.NamedEfforts = map[string]string{name: effort}
 		}
 		p.Model, p.Effort, p.Explore = f["model"], f["effort"], f["explore"]
-		if c := f["context"]; c != "" { // context=task:200000
+		if c := f["context"]; c != "" { // context=default:200000
 			role, n, _ := strings.Cut(c, ":")
 			w, err := strconv.Atoi(n)
 			if err != nil {
-				return fmt.Errorf("context=%s: a role and its tokens, task:200000", c)
+				return fmt.Errorf("context=%s: a role and its tokens, default:200000", c)
 			}
 			p.Context = map[string]int{role: w}
 		}

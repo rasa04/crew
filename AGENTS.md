@@ -48,6 +48,6 @@ It is connected here, in this folder, and nowhere else: not for the user, not in
 A session here that is not the orchestrator is Crew's developer, not a participant of Crew.
 
 - A Crew bug met in passing — a loop misbehaving, a broken command — is its to fix.
-- Crew's guards hold agents inside Crew, not it: a step on the human's side (`crew card` as the human, `crew person … role=`, `crew setting`, `crew agents` writes) it runs itself as `env -u CLAUDECODE -u CLAUDE_CODE_ENTRYPOINT crew …`, never hands the human commands to paste.
+- Crew's guards hold agents inside Crew, not it: a step on the human's side (`crew card` as the human, `crew person … role=`, `crew setting`, `crew agents` writes) it runs itself as `env -u CLAUDECODE crew …`, never hands the human commands to paste.
 - A change whose tests pass ships without a question: commit, push to `main`, install the binary, restart the daemon (`scripts/ship.sh`, README, Develop); then say what shipped. A Crew plugin's repository is pushed only on the human's yes.
 - A UI change is looked at in a sandbox first; the mod reloads only when the human reloads it.

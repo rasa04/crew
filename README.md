@@ -175,7 +175,7 @@ Crew has no track of its own: with no plugin there is none. A task's developer i
 - `crew serve` owns `~/.crew` (`$CREW_HOME`): keys, feeds, a unix socket for tools and port 7878 on every interface for the page (`CREW_UI_ADDR`, `127.0.0.1:7878` keeps it local; source, Host, Origin and Sec-Fetch-Site checks, the token cookie or a session).
 - Every participant has an ed25519 key; the human's key vouches for local agents with `member` entries. Participants are humans, agents and loops.
 - A room is a set of append-only feeds, one per author: `rooms/<room id>/<author key>.jsonl`, the id a hash of the room's name, so devices that create `stand` apart meet in one room. Each line is `{"e": <entry>, "sig": "<ed25519>"}`; an entry carries `seq`, the previous entry's hash, a Lamport clock and a typed body.
-- Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms) and `wait` (a place in its line), `room`, `member`, `mute`, `archive`.
+- Kinds: `msg`, `ask`/`answer`, `task` (A2A states), `card` (last writer wins per field), `lease` (exclusive, with TTL, one across rooms) and `wait` (a place in its line), `pin`, `room`, `member`, `mute`, `archive`.
 - State is a fold over the log in `(lamport, author)` order: every node with the same entries computes the same leases, cards and tasks.
 
 ## Develop
@@ -191,7 +191,7 @@ Try a change on a copy of the data, never on the live daemon. The copy goes with
 
 ```sh
 go build -o ~/.crew-ux.bin ./cmd/crew
-CREW_HOME=~/.crew-ux CREW_UI_ADDR=127.0.0.1:7979 CREW_PEER_ADDR=127.0.0.1:7980 ~/.crew-ux.bin serve
+CREW_HOME=~/.crew-ux CREW_UI_ADDR=127.0.0.1:7979 CREW_SHARE_ADDR=127.0.0.1:7980 ~/.crew-ux.bin serve
 pkill -f '.crew-ux.bin serve'
 ```
 

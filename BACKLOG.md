@@ -14,7 +14,7 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 
 - GitHub CI stays off (`.github/workflows/test.yml`); the tests run before every push by hand.
 - Share links are plain HTTP (`internal/api/share.go:14`), for colleagues on the same network; device sync goes over Tailscale only.
-- An agent is told from a human by Claude Code's and Codex's environment (`internal/cli/cli.go:1172`); another harness sets `CREW_AGENT=1`.
-- What a loop run leaves running lives on, as under cron (`internal/loop/loop.go:456`).
+- An agent is told from a human by Claude Code's and Codex's environment (`internal/cli/cli.go:447`); another harness sets `CREW_AGENT=1`.
+- What a loop run leaves running lives on, as under cron (`internal/loop/loop.go:507`).
 - A referenced file deleted by hand while the daemon runs is fetched again after its restart.
 - One mutex, everything in memory (`internal/store/store.go`, measured by `BenchmarkScale`): a lock per room would spare a write one fsync at most; memory runs out first, near 2 GB at 1.1–1.5M entries, years away at ~1000 entries a day.

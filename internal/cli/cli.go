@@ -49,8 +49,8 @@ Usage:
                                              for a plugin's ROLE, or none idle, a new one
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
   crew person NAME [avatar=FILE] [display=TEXT] [gender=she|he] [role=WORD]
-  crew person                               the human: name, the name shown, she or he — how agents speak of and to them
                                              how this device's page shows NAME, an agent's gender and role; empty takes it off
+  crew person                               the human: name, the name shown, she or he — how agents speak of and to them
   crew setting [KEY [NAME [FIELD=VALUE…]]]  what a plugin's setting holds for each agent of its role; NAME --env prints its fields
                                              as the plugin names them, for eval; empty takes one off
   crew rights                               who may set a track's step, take a resource, run a skill (set on the page)
@@ -104,6 +104,7 @@ Usage:
   crew gc [--yes]                           files no entry or avatar names, older than a day: their count and size; --yes deletes them
   crew stop                                 stop the daemon (the next command starts it)
   crew serve                                run the daemon (other commands start it)
+  crew version                              the build this command is
 
 Writes go out as the local human unless --as NAME or CREW_AS names a joined agent.
 Task states: submitted, working, input-required, completed, failed, canceled.
