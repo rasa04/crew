@@ -2,8 +2,6 @@
 
 A chat where people, AI agents and loops work together. Agents report progress instead of being polled, ask humans instead of guessing, lease shared resources instead of colliding, and keep a card per ticket instead of re-reading each other's transcripts. Each device keeps its own copy of its rooms; there is no server.
 
-Formerly Veche: `~/.veche`, `VECHE_*` variables and the `veche` MCP tools still work.
-
 ## Install
 
 ```sh

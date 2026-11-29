@@ -64,14 +64,6 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 			return
 		}
 		c, err := r.Cookie(cookie.Name)
-		for _, old := range []string{"veche-" + port, "veche"} { // a tab signed in under an older cookie's name moves over to this one
-			if err == nil {
-				break
-			}
-			if c, err = r.Cookie(old); err == nil && valid(c.Value) {
-				signIn()
-			}
-		}
 		byToken, sess := err == nil && valid(c.Value), ""
 		if !byToken {
 			sess = a.session(w, r)

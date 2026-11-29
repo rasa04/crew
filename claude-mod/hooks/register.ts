@@ -945,7 +945,7 @@ async function restore($: EngineInterface, m: Mod) {
   m.restored = true
   try {
     const dir = await sessionDir($)
-    const saved = await $.fs.read(`${dir}/crew.json`).catch(() => $.fs.read(`${dir}/veche.json`)) // veche.json: saved before the new name
+    const saved = await $.fs.read(`${dir}/crew.json`)
     const { self, names } = JSON.parse(String(saved)) as { self?: string; names: string[] }
     m.self ??= self
     const again = names.filter(n => !m.watching.includes(n))
@@ -1126,7 +1126,7 @@ export const register: Register = on => {
     return { text: exitCode === 0 ? stdout.trim() || 'No rooms yet.' : stderr.trim() }
   })
 
-  for (const tool of ['mcp__crew__join', 'mcp__veche__join']) on('tool.call', { tool }, async ($, e, next) => { // veche: a session started before the new name has its tools under it
+  on('tool.call', { tool: 'mcp__crew__join' }, async ($, e, next) => {
     const ran = await next(e)
     const joined = (e as { name?: unknown }).name
     if (ran.deny !== undefined || ran.isError === true || typeof joined !== 'string' || joined === '') {

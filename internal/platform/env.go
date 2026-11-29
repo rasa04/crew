@@ -1,7 +1,6 @@
 package platform
 
 import (
-	"cmp"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -16,9 +15,8 @@ func Version() string {
 	return "devel"
 }
 
-// Getenv reads CREW_<k>, or VECHE_<k>, as Crew was named before: a service,
-// a hook or a hand that still says the old name keeps working.
-func Getenv(k string) string { return cmp.Or(os.Getenv("CREW_"+k), os.Getenv("VECHE_"+k)) }
+// Getenv reads CREW_<k>.
+func Getenv(k string) string { return os.Getenv("CREW_" + k) }
 
 func Home() string {
 	if d := Getenv("HOME"); d != "" {
@@ -27,12 +25,6 @@ func Home() string {
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return ".crew"
-	}
-	// Data kept from before the new name stays where it was until it is moved.
-	if _, err := os.Stat(filepath.Join(h, ".crew")); err != nil {
-		if _, err := os.Stat(filepath.Join(h, ".veche")); err == nil {
-			return filepath.Join(h, ".veche")
-		}
 	}
 	return filepath.Join(h, ".crew")
 }

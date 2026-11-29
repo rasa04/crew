@@ -396,7 +396,7 @@ func doingText(tool string, in map[string]any) string {
 		switch {
 		case !strings.HasPrefix(tool, "mcp__") || !ok:
 			t = tool
-		case server == "crew" || server == "veche": // veche: a session started before the new name
+		case server == "crew":
 			return ""
 		default:
 			t = strings.ReplaceAll(strings.TrimPrefix(server, "claude_ai_"), "_", " ") + " · " + name

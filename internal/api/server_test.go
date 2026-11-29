@@ -267,12 +267,10 @@ func TestUIGuard(t *testing.T) {
 			t.Fatalf("page at %s: %d", path, code)
 		}
 	}
-	for value, want := range map[string]int{token: http.StatusOK, "wrong": http.StatusUnauthorized} {
-		req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
-		req.AddCookie(&http.Cookie{Name: "veche", Value: value}) // a tab signed in before the cookie took the port, and before Crew took its name
-		if code := status(req); code != want {
-			t.Fatalf("old cookie %q: %d, want %d", value, code, want)
-		}
+	req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
+	req.AddCookie(&http.Cookie{Name: cookie.Name, Value: "wrong"})
+	if code := status(req); code != http.StatusUnauthorized {
+		t.Fatalf("a cookie that is not the token: %d", code)
 	}
 	// What only local tools may do, the page may not: loops run commands.
 	for _, path := range []string{"/api/stop", "/api/loop", "/api/loop/stop", "/api/busy", "/api/name", "/api/join"} {
