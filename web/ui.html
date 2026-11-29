@@ -1076,7 +1076,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px + var(--pinbar, 0px)) var(--gut) calc(var(--dock, 0px) + 12px); } /* the first message clears the header and the pinned bar, the last the composer */
 /* Only the messages in sight are laid out: a room opens in a tenth of a second, not a quarter, and a change lays out what shows.
    One first drawn as the reader scrolls back grows from its guess: the browser keeps what they read in place then (.back). */
-#log > li { content-visibility: auto; contain-intrinsic-size: auto 90px; }
+#log > li:not(.day) { content-visibility: auto; contain-intrinsic-size: auto 90px; } /* a day's mark has no height: it would stand 90px tall until seen */
 #log.back { overflow-anchor: auto; }
 #dayPill { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
@@ -3491,7 +3491,7 @@ function renderPins(st) {
 // what came after when nothing new touches what is drawn.
 let feed = null;
 // feedSig: what a drawing leans on besides the entries: who is here, as what, and the loops at work.
-const feedSig = st => st.members.map(m => m.name + ':' + m.kind).join() + '|' + st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from).join();
+const feedSig = st => st.members.map(m => m.name + ':' + m.kind).sort().join() + '|' + st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from).join();
 function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
   // The highest pos, not the last: an entry synced from a peer may land mid-log.
@@ -3503,7 +3503,11 @@ function renderFeed(st) {
   // New messages and questions at the end, touching nothing drawn (no answer, no
   // thread of a question, no question replaced, the same people): drawn and
   // added, not the whole feed again.
-  const added = feed && feed.room === room && feed.sig === feedSig(st) && dayKey === new Date().toDateString() && st.entries[feed.count - 1]?.id === feed.lastId ? st.entries.slice(feed.count) : null;
+  // The page reads a room's newest 300: in a longer room each new entry lets the oldest go. Those stay drawn, till
+  // 300 of them have gathered; an entry come mid-log, or one gone, draws the feed anew.
+  const drawn = feed && feed.room === room && feed.sig === feedSig(st) && dayKey === new Date().toDateString() ? feed.ids : null;
+  const at = drawn ? st.entries.findLastIndex(v => v.id === drawn.at(-1)) : -1, gone = drawn ? drawn.length - at - 1 : 0;
+  const added = at >= 0 && gone >= 0 && gone <= 300 && st.entries.slice(0, at + 1).every((v, i) => v.id === drawn[gone + i]) ? st.entries.slice(at + 1) : null;
   // A task's start or end of an agent that is no loop, a card's change and a pin are lines of their own, drawn on
   // the end as well: in a busy room they come every few seconds, and the whole feed drawn again for each froze a
   // weak machine's scroll.
@@ -3516,10 +3520,10 @@ function renderFeed(st) {
       if (v.kind === 'task' && !v.body.task) feed.titles[v.id] = v.body.text;
       log.append(...feed.draw(v, st.entries));
     }
-    [feed.count, feed.lastId] = [st.entries.length, st.entries.at(-1).id];
+    feed.ids.push(...added.map(v => v.id));
     settle(st);
     stackLines();
-    if (atEnd) log.scrollTop = log.scrollHeight;
+    if (atEnd) endNow();
     $('#down').hidden = atEnd;
     return;
   }
@@ -3532,11 +3536,21 @@ function renderFeed(st) {
     return;
   }
   const {items, draw, askIds, titles, kindOf} = feedOf(st);
-  feed = {room, count: st.entries.length, lastId: st.entries.at(-1)?.id, sig: feedSig(st), draw, askIds, titles, kindOf};
+  feed = {room, ids: st.entries.map(v => v.id), sig: feedSig(st), draw, askIds, titles, kindOf};
   const fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
+  // A reader back in the feed keeps their place: the first entry in sight stands where it stood. And an entry out
+  // of sight is as tall as it was until it is drawn again: each at the height of one not yet seen, the feed stood
+  // elsewhere, and moved under its reader as they came into sight.
+  // A line with no entry of its own (a day, a card's change) is known by the entry before it.
+  const keyed = lis => { let last = '', n = 0; return lis.map(li => [li.dataset.id ? (n = 0, last = li.dataset.id) : `${last}+${++n}`, li]); };
+  const tall = new Map(keyed([...log.children]).map(([k, li]) => [k, li.offsetHeight]));
+  const top = log.getBoundingClientRect().top, held = atEnd || loadingOlder ? null : [...log.querySelectorAll(':scope > li[data-id]')].find(li => li.getBoundingClientRect().bottom > top), heldAt = held?.getBoundingClientRect().top;
+  for (const [k, li] of keyed(items)) if (tall.get(k)) li.style.containIntrinsicBlockSize = `auto ${tall.get(k)}px`;
   log.replaceChildren(...items);
+  const again = held && log.querySelector(`:scope > li[data-id="${CSS.escape(held.dataset.id)}"]`);
+  if (again) { log.scrollTop += again.getBoundingClientRect().top - heldAt; lastTop = log.scrollTop; }
   if (typing) { // the same answer field, focused where the caret was
     const inp = log.querySelector(`input[data-ask="${CSS.escape(typing.dataset.ask)}"]`);
     if (inp) { inp.focus({preventScroll: true}); inp.setSelectionRange(typing.selectionStart, typing.selectionEnd); }
@@ -3545,7 +3559,7 @@ function renderFeed(st) {
   settle(st);
   stackLines();
   reopen();
-  if (atEnd) { stick = true; log.classList.remove('back'); log.scrollTop = log.scrollHeight; }
+  if (atEnd) { stick = true; log.classList.remove('back'); endNow(); }
   $('#down').hidden = atEnd;
 }
 // feedOf draws a room's entries as its feed shows them. pane: a thread's, in its pane: all of them there, the feed's
@@ -3791,7 +3805,7 @@ function showPending(body) {
   pending.push(p);
   log.append(...nodes);
   stackLines();
-  if (atEnd) log.scrollTop = log.scrollHeight;
+  if (atEnd) endNow();
   return p;
 }
 const dropPending = p => { pending = pending.filter(q => q !== p); p.nodes.forEach(n => n.remove()); };
@@ -4397,11 +4411,11 @@ function dock() {
   $('main').style.setProperty('--dock', h + 'px');
   // The box came or went: the end moves at once, and what moved glides from where it stood.
   if (toggled) {
-    if (stick) log.scrollTop = log.scrollHeight;
+    if (stick) endNow();
     if (!$('#composer').classList.contains('sent')) glideFrom(ref, y); // sent, morphSent glides it: its message came in the same moment
     return;
   }
-  if (h > was && stick) log.scrollTop = log.scrollHeight;
+  if (h > was && stick) endNow();
 }
 // glideFrom: the feed moved at once; ref, at y a moment ago, glides from there to where it stands now,
 // drawn by the GPU, not laid out each frame. A feed short of the window has not moved: nothing glides.
@@ -4904,7 +4918,7 @@ function setView(v) {
   for (const b of $('#viewSeg').children) { b.classList.toggle('on', b.dataset.v === v); b.setAttribute('aria-selected', String(b.dataset.v === v)); }
   if (docs) { use(mainBox); if (lastSt?.name === room) drawDocs(lastSt); }
   else if (feedDue && lastSt?.name === room) show(lastSt);
-  else if (stick) log.scrollTop = log.scrollHeight;
+  else if (stick) endNow();
 }
 for (const b of $('#viewSeg').children) { // the page opens on the talk: that tab lit from the start, not only after a room is picked
   b.textContent = T[b.dataset.v + 'Tab'];
@@ -7522,7 +7536,7 @@ $('#composer').onsubmit = async e => {
   let v = up.v;
   if (answering) {
     if (await answerWith(answering, v, files)) {
-      clearBox(mainBox); answering = null; placeholder(); $('#log').scrollTop = $('#log').scrollHeight;
+      clearBox(mainBox); answering = null; placeholder(); endNow();
       mainBox.text.blur();
     }
     ready(mainBox);
@@ -7539,7 +7553,7 @@ $('#composer').onsubmit = async e => {
     for (const n of kept) for (const i of n.nodeName === 'IMG' ? [n] : n.querySelectorAll?.('img') || []) URL.revokeObjectURL(i.src);
     pickSpot('');
     if (!p) {
-      clearBox(mainBox); $('#log').scrollTop = $('#log').scrollHeight;
+      clearBox(mainBox); endNow();
       sent = was;
       setTimeout(() => { if (sent === was) { sent = null; if (!t.firstChild) t.blur(); } }, 1500); // no message to turn into: the box slides away
     }
@@ -7675,6 +7689,10 @@ let stick = true; // the reader is at the newest: the feed keeps them there as i
 let lastTop = 0; // where the feed stood at its last scroll
 let dayOff;
 let scrolledAt = 0, feedLater; // when the reader last scrolled: the feed is not drawn anew under them
+// endNow: the page puts the feed at its newest, and where it then stands is where the reader's next scroll is
+// measured from. A feed drawn anew is shorter until its pictures load: it stood lower than at the last scroll heard,
+// which read as the reader going back, and the pictures then grew with nothing keeping them at the end.
+function endNow() { log.scrollTop = log.scrollHeight; lastTop = log.scrollTop; }
 log.onscroll = () => {
   scrolledAt = performance.now();
   if (logKept) { logKept = false; lastTop = log.scrollTop; return; } // the page kept the talk's newest in place: no reader's scroll
@@ -7697,11 +7715,17 @@ log.onscroll = () => {
   pill.classList.toggle('on', !stick && !!day);
   dayOff = setTimeout(() => pill.classList.remove('on'), 1200);
 };
-const toEnd = () => { if (stick) log.scrollTop = log.scrollHeight; };
+const toEnd = () => { if (stick) endNow(); };
 let logH = log.clientHeight, logKept = false; // the talk's height as last seen: a scheme's talk, shrinking or growing, keeps its newest where it stood
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
 new ResizeObserver(() => { const d = log.clientHeight - logH; logH = log.clientHeight; if (stick) toEnd(); else if (d && $('main').classList.contains('scheme')) { logKept = true; log.scrollTop -= d; } }).observe(log, {box: 'border-box'}); // the window resized, or a scheme's talk; not its padding, which dock() moves to the end itself
-$('#down').onclick = () => log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
+// The way down runs past entries not drawn yet, each a guess at its height until seen: the glide ends short of the
+// end by what they grew, so it ends with a step to the end itself, unless the reader turned back meanwhile.
+$('#down').onclick = () => {
+  const from = log.scrollTop;
+  log.scrollTo({top: log.scrollHeight, behavior: 'smooth'});
+  log.addEventListener('scrollend', () => { if (log.scrollTop > from) { stick = true; log.classList.remove('back'); endNow(); $('#down').hidden = true; } }, {once: true});
+};
 // The island's modes: an invite, a read-only link, putting the room away —
 // shown in the header itself in place of the room's name, the island growing
 // to hold them. The same button, Esc or a press elsewhere brings the name back.

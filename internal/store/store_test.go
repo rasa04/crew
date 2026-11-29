@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1680,4 +1681,33 @@ func TestTitleIsShort(t *testing.T) {
 		t.Fatal("a title of two lines passed")
 	}
 	mustPost(t, s, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": strings.Repeat("я", 64)}})
+}
+
+// A room's members come in one order at every read, agents and loops by
+// name together: the page draws the feed anew when the members change, and an
+// order that changed from read to read had it drawn anew at every event.
+func TestMembersInOneOrder(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	want := []string{"alice"} // the room's human, before the rest
+	for i := range 12 {
+		name, kind := fmt.Sprintf("m%02d", i), []string{"agent", "loop"}[i%2]
+		if _, err := s.join(name, kind); err != nil {
+			t.Fatal(err)
+		}
+		mustPost(t, s, name, "r1", "msg", fold.MsgBody{Text: "here"})
+		want = append(want, name)
+	}
+	for range 50 {
+		st, err := s.RoomState("r1", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, m := range st.Members {
+			got = append(got, m.Name)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("members %v, want %v", got, want)
+		}
+	}
 }

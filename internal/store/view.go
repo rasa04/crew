@@ -344,10 +344,12 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		m.Listening = s.listening(m.Name, name)
 		st.Members = append(st.Members, m)
 	}
+	// People first, then the rest by name, the same at every read: the page
+	// draws a feed anew when its room's members change.
 	sort.Slice(st.Members, func(i, j int) bool {
 		a, b := st.Members[i], st.Members[j]
-		if a.Kind != b.Kind {
-			return a.Kind == "human"
+		if ah, bh := a.Kind == "human", b.Kind == "human"; ah != bh {
+			return ah
 		}
 		return a.Name < b.Name
 	})
