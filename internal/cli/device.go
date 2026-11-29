@@ -1,0 +1,260 @@
+package cli
+
+// Commands on this device: its page's password, its share links, its peers,
+// its daemon's restart and the files nothing names.
+
+import (
+	"bufio"
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rasa04/crew/internal/api"
+	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/journal"
+	"github.com/rasa04/crew/internal/peer"
+	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
+)
+
+func gcCmd(dir string, yes bool) error {
+	if yes && inAgent() {
+		return errors.New("deleting files is the human's decision: run crew gc --yes in a terminal of your own")
+	}
+	n, size, err := store.GC(dir, yes, time.Now())
+	if err != nil {
+		return err
+	}
+	mb := float64(size) / (1 << 20)
+	if yes {
+		fmt.Printf("deleted %d files, %.1f MB\n", n, mb)
+	} else {
+		fmt.Printf("%d files, %.1f MB: no entry or avatar names them, older than a day; crew gc --yes deletes them\n", n, mb)
+	}
+	return nil
+}
+
+// passwordCmd: crew password sets the username and password other devices
+// sign in to the page by; every session open ends.
+func passwordCmd(c *client.Client) error {
+	if inAgent() {
+		return errors.New("the password to Crew is the human's: run crew password in a terminal of your own")
+	}
+	var acct struct{ User string }
+	if err := c.Get("/api/account", &acct); err != nil {
+		return err
+	}
+	in := bufio.NewReader(os.Stdin)
+	fmt.Fprintf(os.Stderr, "Username [%s]: ", acct.User)
+	user, _ := in.ReadString('\n')
+	user = cmp.Or(strings.TrimSpace(user), acct.User)
+	pass, again := readSecret(in, "Password: "), readSecret(in, "Again: ")
+	if pass != again {
+		return errors.New("the two passwords differ")
+	}
+	if err := c.Post("/api/account", map[string]string{"user": user, "password": pass}, nil); err != nil {
+		return err
+	}
+	var urls []string
+	c.Get("/api/addresses", &urls)
+	fmt.Printf("set: sign in as %s at %s\n", user, strings.Join(urls, " "))
+	return nil
+}
+
+// readSecret reads a line with the terminal's echo off, where stty turns it off.
+func readSecret(in *bufio.Reader, prompt string) string {
+	fmt.Fprint(os.Stderr, prompt)
+	stty := func(arg string) error { c := exec.Command("stty", arg); c.Stdin = os.Stdin; return c.Run() }
+	if stty("-echo") == nil {
+		defer func() { stty("echo"); fmt.Fprintln(os.Stderr) }()
+	}
+	s, _ := in.ReadString('\n')
+	return strings.TrimRight(s, "\r\n")
+}
+
+// shareCmd: crew share ROOM, crew share stop ROOM, or crew shares, as cmd says.
+func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) error {
+	// Showing a room to someone outside your devices is the human's call.
+	if inAgent() {
+		return errors.New("sharing a room is the human's decision: run crew share in a terminal of your own (a ! command in Claude Code runs inside the agent's session and counts as the agent)")
+	}
+	if cmd == "shares" {
+		var all []api.Share
+		if err := c.Get("/api/shares", &all); err != nil {
+			return err
+		}
+		for _, sh := range all {
+			fmt.Printf("%s until %s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"))
+		}
+		return nil
+	}
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	if pos[0] == "stop" && len(pos) == 2 {
+		var out struct{ Stopped int }
+		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
+			return err
+		}
+		fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
+		return nil
+	}
+	hours, _ := strconv.ParseFloat(fl["hours"], 64)
+	var out struct {
+		Until int64
+		Urls  []string
+	}
+	if err := c.Post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
+		return err
+	}
+	fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
+	for _, u := range out.Urls {
+		fmt.Println("  " + u)
+	}
+	return nil
+}
+
+// peerCmd shows or edits peers.json; edits restart the daemon to apply.
+func peerCmd(c *client.Client, dir string, pos []string) error {
+	if len(pos) == 0 {
+		var out struct {
+			Name   string
+			Pub    string
+			Config peer.Config
+			Peers  []peer.State
+		}
+		if err := c.Get("/api/peers", &out); err != nil {
+			return err
+		}
+		fmt.Printf("this device: %s %s\n", out.Name, out.Pub)
+		if out.Config.Listen != "" {
+			fmt.Printf("listening on %s for %d key(s)\n", out.Config.Listen, len(out.Config.Allow))
+		}
+		for _, p := range out.Peers {
+			state := "connected"
+			if !p.Connected {
+				state = "down: " + p.Error
+			}
+			fmt.Printf("peer %s %s… %s", p.Addr, journal.Short(p.Pub), state)
+			if p.LastSync > 0 {
+				fmt.Printf(", last sync %s", time.UnixMilli(p.LastSync).Format("15:04:05"))
+			}
+			if p.Build != "" {
+				fmt.Printf(", build %s", p.Build)
+			}
+			if p.Room != "" {
+				fmt.Printf("; %s's room %s, by invite", p.Name, p.Room)
+			}
+			fmt.Println()
+		}
+		for _, g := range out.Config.Guests {
+			fmt.Printf("guest %s with agent %s in %s, by invite\n", g.Name, g.AgentName, g.Room)
+		}
+		return nil
+	}
+	cfg, err := peer.LoadConfig(dir)
+	if err != nil {
+		return err
+	}
+	arg := func(i int) (string, error) {
+		if len(pos) <= i {
+			return "", fmt.Errorf("peer %s needs %d argument(s)", pos[0], i)
+		}
+		return pos[i], nil
+	}
+	key := func(i int) (string, error) {
+		pub, err := arg(i)
+		if err == nil && !journal.IsHexID(pub, 64) {
+			err = errors.New("a key is 64 hex characters, see `crew peer` on the other device")
+		}
+		return pub, err
+	}
+	switch pos[0] {
+	case "invite":
+		var out struct{ Code string }
+		if err := c.Post("/api/peer/invite", nil, &out); err != nil {
+			return err
+		}
+		fmt.Printf("on your other device, within 15 minutes, once:\n  crew peer join %s\n", out.Code)
+		return nil
+	case "join":
+		code, err := arg(1)
+		if err != nil {
+			return err
+		}
+		var d peer.Dial
+		if err := c.Post("/api/peer/join", map[string]string{"code": code}, &d); err != nil {
+			return err
+		}
+		fmt.Printf("joined %s at %s; restarting the daemon\n", cmp.Or(d.Name, journal.Short(d.Pub)+"…"), d.Addr)
+		return restart(c, dir)
+	case "listen":
+		a, err := arg(1)
+		if err != nil {
+			return err
+		}
+		if a == "off" {
+			a = ""
+		}
+		cfg.Listen = a
+	case "allow":
+		pub, err := key(1)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(cfg.Allow, pub) {
+			cfg.Allow = append(cfg.Allow, pub)
+		}
+	case "dial":
+		addr, err := arg(1)
+		if err != nil {
+			return err
+		}
+		pub, err := key(2)
+		if err != nil {
+			return err
+		}
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
+		cfg.Dial = append(cfg.Dial, peer.Dial{Addr: addr, Pub: pub})
+	case "drop":
+		pub, err := arg(1)
+		if err != nil {
+			return err
+		}
+		cfg.Allow = slices.DeleteFunc(cfg.Allow, func(k string) bool { return k == pub })
+		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
+	default:
+		return fmt.Errorf("unknown peer command %q", pos[0])
+	}
+	if err := peer.SaveConfig(dir, cfg); err != nil {
+		return err
+	}
+	fmt.Println("saved; restarting the daemon")
+	return restart(c, dir)
+}
+
+// restart stops the daemon and dials a new one, which reads peers.json.
+func restart(c *client.Client, dir string) error {
+	if err := c.Post("/api/stop", nil, nil); err != nil {
+		return err
+	}
+	// The old daemon lets go of its lock last; a new one started before that
+	// finds it taken and quits. A managed daemon is brought back by its
+	// service manager, and Dial waits for that.
+	for range 100 {
+		if f, err := platform.LockFile(filepath.Join(dir, "lock")); err == nil {
+			f.Close()
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	_, err := client.Dial(dir)
+	return err
+}

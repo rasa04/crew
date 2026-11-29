@@ -1,0 +1,220 @@
+package cli
+
+// Commands on rooms: read and write them, their cards, leases, mutes and pins.
+
+import (
+	"cmp"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store"
+)
+
+func roomsCmd(c *client.Client) error {
+	var rooms []store.RoomInfo
+	if err := c.Get("/api/rooms", &rooms); err != nil {
+		return err
+	}
+	var archived []string
+	for _, r := range rooms {
+		if r.Archived {
+			archived = append(archived, r.Name)
+			continue
+		}
+		fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
+			r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+		if r.Deaf {
+			fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
+		}
+	}
+	if len(archived) > 0 {
+		fmt.Printf("archived: %s\n", strings.Join(archived, ", "))
+	}
+	return nil
+}
+
+func readCmd(c *client.Client, pos []string, fl map[string]string) error {
+	if err := need("read", pos, 1); err != nil {
+		return err
+	}
+	if fl["thread"] != "" {
+		vs, err := c.Thread(pos[0], fl["thread"])
+		if err != nil {
+			return err
+		}
+		for _, v := range vs {
+			fmt.Println(client.Wrote(v))
+		}
+		return nil
+	}
+	n, _ := strconv.Atoi(cmp.Or(fl["n"], "30")) // not a number: the daemon's default
+	st, err := c.Room(pos[0], n)
+	if err != nil {
+		return err
+	}
+	fmt.Print(client.RoomText(st))
+	return nil
+}
+
+func sendCmd(c *client.Client, as string, pos []string, fl map[string]string) error {
+	if err := need("send", pos, 2); err != nil {
+		return err
+	}
+	text := said(pos[1:])
+	paths := blob.Pictured(text, list(fl["file"]))
+	files, err := blob.Attach(c.Dir, paths)
+	if err != nil {
+		return err
+	}
+	text = blob.PlaceAttached(text, paths, files)
+	return wrote(c.Write(as, pos[0], "msg", fold.MsgBody{Text: text, To: list(fl["to"]), Thread: fl["thread"], Files: files, Edits: fl["edits"]}))
+}
+
+// cardCmd shows a room's card, or sets fields given as key=value.
+func cardCmd(c *client.Client, as string, pos []string) error {
+	if err := need("card", pos, 1); err != nil {
+		return err
+	}
+	if len(pos) == 1 {
+		st, err := c.Room(pos[0], 1)
+		if err != nil {
+			return err
+		}
+		fmt.Print(client.CardText(st.Card) + client.PlaceText(st))
+		return nil
+	}
+	fields, err := kv(pos[1:])
+	if err != nil {
+		return err
+	}
+	return wrote(c.Write(as, pos[0], "card", fold.CardBody{Fields: fields}))
+}
+
+// roomCmd: crew room new TITLE opens a room people know by its title alone: its name is a random id the page does not
+// show, and the title is its topic.
+func roomCmd(c *client.Client, as string, pos []string) error {
+	if len(pos) < 2 || pos[0] != "new" {
+		return errors.New("usage: crew room new TITLE")
+	}
+	title := strings.Join(pos[1:], " ")
+	if utf8.RuneCountInString(title) > fold.TitleMax {
+		return fmt.Errorf("a room's title is at most %d characters", fold.TitleMax)
+	}
+	id := make([]byte, 6)
+	rand.Read(id)
+	name := hex.EncodeToString(id)
+	if _, err := c.Write(as, name, "card", fold.CardBody{Fields: map[string]string{"topic": title}}); err != nil {
+		return err
+	}
+	fmt.Println(name)
+	return nil
+}
+
+// leaseCmd: crew lease or crew release, as cmd says.
+func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]string) error {
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	b := fold.LeaseBody{Op: "take", Note: fl["note"]}
+	if cmd == "release" {
+		b.Op = "release"
+	}
+	if len(pos) > 1 {
+		b.Res = pos[1]
+	}
+	if t := fl["ttl"]; t != "" && cmd == "lease" {
+		d, err := time.ParseDuration(t)
+		if err != nil {
+			return err
+		}
+		b.TTL = int64(d / time.Second)
+	}
+	if cmd == "lease" && fl["wait"] != "" {
+		return leaseWait(c, as, pos[0], b)
+	}
+	return wrote(c.Write(as, pos[0], "lease", b))
+}
+
+// muteCmd: mute, unmute, archive or unarchive, as cmd says.
+func muteCmd(c *client.Client, cmd, as string, pos []string) error {
+	if err := need(cmd, pos, 1); err != nil {
+		return err
+	}
+	kind := strings.TrimPrefix(cmd, "un")
+	if _, err := c.Write(as, pos[0], kind, fold.MuteBody{On: kind == cmd}); err != nil {
+		return err
+	}
+	fmt.Printf("%sd %s\n", cmd, pos[0])
+	return nil
+}
+
+// pinCmd is crew pin ROOM ID and crew unpin ROOM ID.
+func pinCmd(c *client.Client, cmd, as string, pos []string) error {
+	if err := need(cmd, pos, 2); err != nil {
+		return err
+	}
+	if _, err := c.Write(as, pos[0], "pin", fold.PinBody{Entry: pos[1], On: cmd == "pin"}); err != nil {
+		return err
+	}
+	fmt.Printf("%sned #%s in %s\n", cmd, strings.TrimPrefix(pos[1], "#"), pos[0])
+	return nil
+}
+
+// leaseWait takes a lease, and while it is busy waits for Crew to say it is
+// free and tries again.
+func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
+	var who struct {
+		Name string
+		Pos  uint64
+	}
+	if err := c.Get("/api/whoami", &who); err != nil {
+		return err
+	}
+	me, after, res := cmp.Or(as, who.Name), who.Pos, cmp.Or(b.Res, room)
+	for {
+		v, err := c.Write(as, room, "lease", b)
+		var busy *client.APIError
+		if err != nil && !errors.As(err, &busy) { // the daemon is restarting: wait it out too
+			c = c.Redial()
+			continue
+		}
+		if busy == nil || busy.Code != http.StatusConflict {
+			if err == nil {
+				fmt.Println(client.Line(v))
+			}
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
+		// Try again after every poll: another listener of the same name (the
+		// mod's watch) may have taken the "free" notice.
+		views, err := c.Wait(store.Filter{For: me, Room: room}, after, 50)
+		var refused *client.APIError
+		if errors.As(err, &refused) {
+			return err
+		}
+		if err != nil { // a daemon restart: wait it out as watch does, `lease --wait && job` must not fail on it
+			c = c.Redial()
+			continue
+		}
+		for _, v := range views {
+			after = max(after, v.Pos)
+			var m fold.MsgBody
+			json.Unmarshal(v.Body, &m)
+			if v.Kind == "notice" && !strings.HasPrefix(m.Text, res+" is free") {
+				fmt.Fprintln(os.Stderr, client.Line(v)) // delivered once: do not swallow it
+			}
+		}
+	}
+}
