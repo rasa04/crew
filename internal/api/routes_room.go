@@ -1,0 +1,252 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"time"
+
+	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/peer"
+	"github.com/rasa04/crew/internal/scheme"
+	"github.com/rasa04/crew/internal/store"
+)
+
+// roomRoutes: rooms as tools and the page read, write and listen to them.
+func (d *Daemon) roomRoutes(mux *http.ServeMux) {
+	s := d.Store
+	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.Rooms())
+	})
+	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.OpenAsks(s.Owner()))
+	})
+	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 {
+			limit = 50
+		}
+		st, err := s.RoomState(r.URL.Query().Get("name"), min(limit, 5000)) // the page reads further back as its reader scrolls up
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, withNow(d.Dir, st))
+	})
+	mux.HandleFunc("GET /api/thread", func(w http.ResponseWriter, r *http.Request) {
+		vs, err := s.Thread(r.URL.Query().Get("name"), r.URL.Query().Get("id"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, vs)
+	})
+	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
+		hits, err := s.Search(r.URL.Query().Get("name"), r.URL.Query().Get("q"), 500)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		writeJSON(w, hits)
+	})
+	// Files for messages: the page uploads one, then names it in a message.
+	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
+		ref, err := blob.Put(d.Dir, r.URL.Query().Get("name"), r.Body, "")
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, ref)
+	})
+	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, d.Dir) })
+	// A room's card scheme=auto:DIR: the page draws what is found under DIR now.
+	mux.HandleFunc("GET /api/scheme", func(w http.ResponseWriter, r *http.Request) {
+		home, _ := os.UserHomeDir()
+		root, err := scheme.Root(r.URL.Query().Get("root"), home)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		writeJSON(w, d.scheme(root, home))
+	})
+	// The human takes an agent or a finished loop out of a room.
+	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
+		pub := s.PubOf(q.Name)
+		if err := s.Leave(q.Room, q.Name); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"ok": true}, d.peers.DropGuest(q.Room, pub) // a guest's agent out is the guest let out
+	}))
+	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q store.PostReq) (any, error) {
+		if fromUI(r) {
+			q.As = ""
+		}
+		v, err := s.Post(q)
+		if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
+			return nil, status{http.StatusConflict, err}
+		}
+		return v, err
+	}))
+	mux.HandleFunc("GET /api/wait", func(w http.ResponseWriter, r *http.Request) {
+		f, after := filterOf(r, s)
+		timeout := 30 * time.Second
+		if t, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && t >= 0 {
+			timeout = min(time.Duration(t)*time.Second, 50*time.Second)
+		}
+		s.Heard(f, after)
+		backlog, sb := s.Subscribe(f, after)
+		defer s.Unsubscribe(sb)
+		if len(backlog) == 0 {
+			select {
+			case v, ok := <-sb.C:
+				if ok {
+					backlog = append(backlog, v)
+				}
+			case <-time.After(timeout):
+			case <-r.Context().Done():
+				return
+			}
+		}
+		writeJSON(w, backlog)
+	})
+	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
+		f, after := filterOf(r, s)
+		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		if s.Left(f.For) { // a watch its session left behind ends with it, not on the next reconnect
+			writeErr(w, http.StatusGone, fmt.Errorf("%s left Crew on this device: join again to get its events", f.For))
+			return
+		}
+		if f.Session != 0 && s.HeldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
+			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
+			return
+		}
+		serveWatch(w, r, s, f, after, func(v store.View) {
+			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
+				d.busy.Handed(f.For, v.ID, time.Now().UnixMilli())
+			}
+		})
+	})
+}
+
+// scheme: root's, built at most every ten seconds.
+func (d *Daemon) scheme(root, home string) scheme.Scheme {
+	d.schemeMu.Lock()
+	defer d.schemeMu.Unlock()
+	if d.schemeRoot == root && time.Since(d.schemeAt) < 10*time.Second {
+		return d.schemeOut
+	}
+	s := d.Store
+	l := scheme.Live{Dir: d.Dir, Roles: map[string]string{}, Known: s.Known, States: d.peers.States(), UIAddr: d.uiAddr}
+	for n, p := range fold.LoadPeople(d.Dir) {
+		if p.Role != "" {
+			l.Roles[n] = p.Role
+		}
+	}
+	for _, ri := range s.Rooms() {
+		if ri.Archived || ri.Responsible == "" {
+			continue
+		}
+		if ri.Step == "" {
+			continue
+		}
+		m := []string{ri.Responsible}
+		if st, err := s.RoomState(ri.Name, 1); err == nil {
+			for _, mv := range st.Members {
+				m = append(m, mv.Name)
+			}
+		}
+		l.Pipeline = append(l.Pipeline, m)
+	}
+	l.Peers, _ = peer.LoadConfig(d.Dir)
+	d.schemeRoot, d.schemeAt, d.schemeOut = root, time.Now(), scheme.Build(root, home, l)
+	return d.schemeOut
+}
+
+// withNow adds to a room's tasks where what their loops watch stands, as
+// each loop's watcher keeps it (loop.NowPath): every run of a loop is a task,
+// and only those shown read a file.
+func withNow(dir string, st *store.RoomState) *store.RoomState {
+	for i, t := range st.Tasks {
+		if fold.NameRe.MatchString(t.From) { // checked before it becomes a path: names come from other devices too
+			b, _ := os.ReadFile(loop.NowPath(dir, t.From))
+			st.Tasks[i].Now = string(b)
+		}
+	}
+	return st
+}
+
+// filterOf reads for/room/after; no after (or Last-Event-ID) means "from now".
+func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
+	q := r.URL.Query()
+	after := s.Pos()
+	a := q.Get("after")
+	if a == "" {
+		a = r.Header.Get("Last-Event-ID")
+	}
+	if n, err := strconv.ParseUint(a, 10, 64); err == nil {
+		after = n
+	}
+	session, _ := strconv.Atoi(q.Get("session"))
+	return store.Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
+}
+
+// serveWatch streams what matches f as server-sent events until the client
+// goes, telling sent (if any) of each event it got out.
+func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.Filter, after uint64, sent func(store.View)) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-store")
+	rc := http.NewResponseController(w)
+	backlog, sb := s.Subscribe(f, after)
+	defer s.Unsubscribe(sb)
+	s.Heard(f, after)
+	send := func(v store.View) error {
+		if f.Guest && fold.Service(v.Kind) {
+			v.Body = json.RawMessage(`{}`)
+		}
+		b, _ := json.Marshal(v)
+		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
+		if err == nil && v.Kind != "notice" {
+			s.Heard(f, v.Pos)
+		}
+		if err == nil && sent != nil {
+			sent(v)
+		}
+		return err
+	}
+	for _, v := range backlog {
+		if send(v) != nil {
+			return
+		}
+	}
+	if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
+		return
+	}
+	ping := time.NewTicker(25 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case v, ok := <-sb.C:
+			if !ok || send(v) != nil {
+				return
+			}
+		case <-ping.C:
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
+		if rc.Flush() != nil {
+			return
+		}
+	}
+}

@@ -172,7 +172,7 @@ var commands = map[string]command{
 	"mcp":    {local: true, run: func(x call) error { return mcp.Run(x.dir) }},
 	"gc":     {flags: []string{"yes"}, local: true, run: func(x call) error { return gcCmd(x.dir, x.fl["yes"] != "") }},
 	"rules": {local: true, run: func(call) error {
-		for _, p := range flow.Load(flow.Config()).Agent {
+		for _, p := range flow.Installed().Agent {
 			fmt.Println(p)
 		}
 		return nil
@@ -708,7 +708,7 @@ func personCmd(c *client.Client, pos []string) error {
 // fields, a secret only whether it is set, or with --env all of them as shell
 // exports; fields after the name set them.
 func settingCmd(c *client.Client, pos []string, fl map[string]string) error {
-	f := flow.Load(flow.Config())
+	f := flow.Installed()
 	if len(pos) == 0 {
 		for _, p := range f.Plugins {
 			for _, s := range p.Settings {

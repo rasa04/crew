@@ -204,6 +204,9 @@ func Load(config string) Flow {
 
 func read(p string) []byte { b, _ := os.ReadFile(p); return b }
 
+// Installed: the flow as the plugins installed now give it, read afresh: a plugin updated is seen without a restart.
+func Installed() Flow { return Load(Config()) }
+
 // OwnStart: as a plugin, the window Crew's own role, a task's developer, takes from its file in this repository,
 // found as the skill finds it, by the skill's link. Only the window: its model and effort are the page's for all.
 func OwnStart(config string) Plugin {
