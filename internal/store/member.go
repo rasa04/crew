@@ -1,0 +1,166 @@
+package store
+
+// Who is in a room: agents entering and leaving, another person's guests,
+// this person's devices, and the rights their writes are judged by.
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/journal"
+)
+
+// Leave takes an agent or a loop out of a room: room-wide messages stop
+// reaching it and the room stops listing it. Its name still reaches it, and
+// writing there again brings it back.
+func (s *Store) Leave(roomName, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.fold.Room(roomName)
+	if room == nil {
+		return fmt.Errorf("no room %q", roomName)
+	}
+	pub := s.fold.PubOf(name)
+	if !room.Members[pub] {
+		return fmt.Errorf("%s is not in %s", name, roomName)
+	}
+	if s.fold.Kinds[pub] == "human" {
+		return errors.New("people leave rooms themselves")
+	}
+	_, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.fold.Kinds[pub], Owner: s.fold.OwnerOf[pub], Left: true})
+	return err
+}
+
+// Admit lets another person's human and one agent of theirs into a room by
+// invite: the host vouches for both as guests, so its devices know them and
+// what they may do there. Their names must be new here: names are how
+// messages find their readers.
+func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.fold.Room(roomName)
+	if room == nil {
+		return fmt.Errorf("no room %q", roomName)
+	}
+	if room.ID != journal.RoomID(roomName) { // the guest's Crew finds the room by its name
+		return fmt.Errorf("%s is older than invites: start a new room for them", roomName)
+	}
+	them := []fold.MemberBody{{Pub: humanPub, Name: human, Kind: "human", Guest: true}, {Pub: agentPub, Name: agent, Kind: "agent", Owner: humanPub, Guest: true}}
+	for _, m := range them {
+		switch p := s.fold.PubOf(m.Name); {
+		case !fold.NameRe.MatchString(m.Name) || !journal.IsHexID(m.Pub, 64) || humanPub == agentPub:
+			return errors.New("bad name or key")
+		case s.fold.Mine(m.Pub):
+			return errors.New("that is a key of yours: invites are for other people")
+		case p != "" && p != m.Pub:
+			return fmt.Errorf("the name %q is taken in this room's Crew; join with an agent of another name", m.Name)
+		}
+	}
+	if err := s.ensureMember(room, s.fold.Owner); err != nil {
+		return err
+	}
+	for _, m := range them {
+		if _, err := s.append(room, s.fold.Owner, "member", m); err != nil {
+			return err
+		}
+	}
+	return s.vouch(room)
+}
+
+// Hosted tells whether a room is another person's, joined by their invite.
+func (s *Store) Hosted(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fold.Hosts[journal.RoomID(name)] != ""
+}
+
+// Host records that a room is another person's, joined by their invite: what
+// their key says there of who is on their side counts.
+func (s *Store) Host(roomName, pub string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fold.Hosts[journal.RoomID(roomName)] = pub
+	if room := s.fold.Rooms[journal.RoomID(roomName)]; room != nil {
+		s.fold.Rebuild(room)
+	}
+}
+
+// AddDevice counts a key as another device of this person's from now on, as
+// peers.json does at a restart: rooms it wrote in already are judged again.
+func (s *Store) AddDevice(pub string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.fold.Devices[pub] = true
+	for _, room := range s.fold.Rooms {
+		if _, wrote := room.Feeds[pub]; wrote {
+			s.fold.Rebuild(room)
+		}
+	}
+}
+
+// SaveRights saves the page's rights as their newest version.
+func (s *Store) SaveRights(r fold.Rights) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	at, err := fold.SaveRights(s.dir, r)
+	if err == nil {
+		s.refold(at)
+	}
+	return err
+}
+
+// MergeRights takes in the versions of rights another device of this
+// person's has; one dated ahead of this clock waits, as an entry would.
+func (s *Store) MergeRights(theirs []fold.RightsVersion) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ahead := s.now().Add(entrySkew).UnixMilli()
+	from, err := fold.MergeRights(s.dir, slices.DeleteFunc(theirs, func(v fold.RightsVersion) bool { return v.At > ahead }))
+	if from != 0 {
+		s.refold(from)
+	}
+	return err
+}
+
+// refold folds again the rooms where rights dated at may judge an entry
+// otherwise: those with a card or lease entry from then on.
+// ponytail: a holder here whose take this voids is not told; tell it as
+// lostLeases does if one goes on using what it lost.
+func (s *Store) refold(at int64) {
+	for _, room := range s.fold.Rooms {
+		if slices.ContainsFunc(room.Log, func(r *fold.Rec) bool { return r.TS >= at && (r.Kind == "card" || r.Kind == "lease") }) {
+			s.fold.Rebuild(room)
+		}
+	}
+}
+
+// Enter makes a local agent a member of rooms, creating missing ones, so the
+// room-wide messages there reach it without it writing first.
+func (s *Store) Enter(name string, rooms []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := s.fold.Idents[name]
+	if id == nil || id == s.fold.Owner {
+		return fmt.Errorf("%q is not an agent of this device", name)
+	}
+	for _, rn := range rooms {
+		rn = strings.TrimSpace(rn)
+		if err := fold.CheckName(rn); err != nil {
+			return err
+		}
+		room := s.fold.Room(rn)
+		if room == nil {
+			var err error
+			if room, err = s.createRoom(rn, id); err != nil {
+				return err
+			}
+		}
+		if err := s.ensureMember(room, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}

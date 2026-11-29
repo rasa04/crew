@@ -1,0 +1,309 @@
+package store
+
+// Who hears what: subscriptions, what wakes a participant, where its next
+// watch picks up, and notices, which are no entries.
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/rasa04/crew/internal/fold"
+)
+
+type Filter struct {
+	For  string
+	Room string
+	// Closes: an observer mirroring For's questions elsewhere (a bot, a
+	// notification) hears them close too — answered by anyone, For among
+	// them, or replaced — to close its copies.
+	Closes bool
+	// Session: the process the listener runs under (a watch's parent: the
+	// Claude Code session it listens for); 0 when unknown.
+	Session int
+	// Skip: a peer whose entries the listener leaves out, as they came from
+	// it; a catch-up from that peer then never fills the listener's buffer.
+	Skip string
+	// Folder: a folder link's reader hears the rooms of the folder this room heads, its folders' too, as they are now.
+	Folder string
+	// Guest: a share link's reader gets bookkeeping (member, mute, archive)
+	// as a bare event its page redraws on, not the keys those entries name.
+	Guest bool
+	// Since: entries older than this (ms) are left out — a share link
+	// without the room's history; 0 lets everything through.
+	Since int64
+}
+
+// Sub is a subscription: what matches its filter comes on C, which closes
+// when the subscriber falls too far behind.
+type Sub struct {
+	C  <-chan View
+	f  Filter
+	ch chan View
+}
+
+// hangUp ends every listener for name.
+func (s *Store) hangUp(name string) {
+	for sb := range s.subs {
+		if sb.f.For == name {
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+}
+
+// Listeners: the names someone here listens for, sorted; empty, not nil:
+// the page reads no list as a share link's, which is not told.
+func (s *Store) Listeners() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	on := map[string]bool{}
+	for sb := range s.subs {
+		if sb.f.For != "" {
+			on[sb.f.For] = true
+		}
+	}
+	return append([]string{}, slices.Sorted(maps.Keys(on))...)
+}
+
+// Subscribe returns what matched after pos and registers for what comes next,
+// atomically, so nothing slips between the two.
+func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var backlog []View
+	for _, r := range s.all[min(after, uint64(len(s.all))):] {
+		if s.match(f, r) {
+			backlog = append(backlog, s.view(r))
+		}
+	}
+	// Waiting notices go out once, whatever the cursor. They are dated at
+	// the cursor or the last entry handed out: a later date would move a
+	// cursor shared across rooms past entries it has not read.
+	if kept := s.mailbox[f.For][:0]; f.For != "" {
+		at := min(after, uint64(len(s.all)))
+		if len(backlog) > 0 {
+			at = backlog[len(backlog)-1].Pos
+		}
+		for _, v := range s.mailbox[f.For] {
+			if f.Room == "" || f.Room == v.Room {
+				v.Pos = at
+				backlog = append(backlog, v)
+			} else {
+				kept = append(kept, v)
+			}
+		}
+		s.mailbox[f.For] = kept
+	}
+	ch := make(chan View, 256)
+	sb := &Sub{C: ch, f: f, ch: ch}
+	s.subs[sb] = struct{}{}
+	return backlog, sb
+}
+
+// listening: someone here listens for name in room.
+func (s *Store) listening(name, room string) bool {
+	for sb := range s.subs {
+		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room) {
+			return true
+		}
+	}
+	return false
+}
+
+// HeldElsewhere: another session here listens for name, so a second session
+// must not take it (an orchestrator's name above all). A listener of unknown
+// session does not count, nor one of session 1: Git Bash on Windows gives a
+// native parent's $PPID as 1, whichever session it is.
+func (s *Store) HeldElsewhere(name string, session int) bool {
+	if session <= 1 {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sb := range s.subs {
+		if sb.f.For == name && sb.f.Session > 1 && sb.f.Session != session {
+			return true
+		}
+	}
+	return false
+}
+
+// Heard notes how far a listener for a name has read, so its next watch,
+// after a resume or a dead watch, picks up what came in between.
+func (s *Store) Heard(f Filter, pos uint64) {
+	if f.For == "" || f.Room != "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	end := uint64(len(s.all)) // a cursor past the end, given or kept, would skip what comes next
+	s.heard[f.For] = max(min(s.heard[f.For], end), min(pos, end))
+	s.heardAt[f.For] = s.now().UnixMilli()
+}
+
+// cursorAge: a name nobody listened to for longer starts from now. A month
+// away is past a vacation; a backlog older than that would wake its session
+// on stale news, which stays in the rooms to read.
+const cursorAge = 30 * 24 * time.Hour
+
+// Forget: what came for name before now is not replayed to its next listener: its cursor and waiting notices go,
+// as for a name lent to a new task.
+func (s *Store) Forget(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.heard, name)
+	delete(s.heardAt, name)
+	delete(s.mailbox, name)
+}
+
+// Resume is where a new listener for name starts: after what its last one
+// read, or now for a name nobody listened to, or nobody for cursorAge: what
+// came for it before now is then not replayed. Such cursors are dropped here.
+func (s *Store) Resume(name string) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for n, at := range s.heardAt {
+		if s.now().Sub(time.UnixMilli(at)) > cursorAge {
+			delete(s.heard, n)
+			delete(s.heardAt, n)
+		}
+	}
+	if p, ok := s.heard[name]; ok {
+		return min(p, uint64(len(s.all))) // one kept past the end (waits.json from before Heard stopped there)
+	}
+	return uint64(len(s.all))
+}
+
+func (s *Store) Unsubscribe(sb *Sub) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.subs, sb)
+	if _, ok := s.heard[sb.f.For]; ok && sb.f.Room == "" { // it listened until now
+		s.heardAt[sb.f.For] = s.now().UnixMilli()
+	}
+	// A wait returns its first event and leaves: notices queued behind it go
+	// back to the mailbox (entries are found again by cursor).
+	for {
+		select {
+		case v, ok := <-sb.ch:
+			if !ok {
+				return
+			}
+			if v.solo { // another listener has it otherwise
+				s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
+			}
+		default:
+			return
+		}
+	}
+}
+
+// publish never blocks the writer: a subscriber that fell 256 events behind is
+// dropped and reconnects from its last pos.
+func (s *Store) publish(r *fold.Rec) {
+	for sb := range s.subs {
+		if !s.match(sb.f, r) {
+			continue
+		}
+		select {
+		case sb.ch <- s.view(r):
+		default:
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+}
+
+// match decides what wakes a participant: messages and questions addressed to
+// it or, unless it is a loop, to all, and answers to its own questions. A room
+// the participant muted only lets through its own human and answers to its
+// questions.
+func (s *Store) match(f Filter, r *fold.Rec) bool {
+	if f.Skip != "" && r.Via == f.Skip || r.TS < f.Since {
+		return false
+	}
+	if f.Room != "" && r.Room.Name != f.Room || f.Folder != "" && !s.under(f.Folder, r.Room.Name) {
+		return false
+	}
+	if f.For == "" {
+		return true
+	}
+	if f.Closes && s.closesAskTo(r, f.For) {
+		return true
+	}
+	me := s.fold.PubOf(f.For)
+	if s.fold.SameHuman(r.Author, me) { // one's own words, from this device or another
+		return false
+	}
+	if s.fold.Hosts[r.Room.ID] != "" && !r.Room.Members[me] { // another person's room reaches only who was let in
+		return false
+	}
+	switch r.Kind {
+	case "msg", "ask":
+		if !slices.Contains(r.To, f.For) && !s.fold.Meant(r.To, me) && !(slices.Contains(r.To, "all") && r.Room.Members[me] && s.fold.Kinds[me] != "loop") {
+			return false
+		}
+		return !r.Room.Muted[me] || s.fold.SameHuman(r.Author, s.fold.OwnerOf[me])
+	case "answer":
+		var b fold.AnswerBody
+		if json.Unmarshal(r.Body, &b) == nil {
+			a := r.Room.Asks[b.Ask]
+			return a != nil && s.fold.SameHuman(a.Author, me) && a.ClosedBy == r.ID // an answer the fold dropped wakes no one
+		}
+	}
+	return false
+}
+
+// closesAskTo tells whether r closes a question to name: an answer to it, or
+// a question replacing it.
+func (s *Store) closesAskTo(r *fold.Rec, name string) bool {
+	var b struct {
+		Ask      string `json:"ask"`
+		Replaces string `json:"replaces"`
+	}
+	if (r.Kind != "answer" && r.Kind != "ask") || json.Unmarshal(r.Body, &b) != nil {
+		return false
+	}
+	a := r.Room.Asks[b.Ask]
+	if r.Kind == "ask" {
+		a = r.Room.Asks[b.Replaces]
+	}
+	return a != nil && s.asked(a, name)
+}
+
+// notice tells one local participant something that is not an entry: it is
+// not stored or synced. A listener hears it now; otherwise it waits in the
+// mailbox for the next wait or watch.
+func (s *Store) notice(roomName, pub, text string, toWait bool) {
+	b, _ := json.Marshal(fold.MsgBody{Text: text})
+	v := View{Pos: uint64(len(s.all)), Room: roomName, From: "crew", Kind: "notice", TS: s.now().UnixMilli(), Body: b}
+	name := s.fold.Names[pub]
+	var to, here []*Sub
+	for sb := range s.subs {
+		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == roomName) {
+			to = append(to, sb)
+			if sb.f.Room != "" {
+				here = append(here, sb)
+			}
+		}
+	}
+	if toWait && len(here) > 0 { // "free" is for the wait on this very room (lease --wait); a lost lease is for the session
+		to = here
+	}
+	v.solo = len(to) == 1
+	heard := false
+	for _, sb := range to {
+		select {
+		case sb.ch <- v:
+			heard = true
+		default:
+			close(sb.ch)
+			delete(s.subs, sb)
+		}
+	}
+	if !heard {
+		s.mailbox[name] = append(s.mailbox[name][max(0, len(s.mailbox[name])-19):], v)
+	}
+}

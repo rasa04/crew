@@ -37,6 +37,7 @@ type Card struct {
 	Lamport uint64
 	Author  string
 	Since   int64  // ms: when the step was taken up — its state word became what it is, wait and run one stretch; a note keeps it
+	At      int64  // ms: when it was last written, a note too
 	By      string // who set it last: the one at it now
 }
 
@@ -71,6 +72,8 @@ type Room struct {
 	ID       string
 	Name     string
 	Log      []*Rec
+	Said     int   // the entries people see: no service ones
+	Last     int64 // ms: the newest of them
 	Feeds    map[string]FeedHead
 	Members  map[string]bool
 	Card     map[string]Card
@@ -167,6 +170,9 @@ func (f *Fold) Apply(r *Rec) {
 			f.Missing[file] = true
 		}
 		room.Files[file] = max(room.Files[file], r.TS)
+	}
+	if !Service(r.Kind) {
+		room.Said, room.Last = room.Said+1, r.TS
 	}
 	// Another person's in the room talks there: its card, leases and name stay
 	// the host's, however its entries are ordered (RefoldGuests).
@@ -348,7 +354,7 @@ func (f *Fold) applyCard(room *Room, r *Rec) {
 		}
 		for k, v := range b.Fields {
 			if cur, ok := room.Card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.Lamport, cur.Author) {
-				c := Card{Val: v, Lamport: r.Lamport, Author: r.Author, Since: r.TS, By: f.Names[r.Author]}
+				c := Card{Val: v, Lamport: r.Lamport, Author: r.Author, Since: r.TS, At: r.TS, By: f.Names[r.Author]}
 				if ok && cur.Val != "" && v != "" && stateWord(cur.Val) == stateWord(v) {
 					c.Since = cur.Since
 				}

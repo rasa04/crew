@@ -7,7 +7,6 @@
 package fold
 
 import (
-	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
@@ -146,10 +145,4 @@ const TitleMax = 64
 // extraField: a field neither Crew, its plugins' flows nor their tracks know.
 func extraField(k string) bool {
 	return !slices.Contains(OwnFields, k) && !slices.Contains(CardFields, k) && !slices.Contains(TrackSteps, k)
-}
-
-// SetsTrack: whether a card entry's body sets a step of the track.
-func SetsTrack(body []byte) bool {
-	var b CardBody
-	return json.Unmarshal(body, &b) == nil && slices.ContainsFunc(TrackSteps, func(k string) bool { _, ok := b.Fields[k]; return ok })
 }
