@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,25 +26,28 @@ type Usage struct {
 	At    int64   `json:"at"`    // when it was counted, ms
 }
 
-var usageCache struct {
+// usageCache: today's count, and how far into each transcript it has read: a
+// transcript only grows, so a count reads what was added since the last one.
+var usageCache usageDay
+
+type usageDay struct {
 	sync.Mutex
-	day Usage
+	day  Usage
+	offs map[string]int64 // path → bytes counted, whole lines
+	seen map[uint64]bool  // a reply is written once per content block, with the same usage
 }
 
 const usageEvery = 5 * time.Minute
 
 // Today counts today at most once per usageEvery.
-// ponytail: rereads every transcript touched today, a second or so for a
-// busy day; keep per-file offsets if days grow past a few gigabytes.
 func Today() Usage {
 	usageCache.Lock()
 	defer usageCache.Unlock()
 	now := time.Now()
-	if d := usageCache.day; d.Day == now.Format("2006-01-02") && now.UnixMilli()-d.At < usageEvery.Milliseconds() {
+	if d := usageCache.day; d.Day == now.Format(time.DateOnly) && now.UnixMilli()-d.At < usageEvery.Milliseconds() {
 		return d
 	}
-	usageCache.day = countUsage(claudeDirs(), now)
-	return usageCache.day
+	return usageCache.count(claudeDirs(), now)
 }
 
 // claudeDirs: the projects directories of Claude Code profiles on this
@@ -58,31 +62,31 @@ func claudeDirs() []string {
 	return dirs
 }
 
-func countUsage(dirs []string, now time.Time) Usage {
+// count adds to the day what the transcripts under dirs got since the last
+// count; a new day starts from nothing.
+func (c *usageDay) count(dirs []string, now time.Time) Usage {
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	d := Usage{Day: now.Format("2006-01-02"), At: now.UnixMilli()}
-	seen := map[string]bool{} // a reply is written once per content block, with the same usage
-	done := map[string]bool{}
-	for _, dir := range dirs {
-		if done[dir] {
-			continue
-		}
-		done[dir] = true
+	if day := now.Format(time.DateOnly); c.day.Day != day {
+		c.day, c.offs, c.seen = Usage{Day: day}, map[string]int64{}, map[uint64]bool{}
+	}
+	d := &c.day
+	d.At = now.UnixMilli()
+	for _, dir := range slices.Compact(slices.Sorted(slices.Values(dirs))) {
 		filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
 			if err != nil || e.IsDir() || filepath.Ext(path) != ".jsonl" {
 				return nil
 			}
-			if info, err := e.Info(); err != nil || info.ModTime().Before(start) {
+			if info, err := e.Info(); err != nil || info.ModTime().Before(start) || info.Size() == c.offs[path] {
 				return nil
 			}
-			countFile(path, start, seen, &d)
+			c.offs[path] = countFile(path, c.offs[path], start, c.seen, d)
 			return nil
 		})
 	}
 	if all := d.Read + d.Write + d.Fresh; all > 0 {
 		d.Hit = float64(d.Read) / float64(all)
 	}
-	return d
+	return *d
 }
 
 // Only the model's replies carry usage; the rest (tool output, images) is
@@ -101,35 +105,44 @@ type tokenUsage struct {
 	} `json:"cache_creation"`
 }
 
-func countFile(path string, start time.Time, seen map[string]bool, d *Usage) {
+// countFile reads path on from off and says how far it got: the last line,
+// when not yet whole, is left for the next count. A file grown shorter was
+// written anew and is read from its start; seen keeps its replies from
+// counting twice.
+func countFile(path string, off int64, start time.Time, seen map[uint64]bool, d *Usage) int64 {
 	f, err := os.Open(path)
 	if err != nil {
-		return
+		return off
 	}
 	defer f.Close()
+	if fi, err := f.Stat(); err != nil || fi.Size() < off {
+		off = 0
+	}
+	f.Seek(off, io.SeekStart)
 	r := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := r.ReadBytes('\n')
-		if bytes.Contains(line, usageKey) {
-			var rec struct {
-				Timestamp time.Time `json:"timestamp"`
-				RequestID string    `json:"requestId"`
-				Message   struct {
-					ID    string      `json:"id"`
-					Usage *tokenUsage `json:"usage"`
-				} `json:"message"`
-			}
-			if json.Unmarshal(line, &rec) == nil && rec.Message.Usage != nil && !rec.Timestamp.Before(start) {
-				key := rec.Message.ID + "|" + rec.RequestID
-				if !seen[key] {
-					seen[key] = true
-					u := rec.Message.Usage
-					d.Read, d.Write, d.Fresh = d.Read+u.Read, d.Write+u.Write, d.Fresh+u.Input
-				}
-			}
-		}
 		if err != nil {
-			return
+			return off
+		}
+		off += int64(len(line))
+		if !bytes.Contains(line, usageKey) {
+			continue
+		}
+		var rec struct {
+			Timestamp time.Time `json:"timestamp"`
+			RequestID string    `json:"requestId"`
+			Message   struct {
+				ID    string      `json:"id"`
+				Usage *tokenUsage `json:"usage"`
+			} `json:"message"`
+		}
+		if json.Unmarshal(line, &rec) == nil && rec.Message.Usage != nil && !rec.Timestamp.Before(start) {
+			if key := replyKey(rec.Message.ID, rec.RequestID); !seen[key] {
+				seen[key] = true
+				u := rec.Message.Usage
+				d.Read, d.Write, d.Fresh = d.Read+u.Read, d.Write+u.Write, d.Fresh+u.Input
+			}
 		}
 	}
 }

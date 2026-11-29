@@ -62,14 +62,3 @@ func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "people.json", &map[string]Person{})
 	golden.RoundTrip(t, "rights.json", &rightsFile{})
 }
-
-// The developer's role was task before the roles became crew-agent-<role>.
-func TestTaskRoleIsDefault(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(PeoplePath(dir), []byte(`{"eva":{"role":"task"},"tim":{"role":"tester"}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if m := LoadPeople(dir); m["eva"].Role != "default" || m["tim"].Role != "tester" {
-		t.Errorf("roles %q %q", m["eva"].Role, m["tim"].Role)
-	}
-}

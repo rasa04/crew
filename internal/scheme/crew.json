@@ -35,6 +35,7 @@
 			"managed",
 			"push.json",
 			"shares.json",
+			"spent.gob",
 			"ui.token"
 		]
 	},
