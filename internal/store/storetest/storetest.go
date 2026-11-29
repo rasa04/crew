@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,16 +141,4 @@ func OpenFixture(t testing.TB) (*store.Store, string) {
 	}
 	t.Cleanup(func() { s.Close() })
 	return s, dir
-}
-
-// Steady orders a room's members by name past the humans: RoomState puts
-// humans first and leaves an agent and a loop in no order of their own.
-func Steady(st *store.RoomState) *store.RoomState {
-	slices.SortStableFunc(st.Members, func(a, b store.MemberView) int {
-		if (a.Kind == "human") != (b.Kind == "human") {
-			return map[bool]int{true: -1, false: 1}[a.Kind == "human"]
-		}
-		return strings.Compare(a.Name, b.Name)
-	})
-	return st
 }

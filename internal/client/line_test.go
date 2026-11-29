@@ -45,7 +45,7 @@ func TestFixtureLines(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out.WriteString(RoomText(storetest.Steady(st)))
+			out.WriteString(RoomText(st))
 			out.WriteString("card " + name + ":\n" + CardText(st.Card))
 		}
 		golden.Check(t, "lines.txt", strings.ReplaceAll(out.String(), dir, "$CREW_HOME"))

@@ -16,7 +16,6 @@ import (
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/golden"
-	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // A daemon on the fixture: the JSON the page reads a room and the rooms by,
@@ -52,7 +51,7 @@ func TestFixtureDaemon(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		api.WriteString("room " + golden.JSONLine(storetest.Steady(st)) + "\n")
+		api.WriteString("room " + golden.JSONLine(st) + "\n")
 	}
 	golden.Check(t, "api.txt", api.String())
 
