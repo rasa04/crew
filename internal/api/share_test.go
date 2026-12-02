@@ -338,3 +338,22 @@ func TestShareLinkGetsTheTrack(t *testing.T) {
 		t.Fatal("a link nobody made reads the flow")
 	}
 }
+
+// A thread opens by the link too, from where the link starts: the page asks for it when a reply's count is clicked.
+func TestShareLinkOpensAThread(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	root, err := c.Write("", "open", "msg", fold.MsgBody{Text: "root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Write("", "open", "msg", fold.MsgBody{Text: "reply", Thread: root.ID})
+	link := shareLink(t, d, c, "open")
+	if code, body := httpGet(t, link+"/api/thread?id="+root.ID); code != 200 || !strings.Contains(body, "root") || !strings.Contains(body, "reply") {
+		t.Fatalf("the thread by the link: %d %s", code, body)
+	}
+	c.Write("", "other", "msg", fold.MsgBody{Text: "elsewhere"})
+	if code, body := httpGet(t, link+"/api/thread?name=other&id="+root.ID); strings.Contains(body, "elsewhere") {
+		t.Fatalf("a room link read another room's thread: %d %s", code, body)
+	}
+}

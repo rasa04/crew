@@ -349,6 +349,25 @@ func (d *Daemon) shareRoutes() http.Handler {
 		st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
 		writeJSON(w, withNow(d.Dir, st))
 	}))
+	// A thread of the link's room, as much of it as the link shows: from its From on.
+	mux.HandleFunc("GET /s/{token}/api/thread", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
+		name, ok := in(r, sh)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		vs, err := s.Thread(name, r.URL.Query().Get("id"))
+		if err != nil {
+			writeErr(w, http.StatusNotFound, err)
+			return
+		}
+		vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.TS < sh.From })
+		if len(vs) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		writeJSON(w, vs)
+	}))
 	// A tab of the link says whether it is in sight: picked in its window, not only open.
 	mux.HandleFunc("POST /s/{token}/api/seen", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		var q struct {
