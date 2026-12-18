@@ -230,8 +230,17 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 			all.Agents[name] = v
 		}
 	}
+	// An agent leading several rooms, an epic's and then its subtask's, spends each moment in one: a room's count
+	// ends where the next room it leads began.
+	// shortcut: two rooms led side by side give the newer all after its start; split by the agent's own entries if that happens.
 	for room, l := range rooms {
-		all.Rooms[room] = spentIn(of[l.Agent], l.From, all.At)
+		to := all.At
+		for _, o := range rooms {
+			if o.Agent == l.Agent && o.From > l.From {
+				to = min(to, o.From)
+			}
+		}
+		all.Rooms[room] = spentIn(of[l.Agent], l.From, to)
 	}
 	return all, files
 }

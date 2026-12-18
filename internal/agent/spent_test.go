@@ -53,6 +53,12 @@ func TestSpent(t *testing.T) {
 	if got := all.Rooms["ABC-1"]; got != room {
 		t.Fatalf("room: %+v, want %+v", got, room)
 	}
+	// A room eva leads from -40 takes what she did after: the earlier room's count ends there.
+	two := map[string]store.Led{"ABC-1": rooms["ABC-1"], "ABC-2": {Agent: "eva", From: noon.Add(-40 * time.Minute).UnixMilli()}}
+	split, _ := countSpent([]string{dir}, two, known, &b, files, noon)
+	if a, b := split.Rooms["ABC-1"], split.Rooms["ABC-2"]; a.In != 15 || b.In != 1 || a.Work+b.Work != room.Work {
+		t.Fatalf("split: %+v and %+v", a, b)
+	}
 	day := all.Agents["eva"]
 	if day.In != 23 || day.Work != room.Work+60000 || len(all.Agents) != 1 {
 		t.Fatalf("eva's day: %+v; agents %v", day, all.Agents)

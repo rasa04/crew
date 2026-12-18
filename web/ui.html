@@ -2135,7 +2135,7 @@ const T = RU ? {
   settings: 'Настройки', theme: 'Тема', lang: 'Язык', auto: 'Авто', light: 'Светлая', dark: 'Тёмная',
   sortRooms: 'Порядок комнат', sortBy: {time: 'По времени', status: 'По статусу', name: 'По названию'},
   needsYou: 'Нужен ты', rooms: 'Комнаты', people: 'Участники', deafHead: 'Не в сети', leases: 'Аренды', chatTab: 'Чат', docsTab: 'Документация', docUp: 'в папке', docFields: 'Поля',
-  spent: 'Затраты', d: 'д', atWorkShort: 'В работе', tokensShort: 'Токены', price: 'Цена', unpriced: n => `${n} токенов моделей без известной цены — в цене их нет`, whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'комната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'комнаты' : 'комнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'},
+  spent: 'Затраты', d: 'д', atWorkShort: 'В работе', tokensShort: 'Токены', price: 'Цена', unpriced: n => `${n} токенов моделей без известной цены — в цене их нет`, whoSpent: 'Кто сколько', roomVsTree: (n, a) => `комната / с подкомнатами: ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'подкомната' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'подкомнаты' : 'подкомнат'}, ${a} ${a % 10 === 1 && a % 100 !== 11 ? 'агент' : [2, 3, 4].includes(a % 10) && ![12, 13, 14].includes(a % 100) ? 'агента' : 'агентов'}`, tokPart: {read: 'чтение кеша', write: 'запись в кеш', in: 'новый ввод', out: 'ответы агента'},
       dayTip: (t, c) => `сегодня ${t} в работе · ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
@@ -2208,7 +2208,7 @@ const T = RU ? {
   settings: 'Settings', theme: 'Theme', lang: 'Language', auto: 'Auto', light: 'Light', dark: 'Dark',
   sortRooms: 'Order of rooms', sortBy: {time: 'By time', status: 'By status', name: 'By name'},
   needsYou: 'Needs you', rooms: 'Rooms', people: 'People', deafHead: 'Offline', leases: 'Leases', chatTab: 'Chat', docsTab: 'Docs', docUp: 'in the folder of', docFields: 'Fields',
-  spent: 'Spent', d: 'd', atWorkShort: 'At work', tokensShort: 'Tokens', price: 'Price', unpriced: n => `${n} tokens of models with no known price are left out of it`, whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'}, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'},
+  spent: 'Spent', d: 'd', atWorkShort: 'At work', tokensShort: 'Tokens', price: 'Price', unpriced: n => `${n} tokens of models with no known price are left out of it`, whoSpent: 'Who spent what', roomVsTree: (n, a) => `room / with rooms under: ${n} room${n === 1 ? '' : 's'} under, ${a} agent${a === 1 ? '' : 's'}`, tokPart: {read: 'cache reads', write: 'cache writes', in: 'fresh input', out: 'agent output'},
       dayTip: (t, c) => `today ${t} at work · ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
@@ -8201,21 +8201,27 @@ async function loadSpent() {
   if (lastSt && lastSt.name === room) renderSpent();
 }
 // spentTree: what a room and every room under it cost together, when it has any under it with a cost: each room's
-// responsible agent once — counted from the earliest of its rooms, which holds what it spent in the later ones.
+// responsible agent once, its rooms summed — an agent's count in one room ends where its next room began
+// (spent.go) — and shown by the costliest of them.
 function spentTree(top) {
   const byName = new Map(allRooms.map(r => [r.name, r]));
   const upOf = n => { const r = byName.get(n); return r ? (r.folder !== n ? r.folder || '' : '') : n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : ''; };
   const under = n => { for (let u = upOf(n), i = 0; u && i < 16; u = upOf(u), i++) if (u === top) return true; return false; };
   const rooms = allRooms.filter(r => r.name === top || under(r.name));
   if (rooms.length < 2) return null;
-  const best = new Map(); // agent → its costliest room and its count
+  const keys = ['work', 'cost', 'in', 'write', 'read', 'out', 'usd', 'unpriced'];
+  const best = new Map(); // agent → its rooms summed, and the costliest of them
   for (const r of rooms) {
     const v = spent.rooms[r.name], who = r.responsible || r.name;
-    if (v && (v.work || v.cost) && !(best.get(who)?.v.cost >= v.cost)) best.set(who, {who, room: r, v});
+    if (!v || !(v.work || v.cost)) continue;
+    const x = best.get(who) || {who, room: r, top: -1, v: {}};
+    for (const k of keys) x.v[k] = (x.v[k] || 0) + (v[k] || 0);
+    if ((v.cost || 0) > x.top) [x.top, x.room] = [v.cost || 0, r];
+    best.set(who, x);
   }
   if (!best.size) return null;
   const sum = {rooms: rooms.length - 1, agents: best.size, list: [...best.values()].sort((a, b) => b.v.cost - a.v.cost)};
-  for (const k of ['work', 'cost', 'in', 'write', 'read', 'out', 'usd', 'unpriced']) sum[k] = sum.list.reduce((n, x) => n + (x.v[k] || 0), 0);
+  for (const k of keys) sum[k] = sum.list.reduce((n, x) => n + (x.v[k] || 0), 0);
   return sum;
 }
 // tok1: a count of tokens to a tenth, as the costs block writes all its figures.
