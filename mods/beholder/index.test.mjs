@@ -161,3 +161,49 @@ esac
   await post({ name: 'mcp__crew__leave', arguments: {} })
   assert.deepEqual(JSON.parse(readFileSync(join(tmp, 'dsh', 'storages', 'crew.json'), 'utf8')), {})
 })
+
+// harness: apply against a stand-in Beholder, with crew's stand-in at bin.
+function harness(t, bin, subagents = {}) {
+  const home = process.env.DSH_HOME
+  process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'crew-mod-'))
+  t.after(() => { if (home === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = home })
+  const hooks = {}, steered = [], logged = []
+  let dispose
+  apply({
+    on: (ev, fn) => { hooks[ev] = fn },
+    effect: fn => { dispose = fn() },
+    logger: { warn: l => logged.push(l) },
+    get: s => s === 'subagents' ? subagents : undefined,
+  }, { crewBin: bin })
+  t.after(() => dispose())
+  const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
+  const join_ = name => hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name }, agent: boss }, { isError: false }, async () => ({ kind: 'accept' }))
+  return { join: join_, steered, logged, dispose: () => dispose() }
+}
+
+// until: ok() within two seconds of real time, the timers under test being mocked.
+async function until(ok) {
+  for (const end = Date.now() + 2000; !ok() && Date.now() < end;) await new Promise(r => setImmediate(r))
+  assert.ok(ok())
+}
+
+test('a watch that was killed, or never started, is started again; one the mod ended is not', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  const runs = () => existsSync(join(tmp, 'runs')) ? readFileSync(join(tmp, 'runs'), 'utf8').length : 0
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => h.logged.some(l => l.includes('ENOENT'))) // no crew here yet: said, not thrown
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = watch ] || exit 0
+printf x >> "${tmp}/runs"
+[ "$(wc -c < "${tmp}/runs")" -gt 1 ] && exec sleep 5
+kill -9 $$
+`, { mode: 0o755 })
+  await until(() => { t.mock.timers.tick(5_000); return runs() === 1 })
+  await until(() => { t.mock.timers.tick(5_000); return runs() === 2 }) // killed: no exit code
+  h.dispose()
+  const quiet = Date.now() + 300
+  await until(() => { t.mock.timers.tick(5_000); return Date.now() > quiet })
+  assert.equal(runs(), 2)
+})

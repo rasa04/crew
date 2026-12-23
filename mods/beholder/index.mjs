@@ -125,7 +125,7 @@ export function apply(ctx, config = {}) {
   const beats = new Map() // a name → when it last said it was at work
   const said = new Map() // a name → its last busy report: the next goes after it, so an --off never overtakes
   const pending = new Map()
-  let watch = null, timer = null
+  let watch = null, timer = null, again = null
   const log = text => ctx.logger?.warn?.(`crew: ${text}`)
   const busy = (n, on) => said.set(n, (said.get(n) ?? Promise.resolve()).then(() =>
     new Promise(done => execFile(crew, ['busy', n, ...(on ? ['--for', '10m'] : ['--off'])], { timeout: 10_000 }, () => done()))))
@@ -207,10 +207,11 @@ export function apply(ctx, config = {}) {
       timer ??= setTimeout(deliver, GATHER_MS)
     })
     createInterface({ input: w.stderr }).on('line', line => log(line))
-    w.on('exit', code => {
+    w.on('error', e => log(`crew watch: ${e.message}`)) // it did not start; unheard, the error would end the app
+    w.on('close', code => {
       if (watch !== w) return
       watch = null
-      if (code) setTimeout(() => { if (!watch) listen() }, 5_000) // a blip: listen again
+      if (code !== 0) again = setTimeout(() => { if (!watch) listen() }, 5_000) // a blip, or it was killed: listen again
     })
   }
 
@@ -275,5 +276,11 @@ export function apply(ctx, config = {}) {
   // for one cancelled, or failed on a limit.
   const rest = agent => void nameOf(agent).then(n => { if (n && beats.delete(n)) busy(n, false) })
   ctx.on('agent/status', ({ agent, status }) => { if (status === 'idle') rest(agent) })
-  ctx.effect(() => () => { watch?.kill(); clearTimeout(timer) })
+  ctx.effect(() => () => {
+    const w = watch
+    watch = null // its end is ours: not to be started again
+    w?.kill()
+    clearTimeout(timer)
+    clearTimeout(again)
+  })
 }
