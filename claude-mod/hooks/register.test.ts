@@ -1409,14 +1409,15 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
 // command), its events coming a moment apart; a spawn under a name, slower
 // than that, answers deny or a new agent, listed first: only its
 // predecessor's retirement keeps the older from being picked.
-type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; unsent?: boolean; events: string[] }
+type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; unsent?: boolean; slow?: Promise<void>; events: string[] }
 function crowd(on: On, subs: Record<string, Sub>, agents = '') {
   quick(on)
   const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string; model?: string }[] = [], submitted: string[] = [], toasts: string[] = [], ran: string[][] = []
   const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-agent-task', status: s.status ?? 'idle' }))
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+  on('tool.call', { tool: 'SendMessage' }, async (_$, e) => {
     const to = String((e as { to?: unknown }).to)
+    await subs[to.replace(/^ag-/, '')]?.slow
     sent.push(to)
     if (subs[to.replace(/^ag-/, '')]?.unsent) return { result: { success: false, message: `${to} was not resumed, and your message was not delivered: this session has no room for another agent now` } } // no error to the engine
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
@@ -1482,6 +1483,21 @@ test('a successor starts on the model its name was given over its role\'s', asyn
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await until(() => expect(spawned.map(x => x.model)).toEqual(['fable']))
+})
+
+test('a subagent slow to take its events holds up no other\'s, nor the session\'s own', async ($, on) => {
+  let wake = () => {}
+  const slow = new Promise<void>(resolve => { wake = resolve })
+  const { sent, submitted } = crowd(on, {
+    'sub-1': { context: '40000', slow, events: ['09:00 [T-1] rasa → boss, sub-1: ало', '09:01 [T-1] rasa → sub-1: и ещё'] },
+    'sub-2': { context: '40000', events: ['09:00 [T-2] rasa → sub-2: go on', '09:02 [T-2] rasa → sub-2: and this'] },
+    boss: { events: ['09:00 [T-1] rasa → boss, sub-1: ало', '09:03 [T-3] rasa → boss: status?'] },
+  })
+  for (const name of ['boss', 'sub-1', 'sub-2']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await until(() => expect(sent).toEqual(['ag-sub-2', 'ag-sub-2']))
+  await until(() => expect(submitted.map(t => t.split('\n').slice(1))).toEqual([['09:00 [T-1] rasa → boss, sub-1: ало'], ['09:03 [T-3] rasa: status?']]))
+  wake()
+  await until(() => expect(sent).toEqual(['ag-sub-2', 'ag-sub-2', 'ag-sub-1', 'ag-sub-1'])) // its own one after another
 })
 
 test('a subagent gone from the list that a send does not wake gets a successor with the events, whatever its context', async ($, on) => {

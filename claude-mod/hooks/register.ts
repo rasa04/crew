@@ -117,7 +117,7 @@ type Mod = {
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
   helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
   followed: Set<string> // agent ids the mod woke, looked at each beat while they run (follow)
-  scanned?: number // when the session's subagent files were last read
+  scan?: { at: number; read: Promise<boolean> } // the last reading of the session's subagent files
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
   // A role's type (crew-editor) → the copy of its agent file registered with
   // the page's window for it, which a spawn of the role starts in its place
@@ -142,7 +142,8 @@ type Mod = {
   cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   untold: { text: string; told: () => void }[] // prompts the engine refused (tell), for the next that enters
-  flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
+  flushed: Promise<void> // the last flush, the next goes after it
+  turns: Map<string, Promise<unknown>> // name → the last thing done to its subagent (inTurn)
 }
 
 // warn says in the status line, once a load of the module, what the mod goes
@@ -526,13 +527,21 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   }
 }
 
+// inTurn: what is done to name's subagent goes one after another, as two at once would start two successors; the
+// other names' go on meanwhile: one gone from the list is waited for seconds (woke), and held up every agent's events.
+function inTurn<T>(m: Mod, name: string, act: () => Promise<T>): Promise<T> {
+  const turn = (m.turns.get(name) ?? Promise.resolve()).then(act)
+  m.turns.set(name, turn.catch(() => {}))
+  return turn
+}
+
 // compactOf: who asked, of a line that is a message saying `/compact` and nothing else, in a thread too.
 export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+: \/compact\s*(?:\(thread #\w+\)\s*)?$/.exec(line)?.[1]
 
 // compactAgent: the session's own name compacts its conversation, as /compact does; a subagent's successor starts
 // from its journal once its turn is over, however long, as when its context runs full. One successor for one agent: a
-// second ask while the first waits adds nothing, and the check and the start go among the flushes, one of which may
-// have woken the agent again or started its successor meanwhile.
+// second ask while the first waits adds nothing, and the check and the start go in the name's turn, after its events,
+// which may have woken the agent again or started its successor meanwhile.
 async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (name === m.self) {
     await $.session.compact()
@@ -544,14 +553,12 @@ async function compactAgent($: EngineInterface, m: Mod, name: string) {
   try {
     for (let done = false; !done;) {
       while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
-      const turn = m.flushed.then(async () => {
+      done = await inTurn(m, name, async () => {
         const list = await $.agent.list()
         if (atWork(list, s.id)) return false
         if (!m.retired.has(s.id)) await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')
         return true
       })
-      m.flushed = turn.then(() => {}, () => {})
-      done = await turn
     }
   } finally {
     m.compacting.delete(s.id)
@@ -806,9 +813,12 @@ async function toolDeny($: EngineInterface, m: Mod, agentId: string | undefined,
 // minute. A file it cannot read is passed over; files there and none read
 // means Claude Code's layout moved: said once, and such events go to the
 // orchestrator, as to no subagent.
-async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
-  if (m.scanned !== undefined && Date.now() - m.scanned < 60_000) return false
-  m.scanned = Date.now()
+function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
+  if (m.scan === undefined || Date.now() - m.scan.at >= 60_000) m.scan = { at: Date.now(), read: scanSubagents($, m) }
+  return m.scan.read
+}
+
+async function scanSubagents($: EngineInterface, m: Mod): Promise<boolean> {
   let dir: string, files: { name: string; mtimeMs: number }[]
   try {
     dir = `${await sessionDir($)}/subagents`
@@ -886,11 +896,15 @@ function heed($: EngineInterface, m: Mod, name: string, at: number[]) {
   })
 }
 
-// flush hands gathered events to their subagents; the orchestrator gets its
+// TRY_MS: how long the session's own events wait for the agents' to be taken, so that what comes to it comes in one
+// prompt, in order. Past it they go alone: an agent gone from the list is looked after for seconds.
+const TRY_MS = 300
+
+// flush hands gathered events to their subagents, all at once; the orchestrator gets its
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
-  const lines = [...m.pending], all = [...lines], perAgent = new Map<string, string[]>()
+  const lines = [...m.pending], perAgent = new Map<string, string[]>()
   m.pending.clear()
   for (const [line, names] of lines) {
     m.delivered.set(line, { at: Date.now(), names: new Set(names.keys()) })
@@ -903,40 +917,47 @@ async function flush($: EngineInterface, m: Mod) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const [line, names] = lines[i]
     if (human === undefined || compactOf(line) !== human) continue
-    for (const n of names.keys()) void compactAgent($, m, n).catch(() => {})
-    for (const n of names.keys()) perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
+    for (const [n, at] of names) {
+      void compactAgent($, m, n).catch(() => {})
+      perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
+      heed($, m, n, at)
+    }
     for (const [n, got] of perAgent) if (got.length === 0) perAgent.delete(n)
     lines.splice(i, 1)
   }
-  const taken = new Set<string>() // agents whose subagent took their events
-  for (const [agent, got] of perAgent) {
+  const taken = new Set<string>(), tried = new Set<string>() // agents whose subagent took their events; those that had their try
+  const hands = [...perAgent].map(([agent, got]) => inTurn(m, agent, async () => {
     const cut = got.some(l => urgent(l, human)) && await pinch($, m, agent)
-    if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) taken.add(agent)
-  }
-  const prompts = new Map<string, string[]>() // whose → lines, in the order they came
-  for (const [line, names] of lines) {
-    const agents = [...names.keys()].filter(n => n !== m.self)
-    const left = agents.filter(a => !taken.has(a)).sort()
-    const own = m.self !== undefined && names.has(m.self) && !toAll(line)
-    if (agents.length > 0 && left.length === 0 && !own) continue
-    const key = left.join(',')
-    prompts.set(key, [...(prompts.get(key) ?? []), line])
-  }
-  const told = new Map<string, Promise<void>>() // line → its prompt entered
-  for (const [key, got] of prompts) {
-    $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Crew events`)
-    const self = key === '' && !m.introduced && m.self !== undefined ? m.people.get(m.self) : undefined
-    if (self !== undefined) m.introduced = true
-    const entered = tell($, m, frame(got, key === '' ? [] : key.split(','), self, key === '' ? m.self : undefined))
-    for (const line of got) told.set(line, entered)
-  }
-  for (const [line, names] of all) {
-    for (const [n, at] of names) {
-      const prompt = taken.has(n) ? undefined : told.get(line)
-      if (prompt === undefined) heed($, m, n, at)
-      else void prompt.then(() => heed($, m, n, at))
+    if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) {
+      taken.add(agent)
+      for (const [, names] of lines) heed($, m, agent, names.get(agent) ?? [])
+    }
+    tried.add(agent)
+  }))
+  // give prompts the session with the lines of these agents that no subagent took and, asked to, its own.
+  const give = (agents: string[], own: boolean) => {
+    const prompts = new Map<string, typeof lines>() // whose → lines, in the order they came
+    for (const l of lines) {
+      const [line, names] = l, left = agents.filter(a => names.has(a) && !taken.has(a)).sort()
+      const mine = own && m.self !== undefined && names.has(m.self)
+      if (left.length > 0 || mine && (names.size === 1 || !toAll(line))) prompts.set(left.join(','), [...(prompts.get(left.join(',')) ?? []), l])
+      else if (mine) heed($, m, m.self!, names.get(m.self!)!) // left to its agents
+    }
+    for (const [key, got] of prompts) {
+      $.ui.toast(got.length === 1 ? got[0][0].slice(0, 120) : `${got.length} Crew events`)
+      const self = key === '' && !m.introduced && m.self !== undefined ? m.people.get(m.self) : undefined
+      if (self !== undefined) m.introduced = true
+      const whose = key === '' ? [] : key.split(',')
+      void tell($, m, frame(got.map(([line]) => line), whose, self, key === '' ? m.self : undefined)).then(() => {
+        for (const [, names] of got) for (const n of own && m.self !== undefined ? [m.self, ...whose] : whose) heed($, m, n, names.get(n) ?? [])
+      })
     }
   }
+  const all = Promise.allSettled(hands)
+  await Promise.race([all, new Promise<void>(resolve => { $.clock.after(TRY_MS, resolve) })])
+  const late = [...perAgent.keys()].filter(a => !tried.has(a))
+  give([...tried], true)
+  if (late.length > 0) void all.then(() => give(late, false))
 }
 
 // tell prompts the session. Once the person stopped it, the engine takes no plugin's prompt until they say something
@@ -1080,7 +1101,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
