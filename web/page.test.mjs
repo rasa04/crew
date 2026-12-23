@@ -679,6 +679,19 @@ test('on a phone with large letters the switch of a link stands clear of its hou
   assert.ok(hours.x + hours.width <= chip.x || hours.y + hours.height <= chip.y, JSON.stringify([hours, chip]));
 });
 
+test('on a phone on its side a thread and the panel keep clear of the notch', async t => {
+  const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {left: 47, right: 47, top: 0, bottom: 21}});
+  await page.setViewportSize({width: 844, height: 390});
+  const q = d.say('one', 'ann', 'msg', {text: 'a question'});
+  d.say('one', 'bob', 'msg', {text: 'an answer', thread: q.id});
+  await page.locator('#infoBtn').click();
+  assert.ok(await page.evaluate(() => $('#people').getBoundingClientRect().right) <= 844 - 47);
+  await page.evaluate(() => document.body.classList.remove('info'));
+  await page.locator('.threadLink').click();
+  assert.ok(await page.evaluate(() => Math.max($('#threadForm').getBoundingClientRect().right, $('#threadLog').getBoundingClientRect().right)) <= 844 - 47);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);

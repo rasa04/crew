@@ -2008,6 +2008,10 @@ body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 nav { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #composer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+@media (max-width: 1100px) { /* over the page's own padding: a phone on its side */
+  aside { padding-right: max(14px, env(safe-area-inset-right)); }
+  #threadPane { padding-right: env(safe-area-inset-right); } #threadForm { right: calc(12px + env(safe-area-inset-right)); }
+}
 /* Reduced motion: everything that moves holds still. */
 @media (prefers-reduced-motion: reduce) {
   .mood, .mood * { animation: none !important; } .mood.idle b:first-child { opacity: .8; }
