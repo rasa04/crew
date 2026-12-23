@@ -63,6 +63,10 @@ type Daemon struct {
 
 	loops *loop.Loops
 	busy  agent.Busy
+	heard struct { // the sessions that hold prompts, and when each was last seen listening
+		sync.Mutex
+		at map[string]time.Time
+	}
 	spent agent.Spend
 	push  *pusher
 	auth  *auth

@@ -123,7 +123,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 			d.push.look()
 		}
 		d.busy.ReadTranscripts()
-		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.busy.Asking(),
+		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.asking(),
 			"listening": s.Listeners()}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
 	})
 	// A session is about to show a permission prompt (its PermissionRequest
@@ -232,7 +232,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		// replayed to the new task. Else a new name.
 		var q struct{ Role string }
 		readJSON(r, &q)
-		listening, busy, asking, rooms, loops := s.Listeners(), d.busy.List(), d.busy.Asking(), s.Rooms(), d.loops.List()
+		listening, busy, asking, rooms, loops := s.Listeners(), d.busy.List(), d.asking(), s.Rooms(), d.loops.List()
 		open := map[string]bool{}
 		for _, r := range rooms {
 			open[r.Name] = !r.Archived
@@ -258,6 +258,29 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
 	}))
+}
+
+// asking: who waits on a permission prompt now. One whose session has not listened for a minute is left out: its
+// terminal was closed on the prompt, and no result will come to end it. A session that is back shows it again.
+func (d *Daemon) asking() map[string]agent.AskingNow {
+	out, on, now := d.busy.Asking(), d.Store.Listeners(), time.Now()
+	d.heard.Lock()
+	defer d.heard.Unlock()
+	was := d.heard.at
+	d.heard.at = map[string]time.Time{}
+	for n, a := range out {
+		if a.Host == "" { // not told whose session it is
+			continue
+		}
+		at, ok := was[a.Host]
+		if !ok || slices.Contains(on, a.Host) {
+			at = now
+		}
+		if d.heard.at[a.Host] = at; now.Sub(at) > time.Minute {
+			delete(out, n)
+		}
+	}
+	return out
 }
 
 // restartsSaid tells the orchestrator, in the room it answers for, that agents of some roles start otherwise now:

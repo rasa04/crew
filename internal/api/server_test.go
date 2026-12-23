@@ -562,6 +562,44 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 
 // The settings files kept here, read and written again, come out as they
 // were: no field renamed, dropped or added.
+// A session whose terminal was closed on a permission prompt never ends it: its agent does not wait for ever.
+func TestPromptOfAGoneSessionIsLetGo(t *testing.T) {
+	d, c := startTest(t)
+	d.Store.Join("orchestrator")
+	tr := filepath.Join(t.TempDir(), "s.jsonl")
+	os.WriteFile(tr, []byte(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"make"}}]}}`+"\n"), 0o600)
+	if err := c.Post("/api/busy", map[string]any{"name": "orchestrator", "for": 60, "transcript": tr}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Post("/api/asking", map[string]any{"transcript_path": tr, "tool_name": "Bash", "tool_input": map[string]any{"command": "make"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	asks := func() bool {
+		t.Helper()
+		var out struct{ Asking map[string]agent.AskingNow }
+		if err := c.Get("/api/busy", &out); err != nil {
+			t.Fatal(err)
+		}
+		return len(out.Asking) == 1
+	}
+	minutesAgo := func() {
+		d.heard.Lock()
+		d.heard.at["orchestrator"] = time.Now().Add(-2 * time.Minute)
+		d.heard.Unlock()
+	}
+	if !asks() {
+		t.Fatal("a prompt just shown is not told")
+	}
+	if minutesAgo(); asks() {
+		t.Fatal("a session gone two minutes still asks")
+	}
+	_, sub := d.Store.Subscribe(store.Filter{For: "orchestrator"}, 0)
+	defer d.Store.Unsubscribe(sub)
+	if minutesAgo(); !asks() {
+		t.Fatal("a session that listens is not asking")
+	}
+}
+
 func TestNoLoopsIsAnEmptyList(t *testing.T) {
 	_, c := startTest(t)
 	var out json.RawMessage
