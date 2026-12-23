@@ -359,7 +359,8 @@ func fit(name string, given map[string]json.RawMessage) (map[string]json.RawMess
 			} else if arg == "files" || arg == "options" { // a comma may be in one
 				v, _ = json.Marshal([]string{s})
 			} else {
-				v, _ = json.Marshal(strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }))
+				// A space parts names; a room called by a title of two words is refused whole, not made a room a word.
+				v, _ = json.Marshal(strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' && arg != "rooms" }))
 			}
 		}
 		out[arg] = v

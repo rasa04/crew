@@ -569,3 +569,19 @@ func TestMCPAnswerNamesItsRoom(t *testing.T) {
 		t.Fatalf("the room it names is where the question is looked for: %v", err)
 	}
 }
+
+// Rooms given as one string are told apart by commas alone: a room has no space in its name, so a title of two words
+// is refused as a list of it is, where the words of it were made two rooms.
+func TestMCPJoinMakesNoRoomOfEachWord(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"orchestrator","rooms":"Release notes"}`)); err == nil || !strings.Contains(err.Error(), `bad room name "Release notes"`) {
+		t.Errorf("a title for a room's name: %v", err)
+	}
+	if rs := d.Store.Rooms(); len(rs) != 0 {
+		t.Errorf("rooms made of its words: %+v", rs)
+	}
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"orchestrator","rooms":"r1, r2"}`)); err != nil || len(d.Store.Rooms()) != 2 {
+		t.Errorf("two rooms in one string: %v, %+v", err, d.Store.Rooms())
+	}
+}
