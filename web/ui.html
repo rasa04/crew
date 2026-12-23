@@ -4406,7 +4406,7 @@ function sure(at, q, note, yes, go) {
   ok.type = no.type = 'button';
   ok.onclick = () => { sureBox.hidePopover(); go(); };
   no.onclick = () => sureBox.hidePopover();
-  if (popAt(at, el('b', '', q), note ? el('p', '', note) : null, el('div', 'row', no, ok)) !== false) ok.focus();
+  if (popAt(at, el('b', '', q), ...note ? [el('p', '', note)] : [], el('div', 'row', no, ok)) !== false) ok.focus();
 }
 // --dock: how tall the floating composer stands, so the feed's end clears it.
 // The rows of agents at work hang over the feed under the header and take no

@@ -483,3 +483,9 @@ test('a phone shows the name of the room and every button of its island', async 
   await page.getByRole('tab', {name: 'Чат'}).click();
   await page.locator('#log').getByText('first words').waitFor();
 });
+
+test('a question over a button with nothing to add asks its question alone', async t => {
+  const {page} = await crew(t);
+  await page.locator('#people [aria-label$=": bob"]').click();
+  assert.deepEqual(await page.locator('#sure').evaluate(x => [...x.childNodes].map(n => n.nodeName)), ['B', 'DIV']);
+});
