@@ -387,7 +387,12 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	}
 	tree := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
 	c.Write("", "notes", "card", fold.CardBody{Fields: map[string]string{"folder": "research/old"}}) // come after the link
-	for room, want := range map[string]int{"SUB-1": 200, "notes": 200, "research": 200, "secret": 404} {
+	// Another person's room, here by her invite: links to it are hers to give.
+	guest := storetest.Open(t, t.TempDir())
+	d.Store.Join("helper")
+	d.Store.Host("carols", guest.OwnerKey(), "helper")
+	c.Write("", "carols", "card", fold.CardBody{Fields: map[string]string{"folder": "research"}})
+	for room, want := range map[string]int{"SUB-1": 200, "notes": 200, "research": 200, "secret": 404, "carols": 404} {
 		if code, _ := httpGet(t, tree+"/api/room?name="+room); code != want {
 			t.Errorf("folder link, %s: %d, want %d", room, code, want)
 		}
@@ -399,7 +404,7 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	if strings.Contains(list, `"for_me"`) || strings.Contains(list, `"muted"`) { // the owner's marks, not the guest's
 		t.Errorf("a guest's list has what waits on the owner and what they muted: %s", list)
 	}
-	if !strings.Contains(list, `"SUB-1"`) || strings.Contains(list, `"secret"`) {
+	if !strings.Contains(list, `"SUB-1"`) || strings.Contains(list, `"secret"`) || strings.Contains(list, `"carols"`) {
 		t.Errorf("folder link's rooms: %s", list)
 	}
 	if ls := d.liveShares(true); len(ls) != 1 || !ls[0].Tree { // the page says of a link that its folder goes with it

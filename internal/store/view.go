@@ -483,10 +483,14 @@ func (s *Store) InFolder(head, room string) bool {
 	return s.under(head, room)
 }
 
-// under: InFolder with s.mu held. A folder sits in another by its name, «A/B» in A, or by its head's card.
+// under: InFolder with s.mu held. A folder sits in another by its name, «A/B» in A, or by its head's card. A room of
+// another person's, joined by their invite, is under none: a link to the folder is this person's, the room is not.
 func (s *Store) under(head, room string) bool {
 	if room == head {
 		return true
+	}
+	if s.fold.Hosts[journal.RoomID(room)] != "" {
+		return false
 	}
 	folder := func(name string) string {
 		if r := s.fold.Room(name); r != nil {
