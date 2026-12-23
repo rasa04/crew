@@ -259,6 +259,7 @@ func trimLog(path string) {
 
 func Serve(dir string) error {
 	trimLog(filepath.Join(dir, "crew.log"))
+	log.SetOutput(&platform.Quiet{W: os.Stderr})
 	d, err := Start(dir)
 	if err != nil {
 		return err
