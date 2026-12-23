@@ -1845,6 +1845,11 @@ func TestStaleAgents(t *testing.T) {
 	t0 := time.Now()
 	s.now = func() time.Time { return t0.Add(4 * 24 * time.Hour) }
 	mustPost(t, s, "fresh", "r-fresh", "msg", fold.MsgBody{Text: "still here"})
+	_, sb := s.Subscribe(Filter{For: "old", Room: "r-old"}, s.Pos()) // a bot on for one room
+	if got := s.Stale(72 * time.Hour); len(got) != 0 {
+		t.Fatalf("stale while it listens in its room: %v", got)
+	}
+	s.Unsubscribe(sb)
 	if got := s.Stale(72 * time.Hour); !slices.Equal(got, []string{"old"}) {
 		t.Fatalf("stale: %v", got)
 	}

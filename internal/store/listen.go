@@ -102,10 +102,10 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 	return backlog, sb
 }
 
-// listening: someone here listens for name in room.
+// listening: someone here listens for name in room, or in any one ("").
 func (s *Store) listening(name, room string) bool {
 	for sb := range s.subs {
-		if sb.f.For == name && (sb.f.Room == "" || sb.f.Room == room) {
+		if sb.f.For == name && (sb.f.Room == "" || room == "" || sb.f.Room == room) {
 			return true
 		}
 	}
