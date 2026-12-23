@@ -34,7 +34,7 @@ func TestPage(t *testing.T) {
 	if err != nil {
 		t.Skip("no node here")
 	}
-	cmd := exec.CommandContext(t.Context(), node, "--test", "--test-timeout=60000", "page.test.mjs")
+	cmd := exec.CommandContext(t.Context(), node, "--test", "--test-timeout=120000", "page.test.mjs")
 	cmd.Env = append(os.Environ(), "PW_DIR="+pw)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)

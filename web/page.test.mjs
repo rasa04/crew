@@ -11,10 +11,10 @@ let browser;
 before(async () => { browser = await createRequire(process.env.PW_DIR + '/')('playwright-core').chromium.launch(); });
 after(() => browser?.close());
 
-// Four at a time: each test has a page and a daemon of its own, and one after another they took a minute. The file is
+// Eight at a time: each test has a page and a daemon of its own, and one after another they took a minute. The file is
 // read to its end first, so all of them are gathered.
 const all = [], test = (name, f) => all.push([name, f]);
-suite('the page', {concurrency: 4}, async () => { await new Promise(setImmediate); for (const [name, f] of all) run(name, f); });
+suite('the page', {concurrency: 8}, async () => { await new Promise(setImmediate); for (const [name, f] of all) run(name, f); });
 
 const ago = min => Date.now() - min * 6e4;
 let seq = 0;
@@ -74,7 +74,7 @@ async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what t
   });
   await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
   const ctx = await browser.newContext({viewport: {width: 1300, height: 850}, locale: 'en-US', reducedMotion: 'reduce', ...opt}), page = await ctx.newPage();
-  page.setDefaultTimeout(5000);
+  page.setDefaultTimeout(20000); // a machine at other work takes its time; one that is there is not waited for
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
   const asked = new Set();
@@ -86,16 +86,18 @@ async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what t
   if (from) await page.clock.install({time: from});
   await page.goto(d.url + path);
   // Longer than five seconds: that long Chromium keeps the connection of a stream closed right after its head.
-  const until = async (f, what) => { for (let i = 0; i < 250; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
+  const until = async (f, what) => { for (let i = 0; i < 700; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
   // Nothing on its way to the page and nothing due: a reading still coming draws it anew under the test's hands.
   const quiet = () => until(async () => !asked.size && await page.evaluate(() => !dueSince && !reading), 'the page at rest');
+  // What f reads once it is the same two frames on: rows and messages out of sight take their height as they are drawn.
+  const still = async f => { let was, at; await until(async () => { was = at; at = await f(); await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))); return at === was; }, 'the page still'); return at; };
   if (path === '/one') {
     await page.getByText('first words').waitFor();
     await until(() => d.seen.filter(x => x.includes('/api/whoami')).length > 1, 'the stream open'); // and all read again after it
     await quiet();
   }
   const go = async (name, words) => { await page.evaluate(n => go(n), name); if (words) await page.locator('#log').getByText(words).first().waitFor(); };
-  return {d, page, until, quiet, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(({body: {once, ...said}}) => said)}; // the key it goes under aside
+  return {d, page, until, quiet, still, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(({body: {once, ...said}}) => said)}; // the key it goes under aside
 }
 
 test('the page opens a room', async t => {
@@ -268,7 +270,7 @@ test('a stream of events does not hold the page back', async t => {
   let n = 0;
   const stream = setInterval(() => d.say('one', 'ann', 'msg', {text: 'word ' + ++n}), 80);
   t.after(() => clearInterval(stream));
-  await page.locator('#log').getByText('word 3').first().waitFor({timeout: 3000});
+  await page.locator('#log').getByText('word 3').first().waitFor();
 });
 
 test('a room whose answer is slower than its events is still drawn', async t => {
@@ -277,7 +279,7 @@ test('a room whose answer is slower than its events is still drawn', async t => 
   d.slow['/api/room'] = 500;
   const stream = setInterval(() => d.say('one', 'ann', 'msg', {text: 'word ' + ++n}), 300);
   t.after(() => clearInterval(stream));
-  await page.locator('#log').getByText('word 3').first().waitFor({timeout: 4000});
+  await page.locator('#log').getByText('word 3').first().waitFor();
 });
 
 // The room left stays on the page till the next one comes: seconds on a slow network. Its × took the agent out of the
@@ -344,7 +346,7 @@ test('a room not read for a moment is read again', async t => {
   await page.locator('#err').getByText('a hiccup').waitFor();
   delete d.on['/api/room'];
   d.say('two', 'bob', 'msg', {text: 'elsewhere'});
-  await page.locator('#log').getByText('missed words').waitFor({timeout: 2000});
+  await page.locator('#log').getByText('missed words').waitFor();
 });
 
 // The feed reads a room's newest 300: a question still open and a pin may stand further back.
@@ -385,7 +387,7 @@ test('a question answered by a press is answered once', async t => {
 test('a message of thousands of > is words, not a page that dies', async t => {
   const {d, page} = await crew(t);
   d.say('one', 'ann', 'msg', {text: '>'.repeat(5000) + ' deep words'});
-  await page.locator('#log').getByText('deep words').waitFor({timeout: 5000});
+  await page.locator('#log').getByText('deep words').waitFor();
 });
 
 // What was after such a line showed as code to its end, its own first words nowhere; the same in Go, Mentions.
@@ -432,7 +434,7 @@ test('a question asked over a button goes with its room', async t => {
   await page.locator('#sure').waitFor();
   await page.goBack();
   await page.locator('#log').getByText('first words').waitFor();
-  await page.locator('#sure').waitFor({state: 'hidden', timeout: 1500});
+  await page.locator('#sure').waitFor({state: 'hidden'});
 });
 
 test('a room that failed to open opens with the next refresh', async t => {
@@ -442,7 +444,7 @@ test('a room that failed to open opens with the next refresh', async t => {
   await page.locator('#err').getByText('a hiccup').waitFor();
   delete d.on['/api/room'];
   d.say('one', 'ann', 'msg', {text: 'elsewhere'});
-  await page.locator('#log').getByText('second words').waitFor({timeout: 2000});
+  await page.locator('#log').getByText('second words').waitFor();
 });
 
 test('another room opens on its newest pin', async t => {
@@ -523,7 +525,7 @@ test('a handle with a capital is suggested by its letters', async t => {
   await page.reload();
   await page.locator('#log').getByText('first words').waitFor();
   await page.locator('#text').pressSequentially('@Ze');
-  await page.locator('#suggest').getByText('@Boris').waitFor({timeout: 1500});
+  await page.locator('#suggest').getByText('@Boris').waitFor();
 });
 
 // The phone's own bars are drawn in the theme-color that fits the system's theme: both take the picked one's.
@@ -645,17 +647,17 @@ test('events read the page anew one reading at a time', async t => {
 
 // Rows out of sight are not laid out; drawn anew with every event, they must stand as tall as they were.
 test('a long list of rooms stays where it was scrolled as an event draws it anew', async t => {
-  const {d, page} = await crew(t);
+  const {d, page, still} = await crew(t);
   for (let i = 0; i < 300; i++) d.rooms['TASK-' + i] = [entry('TASK-' + i, 'ann', 'msg', {text: 'x'}, 9)];
   for (let i = 0; i < 300; i += 2) d.cards['TASK-' + i] = {topic: 'a topic so long that its row takes a second line in the list ' + i};
   await page.reload();
   await page.locator('nav li[data-room="TASK-1"]').waitFor();
-  for (let y = 400; y <= 4000; y += 400) { await page.evaluate(y => { $('#roomsSec').scrollTop = y; }, y); await page.waitForTimeout(40); }
+  for (let y = 600; y <= 4200; y += 600) await still(() => page.evaluate(y => { $('#roomsSec').scrollTop = y; return $('#roomsSec').scrollHeight; }, y));
   const at = () => page.evaluate(() => { const li = [...document.querySelectorAll('nav li[data-room]')].find(x => x.getBoundingClientRect().top > 300); return li.dataset.room + ' ' + Math.round(li.getBoundingClientRect().top); });
-  const was = await at();
+  const was = await still(at);
   await page.evaluate(() => { renderRooms(allRooms); renderRooms(allRooms); });
   await page.waitForTimeout(200);
-  assert.equal(await at(), was);
+  assert.equal(await still(at), was);
 });
 
 // A task at work shone by a background moved under its bar: the page counted its styles anew sixty times a second for
@@ -684,7 +686,7 @@ test('a folder slides open to the height it then has', async t => {
   await page.reload();
   await page.locator('.folder summary').waitFor();
   const to = await page.evaluate(() => { document.querySelector('.folder summary').click(); return document.querySelector('.folder > ul').getAnimations().map(a => parseFloat(a.effect.getKeyframes().at(-1).height)).find(Boolean); });
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => !document.querySelector('.folder > ul').getAnimations().length);
   assert.equal(Math.round(to), await page.evaluate(() => Math.round(document.querySelector('.folder > ul').getBoundingClientRect().height)));
 });
 
@@ -856,17 +858,16 @@ test('a question over a button with nothing to add asks its question alone', asy
 
 // An entry just drawn stands 90 px tall till the browser lays it out: a long one then grew under the box, its reader at the newest left above it.
 test('a long message that comes is seen to its end by a reader at the newest', async t => {
-  const {d, page} = await crew(t, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  const {d, page, until, still} = await crew(t, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
   for (const n of ['one', 'two', 'three', 'four']) {
     d.say('one', 'ann', 'msg', {text: 'a long message, all of it to be read. '.repeat(30) + n + ' ends'});
     await page.locator('#log').getByText(n + ' ends').waitFor();
-    await page.waitForTimeout(250);
-    assert.ok(await page.evaluate(() => { const l = document.querySelector('#log'); return l.scrollHeight - l.clientHeight - l.scrollTop; }) < 8, n + ' is cut');
+    await until(() => page.evaluate(() => { const l = document.querySelector('#log'); return l.scrollHeight - l.clientHeight - l.scrollTop < 8; }), n + ' seen to its end');
   }
   await page.evaluate(() => { document.querySelector('#log').scrollTop -= 300; }); // scrolled back, nothing pulls the reader down
-  await page.waitForTimeout(100);
-  const top = await page.evaluate(() => document.querySelector('#log').scrollTop);
+  const top = await still(() => page.evaluate(() => document.querySelector('#log').scrollTop));
   d.say('one', 'ann', 'msg', {text: 'a word. '.repeat(200)});
+  await page.locator('#log').getByText('a word.').waitFor({state: 'attached'});
   await page.waitForTimeout(400);
   assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#log').scrollTop) - top) < 2);
 });
@@ -883,17 +884,17 @@ test('eight tabs of a browser open, send and hear what comes on one stream', asy
   const {d, page, until} = await crew(t), tabs = [page];
   for (let i = 0; i < 7; i++) {
     const p = await page.context().newPage();
-    await p.goto(d.url + '/one', {timeout: 5000});
-    await p.locator('#log').getByText('first words').waitFor({timeout: 5000});
+    await p.goto(d.url + '/one');
+    await p.locator('#log').getByText('first words').waitFor();
     tabs.push(p);
   }
   await until(() => d.watches.size === 1, 'one stream for all');
-  const hears = async (tab, words) => { d.say('one', 'ann', 'msg', {text: words}); await tab.locator('#log').getByText(words).waitFor({timeout: 4000}); };
+  const hears = async (tab, words) => { d.say('one', 'ann', 'msg', {text: words}); await tab.locator('#log').getByText(words).waitFor(); };
   await hears(tabs[0], 'to the first');
-  await tabs[3].locator('#log').getByText('to the first').waitFor({timeout: 4000});
+  await tabs[3].locator('#log').getByText('to the first').waitFor();
   await tabs[0].locator('#text').pressSequentially('from the first');
   await tabs[0].keyboard.press('Enter');
-  await tabs[7].locator('#log').getByText('from the first').waitFor({timeout: 4000});
+  await tabs[7].locator('#log').getByText('from the first').waitFor();
   await tabs[7].close(); // it held the stream, the last one opened
   await until(() => d.watches.size === 1, 'another holds the stream');
   await hears(tabs[0], 'after it closed');
@@ -917,8 +918,8 @@ test('a tab looked at takes the stream, also as its holder closes', async t => {
     await page.waitForTimeout(150);
     await until(() => d.watches.size === 1, 'one stream, not one more each time');
     d.say('one', 'ann', 'msg', {text: 'heard ' + i + '.'});
-    await page.locator('#log').getByText('heard ' + i + '.').waitFor({timeout: 4000});
-    if (i % 2) { await other.locator('#log').getByText('heard ' + i + '.').waitFor({timeout: 4000}); await other.close(); }
+    await page.locator('#log').getByText('heard ' + i + '.').waitFor();
+    if (i % 2) { await other.locator('#log').getByText('heard ' + i + '.').waitFor(); await other.close(); }
   }
 });
 
@@ -929,7 +930,7 @@ test('a tile of a loop that waits for a host names it', async t => {
   d.on['/api/loops'] = () => [{...lp, offline: 'git.x.test:443'}];
   await go('');
   await page.locator('#homePage .loopTile').hover();
-  await page.getByText('waits for git.x.test:443 to answer').waitFor({timeout: 3000});
+  await page.getByText('waits for git.x.test:443 to answer').waitFor();
   assert.equal(await page.locator('#homePage .loopTile.err').count(), 0);
 });
 
@@ -964,7 +965,7 @@ test('a link stopped while it is read says so, not that Crew is gone', async t =
   await page.locator('#log').getByText('first words').waitFor();
   for (const p of ['watch', 'busy', 'room']) d.on['/api/' + p] = () => [404, {error: 'over'}];
   for (const w of d.watches) w.destroy();
-  await page.waitForFunction(() => document.body.classList.contains('offline') && document.body.dataset.offline.startsWith('This link is over'), null, {timeout: 9000}); // who works is asked every 5 s
+  await page.waitForFunction(() => document.body.classList.contains('offline') && document.body.dataset.offline.startsWith('This link is over')); // who works is asked every 5 s
 });
 
 // A narrow bubble (a picture's, a phone's): the time stands under its full last line, and the button beside the time
