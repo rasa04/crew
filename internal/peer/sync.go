@@ -23,6 +23,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
@@ -48,6 +50,7 @@ type peerClient struct {
 	conf Dial
 	hc   *http.Client
 	big  *http.Client // for bodies over bigBody
+	cut  atomic.Bool  // the last round ended on a file whose connection broke
 }
 
 // A body counts as sent once the kernel has it, and the kernel may take
@@ -121,12 +124,150 @@ func (e *refused) Error() string { return "peer refused: " + e.msg }
 // gone is a connection that does not carry even a small question any more.
 type gone struct{ error }
 
+// lanes carries entries on in their feeds' order, each after the files it names are across. A file on a slow link takes
+// minutes: it holds back its own feed alone. Files cross one at a time.
+type lanes struct {
+	waits func(line []byte) bool     // it names a file still to cross
+	files func(line []byte) error    // takes them across
+	pass  func(lines [][]byte) error // the entries themselves
+	stuck func(err error)            // a feed went no further: the rest of it is for a later round
+	ctx   context.Context            // the round's
+	work  *sync.WaitGroup
+
+	one  sync.Mutex // the file crossing now
+	mu   sync.Mutex
+	held map[[2]string][][]byte // a feed behind a file, or stuck → what comes after
+}
+
+// take carries on lines of one feed: at once, up to the first that waits for a file, and the rest behind it. What does
+// not pass at once is its error; the feed is held then too.
+func (l *lanes) take(lines [][]byte) error {
+	feed := journal.FeedOfLine(lines[0])
+	l.mu.Lock()
+	q, held := l.held[feed]
+	n := slices.IndexFunc(lines, l.waits)
+	switch {
+	case held:
+		n = 0
+		l.held[feed] = append(q, lines...)
+	case n < 0:
+		n = len(lines)
+	default:
+		l.hold(feed, lines[n:])
+	}
+	l.mu.Unlock()
+	if n > 0 {
+		if err := l.pass(lines[:n]); err != nil {
+			l.mu.Lock()
+			l.hold(feed, nil)
+			l.mu.Unlock()
+			return err
+		}
+	}
+	if !held && n < len(lines) {
+		l.work.Go(func() { l.carry(feed) })
+	}
+	return nil
+}
+
+func (l *lanes) hold(feed [2]string, lines [][]byte) {
+	if l.held == nil {
+		l.held = map[[2]string][][]byte{}
+	}
+	l.held[feed] = slices.Clone(lines)
+}
+
+func (l *lanes) crossing() bool {
+	free := l.one.TryLock()
+	if free {
+		l.one.Unlock()
+	}
+	return !free
+}
+
+func (l *lanes) holds(feed [2]string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, held := l.held[feed]
+	return held
+}
+
+// carry takes a held feed on, file by file, until nothing of it is left.
+func (l *lanes) carry(feed [2]string) {
+	for l.ctx.Err() == nil {
+		l.mu.Lock()
+		q := l.held[feed]
+		if len(q) == 0 {
+			delete(l.held, feed)
+			l.mu.Unlock()
+			return
+		}
+		n, size := 1, len(q[0])
+		for n < min(len(q), peerBatch) && size+len(q[n]) < store.FeedBytes && !l.waits(q[n]) {
+			size += len(q[n]) + 1
+			n++
+		}
+		l.held[feed] = q[n:]
+		l.mu.Unlock()
+		l.one.Lock()
+		err := l.files(q[0])
+		l.one.Unlock()
+		if err == nil {
+			err = l.pass(q[:n])
+		}
+		if err != nil {
+			l.stuck(err)
+			return
+		}
+	}
+}
+
 // syncOnce catches both sides up, then relays new entries both ways until
 // the connection breaks.
-func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) error {
+func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) (err error) {
 	ctx, cancel := context.WithCancelCause(ctx)
-	defer cancel(nil)
 	s := p.s
+	var work sync.WaitGroup // what goes on beside the round ends with it
+	defer func() {
+		if errors.Is(err, context.Canceled) { // what ended the round, not what it was at then
+			err = context.Cause(ctx)
+		}
+		cancel(nil)
+		work.Wait()
+	}()
+	lag := make(chan error, 1)
+	stuck := func(err error) {
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.As(err, new(*gone)) || errors.As(err, new(*url.Error)) && !p.cut.Swap(true) {
+			cancel(err) // the connection broke on it: the next round tries it at once, but not twice in a row
+			return
+		}
+		log.Printf("peer %s: %v", p.conf.Addr, err)
+		select {
+		case lag <- err:
+		default:
+		}
+	}
+	in := &lanes{ctx: ctx, work: &work, stuck: stuck,
+		waits: func(l []byte) bool {
+			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && !blob.Has(p.dir, b) })
+		},
+		files: func(l []byte) error { p.fetchFiles(ctx, blob.Of(l)); return nil }, // before the entry, so the page never shows a file that is not here
+		pass:  func(ls [][]byte) error { _, err := s.Ingest(ls, p.conf.Pub); return err }}
+	out := &lanes{ctx: ctx, work: &work, stuck: stuck,
+		waits: func(l []byte) bool {
+			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && blob.Has(p.dir, b) })
+		},
+		files: func(l []byte) error { return p.sendFiles(ctx, blob.Of(l)) },
+		pass: func(ls [][]byte) error {
+			err := p.push(ctx, ls)
+			if err == nil {
+				setState(func(st *State) { st.LastSync = time.Now().UnixMilli() })
+			}
+			return err
+		}}
 	// Subscribe first: whatever lands while catching up is relayed after it.
 	_, sb := s.Subscribe(store.Filter{Skip: p.conf.Pub}, s.Pos())
 	defer s.Unsubscribe(sb)
@@ -154,9 +295,12 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		return err
 	}
 	// Files a broken-off round left behind get another try.
-	p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom))
-	var feedErr error           // the first feed that would not sync; the rest go on
-	bad := map[[2]string]bool{} // feeds that would not sync this round: their live entries are skipped, not retried
+	work.Go(func() {
+		in.one.Lock()
+		defer in.one.Unlock()
+		p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom))
+	})
+	var feedErr error // the first feed that would not sync; the rest go on, and its live entries wait for another round
 	local := s.Heads()
 	for room, authors := range remote.Heads {
 		if !p.carriesRoom(room) {
@@ -175,28 +319,38 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					return err
 				}
 				lines := bytes.Split(bytes.TrimSpace(body), []byte{'\n'})
-				lines = slices.DeleteFunc(lines, func(l []byte) bool { return !p.carries(l) }) // as the live stream takes: a host may send another room's
-				p.fetchBlobs(ctx, lines)                                                       // before the entries, so the page never shows a file that is not here
-				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
+				feed := [2]string{room, author}
+				lines = slices.DeleteFunc(lines, func(l []byte) bool { return journal.FeedOfLine(l) != feed }) // nor another room's, which a host may send
+				if len(lines) == 0 {
+					break // the peer had nothing new after all
+				}
+				if err := in.take(lines); err != nil {
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
-					bad[[2]string{room, author}] = true
+					break
 				}
-				next := s.Heads()[room][author]
+				next := have + uint64(len(lines)) // a feed's lines run on from seq have+1
+				if !in.holds(feed) {
+					next = s.Heads()[room][author]
+				}
 				if next == have {
-					break // the peer had nothing new after all
+					break
 				}
 				have = next
 			}
 		}
 	}
 	// The files the peer lacks, of the rooms this dial carries: after the pull, whose entries name them here too.
-	if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); errors.As(err, new(*gone)) {
-		return err
-	} else if err != nil {
-		log.Printf("peer %s: %v", p.conf.Addr, err)
-	}
+	work.Go(func() {
+		out.one.Lock()
+		defer out.one.Unlock()
+		if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); errors.As(err, new(*gone)) {
+			cancel(err)
+		} else if err != nil {
+			log.Printf("peer %s: %v", p.conf.Addr, err)
+		}
+	})
 	for room, authors := range s.Heads() {
 		if !p.carriesRoom(room) {
 			continue
@@ -210,39 +364,30 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 				if len(lines) == 0 {
 					break
 				}
-				err := p.sendBlobs(ctx, lines) // a file the peer will not take holds back its feed, not the round
-				if errors.As(err, new(*gone)) {
-					return err
-				}
-				if err == nil {
-					if err = p.push(ctx, lines); err != nil && !errors.As(err, new(*refused)) {
-						return err
-					}
-				}
-				if err != nil {
+				if err := out.take(lines); errors.As(err, new(*refused)) {
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
-					bad[[2]string{room, author}] = true
 					break
+				} else if err != nil {
+					return err
 				}
 				theirs += uint64(len(lines)) // a feed's lines run on from seq theirs+1
 			}
 		}
 	}
-	setState(func(st *State) {
-		st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), ""
-		if feedErr != nil {
-			st.Error = "some feeds lag: " + feedErr.Error()
+	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
+	lags := func(err error) {
+		if feedErr = cmp.Or(feedErr, err); feedErr != nil && retry == nil {
+			retry = time.After(5 * time.Minute)
+			setState(func(st *State) { st.Error = "some feeds lag: " + feedErr.Error() })
 		}
-	})
+	}
+	setState(func(st *State) { st.Connected, st.LastSync, st.Error = true, time.Now().UnixMilli(), "" })
+	lags(nil)
 
 	// The stream's end is the round's: a file on its way to a peer that hung
 	// would wait for it on and on.
-	go func() { cancel(p.stream(ctx, remote.Pos, bad)) }()
-	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
-	if len(bad) > 0 {
-		retry = time.After(5 * time.Minute)
-	}
+	work.Go(func() { cancel(p.stream(ctx, remote.Pos, in)) })
 	var people <-chan time.Time // traded now and every peopleEvery, with one's own devices only
 	if p.conf.Room == "" {
 		people = time.After(0)
@@ -250,7 +395,13 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	logged := "" // a trade that fails the same way, an older peer's, is logged once
 	for {
 		select {
+		case err := <-lag:
+			lags(err)
 		case <-retry:
+			if in.crossing() || out.crossing() { // a new round would begin that file anew
+				retry = time.After(time.Minute)
+				continue
+			}
 			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
 		case <-people:
 			people = time.After(peopleEvery)
@@ -274,14 +425,10 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if !bad[journal.FeedOfLine(v.Raw)] && p.sends(v.Raw) {
-				if err := p.sendBlobs(ctx, [][]byte{v.Raw}); err != nil {
-					return err
-				}
-				if err := p.push(ctx, [][]byte{v.Raw}); err != nil {
+			if p.sends(v.Raw) {
+				if err := out.take([][]byte{v.Raw}); err != nil {
 					return err // refused too: a feed is out of step, the next round catches it up
 				}
-				setState(func(st *State) { st.LastSync = time.Now().UnixMilli() })
 			}
 		case <-ctx.Done():
 			return context.Cause(ctx)
@@ -342,12 +489,12 @@ func (p *peerClient) signed(resp *http.Response, body []byte) error {
 	return nil
 }
 
-// stream ingests what the peer relays live. An entry that does not fit ends
+// stream takes in what the peer relays live. An entry that does not fit ends
 // the round so the next one catches its feed up — unless the feed already
 // failed this round; then it waits for the next one quietly. A peer hung
 // alive keeps its connection and says nothing, not even its pings: that ends
 // the round too.
-func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string]bool) error {
+func (p *peerClient) stream(ctx context.Context, after uint64, in *lanes) error {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	silent := time.AfterFunc(peerSilence, func() { cancel(fmt.Errorf("the peer has been silent for %s", peerSilence)) })
@@ -360,15 +507,12 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4*journal.MaxBody)
 	for sc.Scan() {
-		silent.Stop() // the files an entry names take their own time
+		silent.Reset(peerSilence)
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok && p.carries(line) {
-			line = bytes.Clone(line)
-			p.fetchBlobs(ctx, [][]byte{line})
-			if _, err := p.s.Ingest([][]byte{line}, p.conf.Pub); err != nil && !bad[journal.FeedOfLine(line)] {
+			if err := in.take([][]byte{bytes.Clone(line)}); err != nil {
 				return err
 			}
 		}
-		silent.Reset(peerSilence)
 	}
 	if err := cmp.Or(context.Cause(ctx), sc.Err()); err != nil {
 		return err
@@ -388,16 +532,6 @@ func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(journal.Fe
 func (p *peerClient) sends(line []byte) bool {
 	f := journal.FeedOfLine(line)
 	return p.carriesRoom(f[0]) && (p.conf.Room == "" || p.s.LetIn(f[0], f[1]))
-}
-
-// sendBlobs puts on the peer the blobs these lines name that it lacks.
-func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {
-	for _, l := range lines {
-		if err := p.sendFiles(ctx, blob.Of(l)); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // sendFiles puts on the peer those of files it lacks.
@@ -428,15 +562,9 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 			return err
 		}
 		resp.Body.Close()
+		p.cut.Store(false)
 	}
 	return nil
-}
-
-// fetchBlobs gets from the peer the blobs these lines name that this device lacks.
-func (p *peerClient) fetchBlobs(ctx context.Context, lines [][]byte) {
-	for _, l := range lines {
-		p.fetchFiles(ctx, blob.Of(l))
-	}
 }
 
 // fetchFiles gets from the peer those of files this device lacks.

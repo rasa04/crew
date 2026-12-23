@@ -798,7 +798,68 @@ func TestLostConnectionEndsTheCatchUp(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
-	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || tries.Load() > 3 { // the http client asks again on a new connection
+	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || tries.Load() > 5 { // the stream's and the people's among them, and the http client asks again on a new connection
 		t.Fatalf("%d tries: %v", tries.Load(), err)
+	}
+}
+
+// A large file on its way either way holds back what its author said in its room after it, and nothing else; the entry
+// that names it comes after it, and its feed in order.
+func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	crossing, across, over := make(chan string, 2), make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/peer/blob/") && r.Method != http.MethodHead {
+			crossing <- r.Method
+			select {
+			case <-across:
+			case <-over:
+			}
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	defer close(over)
+	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	var up atomic.Bool
+	go func() {
+		defer close(done)
+		p.syncOnce(ctx, func(f func(*State)) {
+			var st State
+			if f(&st); st.Connected {
+				up.Store(true)
+			}
+		})
+	}()
+	storetest.Eventually(t, "the two connected", up.Load)
+	for _, way := range []struct {
+		from, to    *store.Store
+		dir, method string
+	}{{a, b, aDir, http.MethodPut}, {b, a, bDir, http.MethodGet}} {
+		files, err := blob.Attach(way.dir, []string{writeTemp(t, "big.pdf", way.method)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		room, other := "r"+way.method, "other"+way.method
+		storetest.MustPost(t, way.from, "", room, "msg", fold.MsgBody{Text: "the file", Files: files})
+		if m := <-crossing; m != way.method {
+			t.Fatalf("%s, not %s", m, way.method)
+		}
+		storetest.MustPost(t, way.from, "", room, "msg", fold.MsgBody{Text: "after it"})
+		storetest.MustPost(t, way.from, "", other, "msg", fold.MsgBody{Text: "meanwhile"})
+		storetest.Eventually(t, "another room's word past the file", func() bool { return strings.Contains(storetest.Texts(way.to, other), "meanwhile") })
+		if got := storetest.Texts(way.to, room); strings.Contains(got, "file") || strings.Contains(got, "after") {
+			t.Fatalf("%s: words came before the file: %s", way.method, got)
+		}
+		across <- struct{}{}
+		storetest.Eventually(t, "the file's room", func() bool { return strings.Contains(storetest.Texts(way.to, room), "after it") })
+		if got := storetest.Texts(way.to, room); strings.Index(got, "the file") > strings.Index(got, "after it") || !strings.Contains(got, "the file") {
+			t.Fatalf("%s: out of order: %s", way.method, got)
+		}
 	}
 }
