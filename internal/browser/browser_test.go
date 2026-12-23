@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -131,6 +132,38 @@ func TestUpWhileTheLastCloses(t *testing.T) {
 	defer crew("down")
 	if out, err := crew("up"); err != nil {
 		t.Errorf("up: %v %s", err, out)
+	}
+}
+
+// Playwright is one for all profiles: agents that ask at once, on a new Crew or a new version of it, install it once.
+func TestEnsureInstallsOnce(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("npm and node are shell scripts here")
+	}
+	home, bin := t.TempDir(), t.TempDir()
+	shell := filepath.Join(bin, "chromium_headless_shell-1", "chrome-headless-shell-x", "chrome-headless-shell")
+	os.MkdirAll(filepath.Dir(shell), 0o700)
+	os.WriteFile(shell, nil, 0o700)
+	os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh\n"), 0o700)
+	os.WriteFile(filepath.Join(bin, "npm"), []byte(`#!/bin/sh
+printf x >> "`+bin+`/runs"
+sleep 0.3
+mkdir -p "$3/node_modules/playwright-core"
+echo '{"version": "`+PW+`"}' > "$3/node_modules/playwright-core/package.json"
+`), 0o700)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", bin)
+	var all sync.WaitGroup
+	for range 5 {
+		all.Go(func() {
+			if s, err := Ensure(home); err != nil || s != shell {
+				t.Errorf("ensure: %q %v", s, err)
+			}
+		})
+	}
+	all.Wait()
+	if b, _ := os.ReadFile(filepath.Join(bin, "runs")); string(b) != "x" {
+		t.Errorf("npm install ran %d times", len(b))
 	}
 }
 

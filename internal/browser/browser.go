@@ -349,8 +349,22 @@ func Ensure(home string) (string, error) {
 	}
 	dir := filepath.Join(root(home), "pw")
 	pkg := filepath.Join(dir, "node_modules", "playwright-core")
-	if b, _ := os.ReadFile(filepath.Join(pkg, "package.json")); !strings.Contains(string(b), `"version": "`+PW+`"`) {
-		os.MkdirAll(dir, 0o700)
+	have := func() bool {
+		b, _ := os.ReadFile(filepath.Join(pkg, "package.json"))
+		return strings.Contains(string(b), `"version": "`+PW+`"`)
+	}
+	if have() && shellPath() != "" {
+		return shellPath(), nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	lock, err := platform.LockWait(filepath.Join(root(home), "pw.lock")) // agents that come at once install it once
+	if err != nil {
+		return "", err
+	}
+	defer lock.Close()
+	if !have() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
 		if out, err := exec.CommandContext(ctx, "npm", "install", "--prefix", dir, "--no-audit", "--no-fund", "--silent", "playwright-core@"+PW).CombinedOutput(); err != nil {
