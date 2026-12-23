@@ -409,8 +409,6 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 	}
 }
 
-// An event is heard once it is handled, not as it leaves the daemon: a watch killed in between, or a crew on whose
-// session ended with a queue waiting, took the rest with it.
 // A shell between a session and its watch (a pipe, a list of commands) outlives the session killed: the watch went on
 // under it, and the name was refused to the next session.
 func TestAWatchEndsWithItsSession(t *testing.T) {
@@ -451,6 +449,8 @@ func TestAWatchEndsWithItsSession(t *testing.T) {
 	}
 }
 
+// An event is heard once it is handled, not as it leaves the daemon: a watch killed in between, or a crew on whose
+// session ended with a queue waiting, took the rest with it.
 func TestAnEventIsHeardOnceHandled(t *testing.T) {
 	d, c := startTest(t)
 	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
