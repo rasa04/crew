@@ -134,6 +134,7 @@ type Mod = {
   // Subagents a fresh one took over from (afresh): never handed events again.
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
+  cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
 }
@@ -485,14 +486,16 @@ async function sessionDir($: EngineInterface): Promise<string> {
 // none or the send failed, and the orchestrator gets them instead. In auto
 // mode the send needs an allow rule for SendMessage: the classifier refuses a
 // call no request of the person's asked for, and a plugin's own hooks never
-// see it.
-async function toSubagent($: EngineInterface, m: Mod, name: string, lines: string[]): Promise<boolean> {
+// see it. cut: it was stopped for these mid-turn (pinch), so it goes on as it
+// stood: its journal does not have the turn yet for a successor to read, and
+// the task it was on is still whose it was.
+async function toSubagent($: EngineInterface, m: Mod, name: string, lines: string[], cut = false): Promise<boolean> {
   try {
     const s = await subagent($, m, name)
     if (s === undefined) return false
     // At work on the orchestrator's task, its result is the orchestrator's: only a run this mod wakes answers in Crew.
     const a = (await $.agent.list()).find(x => x.id === s.id)
-    const busy = ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
+    const busy = cut || ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
     if (!busy && await afresh($, m, name, s.id, a?.type, lines)) return true
     m.sending = true
     // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
@@ -575,6 +578,7 @@ async function pinch($: EngineInterface, m: Mod, name: string): Promise<boolean>
       $.ui.status(`${name} not stopped for an urgent message: TaskStop refused`)
       return false
     }
+    m.cut.set(s.id, Date.now())
     for (let i = 0; i < 30 && await busy(); i++) await $.clock.sleep(100) // stopped, it is resumed by the send, not queued on
     return true
   } catch {
@@ -842,7 +846,7 @@ async function flush($: EngineInterface, m: Mod) {
   const taken = new Set<string>() // agents whose subagent took their events
   for (const [agent, got] of perAgent) {
     const cut = got.some(l => urgent(l, human)) && await pinch($, m, agent)
-    if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got)) taken.add(agent)
+    if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) taken.add(agent)
   }
   const prompts = new Map<string, string[]>() // whose → lines, in the order they came
   for (const [line, names] of lines) {
@@ -983,7 +987,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -996,6 +1000,13 @@ export const register: Register = on => {
     for (const c of m.copies.values()) c.ready = true
     void copyRoles($, m).catch(() => {})
     const id = handBack(e.text)
+    // An agent the mod stopped for an urgent message has it already and goes on: told it was stopped, the
+    // orchestrator, whose context is the largest, woke for nothing and might start it a second time.
+    if (id !== undefined && /<status>killed</.test(e.text) && Date.now() - (m.cut.get(id) ?? -Infinity) < 10 * 60_000) {
+      m.cut.delete(id)
+      const name = m.names.get(id) ?? '', p = m.people.get(name)
+      return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }
+    }
     if (id === undefined || /<status>(failed|killed)</.test(e.text)) return next(e)
     const words = said(e.text), short = words.split(/\s+/).filter(Boolean).length <= WORDS
     // A run the mod woke answers in Crew: its last words are the human's alone. One the orchestrator

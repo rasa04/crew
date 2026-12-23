@@ -1424,6 +1424,24 @@ test('a subagent under the mark, at work past it, of a size unknown, of no role,
   expect(submitted).toEqual([])
 })
 
+test('an agent stopped for an urgent message goes on in its own context, its task still the orchestrator\'s, which hears nothing of the stop', async ($, on) => {
+  const { sent, spawned, submitted, list } = crowd(on, { 'sub-1': { status: 'running', context: '200000', events: ['09:00 [T-1] rasa → sub-1: стоп, не то'] } })
+  on('tool.call', { tool: 'TaskStop' }, () => {
+    list[0].status = 'killed'
+    return { result: { content: [{ type: 'text', text: 'stopped' }] } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(sent).toEqual(['ag-sub-1']))
+  expect(spawned).toEqual([]) // past the mark, yet its journal lacks the turn it was cut in
+  const killed = '<task-notification>\n<task-id>ag-sub-1</task-id>\n<status>killed</status>\n<summary>Agent "sub-1" was stopped by Claude</summary>\n</task-notification>'
+  expect(await $.prompt.submit({ text: killed })).toEqual({ drop: 'sub-1 остановлен ради срочного сообщения' })
+  expect((await $.prompt.submit({ text: killed })).drop).toBeUndefined() // a stop that was not the mod's is news
+  const report = 'done as you asked: the three tests are green now'
+  expect((await $.prompt.submit({ text: `<task-notification>\n<task-id>ag-sub-1</task-id>\n<result>${report}</result>` })).drop).toBeUndefined()
+  expect(submitted.at(-1)).toContain(report)
+})
+
 test('a successor past the mark soon after it took over is woken, not replaced again', async ($, on) => {
   const events = ['09:00 [T-1] rasa → sub-1: go on', '09:01 [T-1] rasa → sub-1: and this']
   const { sent, spawned } = crowd(on, { 'sub-1': { context: '150000', successor: '160000', events } }) // a thick journal: the successor starts near the mark
