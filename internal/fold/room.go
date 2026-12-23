@@ -89,6 +89,15 @@ type Room struct {
 	Pinned   []string          // the entries pinned to the room's top, oldest pinned first
 	Edited   map[string][]*Rec // a message → those that name it as the one they edit, whoever wrote them (SameWriter), oldest first
 	Answers  map[string]*Ask   // an answer the fold kept → the question it closed
+	Wakes    Wakes
+}
+
+// Wakes: how many of the log's first N entries would wake the person of this
+// device, counted with the room muted by them or not, them in it or not, and
+// so many keys known (the store's forMe). A rebuild counts anew.
+type Wakes struct {
+	N, Count, Known int
+	Muted, In       bool
 }
 
 // cardOf reads a card field; a room not yet created has none.

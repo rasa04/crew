@@ -242,12 +242,7 @@ func (s *Store) Rooms() []RoomInfo {
 			info.Deaf = !s.listening(id.Name, r.Name)
 		}
 		info.Entries, info.Last = r.Said, r.Last
-		me := Filter{For: s.fold.Owner.Name}
-		for _, e := range r.Log { // as the room is muted and its people are known now, not as they were
-			if !fold.Service(e.Kind) && s.match(me, e) {
-				info.ForMe++
-			}
-		}
+		info.ForMe = s.forMe(r)
 		for res, l := range r.Leases {
 			if held, _ := s.fold.ActiveLease(res, s.now().UnixMilli()); held == l {
 				info.Leases++
@@ -289,6 +284,26 @@ func (s *Store) Rooms() []RoomInfo {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
 	return out
+}
+
+// forMe counts a room's entries that would wake the person of this device, as
+// the room is muted and its people are known now, not as they were: only what
+// the log grew by, until one of those changes. A key once known keeps its name
+// and its kind, so how many are known tells whether more are.
+func (s *Store) forMe(r *fold.Room) int {
+	f := s.fold
+	was, now := r.Wakes, fold.Wakes{Muted: r.Muted[f.Owner.Pub], In: r.Members[f.Owner.Pub], Known: len(f.Names) + len(f.Other) + len(f.Devices)}
+	if was.Muted == now.Muted && was.In == now.In && was.Known == now.Known && was.N <= len(r.Log) {
+		now.N, now.Count = was.N, was.Count
+	}
+	for _, e := range r.Log[now.N:] {
+		if !fold.Service(e.Kind) && s.match(Filter{For: f.Owner.Name}, e) {
+			now.Count++
+		}
+	}
+	now.N = len(r.Log)
+	r.Wakes = now
+	return now.Count
 }
 
 // Led is a room an agent of this device leads: the agent, and when the room began.

@@ -913,6 +913,40 @@ func TestRoomsCountWhatIsForTheHuman(t *testing.T) {
 	}
 }
 
+// The count is kept between calls and goes on from the log's new entries: whatever changes what came before is
+// counted in, a room muted, an entry another device wrote earlier, a person become known as the human's own.
+func TestTheCountForTheHumanIsKeptUpToDate(t *testing.T) {
+	a := openTest(t, t.TempDir())
+	b := pcOf(t, a)
+	pc := b.fold.Owner.Pub
+	delete(a.fold.Devices, pc)
+	a.Join("a1")
+	check := func(step string, want int) {
+		t.Helper()
+		if got := a.Rooms()[0].ForMe; got != want {
+			t.Fatalf("%s: %d for the human, want %d", step, got, want)
+		}
+	}
+	mustPost(t, a, "a1", "r", "msg", fold.MsgBody{Text: "@alice one"})
+	check("one", 1)
+	theirs := mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "@alice from another place"})
+	mustPost(t, a, "a1", "r", "msg", fold.MsgBody{Text: "@alice two"})
+	check("two", 2)
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if log := a.fold.Room("r").Log; log[len(log)-1].ID == theirs.ID {
+		t.Fatal("the other place's entry came last: the test needs it in the middle")
+	}
+	check("an entry in the middle", 3)
+	mustPost(t, a, "", "r", "mute", fold.MuteBody{On: true})
+	check("muted", 0)
+	mustPost(t, a, "", "r", "mute", fold.MuteBody{On: false})
+	check("not muted", 3)
+	a.fold.Devices[pc] = true
+	check("the other place is the human's own", 2)
+}
+
 // An entry's body is a slice of its stored line, written here, taken from a
 // peer or read at start: the store holds it once.
 func TestBodySharesItsLine(t *testing.T) {
