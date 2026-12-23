@@ -167,15 +167,15 @@ func watchCmd(c *client.Client, f store.Filter, fn func(store.View)) error {
 	if err := c.Get(q, &me); err != nil {
 		return err
 	}
-	after, said := me.Pos, me.Pos
+	after := me.Pos
 	own := !f.Acks && f.For != "" && f.Room == ""
 	// Said beside the events, the last one alone when several are done meanwhile: a busy daemon takes its time to answer.
 	tell, told := make(chan uint64, 1), make(chan struct{})
 	go func() {
 		defer close(told)
 		for pos := range tell {
-			if own && pos != said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
-				said = pos
+			if own {
+				c.Post("/api/heard", map[string]uint64{f.For: pos}, nil)
 			}
 		}
 	}()
@@ -205,7 +205,7 @@ func watchCmd(c *client.Client, f store.Filter, fn func(store.View)) error {
 		pause = pauseAfter(pause, err)
 		time.Sleep(pause)
 		if errors.Is(err, io.ErrUnexpectedEOF) {
-			heard(after) // what a stopping daemon did not take
+			heard(after) // what a stopping daemon did not take, or one killed took and had not written down yet
 		}
 	}
 }

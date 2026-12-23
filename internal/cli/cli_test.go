@@ -484,6 +484,53 @@ func TestAnEventIsHeardOnceHandled(t *testing.T) {
 	goesOn("both handled", two.Pos)
 }
 
+// A daemon killed forgets how far a name got in its last seconds: its listener says it again, or the next one would
+// have the same events once more.
+func TestWatchSaysAgainWhatADaemonForgot(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	l, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	told, cut := make(chan uint64, 9), make(chan bool, 1)
+	cut <- true
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"pos":1}`) })
+	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		select {
+		case <-cut: // the first: one event, and the daemon is gone
+			io.WriteString(w, "data: {\"pos\":2,\"kind\":\"msg\",\"body\":{}}\n\n")
+		default:
+			http.NewResponseController(w).Flush()
+			<-r.Context().Done()
+		}
+	})
+	mux.HandleFunc("POST /api/heard", func(w http.ResponseWriter, r *http.Request) {
+		var at map[string]uint64
+		json.NewDecoder(r.Body).Decode(&at)
+		told <- at["eva"]
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(l)
+	defer srv.Close()
+	go watchCmd(client.Socket(dir), store.Filter{For: "eva"}, func(store.View) {})
+	for _, when := range []string{"as it is handled", "to the next daemon"} {
+		select {
+		case pos := <-told:
+			if pos != 2 {
+				t.Fatalf("told %d %s, want 2", pos, when)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("not told ", when)
+		}
+	}
+}
+
 // A daemon slow to take what was heard, its writers ahead at the disk, holds up no event: a listener told it one by
 // one, and fell seconds behind the room.
 func TestEventsDoNotWaitForWhatWasHeard(t *testing.T) {
