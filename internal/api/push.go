@@ -63,7 +63,8 @@ type pusher struct {
 	dir    string
 	path   string
 	store  *store.Store
-	looked atomic.Int64 // ms: a page of the human last asked who works, which it does only in sight
+	again  []time.Duration // when a notice the network or the service did not take goes again: a laptop just awake, a VPN switched
+	looked atomic.Int64    // ms: a page of the human last asked who works, which it does only in sight
 
 	mu   sync.Mutex
 	hc   *http.Client
@@ -76,7 +77,7 @@ type pusher struct {
 const presence = time.Minute
 
 func newPusher(dir string, s *store.Store) *pusher {
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
@@ -158,6 +159,8 @@ func (p *pusher) drop(endpoint string) error {
 // look: a page of the human is in sight now.
 func (p *pusher) look() { p.looked.Store(time.Now().UnixMilli()) }
 
+func (p *pusher) inSight() bool { return time.Since(time.UnixMilli(p.looked.Load())) < presence }
+
 var pushWords = map[string]map[string]string{
 	"ru": {"ask": "%s ждёт твоего ответа", "perm": "%s ждёт разрешения", "msg": "%s пишет тебе", "on": "Уведомления Crew включены"},
 	"en": {"ask": "%s waits for your answer", "perm": "%s waits for your permission", "msg": "%s wrote to you", "on": "Crew notifications are on"},
@@ -208,14 +211,25 @@ func (p *pusher) notify(item, what, who, room string) {
 	p.sent[item] = now
 	subs := slices.Clone(p.subs)
 	p.mu.Unlock()
-	if now-p.looked.Load() < presence.Milliseconds() {
+	if p.inSight() {
 		return
 	}
 	for _, s := range subs {
 		n := p.noticeFor(s.Lang, what, who, room)
 		n.Tag = item
 		go func() {
-			if err := p.send(s, n); err != nil {
+			err := p.send(s, n)
+			for _, wait := range p.again {
+				if st := (status{}); err == nil || errors.As(err, &st) && st.code < 500 && st.code != http.StatusTooManyRequests {
+					break
+				}
+				time.Sleep(wait)
+				if p.inSight() {
+					return
+				}
+				err = p.send(s, n)
+			}
+			if err != nil {
 				log.Printf("push: %v", err)
 			}
 		}()
@@ -271,9 +285,9 @@ func (p *pusher) send(s pushSub, n notice) error {
 	why.ReadFrom(http.MaxBytesReader(nil, resp.Body, 1<<10))
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
-		return errors.Join(fmt.Errorf("%s: %s, subscription dropped", u.Host, resp.Status), p.drop(s.Endpoint))
+		return status{resp.StatusCode, errors.Join(fmt.Errorf("%s: %s, subscription dropped", u.Host, resp.Status), p.drop(s.Endpoint))}
 	case resp.StatusCode >= 300:
-		return fmt.Errorf("%s: %s %s", u.Host, resp.Status, strings.TrimSpace(why.String()))
+		return status{resp.StatusCode, fmt.Errorf("%s: %s %s", u.Host, resp.Status, strings.TrimSpace(why.String()))}
 	}
 	return nil
 }

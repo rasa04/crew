@@ -275,6 +275,29 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	}
 }
 
+// A notice the network or the service did not take goes again; one it refused does not, nor one the human has looked since.
+func TestPushGoesAgainAfterAFailure(t *testing.T) {
+	p, f := testPusher(t)
+	p.again = []time.Duration{50 * time.Millisecond, 50 * time.Millisecond}
+	f.status.Store(http.StatusServiceUnavailable)
+	p.notify("ask:1", "ask", "naina", "r1")
+	f.next()
+	f.status.Store(http.StatusCreated)
+	if n, ok := f.next(); !ok || n.Tag != "ask:1" {
+		t.Fatalf("after a 503: %+v %v", n, ok)
+	}
+	f.none()
+	f.status.Store(http.StatusBadRequest)
+	p.notify("ask:2", "ask", "naina", "r1")
+	f.next()
+	f.none()
+	f.status.Store(http.StatusServiceUnavailable)
+	p.notify("ask:3", "ask", "naina", "r1")
+	f.next()
+	p.look()
+	f.none()
+}
+
 func TestPushOnAsksAndMentions(t *testing.T) {
 	p, f := testPusher(t)
 	s := p.store
