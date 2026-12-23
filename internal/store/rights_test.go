@@ -216,6 +216,30 @@ func TestARoleArrivingLaterLetsItsWritesIn(t *testing.T) {
 	}
 }
 
+// In a room joined by invite the rights are its host's: the guest's own rules take nothing off its card, and an agent
+// just invited writes there before the host's word on it is here, one not invited does not.
+func TestAnotherPersonsRoomGoesByTheirRights(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	h.Join("hostbot")
+	mustPost(t, h, "hostbot", "r", "msg", fold.MsgBody{Text: "the room"})
+	mustPost(t, h, "hostbot", "r", "card", fold.CardBody{Fields: map[string]string{"e2e": "ok 3/3"}})
+	g := guestOf(t, h)
+	if err := g.SaveRights(fold.Rights{Card: map[string][]string{"e2e": {"tester"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Card("r", "e2e"); got != "ok 3/3" {
+		t.Errorf("the host's card by the guest's rights: %q", got)
+	}
+	mustPost(t, g, "ga", "r", "msg", fold.MsgBody{Text: "here"})
+	g.Join("gb")
+	if _, err := tryPost(g, "gb", "r", "msg", fold.MsgBody{Text: "me too"}); err == nil || !strings.Contains(err.Error(), "is not let in there") {
+		t.Errorf("one not invited: %v", err)
+	}
+}
+
 // Rights saved on another device and arriving later judge from their date
 // on: what came before them stays set, what came after is undone, and the
 // next write is refused.

@@ -145,6 +145,14 @@ func TestUnreadableSettingsAreKept(t *testing.T) {
 	for _, p := range files {
 		os.Chmod(p, 0o600)
 	}
+	for _, p := range files { // one of the two alone
+		os.Chmod(p, 0)
+		settingsGen.Add(1)
+		if vs, people := f.judging(); len(vs) != 1 || people["bot"].Role != role {
+			t.Errorf("%s unread: judging by %v and %v", p, vs, people)
+		}
+		os.Chmod(p, 0o600)
+	}
 	if people := LoadPeople(dir); people["bot"].Role != role || len(people) != 1 {
 		t.Errorf("people.json holds %v", people)
 	}
