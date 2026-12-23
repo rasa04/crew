@@ -51,6 +51,9 @@ type pushSub struct {
 	} `json:"keys"`
 	Lang   string `json:"lang,omitempty"`
 	Origin string `json:"origin,omitempty"` // the page's: the JWT's subject, which Apple's service wants as a URL
+	// The session that turned them on, by its id: ended (signed out, a lost phone's), it takes them along. None for a
+	// device signed in by the token.
+	Session string `json:"session,omitempty"`
 }
 
 // push.json, 0600: the VAPID private key, made at the first subscription, and the subscriptions.
@@ -149,13 +152,24 @@ func (p *pusher) add(s pushSub, old string) error {
 }
 
 func (p *pusher) drop(endpoint string) error {
+	return p.dropIf(func(x pushSub) bool { return x.Endpoint == endpoint })
+}
+
+func (p *pusher) dropIf(gone func(pushSub) bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	n := len(p.subs)
-	if p.subs = slices.DeleteFunc(p.subs, func(x pushSub) bool { return x.Endpoint == endpoint }); len(p.subs) == n {
+	if p.subs = slices.DeleteFunc(p.subs, gone); len(p.subs) == n {
 		return nil
 	}
 	return p.save()
+}
+
+// sessionEnded: a device signed out, or one the human ended the session of, hears no more of who waits on them.
+func (p *pusher) sessionEnded(id string) {
+	if err := p.dropIf(func(x pushSub) bool { return x.Session == id }); err != nil {
+		log.Printf("push: %v", err)
+	}
 }
 
 // has: whether a device still takes notifications.

@@ -258,6 +258,7 @@ type auth struct {
 	challenges map[string]time.Time
 	// one password is checked at a time: guesses sent at once each see the last one's failure
 	checking sync.Mutex
+	ended    func(id string) // a session someone ended, not one run out: what goes with it ends too (its device's notifications)
 }
 
 type failures struct {
@@ -266,7 +267,7 @@ type failures struct {
 }
 
 func loadAuth(dir string) *auth {
-	a := &auth{path: filepath.Join(dir, "auth.json"), cookie: "crew-s", fails: map[string]*failures{}, challenges: map[string]time.Time{}}
+	a := &auth{path: filepath.Join(dir, "auth.json"), cookie: "crew-s", fails: map[string]*failures{}, challenges: map[string]time.Time{}, ended: func(string) {}}
 	if err := platform.LoadJSON(a.path, &a.acct); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("auth.json: %v", err)
 	}
@@ -280,6 +281,20 @@ func (a *auth) save() {
 	if err := platform.SaveJSON(a.path, a.acct); err != nil {
 		log.Printf("auth.json: %v", err)
 	}
+}
+
+// end ends the sessions gone names, and says how many; a.mu is held.
+func (a *auth) end(gone func(session) bool) int {
+	n := len(a.acct.Sessions)
+	a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool {
+		if !gone(s) {
+			return false
+		}
+		a.ended(s.id())
+		return true
+	})
+	a.save()
+	return n - len(a.acct.Sessions)
 }
 
 var errNoAccount = errors.New("no account is set yet: set one on Crew's page on that computer, or run crew password in its terminal")
@@ -321,8 +336,7 @@ func (a *auth) setPassword(user, password, keep string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.acct.User, a.acct.Hash = user, h
-	a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool { return s.Hash != keep })
-	a.save()
+	a.end(func(s session) bool { return s.Hash != keep })
 	return nil
 }
 
@@ -481,8 +495,7 @@ func (a *auth) signOut(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(a.cookie); err == nil {
 		h := sessionHash(c.Value)
 		a.mu.Lock()
-		a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool { return s.Hash == h })
-		a.save()
+		a.end(func(s session) bool { return s.Hash == h })
 		a.mu.Unlock()
 	}
 	a.setCookie(w, r, "", -1)
@@ -492,10 +505,7 @@ func (a *auth) signOut(w http.ResponseWriter, r *http.Request) {
 func (a *auth) revoke(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	n := len(a.acct.Sessions)
-	a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool { return id != "" && s.id() == id })
-	a.save()
-	return len(a.acct.Sessions) < n
+	return a.end(func(s session) bool { return id != "" && s.id() == id }) > 0
 }
 
 // view: the account as the page shows it; current: the asking page's session.

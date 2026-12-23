@@ -40,7 +40,10 @@ func (d *Daemon) pageRoutes(mux *http.ServeMux) {
 		if q.Off {
 			return map[string]bool{"ok": true}, d.push.drop(q.Endpoint)
 		}
-		q.Origin = r.Header.Get("Origin")
+		q.Origin, q.Session = r.Header.Get("Origin"), ""
+		if h := sessionOf(r); h != "" {
+			q.Session = session{Hash: h}.id()
+		}
 		if err := d.push.add(q.pushSub, q.Old); err != nil {
 			return nil, err
 		}

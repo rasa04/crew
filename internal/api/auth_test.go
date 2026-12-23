@@ -382,6 +382,55 @@ func TestEndedSessionEndsItsStream(t *testing.T) {
 	}
 }
 
+// A lost phone's session ended, its notifications end with it: they name who waits and in which room. The other devices' go on.
+func TestEndedSessionEndsItsNotifications(t *testing.T) {
+	d, c := startTest(t)
+	f := newFakePush(t)
+	d.push.mu.Lock()
+	d.push.hc = f.srv.Client()
+	d.push.mu.Unlock()
+	d.push.publicKey()
+	c.Post("/api/account", map[string]string{"user": "alice", "password": "correct horse"}, nil)
+	ui := uiClient(t, d)
+	token, _ := uiToken(d.Dir)
+	on := func(name string, cookie *http.Cookie) {
+		s := f.sub()
+		s.Endpoint += name
+		if r := ui.do("POST", "/api/push", s, cookie); r.StatusCode != http.StatusOK {
+			t.Fatalf("%s: %d %s", name, r.StatusCode, read(r))
+		}
+	}
+	on("token", &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token})
+	other := ui.login("alice", "correct horse")
+	on("other", other)
+	left := func() string {
+		d.push.mu.Lock()
+		defer d.push.mu.Unlock()
+		var out []string
+		for _, s := range d.push.subs {
+			out = append(out, strings.TrimPrefix(s.Endpoint, f.sub().Endpoint))
+		}
+		return strings.Join(out, " ")
+	}
+	for how, end := range map[string]func(s *http.Cookie){
+		"logout": func(s *http.Cookie) { ui.do("POST", "/api/logout", nil, s) },
+		"revoke": func(s *http.Cookie) {
+			ui.do("POST", "/api/account/revoke", map[string]string{"id": sessionHash(s.Value)[:16]}, other)
+		},
+		"password": func(*http.Cookie) {
+			ui.do("POST", "/api/account", map[string]string{"user": "alice", "password": "correct horse", "old": "correct horse"}, other)
+		},
+	} {
+		s := ui.login("alice", "correct horse")
+		if on(how, s); left() != "token other "+how {
+			t.Fatalf("%s: turned on: %s", how, left())
+		}
+		if end(s); left() != "token other" {
+			t.Errorf("%s: still sent to: %s", how, left())
+		}
+	}
+}
+
 // Cookies ignore the port: the share listener sees the session's, and gives nothing for it.
 func TestSessionCookieGivesNothingOnTheShareListener(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")

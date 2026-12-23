@@ -137,6 +137,7 @@ func Start(dir string) (*Daemon, error) {
 	d.push = newPusher(dir, st)
 	go d.push.watch(ctx)
 	d.auth = loadAuth(dir)
+	d.auth.ended = d.push.sessionEnded
 	mux := d.routes()
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 
