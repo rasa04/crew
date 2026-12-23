@@ -28,6 +28,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/web"
@@ -305,10 +306,10 @@ func checkHash(hash, password string) bool {
 // but keep's (the page that changed it).
 func (a *auth) setPassword(user, password, keep string) error {
 	user = strings.TrimSpace(user)
-	if user == "" || len(user) > 64 {
+	if user == "" || utf8.RuneCountInString(user) > 64 {
 		return errors.New("a username, up to 64 characters")
 	}
-	if len(password) < 8 {
+	if utf8.RuneCountInString(password) < 8 {
 		return errors.New("a password of 8 characters at least")
 	}
 	h := hashPassword(password)
@@ -426,9 +427,12 @@ func (a *auth) signIn(w http.ResponseWriter, r *http.Request) {
 
 func randBytes(n int) []byte { b := make([]byte, n); rand.Read(b); return b }
 
+// trim: the first n letters of s.
 func trim(s string, n int) string {
-	if len(s) > n {
-		return s[:n]
+	for i := range s {
+		if n--; n < 0 {
+			return s[:i]
+		}
 	}
 	return s
 }

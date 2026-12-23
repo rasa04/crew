@@ -15,6 +15,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rasa04/crew/web"
 )
@@ -119,6 +120,25 @@ func TestPasswordHash(t *testing.T) {
 	}
 }
 
+// Letters are counted, as the page says and counts them, not their bytes: a Cyrillic one is two.
+func TestLengthsAreInLetters(t *testing.T) {
+	a := loadAuth(t.TempDir())
+	for _, c := range []struct {
+		user, password string
+		ok             bool
+	}{
+		{"алиса", "пара", false}, {"алиса", "семьбук", false}, {"алиса", "восемьбу", true},
+		{strings.Repeat("ж", 64), "correct horse", true}, {strings.Repeat("ж", 65), "correct horse", false},
+	} {
+		if err := a.setPassword(c.user, c.password, ""); (err == nil) != c.ok {
+			t.Errorf("%s, %s: %v", c.user, c.password, err)
+		}
+	}
+	if got := trim(strings.Repeat("Ключ", 20), 64); got != strings.Repeat("Ключ", 16) { // a passkey's name
+		t.Errorf("cut to %q", got)
+	}
+}
+
 func TestLoginDelays(t *testing.T) {
 	for n, want := range map[int]time.Duration{0: 0, 4: 0, 5: time.Second, 6: 2 * time.Second, 10: 32 * time.Second, 15: 15 * time.Minute, 1000: 15 * time.Minute} {
 		if got := delay(n); got != want {
@@ -183,7 +203,7 @@ func TestParallelGuessesWait(t *testing.T) {
 			t.Errorf("%s: %d guesses checked", k, f.n)
 		}
 	}
-	if k := failKeys(httptest.NewRequest("GET", "/", nil), strings.Repeat("Ж", 1<<14))[1]; len(k) > len("user:")+64 {
+	if k := failKeys(httptest.NewRequest("GET", "/", nil), strings.Repeat("Ж", 1<<14))[1]; utf8.RuneCountInString(k) > len("user:")+64 {
 		t.Errorf("a long username's key: %d bytes", len(k))
 	}
 }
