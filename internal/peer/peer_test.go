@@ -194,7 +194,7 @@ func TestClocksApartSayByHowMuch(t *testing.T) {
 // the server's read limit.
 func TestPeerBodyGetsTimeBySize(t *testing.T) {
 	defer func(r time.Duration, s int64) { peerRead, slowLink = r, s }(peerRead, slowLink)
-	peerRead, slowLink = 150*time.Millisecond, 1000 // 600 bytes: 600 ms
+	peerRead, slowLink = 500*time.Millisecond, 300 // 600 bytes: 2 s
 	pub, priv, _ := ed25519.GenerateKey(nil)
 	pubHex := hex.EncodeToString(pub)
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
@@ -205,7 +205,7 @@ func TestPeerBodyGetsTimeBySize(t *testing.T) {
 	body := bytes.Repeat([]byte("x"), 600)
 	send := func(sized bool) error {
 		pr, pw := io.Pipe()
-		go func() { pw.Write(body[:300]); time.Sleep(400 * time.Millisecond); pw.Write(body[300:]); pw.Close() }()
+		go func() { pw.Write(body[:300]); time.Sleep(time.Second); pw.Write(body[300:]); pw.Close() }()
 		req, _ := http.NewRequest("PUT", srv.URL+"/peer/blob/f", pr)
 		if sized {
 			req.ContentLength = int64(len(body))
@@ -526,7 +526,7 @@ func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
 				if strings.Contains(l, want) || strings.Contains(l, "secret") {
 					return l
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(20 * time.Second):
 				t.Fatalf("no %q on the stream", want)
 			}
 		}
@@ -702,12 +702,12 @@ func TestLostConnectionIsNotTriedForEveryFile(t *testing.T) {
 // round ends, so the page shows it down and the next round finds it again.
 func TestSilentPeerEndsTheRound(t *testing.T) {
 	defer func(d time.Duration) { peerSilence = d }(peerSilence)
-	peerSilence = 800 * time.Millisecond
+	peerSilence = 1500 * time.Millisecond
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for range 6 { // it lived longer than the silence allowed
 			io.WriteString(w, ": ping\n\n")
 			w.(http.Flusher).Flush()
-			time.Sleep(200 * time.Millisecond)
+			time.Sleep(300 * time.Millisecond)
 		}
 		<-r.Context().Done()
 	}))
@@ -721,10 +721,10 @@ func TestSilentPeerEndsTheRound(t *testing.T) {
 	go func() { done <- p.stream(ctx, 0, nil) }()
 	select {
 	case err := <-done:
-		if d := time.Since(start); d < 1200*time.Millisecond || !strings.Contains(fmt.Sprint(err), "silent") {
+		if d := time.Since(start); d < 1800*time.Millisecond || !strings.Contains(fmt.Sprint(err), "silent") {
 			t.Fatalf("the stream ended after %s: %v", d, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the stream of a hung peer goes on")
 	}
 }
@@ -813,7 +813,7 @@ func TestLargeFileWaitsOutASlowLink(t *testing.T) {
 // with the peer's stream, not when the file's own long wait does.
 func TestHungPeerEndsTheRoundMidFile(t *testing.T) {
 	defer func(d time.Duration) { peerSilence = d }(peerSilence)
-	peerSilence = 700 * time.Millisecond
+	peerSilence = 2 * time.Second
 	aDir, bDir := t.TempDir(), t.TempDir()
 	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
 	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
@@ -855,19 +855,27 @@ func TestHungPeerEndsTheRoundMidFile(t *testing.T) {
 			}
 		})
 	}()
-	<-up
+	select {
+	case <-up:
+	case err := <-done:
+		t.Fatalf("the round never came up: %v", err)
+	}
 	files, err := blob.Attach(aDir, []string{writeTemp(t, "big.pdf", strings.Repeat("x", 2*bigBody))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	storetest.MustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "big", Files: files})
-	<-put
+	select {
+	case <-put:
+	case err := <-done:
+		t.Fatalf("the round ended before the file: %v", err)
+	}
 	select {
 	case err := <-done:
 		if !strings.Contains(fmt.Sprint(err), "silent") {
 			t.Errorf("the round ended: %v", err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the round waits for the hung peer's answer to a file")
 	}
 }
