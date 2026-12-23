@@ -288,11 +288,9 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 		return // the host's devices have the entry it repeats: that one counts
 	}
 	if r.Author == f.Owner.Pub || f.Devices[r.Author] || host {
-		if b.Left {
+		if b.Left { // what it said here stays: whose it is, and on which side, may be news to a guest let in since
 			delete(room.Members, b.Pub)
-			return
-		}
-		if !room.Members[b.Pub] {
+		} else if !room.Members[b.Pub] {
 			room.Members[b.Pub], room.Came[b.Pub] = true, r
 		}
 		if b.Guest || host {
@@ -301,7 +299,7 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 			}
 			f.Other[b.Pub] = true
 		}
-		if host && !b.Guest {
+		if host && !b.Guest && (!b.Left || b.Owner == r.Author || f.side[b.Owner] == r.Author) { // a guest's leave is not marked one's
 			f.side[b.Pub] = r.Author
 		}
 		if _, known := f.Names[b.Pub]; !known {

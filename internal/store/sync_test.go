@@ -1203,6 +1203,55 @@ func TestHostVouchesForItsOtherDevices(t *testing.T) {
 	}
 }
 
+// An agent of the host's other device that left before a guest was let in: the guest hears of it as gone alone, and
+// still has its words under its name and its writes in the card. An agent of another guest taken out is no one of the
+// host's by it.
+func TestGuestKnowsWhoLeftBeforeIt(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	pc := pcOf(t, h)
+	t.Setenv("CREW_OWNER", "bob")
+	g, err := Open(t.TempDir(), Trust{Hosts: map[string]string{"r": h.fold.Owner.Pub}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	ga, _ := g.Join("ga")
+	g.Host("r", h.fold.Owner.Pub, "ga")
+	pc.Join("pcbot")
+	mustPost(t, pc, "pcbot", "r", "msg", fold.MsgBody{Text: "from the pc", To: []string{"all"}})
+	mustPost(t, pc, "pcbot", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "pc"}})
+	if err := pc.Leave("r", "pcbot"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CREW_OWNER", "carol")
+	c := openTest(t, t.TempDir())
+	ca, _ := c.Join("ca")
+	mustPost(t, c, "", "r", "msg", fold.MsgBody{Text: "a room of hers"})
+	mustPost(t, c, "ca", "r", "card", fold.CardBody{Fields: map[string]string{"port": "carol's"}})
+	if err := h.Admit("r", "carol", c.fold.Owner.Pub, "ca", ca); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Leave("r", "ca"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(append(allLines(h), allLines(c)...), "h"); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := g.RoomState("r", 10)
+	if !slices.ContainsFunc(st.Entries, func(v View) bool { return v.Kind == "msg" && v.From == "pcbot" }) || st.Card["branch"] != "pc" || st.Card["port"] != "" {
+		t.Fatalf("the words of one who left: %+v, card %v", st.Entries, st.Card)
+	}
+	if slices.ContainsFunc(st.Members, func(m MemberView) bool { return m.Name == "pcbot" || m.Name == "ca" }) {
+		t.Fatalf("they left: %+v", st.Members)
+	}
+}
+
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := fold.NewRoom("r")
 	raw := make([]byte, 4*journal.MaxBody)
