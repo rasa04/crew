@@ -434,15 +434,21 @@ func (a *auth) setCookie(w http.ResponseWriter, r *http.Request, v string, age i
 }
 
 // signIn opens a session for this browser: the password's login and the
-// passkey's end here.
-func (a *auth) signIn(w http.ResponseWriter, r *http.Request) {
+// passkey's end here. hash: the password's when the login began; one changed
+// while it was checked ended every session, and lets this one in no more.
+func (a *auth) signIn(w http.ResponseWriter, r *http.Request, hash string) error {
 	v := base64.RawURLEncoding.EncodeToString(randBytes(32))
 	now := time.Now().UnixMilli()
 	a.mu.Lock()
+	if a.acct.Hash != hash {
+		a.mu.Unlock()
+		return status{http.StatusUnauthorized, errors.New("the password was changed just now: sign in again")}
+	}
 	a.acct.Sessions = append(a.acct.Sessions, session{Hash: sessionHash(v), Created: now, Seen: now, Agent: trim(r.UserAgent(), 200), Addr: clientIP(r).String()})
 	a.save()
 	a.mu.Unlock()
 	a.setCookie(w, r, v, int(sessionTTL/time.Second))
+	return nil
 }
 
 func randBytes(n int) []byte { b := make([]byte, n); rand.Read(b); return b }
@@ -528,10 +534,12 @@ func (a *auth) view(current string) map[string]any {
 	return map[string]any{"user": a.acct.User, "set": a.acct.Hash != "", "sessions": out, "passkeys": keys}
 }
 
-func (a *auth) isSet() bool {
+func (a *auth) isSet() bool { return a.hash() != "" }
+
+func (a *auth) hash() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.acct.Hash != ""
+	return a.acct.Hash
 }
 
 // login: POST /api/login, a JSON body {user, password}: the login of Crew's page.
@@ -542,7 +550,12 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := a.checkPassword(r, q.User, q.Password); err != nil {
+	hash := a.hash()
+	err := a.checkPassword(r, q.User, q.Password)
+	if err == nil {
+		err = a.signIn(w, r, hash)
+	}
+	if err != nil {
 		st := err.(status)
 		if st.code == http.StatusTooManyRequests {
 			w.Header().Set("Retry-After", strconv.Itoa(int(a.wait(failKeys(r, q.User)...)/time.Second)+1))
@@ -550,7 +563,6 @@ func (a *auth) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, st.code, st)
 		return
 	}
-	a.signIn(w, r)
 	writeJSON(w, map[string]bool{"ok": true})
 }
 

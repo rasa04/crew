@@ -384,6 +384,21 @@ func TestEndedSessionEndsItsStream(t *testing.T) {
 	}
 }
 
+// A login with the old password, checked while the human changes it, opens no session: the change just ended them all.
+func TestLoginUnderAPasswordChange(t *testing.T) {
+	a := loadAuth(t.TempDir())
+	a.setPassword("alice", "correct horse", "")
+	r := httptest.NewRequest("POST", "/api/login", nil)
+	hash := a.hash()
+	if err := a.checkPassword(r, "alice", "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	a.setPassword("alice", "another horse", "")
+	if err := a.signIn(httptest.NewRecorder(), r, hash); err == nil || len(a.acct.Sessions) != 0 {
+		t.Fatalf("signed in by the old password: %v", a.acct.Sessions)
+	}
+}
+
 // A full disk: a password changed, a session ended or a link stopped in memory alone would be back as it was once Crew
 // restarts, so the human hears of it.
 func TestKeepingSomeoneOutNotWritten(t *testing.T) {

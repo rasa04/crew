@@ -119,14 +119,14 @@ func guard(next http.Handler, token, addr string, a *auth) http.Handler {
 			return
 		case r.Method == http.MethodPost && r.URL.Path == "/api/login/passkey":
 			takes(func(r *http.Request, c credential) (any, error) {
+				hash := a.hash()
 				if err := a.checkPasskey(r, c); err != nil {
 					if d := a.wait("addr:" + clientIP(r).String()); d > 0 { // the page counts the wait down, as the password's
 						w.Header().Set("Retry-After", strconv.Itoa(int(d/time.Second)+1))
 					}
 					return nil, err
 				}
-				a.signIn(w, r)
-				return map[string]bool{"ok": true}, nil
+				return map[string]bool{"ok": true}, a.signIn(w, r, hash)
 			})(w, r)
 			return
 		case r.Method == http.MethodPost && r.URL.Path == "/api/logout":
