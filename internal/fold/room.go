@@ -86,6 +86,7 @@ type Room struct {
 	Archived map[string]bool  // the keys of the humans who put the room away, until something new happens there
 	Files    map[string]int64 // blob file → the time of the newest entry naming it
 	Pinned   []string         // the entries pinned to the room's top, oldest pinned first
+	Edited   map[string]*Rec  // a message's writer and id, as one string → the newest message of theirs that edits it
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -111,6 +112,7 @@ func NewRoom(id string) *Room {
 		Muted:    map[string]bool{},
 		Archived: map[string]bool{},
 		Files:    map[string]int64{},
+		Edited:   map[string]*Rec{},
 	}
 }
 
@@ -322,6 +324,9 @@ func (f *Fold) applyMsg(room *Room, r *Rec) {
 	var b MsgBody
 	if json.Unmarshal(r.Body, &b) == nil {
 		r.To = b.To
+		if b.Edits != "" {
+			room.Edited[r.Author+b.Edits] = r
+		}
 	}
 }
 

@@ -150,6 +150,16 @@ func scaleRun(b *testing.B, dir string, trust Trust, big, small string) {
 			<-done
 		})
 	}
+	b.Run("state-big/pinned", func(b *testing.B) { // the page's read of a room with a message pinned to its top
+		v, err := tryPost(s, "", big, "msg", fold.MsgBody{Text: text, To: []string{"all"}})
+		if err == nil {
+			_, err = tryPost(s, "", big, "pin", fold.PinBody{Entry: v.ID, On: true})
+		}
+		if err != nil {
+			b.Fatal(err)
+		}
+		latency(b, reads[2].f)
+	})
 }
 
 // latency runs f in the loop and reports its median and 99th percentile.

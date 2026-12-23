@@ -12,6 +12,7 @@ import (
 	"unicode"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/journal"
 )
 
 // View is an entry as clients see it: names instead of keys.
@@ -408,21 +409,18 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	})
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
 	for _, id := range room.Pinned {
-		var p PinView
-		var by string
-		for _, r := range room.Log {
-			var b struct{ Text, Edits, Thread string }
-			json.Unmarshal(r.Body, &b)
-			switch {
-			case r.ID == id:
-				p, by = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread}, r.Author
-			case r.Kind == "msg" && b.Edits == id && r.Author == by: // its writer's edit alone, as the feed shows it
-				p.Text = b.Text
-			}
+		i := slices.IndexFunc(room.Log, func(r *fold.Rec) bool { return r.ID == id })
+		if i < 0 {
+			continue
 		}
-		if p.ID != "" {
-			st.Pinned = append(st.Pinned, p)
+		r := room.Log[i]
+		var b, edit struct{ Text, Thread string }
+		json.Unmarshal(r.Body, &b)
+		if e := room.Edited[r.Author+id]; e != nil && journal.Before(&r.Entry, &e.Entry) { // its writer's edit alone, as the feed shows it
+			json.Unmarshal(e.Body, &edit)
+			b.Text = edit.Text
 		}
+		st.Pinned = append(st.Pinned, PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread})
 	}
 	// Service entries are bookkeeping; Members already shows who is here.
 	st.Entries = []View{}
