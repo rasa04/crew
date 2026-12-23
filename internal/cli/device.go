@@ -96,7 +96,13 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 			return err
 		}
 		for _, sh := range all {
-			fmt.Printf("%s until %s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"))
+			kind := ""
+			if sh.Invite {
+				kind = ", an invite"
+			} else if sh.Tree {
+				kind = ", with its folder"
+			}
+			fmt.Printf("%s until %s%s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"), kind)
 		}
 		return nil
 	}
@@ -107,11 +113,14 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 		return errors.New("usage: crew share ROOM [--hours 8] | crew share stop ROOM; a room's title of several words goes in quotes")
 	}
 	if len(pos) == 2 {
-		var out struct{ Stopped int }
-		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
+		var links, invites struct{ Stopped int }
+		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true}, &links); err != nil {
 			return err
 		}
-		fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
+		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true, "invite": true}, &invites); err != nil {
+			return err
+		}
+		fmt.Printf("revoked %d link(s) and %d invite(s) to %s\n", links.Stopped, invites.Stopped, pos[1])
 		return nil
 	}
 	hours, err := strconv.ParseFloat(cmp.Or(fl["hours"], "0"), 64) // 0: the daemon's default

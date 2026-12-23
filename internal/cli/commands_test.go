@@ -174,7 +174,11 @@ func TestLoopAndShareCommands(t *testing.T) {
 		t.Fatalf("share printed no address: %q", link)
 	}
 	expect(t, "r until ", "shares")
-	expect(t, "revoked 1 link(s) to r", "share", "stop", "r")
+	if err := c.Post("/api/share", map[string]any{"room": "r", "invite": true}, nil); err != nil { // as the page makes one
+		t.Fatal(err)
+	}
+	expect(t, ", an invite", "shares")
+	expect(t, "revoked 1 link(s) and 1 invite(s) to r", "share", "stop", "r")
 	if got := run(t, "shares"); got != "" {
 		t.Fatalf("a revoked link is still listed: %q", got)
 	}

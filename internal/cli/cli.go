@@ -71,7 +71,7 @@ Usage (crew COMMAND --help: that command's alone):
   crew archive ROOM | unarchive ROOM        put a room away on all your devices; back when you write there, and while a question there waits on you; the orchestrator does it for its human
   crew pin ROOM ID | unpin ROOM ID          pin a message or question (its id or a prefix) to the room's top, or take it off
   crew share ROOM [--hours 8]               a read-only link to the room for someone on your network
-  crew share stop ROOM | crew shares       revoke its links | list live links
+  crew share stop ROOM | crew shares       revoke its links and invites | list live ones
   crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
                                              one line per event, for Monitor or a terminal; several names: each line
                                              after its name and a tab; PID: the agent session
