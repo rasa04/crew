@@ -900,3 +900,20 @@ func TestLoopQuietAndEmptyIsNothing(t *testing.T) {
 	default:
 	}
 }
+
+// Why a run failed: its last word on stderr, or on stdout when it said none there.
+func TestLoopErrorReason(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	l := &Loops{dir: t.TempDir(), runs: t.Context(), waitDelay: time.Second}
+	for sh, want := range map[string]string{
+		"echo out; echo why >&2; exit 1":   "why",
+		"echo ok; echo 'FAIL 3/7'; exit 1": "FAIL 3/7",
+		"exit 3":                           "exit status 3",
+	} {
+		if got, failed := l.exec(t.Context(), Loop{Name: "ci", Timeout: time.Minute, Cmd: []string{"sh", "-c", sh}}, false); got != want || !failed {
+			t.Errorf("%s: %q %v", sh, got, failed)
+		}
+	}
+}

@@ -614,9 +614,11 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 		return "ran longer than " + lp.Timeout.String(), true
 	}
 	if err != nil {
-		lines := strings.Split(strings.TrimSpace(errb.String()), "\n")
-		if reason := strings.TrimSpace(lines[len(lines)-1]); reason != "" {
-			return clip(reason), true
+		for _, o := range []*capped{errb, out} { // a test run tells its failure on stdout, stderr empty: "exit status 1" says nothing
+			said := strings.TrimSpace(o.String())
+			if reason := strings.TrimSpace(said[strings.LastIndex(said, "\n")+1:]); reason != "" {
+				return clip(reason), true
+			}
 		}
 		return err.Error(), true
 	}
