@@ -338,6 +338,17 @@ func (s *Store) Known(n string) bool {
 	return s.fold.Known(n)
 }
 
+// NamedLike: the participant, on this device or another, whose name reads as n, whatever the case; "" for none.
+func (s *Store) NamedLike(n string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	names := s.fold.KnownNames()
+	if i := slices.IndexFunc(names, func(k string) bool { return strings.EqualFold(k, n) }); i >= 0 {
+		return names[i]
+	}
+	return ""
+}
+
 // PersonNames: the human's names on all their devices, each device's login.
 func (s *Store) PersonNames() []string {
 	s.mu.Lock()

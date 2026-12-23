@@ -57,9 +57,22 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 				return
 			}
 		}
-		if q.Display != nil && q.Name != s.Owner() && strings.EqualFold(strings.TrimSpace(*q.Display), s.Owner()) {
-			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is the human's name", *q.Display))
-			return
+		if q.Display != nil { // SetPerson knows the names shown, not who else is in the rooms
+			shown := strings.TrimSpace(*q.Display)
+			who := s.NamedLike(shown)
+			var err error
+			switch human := slices.Contains(s.PersonNames(), who); {
+			case fold.Reserved(shown):
+				err = fmt.Errorf("%q is Crew's own word", shown)
+			case human && q.Name != s.Owner():
+				err = fmt.Errorf("%q is the human's name", shown)
+			case !human && who != "" && who != q.Name:
+				err = fmt.Errorf("%q is %s's name", shown, who)
+			}
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, err)
+				return
+			}
 		}
 		m, err := fold.SetPerson(d.Dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
 		if err != nil {

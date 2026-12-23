@@ -375,6 +375,17 @@ func TestLocalToolsCannotTakeRoles(t *testing.T) {
 	if err := set(map[string]string{"name": "bot", "display": d.Store.Owner()}); err == nil {
 		t.Fatal("an agent took the human's name for its display")
 	}
+	if err := d.Store.Admit("r", "bob", strings.Repeat("b", 64), "bobbot", strings.Repeat("c", 64)); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"bob", "Bobbot", "all", "Crew"} { // the page shows and tags by the display name alone
+		if err := set(map[string]string{"name": "eva", "display": n}); err == nil {
+			t.Errorf("an agent is shown as %s, another's name", n)
+		}
+	}
+	if err := set(map[string]string{"name": "eva", "display": "Eva"}); err != nil {
+		t.Error("its own name, in capitals:", err)
+	}
 }
 
 // Rights saved on the page read back as saved, the newest version's rules
