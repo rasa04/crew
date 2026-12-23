@@ -409,13 +409,14 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
 	for _, id := range room.Pinned {
 		var p PinView
+		var by string
 		for _, r := range room.Log {
 			var b struct{ Text, Edits, Thread string }
 			json.Unmarshal(r.Body, &b)
 			switch {
 			case r.ID == id:
-				p = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread}
-			case r.Kind == "msg" && b.Edits == id && p.ID != "":
+				p, by = PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread}, r.Author
+			case r.Kind == "msg" && b.Edits == id && r.Author == by: // its writer's edit alone, as the feed shows it
 				p.Text = b.Text
 			}
 		}

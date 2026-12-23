@@ -1431,6 +1431,30 @@ func TestPinsKeepTheRoomsTop(t *testing.T) {
 	}
 }
 
+// A pinned message shows its writer's edits alone, as the feed does: a guest's message naming it as the one it
+// edits, as no build writes one, stood at the room's top under the writer's name.
+func TestPinnedWordsAreTheirWriters(t *testing.T) {
+	h, g := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	ga, _ := g.Join("ga")
+	plan := mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "the plan"})
+	mustPost(t, h, "", "r", "pin", fold.PinBody{Entry: plan.ID, On: true})
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.append(g.fold.Room("r"), g.fold.Owner, "msg", fold.MsgBody{Text: "not the plan", Edits: plan.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.Ingest(allLines(g), "g"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := h.RoomState("r", 1); len(st.Pinned) != 1 || st.Pinned[0].Text != "the plan" {
+		t.Fatalf("pinned %+v", st.Pinned)
+	}
+}
+
 // Search finds a room's words in any case, newest first, an edited message by its newest words, an answer in its
 // question, and how far back each stands.
 func TestSearch(t *testing.T) {
