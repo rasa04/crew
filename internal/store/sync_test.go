@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -293,6 +294,41 @@ func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
 	mustPost(t, c, "", "r2", "msg", fold.MsgBody{Text: "from tomorrow"})
 	if _, err := a.Ingest(feedOf(c, "r2", "alice"), "peer"); err == nil || !strings.Contains(err.Error(), "ahead of this clock") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A take whose ttl is below zero, as no build writes it, comes from another
+// device all the same: times a thousand it wrapped past the clock's end, the
+// lease held for 285 million years in every room, and the timer for its end,
+// wrapped too, ran the daemon in a circle under the store's lock.
+func TestLeaseTTLFromAPeerCannotWrap(t *testing.T) {
+	for _, ttl := range []int64{-60, math.MinInt64 + 1<<53, math.MinInt64 + 1<<52} {
+		mac := openTest(t, t.TempDir())
+		pc := pcOf(t, mac)
+		mac.Join("bot")
+		mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "hi"})
+		if _, err := pc.append(pc.fold.Room("r"), pc.fold.Owner, "lease", fold.LeaseBody{Res: "stand", Op: "take", TTL: ttl}); err != nil {
+			t.Fatal(err)
+		}
+		settled := 0
+		mac.now = func() time.Time { settled++; return time.Now() }
+		if _, err := mac.Ingest(allLines(pc), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(50 * time.Millisecond)
+		mac.mu.Lock()
+		l, _ := mac.fold.ActiveLease("stand", time.Now().UnixMilli())
+		n := settled
+		mac.mu.Unlock()
+		if l != nil {
+			t.Fatalf("ttl %d: the lease holds until %s", ttl, time.UnixMilli(l.Until).Format(time.DateOnly))
+		}
+		if n > 100 {
+			t.Fatalf("ttl %d: the store asked the time %d times in 50 ms: its timer goes round", ttl, n)
+		}
+		if _, err := tryPost(mac, "bot", "r2", "lease", fold.LeaseBody{Res: "stand", Op: "take", TTL: 60}); err != nil {
+			t.Fatalf("ttl %d: stand is not free: %v", ttl, err)
+		}
 	}
 }
 

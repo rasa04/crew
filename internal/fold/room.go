@@ -407,7 +407,8 @@ func (f *Fold) applyLease(room *Room, r *Rec) {
 			} else if l != nil {
 				room.ended(b.Res, l, r.TS)
 			}
-			room.Leases[b.Res] = &Lease{Holder: r.Author, Until: r.TS + min(b.TTL, MaxTTL)*1000, Note: b.Note, Since: since, From: from}
+			// A ttl below zero, as no build writes it, would wrap past the clock's end and hold for good.
+			room.Leases[b.Res] = &Lease{Holder: r.Author, Until: r.TS + max(0, min(b.TTL, MaxTTL))*1000, Note: b.Note, Since: since, From: from}
 		}
 	case "release":
 		if active && l.Holder == r.Author {
