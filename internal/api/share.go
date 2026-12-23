@@ -427,12 +427,19 @@ func (d *Daemon) shareRoutes() http.Handler {
 	return mux
 }
 
-// trimTo leaves of a room's state what the link shows: what was said from its From on, the tasks not over by then.
+// trimTo leaves of a room's state what the link shows: what was said from its From on, the tasks not over by then,
+// and of the rooms around this one, by name and topic, those it lets in.
 func (d *Daemon) trimTo(sh Share, st *store.RoomState) {
 	st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
 	st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
 	st.Pinned = slices.DeleteFunc(st.Pinned, func(p store.PinView) bool { return p.TS < sh.From })
 	st.Tasks = slices.DeleteFunc(st.Tasks, func(t store.TaskView) bool { return t.Updated < sh.From && fold.Terminal(t.State) })
+	out := func(room string) bool { return !sh.Tree || !d.Store.InFolder(sh.Room, room) }
+	st.Path, st.Under = slices.DeleteFunc(st.Path, out), slices.DeleteFunc(st.Under, out)
+	maps.DeleteFunc(st.Topics, func(room, _ string) bool { return out(room) })
+	if out(st.Up) {
+		st.Up = ""
+	}
 }
 
 // membersOf: the names in a room.

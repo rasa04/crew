@@ -322,8 +322,19 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 		t.Errorf("folder link's rooms: %s", list)
 	}
 	one := shareLink(t, d, c, "research")
-	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) {
-		t.Errorf("a room link read another room: %.120s", body)
+	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) || strings.Contains(body, "EPIC-1") {
+		t.Errorf("a room link read another room, or names one: %s", body)
+	}
+	// A link to a folder within a folder names the rooms in its own, not the ones over it.
+	c.Post("/api/share", map[string]any{"room": "EPIC-1", "tree": true}, &out)
+	epic := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	for room, want := range map[string]store.RoomState{"EPIC-1": {Under: []string{"SUB-1"}}, "SUB-1": {Up: "EPIC-1", Path: []string{"EPIC-1"}}} {
+		_, body := httpGet(t, epic+"/api/room?name="+room)
+		var st store.RoomState
+		json.Unmarshal([]byte(body), &st)
+		if _, over := st.Topics["research"]; over || st.Up != want.Up || !slices.Equal(st.Path, want.Path) || !slices.Equal(st.Under, want.Under) {
+			t.Errorf("%s by its folder's link: up %q, path %v, under %v, topics %v", room, st.Up, st.Path, st.Under, st.Topics)
+		}
 	}
 }
 
