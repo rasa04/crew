@@ -63,26 +63,23 @@ func (c *Client) up() error {
 	if c.Alive() {
 		return nil
 	}
-	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
-		for range ManagedWait / (100 * time.Millisecond) {
-			time.Sleep(100 * time.Millisecond)
-			if c.Alive() {
-				return nil
-			}
+	hint, unmanaged := os.ReadFile(filepath.Join(c.Dir, "managed"))
+	if unmanaged != nil {
+		if err := spawnDaemon(c.Dir); err != nil {
+			return err
 		}
-		return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
-			strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
 	}
-	if err := spawnDaemon(c.Dir); err != nil {
-		return err
-	}
-	for range 60 {
+	for range ManagedWait / (50 * time.Millisecond) { // it reads its journal whole first: 1.5 s for 150000 entries on a fast disk
 		time.Sleep(50 * time.Millisecond)
 		if c.Alive() {
 			return nil
 		}
 	}
-	return fmt.Errorf("daemon did not start, see %s", filepath.Join(c.Dir, "crew.log"))
+	if unmanaged != nil {
+		return fmt.Errorf("daemon did not start, see %s", filepath.Join(c.Dir, "crew.log"))
+	}
+	return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
+		strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
 }
 
 func (c *Client) Alive() bool {
