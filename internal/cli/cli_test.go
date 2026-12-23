@@ -367,8 +367,8 @@ func TestPeerDropSaysWhenItDropsNone(t *testing.T) {
 	}
 	gone := make(chan struct{})
 	go func() { <-d.Done(); d.Close(); close(gone) }() // what Serve does
-	if err := peerCmd(c, c.Dir, []string{"drop", lost[:8] + "…"}); err != nil {
-		t.Fatal(err)
+	if out, err := stdout(t, func() error { return peerCmd(c, c.Dir, []string{"drop", lost[:8] + "…"}) }); err != nil || !strings.Contains(out, "on each of them too") {
+		t.Fatalf("the device kept may let the lost one in still, unsaid: %q %v", out, err)
 	}
 	<-gone
 	defer c.Post("/api/stop", nil, nil)

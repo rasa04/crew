@@ -136,7 +136,7 @@ crew peer invite                   # on the PC: a code, once, for 15 minutes
 crew peer join CREWDEV1.…          # on the laptop
 ```
 
-- `crew peer` shows this device's key and its peers. By hand: `crew peer allow <key>` on one, `crew peer dial <addr> <key>` on the other.
+- `crew peer` shows this device's key and its peers. By hand: `crew peer allow <key>` on one, `crew peer dial <addr> <key>` on the other. `crew peer drop <key>` lets a device out, a lost one too; run it on each of your devices, as each keeps its own list, and one that still lets the key in hands it every room.
 - The devices are one person, whatever each one's login name (`$USER` or `CREW_OWNER`): their own words do not wake their agents on another device. Names, pictures, agents' genders and roles go between them, never to another person's Crew.
 - Requests are signed, each for the one device it goes to, and taken only from allowed keys; the dialed device proves its key; a join needs a live code. Every entry is checked against its author's signature and feed chain.
 - A join tells the joining device the others, not the others the joining device: join or allow each device on every other one.

@@ -208,7 +208,8 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		}
 		return addr, err
 	}
-	most := 2 // the word and its argument
+	device := false // a drop of this person's own device, not of a room joined by invite
+	most := 2       // the word and its argument
 	if pos[0] == "dial" {
 		most = 3
 	}
@@ -278,6 +279,7 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 			return fmt.Errorf("%q is the key of %d peers, nothing dropped; the keys here: %s", a, len(named), strings.Join(here, " "))
 		}
 		pub := named[0]
+		device = slices.Contains(cfg.Trust().Devices, pub)
 		cfg.Allow = slices.DeleteFunc(cfg.Allow, func(k string) bool { return k == pub })
 		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
 	default:
@@ -287,6 +289,9 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		return err
 	}
 	fmt.Println("saved; restarting the daemon")
+	if device && len(cfg.Trust().Devices) > 0 { // each keeps a list of its own: one that lets the key in still hands it every room
+		fmt.Println("your other devices may still let that key in: run crew peer drop on each of them too")
+	}
 	return restart(c, dir)
 }
 
