@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
@@ -118,7 +119,18 @@ func Line(v store.View) string {
 	if v.New {
 		s.WriteString(" (new room: check the name)")
 	}
-	return strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ").Replace(s.String())
+	return oneLine(s.String())
+}
+
+// oneLine keeps what one said on its line: past a line break, or a character that moves a terminal's cursor, its text
+// could draw a line of another's, the human's among them.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\t' {
+			return -1
+		}
+		return r
+	}, strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s))
 }
 
 func CardText(card map[string]string) string {
@@ -150,7 +162,7 @@ func WithTopic(name, topic string) string {
 	if topic == "" {
 		return name
 	}
-	return name + " — " + topic
+	return name + " — " + oneLine(topic)
 }
 
 // TreeText draws the rooms as their folders hold them, a room a line under the room heading its folder (a folder no
@@ -282,33 +294,33 @@ func RoomText(st *store.RoomState) string {
 	if len(st.Card) > 0 {
 		s.WriteString("card:\n")
 		for l := range strings.SplitSeq(strings.TrimSpace(CardText(st.Card)), "\n") {
-			fmt.Fprintf(&s, "  %s\n", l)
+			fmt.Fprintf(&s, "  %s\n", oneLine(l))
 		}
 	}
 	s.WriteString(PlaceText(st))
 	for _, l := range st.Leases {
-		fmt.Fprintf(&s, "lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
+		line := fmt.Sprintf("lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
 		if l.Note != "" {
-			fmt.Fprintf(&s, " (%s)", l.Note)
+			line += fmt.Sprintf(" (%s)", l.Note)
 		}
-		s.WriteString("\n")
+		s.WriteString(oneLine(line) + "\n")
 	}
 	for _, a := range st.Asks {
-		fmt.Fprintf(&s, "open question #%s %s → %s: %s", journal.Short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
+		line := fmt.Sprintf("open question #%s %s → %s: %s", journal.Short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)
 		if len(a.Options) > 0 {
-			fmt.Fprintf(&s, " [%s]", strings.Join(a.Options, " / "))
+			line += fmt.Sprintf(" [%s]", strings.Join(a.Options, " / "))
 		}
-		s.WriteString("\n")
+		s.WriteString(oneLine(line) + "\n")
 	}
 	for _, t := range st.Tasks {
 		if fold.Terminal(t.State) && time.Since(time.UnixMilli(t.Updated)) > time.Hour {
 			continue // done and over: an agent reads the room before every step
 		}
-		fmt.Fprintf(&s, "task #%s %s: %s %s — %s", journal.Short(t.ID), t.From, t.State, t.Progress, t.Title)
+		line := fmt.Sprintf("task #%s %s: %s %s — %s", journal.Short(t.ID), t.From, t.State, t.Progress, t.Title)
 		if t.Text != "" && t.Text != t.Title {
-			fmt.Fprintf(&s, " (%s)", t.Text)
+			line += fmt.Sprintf(" (%s)", t.Text)
 		}
-		s.WriteString("\n")
+		s.WriteString(oneLine(line) + "\n")
 	}
 	s.WriteString("---\n")
 	for _, v := range st.Entries {
