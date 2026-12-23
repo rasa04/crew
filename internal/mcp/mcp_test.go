@@ -638,6 +638,7 @@ func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
 		{"read", `{"room":"r","since":"14:28","as":"a1"}`, `read takes no "since"`},
 		{"send", `{"room":"r","text":"hi","to":null,"thread":null,"as":"a1"}`, "a1: hi"},
 		{"send", `{"text":"hi","as":"a1"}`, "room is missing"},
+		{"read", `{"room":"r","thread":"-","as":"a1"}`, "# r"},
 	} {
 		got, err := m.call(t.Context(), x.tool, json.RawMessage(x.args))
 		if err != nil {

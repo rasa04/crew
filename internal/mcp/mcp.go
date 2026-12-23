@@ -530,7 +530,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		}
 		return s.String(), nil
 	case "read":
-		if a.Thread != "" {
+		if a.Thread != "" && a.Thread != "-" { // "-" is the feed, as in send
 			vs, err := m.c.Thread(a.Room, a.Thread)
 			if err != nil {
 				return "", err
