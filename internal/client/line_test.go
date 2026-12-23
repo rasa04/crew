@@ -84,3 +84,27 @@ func TestATextDrawsNoLinesOfOthers(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// What was said on another day says so: a room read after the holidays, and what waited for a name while its session
+// was away, had the hour and minute alone, yesterday's and last year's words as today's.
+func TestALineOfAnotherDaySaysItsDay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) { // its clock: midnight, 2000-01-01
+		msg := func(at time.Time, text string) store.View {
+			b, _ := json.Marshal(fold.MsgBody{Text: text})
+			return store.View{Kind: "msg", Room: "r", From: "alice", TS: at.UnixMilli(), Body: b}
+		}
+		today := time.Now().Add(10 * time.Minute)
+		old, eve := today.AddDate(-1, 0, -3), today.Add(-20*time.Minute)
+		got := RoomText(&store.RoomState{Name: "r", Entries: []store.View{msg(old, "a year ago"), msg(eve, "last night"), msg(today, "now")}})
+		if want := "---\n1998-12-29 Tue\n00:10 [r] alice: a year ago\n1999-12-31 Fri\n23:50 [r] alice: last night\n2000-01-01 Sat\n00:10 [r] alice: now\n"; !strings.HasSuffix(got, want) {
+			t.Fatalf("a room of three days:\n%s", got)
+		}
+		if got := RoomText(&store.RoomState{Name: "r", Entries: []store.View{msg(today, "now")}}); !strings.HasSuffix(got, "---\n00:10 [r] alice: now\n") {
+			t.Fatalf("a room of today alone:\n%s", got)
+		}
+		// One word before the room: a mod reads a line by it.
+		if got := []string{Line(msg(eve, "last night")), Line(msg(today, "now"))}; got[0] != "1999-12-31T23:50 [r] alice: last night" || got[1] != "00:10 [r] alice: now" {
+			t.Fatal(got)
+		}
+	})
+}

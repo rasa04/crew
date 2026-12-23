@@ -55,12 +55,22 @@ func Told(v store.View) string {
 	return Wrote(v)
 }
 
-// Line renders an event as a single line: a watcher sees one event per line.
+// Line renders an event as a single line: a watcher sees one event per line. One of another day than today says its
+// date before its time, in one word (a mod reads a line by its first): what waited days for a name is not today's.
 func Line(v store.View) string {
+	at := time.UnixMilli(v.TS)
+	if at.Format(time.DateOnly) != time.Now().Format(time.DateOnly) {
+		return line(v, at.Format("2006-01-02T15:04"))
+	}
+	return line(v, at.Format("15:04"))
+}
+
+// line: Line, its time as at says it.
+func line(v store.View, at string) string {
 	var b anyBody
 	json.Unmarshal(v.Body, &b)
 	var s strings.Builder
-	fmt.Fprintf(&s, "%s [%s] ", time.UnixMilli(v.TS).Format("15:04"), v.Room)
+	fmt.Fprintf(&s, "%s [%s] ", at, v.Room)
 	to := ""
 	if len(b.To) > 0 {
 		to = " → " + strings.Join(b.To, ", ")
@@ -350,12 +360,20 @@ func RoomText(st *store.RoomState) string {
 		s.WriteString(oneLine(line) + "\n")
 	}
 	s.WriteString("---\n")
+	// A line of its own for each day the entries turn to, none over a room of today alone: the times below it are that
+	// day's, and a date in every line would cost a read of a long room a thousand tokens.
+	day := time.Now().Format("2006-01-02 Mon")
 	for _, v := range st.Entries {
 		var b fold.TaskBody
 		if v.Kind == "task" && json.Unmarshal(v.Body, &b) == nil && b.Task != "" && !fold.Terminal(b.State) {
 			continue // as on the page: a task's start and end, not its every step
 		}
-		s.WriteString(Line(v))
+		at := time.UnixMilli(v.TS)
+		if d := at.Format("2006-01-02 Mon"); d != day {
+			day = d
+			s.WriteString(d + "\n")
+		}
+		s.WriteString(line(v, at.Format("15:04")))
 		s.WriteString("\n")
 	}
 	return s.String()
