@@ -999,6 +999,51 @@ func TestLoopTakesTheLookARestartCut(t *testing.T) {
 	os.WriteFile(gate, nil, 0o600) // and it ends
 }
 
+// A run cut by a restart is taken again, and a stop said after the cut is still
+// heard: whether the loop had run before, or this was its first run.
+func TestLoopCutByARestartHearsTheStop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	ctx, down := context.WithCancel(t.Context())
+	l, err := open(t, ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(t.TempDir(), "runs")
+	ran := func(want string) func() bool {
+		return func() bool {
+			b, _ := os.ReadFile(runs)
+			out := strings.Fields(string(b))
+			slices.Sort(out)
+			return strings.Join(out, " ") == want
+		}
+	}
+	// "asked" ends its first run and hangs in the look asked for; "new" hangs in its first.
+	cmd := "echo $CREW_AS$CREW_ASKED >> " + runs + "; [ $CREW_AS$CREW_ASKED = asked ] || sleep 600"
+	for _, n := range []string{"asked", "new"} {
+		if _, err := l.Start(Loop{Name: n, Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storetest.Eventually(t, "the first runs", ran("asked new"))
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@asked check"})
+	storetest.Eventually(t, "the look asked for", ran("asked asked1 new"))
+	down()
+	l.Wait(0)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@asked stop"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@new stop"})
+	if l, err = open(t, t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, l)
+	if !ran("asked asked1 new")() {
+		t.Fatal("a stopped loop ran again")
+	}
+}
+
 // A loop whose turn came while the machine slept runs soon after it wakes: a
 // timer's clock stood still meanwhile, the wall's did not.
 func TestLoopRunsWhatFellDueInASleep(t *testing.T) {

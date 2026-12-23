@@ -62,8 +62,8 @@ type Loop struct {
 	Last    string        `json:"last,omitempty"`
 	Err     string        `json:"err,omitempty"`    // the error said since Last, if any
 	ErrAt   int64         `json:"err_at,omitempty"` // failing since, unix ms
-	Ran     int64         `json:"ran,omitempty"`
-	Idle    int           `json:"idle,omitempty"` // runs in a row that changed nothing
+	Ran     int64         `json:"ran,omitempty"`    // unix ms; its minus while a run a restart cut is owed: due at once, and what was said since is heard
+	Idle    int           `json:"idle,omitempty"`   // runs in a row that changed nothing
 	// Offline: the host it holds for, unreachable now: in a listing, never
 	// kept. Its next run is when the host answers, not at its pace.
 	Offline string `json:"offline,omitempty"`
@@ -102,6 +102,7 @@ type loopRun struct {
 	offline string        // the host its command last found unreachable; written under Loops.mu, List reads it
 	answers string        // the host that came back, till its command runs well
 	owed    bool          // a look asked for as the daemon went down, not taken by then
+	began   int64         // when it was launched here, unix ms
 	wait    time.Duration // till its first run here
 }
 
@@ -255,7 +256,7 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 		}
 		// A daemon started again keeps the loop's pace: what is not due yet waits
 		// its turn, what is overdue runs now, one after another.
-		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran == 0, wait: min(time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())), lp.Pace(), time.Until(time.UnixMilli(lp.Ends)))}
+		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran <= 0, wait: min(time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())), lp.Pace(), time.Until(time.UnixMilli(lp.Ends)))}
 		if lr.wait <= 0 {
 			lr.wait, late = late, late+apart
 		}
@@ -379,7 +380,7 @@ func (l *Loops) List() []Loop {
 	out := []Loop{}
 	for _, lr := range l.m {
 		lp := lr.Loop
-		lp.Offline = lr.offline
+		lp.Ran, lp.Offline = max(lp.Ran, -lp.Ran), lr.offline
 		out = append(out, lp)
 	}
 	return out
@@ -390,7 +391,7 @@ func (l *Loops) List() []Loop {
 // the ones not launched yet left out.
 func (l *Loops) launch(lr *loopRun) {
 	ctx, stop := context.WithCancelCause(l.ctx)
-	lr.stop, lr.gone = stop, make(chan struct{})
+	lr.stop, lr.gone, lr.began = stop, make(chan struct{}), time.Now().UnixMilli()
 	l.m[lr.Name] = lr
 	// Subscribed before it runs, so a message right after the start is heard;
 	// so is one that came past its last run as the daemon went down. What comes
@@ -398,8 +399,8 @@ func (l *Loops) launch(lr *loopRun) {
 	// what was said on it before that run.
 	f := store.Filter{For: lr.Name, Room: lr.Room}
 	missed, sb := l.s.Subscribe(f, l.s.Pos())
-	if lr.Ran > 0 {
-		f.Since = lr.Ran
+	if lr.Ran != 0 {
+		f.Since = max(lr.Ran, -lr.Ran)
 		past, gone := l.s.Subscribe(f, 0)
 		l.s.Unsubscribe(gone)
 		missed = append(missed, past...)
@@ -482,9 +483,9 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			return
 		}
 		if ctx.Err() != nil { // the daemon goes down: no run starts now
-			if asked { // the look is owed: the next start takes it at once
+			if asked || lr.Ran == 0 { // the look is owed: the next start takes it at once
 				l.mu.Lock()
-				lr.Ran = 0
+				lr.Ran = -cmp.Or(max(lr.Ran, -lr.Ran), lr.began)
 				l.save()
 				l.mu.Unlock()
 			}
