@@ -1,6 +1,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -1026,5 +1027,34 @@ func TestLoopRunsWhatFellDueInASleep(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if !runs(2)() {
 		t.Fatal("run more than once for one sleep")
+	}
+}
+
+// Loops overdue as the daemon starts (a night off) run one after another, not
+// all in one second; one that is not due yet waits its own turn.
+func TestLoopsOverdueAtTheStartRunInTurn(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	saved := []Loop{{Name: "due", Ran: now.UnixMilli()}, {Name: "a"}, {Name: "b"}, {Name: "c"}}
+	for i := range saved {
+		lp := &saved[i]
+		lp.Room, lp.Every, lp.Ends, lp.Cmd = "r", time.Hour, now.Add(time.Hour).UnixMilli(), []string{"true"}
+		lp.Ran = cmp.Or(lp.Ran, now.Add(-8*time.Hour).UnixMilli())
+	}
+	b, _ := json.Marshal(saved)
+	os.WriteFile(filepath.Join(dir, "loops.json"), b, 0o600)
+	ctx, down := context.WithCancel(t.Context())
+	down() // no run: only what each waits
+	l, err := open(t, ctx, storetest.Open(t, dir), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, n := range []string{"a", "b", "c"} {
+		if got := l.m[n].wait; got != time.Duration(i)*apart {
+			t.Errorf("%s waits %s", n, got)
+		}
+	}
+	if got := l.m["due"].wait; got < 55*time.Minute || got > time.Hour {
+		t.Errorf("the one not due waits %s", got)
 	}
 }

@@ -41,6 +41,7 @@ const (
 	runTimeout = 10 * time.Minute // a run's, unless its loop says otherwise
 	maxTimeout = 2 * time.Hour    // a loop that runs an agent; a hung run must not hold its loop for a day
 	maxOutput  = 4000
+	apart      = 250 * time.Millisecond // loops overdue at the daemon's start: not all at the hosts they ask in one second
 )
 
 type Loop struct {
@@ -101,6 +102,7 @@ type loopRun struct {
 	offline string        // the host its command last found unreachable; written under Loops.mu, List reads it
 	answers string        // the host that came back, till its command runs well
 	owed    bool          // a look asked for as the daemon went down, not taken by then
+	wait    time.Duration // till its first run here
 }
 
 type Loops struct {
@@ -239,6 +241,7 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	late := time.Duration(0) // for the next overdue one
 	for _, lp := range saved {
 		lp.Every = max(lp.Every, minEvery) // a hand-edited file must not spin a loop
 		if lp.Timeout <= 0 {               // saved before loops had their own
@@ -249,7 +252,13 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 			log.Printf("loop %s: %v", lp.Name, err)
 			continue
 		}
-		l.launch(&loopRun{Loop: lp, until: re, owed: lp.Ran == 0})
+		// A daemon started again keeps the loop's pace: what is not due yet waits
+		// its turn, what is overdue runs now, one after another.
+		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran == 0, wait: min(time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())), lp.Pace(), time.Until(time.UnixMilli(lp.Ends)))}
+		if lr.wait <= 0 {
+			lr.wait, late = late, late+apart
+		}
+		l.launch(lr)
 	}
 	return l, nil
 }
@@ -434,9 +443,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 	for _, v := range missed {
 		hear(v, true)
 	}
-	// A daemon started again keeps the loop's pace: what is not due yet waits
-	// its turn, what is overdue or never ran runs now.
-	wait := min(time.Until(time.UnixMilli(lr.Ran).Add(lr.Pace())), lr.Pace(), time.Until(time.UnixMilli(lr.Ends)))
+	wait := lr.wait
 	if asked || stopped != nil {
 		wait = 0
 	}
