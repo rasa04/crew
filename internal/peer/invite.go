@@ -92,6 +92,9 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := s.Hostable(c.Room, ""); err != nil { // before the invite is spent
+		return "", err
+	}
 	agentPub, err := s.Join(agent)
 	if err != nil {
 		return "", err
@@ -120,6 +123,9 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	}
 	if pd.Addr == "" {
 		return "", said
+	}
+	if err := s.Hostable(pd.Room, pd.Pub); err != nil {
+		return "", err
 	}
 	n.mu.Lock()
 	cfg, err := LoadConfig(n.dir)

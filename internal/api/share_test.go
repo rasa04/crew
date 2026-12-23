@@ -524,3 +524,40 @@ func TestGuestsCrewHasItsOwnOrchestrator(t *testing.T) {
 		t.Fatal("bob's orchestrator is not bob's")
 	}
 }
+
+// A room of the guest's own named as the invite's is not the inviter's to have: joined, it would send them its history.
+func TestInviteDoesNotTakeTheGuestsOwnRoom(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	a, _ := startAs(t, "alice")
+	b, _ := startAs(t, "bob")
+	c, _ := startAs(t, "carol")
+	invite := func(d *Daemon) string {
+		_, codes, err := d.share("T-1", 0, false, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return codes[0]
+	}
+	storetest.MustPost(t, a.Store, "", "T-1", "msg", fold.MsgBody{Text: "alice's"})
+	storetest.MustPost(t, b.Store, "", "T-1", "msg", fold.MsgBody{Text: "bob's own"})
+	storetest.MustPost(t, c.Store, "", "T-1", "msg", fold.MsgBody{Text: "carol's"})
+	code := invite(a)
+	if _, err := b.peers.JoinByInvite(code, "bobbot"); err == nil || b.Store.Hosted("T-1") || len(b.Store.LocalAgents()) != 0 {
+		t.Fatalf("bob's own room went to alice: %v, agents %v", err, b.Store.LocalAgents())
+	}
+	d, _ := startAs(t, "dave")
+	if _, err := d.peers.JoinByInvite(code, "davebot"); err != nil { // the refusal left the invite good
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "alice's room", func() bool { return strings.Contains(storetest.Texts(d.Store, "T-1"), "alice's") })
+	if _, err := d.peers.JoinByInvite(invite(a), "davebot2"); err != nil { // a second agent of a guest's, by the same host
+		t.Fatal(err)
+	}
+	if _, err := d.peers.JoinByInvite(invite(c), "davebot"); err == nil {
+		t.Fatal("alice's room at dave's became carol's")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if s := storetest.Texts(c.Store, "T-1"); strings.Contains(s, "alice's") {
+		t.Fatalf("carol reads alice's room: %s", s)
+	}
+}

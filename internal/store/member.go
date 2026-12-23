@@ -97,6 +97,22 @@ func (s *Store) Hosted(name string) bool {
 	return s.fold.Hosts[journal.RoomID(name)] != ""
 }
 
+// Hostable: why a room of another person's cannot come in by their invite: one of its name is here, and the two would
+// become one, its words going to them. pub is their key, "" while it is not known.
+func (s *Store) Hostable(roomName, pub string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := journal.RoomID(roomName)
+	h, room := s.fold.Hosts[id], s.fold.Rooms[id]
+	switch {
+	case h == "" && room != nil && room.Said > 0:
+		return fmt.Errorf("you have a room %s of your own, and joining theirs would send them what was said in it: ask for an invite to a room of another name", roomName)
+	case h != "" && pub != "" && h != pub:
+		return fmt.Errorf("%s is already %s's room here: ask for an invite to a room of another name", roomName, s.fold.Name(h))
+	}
+	return nil
+}
+
 // Host records that a room is another person's, joined by their invite: what
 // their key says there of who is on their side counts.
 func (s *Store) Host(roomName, pub string) {
