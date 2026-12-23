@@ -545,3 +545,20 @@ func TestBuildTwiceIsTheSame(t *testing.T) {
 		}
 	}
 }
+
+// A plugin's flow that does not read (a comma too many) is no flow to Crew: no track, no pipeline, no rules for the
+// agent. Its box says so; it stood as «0 шагов» with nothing wrong on it.
+func TestRulesWarnOfAFlowThatDoesNotRead(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	for flowFile, want := range map[string]string{`{"track":[{"step":"a"},]}`: "не читается, Crew живёт без него", `{"track":[{"step":"a"}]}`: ""} {
+		tree(t, home, map[string]string{"crew/AGENTS.md": "a", "ctx/agents/crew-agent-x.md": "x", "ctx/crew-flow.json": flowFile,
+			".claude/plugins/installed_plugins.json": fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}]}}`, root, filepath.Join(home, "ctx"))})
+		s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew")})
+		if n := s.byID[filepath.Join(home, "ctx", "crew-flow.json")]; n == nil || n.Warn != want {
+			t.Errorf("the flow %s: %+v, want the warning %q", flowFile, n, want)
+		}
+	}
+}

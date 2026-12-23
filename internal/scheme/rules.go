@@ -454,9 +454,12 @@ func (w *walk) contexts() {
 func (w *walk) tools(id, name, home string) {
 	if b, err := os.ReadFile(filepath.Join(home, flow.File)); err == nil {
 		var f flow.Flow
-		json.Unmarshal(b, &f)
+		bad := json.Unmarshal(b, &f) != nil
 		p := filepath.Join(home, flow.File)
-		w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
+		n := w.add(Node{ID: p, Title: name + "/" + flow.File, Type: "config", Sub: join(plural(len(f.Track), "шаг", "шага", "шагов"), plural(len(f.Pipeline), "пайплайн-комната", "пайплайн-комнаты", "пайплайн-комнат"))})
+		if bad { // flow.Load leaves such a plugin out, and says nothing
+			warn(n, "не читается, Crew живёт без него")
+		}
 		w.link(id, p, "provides", "")
 		// What it adds to Crew's agent, one box listing them under the flow that names them: through the flow in the
 		// agent's context from the start, and what they open.
