@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,12 +48,13 @@ func Alarms() []string {
 	return left
 }
 
-// LoadJSON reads a settings file into v; a missing one leaves v as it was.
+// LoadJSON reads a settings file into v; a missing one, or one that is null,
+// leaves v as it was: null made a map no one could write into.
 // One that does not parse goes aside to .bad, an Alarm: the next save must not
 // write over what it held unseen.
 func LoadJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
-	if err == nil {
+	if err == nil && string(bytes.TrimSpace(b)) != "null" {
 		if err = json.Unmarshal(b, v); err != nil {
 			Alarm("%s does not parse, moved to .bad, begun anew without it: %v", path, err)
 			os.Rename(path, path+".bad")

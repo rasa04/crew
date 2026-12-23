@@ -106,3 +106,16 @@ func TestUnreadableSettingsAreKept(t *testing.T) {
 		t.Errorf("people.json holds %v", people)
 	}
 }
+
+// A settings file of null, left by a hand or a tool: every change of a person fell on it, "a bug in Crew", for good.
+func TestNullPeopleAreNone(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(PeoplePath(dir), []byte("null\n"), 0o600)
+	role := "tester"
+	if _, err := SetPerson(dir, "ann", nil, nil, nil, &role); err != nil {
+		t.Fatal(err)
+	}
+	if p := LoadPeople(dir)["ann"]; p.Role != role {
+		t.Fatalf("kept %+v", p)
+	}
+}

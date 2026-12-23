@@ -245,7 +245,7 @@ type sessionView struct {
 	Current bool   `json:"current,omitempty"`
 }
 
-func (s session) id() string { return s.Hash[:16] }
+func (s session) id() string { return s.Hash[:min(16, len(s.Hash))] }
 
 // auth keeps the account and its sessions, and counts failed logins.
 type auth struct {
