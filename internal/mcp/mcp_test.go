@@ -453,3 +453,20 @@ func TestMCPRemoveHalfway(t *testing.T) {
 		t.Fatal("eva stayed")
 	}
 }
+
+// A room called by its title heard nothing: the wait went by it for a name, and «nothing new» was all it said.
+func TestMCPWaitOnARoomByItsTitle(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	c.Write("", "r-1", "card", fold.CardBody{Fields: map[string]string{"topic": "Release notes"}})
+	c.Write("", "r-1", "msg", fold.MsgBody{Text: "look", To: []string{"a1"}})
+	if got, err := m.call(t.Context(), "wait", json.RawMessage(`{"room":"Release notes","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "look") {
+		t.Fatalf("by its title: %q %v", got, err)
+	}
+	for _, args := range []string{`{"room":"r-1","timeout_seconds":1}`, `{"timeout_seconds":1}`} {
+		if got, err := m.call(t.Context(), "wait", json.RawMessage(args)); err != nil || got != "nothing new" {
+			t.Fatalf("read already, yet %s: %q %v", args, got, err)
+		}
+	}
+}

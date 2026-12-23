@@ -198,7 +198,13 @@ func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 		after = n
 	}
 	session, _ := strconv.Atoi(q.Get("session"))
-	return store.Filter{For: q.Get("for"), Room: q.Get("room"), Closes: q.Get("closes") == "1", Session: session}, after
+	room := q.Get("room")
+	if room != "" {
+		if st, err := s.RoomState(room, 0); err == nil { // named by its title, as everywhere else: what is said there comes under its name
+			room = st.Name
+		}
+	}
+	return store.Filter{For: q.Get("for"), Room: room, Closes: q.Get("closes") == "1", Session: session}, after
 }
 
 // serveWatch streams what matches f as server-sent events until the client

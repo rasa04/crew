@@ -526,7 +526,9 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 			// What a wait on its room handed over already is not handed again.
 			vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.Kind != "notice" && v.Pos <= w.cursors[v.Room] })
 		} else {
-			w.cursors[a.Room] = max(w.cursors[a.Room], read)
+			for _, r := range []string{a.Room, vs[0].Room} { // named by its title, it is read under its name too
+				w.cursors[r] = max(w.cursors[r], read)
+			}
 		}
 		m.mu.Unlock()
 		if len(vs) == 0 {
