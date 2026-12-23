@@ -87,6 +87,7 @@ type Room struct {
 	Files    map[string]int64 // blob file → the time of the newest entry naming it
 	Pinned   []string         // the entries pinned to the room's top, oldest pinned first
 	Edited   map[string]*Rec  // a message's writer and id, as one string → the newest message of theirs that edits it
+	Answers  map[string]*Ask  // an answer the fold kept → the question it closed
 }
 
 // cardOf reads a card field; a room not yet created has none.
@@ -113,6 +114,7 @@ func NewRoom(id string) *Room {
 		Archived: map[string]bool{},
 		Files:    map[string]int64{},
 		Edited:   map[string]*Rec{},
+		Answers:  map[string]*Ask{},
 	}
 }
 
@@ -347,6 +349,7 @@ func (f *Fold) applyAnswer(room *Room, r *Rec) {
 		// Another person answers only what was asked of them, or of everyone.
 		if a := room.Asks[b.Ask]; a != nil && a.AnsweredBy == "" && (!f.Other[r.Author] || slices.Contains(a.To, f.Names[r.Author]) || slices.Contains(a.To, "all")) {
 			a.Answer, a.AnsweredBy, a.ClosedBy = b.Text, r.Author, r.ID
+			room.Answers[r.ID] = a
 		}
 	}
 }

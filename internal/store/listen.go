@@ -250,11 +250,8 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 		}
 		return !r.Room.Muted[me] || s.fold.SameHuman(r.Author, s.fold.OwnerOf[me])
 	case "answer":
-		var b fold.AnswerBody
-		if json.Unmarshal(r.Body, &b) == nil {
-			a := r.Room.Asks[b.Ask]
-			return a != nil && s.fold.SameHuman(a.Author, me) && a.ClosedBy == r.ID // an answer the fold dropped wakes no one
-		}
+		a := r.Room.Answers[r.ID] // an answer the fold dropped wakes no one
+		return a != nil && s.fold.SameHuman(a.Author, me)
 	}
 	return false
 }
