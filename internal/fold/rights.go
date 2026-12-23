@@ -15,9 +15,7 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -59,16 +57,6 @@ func saveSettings(path string, v any) error {
 	return platform.SaveJSON(path, v)
 }
 
-// readSettings reads a settings file into v, a missing one as an empty one. One that is there and cannot be read (no
-// file handles left, held by another program on Windows) is an error: saved over, it would lose what it holds.
-func readSettings(path string, v any) error {
-	err := platform.LoadJSON(path, v)
-	if errors.As(err, new(*fs.PathError)) && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	return nil // one that does not parse went aside
-}
-
 func rightsPath(dir string) string { return filepath.Join(dir, "rights.json") }
 
 // RightsVersions reads the versions of rights, oldest first.
@@ -84,7 +72,7 @@ func RightsVersions(dir string) []RightsVersion {
 // it was folded, unchecked.
 func versions(dir string) ([]RightsVersion, error) {
 	var f rightsFile
-	if err := readSettings(rightsPath(dir), &f); err != nil {
+	if err := platform.ReadJSON(rightsPath(dir), &f); err != nil {
 		return nil, err
 	}
 	if f.At == 0 {
@@ -102,12 +90,14 @@ func saveVersions(dir string, vs []RightsVersion) error {
 }
 
 // LoadRights: the rules saved last.
-func LoadRights(dir string) Rights {
-	vs := RightsVersions(dir)
+func LoadRights(dir string) (Rights, error) {
+	rightsMu.Lock()
+	defer rightsMu.Unlock()
+	vs, err := versions(dir)
 	if len(vs) == 0 {
-		return Rights{}
+		return Rights{}, err
 	}
-	return vs[len(vs)-1].Rights
+	return vs[len(vs)-1].Rights, nil
 }
 
 // InForce: the rules of the newest version dated at or before ts; none

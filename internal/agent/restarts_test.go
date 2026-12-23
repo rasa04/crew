@@ -31,7 +31,7 @@ func TestNamedModel(t *testing.T) {
 	if _, err := SavePrefs(dir, Prefs{Named: map[string]string{"orchestrator": "haiku"}}); err == nil {
 		t.Fatal("the orchestrator, a session, was given a model")
 	}
-	p := LoadPrefs(dir)
+	p := prefsOf(dir)
 	q, err := SavePrefs(dir, Prefs{Named: map[string]string{"auditor": "sonnet"}})
 	if err != nil || q.Named["auditor"] != "sonnet" {
 		t.Fatalf("named: %+v %v", q, err)

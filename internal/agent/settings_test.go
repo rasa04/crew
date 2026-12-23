@@ -19,7 +19,7 @@ func TestSettings(t *testing.T) {
 	if fi, _ := os.Stat(settingPath(dir, "testers")); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 { // Windows has no such bits
 		t.Errorf("readable by others: %v", fi.Mode())
 	}
-	m := LoadSetting(dir, "testers")
+	m, _ := LoadSetting(dir, "testers")
 	if seen := Seen(s, m)["tester"]; seen["password"] != true || seen["login"] != login || seen["account"] != acc {
 		t.Errorf("the page saw %v", seen)
 	}
@@ -48,5 +48,40 @@ func TestSettings(t *testing.T) {
 	}
 	if _, err := SetRecord(dir, flow.Setting{Key: "../x", Fields: s.Fields}, "tester", map[string]*string{"login": &login}); err == nil {
 		t.Error("a key out of settings/ was taken")
+	}
+}
+
+// Settings that cannot be read right now are an error, not the defaults: the next save would write those over the rest.
+func TestUnreadableSettingsAreKept(t *testing.T) {
+	dir := t.TempDir()
+	s := flow.Setting{Key: "testers", Role: "tester", Fields: []flow.Field{{Key: "login"}}}
+	login := "e2e-1@x.ru"
+	if _, err := SavePrefs(dir, Prefs{Off: map[string][]string{"tester": {"WebFetch"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetRecord(dir, s, "tester", map[string]*string{"login": &login}); err != nil {
+		t.Fatal(err)
+	}
+	files := []string{agentPrefsPath(dir), settingPath(dir, "testers")}
+	for _, p := range files {
+		os.Chmod(p, 0)
+		if b, err := os.ReadFile(p); err == nil {
+			t.Skipf("a file with no rights still reads here: %d bytes", len(b))
+		}
+	}
+	if _, err := SavePrefs(dir, Prefs{Model: "sonnet"}); err == nil {
+		t.Error("a model went over preferences it could not read")
+	}
+	if _, err := SetRecord(dir, s, "tester-2", map[string]*string{"login": &login}); err == nil {
+		t.Error("a record went over records it could not read")
+	}
+	for _, p := range files {
+		os.Chmod(p, 0o600)
+	}
+	if p := prefsOf(dir); len(p.Off["tester"]) != 1 {
+		t.Errorf("agents.json holds %+v", p)
+	}
+	if m, _ := LoadSetting(dir, "testers"); m["tester"]["login"] != login {
+		t.Errorf("testers.json holds %v", m)
 	}
 }

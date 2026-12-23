@@ -11,9 +11,11 @@ import (
 	"github.com/rasa04/crew/internal/golden"
 )
 
+func prefsOf(dir string) Prefs { p, _ := LoadPrefs(dir); return p }
+
 func TestAgentPrefs(t *testing.T) {
 	dir := t.TempDir()
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"opus", "high", "haiku", nil, nil, nil, nil, nil, nil}) {
+	if p := prefsOf(dir); !reflect.DeepEqual(p, Prefs{"opus", "high", "haiku", nil, nil, nil, nil, nil, nil}) {
 		t.Fatalf("default = %+v", p)
 	}
 	if _, err := SavePrefs(dir, Prefs{Model: "gpt"}); err == nil {
@@ -32,7 +34,7 @@ func TestAgentPrefs(t *testing.T) {
 		t.Fatalf("explore inherit: %+v %v", p, err)
 	}
 	SavePrefs(dir, Prefs{Explore: "haiku"})
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "xhigh", "haiku", nil, nil, nil, nil, nil, nil}) {
+	if p := prefsOf(dir); !reflect.DeepEqual(p, Prefs{"haiku", "xhigh", "haiku", nil, nil, nil, nil, nil, nil}) {
 		t.Fatalf("after two saves = %+v", p)
 	}
 	// The page and the terminal at once: both changes land, neither fails.
@@ -47,7 +49,7 @@ func TestAgentPrefs(t *testing.T) {
 		if err1, err2 := <-errs, <-errs; err1 != nil || err2 != nil {
 			t.Fatal(err1, err2)
 		}
-		if p := LoadPrefs(dir); !reflect.DeepEqual(p, Prefs{"haiku", "low", "haiku", nil, nil, nil, nil, nil, nil}) {
+		if p := prefsOf(dir); !reflect.DeepEqual(p, Prefs{"haiku", "low", "haiku", nil, nil, nil, nil, nil, nil}) {
 			t.Fatalf("after two saves at once = %+v", p)
 		}
 	}
@@ -63,12 +65,12 @@ func TestAgentContext(t *testing.T) {
 	SavePrefs(dir, Prefs{Context: map[string]int{"editor": 200_000}})
 	SavePrefs(dir, Prefs{Context: map[string]int{"task": 500_000}})
 	SavePrefs(dir, Prefs{Context: map[string]int{"editor": 300_000}, Effort: "xhigh"})
-	if p := LoadPrefs(dir); !reflect.DeepEqual(p.Context, map[string]int{"editor": 300_000, "task": 500_000}) || p.Effort != "xhigh" {
+	if p := prefsOf(dir); !reflect.DeepEqual(p.Context, map[string]int{"editor": 300_000, "task": 500_000}) || p.Effort != "xhigh" {
 		t.Fatalf("context after three saves = %+v", p)
 	}
 	SavePrefs(dir, Prefs{Models: map[string]string{"auditor": "sonnet"}})
 	SavePrefs(dir, Prefs{Models: map[string]string{"tester": "haiku"}, Efforts: map[string]string{"tester": "medium"}})
-	if p := LoadPrefs(dir); p.Models["auditor"] != "sonnet" || p.Models["tester"] != "haiku" || p.Efforts["tester"] != "medium" || p.Effort != "xhigh" { // a role's own, the rest as they were
+	if p := prefsOf(dir); p.Models["auditor"] != "sonnet" || p.Models["tester"] != "haiku" || p.Efforts["tester"] != "medium" || p.Effort != "xhigh" { // a role's own, the rest as they were
 		t.Fatalf("by role = %+v", p)
 	}
 	for _, bad := range []Prefs{{Models: map[string]string{"auditor": "gpt"}}, {Efforts: map[string]string{"Auditor": "high"}}} {
@@ -152,12 +154,12 @@ func TestHarness(t *testing.T) {
 		t.Error("a least past the most was taken")
 	}
 	os.WriteFile(agentPrefsPath(dir), []byte(`{"model":"claude-opus-5-5","explore":"claude-haiku-5-5","models":{"auditor":"claude-sonnet-5-5"}}`), 0o600)
-	if p := LoadPrefs(dir); p.Model != "opus" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
+	if p := prefsOf(dir); p.Model != "opus" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
 		t.Errorf("ids read as %+v", p)
 	}
 	testResolved = map[string]string{"opus": "claude-opus-5-6", "haiku": "claude-haiku-5-5"} // Opus moved on: 5.5 is a pick of its own
 	defer func() { testResolved = nil }()
-	if p := LoadPrefs(dir); p.Model != "claude-opus-5-5" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
+	if p := prefsOf(dir); p.Model != "claude-opus-5-5" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
 		t.Errorf("ids after an alias moved on read as %+v", p)
 	}
 }
@@ -174,7 +176,7 @@ func TestAgentToolsOff(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(p.Off, map[string][]string{"tester": {"WebSearch", "mcp__figma__*"}}) {
 		t.Fatalf("off = %+v %v", p.Off, err)
 	}
-	if p, err = SavePrefs(dir, Prefs{Off: map[string][]string{"tester": {}}}); err != nil || len(LoadPrefs(dir).Off) != 0 {
+	if p, err = SavePrefs(dir, Prefs{Off: map[string][]string{"tester": {}}}); err != nil || len(prefsOf(dir).Off) != 0 {
 		t.Fatalf("all on again = %+v %v", p.Off, err)
 	}
 	// The harness's tools stay as last told when a mod tells none.

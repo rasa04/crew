@@ -20,7 +20,12 @@ func (d *Daemon) pluginRoutes(mux *http.ServeMux) {
 	})
 	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, fold.LoadRights(d.Dir))
+		q, err := fold.LoadRights(d.Dir)
+		if err != nil { // shown as none, one click on the page would save it so
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, q)
 	})
 	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q fold.Rights) (any, error) {
 		if !fromUI(r) {
@@ -29,7 +34,7 @@ func (d *Daemon) pluginRoutes(mux *http.ServeMux) {
 		if err := s.SaveRights(q); err != nil {
 			return nil, err
 		}
-		return fold.LoadRights(d.Dir), nil
+		return fold.LoadRights(d.Dir)
 	}))
 	// What the Crew plugins' commands reach outside: whether the tokens are there, never the tokens.
 	mux.HandleFunc("GET /api/connections", func(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +61,11 @@ func (d *Daemon) pluginRoutes(mux *http.ServeMux) {
 		out := map[string]any{}
 		for _, p := range flow.Installed().Plugins {
 			for _, st := range p.Settings {
-				m := agent.LoadSetting(d.Dir, st.Key)
+				m, err := agent.LoadSetting(d.Dir, st.Key)
+				if err != nil {
+					writeErr(w, http.StatusInternalServerError, err)
+					return
+				}
 				if out[st.Key] = m; fromUI(r) {
 					out[st.Key] = agent.Seen(st, m)
 				}

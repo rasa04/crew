@@ -106,10 +106,19 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		return starts{agent.WithStarts(p, append(flow.Installed().Plugins, flow.OwnStart(flow.Config())), agent.LoadHarness(d.Dir)), p}
 	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, withStarts(agent.LoadPrefs(d.Dir)))
+		p, err := agent.LoadPrefs(d.Dir)
+		if err != nil { // a session's mod keeps what it knew: a tool switched off stays off
+			writeErr(w, http.StatusInternalServerError, err)
+			return
+		}
+		writeJSON(w, withStarts(p))
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
-		was := withStarts(agent.LoadPrefs(d.Dir))
+		old, err := agent.LoadPrefs(d.Dir)
+		if err != nil {
+			return nil, err
+		}
+		was := withStarts(old)
 		p, err := agent.SavePrefs(d.Dir, q)
 		if err == nil {
 			restartsSaid(s, agent.Restarts(was.Prefs, withStarts(p).Prefs))

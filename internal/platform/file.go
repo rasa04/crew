@@ -3,6 +3,7 @@ package platform
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -24,6 +25,17 @@ func LoadJSON(path string, v any) error {
 		}
 	}
 	return err
+}
+
+// ReadJSON is LoadJSON for what is shown to be changed, and saved over: a missing file reads as an empty one, one that
+// does not parse went aside. One that is there and cannot be read (no file handles left, held by another program on
+// Windows) is an error: taken for empty, what it holds would be lost with the next save.
+func ReadJSON(path string, v any) error {
+	err := LoadJSON(path, v)
+	if errors.As(err, new(*fs.PathError)) && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // SaveJSON writes a settings file whole or not at all.

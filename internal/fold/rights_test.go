@@ -12,7 +12,7 @@ func TestRights(t *testing.T) {
 	if _, err := SaveRights(dir, Rights{Card: map[string][]string{"ai": {"auditor"}, "e2e": {"tester*"}, "gone": {" "}}, Lease: map[string][]string{"main4": {"builder"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if r := LoadRights(dir); r.Card["gone"] != nil {
+	if r, _ := LoadRights(dir); r.Card["gone"] != nil {
 		t.Errorf("a rule naming nobody stayed: %v", r.Card)
 	}
 	if !Allowed([]string{}, "settings-1", "task") { // [] written by hand
@@ -45,7 +45,7 @@ func TestRightsVersions(t *testing.T) {
 			t.Errorf("in force at %d: %v, want %v", ts, got, want)
 		}
 	}
-	if r := LoadRights(dir); len(r.Card["ai"]) != 2 {
+	if r, _ := LoadRights(dir); len(r.Card["ai"]) != 2 {
 		t.Errorf("LoadRights is not the newest: %+v", r)
 	}
 }

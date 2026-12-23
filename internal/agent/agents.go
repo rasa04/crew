@@ -81,23 +81,29 @@ func agentPrefsPath(dir string) string { return filepath.Join(dir, "agents.json"
 
 var prefsMu sync.Mutex // the page and the terminal can save at once
 
-func LoadPrefs(dir string) Prefs {
+func LoadPrefs(dir string) (Prefs, error) {
 	p := Prefs{Model: "opus", Effort: "high", Explore: "haiku"} // a search needs no Opus
-	platform.LoadJSON(agentPrefsPath(dir), &p)
+	if err := platform.ReadJSON(agentPrefsPath(dir), &p); err != nil {
+		return p, err
+	}
 	p.Model, p.Explore = picked(p.Model), picked(p.Explore)
 	for _, ms := range []map[string]string{p.Models, p.Named} {
 		for k, m := range ms {
 			ms[k] = picked(m)
 		}
 	}
-	return p
+	return p, nil
 }
 
 // SavePrefs changes the fields q sets.
 func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	p, models, efforts := LoadPrefs(dir), LoadHarness(dir).ModelNames(), LoadHarness(dir).EffortNames()
+	p, err := LoadPrefs(dir)
+	if err != nil {
+		return p, err
+	}
+	models, efforts := LoadHarness(dir).ModelNames(), LoadHarness(dir).EffortNames()
 	if _, seen := Models(); len(seen) > 0 { // a full id that answered of late is a model to start on too
 		models = append(slices.Clone(models), seen...)
 	}

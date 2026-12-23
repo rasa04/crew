@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type Person struct {
@@ -44,7 +45,7 @@ func LoadPeople(dir string) map[string]Person {
 
 func readPeople(dir string) (map[string]Person, error) {
 	m := map[string]Person{}
-	err := readSettings(PeoplePath(dir), &m)
+	err := platform.ReadJSON(PeoplePath(dir), &m)
 	return m, err
 }
 

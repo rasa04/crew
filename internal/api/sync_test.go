@@ -127,7 +127,7 @@ func TestPeopleGoBetweenDevices(t *testing.T) {
 		p := fold.LoadPeople(b.Dir)["eva"]
 		return p.Display == name && p.Avatar == file && blob.Has(b.Dir, file)
 	})
-	storetest.Eventually(t, "a's rights on b", func() bool { return len(fold.LoadRights(b.Dir).Card["ai"]) == 1 })
+	storetest.Eventually(t, "a's rights on b", func() bool { r, _ := fold.LoadRights(b.Dir); return len(r.Card["ai"]) == 1 })
 	if _, err := fold.SetPerson(b.Dir, "eva", nil, &later, nil, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,8 @@ func TestPeopleGoBetweenDevices(t *testing.T) {
 	})
 	storetest.Eventually(t, "the same rights on both", func() bool {
 		va := fold.RightsVersions(a.Dir)
-		return len(va) == 2 && fmt.Sprint(va) == fmt.Sprint(fold.RightsVersions(b.Dir)) && len(fold.LoadRights(a.Dir).Card["ai"]) == 2
+		r, _ := fold.LoadRights(a.Dir)
+		return len(va) == 2 && fmt.Sprint(va) == fmt.Sprint(fold.RightsVersions(b.Dir)) && len(r.Card["ai"]) == 2
 	})
 }
 

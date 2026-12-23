@@ -24,12 +24,13 @@ type Records map[string]map[string]string
 
 func settingPath(dir, key string) string { return filepath.Join(dir, "settings", key+".json") }
 
-func LoadSetting(dir, key string) Records {
+func LoadSetting(dir, key string) (Records, error) {
 	m := Records{}
-	if fold.NameRe.MatchString(key) {
-		platform.LoadJSON(settingPath(dir, key), &m)
+	if !fold.NameRe.MatchString(key) {
+		return m, nil
 	}
-	return m
+	err := platform.ReadJSON(settingPath(dir, key), &m)
+	return m, err
 }
 
 // SetRecord changes the fields given; nil leaves one, empty takes it off,
@@ -37,7 +38,10 @@ func LoadSetting(dir, key string) Records {
 func SetRecord(dir string, s flow.Setting, name string, f map[string]*string) (Records, error) {
 	prefsMu.Lock()
 	defer prefsMu.Unlock()
-	m := LoadSetting(dir, s.Key)
+	m, err := LoadSetting(dir, s.Key)
+	if err != nil {
+		return m, err
+	}
 	if !fold.NameRe.MatchString(s.Key) || !fold.NameRe.MatchString(name) {
 		return m, fmt.Errorf("bad name %q", name)
 	}
