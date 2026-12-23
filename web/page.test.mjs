@@ -668,6 +668,16 @@ test('what Tab reaches in the feed is in sight, not under the questions', async 
   assert.deepEqual(covered, []);
 });
 
+test('on a phone with large letters the switch of a link stands clear of its hours', async t => {
+  const {d, page} = await crew(t);
+  await page.setViewportSize({width: 360, height: 700});
+  await page.evaluate(() => localStorage.setItem('crew.fs', '1.3'));
+  await page.reload();
+  await page.locator('#shareBtn').click();
+  const [hours, chip] = await Promise.all(['#headMode .ttl > :last-child', '#headMode .chip'].map(x => page.locator(x).first().boundingBox()));
+  assert.ok(hours.x + hours.width <= chip.x || hours.y + hours.height <= chip.y, JSON.stringify([hours, chip]));
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
