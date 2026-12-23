@@ -506,3 +506,10 @@ test('a long message that comes is seen to its end by a reader at the newest', a
   await page.waitForTimeout(400);
   assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#log').scrollTop) - top) < 2);
 });
+
+test('quotes in quotes stay in their bubble on a phone', async t => {
+  const {d, page} = await crew(t, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  d.say('one', 'ann', 'msg', {text: '>'.repeat(20) + ' deep words'});
+  await page.locator('#log').getByText('deep words').waitFor();
+  assert.ok(await page.locator('#log .bubble').last().evaluate(b => b.scrollWidth <= b.clientWidth));
+});
