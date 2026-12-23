@@ -316,6 +316,20 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 	}
 }
 
+// A room opened by its title has an id for a name: the list says the title, and says so when it holds no room.
+func TestMCPRoomsTellTitles(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	c.Write("", "a1b2c3d4e5f6", "card", fold.CardBody{Fields: map[string]string{"topic": "Release notes"}})
+	if got, _ := m.call("rooms", nil); !strings.HasPrefix(got, "a1b2c3d4e5f6 — Release notes: 1 entries") {
+		t.Fatalf("rooms: %q", got)
+	}
+	c.Write("", "a1b2c3d4e5f6", "archive", fold.MuteBody{On: true})
+	if got, _ := m.call("rooms", nil); !strings.Contains(got, "all are put away") {
+		t.Fatalf("rooms, none in use: %q", got)
+	}
+}
+
 func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}

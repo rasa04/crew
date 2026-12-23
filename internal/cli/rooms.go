@@ -33,8 +33,10 @@ func roomsCmd(c *client.Client) error {
 			archived = append(archived, r.Name)
 			continue
 		}
-		fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d\n",
+		// Its title: a room opened by it has for a name an id no one knows.
+		fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d",
 			r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+		fmt.Println(client.WithTopic("", r.Topic))
 		if r.Deaf {
 			fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
 		}
@@ -108,7 +110,10 @@ func roomCmd(c *client.Client, as string, pos []string) error {
 	if len(pos) < 2 || pos[0] != "new" {
 		return errors.New("usage: crew room new TITLE")
 	}
-	title := strings.Join(pos[1:], " ")
+	title := strings.TrimSpace(strings.Join(pos[1:], " "))
+	if title == "" {
+		return errors.New("a room opened by its title needs one: its name is an id no one knows")
+	}
 	if utf8.RuneCountInString(title) > fold.TitleMax {
 		return fmt.Errorf("a room's title is at most %d characters", fold.TitleMax)
 	}

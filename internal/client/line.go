@@ -139,13 +139,14 @@ func PlaceText(st *store.RoomState) string {
 	if len(st.Under) > 0 {
 		s.WriteString("rooms under it:\n")
 		for _, n := range st.Under {
-			fmt.Fprintf(&s, "  %s\n", withTopic(n, st.Topics[n]))
+			fmt.Fprintf(&s, "  %s\n", WithTopic(n, st.Topics[n]))
 		}
 	}
 	return s.String()
 }
 
-func withTopic(name, topic string) string {
+// WithTopic: a room's name and its title after it, when it has one.
+func WithTopic(name, topic string) string {
 	if topic == "" {
 		return name
 	}
@@ -210,7 +211,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 			}
 			tags = append(tags, "waits: "+w)
 		}
-		s := withTopic(n, r.Topic)
+		s := WithTopic(n, r.Topic)
 		if len(tags) > 0 {
 			s += " [" + strings.Join(tags, "; ") + "]"
 		}

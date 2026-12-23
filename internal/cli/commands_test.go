@@ -110,6 +110,8 @@ func TestRoomCommands(t *testing.T) {
 		t.Fatalf("the room's title is %q", got)
 	}
 	expect(t, "topic=Release notes", "card", "Release notes") // found by its title too
+	expect(t, "tasks 0 — Release notes", "rooms")             // its id alone says nothing
+	expect(t, "needs one", "room", "new", " ")                // it opened a room without a title
 	expect(t, "usage: crew room new TITLE", "room", "old", "x")
 	expect(t, "at most 64 characters", "room", "new", strings.Repeat("я", 65))
 
