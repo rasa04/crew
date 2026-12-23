@@ -90,6 +90,33 @@ test('joining starts the watch and every printed event becomes a prompt', async 
   await until(() => expect(submitted).toEqual([frame(['08:01 [r1] rasa → w-1: hi', '08:01 [r1] bot → w-1: ping'], [], undefined, 'w-1')]))
 })
 
+test('events the engine refuses, the session being stopped, wait for the next prompt that enters', async ($, on) => {
+  quick(on)
+  let stopped = true
+  const entered: string[] = [], refused: string[] = [], status: (string | undefined)[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', spawnWatch(async function* () {
+    yield { stream: 'stdout', text: '09:00 [ops] rasa → boss: what now?\n' }
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  on('ui.status', (_$, e) => { status.push(e.text); return { value: undefined } })
+  on('prompt.submit', (_$, e) => {
+    if (e.text === 'go on') stopped = false // the person's own
+    if (stopped) { refused.push(e.text); return { drop: 'the session was stopped and nobody has sent input since' } }
+    entered.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => expect(refused.length).toBe(1))
+  expect(status.at(-1)).toContain('Crew events wait')
+  await $.prompt.submit({ text: 'go on' })
+  await until(() => expect(entered).toEqual(['go on', refused[0]]))
+  expect(entered[1]).toContain('what now?')
+  expect(status.at(-1)).toBeUndefined()
+  await $.prompt.submit({ text: 'and then' })
+  expect(entered).toEqual(['go on', refused[0], 'and then']) // told once
+})
+
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
   quick(on)
   const spawned: string[][] = []

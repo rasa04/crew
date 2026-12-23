@@ -1,4 +1,4 @@
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { EngineInterface, PromptSubmitResult, Register, Timer } from 'claude-code'
 
 // Crew for Claude Code. Once the model joins Crew (the crew MCP server's
 // join tool), what is addressed to it arrives here by itself as a turn of its
@@ -136,6 +136,7 @@ type Mod = {
   compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
   cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
+  untold: string[] // prompts the engine refused (tell), for the next that enters
   flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
 }
 
@@ -881,8 +882,26 @@ async function flush($: EngineInterface, m: Mod) {
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Crew events`)
     const self = key === '' && !m.introduced && m.self !== undefined ? m.people.get(m.self) : undefined
     if (self !== undefined) m.introduced = true
-    void $.prompt.submit({ text: frame(got, key === '' ? [] : key.split(','), self, key === '' ? m.self : undefined) })
+    void tell($, m, frame(got, key === '' ? [] : key.split(','), self, key === '' ? m.self : undefined))
   }
+}
+
+// tell prompts the session. Once the person stopped it, the engine takes no plugin's prompt until they say something
+// to it: what it refused waits for the next prompt that enters, as an event is delivered once.
+async function tell($: EngineInterface, m: Mod, text: string) {
+  if ((await $.prompt.submit({ text })).drop === undefined) return
+  m.untold.push(text)
+  $.ui.status('Crew events wait: the session is stopped, write anything to it')
+}
+
+// retell tells what waited, once a prompt has entered: from a timer, a prompt.submit hook may submit none itself.
+function retell($: EngineInterface, m: Mod, entered: PromptSubmitResult): PromptSubmitResult {
+  if (entered.drop === undefined && m.untold.length > 0) {
+    $.ui.status(undefined)
+    const waited = m.untold.splice(0)
+    $.clock.after(BATCH_MS, () => { for (const text of waited) void tell($, m, text) })
+  }
+  return entered
 }
 
 // listen watches name for the session's life; each printed event becomes a
@@ -1007,7 +1026,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -1027,12 +1046,12 @@ export const register: Register = on => {
       const name = m.names.get(id) ?? '', p = m.people.get(name)
       return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }
     }
-    if (id === undefined || /<status>(failed|killed)</.test(e.text)) return next(e)
+    if (id === undefined || /<status>(failed|killed)</.test(e.text)) return retell($, m, await next(e))
     const words = said(e.text), short = words.split(/\s+/).filter(Boolean).length <= WORDS
     // A run the mod woke answers in Crew: its last words are the human's alone. One the orchestrator
     // started or wrote to answers it, unless with a word or so.
     const name = m.handed.get(id)?.name ?? (short ? m.names.get(id) ?? (await $.agent.list().catch(() => [])).find(x => x.id === id)?.description : undefined)
-    if (name === undefined || !m.watching.includes(name)) return next(e)
+    if (name === undefined || !m.watching.includes(name)) return retell($, m, await next(e))
     // The reason is all the human sees of a drop, under the app's own «A hook blocked your prompt».
     const p = m.people.get(name), said1 = words.replace(/\s+/g, ' ')
     return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'закончила' : 'закончил'}: ${short ? 'ответ уже в комнате Crew' : said1.length > 300 ? said1.slice(0, 299) + '…' : said1}` }
