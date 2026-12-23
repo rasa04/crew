@@ -2332,6 +2332,7 @@ function left(until) {
 // FNV-1a: names that differ in one character still land far apart on the wheel.
 const hash = n => [...n].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 const hue = n => hash(n) % 360;
+const startOf = (s, n) => s.slice(0, n).replace(/[\ud800-\udbff]$/, ''); // no character halved: half an emoji is sent as �
 const initials = n => n.slice(0, 1).toUpperCase() || '?';
 const svgEl = (tag, attrs, ...kids) => {
   const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -4174,7 +4175,7 @@ function renderPinbar(st) {
 }
 // replyTo answers a message, or a part of it, in its thread: the part a quote in the thread's box, by its author.
 async function replyTo(v, quote) {
-  if (quote.length > 1000) quote = quote.slice(0, 1000).trimEnd() + '…';
+  if (quote.length > 1000) quote = startOf(quote, 1000).trimEnd() + '…';
   if (!threadOf || !threadVs.some(x => x.id === v.id)) await openThread(v.body?.thread || v.body?.edits || v.id);
   use(threadBox);
   const md = [`${v.from}:`, ...quote.split('\n')].map(l => ('> ' + l).trimEnd()).join('\n');
@@ -4791,7 +4792,7 @@ function mood(n, told, dot) {
 // at a time) and where that stands, what it does now, how full its context is.
 function agentTip(name) {
   const r = roomOf(name), w = r && where(r.track);
-  const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? t.slice(0, 90) + '…' : t)(plain(t).split('\n')[0]);
+  const ask = inbox.find(a => a.from === name), cut = t => (t => t.length > 90 ? startOf(t, 90) + '…' : t)(plain(t).split('\n')[0]);
   const job = (lastSt?.tasks || []).find(t => t.from === name && t.state === 'working' && !LOOP.test(t.title)); // its task in the open room
   const now = job ? `${T.working}: ${job.title}` + (job.progress ? ` · ${job.progress}` : '') : ask ? `${T.asks}: ${cut(ask.text)}` : r && r.wait ? `${T.waits}: ${roomWords(r.wait)}` : '';
   const ld = loadOf(name), word = [T.loadOne[ld]].flat()[people[name]?.gender === 'she' ? 1 : 0] || T.loadOne[ld]; // busy, free or inactive, as the settings group it

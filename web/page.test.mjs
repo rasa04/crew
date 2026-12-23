@@ -409,6 +409,14 @@ test('a loop named constructor is drawn as any', async t => {
   assert.deepEqual(page.errors, []);
 });
 
+test('a long quote is cut between characters', async t => {
+  const {d, page} = await crew(t);
+  const v = d.say('one', 'ann', 'msg', {text: 'x'.repeat(999) + '😀😀'});
+  await page.locator(`#log li[data-id="${v.id}"]`).waitFor();
+  const quote = await page.evaluate(async v => { await replyTo(v, v.body.text); return document.querySelector('.qt').textContent; }, v);
+  assert.equal(quote, 'x'.repeat(999) + '…');
+});
+
 test('a table keeps the | written as \\| in its cell', async t => {
   const {d, page} = await crew(t);
   d.say('one', 'ann', 'msg', {text: '| cmd | what |\n|---|---|\n| `ls \\| wc` | counts |'});

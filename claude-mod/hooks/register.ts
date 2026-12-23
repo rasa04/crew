@@ -42,6 +42,9 @@ export function said(text: string): string {
 // something that reached no room.
 const WORDS = 3
 
+// start: a text's first n units, no character halved: half an emoji in a prompt is no text to the model's API.
+const start = (s: string, n: number) => s.slice(0, n).replace(/[\ud800-\udbff]$/, '')
+
 // tight: an event line as its reader needs it — the reader as its only
 // addressee goes, and a message it answers folds into one short quote.
 export function tight(line: string, reader?: string): string {
@@ -49,7 +52,7 @@ export function tight(line: string, reader?: string): string {
   let l = reader === undefined ? line : line.replace(new RegExp(`^(\\S+ \\[[^\\]]+\\] [^:]+?) → ${esc(reader)}: `), '$1: ')
   l = l.replace(/> ([^:⏎]{1,40}): ⏎ ((?:> [^⏎]*?(?: ⏎ |$))+)/, (_, who: string, q: string) => {
     const said = q.split(' ⏎ ').map(x => x.replace(/^> ?/, '').trim()).filter(Boolean).join(' ')
-    return `↩ ${who} «${said.length > 60 ? said.slice(0, 59).trimEnd() + '…' : said}» `
+    return `↩ ${who} «${said.length > 60 ? start(said, 59).trimEnd() + '…' : said}» `
   })
   return l
 }
@@ -686,7 +689,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
 // brief: a tool's description down to its first paragraph, a few lines at most, cut at a word.
 export function brief(text: string): string {
   const s = text.trim().split(/\n\s*\n/)[0].replace(/\s+/g, ' ')
-  return s.length > 280 ? s.slice(0, 279).replace(/\s+\S*$/, '') + '…' : s
+  return s.length > 280 ? start(s, 279).replace(/\s+\S*$/, '') + '…' : s
 }
 
 // tellHarness: what this harness offers agents, told to the daemon once a load, as the session enters Crew —

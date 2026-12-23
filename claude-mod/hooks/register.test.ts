@@ -1828,6 +1828,8 @@ test('an event line drops its reader as the only addressee and folds what it ans
     .toBe('16:49 [r] rasa: ↩ orchestrator «чтение транскриптов для «×N».» а точно ли стоит? (re #1918c299)')
   const long = '> bot: ⏎ > ' + 'слово '.repeat(30) + '⏎ ok'
   expect(tight(long)).toMatch(/^↩ bot «.{59}…» ok$/)
+  const half = tight('> bot: ⏎ > ' + 'x'.repeat(58) + '😀😀 ⏎ ok')
+  expect([half.isWellFormed(), brief('x'.repeat(278) + '😀😀').isWellFormed()]).toEqual([true, true])
 })
 
 test('the human\'s she or he is told to agents, nothing when unset', () => {
