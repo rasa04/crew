@@ -1119,6 +1119,11 @@ main.scheme #feed::before { display: none; } /* under the tree, not the island: 
 /* A scheme's room is the human's and the orchestrator's: no people or card aside, the column wall to wall for the tree. */
 main.scheme { --gut: max(20px, calc((100% - 1600px) / 2)); }
 @media (min-width: 1101px) { body:not(.threaded):has(> main.scheme) { grid-template-columns: var(--nav-w, 270px) minmax(0, 1fr); grid-template-areas: "nav feed"; } } /* a thread opened keeps its column: two areas over three columns squeezed it to a strip */
+/* A link's reader has nothing to say in a thread: of its box the cross stays, the way out. */
+body.shared #threadForm .box { width: 48px !important; padding: 6px 7px; visibility: visible !important; }
+body.shared #threadForm .box > :not(#threadClose) { display: none !important; }
+body.shared #threadClose { margin-left: 0; }
+@media (min-width: 1101px) { body.shared.threaded:not(.tree) { grid-template-columns: minmax(0, 1fr) min(var(--thread-w, var(--info-w)), max(320px, 100vw - 420px)); } }
 body.shared:not(.tree):has(> main.scheme) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "feed"; }
 /* A folder link's reader: the folder's rooms to walk, nothing of the human's own to do in them. */
 body.shared.tree .brand { pointer-events: none; }
@@ -8103,7 +8108,7 @@ let threadVs = []; // the open thread's entries, as last drawn
 let threadAnswering = null; // {id, from}: the thread's question its box answers, picked there as over the room's box
 // openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
 async function openThread(id) {
-  if (!id || SHARED) return;
+  if (!id) return;
   const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
   if (other) threadAnswering = null;

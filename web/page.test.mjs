@@ -45,7 +45,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
     '/api/blob': (_, u) => ({sha: 'f'.repeat(64), name: u.searchParams.get('name'), size: 3, type: 'text/plain'}),
   };
   const srv = http.createServer((req, res) => {
-    const u = new URL(req.url, 'http://x');
+    const u = new URL(req.url.replace(/^\/s\/[^/]+(?=\/api\/)/, ''), 'http://x'); // a link's page asks under its own path
     let raw = '';
     req.on('data', b => { raw += b; });
     req.on('end', () => {
@@ -574,4 +574,21 @@ test('on a phone the line under a room\'s name that does not fit ends in dots, n
   await sub.waitFor();
   const cut = await sub.evaluate(x => [x.scrollWidth > x.clientWidth, getComputedStyle(x).textOverflow, x.getBoundingClientRect().right <= x.parentNode.getBoundingClientRect().right + 1]);
   assert.deepEqual(cut, [true, 'ellipsis', true]);
+});
+
+test('a thread opens by a read-only link, with a way out of it and nothing to write in', async t => {
+  const {d, page} = await crew(t);
+  d.say('one', 'bob', 'msg', {text: 'said under it', thread: d.rooms.one[0].id});
+  for (const [tree, viewport] of [[false, {width: 1300, height: 850}], [true, {width: 1300, height: 850}], [false, {width: 390, height: 844}]]) {
+    d.on['/api/whoami'] = () => ({name: 'me', room: 'one', shared: true, tree, ui: '1'});
+    await page.setViewportSize(viewport);
+    await page.goto(d.url + '/s/token');
+    await page.getByRole('button', {name: '1 reply'}).click();
+    await page.locator('#threadLog').getByText('said under it').waitFor();
+    assert.deepEqual(await page.locator('#threadForm :is(button, [contenteditable])').evaluateAll(xs => xs.filter(x => x.checkVisibility()).map(x => x.id)), ['threadClose']);
+    if (viewport.width > 1100) await page.locator('#log').getByText('first words').click(); // the room taken in hand leaves the cross where it is
+    await page.locator('#threadClose').click();
+    await page.locator('#threadPane').waitFor({state: 'hidden'});
+  }
+  assert.deepEqual(page.errors, []);
 });
