@@ -572,3 +572,75 @@ func TestJoinAfterABadPeersFile(t *testing.T) {
 	}
 	storetest.Eventually(t, "the dial", func() bool { return n.States()[0].Error != "" })
 }
+
+// A large file a slow link still carries, long after the kernel took all of
+// it, gets its answer; a small request to a peer that does not answer ends.
+func TestLargeFileWaitsOutASlowLink(t *testing.T) {
+	defer func(d time.Duration) { peerAnswer = d }(peerAnswer)
+	peerAnswer = 100 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		time.Sleep(400 * time.Millisecond)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	p := newPeerClient(storetest.Open(t, dir), dir, Dial{Addr: srv.Listener.Addr().String()})
+	resp, err := p.do(t.Context(), http.MethodPut, "/peer/blob/x", make([]byte, 1<<20))
+	if err != nil {
+		t.Fatalf("a large one: %v", err)
+	}
+	resp.Body.Close()
+	if resp, err := p.do(t.Context(), http.MethodPut, "/peer/blob/x", make([]byte, 1<<10)); err == nil {
+		resp.Body.Close()
+		t.Error("a small one waited past peerAnswer")
+	}
+}
+
+// A peer that hangs as a file goes to it does not hold the round: it ends
+// with the peer's stream, not when the file's own long wait does.
+func TestHungPeerEndsTheRoundMidFile(t *testing.T) {
+	defer func(d time.Duration) { peerSilence = d }(peerSilence)
+	peerSilence = 700 * time.Millisecond
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	put := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			io.Copy(io.Discard, r.Body)
+			put <- struct{}{}
+			<-r.Context().Done()
+			return
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	up, done := make(chan struct{}), make(chan error, 1)
+	var once sync.Once
+	go func() {
+		done <- p.syncOnce(ctx, func(f func(*State)) {
+			var st State
+			if f(&st); st.Connected {
+				once.Do(func() { close(up) })
+			}
+		})
+	}()
+	<-up
+	files, err := blob.Attach(aDir, []string{writeTemp(t, "big.pdf", strings.Repeat("x", 2*bigBody))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "big", Files: files})
+	<-put
+	select {
+	case err := <-done:
+		if !strings.Contains(fmt.Sprint(err), "silent") {
+			t.Errorf("the round ended: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the round waits for the hung peer's answer to a file")
+	}
+}

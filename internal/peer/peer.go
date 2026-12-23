@@ -150,14 +150,7 @@ func (n *Node) dial(pd Dial) {
 	st.stop = stop
 	n.mu.Unlock()
 	set := func(f func(*State)) { n.mu.Lock(); f(st); n.mu.Unlock() }
-	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}
-	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
-		dialer.Control = dialTailnet
-	}
-	p := &peerClient{s: n.s, dir: n.dir, conf: pd, hc: &http.Client{Transport: &http.Transport{
-		DialContext:           dialer.DialContext,
-		ResponseHeaderTimeout: 20 * time.Second,
-	}}}
+	p := newPeerClient(n.s, n.dir, pd)
 	go func() {
 		wait := time.Second
 		logged := "" // a peer that stays down the same way is logged once; crew peer shows it still

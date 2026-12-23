@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -45,6 +46,25 @@ type peerClient struct {
 	dir  string
 	conf Dial
 	hc   *http.Client
+	big  *http.Client // for bodies over bigBody
+}
+
+// A body counts as sent once the kernel has it, and the kernel may take
+// megabytes that a slow link carries for minutes: the answer to a body over
+// bigBody is waited for as long as the peer reads it, any other for peerAnswer.
+const bigBody = 64 << 10
+
+var peerAnswer = 20 * time.Second
+
+func newPeerClient(s *store.Store, dir string, pd Dial) *peerClient {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}
+	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
+		dialer.Control = dialTailnet
+	}
+	client := func(answer time.Duration) *http.Client {
+		return &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: answer}}
+	}
+	return &peerClient{s: s, dir: dir, conf: pd, hc: client(peerAnswer), big: client(peerRead)}
 }
 
 func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
@@ -58,7 +78,11 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	req.Header.Set("Crew-Time", ts)
 	req.Header.Set("Crew-Sig", hex.EncodeToString(sig))
 	req.Header.Set("Crew-Build", build)
-	resp, err := p.hc.Do(req)
+	hc := p.hc
+	if len(body) > bigBody {
+		hc = p.big
+	}
+	resp, err := hc.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -96,8 +120,8 @@ func (e *refused) Error() string { return "peer refused: " + e.msg }
 // syncOnce catches both sides up, then relays new entries both ways until
 // the connection breaks.
 func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	s := p.s
 	// Subscribe first: whatever lands while catching up is relayed after it.
 	_, sb := s.Subscribe(store.Filter{Skip: p.conf.Pub}, s.Pos())
@@ -199,8 +223,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		}
 	})
 
-	errs := make(chan error, 1)
-	go func() { errs <- p.stream(ctx, remote.Pos, bad) }()
+	// The stream's end is the round's: a file on its way to a peer that hung
+	// would wait for it on and on.
+	go func() { cancel(p.stream(ctx, remote.Pos, bad)) }()
 	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
 	if len(bad) > 0 {
 		retry = time.After(5 * time.Minute)
@@ -233,10 +258,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 				}
 				setState(func(st *State) { st.LastSync = time.Now().UnixMilli() })
 			}
-		case err := <-errs:
-			return err
 		case <-ctx.Done():
-			return ctx.Err()
+			return context.Cause(ctx)
 		}
 	}
 }
