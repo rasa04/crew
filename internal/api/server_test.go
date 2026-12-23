@@ -561,8 +561,6 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 	}
 }
 
-// The settings files kept here, read and written again, come out as they
-// were: no field renamed, dropped or added.
 // A session whose terminal was closed on a permission prompt never ends it: its agent does not wait for ever.
 func TestPromptOfAGoneSessionIsLetGo(t *testing.T) {
 	d, c := startTest(t)
@@ -609,6 +607,8 @@ func TestNoLoopsIsAnEmptyList(t *testing.T) {
 	}
 }
 
+// The settings files kept here, read and written again, come out as they
+// were: no field renamed, dropped or added.
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "push.json", &pushFile{})
 	golden.RoundTrip(t, "shares.json", &[]Share{})
