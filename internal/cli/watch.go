@@ -24,17 +24,30 @@ import (
 	"github.com/rasa04/crew/internal/store"
 )
 
-// watchFor is crew watch: one name's events, or several names' in one process.
+// watchFor is crew watch: one name's events, or several names' in one process. Under CREW_ACKS=1 each line goes out
+// after its position and a tab (0 for one with none, a notice), and an event counts as heard once its reader says so
+// (crew heard), not as it is printed: a mod that dies with events on its hands gets them again.
 func watchFor(c *client.Client, as string, fl map[string]string) error {
 	platform.OnOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 	session, _ := strconv.Atoi(fl["session"])
+	f := store.Filter{Room: fl["room"], Session: session, Acks: fl["room"] == "" && platform.Getenv("ACKS") != ""}
+	line := func(v store.View) string {
+		switch {
+		case !f.Acks:
+			return client.Line(v)
+		case v.Kind == "notice":
+			v.Pos = 0
+		}
+		return fmt.Sprintf("%d\t%s", v.Pos, client.Line(v))
+	}
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
 	if len(names) < 2 {
 		if len(names) == 1 {
 			forWhom = names[0] // without the comma left after it
 		}
-		if err := watchCmd(c, store.Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) }); !left(err) {
+		f.For = forWhom
+		if err := watchCmd(c, f, func(v store.View) { fmt.Println(line(v)) }); !left(err) {
 			return err
 		}
 		return nil
@@ -47,10 +60,12 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 	gone := 0
 	for _, n := range names {
 		wg.Go(func() {
-			err := watchCmd(c, store.Filter{For: n, Room: fl["room"], Session: session}, func(line string) {
+			f := f
+			f.For = n
+			err := watchCmd(c, f, func(v store.View) {
 				mu.Lock()
 				defer mu.Unlock()
-				fmt.Printf("%s\t%s\n", n, line)
+				fmt.Printf("%s\t%s\n", n, line(v))
 			})
 			mu.Lock()
 			defer mu.Unlock()
@@ -74,6 +89,22 @@ func left(err error) bool {
 	return errors.As(err, &e) && e.Code == http.StatusGone
 }
 
+// heardCmd tells how far names' events were handled, by whoever reads their watch under CREW_ACKS=1.
+func heardCmd(c *client.Client, pos []string) error {
+	at := map[string]uint64{}
+	for p := range slices.Chunk(pos, 2) {
+		if len(p) < 2 {
+			return errors.New("usage: crew heard NAME POS [NAME POS...]")
+		}
+		n, err := strconv.ParseUint(p[1], 10, 64)
+		if err != nil {
+			return fmt.Errorf("%q: an event's position, the number before its line", p[1])
+		}
+		at[p[0]] = max(at[p[0]], n)
+	}
+	return c.Post("/api/heard", at, nil)
+}
+
 // onCmd runs the command after "--" per event, {} replaced by the event's line.
 func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	if len(tail) == 0 || fl["for"] == "" {
@@ -88,8 +119,8 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
 		platform.OnExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 	}
-	return watchCmd(c, store.Filter{For: fl["for"], Room: fl["room"]}, func(line string) {
-		argv := make([]string, len(tail))
+	return watchCmd(c, store.Filter{For: fl["for"], Room: fl["room"]}, func(v store.View) {
+		line, argv := client.Line(v), make([]string, len(tail))
 		for i, a := range tail {
 			argv[i] = strings.ReplaceAll(a, "{}", line)
 		}
@@ -110,9 +141,11 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	})
 }
 
-// watchCmd hands one line per event to fn and reconnects from the last pos,
-// so a daemon restart loses nothing.
-func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
+// watchCmd hands each event to fn and reconnects from the last pos, so a
+// daemon restart loses nothing. An event counts as heard once fn is done with
+// it, unless f.Acks: then fn's reader says so. Killed before that, the name's
+// next watch gets it again.
+func watchCmd(c *client.Client, f store.Filter, fn func(store.View)) error {
 	var me struct{ Pos uint64 }
 	q := "/api/whoami"
 	if f.Room == "" { // only a room-less listener moves where the name resumes, so only it resumes there
@@ -121,12 +154,22 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 	if err := c.Get(q, &me); err != nil {
 		return err
 	}
-	after := me.Pos
+	after, said := me.Pos, me.Pos
+	own := !f.Acks && f.For != "" && f.Room == ""
+	heard := func(pos uint64) {
+		if own && pos > said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
+			said = pos
+		}
+	}
+	f.Acks = f.Acks || own
 	for pause := time.Second; ; {
 		var err error
 		after, err = c.Watch(context.Background(), f, after, func(v store.View) {
 			if !fold.Service(v.Kind) {
-				fn(client.Line(v))
+				fn(v)
+			}
+			if v.Kind != "notice" {
+				heard(v.Pos)
 			}
 		})
 		var refused *client.APIError
@@ -135,6 +178,9 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 		}
 		pause = pauseAfter(pause, err)
 		time.Sleep(pause)
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			heard(after) // what a stopping daemon did not take
+		}
 	}
 }
 

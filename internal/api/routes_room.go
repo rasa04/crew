@@ -119,6 +119,15 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			unsent = backlog
 		}
 	})
+	// How far the listeners that say so themselves (Filter.Acks) have handled their events: name → the last one's position.
+	mux.HandleFunc("POST /api/heard", local("a name's listener reports it", takes(func(r *http.Request, q map[string]uint64) (any, error) {
+		for n, pos := range q {
+			if _, err := s.CheckNames([]string{n}); err == nil {
+				s.Heard(store.Filter{For: n}, pos)
+			}
+		}
+		return map[string]bool{"ok": true}, nil
+	})))
 	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
 		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
@@ -211,7 +220,7 @@ func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 		after = n
 	}
 	session, _ := strconv.Atoi(q.Get("session"))
-	return store.Filter{For: q.Get("for"), Room: roomOf(s, q.Get("room")), Closes: q.Get("closes") == "1", Session: session}, after
+	return store.Filter{For: q.Get("for"), Room: roomOf(s, q.Get("room")), Closes: q.Get("closes") == "1", Session: session, Acks: q.Get("acks") == "1"}, after
 }
 
 // serveWatch streams what matches f as server-sent events until the client
@@ -223,7 +232,11 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 	backlog, sb := s.Subscribe(f, after)
 	var unsent []store.View
 	defer func() { s.Unsubscribe(sb, unsent...) }()
-	s.Heard(f, after)
+	from := after
+	if f.Acks { // after is what was sent, not heard: it starts only a name with no cursor
+		from = min(after, s.Resume(f.For))
+	}
+	s.Heard(f, from)
 	send := func(v store.View) error {
 		if f.Guest && fold.Service(v.Kind) {
 			v.Body = json.RawMessage(`{}`)
@@ -233,7 +246,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		if err == nil { // one written to a connection already gone fails here, not above: it was not heard
 			err = rc.Flush()
 		}
-		if err == nil && v.Kind != "notice" {
+		if err == nil && v.Kind != "notice" && !f.Acks {
 			s.Heard(f, v.Pos)
 		}
 		if err == nil && sent != nil {

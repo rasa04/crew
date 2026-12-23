@@ -262,6 +262,9 @@ var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true
 func (c *Client) Watch(ctx context.Context, f store.Filter, after uint64, fn func(store.View)) (uint64, error) {
 	session := cmp.Or(f.Session, SessionPID(os.Getppid(), platform.ParentOf)) // the session it prints to, unless told
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
+	if f.Acks {
+		q.Set("acks", "1")
+	}
 	resp, err := c.open(ctx, http.MethodGet, "/api/watch?"+q.Encode(), nil)
 	if err != nil {
 		return after, err

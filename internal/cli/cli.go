@@ -75,7 +75,10 @@ Usage (crew COMMAND --help: that command's alone):
   crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
                                              one line per event, for Monitor or a terminal; several names: each line
                                              after its name and a tab; PID: the agent session
-                                             it prints to (from a Monitor: $PPID), so that session's later join is its own
+                                             it prints to (from a Monitor: $PPID), so that session's later join is its own;
+                                             under CREW_ACKS=1 a line comes after its position and a tab too, and what
+                                             crew heard has not named comes again to the name's next watch
+  crew heard NAME POS [NAME POS...]         NAME's events are handled up to the one at POS (a mod's, after CREW_ACKS=1 crew watch)
   crew on --for NAME [--room ROOM] [--pid PID] -- CMD ARGS
                                              run CMD per event, {} replaced by the line (wakes Codex: codex queue);
                                              it ends with process PID, the session it wakes
@@ -307,6 +310,7 @@ var commands = map[string]command{
 	"pin":       {args: 2, write: true, run: pin},
 	"unpin":     {args: 2, write: true, run: pin},
 	"watch":     {flags: []string{"for", "room", "session"}, run: func(x call) error { return watchFor(x.c, x.as, x.fl) }},
+	"heard":     {args: words, run: func(x call) error { return heardCmd(x.c, x.pos) }},
 	"on":        {flags: []string{"for", "pid", "room"}, run: func(x call) error { return onCmd(x.c, x.fl, x.tail) }},
 	"loop": {args: 2, flags: []string{"every", "max", "slowest", "timeout", "to", "until"}, write: true, run: func(x call) error {
 		if len(x.pos) == 2 && x.pos[0] == "stop" && len(x.tail) == 0 {

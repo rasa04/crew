@@ -33,6 +33,9 @@ type Filter struct {
 	// Since: entries older than this (ms) are left out — a share link
 	// without the room's history; 0 lets everything through.
 	Since int64
+	// Acks: the listener says itself how far its events were handled (Heard):
+	// one sent to it is not one its agent got.
+	Acks bool
 }
 
 // Sub is a subscription: what matches its filter comes on C, which closes

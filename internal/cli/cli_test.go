@@ -372,10 +372,77 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 	}
 }
 
+// An event is heard once it is handled, not as it leaves the daemon: a watch killed in between, or a crew on whose
+// session ended with a queue waiting, took the rest with it.
+func TestAnEventIsHeardOnceHandled(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	from := d.Store.Resume("eva")
+	got, next := make(chan store.View), make(chan bool)
+	go watchCmd(client.Socket(d.Dir), store.Filter{For: "eva"}, func(v store.View) { got <- v; <-next })
+	for len(d.Store.Listeners()) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	for _, text := range []string{"one", "two"} {
+		c.Write("", "r", "msg", fold.MsgBody{Text: text, To: []string{"eva"}})
+	}
+	one := <-got
+	time.Sleep(50 * time.Millisecond) // both are in its socket by now
+	if at := d.Store.Resume("eva"); at != from {
+		t.Errorf("at work on the first of two, she would go on from %d, not %d", at, from)
+	}
+	next <- true
+	two := <-got
+	if at := d.Store.Resume("eva"); at != one.Pos {
+		t.Errorf("at work on the second, she would go on from %d, not %d", at, one.Pos)
+	}
+	next <- true
+	for end := time.Now().Add(3 * time.Second); d.Store.Resume("eva") != two.Pos; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("both handled, she would go on from %d, not %d", d.Store.Resume("eva"), two.Pos)
+		}
+	}
+}
+
+// Under CREW_ACKS=1 the watch's reader says what is handled: a mod reloaded with events on its hands gets them again.
+func TestWatchReaderSaysWhatIsHandled(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	t.Setenv("CREW_ACKS", "1")
+	for _, n := range []string{"eva", "bob"} {
+		c.Post("/api/join", map[string]any{"name": n}, nil)
+	}
+	from := d.Store.Resume("eva")
+	var v store.View
+	out, err := stdout(t, func() error {
+		go func() {
+			for len(d.Store.Listeners()) < 2 {
+				time.Sleep(10 * time.Millisecond)
+			}
+			v, _ = c.Write("", "r", "msg", fold.MsgBody{Text: "fix it", To: []string{"eva"}})
+			time.Sleep(100 * time.Millisecond) // printed by now
+			if at := d.Store.Resume("eva"); at != from {
+				t.Errorf("printed, not handled: she would go on from %d, not %d", at, from)
+			}
+			if err := Run([]string{"heard", "eva", fmt.Sprint(v.Pos), "gone", "7"}); err != nil {
+				t.Error(err)
+			}
+			if at := d.Store.Resume("eva"); at != v.Pos {
+				t.Errorf("handled: she would go on from %d, not %d", at, v.Pos)
+			}
+			leaveCmd(c, []string{"eva,bob"}) // ends the watch
+		}()
+		return watchFor(c, "", map[string]string{"for": "eva,bob"})
+	})
+	if err != nil || !strings.HasPrefix(out, fmt.Sprintf("eva\t%d\t", v.Pos)) || !strings.Contains(out, "fix it") {
+		t.Fatalf("%v, printed %q", err, out)
+	}
+}
+
 func TestWatchUnknownNameFails(t *testing.T) {
 	_, c := startTest(t)
 	done := make(chan error, 1)
-	go func() { done <- watchCmd(c, store.Filter{For: "no-such"}, func(string) {}) }()
+	go func() { done <- watchCmd(c, store.Filter{For: "no-such"}, func(store.View) {}) }()
 	select {
 	case err := <-done:
 		if err == nil || !strings.Contains(err.Error(), "no-such") {
