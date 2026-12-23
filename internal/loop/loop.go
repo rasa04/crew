@@ -494,7 +494,8 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	cmd := exec.CommandContext(ctx, lp.Cmd[0], lp.Cmd[1:]...)
 	cmd.Dir = lp.Dir
 	// Whoever started the daemon, crew in the command writes as the loop, never as the human.
-	cmd.Env = append(os.Environ(), "CREW_LOOP="+lp.Name, "CREW_ROOM="+lp.Room, "CREW_LAST="+lp.Last, "CREW_AGENT=1", "CREW_AS="+lp.Name,
+	last := strings.ReplaceAll(lp.Last, "\x00", "") // no command starts with a NUL in its environment
+	cmd.Env = append(os.Environ(), "CREW_LOOP="+lp.Name, "CREW_ROOM="+lp.Room, "CREW_LAST="+last, "CREW_AGENT=1", "CREW_AS="+lp.Name,
 		"CREW_STATE="+StatePath(l.dir, lp.Name), "CREW_NOW="+NowPath(l.dir, lp.Name), "CREW_CHECKS="+ChecksPath(l.dir, lp.Name))
 	if asked {
 		cmd.Env = append(cmd.Env, "CREW_ASKED=1")

@@ -578,3 +578,28 @@ func TestLoopToolsAndRepoint(t *testing.T) {
 		t.Error("no such loop repointed")
 	}
 }
+
+// A report with a NUL in it, from a command that prints bytes, does not end
+// the loop: it is CREW_LAST of every run after, which no process takes as is.
+func TestLoopRunsOnPastANULInItsReport(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	l, err := Open(t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", `[ -z "$CREW_LAST" ] && printf 'a\000b' || echo "after $CREW_LAST"`}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := nextText(t, sb); got != "a\x00b" {
+		t.Fatalf("first report %q", got)
+	}
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "after ab" {
+		t.Fatalf("second report %q", got)
+	}
+}
