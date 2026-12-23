@@ -1028,6 +1028,67 @@ test('a name another session holds leaves the shared watch; the others stay in i
   const submitted: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', spawnWatch(async function* (name) {
+test('a watch that keeps failing is said, once, and no more once an event comes', async ($, on) => {
+  const clock = mock.clock(on)
+  const statuses: (string | undefined)[] = []
+  let runs = 0
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('fs.write', () => ({ value: undefined }))
+  on('process.spawn', async function* () {
+    if (++runs < 5) {
+      yield { stream: 'stderr', text: 'crew: unknown command "watch"\n' }
+      return { value: { code: 1, signal: null } }
+    }
+    yield { stream: 'stdout', text: '08:01 [r1] rasa → w-1: back\n' }
+    return { value: { code: 0, signal: null } }
+  })
+  on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'w-1' })
+  await clock.advance(50)
+  await clock.advance(5_000)
+  expect(statuses.filter(t => t?.startsWith('no Crew events'))).toEqual([]) // a blip is nobody's trouble
+  await clock.advance(5_000)
+  await clock.advance(5_000)
+  expect(statuses.filter(t => t?.startsWith('no Crew events'))).toEqual(['no Crew events for w-1: unknown command "watch"'])
+  await clock.advance(5_000)
+  expect(statuses).toContain(undefined)
+})
+
+test('names saved for the session that do not read are said, and so are names not saved', async ($, on) => {
+  quick(on)
+  const statuses: (string | undefined)[] = []
+  on('tool.call', { tool: 'Read' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => ({ value: '{"self":"boss","na' })) // cut short by a full disk
+  on('fs.write', () => { throw new Error('ENOSPC') })
+  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 300)) }))
+  on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
+  await $.tool.call({ tool: 'Read', file_path: '/x' })
+  expect(statuses).toEqual(['not listening in Crew: the names this session joined as were not read; join again'])
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => expect(statuses[1]).toStartWith('the names joined in Crew are not saved'))
+})
+
+test('a daemon that does not answer switches no tool on: the last word holds', async ($, on) => {
+  quick(on)
+  let down = false
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'WebSearch' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('process.run', (_$, e) => down ? { value: { exitCode: 1, stdout: '', stderr: 'crew: the daemon is down' } }
+    : { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"off":{"tester":["WebSearch"]}}' : e.argv[1] === 'person' ? '{"role":"tester"}' : '', stderr: '' } })
+  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 3000)) }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tester-2' })
+  const deny = async () => ((await $.tool.call({ tool: 'WebSearch', query: 'x' })) as { deny?: string }).deny
+  expect(await deny()).toContain('switched off for tester')
+  down = true
+  await new Promise(resolve => setTimeout(resolve, 2100)) // past what is kept (OFF_MS)
+  expect(await deny()).toContain('switched off for tester')
+})
+
     if (name === 'held') {
       yield { stream: 'stderr', text: 'crew: held: held is taken by another session on this device\n' }
       return

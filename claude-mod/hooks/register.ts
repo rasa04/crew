@@ -185,7 +185,7 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
 
 async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, string[]>> {
   if (m.skills === undefined || Date.now() - m.skills.at > CACHE_MS) {
-    let rules: Record<string, string[]> = {} // no answer: no rule, until the next look
+    let rules = m.skills?.rules ?? {} // no answer: the last known, until the next look
     try {
       const r = await $.process.run(['crew', 'rights'], { timeoutMs: ASK_MS })
       if (r.exitCode === 0) rules = (JSON.parse(r.stdout) as { skill?: Record<string, string[]> }).skill ?? {}
@@ -744,8 +744,8 @@ async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: S
 }
 
 // agentPrefs: the model and effort the page set for subagents under Crew
-// names (crew agents), a role's own in place of them; a failure is nothing
-// set, until the next look.
+// names (crew agents), a role's own in place of them; a failure leaves the
+// last known, until the next look.
 type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; named?: Record<string, string>; namedEfforts?: Record<string, string>; off?: Record<string, string[]> }
 
 // aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
@@ -792,7 +792,7 @@ async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
 async function agentPrefs($: EngineInterface, m: Mod, fresh = CACHE_MS): Promise<Prefs> {
   if (m.prefs !== undefined && Date.now() - m.prefs.at <= (m.prefs.ok ? fresh : CACHE_MS)) return m.prefs.got
   m.asking ??= (async () => {
-    let got = {}, ok = false
+    let got = m.prefs?.got ?? {}, ok = false // a tool switched off stays off while the daemon restarts
     try {
       const { exitCode, stdout } = await $.process.run(['crew', 'agents'], { timeoutMs: ASK_MS })
       if (exitCode === 0) [got, ok] = [JSON.parse(stdout), true]
