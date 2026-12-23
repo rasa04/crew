@@ -52,7 +52,11 @@ func passwordCmd(c *client.Client) error {
 		return err
 	}
 	in := bufio.NewReader(os.Stdin)
-	fmt.Fprintf(os.Stderr, "Username [%s]: ", acct.User)
+	fmt.Fprint(os.Stderr, "Username")
+	if acct.User != "" {
+		fmt.Fprintf(os.Stderr, " [%s]", acct.User)
+	}
+	fmt.Fprint(os.Stderr, ": ")
 	user, _ := in.ReadString('\n')
 	user = cmp.Or(strings.TrimSpace(user), acct.User)
 	pass, again := readSecret(in, "Password: "), readSecret(in, "Again: ")
