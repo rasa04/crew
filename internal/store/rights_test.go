@@ -286,6 +286,96 @@ func TestCardWaitOneLine(t *testing.T) {
 	}
 }
 
+// What no writer may write, each said by its reason: taken, it would be signed and stay in the room on every device.
+func TestWritesNoRoomTakes(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	s.Join("bob")
+	ask := mustPost(t, s, "bot", "r", "ask", fold.AskBody{Text: "go?", To: []string{"bob"}})
+	msg := mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "hi"})
+	task := mustPost(t, s, "bot", "r", "task", fold.TaskBody{Text: "build"})
+	old := mustPost(t, s, "bot", "r", "ask", fold.AskBody{Text: "which?", To: []string{"bob"}})
+	mustPost(t, s, "bob", "r", "answer", fold.AnswerBody{Ask: old.ID, Text: "main4"})
+	type m = map[string]any
+	sha := strings.Repeat("a", 64)
+	for _, x := range []struct {
+		as, room, kind string
+		body           m
+		want           string
+	}{
+		{"bot", "r", "msg", m{"text": " \n"}, "empty message"},
+		{"bot", "r", "msg", m{"text": "x", "tto": []string{"bob"}}, "tto"},
+		{"bot", "r", "msg", m{"text": "x", "files": []m{{"name": "a.png", "sha": sha}}}, "not uploaded here"},
+		{"bot", "r", "msg", m{"text": "x", "files": []m{{"name": "ui.token", "sha": "../ui.token"}}}, "not uploaded here"},
+		{"bot", "r", "msg", m{"text": "x", "thread": "ffffffff"}, "ffffffff"},
+		{"bot", "r", "msg", m{"text": "x", "to": []string{"nobody"}}, "nobody"},
+		{"bot", "r", "msg", m{"text": "x", "edits": "ffffffff"}, "ffffffff"},
+		{"bot", "r", "msg", m{"text": "x", "edits": ask.ID}, "is not a message"},
+		{"bot", "r", "msg", m{"edits": msg.ID, "files": []m{{"name": "a.png", "sha": sha}}}, "new text alone"},
+		{"bot", "r", "msg", m{"text": "x", "edits": msg.ID, "files": []m{{"name": "a.png", "sha": sha}}}, "new text alone"},
+		{"bot", "r", "msg", m{"text": "x", "edits": msg.ID, "to": []string{"bob"}}, "new text alone"},
+		{"bot", "r", "msg", m{"text": "x", "edits": msg.ID, "thread": msg.ID}, "new text alone"},
+		{"bot", "r", "ask", m{"text": " ", "to": []string{"bob"}}, "empty question"},
+		{"bot", "r", "ask", m{"text": "x?", "tto": 1}, "tto"},
+		{"", "r", "ask", m{"text": "x?"}, "say who is asked"},
+		{"bot", "r", "ask", m{"text": "x?", "to": []string{"nobody"}}, "nobody"},
+		{"bot", "r", "ask", m{"text": "x?", "options": strings.Split("abcdefghijk", "")}, "at most 10 options"},
+		{"bot", "r", "ask", m{"text": "x?", "thread": "ffffffff"}, "ffffffff"},
+		{"bot", "r", "ask", m{"text": "x?", "replaces": "ffffffff"}, "ffffffff"},
+		{"bot", "r", "ask", m{"text": "x?", "replaces": msg.ID}, "is not a question"},
+		{"bob", "r", "ask", m{"text": "x?", "replaces": ask.ID}, "is not your question"},
+		{"bot", "r", "ask", m{"text": "x?", "replaces": old.ID}, "already answered by bob: main4"},
+		{"bot", "r", "ask", m{"text": "go?", "to": []string{"bob"}}, "you already asked this"},
+		{"bob", "r", "answer", m{"ask": ask.ID, "text": " "}, "empty answer"},
+		{"bob", "r", "answer", m{"ask": ask.ID, "txt": "yes"}, "txt"},
+		{"bob", "r", "answer", m{"ask": "ffffffff", "text": "yes"}, "ffffffff"},
+		{"bob", "r", "answer", m{"ask": old.ID, "text": "yes"}, "already answered by bob: main4"},
+		{"", "r", "answer", m{"ask": ask.ID, "text": "yes"}, "is addressed to bob"},
+		{"bot", "r", "card", m{"fields": m{}}, "no card fields"},
+		{"bot", "r", "card", m{"field": m{}}, "field"},
+		{"", "r", "card", m{"fields": m{"": "x"}}, "key 1-64 chars"},
+		{"", "r", "card", m{"fields": m{strings.Repeat("k", 65): "x"}}, "key 1-64 chars"},
+		{"", "r", "card", m{"fields": m{"brief": strings.Repeat("x", 4097)}}, "up to 4 KiB"},
+		{"", "r", "card", m{"fields": m{"topic": "one\ntwo"}}, "one line"},
+		{"", "r", "card", m{"fields": m{"topic": strings.Repeat("ж", fold.TitleMax+1)}}, "one line"},
+		{"bot", "r", "card", m{"fields": m{"step": "build"}}, "only the human or the orchestrator"},
+		{"bot", "r", "card", m{"fields": m{"scheme": "a.json"}}, "only the human or the orchestrator"},
+		{"bot", "r", "card", m{"fields": m{"pipeline": "crew"}}, "only the human or the orchestrator"},
+		{"bot", "new", "card", m{"fields": m{"branch": "x"}}, "no room"},
+		{"", "r", "card", m{"fields": m{"mr": "!1"}}, "set the card's ticket first"},
+		{"bot", "r", "task", m{"state": "working"}, "needs a text"},
+		{"bot", "r", "task", m{"txt": "x"}, "txt"},
+		{"bot", "r", "task", m{"text": "x", "state": "done"}, "must be one of"},
+		{"bot", "r", "task", m{"task": "ffffffff", "state": "completed"}, "ffffffff"},
+		{"bot", task.ID, "task", m{"text": "x"}, "is a task of r"},
+		{"bot", "r", "lease", m{"res": "m4", "op": "take", "ttl": -1}, "1s..24h"},
+		{"bot", "r", "lease", m{"res": "m4", "op": "take", "ttl": fold.MaxTTL + 1}, "1s..24h"},
+		{"bot", "r", "lease", m{"res": "m4", "op": "grab"}, "must be"},
+		{"bot", "r", "lease", m{"res": "m4", "op": "release"}, "you do not hold"},
+		{"bot", "r", "lease", m{"rez": "m4", "op": "take"}, "rez"},
+		{"bot", "r", "pin", m{"entry": task.ID, "on": true}, "no message or question"},
+		{"bot", "r", "pin", m{"entry": "ffffffff", "on": true}, "ffffffff"},
+		{"bot", "r", "pin", m{"entri": msg.ID, "on": true}, "entri"},
+		{"", "new", "mute", m{"on": true}, "no room"},
+		{"", "r", "mute", m{"om": true}, "om"},
+		{"bot", "r", "mute", m{"on": true}, "muted by their human"},
+		{"bot", "r", "archive", m{"on": true}, "archived by their human"},
+		{"bot", "r", "note", m{"text": "x"}, "unsupported kind"},
+		{"bot", "", "msg", m{"text": "x"}, "which one"},
+		{"bot", "a/b", "msg", m{"text": "x"}, "no spaces or slashes"},
+		{"bot", "a b", "msg", m{"text": "x"}, "no spaces or slashes"},
+		{"bot", "a\x01b", "msg", m{"text": "x"}, "no spaces or slashes"},
+		{"bot", strings.Repeat("ж", 65), "msg", m{"text": "x"}, "64 characters at most"},
+	} {
+		if v, err := tryPost(s, x.as, x.room, x.kind, x.body); err == nil || !strings.Contains(err.Error(), x.want) {
+			t.Errorf("%s in %q as %q, %v: %v (#%s), want %q", x.kind, x.room, x.as, x.body, err, v.ID, x.want)
+		}
+	}
+	if rs := s.Rooms(); len(rs) != 1 {
+		t.Errorf("a write refused opened a room: %+v", rs)
+	}
+}
+
 // An agent is named (EditPeople, asking the store who is known) while another device's people come in: neither waits for
 // the other for good.
 func TestPeopleComeInAsAnAgentIsNamed(t *testing.T) {
