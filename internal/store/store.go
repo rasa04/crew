@@ -85,7 +85,7 @@ func Open(dir string, t Trust) (*Store, error) {
 	s := &Store{
 		dir:     dir,
 		now:     time.Now,
-		fsync:   (*os.File).Sync,
+		fsync:   platform.Sync,
 		keys:    map[string]ed25519.PrivateKey{},
 		fold:    fold.New(dir),
 		subs:    map[*Sub]struct{}{},

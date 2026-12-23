@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"testing"
 )
 
 // ErrLocked: another process holds the lock.
@@ -34,6 +35,15 @@ func SaveJSON(path string, v any) error {
 	return WriteFile(path, b)
 }
 
+// Sync makes what was written to f durable, the drive's own flush included (F_FULLFSYNC on macOS, 5-20 ms). Under
+// go test it is Flush: a test's files outlive its process, not the machine, and that flush was most of the tests' time.
+func Sync(f *os.File) error {
+	if testing.Testing() {
+		return Flush(f)
+	}
+	return f.Sync()
+}
+
 // WriteFile writes through a temp file of its own, synced before the rename:
 // a crash leaves the old file whole, a power loss no empty one, and two
 // writers of one file never share a temp.
@@ -44,7 +54,7 @@ func WriteFile(path string, b []byte) error {
 	}
 	_, err = f.Write(b)
 	if err == nil {
-		err = f.Sync()
+		err = Sync(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr

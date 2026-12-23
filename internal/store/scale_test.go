@@ -89,6 +89,7 @@ func scaleRun(b *testing.B, dir string, trust Trust, big, small string) {
 		b.Fatal(err)
 	}
 	defer s.Close()
+	s.fsync = (*os.File).Sync                  // as the daemon writes: a test's store spares the drive its flush
 	text := strings.Repeat("lorem ipsum ", 80) // ~1 KB, a typical message
 	post := func(room string) func() {
 		return func() {
