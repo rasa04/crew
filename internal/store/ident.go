@@ -257,13 +257,32 @@ func (s *Store) Drop(name string) error {
 	if id == nil || id.Kind != "agent" || name == Orchestrator {
 		return fmt.Errorf("%s is no agent of this device to remove", name)
 	}
+	now := s.now().UnixMilli()
 	for _, room := range s.fold.Rooms {
 		for res := range room.Leases { // no one else lets go of what it held, for up to a day
-			if l := fold.LeaseIn(room, res, s.now().UnixMilli()); l != nil && l.Holder == id.Pub {
-				if _, err := s.append(room, id, "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
+			if l := fold.LeaseIn(room, res, now); l != nil && l.Holder == id.Pub {
+				r, err := s.append(room, id, "lease", fold.LeaseBody{Res: res, Op: "release"})
+				if err != nil {
 					return err
 				}
+				s.released(r)
 			}
+		}
+		for res := range room.Lines { // nor waits for anything: its turn would hold up those behind it
+			t := s.fold.TurnOf(res, now)
+			i := slices.IndexFunc(t.Line, func(w fold.Spot) bool { return w.Pub == id.Pub && w.Room == room })
+			if i < 0 {
+				continue
+			}
+			pass := int64(1) // out of the line, with no turn of anyone's moved
+			if i == t.Head {
+				pass = now
+			}
+			r, err := s.append(room, id, "wait", fold.WaitBody{Res: res, Pass: pass})
+			if err != nil {
+				return err
+			}
+			s.released(r)
 		}
 		if room.Name == "" || !room.Members[id.Pub] {
 			continue

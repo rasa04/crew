@@ -1067,6 +1067,38 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	}
 }
 
+// What a removed agent held goes to the next in line at once, and its own place in a line holds nobody up.
+func TestDropFreesTheLine(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	for _, n := range []string{"bot", "next", "gone", "third"} {
+		s.Join(n)
+	}
+	turns := func(name string) (n int) {
+		for _, v := range s.mailbox[name] {
+			if strings.Contains(string(v.Body), "your turn") {
+				n++
+			}
+		}
+		return n
+	}
+	for _, n := range []string{"bot", "next", "gone", "third"} {
+		tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "stand", Op: "take", TTL: fold.MaxTTL})
+	}
+	if err := s.Drop("bot"); err != nil || turns("next") != 1 {
+		t.Fatalf("the holder removed: %v, next was told %d times", err, turns("next"))
+	}
+	// Removed further back, it moves no one's turn.
+	if err := s.Drop("gone"); err != nil || turns("next") != 1 || turns("third") != 0 {
+		t.Fatalf("one behind the turn removed: %v, next was told %d times, third %d", err, turns("next"), turns("third"))
+	}
+	if err := s.Drop("next"); err != nil || turns("third") != 1 {
+		t.Fatalf("the one whose turn it is removed: %v, third was told %d times", err, turns("third"))
+	}
+	if _, err := tryPost(s, "third", "r", "lease", fold.LeaseBody{Res: "stand", Op: "take"}); err != nil {
+		t.Fatalf("third takes what nobody holds: %v", err)
+	}
+}
+
 func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before it joined"})
