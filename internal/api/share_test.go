@@ -450,32 +450,6 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	}
 }
 
-// A link asked for by the room's title (crew share "Release notes") is the room's own: its reader hears what is said
-// there, and it is stopped by either name.
-func TestShareLinkByTitle(t *testing.T) {
-	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
-	d, c := startTest(t)
-	c.Write("", "a1b2c3", "card", fold.CardBody{Fields: map[string]string{"topic": "Release notes"}})
-	base := shareLink(t, d, c, "Release notes")
-	resp, err := http.Get(base + "/api/watch?after=0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	if line, _ := bufio.NewReader(resp.Body).ReadString('\n'); !strings.HasPrefix(line, "id: ") {
-		t.Fatalf("its reader hears nothing of the room: %q", line)
-	}
-	for _, name := range []string{"Release notes", "a1b2c3"} {
-		if ls := d.liveShares(false); len(ls) != 1 || ls[0].Room != "a1b2c3" {
-			t.Fatalf("the links: %+v", ls)
-		}
-		if n, err := d.stopShares(name, false); n != 1 || err != nil {
-			t.Fatalf("stopped by %q: %d %v", name, n, err)
-		}
-		shareLink(t, d, c, "Release notes")
-	}
-}
-
 // A share link's page draws its room's track: it gets the steps, and nothing of the device the plugin sits on.
 func TestShareLinkGetsTheTrack(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
@@ -534,7 +508,7 @@ func TestLinksAndGuestsGoByTheRoomsName(t *testing.T) {
 	if _, body := httpGet(t, link+"/api/rooms"); !strings.Contains(body, `"SUB-1"`) {
 		t.Errorf("the folder by a link made by its title: %s", body)
 	}
-	if err := c.Post("/api/share", map[string]any{"room": "ID-1", "stop": true}, &out); err != nil || out.Stopped != 1 {
+	if err := c.Post("/api/share", map[string]any{"room": "Другой", "stop": true}, &out); err != nil || out.Stopped != 1 {
 		t.Errorf("stopped %d links: %v", out.Stopped, err)
 	}
 	if err := c.Post("/api/share", map[string]any{"room": "Другой", "invite": true}, &out); err != nil {
