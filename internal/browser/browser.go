@@ -209,10 +209,31 @@ func host(home, name, port string) error {
 	if b, err := os.ReadFile(filepath.Join(dir, "args")); err == nil {
 		argv = append(argv, strings.FieldsFunc(string(b), func(r rune) bool { return r == '\n' })...)
 	}
+	// The pipe of its DevTools, held open and never used: the browser quits by itself, its profile written out, once
+	// that closes: at a stop, and when the keeper is killed.
+	quit := cancel
+	var pipe []*os.File
+	if runtime.GOOS != "windows" { // no extra files for a process there
+		in, hold, err := os.Pipe()
+		if err != nil {
+			return err
+		}
+		out, answers, err := os.Pipe()
+		if err != nil {
+			return err
+		}
+		defer out.Close()
+		argv, pipe = append(argv, "--remote-debugging-pipe"), []*os.File{in, answers}
+		quit = func() { hold.Close() }
+	}
 	cmd := exec.CommandContext(ctx, shell, append(argv, "about:blank")...)
 	platform.Child(cmd) // its renderers go with it
+	cmd.ExtraFiles = pipe
 	if err := cmd.Start(); err != nil {
 		return err
+	}
+	for _, f := range pipe {
+		f.Close()
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
@@ -224,7 +245,8 @@ func host(home, name, port string) error {
 		}
 		st, err := os.Stat(filepath.Join(dir, "used"))
 		if _, stop := os.Stat(filepath.Join(dir, "stop")); stop == nil || err != nil || time.Since(st.ModTime()) > idle() {
-			cancel()
+			quit()
+			defer time.AfterFunc(5*time.Second, cancel).Stop() // it hangs
 			<-done
 			os.Remove(filepath.Join(dir, "stop"))
 			os.Remove(filepath.Join(dir, "DevToolsActivePort"))

@@ -7,31 +7,37 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-// The whole way with the real headless shell: up, a run of steps on a page, the browser closed after its idle time.
-// Skipped where Playwright's shell or Node is not installed.
-func TestUpRunIdle(t *testing.T) {
+// sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after idle unused.
+func sandbox(t *testing.T, idle string) (crew func(args ...string) (string, error), home string) {
 	if shellPath() == "" {
 		t.Skip("no Playwright headless shell")
 	}
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("no node")
 	}
-	home := t.TempDir()
+	home = t.TempDir()
 	exe := filepath.Join(t.TempDir(), "crew")
 	if out, err := exec.Command("go", "build", "-o", exe, "../../cmd/crew").CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
-	crew := func(args ...string) (string, error) {
+	return func(args ...string) (string, error) {
 		c := exec.Command(exe, append([]string{"browser", "--profile", "t"}, args...)...)
-		c.Env = append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE=3s")
+		c.Env = append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE="+idle)
 		out, err := c.CombinedOutput()
 		return string(out), err
-	}
+	}, home
+}
+
+// The whole way with the real headless shell: up, a run of steps on a page, the browser closed after its idle time.
+// Skipped where Playwright's shell or Node is not installed.
+func TestUpRunIdle(t *testing.T) {
+	crew, home := sandbox(t, "3s")
 	if out, err := crew("up", "--arg", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "browser on ") {
 		t.Fatalf("up: %v %s", err, out)
 	}
@@ -56,5 +62,50 @@ func TestUpRunIdle(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("the browser is still up past its idle time")
 		}
+	}
+}
+
+// A browser whose keeper was killed goes with it: nobody would close it, by its idle time or by down.
+func TestDiesWithItsKeeper(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no pipe to hold it by there")
+	}
+	crew, home := sandbox(t, "1m")
+	if out, err := crew("up"); err != nil {
+		t.Fatalf("up: %v %s", err, out)
+	}
+	dir := profileDir(home, "t")
+	if out, err := exec.Command("pkill", "-9", "-f", filepath.Dir(home)+".*browser host").CombinedOutput(); err != nil {
+		t.Fatal("no keeper to kill", err, string(out))
+	}
+	for end := time.Now().Add(5 * time.Second); alive(dir) != 0; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(end) {
+			crew("down")
+			exec.Command("pkill", "-9", "-f", "user-data-dir="+dir).Run()
+			t.Fatal("the browser is still up without its keeper")
+		}
+	}
+}
+
+// What a page set is in the profile the moment the browser is closed: a login a second before down too.
+func TestDownKeepsCookies(t *testing.T) {
+	crew, _ := sandbox(t, "1m")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/login" {
+			http.SetCookie(w, &http.Cookie{Name: "who", Value: "kim", Path: "/", MaxAge: 3600})
+		}
+		c, _ := r.Cookie("who")
+		io.WriteString(w, "<h1>"+c.String()+"</h1>")
+	}))
+	defer srv.Close()
+	if out, err := crew("nav", srv.URL+"/login"); err != nil {
+		t.Fatalf("nav: %v %s", err, out)
+	}
+	if out, err := crew("down"); err != nil {
+		t.Fatalf("down: %v %s", err, out)
+	}
+	defer crew("down")
+	if out, err := crew("run", "nav "+srv.URL+"/; text h1"); err != nil || !strings.Contains(out, "text h1: who=kim") {
+		t.Errorf("the login is gone after down: %v %s", err, out)
 	}
 }
