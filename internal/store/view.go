@@ -4,6 +4,7 @@ package store
 // a room's state, a thread, a search.
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -453,6 +454,9 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	return st, nil
 }
 
+// threadKeys: what a body names another entry of its thread by.
+var threadKeys = [][]byte{[]byte(`"thread":`), []byte(`"ask":`), []byte(`"edits":`)}
+
 // Thread: an entry of a room and what was said in the thread it hangs from, oldest first: the root, the replies,
 // and a question's answer. id may be any entry of the thread, or a prefix of one.
 func (s *Store) Thread(name, id string) ([]View, error) {
@@ -481,6 +485,9 @@ func (s *Store) Thread(name, id string) ([]View, error) {
 	}
 	out, in := []View{}, map[string]bool{} // in: the thread's entries so far; an answer to a question of it, or an edit of its words, is of it too
 	for _, r := range room.Log {
+		if r.ID != root && !slices.ContainsFunc(threadKeys, func(k []byte) bool { return bytes.Contains(r.Body, k) }) {
+			continue // it names no other entry: the rest of the room is not read
+		}
 		var b struct{ Thread, Ask, Edits string }
 		json.Unmarshal(r.Body, &b)
 		if r.ID == root || b.Thread == root && (r.Kind == "msg" || r.Kind == "ask") || r.Kind == "answer" && in[b.Ask] || r.Kind == "msg" && in[b.Edits] {
@@ -542,11 +549,9 @@ type Hit struct {
 // Search: the messages, questions and answers of a room whose text holds q in any case, newest first, at most
 // limit; an edited message by its newest words.
 func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	room := s.fold.Room(name)
-	if room == nil {
-		return nil, fmt.Errorf("no room %q", name)
+	log, names, edits, err := s.logOf(name) // read without the lock, nothing of s.fold: a long room takes a third of a second
+	if err != nil {
+		return nil, err
 	}
 	want := lowerRunes(strings.TrimSpace(q))
 	hits := []Hit{}
@@ -554,8 +559,8 @@ func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
 		return hits, nil
 	}
 	depth, n := map[string]int{}, 0
-	for i := len(room.Log) - 1; i >= 0; i-- {
-		if r := room.Log[i]; !fold.Service(r.Kind) {
+	for i := len(log) - 1; i >= 0; i-- {
+		if r := log[i]; !fold.Service(r.Kind) {
 			n++
 			depth[r.ID] = n
 		}
@@ -567,13 +572,13 @@ func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
 	}
 	var all []*said
 	byID := map[string]*said{}
-	for _, r := range room.Log { // oldest first: an edit comes after what it edits
+	for _, r := range log { // oldest first: an edit comes after what it edits
 		if r.Kind != "msg" && r.Kind != "ask" && r.Kind != "answer" {
 			continue
 		}
 		var b struct{ Text, Edits, Ask string }
 		json.Unmarshal(r.Body, &b)
-		if o := byID[b.Edits]; r.Kind == "msg" && o != nil && s.fold.SameWriter(o.r.Author, r.Author) { // the page shows the newest words in the message
+		if o := byID[b.Edits]; o != nil && edits[r.ID] { // the page shows the newest words in the message
 			o.text = b.Text
 			continue
 		}
@@ -603,9 +608,30 @@ func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
 		if d == 0 {
 			d = depth[x.r.ID]
 		}
-		hits = append(hits, Hit{ID: x.r.ID, At: x.at, From: s.fold.Name(x.r.Author), TS: x.r.TS, Depth: d, Text: line})
+		hits = append(hits, Hit{ID: x.r.ID, At: x.at, From: names[x.r.Author], TS: x.r.TS, Depth: d, Text: line})
 	}
 	return hits, nil
+}
+
+// logOf gives what reads a room without the lock: its entries as they are now, whose words never change, the names of
+// their writers, and which of them edit a message that is theirs to edit.
+func (s *Store) logOf(name string) (log []*fold.Rec, names map[string]string, edits map[string]bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room := s.fold.Room(name)
+	if room == nil {
+		return nil, nil, nil, fmt.Errorf("no room %q", name)
+	}
+	names, edits = map[string]string{}, map[string]bool{}
+	for pub := range room.Feeds {
+		names[pub] = s.fold.Name(pub)
+	}
+	for _, r := range room.Log {
+		for _, e := range room.Edited[r.ID] {
+			edits[e.ID] = s.fold.SameWriter(r.Author, e.Author)
+		}
+	}
+	return slices.Clone(room.Log), names, edits, nil
 }
 
 // lowerRunes: s in lower case, a rune for a rune, so a place in it is the same place in s.

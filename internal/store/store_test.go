@@ -1823,6 +1823,44 @@ func TestSearch(t *testing.T) {
 	}
 }
 
+// A search reads the room without holding everyone up, while others write in it, edit and join: a map of who is who
+// read then ends the daemon, under -race the test.
+func TestSearchReadsARoomBeingWrittenIn(t *testing.T) {
+	a := openTest(t, t.TempDir())
+	b := pcOf(t, a)
+	first := mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "edited on the Mac"})
+	a.Ingest(allLines(b), "peer")
+	for i := range 20 {
+		mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: fmt.Sprint("from the PC ", i)}) // they land in the middle of a's log
+	}
+	lines, done := allLines(b), make(chan struct{})
+	go func() {
+		defer close(done)
+		for i, l := range lines {
+			a.Ingest([][]byte{l}, "peer")
+			a.Join(fmt.Sprint("agent-", i))
+			mustPost(t, a, fmt.Sprint("agent-", i), "r", "msg", fold.MsgBody{Text: fmt.Sprint("from an agent ", i)})
+			mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: fmt.Sprint("from the Mac ", i), Edits: first.ID})
+		}
+	}()
+	for {
+		if _, err := a.Search("r", "from", 100); err != nil {
+			t.Error(err)
+		}
+		select {
+		case <-done:
+			if hits, _ := a.Search("r", "from the pc", 100); len(hits) != 20 {
+				t.Fatalf("%d of the PC's found", len(hits))
+			}
+			if hits, _ := a.Search("r", "from the mac", 100); len(hits) != 1 || hits[0].Text != fmt.Sprint("from the Mac ", len(lines)-1) {
+				t.Fatalf("a message edited many times: %+v", hits)
+			}
+			return
+		default:
+		}
+	}
+}
+
 // An agent's words to a human who spoke to it go under the human's: in their thread, under their question in the
 // feed, in the thread of the question they answer, a question of its own too; a request in the feed is answered there. The feed takes what it raises there, thread "-", and
 // words to someone else.
