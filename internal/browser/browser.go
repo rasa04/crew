@@ -354,7 +354,8 @@ func Run(home, name string, args []string) error {
 	cmd := exec.Command("node", append([]string{js}, args...)...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = append(os.Environ(), "CDP_PORT="+strconv.Itoa(port), "PW_DIR="+filepath.Join(root(home), "pw"),
-		"BROWSER_DIR="+profileDir(home, name))
+		"BROWSER_DIR="+profileDir(home, name),
+		"no_proxy=127.0.0.1", "NO_PROXY=127.0.0.1") // the browser is all run.mjs talks to, and Playwright asks a machine's proxy for it
 	err = cmd.Run()
 	touch(profileDir(home, name))
 	var ee *exec.ExitError

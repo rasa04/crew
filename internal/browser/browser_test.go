@@ -18,8 +18,8 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-// sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after a minute unused.
-func sandbox(t *testing.T) (crew func(args ...string) (string, error), home string) {
+// sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after a minute unused; env on top of this one's.
+func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, error), home string) {
 	if shellPath() == "" {
 		t.Skip("no Playwright headless shell")
 	}
@@ -38,7 +38,7 @@ func sandbox(t *testing.T) (crew func(args ...string) (string, error), home stri
 	}
 	return func(args ...string) (string, error) {
 		c := exec.Command(exe, append([]string{"browser", "--profile", "t"}, args...)...)
-		c.Env = append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE=1m")
+		c.Env = append(append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE=1m"), env...)
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}, home
@@ -291,6 +291,18 @@ func TestFlagIsNoProfile(t *testing.T) {
 	}
 	if err := Cmd(home, []string{"--profile", "tester-2-u", "ls"}); err != nil {
 		t.Error(err)
+	}
+}
+
+// A machine behind a proxy (HTTP_PROXY, its own exceptions besides) reaches its own browser past it.
+func TestPastTheProxy(t *testing.T) {
+	crew, _ := sandbox(t, "HTTP_PROXY=http://127.0.0.1:1", "no_proxy=corp.example")
+	if out, err := crew("up"); err != nil {
+		t.Fatal(err, out)
+	}
+	defer crew("down")
+	if out, err := crew("eval", "1+1"); err != nil || strings.TrimSpace(out) != "2" {
+		t.Errorf("%v %s", err, out)
 	}
 }
 
