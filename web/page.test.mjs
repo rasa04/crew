@@ -263,6 +263,14 @@ test('a room whose answer is slower than its events is still drawn', async t => 
   await page.locator('#log').getByText('word 3').first().waitFor({timeout: 4000});
 });
 
+test('a room picked again is one step of Back, not two', async t => {
+  const {page, go} = await crew(t);
+  await go('two', 'second words');
+  await go('two', 'second words');
+  await page.goBack();
+  await page.locator('#log').getByText('first words').waitFor();
+});
+
 test('the rooms and the room show what was read last, not what came last', async t => {
   const {d, page, until} = await crew(t);
   const asked = p => d.seen.filter(x => x.startsWith('GET ' + p)).length;

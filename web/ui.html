@@ -7096,7 +7096,11 @@ function connCards(conn, mcp) {
 }
 // Settings: a page of their own at #/settings (no room's name has a slash), in place of the room.
 const SETTINGS = '-/settings', HOME = '', CREW = '-/crew'; // no room's name has a slash; CREW: Crew's page where Home is the rooms' list, on a phone
-const go = name => { history.pushState(null, '', SHARED ? BASE + (name === shareRoot ? '' : '?room=' + encodeURIComponent(name)) : '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name))); route(); };
+const go = name => {
+  const to = new URL(SHARED ? BASE + (name === shareRoot ? '' : '?room=' + encodeURIComponent(name)) : '/' + (name === SETTINGS || name === CREW ? name : encodeURIComponent(name)), location.origin).href;
+  if (to !== location.href) history.pushState(null, '', to); // the room open already, picked again: Back would do nothing
+  route();
+};
 let lastRoom = ![SETTINGS, HOME, CREW].includes(room) ? room : '';
 // renderHome draws Crew's own page, under its name: the questions waiting on
 // the human, answered right here; the tasks by step, a click on a step shows
