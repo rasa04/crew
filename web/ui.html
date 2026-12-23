@@ -2878,6 +2878,7 @@ function ticketLink(u, label) {
   return a;
 }
 function link(href, label, bare) {
+  for (const x of label.querySelectorAll?.('a') || []) x.replaceWith(...x.childNodes); // a link in its words, an address or a room, took the click from it
   const a = el('a', bare ? 'url' : '', label);
   a.href = href;
   if (!bare) try { a.title = new URL(href).host; } catch {} // a label can say any host: the tip says the real one

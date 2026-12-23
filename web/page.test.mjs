@@ -608,6 +608,18 @@ test('what an agent does is said by one tip', async t => {
   assert.match(await line.getAttribute('data-tip'), /rm -rf build/);
 });
 
+test('a link leads where it says, whatever its words are', async t => {
+  const {d, page} = await crew(t);
+  d.rooms['SET-1'] = [entry('SET-1', 'ann', 'msg', {text: 'x'}, 9)];
+  d.cards['SET-1'] = {topic: 'a task of its own'};
+  await page.reload();
+  await page.locator('nav').getByText('a task of its own').waitFor();
+  d.say('one', 'ann', 'msg', {text: '[https://e.com/a](https://e.com/a?comment=5) and [the merge of SET-1](https://git.e.com/mr/7)'});
+  await page.locator('#log').getByText('the merge of').waitFor();
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#log .bubble a')].map(a => a.href + ' ' + a.textContent)),
+    ['https://e.com/a?comment=5 e.com/a', 'https://git.e.com/mr/7 the merge of «a task of its own»']);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
