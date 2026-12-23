@@ -107,7 +107,7 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 		f, after := filterOf(r, s)
 		timeout := 30 * time.Second
 		if t, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && t >= 0 {
-			timeout = min(time.Duration(t)*time.Second, 50*time.Second)
+			timeout = time.Duration(min(t, 50)) * time.Second
 		}
 		s.Heard(f, after)
 		backlog, sb := s.Subscribe(f, after)

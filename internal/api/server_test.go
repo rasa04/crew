@@ -346,7 +346,7 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 	}
 	got := make(chan []store.View, 1)
 	go func() {
-		vs, err := c.Wait(t.Context(), store.Filter{For: "bot"}, j.Pos, 5)
+		vs, err := c.Wait(t.Context(), store.Filter{For: "bot"}, j.Pos, 1e10) // seconds past what a duration holds: it answered at once
 		if err != nil {
 			t.Error(err)
 		}
