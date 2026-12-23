@@ -99,6 +99,48 @@ func TestAFormerRolesWritesStay(t *testing.T) {
 	}
 }
 
+// The roles an agent had come to a device whose Crew, older, had dropped them from its people.json, with the same date
+// and so no newer than its own record; and an edit made there takes none of them off here.
+func TestRolesHadReachADeviceThatDroppedThem(t *testing.T) {
+	mac, pc := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	mac.fold.Devices[pc.fold.Owner.Pub], pc.fold.Devices[mac.fold.Owner.Pub] = true, true
+	role := func(dir, r string) {
+		t.Helper()
+		if _, err := fold.SetPerson(dir, "eva", nil, nil, nil, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mac.Join("eva")
+	role(mac.dir, "tester")
+	mustPost(t, mac, "", "T-1", "msg", fold.MsgBody{Text: "the room"})
+	if err := mac.SaveRights(fold.Rights{Card: map[string][]string{"e2e": {"tester"}}}); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, mac, "eva", "T-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "ok 5/5"}})
+	role(mac.dir, "auditor")
+	old := fold.LoadPeople(mac.dir) // as a Crew with no Had keeps it, and sends it back
+	eva := old["eva"]
+	eva.Had = ""
+	old["eva"] = eva
+	pc.MergePeople(old)
+	pc.MergeRights(fold.RightsVersions(mac.dir))
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pc.Card("T-1", "e2e"); got != "" {
+		t.Fatalf("set with no role known to let it: %q", got)
+	}
+	pc.MergePeople(fold.LoadPeople(mac.dir))
+	if got := pc.Card("T-1", "e2e"); got != "ok 5/5" {
+		t.Errorf("the older device, up to date again: e2e %q", got)
+	}
+	eva.Display, eva.Role, eva.At = "Эва", "", eva.At+1
+	mac.MergePeople(map[string]fold.Person{"eva": eva})
+	if p := fold.LoadPeople(mac.dir)["eva"]; p.Display != "Эва" || p.Had != "tester,auditor" || mac.Card("T-1", "e2e") != "ok 5/5" {
+		t.Errorf("an edit from the older one: %+v, e2e %q", p, mac.Card("T-1", "e2e"))
+	}
+}
+
 // What an agent on another device had no right to, written there before the
 // rights came, is not set here, where the rights in force at its time forbid
 // it: the whole card write, and the take. The human's write is set, and so is

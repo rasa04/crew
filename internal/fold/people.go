@@ -70,15 +70,22 @@ func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person,
 		old := was[name]
 		if p.At, p.Had = old.At, old.Had; p != old {
 			p.At = max(now, old.At+1) // after the record it replaces, whatever the clocks
-			if had := strings.Split(p.Had, ","); old.Role != "" && p.Role != old.Role && !slices.Contains(had, old.Role) {
-				p.Had = strings.TrimPrefix(p.Had+","+old.Role, ",")
-			}
+			p.hadToo(old.Role)
 			m[name] = p
 		} else if p == (Person{}) {
 			delete(m, name) // never set
 		}
 	}
 	return m, saveSettings(PeoplePath(dir), m)
+}
+
+// hadToo keeps roles, by commas, among those p had before.
+func (p *Person) hadToo(roles string) {
+	for r := range strings.SplitSeq(roles, ",") {
+		if r != "" && r != p.Role && !slices.Contains(strings.Split(p.Had, ","), r) {
+			p.Had = strings.TrimPrefix(p.Had+","+r, ",")
+		}
+	}
 }
 
 // SetPerson changes what avatar, display, gender and role set; nil leaves it, empty takes it off.
@@ -124,7 +131,8 @@ func SetPerson(dir, name string, avatar, display, gender, role *string) (map[str
 
 // MergePeople takes in another device's people: per name the record edited
 // later wins, and a record of a name this device has none of, whatever its
-// date. A record SetPerson would refuse stays out.
+// date; the roles either says it had stay in Had, for a Crew that knows no Had
+// edits a record without it. A record SetPerson would refuse stays out.
 func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
@@ -134,8 +142,16 @@ func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error
 	}
 	took := false
 	for name, p := range theirs {
-		if cur, ok := m[name]; (!ok || p.At > cur.At) && NameRe.MatchString(name) && p.valid() {
-			m[name], took = p, true
+		if !NameRe.MatchString(name) || !p.valid() {
+			continue
+		}
+		cur, ok := m[name]
+		won, lost := cur, p
+		if !ok || p.At > cur.At {
+			won, lost = p, cur
+		}
+		if won.hadToo(lost.Had + "," + lost.Role); won != cur {
+			m[name], took = won, true
 		}
 	}
 	if !took {

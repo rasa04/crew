@@ -203,7 +203,7 @@ func (s *Store) MergePeople(theirs map[string]fold.Person) (map[string]fold.Pers
 	m, err := fold.MergePeople(s.dir, theirs)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	changed := func(n string) bool { return m[n].Role != was[n].Role }
+	changed := func(n string) bool { return m[n].Role != was[n].Role || m[n].Had != was[n].Had }
 	if err == nil && slices.ContainsFunc(slices.Collect(maps.Keys(m)), changed) {
 		s.refold(0, func(r *fold.Rec) bool { return changed(s.fold.Names[r.Author]) })
 	}
