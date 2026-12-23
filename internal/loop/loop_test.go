@@ -511,9 +511,17 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	if b, _ := os.ReadFile(runs); string(b) != "x\n" {
 		t.Fatalf("runs %q", b)
 	}
-	if lp := l.List()[0]; lp.Err != "" || lp.ErrAt != 0 {
-		t.Fatalf("offline kept as an error %+v", lp)
+	if lp := l.List()[0]; lp.Err != "" || lp.ErrAt != 0 || lp.Offline != "127.0.0.1:1" { // why it is past its pace
+		t.Fatalf("offline kept as an error, or not told %+v", lp)
 	}
+	if b, _ := os.ReadFile(l.path); strings.Contains(string(b), "offline") {
+		t.Fatalf("kept: %s", b)
+	}
+	l.gate.mu.Lock() // the host is back, and a minute has passed
+	delete(l.gate.down, "127.0.0.1:1")
+	l.gate.mu.Unlock()
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.Eventually(t, "the loop running again", func() bool { b, _ := os.ReadFile(runs); return string(b) == "x\nx\n" })
 }
 
 func TestNetGateDialsOnceAMinute(t *testing.T) {

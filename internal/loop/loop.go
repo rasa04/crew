@@ -63,6 +63,9 @@ type Loop struct {
 	ErrAt   int64         `json:"err_at,omitempty"` // failing since, unix ms
 	Ran     int64         `json:"ran,omitempty"`
 	Idle    int           `json:"idle,omitempty"` // runs in a row that changed nothing
+	// Offline: the host it holds for, unreachable now: in a listing, never
+	// kept. Its next run is when the host answers, not at its pace.
+	Offline string `json:"offline,omitempty"`
 }
 
 // backoff: a loop whose report stays the same runs less often: three runs at
@@ -95,7 +98,7 @@ type loopRun struct {
 	until   *regexp.Regexp
 	stop    context.CancelCauseFunc
 	gone    chan struct{} // closed once it no longer runs
-	offline string        // the host its command last found unreachable
+	offline string        // the host its command last found unreachable; written under Loops.mu, List reads it
 	answers string        // the host that came back, till its command runs well
 }
 
@@ -310,7 +313,7 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	// the same report is not news. The rest of its state starts afresh,
 	// whatever the request held.
 	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name, report)
-	lp.Err, lp.ErrAt, lp.Ran, lp.Idle = "", 0, 0, 0
+	lp.Err, lp.ErrAt, lp.Ran, lp.Idle, lp.Offline = "", 0, 0, 0, ""
 	l.launch(&loopRun{Loop: lp, until: re})
 	l.save()
 	return lp, nil
@@ -361,7 +364,9 @@ func (l *Loops) List() []Loop {
 	defer l.mu.Unlock()
 	out := []Loop{}
 	for _, lr := range l.m {
-		out = append(out, lr.Loop)
+		lp := lr.Loop
+		lp.Offline = lr.offline
+		out = append(out, lp)
 	}
 	return out
 }
@@ -472,7 +477,9 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 				wait = time.Minute // back, it runs at once
 				continue
 			}
+			l.mu.Lock()
 			lr.offline, lr.answers = "", lr.offline
+			l.mu.Unlock()
 		}
 		l.mu.Lock()
 		cur := lr.Loop // Repoint may change its command meanwhile
@@ -503,9 +510,10 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		// answers now, is no reason: held for it, the loop would run every
 		// minute, broken, and never say so.
 		if m := OfflineRe.FindStringSubmatch(out); failed && m != nil && (m[1] != lr.answers || !answers(m[1])) {
-			lr.offline, asked = m[1], asked || by // the look asked for is taken once it is back
-			l.gate.lost(lr.offline)
+			asked = asked || by // the look asked for is taken once it is back
+			l.gate.lost(m[1])
 			l.mu.Lock()
+			lr.offline = m[1]
 			if lr.Err == "" { // one the room has heard stays, for it to hear that it is over
 				lr.ErrAt = 0
 			}
