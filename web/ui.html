@@ -2185,7 +2185,7 @@ const T = RU ? {
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
-  offline: 'Crew не отвечает, переподключаюсь…', devOff: 'не на связи',
+  offline: 'Crew не отвечает, переподключаюсь…', linkOver: 'Ссылка больше не открыта: попроси новую', devOff: 'не на связи',
   noOrch: 'нет оркестратора', noOrchTitle: 'Ни одна сессия не вошла в Crew оркестратором: события агентов ждут, пока она не придёт',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
 } : {
@@ -2258,7 +2258,7 @@ const T = RU ? {
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
-  offline: 'Crew is not answering, reconnecting…', devOff: 'offline',
+  offline: 'Crew is not answering, reconnecting…', linkOver: 'This link is over: ask for a new one', devOff: 'offline',
   noOrch: 'no orchestrator', noOrchTitle: 'No session joined Crew as the orchestrator: agents\' events wait till one does',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
 };
@@ -2954,6 +2954,7 @@ async function api(path, body, signal) {
   try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
   catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
   if (r.status === 401 && me) location.reload(); // its session ended while it was open: the page anew is its login
+  if (r.status === 404 && SHARED && path === '/api/busy') document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
   return json(r);
 }
 // json reads a reply; one that is not JSON (the login guard, a dead link, a proxy) fails with its own text.

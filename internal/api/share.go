@@ -264,7 +264,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 		return func(w http.ResponseWriter, r *http.Request) {
 			sh, ok := d.shared(r.PathValue("token"))
 			if !ok {
-				http.NotFound(w, r)
+				http.Error(w, "This link was stopped or ran out: ask for a new one.", http.StatusNotFound)
 				return
 			}
 			w.Header().Set("Cache-Control", "no-store")

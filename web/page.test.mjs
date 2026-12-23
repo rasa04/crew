@@ -592,3 +592,13 @@ test('a thread opens by a read-only link, with a way out of it and nothing to wr
   }
   assert.deepEqual(page.errors, []);
 });
+
+test('a link stopped while it is read says so, not that Crew is gone', async t => {
+  const {d, page} = await crew(t);
+  d.on['/api/whoami'] = () => ({name: 'me', room: 'one', shared: true, tree: false, ui: '1'});
+  await page.goto(d.url + '/s/token');
+  await page.locator('#log').getByText('first words').waitFor();
+  for (const p of ['watch', 'busy', 'room']) d.on['/api/' + p] = () => [404, {error: 'over'}];
+  for (const w of d.watches) w.destroy();
+  await page.waitForFunction(() => document.body.classList.contains('offline') && document.body.dataset.offline.startsWith('This link is over'), null, {timeout: 9000}); // who works is asked every 5 s
+});
