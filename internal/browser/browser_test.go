@@ -230,6 +230,25 @@ echo '{"packages": {"node_modules/playwright-core": {"version": "`+PW+`"}}}' > "
 	}
 }
 
+// A download past its time says so, not «signal: killed».
+func TestEnsureSaysTheDownloadTookTooLong(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("node is a shell script here")
+	}
+	home, bin := t.TempDir(), t.TempDir()
+	lock := filepath.Join(home, "browser", "pw", "node_modules", ".package-lock.json")
+	os.MkdirAll(filepath.Dir(lock), 0o700)
+	os.WriteFile(lock, []byte(`{"packages": {"node_modules/playwright-core": {"version": "`+PW+`"}}}`), 0o600)
+	os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh\necho '40% of 95 MiB'\nexec sleep 20\n"), 0o700)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", bin)
+	defer func(d time.Duration) { downloadTime = d }(downloadTime)
+	downloadTime = 500 * time.Millisecond
+	if _, err := Ensure(home); err == nil || !strings.Contains(err.Error(), "not here in 500ms: is the network up?") {
+		t.Error(err)
+	}
+}
+
 // The port a browser left in its profile (a machine switched off) may be another's by now.
 func TestAliveIsThisBrowser(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

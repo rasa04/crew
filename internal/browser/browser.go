@@ -364,6 +364,9 @@ func Run(home, name string, args []string) error {
 	return err
 }
 
+// downloadTime: how long the shell's 100 MB may take. A stalled download Playwright ends itself; one cut starts anew.
+var downloadTime = 30 * time.Minute
+
 // Ensure: Playwright in Crew's folder and its headless shell, put there once; the shell's path.
 func Ensure(home string) (string, error) {
 	if _, err := exec.LookPath("node"); err != nil {
@@ -399,9 +402,12 @@ func Ensure(home string) (string, error) {
 	if s := shellPath(); s != "" {
 		return s, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeoutCause(context.Background(), downloadTime, fmt.Errorf("not here in %s: is the network up?", downloadTime))
 	defer cancel()
 	if out, err := exec.CommandContext(ctx, "node", filepath.Join(pkg, "cli.js"), "install", "chromium-headless-shell").CombinedOutput(); err != nil {
+		if ctx.Err() != nil {
+			err = context.Cause(ctx) // not «signal: killed»
+		}
 		return "", fmt.Errorf("playwright install chromium-headless-shell: %v %s", err, strings.TrimSpace(string(out)))
 	}
 	if s := shellPath(); s != "" {
