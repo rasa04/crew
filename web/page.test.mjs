@@ -557,3 +557,14 @@ test('a tab looked at takes the stream, also as its holder closes', async t => {
     if (i % 2) { await other.locator('#log').getByText('heard ' + i + '.').waitFor({timeout: 4000}); await other.close(); }
   }
 });
+
+// A loop past its pace is not broken: it holds until the host it needs answers, and its tile's tip says so.
+test('a tile of a loop that waits for a host names it', async t => {
+  const {d, page, go} = await crew(t);
+  const lp = {name: 'ann', room: 'one', cmd: ['look', 'https://x.test/a'], every: '5m', checks: [{url: 'https://x.test/a', next: Date.now() - 9e5}]};
+  d.on['/api/loops'] = () => [{...lp, offline: 'git.x.test:443'}];
+  await go('');
+  await page.locator('#homePage .loopTile').hover();
+  await page.getByText('waits for git.x.test:443 to answer').waitFor({timeout: 3000});
+  assert.equal(await page.locator('#homePage .loopTile.err').count(), 0);
+});
