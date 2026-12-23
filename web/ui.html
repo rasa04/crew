@@ -2935,7 +2935,8 @@ const BASE = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], SHARED = !!BAS
 let TREE = false, shareRoot = ''; // a folder link: its reader walks the rooms of the folder its room heads
 async function api(path, body, signal) {
   let r;
-  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal}); }
+  // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
+  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
   catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
   return json(r);
 }
@@ -5086,14 +5087,18 @@ async function loadRoom() {
   const name = room;
   const cached = seenStates.has(name) && lastSt?.name !== name ? seenStates.get(name) : null;
   if (cached) show(cached); // a room looked at before shows at once, then comes fresh
-  roomFetch?.abort(); // another room picked meanwhile: its 300 entries need not come
-  roomFetch = new AbortController();
-  const st = await api(`/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), null, roomFetch.signal).catch(e => {
+  const url = `/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), n = ++roomAsked;
+  if (roomFetch?.url !== url) { // another room picked meanwhile: its 300 entries need not come. The same room's do: events quicker than its answer would put it off for good
+    roomFetch?.abort();
+    roomFetch = Object.assign(new AbortController(), {url});
+  }
+  const st = await api(url, null, roomFetch.signal).catch(e => {
     if (e.name === 'AbortError') return null;
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
-  if (!st) return; // left for another room
+  if (!st || n < roomDrawn) return; // left for another room, or a later reading came first
+  roomDrawn = n;
   const same = cached && lastSt === cached && JSON.stringify(st) === JSON.stringify(cached); // nothing new since: not drawn twice, a hitch a second after the room came
   seenStates.delete(name); // the rooms looked at last, five of them
   seenStates.set(name, same ? cached : st);
@@ -5102,7 +5107,7 @@ async function loadRoom() {
 }
 const seenStates = new Map(); // room → its state when last fetched
 const roomLimit = new Map(); // room → how many entries its reader scrolled back to; 300 at first
-let roomFetch; // the room's state on its way
+let roomFetch, roomAsked = 0, roomDrawn = 0; // the room's state on its way; which reading is asked, which is on the page
 // older reads 300 entries further back once the reader is at the top of the feed, where they were.
 let loadingOlder = false;
 async function older() {
@@ -6025,7 +6030,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e
 // Crew is an app, not a page: no browser menu on a right click, but in what is typed, a link, or text picked to copy.
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable], a[href]') && !String(getSelection())) e.preventDefault(); });
 
-let timer, refreshErr = '', roomDue = false;
+let timer, refreshErr = '', roomDue = false, dueSince = 0; // dueSince: when the first of the events gathered for the next refresh came
 // headButtons: the room's archive as it stands, each time the rooms come in:
 // a room put away, or brought back by a question, says so at once.
 function headButtons() {
@@ -6034,9 +6039,13 @@ function headButtons() {
   $('#archiveBtn').hidden = !!(here && (here.step || here.scheme || here.pipeline)); // a pipeline room stays
   $('#inviteBtn').hidden = $('#shareBtn').hidden = !!(here && here.host); // another person's room: links to it are theirs
 }
+let roomsAsked = 0, roomsDrawn = 0; // which reading of the rooms is asked, which is on the page
 async function loadRooms() {
   if (SHARED && !TREE) return;
+  const n = ++roomsAsked;
   const [asks, rooms] = await Promise.all([SHARED ? [] : api('/api/asks'), api('/api/rooms')]); // a folder link's reader is asked nothing
+  if (n < roomsDrawn) return; // a later reading came first
+  roomsDrawn = n;
   inbox = asks;
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
@@ -6054,25 +6063,29 @@ const lift = () => document.body.classList.contains('booting') && document.fonts
 setTimeout(() => document.body.classList.remove('booting'), 4000); // whatever holds the page up, it is not hidden for long
 // refresh draws the rooms anew, and the open room too unless roomToo is false:
 // an event in another room changes the list, not the 300 entries on screen.
+// Events gather for 120 ms after the last of them, and for a second at most: a stream of them is drawn as it goes.
 function refresh(roomToo = true) {
   roomDue ||= roomToo;
+  dueSince ||= Date.now();
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    dueSince = 0;
+    let withRoom = false;
     try {
       if (document.hidden && !SHARED) { // a hidden tab keeps its title's count; the rest waits until it is looked at
         inbox = await api('/api/asks');
         renderInbox();
         return;
       }
-      const withRoom = roomDue;
+      withRoom = roomDue;
       roomDue = false;
       const rooms = loadRooms(); // a ticket's link says its room's topic: the page's first draw of a feed waits for the list
       await Promise.all([rooms, withRoom && (allRooms.length ? loadRoom() : rooms.then(loadRoom))]);
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
-    } catch (e) { refreshErr = $('#err').textContent = e.message; }
+    } catch (e) { refreshErr = $('#err').textContent = e.message; roomDue ||= withRoom; } // what was not read is still due
     lift();
-  }, 120);
+  }, Math.max(0, Math.min(120, dueSince + 1000 - Date.now())));
 }
 // navGrip drags the room list wider or narrower, and the list follows as if it were thick: each island trails the
 // pointer on a spring, the one held there first, those above and below it after, and the widest sets the column.
@@ -8205,6 +8218,7 @@ function route() {
   $('#err').textContent = ''; // an error belongs to the page it came on
   // A picked room comes at once, not after the debounce that gathers events.
   clearTimeout(timer);
+  dueSince = 0;
   renderRooms(allRooms);
   Promise.all([loadRoom(), loadRooms()]).catch(e => { refreshErr = $('#err').textContent = e.message; });
 }

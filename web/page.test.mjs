@@ -15,10 +15,11 @@ const ago = min => Date.now() - min * 6e4;
 let seq = 0;
 const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq).padStart(8, '0') + 'e'.repeat(56), room, from, kind, ts: ago(min), body});
 // crew: a daemon of two rooms and two agents, and a page open on it. hold(path) keeps the answers to a path back
-// until release(), the last asked first if so told; sent: what the page posted, each {path, body}.
+// until release(), the last asked first if so told: what was read is as it was when asked. slow[path]: an answer's own
+// time on the way, in ms. sent: what the page posted, each {path, body}.
 async function crew(t, {path = '/one', ...opt} = {}) {
   const d = {
-    people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], held: [], seen: [], on: {},
+    people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], seen: [], on: {}, slow: {},
     rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, watches: new Set(),
   };
   const hold = {};
@@ -48,19 +49,21 @@ async function crew(t, {path = '/one', ...opt} = {}) {
     let raw = '';
     req.on('data', b => { raw += b; });
     req.on('end', () => {
+      const is = req.method === 'POST' ? post : get, call = body => (d.on[u.pathname] || is[u.pathname] || (() => ({})))(...req.method === 'POST' ? [body, u] : [u]);
+      const read = req.method === 'GET' && u.pathname.startsWith('/api/') ? call() : null;
       const answer = () => {
-        if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write(':\n\n'); d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
+        if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write('retry: 200\n\n'); d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
         if (!u.pathname.startsWith('/api/')) { res.writeHead(u.pathname.includes('.') ? 404 : 200, {'content-type': 'text/html; charset=utf-8'}); return res.end(u.pathname.includes('.') ? '' : fs.readFileSync(PAGE)); }
         let body = null;
         try { body = JSON.parse(raw); } catch {}
-        const f = d.on[u.pathname] || (req.method === 'POST' ? post : get)[u.pathname], got = f ? req.method === 'POST' ? f(body, u) : f(u) : {};
+        const got = read || call(body);
         if (req.method === 'POST') d.sent.push({path: u.pathname, body});
         const [code, out] = Array.isArray(got) && typeof got[0] === 'number' ? got : [200, got];
         res.writeHead(code, {'content-type': 'application/json'});
         res.end(JSON.stringify(out));
       };
       d.seen.push(req.method + ' ' + req.url);
-      hold[u.pathname] ? hold[u.pathname].push(answer) : answer();
+      hold[u.pathname] ? hold[u.pathname].push(answer) : setTimeout(answer, d.slow[u.pathname] || 0);
     });
   });
   await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
@@ -239,4 +242,49 @@ test('events come again after a proxy answered for a daemon that was restarting'
   assert.equal(d.watches.size, 1);
   d.say('one', 'ann', 'msg', {text: 'after the restart'});
   await page.locator('#log').getByText('after the restart').waitFor();
+});
+
+test('a stream of events does not hold the page back', async t => {
+  const {d, page} = await crew(t);
+  let n = 0;
+  const stream = setInterval(() => d.say('one', 'ann', 'msg', {text: 'word ' + ++n}), 80);
+  t.after(() => clearInterval(stream));
+  await page.locator('#log').getByText('word 3').first().waitFor({timeout: 3000});
+});
+
+test('a room whose answer is slower than its events is still drawn', async t => {
+  const {d, page} = await crew(t);
+  let n = 0;
+  d.slow['/api/room'] = 500;
+  const stream = setInterval(() => d.say('one', 'ann', 'msg', {text: 'word ' + ++n}), 300);
+  t.after(() => clearInterval(stream));
+  await page.locator('#log').getByText('word 3').first().waitFor({timeout: 4000});
+});
+
+test('the rooms and the room show what was read last, not what came last', async t => {
+  const {d, page, until} = await crew(t);
+  const asked = p => d.seen.filter(x => x.startsWith('GET ' + p)).length;
+  for (const p of ['/api/rooms', '/api/room']) d.hold(p);
+  for (const text of ['old', 'new']) {
+    const was = asked('/api/rooms');
+    d.rooms['only-' + text] = [];
+    d.say('one', 'ann', 'msg', {text: text + ' words'});
+    await until(() => asked('/api/rooms') > was, text + ' asked');
+    if (text === 'old') delete d.rooms['only-old'];
+  }
+  for (const p of ['/api/rooms', '/api/room']) d.release(p, true);
+  await page.locator('#log').getByText('new words').waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('nav').getByText('only-new', {exact: true}).count(), 1);
+  assert.equal(await page.locator('#log').getByText('new words').count(), 1);
+});
+
+test('a room not read for a moment is read again', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/room'] = () => [500, {error: 'a hiccup'}];
+  d.say('one', 'ann', 'msg', {text: 'missed words'});
+  await page.locator('#err').getByText('a hiccup').waitFor();
+  delete d.on['/api/room'];
+  d.say('two', 'bob', 'msg', {text: 'elsewhere'});
+  await page.locator('#log').getByText('missed words').waitFor({timeout: 2000});
 });
