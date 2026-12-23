@@ -19,12 +19,18 @@ import (
 )
 
 // sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after a minute unused; env on top of this one's.
+// Its Playwright is a copy of this machine's: npm asked the registry at every run, and one without a network failed.
 func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, error), home string) {
-	if shellPath() == "" {
-		t.Skip("no Playwright headless shell")
+	pw := filepath.Join("browser", "pw", "node_modules")
+	got, _ := os.ReadFile(filepath.Join(platform.Home(), pw, ".package-lock.json"))
+	if shellPath() == "" || got == nil {
+		t.Skip("no Playwright here: crew browser up puts it in")
 	}
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("no node")
+	}
+	if !strings.Contains(string(got), `"version": "`+PW+`"`) {
+		t.Fatalf("the Playwright here is not %s: go run ./cmd/crew browser up puts it in", PW)
 	}
 	t.Parallel() // a home, a browser and a port of its own each
 	home = t.TempDir()
@@ -32,6 +38,9 @@ func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, er
 		for end := time.Now().Add(10 * time.Second); os.RemoveAll(home) != nil && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		}
 	})
+	if err := os.CopyFS(filepath.Join(home, pw), os.DirFS(filepath.Join(platform.Home(), pw))); err != nil {
+		t.Fatal(err)
+	}
 	exe := filepath.Join(t.TempDir(), "crew")
 	if out, err := exec.Command("go", "build", "-o", exe, "../../cmd/crew").CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
@@ -48,7 +57,7 @@ func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, er
 // Skipped where Playwright's shell or Node is not installed.
 func TestUpRunIdle(t *testing.T) {
 	crew, home := sandbox(t)
-	if out, err := crew("up", "--arg", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "crew browser: downloading Playwright") || !strings.Contains(out, "\nbrowser on ") {
+	if out, err := crew("up", "--arg", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "browser on ") {
 		t.Fatalf("up: %v %s", err, out)
 	}
 	if out, err := crew("up", "--arg", "--lang=fr"); err == nil || !strings.Contains(out, "down --profile t first") {
