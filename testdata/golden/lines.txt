@@ -27,7 +27,7 @@
 00:24 [TASK-1] watch-x → eva: MR !12: pipeline green
 00:25 [TASK-1] ? eva → alice: ready for audit? #ddab8422
 00:26 [TASK-1] ? eva → alice: ready for the AI audit? [yes / later] #56a2c28d (replaces #ddab8422)
-00:27 [TASK-1] lease: eva took stand until 00:27 (check the widget)
+00:27 [TASK-1] lease: eva took stand until 01-02 00:27 (check the widget)
 00:28 [old] room created by alice
 00:28 [old] + alice (human)
 00:28 [old] alice → all: an old talk
@@ -56,7 +56,7 @@
 00:42 [dans] + eva (agent)
 00:42 [dans] eva → dan: eva here
 00:11 [e2e] room created by tester
-00:11 [e2e] lease: tester took stand until 00:11 (e2e run)
+00:11 [e2e] lease: tester took stand until 01-02 00:11 (e2e run)
 00:11 [e2e] + ali (human)
 00:11 [e2e] + tester (agent)
 00:12 [TASK-1] room created by ali
@@ -100,7 +100,7 @@ task #df3d40d4 eva: working  — e2e cases
 00:24 [TASK-1] watch-x → eva: MR !12: pipeline green
 00:25 [TASK-1] ? eva → alice: ready for audit? #ddab8422
 00:26 [TASK-1] ? eva → alice: ready for the AI audit? [yes / later] #56a2c28d (replaces #ddab8422)
-00:27 [TASK-1] lease: eva took stand until 00:27 (check the widget)
+00:27 [TASK-1] lease: eva took stand until 01-02 00:27 (check the widget)
 00:43 [TASK-1] lease: eva released stand
 card TASK-1:
 ai=ok
@@ -120,9 +120,9 @@ here: alice, dan, eva (Арсения)
 card dans:
 # e2e
 here: ali, tester (another device)
-lease: stand held by tester until 00:11 (e2e run)
+lease: stand held by tester until 01-02 00:11 (e2e run)
 ---
-00:11 [e2e] lease: tester took stand until 00:11 (e2e run)
+00:11 [e2e] lease: tester took stand until 01-02 00:11 (e2e run)
 card e2e:
 # joint
 here: alice, carol, kim (another device)

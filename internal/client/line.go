@@ -132,7 +132,7 @@ func line(v store.View, at string) string {
 		}
 	case "lease":
 		if b.Op == "take" {
-			fmt.Fprintf(&s, "lease: %s took %s until %s", v.From, b.Res, time.UnixMilli(v.TS+b.TTL*1000).Format("15:04"))
+			fmt.Fprintf(&s, "lease: %s took %s until %s", v.From, b.Res, fold.Clock(v.TS+b.TTL*1000))
 			if b.Note != "" {
 				fmt.Fprintf(&s, " (%s)", b.Note)
 			}
@@ -302,7 +302,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 }
 
 func LeaseText(l store.LeaseView) string {
-	line := fmt.Sprintf("%s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
+	line := fmt.Sprintf("%s held by %s until %s", l.Res, l.Holder, fold.Clock(l.Until))
 	if l.Note != "" {
 		line += fmt.Sprintf(" (%s)", l.Note)
 	}

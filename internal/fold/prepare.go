@@ -33,8 +33,21 @@ type BusyError struct {
 	Ahead  []string // who is in line before the one refused
 }
 
+// Clock: a moment as a line says it to one reading now: the time alone today, its day before it on another, its year
+// too in another. A lease of a day, or one taken while its device's clock ran ahead, read «until 03:53» as minutes away.
+func Clock(ms int64) string {
+	t, now := time.UnixMilli(ms), time.Now()
+	switch {
+	case t.Year() != now.Year():
+		return t.Format("2006-01-02 15:04")
+	case t.YearDay() != now.YearDay():
+		return t.Format("01-02 15:04")
+	}
+	return t.Format("15:04")
+}
+
 func (e *BusyError) Error() string {
-	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, time.UnixMilli(e.Until).Format("15:04"))
+	s := fmt.Sprintf("%s is leased by %s until %s", e.Res, e.Holder, Clock(e.Until))
 	switch {
 	case e.Holder == "":
 		who := "the next in line" // its turn may have passed to the one refused as it queued
@@ -43,7 +56,7 @@ func (e *BusyError) Error() string {
 		}
 		s = fmt.Sprintf("%s is free, but it is %s's turn until %s", e.Res, who, time.UnixMilli(e.Until).Format("15:04:05"))
 	case e.Room != "":
-		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, time.UnixMilli(e.Until).Format("15:04"))
+		s = fmt.Sprintf("%s is leased by %s in %s until %s", e.Res, e.Holder, e.Room, Clock(e.Until))
 	}
 	if e.Note != "" {
 		s += " (" + e.Note + ")"
