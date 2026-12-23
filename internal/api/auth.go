@@ -128,7 +128,7 @@ func localName() string {
 func proxyHosts() []string {
 	var out []string
 	for h := range strings.SplitSeq(platform.Getenv("UI_HOSTS"), ",") {
-		if h = strings.TrimSpace(h); h != "" {
+		if h = strings.ToLower(strings.TrimSpace(h)); h != "" { // as hostCheck reads a request's
 			out = append(out, h)
 		}
 	}

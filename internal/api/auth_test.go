@@ -81,7 +81,7 @@ func TestOnlyNearSourcesAreServed(t *testing.T) {
 }
 
 func TestUIHosts(t *testing.T) {
-	t.Setenv("CREW_UI_HOSTS", "mac.tail1.ts.net")
+	t.Setenv("CREW_UI_HOSTS", "Mac.tail1.ts.net")
 	h := guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}), "TOK", "[::]:7878", loadAuth(t.TempDir()))
 	want := map[string]int{"localhost:7878": http.StatusSeeOther, "127.0.0.1:7878": http.StatusSeeOther, "[::1]:7878": http.StatusSeeOther,
 		localName() + ":7878": http.StatusSeeOther, "mac.tail1.ts.net": http.StatusSeeOther,
