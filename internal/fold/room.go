@@ -141,7 +141,6 @@ type Fold struct {
 	byName  map[string]*Room
 	Moved   map[string]string // an entry said again (the store's rejoin) → its new id
 	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
-	side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
 	judged  uint64            // settingsGen as rights and people were read (judging)
 	rights  []RightsVersion
 	people  map[string]Person
@@ -156,7 +155,6 @@ func New(dir string) *Fold {
 		dir:     dir,
 		byName:  map[string]*Room{},
 		refold:  map[*Room]bool{},
-		side:    map[string]string{},
 	}
 }
 
@@ -299,8 +297,8 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 			}
 			f.Other[b.Pub] = true
 		}
-		if host && !b.Guest && (!b.Left || b.Owner == r.Author || f.side[b.Owner] == r.Author) { // a guest's leave is not marked one's
-			f.side[b.Pub] = r.Author
+		if host && !b.Guest && (!b.Left || b.Owner == r.Author || f.Side[b.Owner] == r.Author) { // a guest's leave is not marked one's
+			f.Side[b.Pub] = r.Author
 		}
 		if _, known := f.Names[b.Pub]; !known {
 			if host && (!NameRe.MatchString(b.Name) || Reserved(b.Name) || f.ownPerson(b.Name)) {
@@ -495,5 +493,5 @@ func (f *Fold) guestRoom(room *Room) bool { return room != nil && f.Hosts[room.I
 // one: theirs, their agent's, or one they vouched for as their own.
 func (f *Fold) hostSide(room *Room, k string) bool {
 	h := f.Hosts[room.ID]
-	return h != "" && (k == h || f.OwnerOf[k] == h || f.side[k] == h)
+	return h != "" && (k == h || f.OwnerOf[k] == h || f.Side[k] == h)
 }

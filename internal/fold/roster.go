@@ -31,6 +31,7 @@ type Roster struct {
 	Devices map[string]bool   // this person's other devices (peers.json): they vouch for members
 	Hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
 	Other   map[string]bool   // keys of other people: guests let into a room, and a host's side
+	Side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
 }
 
 func NewRoster() Roster {
@@ -42,6 +43,7 @@ func NewRoster() Roster {
 		Devices: map[string]bool{},
 		Hosts:   map[string]string{},
 		Other:   map[string]bool{},
+		Side:    map[string]string{},
 	}
 }
 
@@ -59,13 +61,16 @@ func (r *Roster) Name(pub string) string {
 }
 
 // SameHuman tells whether two keys belong to the same person: one key, one
-// human name, or this person's devices, whatever their login names.
+// human name, or this person's devices, whatever their login names, or in a
+// room joined by invite those its host vouched for.
 // ponytail: a person is a human name, and every device of theirs has its own
 // key under it; fine among one's own synced devices, teams need device keys
 // certified by the person's key.
 func (r *Roster) SameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == r.Owner.Pub || r.Devices[k] }
-	return a == b || (b != "" && r.Kinds[a] == "human" && r.Names[a] == r.Names[b] && !r.Other[a] && !r.Other[b]) || mine(a) && mine(b)
+	human := func(k string) bool { return r.Kinds[k] == "human" }
+	return a == b || (b != "" && human(a) && r.Names[a] == r.Names[b] && !r.Other[a] && !r.Other[b]) || mine(a) && mine(b) ||
+		human(a) && human(b) && cmp.Or(r.Side[a], a) == cmp.Or(r.Side[b], b)
 }
 
 // SamePerson: two keys, a device's or an agent's, of the same human.

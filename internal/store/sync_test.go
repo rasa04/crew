@@ -1252,6 +1252,38 @@ func TestGuestKnowsWhoLeftBeforeIt(t *testing.T) {
 	}
 }
 
+// The host's edit from their other device is an edit to a guest too: the pin and the search kept the old words.
+func TestGuestTakesTheHostsEditFromTheirOtherDevice(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	first := mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "old words"})
+	mustPost(t, h, "", "r", "pin", fold.PinBody{Entry: first.ID, On: true})
+	pc := pcOf(t, h)
+	if _, err := pc.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "new words", Edits: first.ID})
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CREW_OWNER", "bob")
+	g, err := Open(t.TempDir(), Trust{Hosts: map[string]string{"r": h.fold.Owner.Pub}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	ga, _ := g.Join("ga")
+	g.Host("r", h.fold.Owner.Pub, "ga")
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := g.RoomState("r", 10); len(st.Pinned) != 1 || st.Pinned[0].Text != "new words" {
+		t.Fatalf("pinned at the guest: %+v", st.Pinned)
+	}
+}
+
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := fold.NewRoom("r")
 	raw := make([]byte, 4*journal.MaxBody)
