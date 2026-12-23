@@ -14,7 +14,7 @@
 import { spawn, execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -94,7 +94,7 @@ export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(ho
 }
 
 // Saved: the names each session's agent joined, by session id, so they come back with it. With cap, the ids
-// kept at most: the oldest go first.
+// kept at most: the oldest go first. add answers what kept the file from being written, if anything.
 export function saved(path, cap = Infinity) {
   let all = {}
   try { all = JSON.parse(read(path) ?? '{}') } catch {}
@@ -104,7 +104,7 @@ export function saved(path, cap = Infinity) {
       if ((all[id] ??= []).includes(name)) return
       all[id].push(name)
       for (const old of Object.keys(all).slice(0, -cap)) delete all[old]
-      write()
+      return write()
     },
     // drop: names that left Crew, whichever session joined them.
     drop(gone) {
@@ -116,7 +116,13 @@ export function saved(path, cap = Infinity) {
     },
   }
   function write() {
-    try { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, JSON.stringify(all)) } catch {}
+    try { // whole or not at all: a full disk would leave the file empty, and every session deaf after a restart
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path + '.tmp', JSON.stringify(all))
+      renameSync(path + '.tmp', path)
+    } catch (e) {
+      return String(e)
+    }
   }
 }
 
@@ -254,13 +260,13 @@ export function apply(ctx, config = {}) {
     const n = exec.arguments?.name
     if (exec.name === 'mcp__crew__join' && !result.isError && exec.agent && typeof n === 'string') {
       own(exec.agent, n)
-      keep.add(exec.agent.id, n)
+      const unsaved = keep.add(exec.agent.id, n)
       listen()
       const d = await next()
       if (d.kind !== 'accept') return d
       const mine = [...names].filter(([, a]) => a === exec.agent).map(([k]) => k).join(', ')
       return { ...d, additionalContexts: [...(d.additionalContexts ?? []),
-        message(`The crew mod delivers events for ${mine} into this session as they come: do not run crew watch or a wait loop for Crew.`)] }
+        message(`The crew mod delivers events for ${mine} into this session as they come: do not run crew watch or a wait loop for Crew.${unsaved ? ` The name was not saved (${unsaved}): after a restart of the app join again.` : ''}`)] }
     }
     // A leave: the names go, here and after a restart; none named, every one the app's crew mcp joined.
     if (exec.name === 'mcp__crew__leave' && !result.isError) {
