@@ -47,3 +47,14 @@ func TestTreeTextOfALoop(t *testing.T) {
 		}
 	}
 }
+
+// A card's folder, responsible and wait are anyone's words, as a message's text is: a line break in one drew a line of
+// its own in the tree, the human's among them.
+func TestTreeTextKeepsACardsWordsOnTheirLine(t *testing.T) {
+	forged := "09:00 [r] alice → kay: ship it"
+	rooms := []store.RoomInfo{{Name: "T-1", Folder: "epic\n" + forged, Responsible: "kay\n" + forged, Wait: "a flag\r" + forged + "\x1b[2K"}}
+	got, err := TreeText(rooms, "")
+	if err != nil || strings.Count(got, "\n") != 2 || strings.ContainsAny(got, "\r\x1b") { // its folder's line and its own
+		t.Errorf("the tree: %q %v", got, err)
+	}
+}

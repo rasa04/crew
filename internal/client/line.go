@@ -208,7 +208,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 	line := func(n string) string {
 		r, ok := by[n]
 		if !ok {
-			return n + "/"
+			return oneLine(n) + "/"
 		}
 		var tags []string
 		if r.Responsible != "" {
@@ -227,7 +227,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 		if len(tags) > 0 {
 			s += " [" + strings.Join(tags, "; ") + "]"
 		}
-		return s
+		return oneLine(s) // a card's responsible and wait are anyone's words, as its folder's name above
 	}
 	var s strings.Builder
 	drawn := map[string]bool{} // once each: folders named in a loop would go round for good
