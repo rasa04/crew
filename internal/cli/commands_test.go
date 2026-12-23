@@ -185,6 +185,7 @@ func TestLoopAndShareCommands(t *testing.T) {
 	}
 	expect(t, "share needs 1 argument(s)", "share")
 	expect(t, "--hours 2h: a number of hours", "share", "r", "--hours", "2h") // it gave a link for eight
+	expect(t, "--hours -1: a number of hours", "share", "r", "--hours", "-1")
 	if got := run(t, "shares"); got != "" {
 		t.Fatalf("a refused link is live: %q", got)
 	}

@@ -124,7 +124,7 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 		return nil
 	}
 	hours, err := strconv.ParseFloat(cmp.Or(fl["hours"], "0"), 64) // 0: the daemon's default
-	if err != nil {
+	if err != nil || !(hours >= 0) {
 		return fmt.Errorf("--hours %s: a number of hours, 8 or 0.5", fl["hours"])
 	}
 	var out struct {
