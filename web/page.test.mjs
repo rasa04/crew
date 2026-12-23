@@ -269,7 +269,8 @@ test('the rooms and the room show what was read last, not what came last', async
   for (const text of ['old', 'new']) {
     const was = asked('/api/rooms');
     d.rooms['only-' + text] = [];
-    d.say('one', 'ann', 'msg', {text: text + ' words'});
+    d.rooms.one.push(entry('one', 'ann', 'msg', {text: text + ' words'}, 0));
+    await page.evaluate(() => { loadRooms(); loadRoom(); });
     await until(() => asked('/api/rooms') > was, text + ' asked');
     if (text === 'old') delete d.rooms['only-old'];
   }
@@ -540,6 +541,19 @@ test('a room read back and left is read from its newest 300 again', async t => {
   await go('one', 'line 699 of one');
   await until(() => page.evaluate(() => lastSt.name === 'one' && lastSt.entries.length === 300), 'read anew');
   assert.match(d.seen.filter(x => x.includes('name=one')).at(-1), /limit=300&/);
+});
+
+// On a slow network each event sent for the list and the room anew beside the readings still on their way.
+test('events read the page anew one reading at a time', async t => {
+  const {d, page, until} = await crew(t);
+  d.hold('/api/rooms');
+  const asked = () => d.seen.filter(x => x.startsWith('GET /api/rooms')).length, was = asked();
+  for (let i = 0; i < 4; i++) { d.event({room: 'two'}); await page.waitForTimeout(200); }
+  assert.equal(asked(), was + 1);
+  d.say('one', 'ann', 'msg', {text: 'said meanwhile'});
+  d.release('/api/rooms');
+  await page.locator('#log').getByText('said meanwhile').waitFor();
+  await until(() => asked() === was + 2, 'read once more for all that came');
 });
 
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.

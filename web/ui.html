@@ -6092,6 +6092,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && spot && !e
 document.addEventListener('contextmenu', e => { if (!e.target.closest('input, textarea, [contenteditable], a[href]') && !String(getSelection())) e.preventDefault(); });
 
 let timer, refreshErr = '', roomDue = false, dueSince = 0; // dueSince: when the first of the events gathered for the next refresh came
+let reading = 0; // when the reading under way began; 0, none is
 // headButtons: the room's archive as it stands, each time the rooms come in:
 // a room put away, or brought back by a question, says so at once.
 function headButtons() {
@@ -6125,12 +6126,16 @@ setTimeout(() => document.body.classList.remove('booting'), 4000); // whatever h
 // refresh draws the rooms anew, and the open room too unless roomToo is false:
 // an event in another room changes the list, not the 300 entries on screen.
 // Events gather for 120 ms after the last of them, and for a second at most: a stream of them is drawn as it goes.
+// One reading at a time, the next once it is in: on a slow network they went out side by side, each the slower for the
+// others. One that takes over 10 s may never come, its network gone: it is not waited for.
 function refresh(roomToo = true) {
   roomDue ||= roomToo;
   dueSince ||= Date.now();
   clearTimeout(timer);
   timer = setTimeout(async () => {
+    if (Date.now() - reading < 10000) return refresh(false); // roomDue says whether the room is due too
     dueSince = 0;
+    const began = reading = Date.now();
     let withRoom = false;
     try {
       if (document.hidden && !SHARED) { // a hidden tab keeps its title's count; the rest waits until it is looked at
@@ -6145,8 +6150,9 @@ function refresh(roomToo = true) {
       if ($('#err').textContent === refreshErr) $('#err').textContent = ''; // back up: only its own error goes
       takeNewPage();
     } catch (e) { refreshErr = $('#err').textContent = e.message; roomDue ||= withRoom; } // what was not read is still due
+    finally { if (reading === began) reading = 0; }
     lift();
-  }, Math.max(0, Math.min(120, dueSince + 1000 - Date.now())));
+  }, reading ? 120 : Math.max(0, Math.min(120, dueSince + 1000 - Date.now())));
 }
 // navGrip drags the room list wider or narrower, and the list follows as if it were thick: each island trails the
 // pointer on a spring, the one held there first, those above and below it after, and the widest sets the column.
