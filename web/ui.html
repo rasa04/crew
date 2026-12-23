@@ -618,6 +618,8 @@ body.signin > :not(#login, #curtain) { display: none !important; }
 /* Rooms, compact: the name and the time, then the ticket's number, a question for this human, where the task stands and one mark. */
 .rooms li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; column-gap: 8px; row-gap: 1px; align-items: center;
   padding: 4px 8px 4px 6px; border-radius: 7px; cursor: pointer; font-size: calc(13px * var(--fs, 1)); line-height: 1.35; }
+.rooms li[data-room] { content-visibility: auto; contain-intrinsic-size: auto 26px; } /* a row out of sight is not laid out: a thousand rooms come anew with every event */
+.rooms.sliding li[data-room] { content-visibility: visible; } /* a folder slides open to its rows' own height */
 .rooms li.one { display: flex; } /* nothing for a second line: one line */
 /* Before every title one mark, so the titles keep one edge: its agent's face, a folder, a dot for a room no agent holds. */
 .rooms li > .lead { grid-row: span 2; align-self: start; flex: none; width: 18px; height: 18px; }
@@ -3133,6 +3135,7 @@ function renderRooms(rooms, picked = false) {
   allRooms = rooms;
   const focused = document.activeElement?.dataset?.fk; // the list is redrawn on every event: focus comes back after, to a room, a block's head, a folder or its order
   const hovered = $('nav').matches(':hover') && ($('nav li[data-room]:hover') || $('nav li[data-room].hov'))?.dataset.room; // and the row under the pointer stays as hovered: a new one takes :hover a frame late, and its buttons came in again
+  const rows = () => document.querySelectorAll('nav li[data-room]'), tall = new Map([...rows()].map(li => [li.dataset.room, li.getBoundingClientRect().height - 8])); // but its padding
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // what waits on this human by room — its questions, a pipeline room's about it, its agent's prompt — and the newest question
   for (const a of inbox) for (const n of asksIn(a)) { mine[n] = (mine[n] || 0) + 1; asked[n] = a; }
@@ -3366,6 +3369,7 @@ function renderRooms(rooms, picked = false) {
     parts.push(el('ul', 'rooms', ...listOf('', run)));
   }
   $('#folders').replaceChildren(...parts);
+  for (const li of rows()) if (tall.get(li.dataset.room) > 0) li.style.containIntrinsicBlockSize = `auto ${tall.get(li.dataset.room)}px`; // out of sight, as tall as it was: the list stays where it was scrolled
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
   // The switch: one drop under the side picked; it flows to the other, its front edge ahead of its back, and
   // squashes a little as it lands.
@@ -3397,11 +3401,12 @@ function renderRooms(rooms, picked = false) {
 function slide(box, open, then) {
   const ul = box.children.length > 1 && box.lastElementChild;
   if (!ul || still()) return then?.();
+  ul.classList.add('sliding');
   const o = {duration: open ? 260 : 180, easing: 'cubic-bezier(.2, .8, .2, 1)'}, h = ul.getBoundingClientRect().height + 'px', bg = getComputedStyle(box).backgroundColor, m = getComputedStyle(ul).marginTop;
   const way = (a, b) => open ? [a, b] : [b, a];
   ul.style.overflow = 'hidden';
   box.animate({backgroundColor: way('transparent', bg), paddingBottom: way('0px', getComputedStyle(box).paddingBottom)}, o);
-  ul.animate({height: way('0px', h), marginTop: way('0px', m), opacity: way(0, 1)}, o).onfinish = () => { ul.style.overflow = ''; then?.(); };
+  ul.animate({height: way('0px', h), marginTop: way('0px', m), opacity: way(0, 1)}, o).onfinish = () => { ul.style.overflow = ''; ul.classList.remove('sliding'); then?.(); };
   if (open) [...ul.children].forEach((li, i) => li.animate({opacity: [0, 1], transform: ['translateY(-6px)', 'none']}, {...o, delay: 40 + i * 30, fill: 'backwards'}));
 }
 

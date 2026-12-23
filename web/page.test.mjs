@@ -30,7 +30,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   const open = es => es.filter(v => v.kind === 'ask' && !es.some(a => a.body.ask === v.id)).map(v => ({id: v.id, from: v.from, ts: v.ts, ...v.body}));
   const get = {
     '/api/whoami': () => ({name: 'me', names: ['me'], agents: ['ann', 'bob'], ui: d.ui}),
-    '/api/rooms': () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1)?.ts || 0, topic: d.cards[name]?.topic, leases: 0, asks: 0, tasks: 0})),
+    '/api/rooms': () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1)?.ts || 0, topic: d.cards[name]?.topic, folder: d.cards[name]?.folder, leases: 0, asks: 0, tasks: 0})),
     '/api/room': u => {
       const name = u.searchParams.get('name'), es = d.rooms[name], n = +u.searchParams.get('limit');
       return es ? {name, members: d.members, card: d.cards[name] || {}, leases: [], asks: open(es), tasks: [], pinned: d.pinned[name] || [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
@@ -554,6 +554,36 @@ test('events read the page anew one reading at a time', async t => {
   d.release('/api/rooms');
   await page.locator('#log').getByText('said meanwhile').waitFor();
   await until(() => asked() === was + 2, 'read once more for all that came');
+});
+
+// Rows out of sight are not laid out; drawn anew with every event, they must stand as tall as they were.
+test('a long list of rooms stays where it was scrolled as an event draws it anew', async t => {
+  const {d, page} = await crew(t);
+  for (let i = 0; i < 300; i++) d.rooms['TASK-' + i] = [entry('TASK-' + i, 'ann', 'msg', {text: 'x'}, 9)];
+  for (let i = 0; i < 300; i += 2) d.cards['TASK-' + i] = {topic: 'a topic so long that its row takes a second line in the list ' + i};
+  await page.reload();
+  await page.locator('nav li[data-room="TASK-1"]').waitFor();
+  for (let y = 400; y <= 4000; y += 400) { await page.evaluate(y => { $('#roomsSec').scrollTop = y; }, y); await page.waitForTimeout(40); }
+  const at = () => page.evaluate(() => { const li = [...document.querySelectorAll('nav li[data-room]')].find(x => x.getBoundingClientRect().top > 300); return li.dataset.room + ' ' + Math.round(li.getBoundingClientRect().top); });
+  const was = await at();
+  await page.evaluate(() => { renderRooms(allRooms); renderRooms(allRooms); });
+  await page.waitForTimeout(200);
+  assert.equal(await at(), was);
+});
+
+// Its rows just drawn and not yet laid out, a folder slid open to a guess of its height and jumped to its own.
+test('a folder slides open to the height it then has', async t => {
+  const {d, page} = await crew(t);
+  for (let i = 0; i < 6; i++) { d.rooms['TASK-' + i] = [entry('TASK-' + i, 'ann', 'msg', {text: 'x'}, 9)]; d.cards['TASK-' + i] = {topic: 'a topic so long that its row takes a second line in the list ' + i, folder: 'work'}; }
+  await page.reload();
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.locator('.folder summary').waitFor();
+  await page.evaluate(() => { closed.work = true; prefs.set('closed', closed); });
+  await page.reload();
+  await page.locator('.folder summary').waitFor();
+  const to = await page.evaluate(() => { document.querySelector('.folder summary').click(); return document.querySelector('.folder > ul').getAnimations().map(a => parseFloat(a.effect.getKeyframes().at(-1).height)).find(Boolean); });
+  await page.waitForTimeout(500);
+  assert.equal(Math.round(to), await page.evaluate(() => Math.round(document.querySelector('.folder > ul').getBoundingClientRect().height)));
 });
 
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
