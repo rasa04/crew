@@ -857,13 +857,14 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   expect(ran).toEqual(['team-skills:stand-reload', 'git status', 'cat ~/.claude-cli/plugins/cache/team-skills/stand-reload/0.3.15/SKILL.md'])
 })
 
-test('a watch that fails starts again, and what it says on stderr is no event', async ($, on) => {
+test('a watch that could not start or fails starts again, and what it says on stderr is no event', async ($, on) => {
   const clock = mock.clock(on)
   const submitted: string[] = []
   let runs = 0
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('process.spawn', async function* () {
-    if (++runs === 1) { // the daemon restarting longer than the watch waits
+    if (++runs === 1) throw new Error('spawn crew EAGAIN')
+    if (runs === 2) { // the daemon restarting longer than the watch waits
       yield { stream: 'stderr', text: 'crew: daemon did not come back\n' }
       return { value: { code: 1, signal: null } }
     }
@@ -878,9 +879,11 @@ test('a watch that fails starts again, and what it says on stderr is no event', 
   await clock.advance(50) // the names joined in a moment are batched first
   expect(runs).toBe(1)
   await clock.advance(5_000)
+  expect(runs).toBe(2)
+  await clock.advance(5_000)
   await clock.advance(100) // the gathering
   expect(submitted.join('\n')).toContain('[r1] rasa: back') // the reader's own name is not said again
-  expect(runs).toBe(2)
+  expect(runs).toBe(3)
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
 

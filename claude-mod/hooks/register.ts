@@ -911,12 +911,12 @@ const REFUSED = /taken by another session|unknown recipient|left Crew/
 
 // watchNames runs one `crew watch` for names: with several, each line comes
 // after its name and a tab. A watch that fails (a daemon restarting longer
-// than it waits) starts again; a name refused goes, the others stay.
+// than it waits) or could not start is tried again; a name refused goes, the others stay.
 async function watchNames($: EngineInterface, m: Mod, names: string[]) {
   let said = ''
   for (;;) {
     const multi = names.length > 1 // its lines come after their name and a tab
-    let tail = '', code: number | null = 0, cannot = false, left = false
+    let tail = '', code: number | null = 0, left = false
     said = ''
     // A name refused goes at once; the others stay in the watch.
     const refuse = (text: string) => {
@@ -956,10 +956,10 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
       if (!left) code = (await watch.result).code
     } catch (err) {
       said += String(err)
-      cannot = true // it could not start, or the module is going: no use trying again
+      code = null // could not start (no process to spare, the binary being replaced), or the module is going: then the sleep fails too
     }
     if (left && names.length > 0) continue
-    if (code === 0 || cannot || names.length === 0) break
+    if (code === 0 || names.length === 0) break
     try {
       await $.clock.sleep(5_000)
     } catch {
