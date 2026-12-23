@@ -347,3 +347,13 @@ test('a question asked over a button goes with its room', async t => {
   await page.locator('#log').getByText('first words').waitFor();
   await page.locator('#sure').waitFor({state: 'hidden', timeout: 1500});
 });
+
+test('a room that failed to open opens with the next refresh', async t => {
+  const {d, page, go} = await crew(t);
+  d.on['/api/room'] = () => [500, {error: 'a hiccup'}];
+  await go('two');
+  await page.locator('#err').getByText('a hiccup').waitFor();
+  delete d.on['/api/room'];
+  d.say('one', 'ann', 'msg', {text: 'elsewhere'});
+  await page.locator('#log').getByText('second words').waitFor({timeout: 2000});
+});

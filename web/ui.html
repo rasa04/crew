@@ -8225,7 +8225,7 @@ function route() {
   clearTimeout(timer);
   dueSince = 0;
   renderRooms(allRooms);
-  Promise.all([loadRoom(), loadRooms()]).catch(e => { refreshErr = $('#err').textContent = e.message; });
+  Promise.all([loadRoom(), loadRooms()]).catch(e => { refreshErr = $('#err').textContent = e.message; roomDue = true; });
 }
 window.onpopstate = route;
 
