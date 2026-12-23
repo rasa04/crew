@@ -200,6 +200,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			continue
 		}
 		for author, seq := range authors {
+			if p.conf.Room != "" && !s.LetIn(room, author) {
+				continue // the guest's own business there: their orchestrator put the room away
+			}
 			for theirs := remote.Heads[room][author]; theirs < seq; {
 				lines := s.FeedAfter(room, author, theirs, peerBatch)
 				if len(lines) == 0 {
@@ -257,7 +260,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			if !ok {
 				return errors.New("fell behind; resyncing")
 			}
-			if !bad[journal.FeedOfLine(v.Raw)] && p.carries(v.Raw) {
+			if !bad[journal.FeedOfLine(v.Raw)] && p.sends(v.Raw) {
 				if err := p.sendBlobs(ctx, [][]byte{v.Raw}); err != nil {
 					return err
 				}
@@ -366,6 +369,12 @@ func (p *peerClient) carriesRoom(id string) bool {
 }
 
 func (p *peerClient) carries(line []byte) bool { return p.carriesRoom(journal.FeedOfLine(line)[0]) }
+
+// sends: a live entry is for the peer: of a room this dial carries, and a host of an author let in to it.
+func (p *peerClient) sends(line []byte) bool {
+	f := journal.FeedOfLine(line)
+	return p.carriesRoom(f[0]) && (p.conf.Room == "" || p.s.LetIn(f[0], f[1]))
+}
 
 // sendBlobs puts on the peer the blobs these lines name that it lacks.
 func (p *peerClient) sendBlobs(ctx context.Context, lines [][]byte) error {

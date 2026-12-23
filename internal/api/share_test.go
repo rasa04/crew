@@ -569,3 +569,28 @@ func TestInviteDoesNotTakeTheGuestsOwnRoom(t *testing.T) {
 		t.Fatalf("carol reads alice's room: %s", s)
 	}
 }
+
+// The guest's orchestrator puts the host's room away for him: how it stands in his list is his own, so his Crew does
+// not send it to be refused, which broke the sync off and had it lag ever after.
+func TestGuestPutsTheHostsRoomAway(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	a, _ := startAs(t, "alice")
+	b, _ := startAs(t, "bob")
+	storetest.MustPost(t, a.Store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
+	_, codes, err := a.share("r1", 0, false, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.peers.JoinByInvite(codes[0], "bobbot"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.Store, "r1"), "hello bob") })
+	storetest.Eventually(t, "the sync", func() bool { return b.peers.States()[0].Connected })
+	b.Store.Join("orchestrator")
+	storetest.MustPost(t, b.Store, "orchestrator", "r1", "archive", fold.MuteBody{On: true})
+	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "done here"})
+	storetest.Eventually(t, "bobbot's words", func() bool { return strings.Contains(storetest.Texts(a.Store, "r1"), "done here") })
+	if st := b.peers.States()[0]; !st.Connected || st.Error != "" {
+		t.Fatalf("bob's sync: %+v", st)
+	}
+}

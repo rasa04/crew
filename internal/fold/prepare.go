@@ -89,23 +89,39 @@ func (f *Fold) AsGuest(room *Room, id *Ident, kind string) error {
 	if !f.guestRoom(room) {
 		return nil
 	}
-	if kind == "lease" {
+	switch kind {
+	case "lease":
 		return f.theirs(room)
-	}
-	if id.Kind == "human" {
+	case "card", "mute", "archive": // prepareCard; how the room stands in their own list
 		return nil
 	}
-	in := room.Members[id.Pub] // before the host's own word on it has come
-	for _, r := range room.Log {
-		var b MemberBody
-		if r.Kind == "member" && r.Author == f.Hosts[room.ID] && json.Unmarshal(r.Body, &b) == nil && b.Pub == id.Pub {
-			in = !b.Left
-		}
-	}
-	if !in {
+	in, said := f.letIn(room, id.Pub)
+	if !in && (said || !room.Members[id.Pub]) { // the host's word on an agent just invited is on its way
 		return fmt.Errorf("%s is %s's room, and %s is not let in there: ask them for an invite for it", room.Name, f.Name(f.Hosts[room.ID]), id.Name)
 	}
 	return nil
+}
+
+// LetIn: whether the host of a room joined by invite takes entries of this key: this device's person's and the invited
+// agents', until the host says they left. Any other room takes all.
+func (f *Fold) LetIn(room *Room, pub string) bool {
+	if !f.guestRoom(room) {
+		return true
+	}
+	in, _ := f.letIn(room, pub)
+	return in
+}
+
+// letIn: LetIn for a room joined by invite, and whether its host has said so.
+func (f *Fold) letIn(room *Room, pub string) (in, said bool) {
+	in = f.Kinds[pub] == "human"
+	for _, r := range room.Log {
+		var b MemberBody
+		if r.Kind == "member" && r.Author == f.Hosts[room.ID] && json.Unmarshal(r.Body, &b) == nil && b.Pub == pub {
+			in, said = !b.Left, true
+		}
+	}
+	return in, said
 }
 
 func (f *Fold) theirs(room *Room) error {

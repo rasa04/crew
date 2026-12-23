@@ -97,6 +97,13 @@ func (s *Store) Hosted(name string) bool {
 	return s.fold.Hosts[journal.RoomID(name)] != ""
 }
 
+// LetIn: whether a peer takes this author's entries in the room, by its id: a host's takes only whom it let in.
+func (s *Store) LetIn(roomID, author string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.fold.LetIn(s.fold.Rooms[roomID], author)
+}
+
 // Hostable: why a room of another person's cannot come in by their invite: one of its name is here, and the two would
 // become one, its words going to them. pub is their key, "" while it is not known.
 func (s *Store) Hostable(roomName, pub string) error {
