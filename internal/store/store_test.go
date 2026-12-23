@@ -675,6 +675,43 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	}
 }
 
+// The removed names are replaced whole: written over in place, their file was empty for a moment at each removal, and
+// a daemon killed then, or a full disk, forgot every removed agent: a tag started them again.
+func TestDroppedNamesAreNeverHalfWritten(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.dropped["bot"] = true
+	if err := s.saveDropped(); err != nil {
+		t.Fatal(err)
+	}
+	stop, torn := make(chan struct{}), make(chan string, 1)
+	go func() {
+		defer close(torn)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				var m map[string]bool
+				if b, err := os.ReadFile(filepath.Join(dir, "dropped.json")); err != nil || json.Unmarshal(b, &m) != nil || !m["bot"] {
+					torn <- fmt.Sprintf("%q, %v", b, err)
+					return
+				}
+			}
+		}
+	}()
+	for i := range 50 {
+		s.dropped[fmt.Sprint("bot", i)] = true
+		if err := s.saveDropped(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	close(stop)
+	if was := <-torn; was != "" {
+		t.Fatalf("a reader saw the removed names as %s", was)
+	}
+}
+
 // A key that did not reach the disk (it is full) leaves no file behind: the
 // name's next join, once there is room, found the file there and was refused
 // until the daemon restarted.

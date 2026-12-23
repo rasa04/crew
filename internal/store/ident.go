@@ -260,7 +260,7 @@ func (s *Store) Drop(name string) error {
 
 func (s *Store) saveDropped() error {
 	b, _ := json.Marshal(s.dropped)
-	return os.WriteFile(filepath.Join(s.dir, "dropped.json"), b, 0o600)
+	return platform.WriteFile(filepath.Join(s.dir, "dropped.json"), b) // whole or not at all: cut short, it would bring every removed agent back
 }
 
 // JoinLoop creates (or returns) a loop's identity, as Join an agent's.
