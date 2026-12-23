@@ -18,8 +18,8 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
-// sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after idle unused.
-func sandbox(t *testing.T, idle string) (crew func(args ...string) (string, error), home string) {
+// sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after a minute unused.
+func sandbox(t *testing.T) (crew func(args ...string) (string, error), home string) {
 	if shellPath() == "" {
 		t.Skip("no Playwright headless shell")
 	}
@@ -34,7 +34,7 @@ func sandbox(t *testing.T, idle string) (crew func(args ...string) (string, erro
 	}
 	return func(args ...string) (string, error) {
 		c := exec.Command(exe, append([]string{"browser", "--profile", "t"}, args...)...)
-		c.Env = append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE="+idle)
+		c.Env = append(os.Environ(), "CREW_HOME="+home, "CREW_BROWSER_IDLE=1m")
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}, home
@@ -43,7 +43,7 @@ func sandbox(t *testing.T, idle string) (crew func(args ...string) (string, erro
 // The whole way with the real headless shell: up, a run of steps on a page, the browser closed after its idle time.
 // Skipped where Playwright's shell or Node is not installed.
 func TestUpRunIdle(t *testing.T) {
-	crew, home := sandbox(t, "3s")
+	crew, home := sandbox(t)
 	if out, err := crew("up", "--arg", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "crew browser: downloading Playwright") || !strings.Contains(out, "\nbrowser on ") {
 		t.Fatalf("up: %v %s", err, out)
 	}
@@ -69,7 +69,10 @@ func TestUpRunIdle(t *testing.T) {
 	if out, err := crew("wait", ".missing", "1"); err == nil || !strings.Contains(out, "not there after 1s") {
 		t.Errorf("a wait for nothing: %v %s", err, out)
 	}
-	dir := profileDir(home, "t")
+	dir, was := profileDir(home, "t"), time.Now().Add(-time.Hour) // unused for an hour: a real pause closes it between two steps of a busy machine
+	if err := os.Chtimes(filepath.Join(dir, "used"), was, was); err != nil {
+		t.Fatal(err)
+	}
 	for end := time.Now().Add(15 * time.Second); alive(dir) != 0; time.Sleep(500 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the browser is still up past its idle time")
@@ -97,7 +100,7 @@ func TestDiesWithItsKeeper(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no pipe to hold it by there")
 	}
-	crew, home := sandbox(t, "1m")
+	crew, home := sandbox(t)
 	if out, err := crew("up"); err != nil {
 		t.Fatalf("up: %v %s", err, out)
 	}
@@ -116,7 +119,7 @@ func TestDiesWithItsKeeper(t *testing.T) {
 
 // What a page set is in the profile the moment the browser is closed: a login a second before down too.
 func TestDownKeepsCookies(t *testing.T) {
-	crew, _ := sandbox(t, "1m")
+	crew, _ := sandbox(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/login" {
 			http.SetCookie(w, &http.Cookie{Name: "who", Value: "kim", Path: "/", MaxAge: 3600})
@@ -139,7 +142,7 @@ func TestDownKeepsCookies(t *testing.T) {
 
 // A browser asked for while the last one is still closing (down, then up at once) starts as that one's keeper goes.
 func TestUpWhileTheLastCloses(t *testing.T) {
-	crew, home := sandbox(t, "1m")
+	crew, home := sandbox(t)
 	dir := profileDir(home, "t")
 	os.MkdirAll(dir, 0o700)
 	closing, err := platform.LockFile(filepath.Join(dir, "host.lock"))
@@ -213,7 +216,7 @@ func TestFlagIsNoProfile(t *testing.T) {
 
 // xhr on with another RE captures by it: on the page as it is, and on the ones opened after.
 func TestXhrOnAgain(t *testing.T) {
-	crew, _ := sandbox(t, "1m")
+	crew, _ := sandbox(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "hi") }))
 	defer srv.Close()
 	defer crew("down")
