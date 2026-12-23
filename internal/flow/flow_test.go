@@ -64,6 +64,17 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// A plugin's file without a list of its own (a typo in its key): Crew's page drew nothing at all on the null in its place.
+func TestLeftOutListsAreEmpty(t *testing.T) {
+	cfg := t.TempDir()
+	os.MkdirAll(filepath.Join(cfg, "plugins"), 0o755)
+	os.WriteFile(filepath.Join(cfg, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"p@m":[{"installPath":"`+cfg+`"}]}}`), 0o644)
+	os.WriteFile(filepath.Join(cfg, File), []byte(`{"track":[{"step":"mr"}],"together":[{"step":["mr"]}],"settings":[{"key":"k","role":"tester"}]}`), 0o644)
+	if f := Load(cfg); f.Together[0].Steps == nil || f.Plugins[0].Settings[0].Fields == nil {
+		t.Errorf("flow %+v", f)
+	}
+}
+
 func TestOwnStart(t *testing.T) {
 	repo, config := t.TempDir(), t.TempDir()
 	if s := OwnStart(config).Starts["default"]; s.Context != 0 { // no skill linked: nothing known

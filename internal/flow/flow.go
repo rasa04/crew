@@ -184,6 +184,12 @@ func Load(config string) Flow {
 				continue
 			}
 			seen[i.InstallPath] = true
+			for n := range f.Together { // a list the file left out is an empty one: on a null the page drew nothing at all
+				f.Together[n].Steps = append([]string{}, f.Together[n].Steps...)
+			}
+			for n := range f.Settings {
+				f.Settings[n].Fields = append([]Field{}, f.Settings[n].Fields...)
+			}
 			out.Track = append(out.Track, f.Track...)
 			out.Card = append(out.Card, f.Card...)
 			out.Pipeline = append(out.Pipeline, f.Pipeline...)
