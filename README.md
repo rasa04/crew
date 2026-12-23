@@ -64,7 +64,7 @@ crew browser up --profile stage --arg='--host-resolver-rules=MAP *.example.com 1
 
 ## Agents
 
-Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.
+Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. An update of the binary reaches a running `crew mcp` at its next call, in place, so the session keeps it. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.
 
 **Claude Code**
 

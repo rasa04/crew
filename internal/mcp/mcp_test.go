@@ -10,6 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,11 +27,17 @@ import (
 )
 
 // TestMain lets client.Dial start this binary as the daemon, as it starts
-// crew.
+// crew, and a test start it as the MCP server.
 func TestMain(m *testing.M) {
 	os.Setenv("CLAUDE_CONFIG_DIR", os.TempDir()+"/crew-test-no-claude") // no Crew plugin of this machine's: no flow
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := api.Serve(platform.Home()); err != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		if err := Run(platform.Home()); err != nil {
 			os.Exit(1)
 		}
 		os.Exit(0)
@@ -61,6 +70,97 @@ func startTest(t *testing.T) (*api.Daemon, *client.Client) {
 		t.Fatal(err)
 	}
 	return d, c
+}
+
+// A session's server lives for days, and an update of crew never reached it: it goes over to the new build at a
+// request, in the same process on the same pipes, with its names and what they have read. Not to one that does not
+// run, or knows nothing of this, and not while a call is under way.
+func TestMCPGoesOverToANewBuild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no exec in place")
+	}
+	d, c := startTest(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	exe, ran := filepath.Join(dir, "crew"), filepath.Join(dir, "ran")
+	if err := os.Link(self, exe); err != nil {
+		t.Fatal(err)
+	}
+	build := func(script string) { // put in place as an update puts it
+		if err := os.WriteFile(exe+".new", []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(exe+".new", exe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getpid()}, nil) // the server's session is this process
+	mcp := exec.Command(exe, "mcp")
+	mcp.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
+	in, _ := mcp.StdinPipe()
+	out, _ := mcp.StdoutPipe()
+	if err := mcp.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer mcp.Wait()
+	defer in.Close()
+	over := func() bool {
+		b, _ := os.ReadFile(ran)
+		return slices.Contains(strings.Fields(string(b)), strconv.Itoa(mcp.Process.Pid))
+	}
+	replies := bufio.NewScanner(out)
+	send := func(tool, args string) {
+		fmt.Fprintf(in, `{"jsonrpc":"2.0","id":%q,"method":"tools/call","params":{"name":%[1]q,"arguments":%s}}`+"\n", tool, args)
+	}
+	reply := func(tool string) string {
+		t.Helper()
+		if !replies.Scan() || !strings.Contains(replies.Text(), fmt.Sprintf(`"id":%q`, tool)) {
+			t.Fatalf("%s: %q %v", tool, replies.Text(), replies.Err())
+		}
+		return replies.Text()
+	}
+	say := func(text string) { c.Write("", "r", "msg", fold.MsgBody{Text: text, To: []string{"kay"}}) }
+
+	send("join", `{"name":"kay","rooms":["r"]}`)
+	reply("join")
+	say("one")
+	send("wait", `{"room":"r"}`)
+	if got := reply("wait"); !strings.Contains(got, "one") {
+		t.Fatal(got)
+	}
+	build("exit 1")
+	send("rooms", `{}`)
+	reply("rooms")
+	build("cat >/dev/null") // starts and serves, but does not say it took the request
+	send("rooms", `{}`)
+	reply("rooms")
+
+	send("wait", `{"room":"r"}`)
+	for len(d.Store.Listeners()) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	build(fmt.Sprintf("echo $$ >>%q\nexec %q \"$@\"", ran, self))
+	send("rooms", `{}`)
+	reply("rooms")
+	if over() {
+		t.Fatal("it went over with a call under way")
+	}
+	say("two")
+	if got := reply("wait"); !strings.Contains(got, "two") {
+		t.Fatal(got)
+	}
+
+	say("three")
+	send("wait", `{}`) // no name told: the one that joined
+	if got := reply("wait"); !strings.Contains(got, "three") || strings.Contains(got, "one") || strings.Contains(got, "two") {
+		t.Fatal(got)
+	}
+	if !over() {
+		t.Fatal("it is the old build still")
+	}
 }
 
 // The JSON-RPC layer agents talk to: each line in, its reply out.

@@ -13,9 +13,13 @@ import (
 	"maps"
 	"net/url"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/client"
@@ -113,25 +117,42 @@ type mcpServer struct {
 	mu    sync.Mutex
 	names map[string]*waiter            // who joined in this session
 	under map[string]context.CancelFunc // the calls under way, by their request's id
+
+	exe   string // the binary this server runs, and as it was when it started
+	build os.FileInfo
 }
 
 // waiter is where one joined name's waits resume.
 type waiter struct {
-	cursor  uint64            // a wait over all rooms
-	cursors map[string]uint64 // a wait on one room, if further
+	Cursor  uint64            // a wait over all rooms
+	Cursors map[string]uint64 // a wait on one room, if further
 }
 
 func Run(dir string) error {
 	c := client.Later(dir)
 	go c.Get("/api/whoami", nil) // starts the daemon; the session's handshake does not wait for it, its calls do
 	m := &mcpServer{c: c, out: os.Stdout}
-	r := bufio.NewReaderSize(os.Stdin, 1<<20)
+	if exe, err := os.Executable(); err == nil {
+		m.exe = exe
+		m.build, _ = os.Stat(exe)
+	}
+	var left handedOver
+	json.Unmarshal([]byte(platform.Getenv("MCP")), &left)
+	os.Unsetenv("CREW_MCP") // this server's alone, not of what it starts
+	m.names = left.Names
+	r := bufio.NewReaderSize(io.MultiReader(bytes.NewReader(left.Request), os.Stdin), 1<<20)
 	var wg sync.WaitGroup
+	var busy atomic.Int64
 	for {
 		b, err := r.ReadBytes('\n')
+		if err == nil && busy.Load() == 0 && r.Buffered() == 0 {
+			m.renew(b)
+		}
 		if len(bytes.TrimSpace(b)) > 0 {
+			busy.Add(1)
 			// wait blocks for up to 50 s; other calls must not queue behind it.
 			wg.Go(func() {
+				defer busy.Add(-1)
 				m.handle(b)
 			})
 		}
@@ -142,6 +163,37 @@ func Run(dir string) error {
 			}
 			return err
 		}
+	}
+}
+
+// handedOver goes to the new build in CREW_MCP: where the waits resume, and the request read and not begun.
+type handedOver struct {
+	Names   map[string]*waiter
+	Request []byte
+}
+
+func (h handedOver) env() []string {
+	b, _ := json.Marshal(h)
+	return append(os.Environ(), "CREW_MCP="+string(b))
+}
+
+// renew goes over to a new build of crew once one is in place of the binary this server runs. Its harness starts it
+// once a session, and an update reached that session with its next start, days later. The process and its pipes stay,
+// so the harness sees nothing; b is the request at hand, none other under way. It returns when there is no new build,
+// or it is not one that takes a request over (it does not run, or is older than this).
+func (m *mcpServer) renew(b []byte) {
+	now, err := os.Stat(m.exe)
+	if err != nil || m.build == nil || os.SameFile(now, m.build) && now.ModTime().Equal(m.build.ModTime()) ||
+		len(b) > 64<<10 { // more than an environment may hold: the next request goes over
+		return
+	}
+	m.build = now
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	try := exec.CommandContext(ctx, m.exe, os.Args[1:]...)
+	try.Env = handedOver{Request: []byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}` + "\n")}.env()
+	if out, err := try.Output(); err == nil && bytes.Contains(out, []byte(`"result"`)) {
+		syscall.Exec(m.exe, os.Args, handedOver{m.names, b}.env()) // back only when it failed (Windows has none): this one goes on
 	}
 }
 
@@ -317,7 +369,7 @@ func (m *mcpServer) listen(name string, pos uint64) *waiter {
 		if m.names == nil {
 			m.names = map[string]*waiter{}
 		}
-		m.names[name] = &waiter{cursor: pos, cursors: map[string]uint64{}}
+		m.names[name] = &waiter{Cursor: pos, Cursors: map[string]uint64{}}
 	}
 	return m.names[name]
 }
@@ -547,7 +599,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 			timeout = 30
 		}
 		m.mu.Lock()
-		after := max(w.cursor, w.cursors[a.Room])
+		after := max(w.Cursor, w.Cursors[a.Room])
 		m.mu.Unlock()
 		vs, err := m.c.Wait(ctx, store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
@@ -567,12 +619,12 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		}
 		m.mu.Lock()
 		if a.Room == "" {
-			w.cursor = max(w.cursor, read)
+			w.Cursor = max(w.Cursor, read)
 			// What a wait on its room handed over already is not handed again.
-			vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.Kind != "notice" && v.Pos <= w.cursors[v.Room] })
+			vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.Kind != "notice" && v.Pos <= w.Cursors[v.Room] })
 		} else {
 			for _, r := range []string{a.Room, vs[0].Room} { // named by its title, it is read under its name too
-				w.cursors[r] = max(w.cursors[r], read)
+				w.Cursors[r] = max(w.Cursors[r], read)
 			}
 		}
 		m.mu.Unlock()
