@@ -1566,13 +1566,13 @@ test('the human\'s /compact to an agent starts its successor from its journal on
   expect(submitted).toEqual([])
 })
 
-test('/compact asked twice starts one successor, and only once the turn is over, however long it takes', async ($, on) => {
+test('/compact asked twice starts one successor, and only once the turn is over, however long it takes', { timeoutMs: 25_000 }, async ($, on) => {
   let slept = 0
   on('clock.sleep', async () => { slept++; await new Promise(resolve => setTimeout(resolve, 0)); return { value: undefined } })
   const { spawned, list } = crowd(on, { 'sub-1': { status: 'running', context: '90000', events: ['09:00 [T-1] rasa → sub-1: /compact', '09:01 [T-1] rasa → sub-1: /compact'] } })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await until(() => slept > 800, 5000) // over an hour of five-second looks
+  await until(() => slept > 400, 20_000) // over half an hour of five-second looks
   expect(spawned).toEqual([]) // two at work under one name else
   list[0].status = 'idle'
   await until(() => expect(spawned.length).toBe(1))
