@@ -277,8 +277,9 @@ func (s *Store) loadWaits() {
 	maps.Copy(s.heard, w.Heard)
 	maps.Copy(s.heardAt, w.HeardAt)
 	maps.Copy(s.told, w.Told)
-	for n := range s.heard {
-		if _, ok := s.heardAt[n]; !ok { // a file from before cursors aged: their age starts now
+	for n, pos := range s.heard {
+		s.heard[n] = min(pos, uint64(len(s.all))) // past the end once entries are gone (a room's folder, a copy taken while Crew wrote), it would skip as many of the next
+		if _, ok := s.heardAt[n]; !ok {           // a file from before cursors aged: their age starts now
 			s.heardAt[n] = s.now().UnixMilli()
 		}
 	}

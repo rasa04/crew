@@ -1713,6 +1713,32 @@ func TestStaleCursorComesBackToTheEnd(t *testing.T) {
 	}
 }
 
+// Entries gone from the disk, a room's folder among them, leave the cursors past the end: what came before the name was
+// back was skipped, as many as were gone.
+func TestCursorsStandWhenEntriesAreGone(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("eva")
+	for range 5 {
+		mustPost(t, s, "", "old", "msg", fold.MsgBody{Text: "said"})
+	}
+	s.Heard(Filter{For: "eva"}, s.Pos())
+	if err := s.SaveWaits(); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if err := os.RemoveAll(filepath.Join(dir, "rooms", s.fold.Room("old").ID)); err != nil {
+		t.Fatal(err)
+	}
+	s = openTest(t, dir)
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
+	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 {
+		t.Fatalf("resume %d, the log ends at %d: %d entries", s.Resume("eva"), s.Pos(), len(backlog))
+	}
+}
+
 func TestLedRoomsAndMoved(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")
