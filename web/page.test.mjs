@@ -357,3 +357,18 @@ test('a room that failed to open opens with the next refresh', async t => {
   d.say('one', 'ann', 'msg', {text: 'elsewhere'});
   await page.locator('#log').getByText('second words').waitFor({timeout: 2000});
 });
+
+test('another room opens on its newest pin', async t => {
+  const {d, page, go} = await crew(t);
+  for (const name of ['one', 'two']) {
+    const [a, b] = [1, 2].map(i => entry(name, 'bob', 'msg', {text: `${name} pin ${i}`}, 9 - i));
+    d.rooms[name].push(a, b);
+    d.pinned[name] = [a, b].map(v => ({id: v.id, from: v.from, kind: v.kind, ts: v.ts, text: v.body.text}));
+  }
+  d.event({room: 'one'});
+  await page.locator('#pinbar').getByText('one pin 2').click();
+  await page.locator('#pinbar').getByText('one pin 1').waitFor();
+  await go('two', 'second words');
+  await page.locator('#pinbar').getByText('two pin').waitFor();
+  assert.match(await page.locator('#pinbar').innerText(), /two pin 2/);
+});

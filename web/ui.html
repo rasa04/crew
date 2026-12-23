@@ -4045,7 +4045,7 @@ function pinButton(v) {
 }
 // renderPinbar: the room's newest pin in the bar under the header; a click goes to its message, the next one to the
 // pin before, round; × takes the one shown off.
-let pinAt = 0;
+let pinAt = 0, pinRoom = ''; // which pin the bar shows, from the newest; the room it counts them in
 // pinRail: a pin a stroke on the bar's left edge, the oldest on top, the one shown lit; more than four, the strokes
 // slide so the lit one is in sight, as a click goes to the one before.
 let railWas = null;
@@ -4065,6 +4065,7 @@ function renderPinbar(st) {
   $('main').classList.toggle('pinned', ps.length > 0);
   bar.hidden = !ps.length;
   if (!ps.length) return bar.replaceChildren();
+  if (st.name !== pinRoom) [pinRoom, pinAt] = [st.name, 0];
   pinAt %= ps.length;
   const p = ps[ps.length - 1 - pinAt], line = (p.text.split('\n').find(l => l.trim() && !/^\s*>/.test(l)) || '').trim();
   const x = SHARED ? null : el('button', 'icon x', '×');
