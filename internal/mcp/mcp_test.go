@@ -548,3 +548,24 @@ func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
 		t.Errorf("the card's wait: %q", w)
 	}
 }
+
+// An answer that names its question's room is the one a short id found in two rooms asks for: the tool refused the
+// room as an argument it does not take, though the call below it has always passed it on.
+func TestMCPAnswerNamesItsRoom(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) (string, error) { return m.call(t.Context(), tool, json.RawMessage(args)) }
+	call("join", `{"name":"a1"}`)
+	call("join", `{"name":"a2"}`)
+	v, err := c.Write("a1", "r", "ask", fold.AskBody{Text: "push?", To: []string{"a2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := json.Marshal(map[string]string{"room": "r", "id": v.ID[:8], "answer": "yes", "as": "a2"}) // as agents write it: 5 of 25 answers in a month
+	if got, err := m.call(t.Context(), "answer", args); err != nil || !strings.Contains(got, "yes") {
+		t.Fatalf("answer with its room: %q %v", got, err)
+	}
+	if _, err := call("answer", `{"room":"q","ask":"`+v.ID[:8]+`","text":"again","as":"a2"}`); err == nil || !strings.Contains(err.Error(), "no question") {
+		t.Fatalf("the room it names is where the question is looked for: %v", err)
+	}
+}
