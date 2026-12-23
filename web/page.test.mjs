@@ -457,3 +457,13 @@ test('the bars of the phone take the theme picked', async t => {
   await page.locator('.mini.auto').click();
   assert.equal(await bar(), '#151515');
 });
+
+// Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
+test('a page whose session was ended shows the login', async t => {
+  const {d, page} = await crew(t);
+  for (const p of ['whoami', 'rooms', 'room', 'asks', 'busy', 'people', 'watch']) d.on['/api/' + p] = () => [401, {error: 'not signed in'}];
+  d.on['/api/login'] = () => ({in: false, set: true});
+  for (const w of d.watches) w.end();
+  await page.locator('#login input[type=password]').waitFor();
+  assert.equal(await page.getByText('first words').count(), 0);
+});
