@@ -36,6 +36,8 @@ type State struct {
 	LastSync  int64  `json:"last_sync,omitempty"`
 	Error     string `json:"error,omitempty"`
 	Build     string `json:"build,omitempty"` // the peer's, as its heads answer told it
+
+	stop context.CancelFunc // ends the dial
 }
 
 type peerClient struct {

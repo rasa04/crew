@@ -73,19 +73,19 @@ type Node struct {
 
 // New gives the node of the store at dir; Start starts it.
 func New(s *store.Store, dir string) *Node {
-	return &Node{s: s, dir: dir, invites: map[string]time.Time{}, now: time.Now}
+	return &Node{s: s, dir: dir, ctx: context.Background(), invites: map[string]time.Time{}, now: time.Now}
 }
 
 // Start opens the peer listener and keeps a connection to every dial peer
 // until ctx is done.
 func (n *Node) Start(ctx context.Context) error {
 	cfg, err := LoadConfig(n.dir)
+	n.mu.Lock()
+	n.ctx, n.guests, n.allow = ctx, cfg.Guests, cfg.Allow // a bad file ends no later join: its dial needs ctx
+	n.mu.Unlock()
 	if err != nil {
 		return fmt.Errorf("peers.json: %w", err)
 	}
-	n.mu.Lock()
-	n.ctx, n.guests, n.allow = ctx, cfg.Guests, cfg.Allow
-	n.mu.Unlock()
 	if cfg.Listen != "" {
 		admit := func(k string) (*scope, bool) {
 			n.mu.Lock()
@@ -146,7 +146,8 @@ func (n *Node) dial(pd Dial) {
 	st := &State{Dial: pd}
 	n.mu.Lock()
 	n.peers = append(n.peers, st)
-	ctx := n.ctx
+	ctx, stop := context.WithCancel(n.ctx)
+	st.stop = stop
 	n.mu.Unlock()
 	set := func(f func(*State)) { n.mu.Lock(); f(st); n.mu.Unlock() }
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}

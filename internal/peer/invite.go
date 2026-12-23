@@ -127,7 +127,15 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 		cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(x Dial) bool { return x.Pub == pd.Pub && x.Room == pd.Room }), pd)
 		err = SaveConfig(n.dir, cfg)
 	}
-	dialed := slices.ContainsFunc(n.peers, func(p *State) bool { return p.Dial == pd })
+	if err == nil { // invited again: the dial by the older code may hold a gone address, or wait out a refusal
+		n.peers = slices.DeleteFunc(n.peers, func(p *State) bool {
+			old := p.Pub == pd.Pub && p.Room == pd.Room
+			if old {
+				p.stop()
+			}
+			return old
+		})
+	}
 	n.mu.Unlock()
 	if err != nil {
 		return "", err
@@ -136,9 +144,7 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	if err := s.Enter(agent, []string{pd.Room}); err != nil {
 		return "", err
 	}
-	if !dialed {
-		n.dial(pd)
-	}
+	n.dial(pd)
 	return pd.Room, nil
 }
 

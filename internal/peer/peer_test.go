@@ -450,7 +450,9 @@ func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {
 	}))
 	defer host.Close()
 	n := joiner(t)
-	n.ctx = t.Context()
+	if err := n.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	code = InviteCode([]string{"http://" + addr, host.URL}, "r1", strings.Repeat("A", 26))
 	if room, err := n.JoinByInvite(code, "bot"); err != nil || room != "r1" {
 		t.Errorf("a room's invite: %q %v", room, err)
@@ -512,4 +514,61 @@ func TestSilentPeerEndsTheRound(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the stream of a hung peer goes on")
 	}
+}
+
+// A room's invite taken again, its host at another address now, leaves one
+// dial to that room: the one to the older address ends.
+func TestInviteTakenAgainReplacesItsDial(t *testing.T) {
+	var tries [2]atomic.Int32 // heads asked of each address
+	var addrs []string
+	for i := range tries {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost {
+				fmt.Fprintf(w, `{"pub":%q,"name":"bob","room":"r1"}`, strings.Repeat("b", 64))
+				return
+			}
+			tries[i].Add(1)
+			http.Error(w, "unknown key", http.StatusForbidden)
+		}))
+		defer srv.Close()
+		addrs = append(addrs, srv.URL)
+	}
+	n := joiner(t)
+	if err := n.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for i, a := range addrs {
+		if _, err := n.JoinByInvite(InviteCode([]string{a}, "r1", strings.Repeat("A", 26)), "bot"); err != nil {
+			t.Fatal(err)
+		}
+		storetest.Eventually(t, "a dial to "+a, func() bool { return tries[i].Load() > 0 })
+	}
+	if st := n.States(); len(st) != 1 || "http://"+st[0].Addr != addrs[1] {
+		t.Errorf("dials: %+v", st)
+	}
+	old := tries[0].Load()
+	time.Sleep(1500 * time.Millisecond) // past its first retry
+	if now := tries[0].Load(); now != old {
+		t.Errorf("the older address is dialed on: %d, was %d", now, old)
+	}
+}
+
+// peers.json was bad as the daemon started and is put right since: a join by
+// invite then dials, and does not bring the daemon down.
+func TestJoinAfterABadPeersFile(t *testing.T) {
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"pub":%q,"name":"bob","room":"r1"}`, strings.Repeat("b", 64))
+	}))
+	defer host.Close()
+	n := joiner(t)
+	path := filepath.Join(n.dir, "peers.json")
+	os.WriteFile(path, []byte("{"), 0o600)
+	if err := n.Start(t.Context()); err == nil {
+		t.Fatal("a bad file was read")
+	}
+	os.Remove(path)
+	if _, err := n.JoinByInvite(InviteCode([]string{host.URL}, "r1", strings.Repeat("A", 26)), "bot"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the dial", func() bool { return n.States()[0].Error != "" })
 }
