@@ -81,7 +81,8 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   t.after(async () => { await ctx.close(); srv.closeAllConnections(); srv.close(); });
   await page.goto(d.url + path);
   if (path === '/one') await page.getByText('first words').waitFor();
-  const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
+  // Longer than five seconds: that long Chromium keeps the connection of a stream closed right after its head.
+  const until = async (f, what) => { for (let i = 0; i < 250; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
   const go = async (name, words) => { await page.evaluate(n => go(n), name); if (words) await page.locator('#log').getByText(words).first().waitFor(); };
   return {d, page, until, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(x => x.body)};
 }
@@ -755,8 +756,8 @@ test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
   d.on['/api/search'] = () => [500, {error: 'the daemon is busy'}];
   await page.locator('#searchBtn').click();
-  await page.evaluate(() => runFind('words'));
-  assert.equal(await page.locator('#err').textContent(), 'the daemon is busy');
+  // Read at once: the words go as Crew answers again, and a read of the room may be on its way.
+  assert.equal(await page.evaluate(async () => { await runFind('words'); return $('#err').textContent; }), 'the daemon is busy');
   assert.equal(await page.locator('#headMode .findN').textContent(), '');
 });
 
