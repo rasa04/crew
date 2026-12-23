@@ -3932,7 +3932,9 @@ function twoUp(box) {
   box.classList.toggle('two', box.querySelectorAll('a.pic').length > 1);
   return box;
 }
-const blobName = f => f.sha + ((/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0]);
+// Encoded: another person's Crew signs what it likes as a hash, and a path in it made the page ask the daemon in its
+// person's name for more than a file.
+const blobName = f => encodeURIComponent(f.sha) + ((/\.[a-z0-9]{1,10}$/.exec(f.name.toLowerCase()) || [''])[0]);
 // The message being drawn: its files by blob name, until its text places them;
 // only mdFiles sets it, for one md() and back.
 let pics = new Map();

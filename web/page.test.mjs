@@ -1115,3 +1115,12 @@ test('the day over the feed turns at midnight in a page left open', async t => {
   await page.clock.fastForward('00:20:00'); // the lid closed and opened, or the night gone by: nothing said meanwhile
   await until(async () => await days(page) === 'Yesterday', 'the day turned');
 });
+
+test('a picture of another Crew asks for a file alone, whatever stands in place of its hash', async t => {
+  const {d, page} = await crew(t);
+  const asked = [];
+  d.on['/api/wait'] = u => { asked.push(u.search); return []; };
+  d.say('one', 'ann', 'msg', {text: 'look', files: [{name: 'x.png', type: 'image/png', size: 3, sha: '../wait?for=ann&after=99999999&timeout=0&z='}]});
+  await page.locator('#log').getByText('x.png: ').waitFor(); // the picture did not come
+  assert.deepEqual(asked, []);
+});
