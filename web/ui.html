@@ -2985,10 +2985,14 @@ async function json(r) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+// Each word goes under a key of its own: a browser sends it again by itself when the connection breaks before the
+// answer, and one that got none is sent again by hand, under the key it had. The daemon takes a key once.
+const unsent = new Map();
 async function post(kind, body, roomName = room) {
   $('#err').textContent = '';
-  try { await api('/api/post', {room: roomName, kind, body}); return true; }
-  catch (e) { $('#err').textContent = e.message; return false; }
+  const q = {room: roomName, kind, body}, said = JSON.stringify(q), once = unsent.get(said) || Date.now().toString(36) + Math.random().toString(36).slice(2);
+  try { await api('/api/post', {...q, once}); unsent.delete(said); return true; }
+  catch (e) { unsent.set(said, once); $('#err').textContent = e.message; return false; }
 }
 
 // answerControls: option buttons plus a free answer. The feed is rebuilt on

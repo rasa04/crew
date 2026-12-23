@@ -93,7 +93,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
     await quiet();
   }
   const go = async (name, words) => { await page.evaluate(n => go(n), name); if (words) await page.locator('#log').getByText(words).first().waitFor(); };
-  return {d, page, until, quiet, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(x => x.body)};
+  return {d, page, until, quiet, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(({body: {once, ...said}}) => said)}; // the key it goes under aside
 }
 
 test('the page opens a room', async t => {
@@ -1033,4 +1033,19 @@ test('the list is kept by the changes sent', async t => {
   assert.equal(await names(), 'Renamed');
   assert.deepEqual(asked.slice(-2), [300, 0]);
   await until(() => page.locator('nav li[data-room]').count().then(n => n === 1), 'one room listed');
+});
+
+// What got no answer goes again under the key it had, for the daemon to take it once; the same word said anew has its own.
+test('a message sent again after no answer keeps its key', async t => {
+  const {d, page, posts} = await crew(t);
+  const keys = () => d.sent.filter(x => x.path === '/api/post').map(x => x.body.once);
+  d.on['/api/post'] = () => [502, 'gone'];
+  const send = () => page.evaluate(() => post('msg', {text: 'yes'}));
+  assert.equal(await send(), false);
+  delete d.on['/api/post'];
+  assert.equal(await send(), true);
+  assert.equal(await send(), true);
+  const [a, b, c] = keys();
+  assert.ok(a && a === b && c && c !== a, keys().join());
+  assert.equal(posts().length, 3);
 });

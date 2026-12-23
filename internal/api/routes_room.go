@@ -90,11 +90,14 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 		// A guest's agent out is the guest let out, one already out too: peers.json may have failed to say so then.
 		return map[string]bool{"ok": true}, cmp.Or(err, d.peers.DropGuest(q.Room, pub))
 	}))
-	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q store.PostReq) (any, error) {
+	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q struct {
+		store.PostReq
+		Once string `json:"once"`
+	}) (any, error) {
 		if fromUI(r) {
 			q.As = ""
 		}
-		v, err := s.Post(q)
+		v, err := d.posted.once(q.Once, func() (store.View, error) { return s.Post(q.PostReq) })
 		if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
 			return nil, status{http.StatusConflict, err}
 		}
@@ -157,6 +160,38 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			}
 		})
 	})
+}
+
+// posted: what the page wrote lately, by the key it sent with it. A browser whose connection broke before the answer
+// sends a POST again by itself, and its person after it: one message, not three. None outlives a restart.
+type posted struct {
+	mu    sync.Mutex
+	views map[string]store.View
+	keys  []string // oldest first, to forget the oldest
+}
+
+func (p *posted) once(key string, post func() (store.View, error)) (store.View, error) {
+	if key == "" {
+		return post()
+	}
+	p.mu.Lock() // the second waits for the first: they are one person's
+	defer p.mu.Unlock()
+	if v, ok := p.views[key]; ok {
+		return v, nil
+	}
+	v, err := post()
+	if err != nil {
+		return v, err
+	}
+	if p.views == nil {
+		p.views = map[string]store.View{}
+	}
+	p.views[key], p.keys = v, append(p.keys, key)
+	if len(p.keys) > 200 {
+		delete(p.views, p.keys[0])
+		p.keys = p.keys[1:]
+	}
+	return v, nil
 }
 
 // roomLines: the rooms as the page's list last had them, and when each came to be so. The page reads the list on every

@@ -662,6 +662,26 @@ func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	}
 }
 
+// A browser sends a POST again when the connection breaks before the answer: the message lands once.
+func TestAMessageSentAgainLandsOnce(t *testing.T) {
+	d, c := startTest(t)
+	send := func(once, text string) (v store.View) {
+		t.Helper()
+		if err := c.Post("/api/post", map[string]any{"room": "r", "kind": "msg", "body": map[string]string{"text": text}, "once": once}, &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	if a, b := send("k1", "hi"), send("k1", "hi"); a.ID != b.ID {
+		t.Fatalf("%s and %s", a.ID, b.ID)
+	}
+	send("k2", "hi") // the same word said again on purpose
+	send("", "hi")   // a tool's, with no key
+	if got := storetest.Texts(d.Store, "r"); strings.Count(got, "hi") != 3 {
+		t.Fatalf("room: %s", got)
+	}
+}
+
 // A page that has the list is sent the rooms that changed since, and all of them when its word is from before a restart.
 func TestTheListComesAsWhatChanged(t *testing.T) {
 	d, c := startTest(t)

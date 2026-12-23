@@ -70,10 +70,11 @@ type Daemon struct {
 		sync.Mutex
 		at map[string]time.Time
 	}
-	spent agent.Spend
-	lines roomLines
-	push  *pusher
-	auth  *auth
+	spent  agent.Spend
+	lines  roomLines
+	posted posted
+	push   *pusher
+	auth   *auth
 
 	schemeMu   sync.Mutex // the last scheme built, kept a little: it walks the disk
 	schemeRoot string
