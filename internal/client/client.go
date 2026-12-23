@@ -32,9 +32,9 @@ type Client struct {
 	waits bool // a request that finds the daemon gone, stopped or restarting, waits it out or starts it
 }
 
-// ManagedWait is how long a client waits for a managed daemon to come back;
-// launchd waits 10 s between restarts.
-var ManagedWait = 15 * time.Second
+// ManagedWait is how long a client waits for a managed daemon to come back: launchd gives the one it stops 5 s to go,
+// starts a replaced binary 10 s after its first spawn fails, and the daemon then reads its journal.
+var ManagedWait = 20 * time.Second
 
 // Socket talks to the daemon's socket, starting nothing.
 func Socket(dir string) *Client {
