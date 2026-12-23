@@ -20,12 +20,19 @@ import (
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
+// open opens the loops; the test's end waits for them, or one still writing loops.json would have its folder go from under it.
+func open(t *testing.T, ctx context.Context, s *store.Store, dir string) (*Loops, error) {
+	l, err := Open(ctx, s, dir)
+	t.Cleanup(func() { l.Wait(5 * time.Second) })
+	return l, err
+}
+
 func startTestLoop(t *testing.T, s *store.Store, dir string, ctx context.Context) (*Loops, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the test command is sh")
 	}
-	l, err := Open(ctx, s, dir)
+	l, err := open(t, ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +193,7 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	startTestLoop(t, s, dir, ctx)
 	nextText(t, sb)
 	down() // the daemon goes down: the loop pauses, it does not end
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil || len(l.List()) != 1 {
 		t.Fatalf("after restart: %v %v", err, l.List())
 	}
@@ -211,7 +218,7 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +241,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	s := storetest.Open(t, dir)
 	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	ctx, down := context.WithCancel(t.Context())
-	l, err := Open(ctx, s, dir)
+	l, err := open(t, ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +272,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	}
 	down()
 	l.Wait(5 * time.Second)
-	l, err = Open(t.Context(), s, dir)
+	l, err = open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +293,7 @@ func TestLoopCommandWritesAsTheLoop(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +392,7 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +430,7 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -476,7 +483,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +561,7 @@ func TestLoopToolsAndRepoint(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -588,7 +595,7 @@ func TestLoopRunsOnPastANULInItsReport(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -614,7 +621,7 @@ func TestLoopKeepsItsPaceOverARestart(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	ctx, down := context.WithCancel(t.Context())
-	l, err := Open(ctx, s, dir)
+	l, err := open(t, ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -647,14 +654,14 @@ func TestLoopKeepsItsPaceOverARestart(t *testing.T) {
 	was, _ := os.Stat(l.path)
 	ctx, down = context.WithCancel(t.Context())
 	down() // the file as Open leaves it, no loop running to write it
-	if l, err = Open(ctx, s, dir); err != nil {
+	if l, err = open(t, ctx, s, dir); err != nil {
 		t.Fatal(err)
 	}
 	l.Wait(5 * time.Second)
 	if now, _ := os.Stat(l.path); !os.SameFile(was, now) {
 		t.Fatal("Open wrote loops.json again, a loop at a time")
 	}
-	if l, err = Open(t.Context(), s, dir); err != nil {
+	if l, err = open(t, t.Context(), s, dir); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "the overdue loop's run", func() bool { return runs("b") == "x\nx\n" })
@@ -674,7 +681,7 @@ func TestLoopHearsWhatCameWhileTheDaemonWasDown(t *testing.T) {
 	s := storetest.Open(t, dir)
 	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "warm"})
 	ctx, down := context.WithCancel(t.Context())
-	l, err := Open(ctx, s, dir)
+	l, err := open(t, ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -697,10 +704,50 @@ func TestLoopHearsWhatCameWhileTheDaemonWasDown(t *testing.T) {
 	l.Wait(5 * time.Second)
 	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@asked check"})
 	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@stopped stop"})
-	if l, err = Open(t.Context(), s, dir); err != nil {
+	if l, err = open(t, t.Context(), s, dir); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Eventually(t, "the look asked for and the stop", func() bool {
 		return len(l.List()) == 2 && ran() == "asked asked1 left stopped"
 	})
+}
+
+// A loop hears what is said to it while its command runs: a stop cuts the
+// run, not waits out its hours; looks asked for meanwhile are one more run.
+func TestLoopHearsWhileItRuns(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, gate := filepath.Join(t.TempDir(), "runs"), filepath.Join(t.TempDir(), "gate")
+	ran := func(want string) func() bool {
+		return func() bool { b, _ := os.ReadFile(runs); return string(b) == want }
+	}
+	cmd := "echo x$CREW_ASKED >> " + runs + "; until [ -e " + gate + " ]; do sleep 0.02; done"
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the first run", ran("x\n"))
+	for range 3 {
+		storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	}
+	os.WriteFile(gate, nil, 0o600)
+	storetest.Eventually(t, "the look asked for meanwhile", ran("x\nx1\n"))
+	time.Sleep(200 * time.Millisecond)
+	if !ran("x\nx1\n")() {
+		t.Fatal("three asks were more than one look")
+	}
+	os.Remove(gate)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.Eventually(t, "the run to stop", ran("x\nx1\nx1\n"))
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci stop"})
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "canceled" || task.Text != "stopped by alice" {
+		t.Fatalf("task %+v", task)
+	}
 }

@@ -20,7 +20,7 @@ import (
 func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestLoopReportsPastAGrandchildHoldingStdout(t *testing.T) {
 func TestLoopStopKillsGrandchildren(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
-	l, err := Open(t.Context(), s, dir)
+	l, err := open(t, t.Context(), s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	ctx, stop := context.WithCancel(t.Context())
-	l, err := Open(ctx, s, dir)
+	l, err := open(t, ctx, s, dir)
 	if err != nil {
 		t.Fatal(err)
 	}

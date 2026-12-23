@@ -384,6 +384,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			asked = true
 		case v.Kind == "msg" && isStop(v) && l.s.Ours(v.From):
 			stopped = errors.New("stopped by " + v.From)
+			lr.stop(stopped) // a run under way is cut
 		default:
 			asked = true
 		}
@@ -446,8 +447,21 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		l.mu.Lock()
 		cur := lr.Loop // Repoint may change its command meanwhile
 		l.mu.Unlock()
-		out, failed := l.exec(ctx, cur, asked)
+		// What is said meanwhile is heard at once: a stop cuts the run, a look
+		// asked for comes right after it, once for all who asked.
+		var out string
+		var failed bool
+		ended, by := make(chan struct{}), asked
 		asked = false
+		go func() { out, failed = l.exec(ctx, cur, by); close(ended) }()
+		for on := true; on; {
+			select {
+			case <-ended:
+				on = false
+			case v, ok := <-sb.C:
+				hear(v, ok)
+			}
+		}
 		// Stopped, the run was cut and says nothing; the daemon going down let
 		// it end, and its report is said (the watcher has kept what it saw),
 		// unless Wait gave up on it.
@@ -519,6 +533,9 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			return
 		}
 		wait = min(next, time.Until(time.UnixMilli(cur.Ends))) // a backoff pause ends with --max
+		if asked {
+			wait = 0
+		}
 	}
 }
 
@@ -564,12 +581,15 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 }
 
 func (l *Loops) finish(lr *loopRun, state, text string, notify bool) {
+	l.mu.Lock()
+	lp := lr.Loop // Repoint may write it meanwhile
+	l.mu.Unlock()
 	if notify {
-		if _, err := l.post(lr.Loop, "msg", fold.MsgBody{Text: "loop stopped: " + text, To: lr.To}); err != nil {
+		if _, err := l.post(lp, "msg", fold.MsgBody{Text: "loop stopped: " + text, To: lp.To}); err != nil {
 			log.Printf("loop %s: %v", lr.Name, err)
 		}
 	}
-	if _, err := l.post(lr.Loop, "task", fold.TaskBody{Task: lr.Task, State: state, Text: text}); err != nil {
+	if _, err := l.post(lp, "task", fold.TaskBody{Task: lp.Task, State: state, Text: text}); err != nil {
 		log.Printf("loop %s: %v", lr.Name, err)
 	}
 	if err := l.s.Leave(lr.Room, lr.Name); err != nil { // done: off the room's list
