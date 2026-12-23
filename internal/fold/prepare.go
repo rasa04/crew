@@ -31,6 +31,8 @@ type BusyError struct {
 	Note   string
 	Room   string   // where it was taken, when that is not the room asked
 	Ahead  []string // who is in line before the one refused
+
+	Unqueued error // why the one refused is in no line, when it is not: a full disk
 }
 
 // Clock: a moment as a line says it to one reading now: the time alone today, its day before it on another, its year
@@ -61,7 +63,10 @@ func (e *BusyError) Error() string {
 	if e.Note != "" {
 		s += " (" + e.Note + ")"
 	}
-	if len(e.Ahead) > 0 {
+	switch {
+	case e.Unqueued != nil: // its turn will not come
+		s += "; you are not in line for it, ask again later: " + e.Unqueued.Error()
+	case len(e.Ahead) > 0:
 		s += "; in line before you: " + strings.Join(e.Ahead, ", ") + "; you hear when it is your turn"
 	}
 	return s

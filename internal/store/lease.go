@@ -174,8 +174,8 @@ func (s *Store) letPass(r *fold.Rec) (res string, w fold.Spot) {
 
 // queue puts one refused res in line, as asked in roomName: asking again
 // keeps its place, and is written only from another room, which then hears
-// its turn. It answers who is ahead; s.mu is held.
-func (s *Store) queue(id *fold.Ident, roomName, res string) []string {
+// its turn. It answers who is ahead, and why it is in no line when it is not; s.mu is held.
+func (s *Store) queue(id *fold.Ident, roomName, res string) (names []string, err error) {
 	s.settle(res) // a turn of its own that passed is let go: it goes to the back
 	t := s.fold.TurnOf(res, s.now().UnixMilli())
 	ahead := t.Line[max(t.Head, 0):]
@@ -185,7 +185,6 @@ func (s *Store) queue(id *fold.Ident, roomName, res string) []string {
 		s.told[res] = was
 	}
 	if room := s.fold.Room(roomName); i < 0 || ahead[i].Room != room {
-		var err error
 		if room == nil {
 			room, err = s.createRoom(roomName, id)
 		}
@@ -202,12 +201,13 @@ func (s *Store) queue(id *fold.Ident, roomName, res string) []string {
 	}
 	if i < 0 {
 		i = len(ahead)
+	} else { // where it waited it waits on
+		err = nil
 	}
-	var names []string
 	for _, w := range ahead[:i] {
 		names = append(names, s.fold.Name(w.Pub))
 	}
-	return names
+	return names, err
 }
 
 // released settles the line for the resource a new entry takes, releases or

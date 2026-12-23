@@ -179,7 +179,7 @@ func (s *Store) Post(q PostReq) (View, error) {
 	}
 	room, body, err := s.fold.Prepare(id, q.Kind, q.Room, q.Body, s.now().UnixMilli())
 	if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
-		busy.Ahead = s.queue(id, strings.TrimSpace(q.Room), busy.Res)
+		busy.Ahead, busy.Unqueued = s.queue(id, strings.TrimSpace(q.Room), busy.Res)
 	}
 	if err != nil {
 		return View{}, err

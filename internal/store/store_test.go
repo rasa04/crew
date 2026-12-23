@@ -1314,6 +1314,32 @@ func told1(sb *Sub) (out []string) {
 	return out
 }
 
+// A place in line that could not be written down (a full disk) is no place: the one refused hears so, or it would wait
+// for a turn that never comes.
+func TestRefusedLeaseSaysWhenItIsInNoLine(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	mustPost(t, s, "", "r", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
+	feed := filepath.Join(s.dir, "rooms", s.fold.Room("r").ID, s.fold.PubOf("bot")+".jsonl")
+	if err := os.Mkdir(feed, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ask := func() string {
+		_, err := tryPost(s, "bot", "r", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
+		if busy := (*fold.BusyError)(nil); !errors.As(err, &busy) {
+			t.Fatalf("not a busy lease: %v", err)
+		}
+		return err.Error()
+	}
+	if err := ask(); !strings.Contains(err, "you are not in line") {
+		t.Fatalf("it takes itself for one in line: %s", err)
+	}
+	os.Remove(feed)
+	if err := ask(); strings.Contains(err, "you are not in line") {
+		t.Fatalf("in line, and told it is not: %s", err)
+	}
+}
+
 // A lease that ran out while the machine slept is told of within a minute of its waking, in the order of the line: the
 // timer's clock had stood still, and by the wall's each turn had come and gone with nobody told.
 func TestLeaseLineGoesOnAfterASleep(t *testing.T) {
