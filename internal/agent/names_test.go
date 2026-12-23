@@ -59,6 +59,7 @@ func TestAgentsComeOutEven(t *testing.T) {
 }
 
 func TestReuseTakesAnIdleAgentOfCrew(t *testing.T) {
+	clear(lent.at) // an earlier run's (-count)
 	dir := t.TempDir()
 	for _, x := range [][2]string{{"anna", ""}, {"boris", "default"}, {"gleb", "default"}, {"vera", "auditor"}} {
 		display, gender, role := strings.ToUpper(x[0]), "she", x[1]
