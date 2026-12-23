@@ -131,13 +131,13 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree b
 	if noHistory && !invite { // a guest's Crew takes the room's feeds whole
 		sh.From = time.Now().UnixMilli()
 	}
+	if err := d.listenShares(); err != nil { // before the link is kept: one that did not open is none
+		return Share{}, nil, err
+	}
 	d.shareMu.Lock()
 	d.shares = append(d.shares, sh)
 	d.saveShares()
 	d.shareMu.Unlock()
-	if err := d.listenShares(); err != nil {
-		return Share{}, nil, err
-	}
 	var urls []string
 	hosts := d.hosts()
 	if invite {

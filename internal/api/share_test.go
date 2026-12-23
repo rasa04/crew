@@ -112,6 +112,24 @@ func TestLinksAreListedWhileTheFirstOpens(t *testing.T) {
 	wg.Wait()
 }
 
+// A link the port did not let open is not left live: it would start working at the daemon's next start.
+func TestLinkThatDidNotOpenIsNoLink(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	t.Setenv("CREW_SHARE_ADDR", ln.Addr().String())
+	d, c := startTest(t)
+	c.Write("", "open", "msg", fold.MsgBody{Text: "hi"})
+	if err := c.Post("/api/share", map[string]any{"room": "open"}, nil); err == nil {
+		t.Fatal("a link with its port taken")
+	}
+	if ls := d.liveShares(false); len(ls) != 0 {
+		t.Fatalf("left behind: %+v", ls)
+	}
+}
+
 func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
