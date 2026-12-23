@@ -103,8 +103,8 @@ func (n *Node) routes() http.Handler {
 	// The heads answer is signed over the request's own signature, so the
 	// dialer knows it reached the key it meant to before pushing anything.
 	mux.HandleFunc("GET /peer/heads", func(w http.ResponseWriter, r *http.Request) {
-		pos := s.Pos() // before the heads: one written between the two is in both, the other way it would be in neither
-		heads := s.Heads()
+		peer, _ := r.Context().Value(peerKey{}).(string)
+		heads, pos := s.HeadsFor(peer)
 		carried := func(string) bool { return true }
 		if sc := scopeOf(r); sc != nil {
 			maps.DeleteFunc(heads, func(id string, _ map[string]uint64) bool { return sc.rooms[id] == "" })
@@ -195,11 +195,11 @@ func (n *Node) routes() http.Handler {
 		peer := r.Context().Value(peerKey{}).(string)
 		lines := bytes.Split(body, []byte{'\n'})
 		var err error
-		if sc := scopeOf(r); sc != nil { // a guest brings their own and their agent's entries to their room, nothing else
+		if sc := scopeOf(r); sc != nil { // a guest brings their own and their agent's entries to their room, and this device's that it lost, nothing else
 			n := len(lines)
 			lines = slices.DeleteFunc(lines, func(l []byte) bool {
 				f := journal.FeedOfLine(l)
-				return len(bytes.TrimSpace(l)) > 0 && (sc.rooms[f[0]] == "" || !sc.authors[f[1]])
+				return len(bytes.TrimSpace(l)) > 0 && (sc.rooms[f[0]] == "" || !sc.authors[f[1]] && !s.Signs(f[1]))
 			})
 			if len(lines) < n {
 				err = errors.New("entries outside the guest's room or not theirs")

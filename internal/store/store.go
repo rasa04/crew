@@ -61,6 +61,12 @@ type Store struct {
 	fsync  func(*os.File) error
 	closed bool // its files may be the next daemon's already: nothing is written
 
+	began    uint64                     // how many entries it had when it was opened
+	met      map[string]bool            // peers whose heads were compared since (HeadsFor)
+	moved    map[string]string          // an entry said again (rejoin) → its new id
+	rejoined map[string]string          // a feed made one again → the peer whose way it took
+	doubt    map[string]map[string]bool // a peer → this device's own feeds that part from its (HeadsFor)
+
 	waitsMu   sync.Mutex // one waits.json write at a time
 	waitsLast []byte     // what it last wrote
 }
@@ -119,6 +125,7 @@ func Open(dir string, t Trust) (*Store, error) {
 		return nil, err
 	}
 	s.order = f
+	s.began = uint64(len(s.all))
 	s.loadWaits() // it may write: a turn let pass
 	s.loadOrchestrator()
 	return s, nil

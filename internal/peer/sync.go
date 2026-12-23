@@ -333,7 +333,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom))
 	})
 	var feedErr error // the first feed that would not sync; the rest go on, and its live entries wait for another round
-	local := s.Heads()
+	local, _ := s.HeadsFor(p.conf.Pub)
 	for room, authors := range remote.Heads {
 		if !p.carriesRoom(room) {
 			continue
@@ -360,11 +360,14 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
+					if have > 0 { // the peer's own, and it went another way there: this entry tells it, and it makes one of the two
+						p.push(ctx, s.FeedAfter(room, author, have-1, 1))
+					}
 					break
 				}
 				next := have + uint64(len(lines)) // a feed's lines run on from seq have+1
 				if !in.holds(feed) {
-					next = s.Heads()[room][author]
+					next = min(next, s.Heads()[room][author])
 				}
 				if next == have {
 					break
@@ -388,7 +391,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			continue
 		}
 		for author, seq := range authors {
-			if p.conf.Room != "" && !s.LetIn(room, author) {
+			if p.conf.Room != "" && !s.LetIn(room, author) && !s.HostSigns(room, author) {
 				continue // the guest's own business there: their orchestrator put the room away
 			}
 			for theirs := remote.Heads[room][author]; theirs < seq; {
@@ -397,6 +400,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					break
 				}
 				if err := out.take(lines); errors.As(err, new(*refused)) {
+					if strings.Contains(err.Error(), "fork") {
+						s.Doubt(p.conf.Pub, room, author)
+					}
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
 					break

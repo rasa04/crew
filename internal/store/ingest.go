@@ -35,6 +35,10 @@ const MaxPeerBody = blob.MaxSize + 1<<20
 func (s *Store) Heads() map[string]map[string]uint64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.heads()
+}
+
+func (s *Store) heads() map[string]map[string]uint64 {
 	out := map[string]map[string]uint64{}
 	for id, r := range s.fold.Rooms {
 		m := map[string]uint64{}
@@ -91,8 +95,24 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		deaf     = map[string][]fold.Spot{}            // waiters here another device let pass, told of no turn
 		held     map[*fold.Room]map[string]*fold.Lease // own leases before this batch, in every room: one may lose to another room's
 	)
-	for _, line := range lines {
+	hold := func() {
+		if held == nil {
+			held = map[*fold.Room]map[string]*fold.Lease{}
+			for _, room := range s.fold.Rooms {
+				held[room] = s.fold.OwnLeases(room, s.now().UnixMilli())
+			}
+		}
+	}
+	for i, line := range lines {
 		r, err := s.ingestLine(line, via)
+		if f := (*forked)(nil); errors.As(err, &f) && s.keys[f.author] != nil {
+			var back []*fold.Rec
+			if back, err = s.rejoin(f, lines[i:], via); len(back) > 0 {
+				hold()
+				fresh = append(fresh, back...)
+				dirty[f.room] = true
+			}
+		}
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -104,12 +124,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 		fresh = append(fresh, r)
 		written[s.feedPath(r.Room.ID, r.Author)] = true
-		if held == nil {
-			held = map[*fold.Room]map[string]*fold.Lease{}
-			for _, room := range s.fold.Rooms {
-				held[room] = s.fold.OwnLeases(room, s.now().UnixMilli())
-			}
-		}
+		hold()
 		if res, w := s.letPass(r); res != "" {
 			deaf[res] = append(deaf[res], w)
 		}
@@ -235,11 +250,15 @@ func (s *Store) ingestLine(line []byte, via string) (*fold.Rec, error) {
 		return nil, fmt.Errorf("feed %s/%s is damaged", e.Room, journal.Short(e.Author))
 	case e.Seq <= head.Seq:
 		if e.Seq > 0 && e.Seq <= uint64(len(head.Recs)) && head.Recs[e.Seq-1].ID != id { // in bounds whatever slips: a daemon that panics syncs nothing
-			return nil, fmt.Errorf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, journal.Short(e.Author), e.Seq)
+			return nil, &forked{room, e.Author, e.Seq, fmt.Sprintf("feed %s/%s forked at seq %d: was a copy of ~/.crew used on two devices?", e.Room, journal.Short(e.Author), e.Seq)}
 		}
 		return nil, nil
 	case e.Seq != head.Seq+1 || e.Prev != head.ID:
-		return nil, fmt.Errorf("feed %s/%s: got seq %d after %d, or a fork", e.Room, journal.Short(e.Author), e.Seq, head.Seq)
+		off := fmt.Sprintf("feed %s/%s: got seq %d after %d, or a fork", e.Room, journal.Short(e.Author), e.Seq, head.Seq)
+		if e.Seq == head.Seq+1 {
+			return nil, &forked{room, e.Author, e.Seq, off}
+		}
+		return nil, errors.New(off)
 	}
 	return s.commit(room, e, id, append(bytes.Clone(line), '\n'), via, false) // Ingest syncs the feed once a batch
 }

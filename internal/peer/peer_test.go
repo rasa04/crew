@@ -1004,3 +1004,85 @@ func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
 		}
 	}
 }
+
+// A device put back from an older copy of ~/.crew that was written to before the other one was on: whichever of the two
+// dials, and whoever holds the longer way of a feed, both have it all in the end. So does a guest, who gives the host's
+// lost words back.
+func TestWhatAnOlderCopyLostComesBack(t *testing.T) {
+	defer func(first, most time.Duration) { lagFirst, lagMost = first, most }(lagFirst, lagMost)
+	lagFirst, lagMost = 20*time.Millisecond, 50*time.Millisecond
+	for _, c := range []struct {
+		name      string
+		dials     bool // the one put back
+		guest     bool // the other is a guest of its room
+		lost, new int
+	}{
+		{"it listens", false, false, 3, 1},
+		{"it listens, more said since", false, false, 1, 3},
+		{"it listens, as much said since", false, false, 2, 2},
+		{"it dials", true, false, 3, 1},
+		{"it dials, as much said since", true, false, 2, 2},
+		{"it dials, more said since", true, false, 1, 3},
+		{"a guest dials it", false, true, 3, 1},
+		{"a guest dials it, more said since", false, true, 1, 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, old, otherDir := t.TempDir(), t.TempDir(), t.TempDir()
+			was, other := storetest.Open(t, dir), storetest.Open(t, otherDir)
+			storetest.MustPost(t, was, "", "r1", "msg", fold.MsgBody{Text: "before"})
+			if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"before"}
+			for i := range c.lost {
+				want = append(want, fmt.Sprint("lost", i))
+				storetest.MustPost(t, was, "", "r1", "msg", fold.MsgBody{Text: want[len(want)-1]})
+			}
+			if _, err := other.Ingest(storetest.Lines(was), was.OwnerKey()); err != nil {
+				t.Fatal(err)
+			}
+			var trust store.Trust
+			if !c.guest {
+				trust.Devices = []string{other.OwnerKey()}
+			}
+			is, err := store.Open(old, trust)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer is.Close()
+			for i := range c.new {
+				want = append(want, fmt.Sprint("new", i))
+				storetest.MustPost(t, is, "", "r1", "msg", fold.MsgBody{Text: want[len(want)-1]})
+			}
+			from, fromDir, at, atDir, room := other, otherDir, is, old, ""
+			if c.dials {
+				from, fromDir, at, atDir = is, old, other, otherDir
+			}
+			n := New(at, atDir)
+			h := peerAuth(n.routes(), func(k string) (*scope, bool) { return nil, k == from.OwnerKey() })
+			if c.guest {
+				bot, _ := other.Join("bot")
+				other.Host("r1", is.OwnerKey(), "bot")
+				n.guests = []Guest{{Pub: other.OwnerKey(), Agent: bot, Room: "r1"}}
+				h, room = n.GuestHandler(), "r1"
+			}
+			srv := httptest.NewServer(h)
+			defer srv.Close()
+			p := newPeerClient(from, fromDir, Dial{Addr: srv.Listener.Addr().String(), Pub: at.OwnerKey(), Room: room})
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for ctx.Err() == nil {
+					p.syncOnce(ctx, func(func(*State)) {})
+				}
+			}()
+			defer func() { cancel(); <-done }()
+			has := func(s *store.Store) bool {
+				got := storetest.Texts(s, "r1") + "|"
+				return !slices.ContainsFunc(want, func(w string) bool { return strings.Count(got, ":"+w+"|") != 1 })
+			}
+			storetest.Eventually(t, "both to have it all", func() bool { return has(is) && has(other) })
+		})
+	}
+}
