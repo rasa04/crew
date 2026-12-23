@@ -92,8 +92,12 @@ func TestBusySavedAsItChanges(t *testing.T) {
 	b.Set("brief", 100*time.Millisecond) // runs out while the daemon is down
 	time.Sleep(150 * time.Millisecond)
 	var back Busy // the daemon killed: no save on stop
-	back.Load(p)
 	got := back.List()
+	for end := time.Now().Add(20 * time.Second); len(got) != 2 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		back = Busy{}
+		back.Load(p)
+		got = back.List()
+	}
 	if _, ok := got["b"]; !ok || len(got) != 2 || back.Contexts()["a"] != (ContextUse{10, 100}) {
 		t.Fatalf("after a kill: busy %v, ctx %v; want a and b alone", got, back.Contexts())
 	}

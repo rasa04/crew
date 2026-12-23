@@ -453,7 +453,7 @@ func TestLeaveEndsWatchTillJoin(t *testing.T) {
 	}
 	select {
 	case <-ended:
-	case <-time.After(2 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the watch outlived its leave")
 	}
 	if d.Store.HeldElsewhere("orchestrator", me+1) {
@@ -501,7 +501,7 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 		if len(vs) != 1 || !strings.Contains(client.Line(vs[0]), "alice → bot: build done") {
 			t.Fatalf("got %+v", vs)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("wait did not wake up")
 	}
 
@@ -747,7 +747,7 @@ func TestManagedDaemonWaitsForTheLock(t *testing.T) {
 		if d != nil {
 			d.Close()
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("did not take the lock once it was free")
 	}
 }

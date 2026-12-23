@@ -56,7 +56,7 @@ func TestTwoDevicesSync(t *testing.T) {
 		if len(vs) != 1 || !strings.Contains(string(vs[0].Body), "ping from b") {
 			t.Fatalf("bot got %+v", vs)
 		}
-	case <-time.After(6 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("bot on a was not woken by b")
 	}
 

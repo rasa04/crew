@@ -215,7 +215,7 @@ func (f *fakePush) next() (notice, bool) {
 	select {
 	case n := <-f.got:
 		return n, true
-	case <-time.After(2 * time.Second):
+	case <-time.After(20 * time.Second):
 		return notice{}, false
 	}
 }
@@ -274,13 +274,11 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	f.status.Store(http.StatusGone)
 	p.notify("perm:naina:2", "perm", "naina", "", still)
 	f.next()
-	time.Sleep(100 * time.Millisecond)
-	p.mu.Lock()
-	left := len(p.subs)
-	p.mu.Unlock()
-	if left != 0 {
-		t.Fatal("a subscription its service forgot (410) is kept")
-	}
+	storetest.Eventually(t, "a subscription its service forgot (410) dropped", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return len(p.subs) == 0
+	})
 }
 
 // A notice the network or the service did not take goes again; one it refused does not, nor one the human has looked since.

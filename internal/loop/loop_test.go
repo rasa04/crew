@@ -47,6 +47,9 @@ func startTestLoop(t *testing.T, s *store.Store, dir string, ctx context.Context
 	return l, state
 }
 
+// How long a loop's word is waited for: one that must not come, a run taking milliseconds, and one that must.
+const quiet, news = 400 * time.Millisecond, 20 * time.Second
+
 func nextText(t *testing.T, sb *store.Sub) string {
 	t.Helper()
 	select {
@@ -54,7 +57,7 @@ func nextText(t *testing.T, sb *store.Sub) string {
 		var b fold.MsgBody
 		json.Unmarshal(v.Body, &b)
 		return b.Text
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("no report from the loop")
 	}
 	return ""
@@ -62,7 +65,7 @@ func nextText(t *testing.T, sb *store.Sub) string {
 
 func waitGone(t *testing.T, l *Loops) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the loop did not stop")
 		}
@@ -97,7 +100,7 @@ func TestLoopReportsChangesUntilDone(t *testing.T) {
 	// "~ " news goes to the room without waking anyone.
 	os.WriteFile(state, []byte("~ opened · pipeline running again\n"), 0o600)
 	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		st, _ := s.RoomState("r", 50)
 		if last := st.Entries[len(st.Entries)-1]; last.From == "ci" && strings.Contains(string(last.Body), `"opened · pipeline running again"`) {
 			if strings.Contains(string(last.Body), `"to"`) {
@@ -131,7 +134,7 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 	s := storetest.Open(t, dir)
 	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
 	l, state := startTestLoop(t, s, dir, t.Context())
-	said := func() (fold.MsgBody, bool) {
+	said := func(within time.Duration) (fold.MsgBody, bool) {
 		t.Helper()
 		for {
 			select {
@@ -140,21 +143,21 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
 					return b, true
 				}
-			case <-time.After(400 * time.Millisecond): // a run takes milliseconds
+			case <-time.After(within):
 				return fold.MsgBody{}, false
 			}
 		}
 	}
 	check := func() { storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"}) }
-	said()
+	said(news)
 	os.Remove(state)
 	check()
-	if b, ok := said(); ok { // a blip
+	if b, ok := said(quiet); ok { // a blip
 		t.Fatalf("a short failure said %+v", b)
 	}
 	os.WriteFile(state, nil, 0o600)
 	check()
-	if b, ok := said(); ok {
+	if b, ok := said(quiet); ok {
 		t.Fatalf("back after a blip with nothing new %+v", b)
 	}
 
@@ -163,11 +166,11 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 	l.mu.Unlock()
 	os.Remove(state)
 	check()
-	if b, _ := said(); !strings.HasPrefix(b.Text, "Не работает с ") || len(b.To) > 0 {
+	if b, _ := said(news); !strings.HasPrefix(b.Text, "Не работает с ") || len(b.To) > 0 {
 		t.Fatalf("error %+v", b)
 	}
 	check()
-	if b, ok := said(); ok {
+	if b, ok := said(quiet); ok {
 		t.Fatalf("the error said twice %+v", b)
 	}
 	if last := l.List()[0].Last; last != "opened · pipeline running" {
@@ -175,15 +178,15 @@ func TestLoopErrorKeepsLastReport(t *testing.T) {
 	}
 	os.WriteFile(state, []byte("opened · pipeline running\n"), 0o600)
 	check()
-	if b, _ := said(); b.Text != "opened · pipeline running" || len(b.To) > 0 {
+	if b, _ := said(news); b.Text != "opened · pipeline running" || len(b.To) > 0 {
 		t.Fatalf("the same report after an error %+v", b)
 	}
 	os.Remove(state)
 	check()
-	said()
+	said(news)
 	os.WriteFile(state, nil, 0o600)
 	check()
-	if b, _ := said(); b.Text != "Снова работает" || len(b.To) > 0 {
+	if b, _ := said(news); b.Text != "Снова работает" || len(b.To) > 0 {
 		t.Fatalf("back with nothing new %+v", b)
 	}
 }
@@ -289,7 +292,7 @@ func TestLoopRunCutAtItsTimeout(t *testing.T) {
 	if _, err := l.Start(Loop{Name: "long", Room: "r", Every: time.Hour, Timeout: 3 * time.Hour, Cmd: []string{"true"}}); err == nil {
 		t.Fatal("a 3h timeout taken")
 	}
-	for deadline := time.After(3 * time.Second); ; {
+	for deadline := time.After(20 * time.Second); ; {
 		select {
 		case v := <-room.C:
 			var b fold.MsgBody
@@ -394,7 +397,7 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 		}
 		return n
 	}
-	for deadline := time.Now().Add(5 * time.Second); said() == 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); said() == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("no first report")
 		}
@@ -407,7 +410,7 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 	if _, err := l.Start(lp); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); len(l.List()) == 0 || l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); len(l.List()) == 0 || l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the restarted loop never ran")
 		}
@@ -438,7 +441,7 @@ func TestLoopStartedAgainAfterItsTimeKeepsItsWord(t *testing.T) {
 	if got, err := l.Start(lp); err != nil || got.Last != "green" {
 		t.Fatalf("CREW_LAST of the loop started again: %q %v", got.Last, err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); l.List()[0].Ran == 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the loop started again never ran")
 		}
@@ -470,7 +473,7 @@ func TestLoopReadsCRLFAsLF(t *testing.T) {
 	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "(?m)^merged$", Cmd: []string{"sh", "-c", `printf 'merged\r\nmaster\r\n'`}}); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); len(l.List()) > 0; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("until never matched a CRLF line")
 		}
@@ -499,7 +502,7 @@ func TestLoopWatcherRepeatIsNews(t *testing.T) {
 				if v.From == "ci" && v.Kind == "msg" {
 					reports, done = reports+1, true
 				}
-			case <-time.After(3 * time.Second):
+			case <-time.After(20 * time.Second):
 				done = true
 			}
 		}
@@ -858,7 +861,7 @@ func TestLoopOfflineToAHostThatAnswers(t *testing.T) {
 		}
 		storetest.Eventually(t, "a run of "+sh, func() bool { _, err := os.Stat(runs); return err == nil })
 	}
-	said := func() string {
+	said := func(within time.Duration) string {
 		for {
 			select {
 			case v := <-room.C:
@@ -866,34 +869,34 @@ func TestLoopOfflineToAHostThatAnswers(t *testing.T) {
 				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
 					return b.Text
 				}
-			case <-time.After(400 * time.Millisecond):
+			case <-time.After(within):
 				return ""
 			}
 		}
 	}
 	lost := "echo 'нет связи с " + host + "' >&2; exit 1"
 	next(lost)
-	if got := said(); got != "" {
+	if got := said(quiet); got != "" {
 		t.Fatalf("offline said %q", got)
 	}
 	next(lost) // the host is back, the command does not see it
-	if got := said(); !strings.HasSuffix(got, ": нет связи с "+host) {
+	if got := said(news); !strings.HasSuffix(got, ": нет связи с "+host) {
 		t.Fatalf("broken said %q", got)
 	}
 	next("exit 0")
-	if got := said(); got != "Снова работает" {
+	if got := said(news); got != "Снова работает" {
 		t.Fatalf("back said %q", got)
 	}
 	next("echo boom >&2; exit 1")
-	if got := said(); !strings.HasSuffix(got, ": boom") {
+	if got := said(news); !strings.HasSuffix(got, ": boom") {
 		t.Fatalf("an error said %q", got)
 	}
 	next(lost)
-	if got := said(); got != "" {
+	if got := said(quiet); got != "" {
 		t.Fatalf("offline after an error said %q", got)
 	}
 	next("exit 0")
-	if got := said(); got != "Снова работает" {
+	if got := said(news); got != "Снова работает" {
 		t.Fatalf("back after a spell offline said %q", got)
 	}
 }

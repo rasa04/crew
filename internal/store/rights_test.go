@@ -302,7 +302,7 @@ func TestPeopleComeInAsAnAgentIsNamed(t *testing.T) {
 		go func() { known <- s.Known("eva") }()
 		select {
 		case <-known:
-		case <-time.After(5 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Error("the store is locked by one who waits for the file")
 		}
 		return nil

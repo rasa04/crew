@@ -387,7 +387,7 @@ func TestEndedSessionEndsItsStream(t *testing.T) {
 			if strings.Contains(rest, "after") {
 				t.Errorf("%s: the stream went on: %s", how, rest)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Errorf("%s: the stream is still open", how)
 		}
 	}

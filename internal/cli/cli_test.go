@@ -144,7 +144,7 @@ func TestWatchAsIsWhomItListensFor(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "nobody") || strings.Contains(err.Error(), "nobody,") {
 				t.Fatalf("%v CREW_AS=%s: %v", c.args, c.env, err)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatalf("%v CREW_AS=%s listened to everything", c.args, c.env)
 		}
 	}
@@ -167,7 +167,7 @@ func TestAskingHookDoesNotWaitForTheDaemon(t *testing.T) {
 	if err := Run([]string{"asking"}); err != nil {
 		t.Fatal(err)
 	}
-	if d := time.Since(t0); d > time.Second {
+	if d := time.Since(t0); d > 5*time.Second { // it would wait client.ManagedWait, 20 s
 		t.Fatalf("the hook waited %s for a daemon that is down", d)
 	}
 }
@@ -327,7 +327,7 @@ func TestPeerEditSeesTheManagedDaemonBack(t *testing.T) {
 	t.Setenv("CREW_MANAGED", "1")
 	next := make(chan *api.Daemon)
 	go func() { n, _ := api.Start(c.Dir); next <- n }() // waits for the lock
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(filepath.Join(c.Dir, "managed")); err == nil {
 			break
 		}
@@ -404,7 +404,7 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", names, err)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatalf("%s: the watch of names that left still listens", names)
 		}
 	}
@@ -471,7 +471,7 @@ func TestAnEventIsHeardOnceHandled(t *testing.T) {
 	}
 	goesOn := func(when string, pos uint64) {
 		t.Helper()
-		for end := time.Now().Add(3 * time.Second); d.Store.Resume("eva") != pos; time.Sleep(10 * time.Millisecond) {
+		for end := time.Now().Add(20 * time.Second); d.Store.Resume("eva") != pos; time.Sleep(10 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("%s, she would go on from %d, not %d", when, d.Store.Resume("eva"), pos)
 			}
@@ -523,7 +523,7 @@ func TestEventsDoNotWaitForWhatWasHeard(t *testing.T) {
 			if pos != want {
 				t.Fatalf("event %d, want %d", pos, want)
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatalf("event %d waits for the daemon to take what was heard", want)
 		}
 	}
@@ -531,7 +531,7 @@ func TestEventsDoNotWaitForWhatWasHeard(t *testing.T) {
 	for last := uint64(0); last != 5; {
 		select {
 		case last = <-told:
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatalf("told %d last, want 5", last)
 		}
 	}
@@ -622,7 +622,7 @@ func TestWatchUnknownNameFails(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "no-such") {
 			t.Fatalf("err %v", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("watch of an unknown name listens to nothing")
 	}
 }

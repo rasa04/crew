@@ -396,7 +396,7 @@ func TestLoopsSayWhyOneIsLate(t *testing.T) {
 	humanShell(t, c)
 	expect(t, ": hi", "send", "r", "hi")
 	expect(t, "loop far in r", "loop", "r", "far", "--", "sh", "-c", "echo 'crew: нет связи с 127.0.0.1:1' >&2; exit 1")
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		var all []loop.Loop
 		if c.Get("/api/loops", &all); len(all) == 1 && all[0].Offline != "" {
 			break
@@ -439,7 +439,7 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 		if err == nil {
 			t.Fatal("a command that is not there: no word of it")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Error("a command that is not there listens")
 	}
 	go on(cmd)
@@ -450,7 +450,7 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy", To: []string{"eva"}})
 	time.Sleep(300 * time.Millisecond) // it has tried by now
 	os.Rename(cmd+".new", cmd)
-	for end := time.Now().Add(4 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if b, _ := os.ReadFile(heard); strings.Contains(string(b), "deploy") {
 			break
 		} else if time.Now().After(end) {

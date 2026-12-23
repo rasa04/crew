@@ -25,6 +25,7 @@ import (
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // TestMain lets client.Dial start this binary as the daemon, as it starts
@@ -315,7 +316,7 @@ func TestMCPAnswersBeforeTheDaemonIsUp(t *testing.T) {
 		os.Stdin, os.Stdout = stdin, stdout
 	}()
 	lines := bufio.NewScanner(out)
-	out.SetReadDeadline(time.Now().Add(5 * time.Second)) // the daemon itself is waited for longer
+	out.SetReadDeadline(time.Now().Add(20 * time.Second)) // the daemon itself is waited for longer
 	fmt.Fprintln(in, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
 	if !lines.Scan() || !strings.Contains(lines.Text(), "serverInfo") {
 		t.Fatalf("with no daemon, initialize got %q, %v", lines.Text(), lines.Err())
@@ -586,17 +587,17 @@ func TestMCPRefusesAnArgumentItDoesNotTake(t *testing.T) {
 // A wait its human interrupted takes nothing with it: it went on to its end, and what came meanwhile went into a reply
 // no one read.
 func TestMCPCancelledWaitLosesNoEvent(t *testing.T) {
-	_, c := startTest(t)
+	d, c := startTest(t)
 	var out bytes.Buffer
 	m := &mcpServer{c: c, out: &out}
 	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"join","arguments":{"name":"a1"}}}`))
 	out.Reset()
 	done := make(chan struct{})
 	go func() {
-		m.handle([]byte(`{"jsonrpc":"2.0","id":"w-2","method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":3}}}`))
+		m.handle([]byte(`{"jsonrpc":"2.0","id":"w-2","method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":20}}}`))
 		close(done)
 	}()
-	time.Sleep(200 * time.Millisecond) // it waits by now
+	storetest.Eventually(t, "the wait", func() bool { return len(d.Store.Listeners()) > 0 })
 	m.handle([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"w-2","reason":"interrupted"}}`))
 	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy now", To: []string{"a1"}})
 	<-done

@@ -97,10 +97,10 @@ func Texts(s *store.Store, room string) string {
 	return strings.Join(out, "|")
 }
 
-// Eventually waits up to five seconds for ok.
+// Eventually waits for ok, long enough for a machine at other work.
 func Eventually(t testing.TB, what string, ok func() bool) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		if ok() {
 			return
 		}

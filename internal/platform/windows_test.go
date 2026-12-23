@@ -32,7 +32,7 @@ func TestOnExitOfAProcessAlreadyGone(t *testing.T) {
 	OnExit(cmd.Process.Pid, func() { close(gone) })
 	select {
 	case <-gone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("never heard a process that was already gone")
 	}
 }

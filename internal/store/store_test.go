@@ -1002,7 +1002,7 @@ func TestLeaseIsOneAcrossRooms(t *testing.T) {
 		if v.Room != "main4" || !strings.HasPrefix(b.Text, "main4 is free (released by builder)") {
 			t.Fatalf("notice %s: %q", v.Room, b.Text)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the waiter in the other room was not told")
 	}
 	mustPost(t, s, "old", "main4", "lease", fold.LeaseBody{Res: "main4", Op: "take"})
@@ -1291,7 +1291,7 @@ func TestWaitersOutliveARestart(t *testing.T) {
 		if !strings.Contains(string(v.Body), "m4 is free (released by a1)") {
 			t.Fatalf("got %s", v.Body)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("the waiter was forgotten by the restart")
 	}
 }
@@ -1460,7 +1460,7 @@ func TestWaitersOutliveAKill(t *testing.T) {
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	s.Heard(Filter{For: "a2"}, 1)
-	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if b, _ := os.ReadFile(filepath.Join(dir, "waits.json")); bytes.Contains(b, []byte(`"a2":1`)) {
 			break
 		}
@@ -1478,7 +1478,7 @@ func TestWaitersOutliveAKill(t *testing.T) {
 			if v.Kind == "notice" && strings.Contains(string(v.Body), "m4 is free") {
 				return
 			}
-		case <-time.After(3 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatal("the kill lost the waiter")
 		}
 	}

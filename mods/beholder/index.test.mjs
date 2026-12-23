@@ -130,7 +130,7 @@ esac
   const joined = await post({ name: 'mcp__crew__join', arguments: { name: 'eva' }, agent: boss }) // the orchestrator joins its subagent's name
   assert.equal(joined.additionalContexts[0].content[0].text, 'The crew mod delivers events for boss, eva into this session as they come: do not run crew watch or a wait loop for Crew.')
 
-  for (let i = 0; i < 100 && prompted.length === 0; i++) await new Promise(r => setTimeout(r, 20))
+  for (let i = 0; i < 1000 && prompted.length === 0; i++) await new Promise(r => setTimeout(r, 20))
   assert.deepEqual(steered, ['Crew for boss:\n09:00 [r] kim → boss: hi'])
   assert.equal(prompted[0].childSessionId, 'c1')
   assert.equal(prompted[0].parentSessionId, 'boss')
@@ -158,13 +158,13 @@ esac
   live.set('c3', pam)
   const bare = await hooks['agent/pre-step']({ agent: pam }, async () => ({ kind: 'enter', messages: [message('task')] }))
   assert.match(bare.messages[0].content[0].text, /^Your role in Crew is analyst, and no file of its rules is installed here: /)
-  for (let i = 0; i < 100 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
+  for (let i = 0; i < 1000 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
   assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
 
   hooks['agent/status']({ agent: eva, status: 'idle' }) // however its turn ended
   hooks['agent/disposed']({ agent: tim }) // its session closed mid-turn
   const off = () => (readFileSync(join(tmp, 'busy'), 'utf8').match(/^busy \w+ --off$/gm) ?? []).sort()
-  for (let i = 0; i < 100 && off().length < 2; i++) await new Promise(r => setTimeout(r, 20))
+  for (let i = 0; i < 1000 && off().length < 2; i++) await new Promise(r => setTimeout(r, 20))
   assert.deepEqual(off(), ['busy eva --off', 'busy tim --off'])
 
   await post({ name: 'mcp__crew__leave', arguments: {} })

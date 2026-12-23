@@ -121,7 +121,7 @@ func TestDiesWithItsKeeper(t *testing.T) {
 	if kill(filepath.Dir(home), " browser host ") != 1 {
 		t.Fatal("no keeper to kill")
 	}
-	for end := time.Now().Add(5 * time.Second); alive(dir) != 0; time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(20 * time.Second); alive(dir) != 0; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(end) {
 			crew("down")
 			kill("user-data-dir=" + dir)
@@ -200,7 +200,7 @@ func TestDownClosesOneThatDoesNotAnswer(t *testing.T) {
 	}
 	told := make(chan bool, 1)
 	go func() {
-		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
 			if _, err := os.Stat(filepath.Join(dir, "stop")); err == nil {
 				told <- true
 				break
