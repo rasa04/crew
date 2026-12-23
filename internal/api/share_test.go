@@ -352,7 +352,13 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 			t.Errorf("folder link, %s: %d, want %d", room, code, want)
 		}
 	}
+	d.Store.Join("bot")
+	storetest.MustPost(t, d.Store, "bot", "SUB-1", "msg", fold.MsgBody{Text: "yours", To: []string{"alice"}})
+	storetest.MustPost(t, d.Store, "", "notes", "mute", fold.MuteBody{On: true})
 	_, list := httpGet(t, tree+"/api/rooms")
+	if strings.Contains(list, `"for_me"`) || strings.Contains(list, `"muted"`) { // the owner's marks, not the guest's
+		t.Errorf("a guest's list has what waits on the owner and what they muted: %s", list)
+	}
 	if !strings.Contains(list, `"SUB-1"`) || strings.Contains(list, `"secret"`) {
 		t.Errorf("folder link's rooms: %s", list)
 	}

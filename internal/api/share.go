@@ -324,7 +324,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 		out := []store.RoomInfo{}
 		for _, ri := range s.Rooms() {
 			if ri.Name == sh.Room || sh.Tree && s.InFolder(sh.Room, ri.Name) {
-				ri.Archived = false
+				ri.Archived, ri.Muted, ri.ForMe = false, false, 0 // the owner's marks, not the guest's
 				out = append(out, ri)
 			}
 		}
