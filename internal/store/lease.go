@@ -177,6 +177,10 @@ func (s *Store) queue(id *fold.Ident, roomName, res string) []string {
 	t := s.fold.TurnOf(res, s.now().UnixMilli())
 	ahead := t.Line[max(t.Head, 0):]
 	i := slices.IndexFunc(ahead, func(w fold.Spot) bool { return w.Pub == id.Pub })
+	if was := s.told[res]; t.Head < 0 && was.Pub == id.Pub { // it asks past a turn it was told: another device's word that it let that one pass ends no wait of now (letPass)
+		was.Pub, was.End = "", 0
+		s.told[res] = was
+	}
 	if room := s.fold.Room(roomName); i < 0 || ahead[i].Room != room {
 		var err error
 		if room == nil {

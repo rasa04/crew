@@ -779,6 +779,48 @@ func TestTurnNobodyHereHeardOfIsNotPassed(t *testing.T) {
 	}
 }
 
+// One that asks again after a turn it slept through waits from then on: another device's word that it let that turn pass,
+// come only after, does not end its wait.
+func TestAskedAgainPastAPassedTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+		a.fold.Devices[b.fold.Owner.Pub], b.fold.Devices[a.fold.Owner.Pub] = true, true
+		a.Join("pa")
+		a.Join("pa2")
+		b.Join("pb")
+		push := func(from, to *Store) {
+			t.Helper()
+			if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		push(b, a)
+		tryPost(a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		push(a, b)
+		_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+		mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		push(b, a)
+		if got := told1(sb); len(got) != 1 {
+			t.Fatalf("pa was told %q", got)
+		}
+		a.mu.Lock()
+		a.waitT["m4"].Stop() // a sleeps, offline
+		a.mu.Unlock()
+		time.Sleep(10 * time.Minute)
+		mustPost(t, a, "pa2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		var busy *fold.BusyError
+		if _, err := tryPost(a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"}); !errors.As(err, &busy) {
+			t.Fatalf("pa asks again: %v", err)
+		}
+		push(b, a)
+		mustPost(t, a, "pa2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		if got := told1(sb); len(got) != 1 || !strings.Contains(got[0], "; your turn: lease it by") {
+			t.Fatalf("m4 is free, and pa, that asked again, was told %q", got)
+		}
+	})
+}
+
 // A waiter whose device is off for good is let pass by another device of its
 // person once its turn ends: the next is told, and at the next free nobody
 // waits on it. Two devices writing that pass fold it once, and another
