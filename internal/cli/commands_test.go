@@ -438,3 +438,20 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
 	<-done
 }
+
+// The tool read calls its count limit, the command --n: an agent that knows one asks the other the same way (97 reads of
+// 1437 in a month said --limit, 5 --last) and was refused.
+func TestReadTakesTheToolsWordForHowMany(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	for _, text := range []string{"one", "two", "three"} {
+		expect(t, text, "send", "r", text)
+	}
+	for _, flag := range []string{"--n", "--limit", "--last"} {
+		if got := expect(t, "three", "read", "r", flag, "1"); strings.Contains(got, ": two") {
+			t.Errorf("read %s 1: %q", flag, got)
+		}
+	}
+	expect(t, "--n given twice", "read", "r", "--limit", "1", "--n", "2")
+	expect(t, "crew send takes no --limit", "send", "r", "x", "--limit", "1")
+}

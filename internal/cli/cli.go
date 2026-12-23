@@ -355,6 +355,9 @@ var listFlags = []string{"file", "for", "options", "to"}
 // noValue: the flags that say all by being there.
 var noValue = []string{"env", "help", "off", "wait", "yes"}
 
+// guessed: a flag by the name an agent gives it, the tool's among them (read's count is its limit), each the one meant.
+var guessed = map[string]map[string]string{"read": {"limit": "n", "last": "n"}}
+
 // parseArgs splits command name's positionals from its --flags, which may appear anywhere; takes are those it has, --as besides.
 func parseArgs(name string, takes, args []string) ([]string, map[string]string, error) {
 	var pos []string
@@ -377,6 +380,7 @@ func parseArgs(name string, takes, args []string) ([]string, map[string]string, 
 			continue
 		}
 		k, v, given := strings.Cut(k, "=")
+		k = cmp.Or(guessed[name][k], k)
 		if k != "as" && k != "help" && !slices.Contains(takes, k) { // a typo of --until must not start a loop that never stops
 			return nil, nil, fmt.Errorf("crew %s takes no --%s; %s", name, k, helpOf(name))
 		}
