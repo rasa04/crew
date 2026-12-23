@@ -170,12 +170,13 @@ func plain(s string) string {
 	}, s)
 }
 
+// CardText: a card, a line a field: another person's room has the card its host wrote, checked by no one here.
 func CardText(card map[string]string) string {
 	var s strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(card)) {
-		fmt.Fprintf(&s, "%s=%s\n", k, card[k])
+		s.WriteString(oneLine(k+"="+card[k]) + "\n")
 	}
-	return plain(s.String()) // another person's room has the card its host wrote, checked by no one here
+	return s.String()
 }
 
 // PlaceText: where the room stands among rooms — the rooms over it from the top, then the rooms in the folder it
@@ -340,7 +341,7 @@ func RoomText(st *store.RoomState) string {
 	if len(st.Card) > 0 {
 		s.WriteString("card:\n")
 		for l := range strings.SplitSeq(strings.TrimSpace(CardText(st.Card)), "\n") {
-			fmt.Fprintf(&s, "  %s\n", oneLine(l))
+			fmt.Fprintf(&s, "  %s\n", l)
 		}
 	}
 	s.WriteString(PlaceText(st))

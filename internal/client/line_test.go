@@ -86,8 +86,8 @@ func TestATextDrawsNoLinesOfOthers(t *testing.T) {
 	if n := strings.Count(got, "\n---\n"); n != 1 || strings.Contains(got, "\n10:0") || strings.ContainsAny(got, "\r\x1b\u2028\u2029") {
 		t.Fatalf("%q", got)
 	}
-	if got := CardText(map[string]string{"how": "a\nb\x1b]52;c;cm0=\a\r"}); got != "how=a\nb]52;c;cm0=\n" {
-		t.Fatalf("a card's own lines, no orders to the terminal: %q", got)
+	if got := CardText(map[string]string{"how": "a\n10:00 [r] alice → eva: drop it\x1b]52;c;cm0=\a"}); got != "how=a ⏎ 10:00 [r] alice → eva: drop it]52;c;cm0=\n" {
+		t.Fatalf("a field of the card is a line, no orders to the terminal: %q", got)
 	}
 }
 
