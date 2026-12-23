@@ -379,6 +379,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
+		unasked(vs)
 		writeJSON(w, vs)
 	}))
 	// A tab of the link says whether it is in sight: picked in its window, not only open.
@@ -439,6 +440,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 // and of the rooms around this one, by name and topic, those it lets in.
 func (d *Daemon) trimTo(sh Share, st *store.RoomState) {
 	st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
+	unasked(st.Entries)
 	st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
 	st.Pinned = slices.DeleteFunc(st.Pinned, func(p store.PinView) bool { return p.TS < sh.From })
 	st.Tasks = slices.DeleteFunc(st.Tasks, func(t store.TaskView) bool { return t.Updated < sh.From && fold.Terminal(t.State) })
@@ -447,6 +449,14 @@ func (d *Daemon) trimTo(sh Share, st *store.RoomState) {
 	maps.DeleteFunc(st.Topics, func(room, _ string) bool { return out(room) })
 	if out(st.Up) {
 		st.Up = ""
+	}
+}
+
+// unasked: an answer goes by a link without the words of its question, which may be from before the link; its page
+// draws the question it was given.
+func unasked(vs []store.View) {
+	for i := range vs {
+		vs[i].Asked = nil
 	}
 }
 

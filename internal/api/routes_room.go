@@ -328,8 +328,11 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 	}
 	defer note()
 	send := func(v store.View) error {
-		if f.Guest && fold.Service(v.Kind) {
-			v.Body = json.RawMessage(`{}`)
+		if f.Guest {
+			v.Asked = nil // as unasked
+			if fold.Service(v.Kind) {
+				v.Body = json.RawMessage(`{}`)
+			}
 		}
 		b, _ := json.Marshal(v)
 		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)

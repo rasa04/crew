@@ -209,6 +209,8 @@ func TestShareLinkWithoutHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	d.Store.Join("asker")
+	ask, _ := c.Write("asker", "open", "ask", fold.AskBody{Text: "asked before?"})
 	time.Sleep(5 * time.Millisecond) // the link starts a millisecond after what came before it
 	var out struct{ Urls []string }
 	if err := c.Post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
@@ -217,6 +219,10 @@ func TestShareLinkWithoutHistory(t *testing.T) {
 	link := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
 	time.Sleep(5 * time.Millisecond)
 	c.Write("", "open", "msg", fold.MsgBody{Text: "after"})
+	c.Write("", "open", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"}) // the owner reads an answer with its question
+	if _, body := httpGet(t, link+"/api/thread?id="+ask.ID); strings.Contains(body, "before") || !strings.Contains(body, "yes") {
+		t.Fatalf("the question's thread by the link: %s", body)
+	}
 	if _, body := httpGet(t, link+"/api/room"); strings.Contains(body, "before") || !strings.Contains(body, "after") || !strings.Contains(body, "still going") {
 		t.Fatalf("the room by the link: %s", body)
 	}
