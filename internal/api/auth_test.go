@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,6 +80,20 @@ func TestOnlyNearSourcesAreServed(t *testing.T) {
 	w := httptest.NewRecorder()
 	if h.ServeHTTP(w, r); w.Code != http.StatusForbidden {
 		t.Errorf("a token from afar: %d", w.Code)
+	}
+}
+
+// A token file left blank (echo > ui.token) gets a new token: an empty one would let in any cookie with nothing in it.
+func TestBlankTokenIsNoToken(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ui.token")
+	os.WriteFile(path, []byte("\n"), 0o600)
+	tok, err := uiToken(dir)
+	if b, _ := os.ReadFile(path); err != nil || len(tok) < 20 || string(b) != tok {
+		t.Fatalf("the token %q, %v; the file %q", tok, err, b)
+	}
+	if again, _ := uiToken(dir); again != tok {
+		t.Fatalf("the next start made another: %q", again)
 	}
 }
 

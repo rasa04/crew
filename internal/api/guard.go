@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -14,17 +15,23 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 type ctxKey struct{}
 
 func uiToken(dir string) (string, error) {
 	path := filepath.Join(dir, "ui.token")
-	if b, err := os.ReadFile(path); err == nil && len(b) > 0 {
-		return strings.TrimSpace(string(b)), nil
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	if t := strings.TrimSpace(string(b)); t != "" {
+		return t, nil
 	}
 	t := rand.Text()
-	return t, os.WriteFile(path, []byte(t), 0o600)
+	return t, platform.WriteFile(path, []byte(t))
 }
 
 // guard lets only our own page in: a request from this machine, a private
