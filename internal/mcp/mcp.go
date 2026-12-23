@@ -448,7 +448,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		if err != nil {
 			return "", err
 		}
-		return client.Wrote(v), nil
+		return client.Told(v), nil
 	}
 	switch name {
 	case "join":

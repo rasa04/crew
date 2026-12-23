@@ -22,6 +22,7 @@ import (
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 )
@@ -646,6 +647,46 @@ func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
 	}
 	if w := d.Store.Card("r", "wait"); w != "alice: push it" {
 		t.Errorf("the card's wait: %q", w)
+	}
+}
+
+// A write tells its writer what is news to it, not its own words again: send gave back the whole message, 799
+// characters a call on a week of real sessions.
+func TestMCPWriteTellsWhereNotWhat(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	call := func(tool, args string) string {
+		t.Helper()
+		got, err := m.call(t.Context(), tool, json.RawMessage(args))
+		if err != nil {
+			t.Fatalf("%s %s: %v", tool, args, err)
+		}
+		return got
+	}
+	call("send", `{"room":"r","text":"opens the room","as":"a1"}`)
+	if got := call("send", `{"room":"r","text":"short one","to":["alice"],"as":"a1"}`); !strings.Contains(got, "a1 → alice: short one #") {
+		t.Errorf("a short message is told whole: %q", got)
+	}
+	long := "Первая строка итога, по которой его узнают. " + strings.Repeat("Подробности, которые автор только что написал сам. ", 40)
+	args, _ := json.Marshal(map[string]any{"room": "r", "text": long + "\nхвост", "to": []string{"alice"}, "as": "a1"})
+	got := call("send", string(args))
+	st, _ := d.Store.RoomState("r", 1)
+	id := journal.Short(st.Entries[len(st.Entries)-1].ID)
+	if !strings.Contains(got, "a1 → alice: Первая строка итога") || !strings.HasSuffix(got, "… #"+id) || strings.Contains(got, "хвост") || len([]rune(got)) > 140 {
+		t.Errorf("a long message: %d characters told back, %q", len([]rune(got)), got)
+	}
+	var b fold.MsgBody
+	if json.Unmarshal(st.Entries[len(st.Entries)-1].Body, &b); !strings.HasSuffix(b.Text, "хвост") {
+		t.Errorf("the room got it cut: %q", b.Text)
+	}
+	args, _ = json.Marshal(map[string]any{"room": "r", "text": long, "thread": id, "as": "a1"})
+	if got := call("send", string(args)); !strings.Contains(got, "… (thread #"+id+") #") {
+		t.Errorf("where it landed is told: %q", got)
+	}
+	args, _ = json.Marshal(map[string]any{"room": "r", "text": long, "to": []string{"alice"}, "options": []string{"yes", "no"}, "as": "a1"})
+	if got := call("ask", string(args)); !strings.Contains(got, "… [yes / no] #") || len([]rune(got)) > 150 {
+		t.Errorf("a long question: %q", got)
 	}
 }
 

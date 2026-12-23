@@ -33,6 +33,24 @@ func Wrote(v store.View) string {
 	return Line(v)
 }
 
+// toldRunes: how much of its own words a writer is told back.
+const toldRunes = 80
+
+// Told is Wrote for the one who wrote it: of its own words the start alone, by which it knows them, with what is news
+// to it — when, to whom, the id, the thread they landed in, the files. The whole text went back with every send, a
+// second copy of each message in its writer's context.
+func Told(v store.View) string {
+	var m map[string]json.RawMessage
+	var text string
+	if json.Unmarshal(v.Body, &m) == nil && json.Unmarshal(m["text"], &text) == nil {
+		if r := []rune(text); len(r) > toldRunes {
+			m["text"], _ = json.Marshal(string(r[:toldRunes]) + "…")
+			v.Body, _ = json.Marshal(m)
+		}
+	}
+	return Wrote(v)
+}
+
 // Line renders an event as a single line: a watcher sees one event per line.
 func Line(v store.View) string {
 	var b anyBody
