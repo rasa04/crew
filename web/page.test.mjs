@@ -1007,3 +1007,30 @@ test('the seen marks stay on a beat that says nothing of them', async t => {
   assert.deepEqual([asked[0], asked.at(-1)], ['-1', '77']);
   assert.equal(await page.locator('.msg.mine .seen').count(), 1);
 });
+
+// The daemon sends the rooms changed since the page last read the list: what came stays, though the reading it came with
+// failed; and a room gone from there is gone here.
+test('the list is kept by the changes sent', async t => {
+  const {d, page, until} = await crew(t);
+  const line = (name, topic, last) => ({name, topic, last, entries: 1, leases: 0, asks: 0, tasks: 0});
+  let all = [line('one', 'First', 1), line('two', 'Second', 2)], at = 100, sent = all;
+  const asked = [];
+  d.on['/api/rooms'] = u => { const s = +u.searchParams.get('since'); asked.push(s); return {at, n: all.length, rooms: s ? sent : all}; };
+  await page.evaluate(() => { roomsRead.at = 0; return loadRooms(); });
+  const names = () => page.evaluate(() => allRooms.map(r => r.topic).join());
+  assert.equal(await names(), 'Second,First');
+  // The changes come, the questions beside them do not: the reading fails, the change is not lost.
+  [all, sent, at] = [[line('one', 'Renamed', 3), all[1]], [line('one', 'Renamed', 3)], 200];
+  d.on['/api/asks'] = () => [500, {error: 'broken'}];
+  await page.evaluate(() => loadRooms().catch(() => {}));
+  delete d.on['/api/asks'];
+  [sent, at] = [[], 300];
+  await page.evaluate(() => loadRooms());
+  assert.equal(await names(), 'Renamed,Second');
+  assert.deepEqual(asked, [0, 100, 200]);
+  all = [all[0]];
+  await page.evaluate(() => loadRooms());
+  assert.equal(await names(), 'Renamed');
+  assert.deepEqual(asked.slice(-2), [300, 0]);
+  await until(() => page.locator('nav li[data-room]').count().then(n => n === 1), 'one room listed');
+});

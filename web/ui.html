@@ -6125,11 +6125,23 @@ function headButtons() {
   $('#archiveBtn').hidden = !!(here && (here.step || here.scheme || here.pipeline)); // a pipeline room stays
   $('#inviteBtn').hidden = $('#shareBtn').hidden = !!(here && here.host); // another person's room: links to it are theirs
 }
+// roomsNow: the list, of which the daemon sends only the rooms changed since this page last read it: they are kept as
+// read, drawn or not. A folder link's list comes whole.
+const roomsRead = {at: 0, by: new Map()};
+async function roomsNow() {
+  const got = await api('/api/rooms?since=' + roomsRead.at);
+  if (Array.isArray(got)) return got;
+  for (const r of got.rooms) roomsRead.by.set(r.name, r);
+  roomsRead.at = got.at;
+  if (roomsRead.by.size === got.n) return [...roomsRead.by.values()].sort((a, b) => b.last - a.last);
+  [roomsRead.at, roomsRead.by] = [0, new Map()]; // one is gone
+  return roomsNow();
+}
 let roomsAsked = 0, roomsDrawn = 0; // which reading of the rooms is asked, which is on the page
 async function loadRooms() {
   if (SHARED && !TREE) return;
   const n = ++roomsAsked;
-  const [asks, rooms] = await Promise.all([SHARED ? [] : api('/api/asks'), api('/api/rooms')]); // a folder link's reader is asked nothing
+  const [asks, rooms] = await Promise.all([SHARED ? [] : api('/api/asks'), roomsNow()]); // a folder link's reader is asked nothing
   if (n < roomsDrawn) return; // a later reading came first
   roomsDrawn = n;
   inbox = asks;

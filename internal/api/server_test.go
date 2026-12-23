@@ -662,6 +662,49 @@ func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	}
 }
 
+// A page that has the list is sent the rooms that changed since, and all of them when its word is from before a restart.
+func TestTheListComesAsWhatChanged(t *testing.T) {
+	d, c := startTest(t)
+	for _, r := range []string{"a", "b", "c"} {
+		storetest.MustPost(t, d.Store, "", r, "msg", fold.MsgBody{Text: "hi"})
+	}
+	read := func(since int64) (at int64, names []string) {
+		t.Helper()
+		var out struct {
+			At, N int64
+			Rooms []store.RoomInfo
+		}
+		if err := c.Get("/api/rooms?since="+strconv.FormatInt(since, 10), &out); err != nil || out.N != 3 {
+			t.Fatalf("%+v %v", out, err)
+		}
+		for _, r := range out.Rooms {
+			names = append(names, r.Name)
+		}
+		slices.Sort(names)
+		return out.At, names
+	}
+	all := []string{"a", "b", "c"}
+	first, got := read(0)
+	if !slices.Equal(got, all) {
+		t.Fatalf("the first reading: %v", got)
+	}
+	storetest.MustPost(t, d.Store, "", "b", "card", fold.CardBody{Fields: map[string]string{"topic": "new"}})
+	second, got := read(first)
+	if !slices.Equal(got, []string{"b"}) {
+		t.Fatalf("after a word in b: %v", got)
+	}
+	if _, got := read(second); got != nil {
+		t.Fatalf("nothing happened: %v", got)
+	}
+	if _, got := read(first); !slices.Equal(got, []string{"b"}) { // its last answer was lost on the way
+		t.Fatalf("asked again since the first: %v", got)
+	}
+	d.lines = roomLines{} // a daemon started anew
+	if _, got := read(second + 1000); !slices.Equal(got, all) {
+		t.Fatalf("a word of the daemon before: %v", got)
+	}
+}
+
 // A watcher's task carries where what it watches stands.
 func TestRoomTasksShowAWatchersNow(t *testing.T) {
 	dir := t.TempDir()

@@ -71,6 +71,7 @@ type Daemon struct {
 		at map[string]time.Time
 	}
 	spent agent.Spend
+	lines roomLines
 	push  *pusher
 	auth  *auth
 

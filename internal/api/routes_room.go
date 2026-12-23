@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
@@ -23,6 +25,10 @@ import (
 func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	s := d.Store
 	mux.HandleFunc("GET /api/rooms", func(w http.ResponseWriter, r *http.Request) {
+		if since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64); err == nil { // the page, which has the list already
+			writeJSON(w, d.lines.since(s, since))
+			return
+		}
 		writeJSON(w, s.Rooms())
 	})
 	mux.HandleFunc("GET /api/asks", func(w http.ResponseWriter, r *http.Request) {
@@ -151,6 +157,43 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			}
 		})
 	})
+}
+
+// roomLines: the rooms as the page's list last had them, and when each came to be so. The page reads the list on every
+// event, and one message changes a room or two of a thousand: it is sent those, not 400 KB.
+type roomLines struct {
+	mu  sync.Mutex
+	at  int64 // ms, one more with every reading
+	was map[string]roomLine
+}
+
+type roomLine struct {
+	raw []byte
+	at  int64
+}
+
+// since: the rooms changed after at, a reading's own word for when it was; all of them for 0 or a word from before a
+// restart. n: how many there are, so a page that has more knows one is gone.
+func (l *roomLines) since(s *store.Store, at int64) map[string]any {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if at > l.at {
+		at = 0
+	}
+	l.at = max(time.Now().UnixMilli(), l.at+1)
+	now, out := map[string]roomLine{}, []json.RawMessage{}
+	for _, ri := range s.Rooms() {
+		raw, _ := json.Marshal(ri)
+		line, ok := l.was[ri.Name]
+		if !ok || !bytes.Equal(line.raw, raw) {
+			line = roomLine{raw, l.at}
+		}
+		if now[ri.Name] = line; line.at > at {
+			out = append(out, raw)
+		}
+	}
+	l.was = now
+	return map[string]any{"at": l.at, "n": len(now), "rooms": out}
 }
 
 // scheme: root's, built at most every ten seconds.
