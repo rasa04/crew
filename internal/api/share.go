@@ -391,10 +391,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		here := map[string]bool{}
-		for _, n := range roomsOf(sh) {
-			maps.Copy(here, d.membersOf(n))
-		}
+		here := d.membersOf(roomsOf(sh))
 		busy, ctx := map[string]int64{}, map[string]agent.ContextUse{}
 		for n, until := range d.busy.List() {
 			if here[n] {
@@ -409,16 +406,13 @@ func (d *Daemon) shareRoutes() http.Handler {
 		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		out := map[string]fold.Person{}
-		for _, n := range roomsOf(sh) {
-			maps.Copy(out, d.peopleOf(n))
-		}
+		here, out := d.membersOf(roomsOf(sh)), fold.LoadPeople(d.Dir)
+		maps.DeleteFunc(out, func(n string, _ fold.Person) bool { return !here[n] })
 		writeJSON(w, out)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		if !slices.ContainsFunc(roomsOf(sh), func(n string) bool {
-			return s.RoomHasBlob(n, r.PathValue("file"), sh.From) || d.isAvatarIn(n, r.PathValue("file"))
-		}) {
+		rooms, file := roomsOf(sh), r.PathValue("file")
+		if !slices.ContainsFunc(rooms, func(n string) bool { return s.RoomHasBlob(n, file, sh.From) }) && !d.isAvatarIn(rooms, file) {
 			http.NotFound(w, r)
 			return
 		}
@@ -442,31 +436,22 @@ func (d *Daemon) trimTo(sh Share, st *store.RoomState) {
 	}
 }
 
-// membersOf: the names in a room.
-func (d *Daemon) membersOf(room string) map[string]bool {
+// membersOf: the names in these rooms.
+func (d *Daemon) membersOf(rooms []string) map[string]bool {
 	out := map[string]bool{}
-	if st, err := d.Store.RoomState(room, 1); err == nil {
-		for _, m := range st.Members {
-			out[m.Name] = true
+	for _, room := range rooms {
+		if st, err := d.Store.RoomState(room, 1); err == nil {
+			for _, m := range st.Members {
+				out[m.Name] = true
+			}
 		}
 	}
 	return out
 }
 
-// peopleOf: how this device shows the room's members.
-func (d *Daemon) peopleOf(room string) map[string]fold.Person {
-	here, out := d.membersOf(room), map[string]fold.Person{}
+func (d *Daemon) isAvatarIn(rooms []string, file string) bool {
 	for n, p := range fold.LoadPeople(d.Dir) {
-		if here[n] {
-			out[n] = p
-		}
-	}
-	return out
-}
-
-func (d *Daemon) isAvatarIn(room, file string) bool {
-	for _, p := range d.peopleOf(room) {
-		if p.Avatar == file {
+		if p.Avatar == file && d.membersOf(rooms)[n] {
 			return true
 		}
 	}
