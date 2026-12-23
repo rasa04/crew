@@ -5,7 +5,7 @@ package agent
 // takes. The page offers these, and a save takes no other.
 
 import (
-	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -120,7 +120,7 @@ func (h Harness) EffortNames() []string {
 }
 
 // Models: what Claude Code's own records say of its models. Resolved: the full id each model name last started
-// an agent on (opus → claude-opus-5-5) — a subagent's meta file holds the name it was started under, its transcript
+// or resumed an agent on (opus → claude-opus-5-5) — a subagent's meta file holds the name it was started under, its transcript
 // the model that answered; the newest start of each name tells, so a harness update shows with the first agent
 // started after it, and a name no agent was started under of late is not in it. Seen: the full ids that answered
 // of late, an agent started under one or a session run on one: a model newer than its name resolves to is offered
@@ -194,7 +194,7 @@ func modelsIn(dirs []string, now time.Time) (map[string]string, []string) {
 	}
 	resolved := map[string]string{}
 	for name, s := range newest {
-		if id := firstModel(s.path); id != "" {
+		if id := lastModel(s.path); id != "" {
 			resolved[name] = id
 			ids[id] = true
 		}
@@ -216,26 +216,19 @@ func tail(path string, n int64) []byte {
 	return b
 }
 
-// firstModel: the model of a transcript's first reply; "" when it has none yet (an error's reply names no model).
-func firstModel(path string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	r := bufio.NewReaderSize(f, 1<<20)
-	for {
-		line, err := r.ReadBytes('\n')
-		if err != nil {
-			return ""
-		}
+// lastModel: the model of a transcript's last reply, not its first: an agent resumed after a harness update answers
+// on the new one. "" when it has none yet (an error's reply names no model).
+func lastModel(path string) string {
+	id := ""
+	for line := range bytes.Lines(tail(path, 1<<20)) {
 		var rec struct {
 			Message struct {
 				Model string `json:"model"`
 			} `json:"message"`
 		}
 		if json.Unmarshal(line, &rec) == nil && strings.HasPrefix(rec.Message.Model, "claude-") {
-			return rec.Message.Model
+			id = rec.Message.Model
 		}
 	}
+	return id
 }
