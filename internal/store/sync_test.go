@@ -1215,6 +1215,7 @@ func TestForeignBodyIsShownAsItsKind(t *testing.T) {
 		{"msg", `null`, `{"text":""}`},
 		{"msg", `{"text":5,"to":"ann","files":[null,{"name":7}],"thread":"t"}`, `{"text":"","thread":"t","files":[{"name":"","size":0,"sha":""},{"name":"","size":0,"sha":""}]}`},
 		{"msg", `{"text":"a\ud800b"}`, `{"text":"a�b"}`}, // half a character: the page's encodeURIComponent throws on it
+		{"msg", `{"text":"","files":[{"name":"photo\u202egpj.exe","size":1,"sha":""}]}`, `{"text":"","files":[{"name":"photo�gpj.exe","size":1,"sha":""}]}`}, // read as photoexe.jpg
 		{"ask", `{"text":"go?","options":"yes"}`, `{"text":"go?","to":null}`},
 		{"answer", `[]`, `{"ask":"","text":""}`},
 		{"card", `{"fields":null}`, `{"fields":{}}`},

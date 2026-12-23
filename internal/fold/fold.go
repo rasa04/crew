@@ -132,8 +132,20 @@ func Legible(kind string, raw json.RawMessage) json.RawMessage {
 		return raw // no one is shown it
 	}
 	json.Unmarshal(raw, b) // what does not fit is left out, the rest read
-	if c, ok := b.(*CardBody); ok && c.Fields == nil {
-		c.Fields = map[string]string{}
+	switch b := b.(type) {
+	case *CardBody:
+		if b.Fields == nil {
+			b.Fields = map[string]string{}
+		}
+	case *MsgBody:
+		for i := range b.Files { // a sign that turns the text around makes photo[…]gpj.exe read as photoexe.jpg
+			b.Files[i].Name = strings.Map(func(r rune) rune {
+				if unicode.Is(unicode.Bidi_Control, r) {
+					return utf8.RuneError
+				}
+				return r
+			}, b.Files[i].Name)
+		}
 	}
 	out, _ := json.Marshal(b)
 	if bytes.Equal(out, raw) {
