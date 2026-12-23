@@ -337,6 +337,12 @@ func TestPeerDropSaysWhenItDropsNone(t *testing.T) {
 	if cfg, err := peer.LoadConfig(c.Dir); err != nil || len(cfg.Dial) != 0 || len(cfg.Allow) != 1 || cfg.Allow[0] != kept {
 		t.Fatalf("after the drop: %+v %v", cfg, err)
 	}
+	// No key names no peer, the one left neither: `crew peer drop "$KEY"`, the variable unset, dropped it.
+	for _, a := range []string{"", "…"} {
+		if err := peerCmd(c, c.Dir, []string{"drop", a}); err == nil || !strings.Contains(err.Error(), "nothing dropped") {
+			t.Fatalf("drop %q with one peer here: %v", a, err)
+		}
+	}
 }
 
 // A watch whose name left Crew ends done, so a mod or a Monitor does not

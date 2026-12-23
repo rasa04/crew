@@ -270,7 +270,8 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		}
 		slices.Sort(here)
 		here = slices.Compact(here)
-		named := slices.DeleteFunc(slices.Clone(here), func(k string) bool { return !strings.HasPrefix(k, strings.TrimSuffix(a, "…")) })
+		start := strings.TrimSuffix(a, "…") // none at all (drop "$UNSET") is the start of every key, and of the only one here
+		named := slices.DeleteFunc(slices.Clone(here), func(k string) bool { return start == "" || !strings.HasPrefix(k, start) })
 		if len(named) != 1 {
 			return fmt.Errorf("%q is the key of %d peers, nothing dropped; the keys here: %s", a, len(named), strings.Join(here, " "))
 		}
