@@ -1023,6 +1023,7 @@ test('the list is kept by the changes sent', async t => {
   [all, sent, at] = [[line('one', 'Renamed', 3), all[1]], [line('one', 'Renamed', 3)], 200];
   d.on['/api/asks'] = () => [500, {error: 'broken'}];
   await page.evaluate(() => loadRooms().catch(() => {}));
+  await until(() => page.evaluate(() => roomsRead.at === 200), 'the changes in');
   delete d.on['/api/asks'];
   [sent, at] = [[], 300];
   await page.evaluate(() => loadRooms());
