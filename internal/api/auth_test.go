@@ -308,6 +308,15 @@ func TestSessions(t *testing.T) {
 		t.Errorf("sessions left: %+v", d.auth.acct.Sessions)
 	}
 	d.auth.mu.Unlock()
+
+	// A file Crew could not read at its start stays as it was: signing out of a session it does not know writes nothing.
+	if err := os.WriteFile(d.auth.path, []byte("as it was"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ui.do("POST", "/api/logout", nil, a)
+	if b, _ := os.ReadFile(d.auth.path); string(b) != "as it was" {
+		t.Errorf("a sign-out of no session wrote auth.json: %s", b)
+	}
 }
 
 func TestPasswordChangeEndsOtherSessions(t *testing.T) {

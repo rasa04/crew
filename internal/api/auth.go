@@ -501,8 +501,11 @@ func (a *auth) live(h string) bool {
 func (a *auth) signOut(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(a.cookie); err == nil {
 		h := sessionHash(c.Value)
+		is := func(s session) bool { return s.Hash == h }
 		a.mu.Lock()
-		a.end(func(s session) bool { return s.Hash == h })
+		if slices.ContainsFunc(a.acct.Sessions, is) { // anyone may ask: with no session of theirs nothing is written
+			a.end(is)
+		}
 		a.mu.Unlock()
 	}
 	a.setCookie(w, r, "", -1)
