@@ -102,7 +102,12 @@ type Mod = {
   // asked about after is the tool of each call, not its pool.
   offered: Map<string, { role: string; tools: Set<string> } | 'done'>
   got: Map<string, string[]> // role → the tools its agent was offered as it last started in this load
-  pending: Map<string, Set<string>> // line → names it woke
+  pending: Map<string, Map<string, number[]>> // line → names it woke, each with the positions it came to it at
+  // Name → the events its watch gave it: up to which position, and those not handled yet. What is handled the
+  // daemon is told (heed): it keeps the rest for the name's next watch, should this module go with them on its hands.
+  events: Map<string, { last: number; open: Set<number> }>
+  heeded: Map<string, number> // name → up to where its events are handled, to tell the daemon
+  heeding?: Promise<void> // the telling under way
   delivered: Map<string, { at: number; names: Set<string> }>
   gathering?: Timer
   // Subagents this mod handed events to, by agent id: their hand-backs and
@@ -136,7 +141,7 @@ type Mod = {
   compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
   cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
-  untold: string[] // prompts the engine refused (tell), for the next that enters
+  untold: { text: string; told: () => void }[] // prompts the engine refused (tell), for the next that enters
   flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
 }
 
@@ -829,17 +834,55 @@ async function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
   return read > 0
 }
 
+// place takes the position off a line of a watch under CREW_ACKS=1; 0 for a line without one, a notice's or an older
+// crew's: nothing is told of it.
+export function place(line: string): [number, string] {
+  const [, at, rest] = /^(\d+)\t([\s\S]*)$/.exec(line) ?? []
+  return at === undefined ? [0, line] : [Number(at), rest]
+}
+
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
   const now = Date.now()
-  for (const line of lines) {
+  const got = m.events.get(name) ?? { last: 0, open: new Set<number>() }
+  m.events.set(name, got)
+  for (const l of lines) {
+    const [at, line] = place(l)
+    if (at > 0) {
+      if (at <= got.last) continue // a watch started again gives what is not handled yet once more
+      got.last = at
+      got.open.add(at)
+    }
     const d = m.delivered.get(line)
     // A late copy for a name that never got the event is its own, except the
     // session's own copy of an event to all, which it left to its agents.
-    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) continue
-    m.pending.set(line, (m.pending.get(line) ?? new Set()).add(name))
+    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) {
+      heed($, m, name, [at])
+      continue
+    }
+    const names = m.pending.get(line) ?? new Map<string, number[]>()
+    m.pending.set(line, names.set(name, [...(names.get(name) ?? []), at]))
   }
   m.gathering ??= $.clock.after(GATHER_MS, () => {
     m.flushed = m.flushed.then(() => flush($, m)).catch(() => {})
+  })
+}
+
+// heed: name's events at these positions are handled. The daemon is told how far all are, and starts the name's next
+// watch past them.
+function heed($: EngineInterface, m: Mod, name: string, at: number[]) {
+  const got = m.events.get(name)
+  if (got === undefined) return // it left meanwhile
+  for (const p of at) got.open.delete(p)
+  const upTo = Math.min(got.last, ...[...got.open].map(p => p - 1))
+  if (upTo <= 0 || at.every(p => p === 0)) return
+  m.heeded.set(name, upTo)
+  m.heeding ??= Promise.resolve().then(async () => { // one telling at a time, of all that came meanwhile
+    while (m.heeded.size > 0) {
+      const told = [...m.heeded].flatMap(([n, p]) => [n, String(p)])
+      m.heeded.clear()
+      await $.process.run(['crew', 'heard', ...told]).catch(() => {}) // untold, they come once more after a reload
+    }
+    m.heeding = undefined
   })
 }
 
@@ -847,12 +890,12 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
-  const lines = [...m.pending], perAgent = new Map<string, string[]>()
+  const lines = [...m.pending], all = [...lines], perAgent = new Map<string, string[]>()
   m.pending.clear()
   for (const [line, names] of lines) {
-    m.delivered.set(line, { at: Date.now(), names })
+    m.delivered.set(line, { at: Date.now(), names: new Set(names.keys()) })
     // The session's own name in a room with its agents leaves an event to all to them.
-    for (const a of names) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
+    for (const a of names.keys()) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
   }
   for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
   // `/compact` from the human to a name compacts it, as the page's button asks: no event to anyone.
@@ -860,8 +903,8 @@ async function flush($: EngineInterface, m: Mod) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const [line, names] = lines[i]
     if (human === undefined || compactOf(line) !== human) continue
-    for (const n of names) void compactAgent($, m, n).catch(() => {})
-    for (const n of names) perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
+    for (const n of names.keys()) void compactAgent($, m, n).catch(() => {})
+    for (const n of names.keys()) perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
     for (const [n, got] of perAgent) if (got.length === 0) perAgent.delete(n)
     lines.splice(i, 1)
   }
@@ -872,27 +915,36 @@ async function flush($: EngineInterface, m: Mod) {
   }
   const prompts = new Map<string, string[]>() // whose → lines, in the order they came
   for (const [line, names] of lines) {
-    const agents = [...names].filter(n => n !== m.self)
+    const agents = [...names.keys()].filter(n => n !== m.self)
     const left = agents.filter(a => !taken.has(a)).sort()
     const own = m.self !== undefined && names.has(m.self) && !toAll(line)
     if (agents.length > 0 && left.length === 0 && !own) continue
     const key = left.join(',')
     prompts.set(key, [...(prompts.get(key) ?? []), line])
   }
+  const told = new Map<string, Promise<void>>() // line → its prompt entered
   for (const [key, got] of prompts) {
     $.ui.toast(got.length === 1 ? got[0].slice(0, 120) : `${got.length} Crew events`)
     const self = key === '' && !m.introduced && m.self !== undefined ? m.people.get(m.self) : undefined
     if (self !== undefined) m.introduced = true
-    void tell($, m, frame(got, key === '' ? [] : key.split(','), self, key === '' ? m.self : undefined))
+    const entered = tell($, m, frame(got, key === '' ? [] : key.split(','), self, key === '' ? m.self : undefined))
+    for (const line of got) told.set(line, entered)
+  }
+  for (const [line, names] of all) {
+    for (const [n, at] of names) {
+      const prompt = taken.has(n) ? undefined : told.get(line)
+      if (prompt === undefined) heed($, m, n, at)
+      else void prompt.then(() => heed($, m, n, at))
+    }
   }
 }
 
 // tell prompts the session. Once the person stopped it, the engine takes no plugin's prompt until they say something
-// to it: what it refused waits for the next prompt that enters, as an event is delivered once.
-async function tell($: EngineInterface, m: Mod, text: string) {
-  if ((await $.prompt.submit({ text })).drop === undefined) return
-  m.untold.push(text)
+// to it: what it refused waits for the next prompt that enters. Resolves once the session has it.
+async function tell($: EngineInterface, m: Mod, text: string): Promise<void> {
+  if (await $.prompt.submit({ text }).then(r => r.drop === undefined, () => false)) return
   $.ui.status('Crew events wait: the session is stopped, write anything to it')
+  return new Promise(told => m.untold.push({ text, told }))
 }
 
 // retell tells what waited, once a prompt has entered: from a timer, a prompt.submit hook may submit none itself.
@@ -900,7 +952,7 @@ function retell($: EngineInterface, m: Mod, entered: PromptSubmitResult): Prompt
   if (entered.drop === undefined && m.untold.length > 0) {
     $.ui.status(undefined)
     const waited = m.untold.splice(0)
-    $.clock.after(BATCH_MS, () => { for (const text of waited) void tell($, m, text) })
+    $.clock.after(BATCH_MS, () => { for (const { text, told } of waited) void tell($, m, text).then(told) })
   }
   return entered
 }
@@ -951,7 +1003,7 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
       }
     }
     try {
-      const watch = $.process.spawn({ argv: ['crew', 'watch', '--for', names.join(',')] })
+      const watch = $.process.spawn({ argv: ['crew', 'watch', '--for', names.join(',')], env: { CREW_ACKS: '1' } })
       for await (const chunk of watch) {
         if (!('text' in chunk)) continue
         if (chunk.stream === 'stderr') { // its errors, no events
@@ -1024,10 +1076,11 @@ function saveNames($: EngineInterface, m: Mod) {
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
   $.ui.status(`not listening for ${name}: ${said.trim().replace(/^crew: /, '').slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "crew:"
   if (m.watching.includes(name)) m.watching.splice(m.watching.indexOf(name), 1)
+  m.events.delete(name) // joined again, it starts from what the daemon knows handled
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

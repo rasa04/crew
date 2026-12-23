@@ -117,6 +117,60 @@ test('events the engine refuses, the session being stopped, wait for the next pr
   expect(entered).toEqual(['go on', refused[0], 'and then']) // told once
 })
 
+test('an event is told handled once its reader has it, and a watch started again tells it to nobody twice', async ($, on) => {
+  quick(on)
+  let stopped = true, hand: (() => void) | undefined, runs = 0
+  const entered: string[] = [], sent: string[] = [], heard: string[][] = [], envs: unknown[] = []
+  on('clock.sleep', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, e.ms / 100))
+    return { value: undefined }
+  })
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, async (_$, e) => {
+    await new Promise<void>(resolve => { hand = resolve })
+    sent.push(String((e as { message?: unknown }).message))
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: [{ id: 'ag1', description: 'sub-1', type: 'crew-agent-task', status: 'idle' }] }))
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'heard') heard.push(e.argv.slice(2))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* (_$, e) {
+    envs.push(e.env)
+    if (++runs === 1) {
+      yield { stream: 'stdout', text: 'sub-1\t7\t09:00 [t-1] rasa → sub-1: fix it\nboss\t9\t09:01 [ops] rasa → boss: and you\n' }
+      await new Promise(resolve => setTimeout(resolve, 100))
+      return { value: { code: 1, signal: null } } // killed: the next starts from what is told handled
+    }
+    yield { stream: 'stdout', text: 'boss\t9\t09:01 [ops] rasa → boss: and you\nboss\t0\t09:02 [ops] crew: stand is free\nsub-1\t12\t09:02 [t-1] rasa → sub-1: and that\n' }
+    await new Promise(resolve => setTimeout(resolve, 1500))
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', (_$, e) => {
+    if (e.text === 'go on') stopped = false
+    if (stopped) return { drop: 'the session was stopped' }
+    entered.push(e.text)
+    return { text: e.text }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => hand !== undefined)
+  expect(heard).toEqual([]) // on the mod's hands
+  hand?.()
+  hand = undefined
+  await until(() => expect(heard).toEqual([['sub-1', '7']])) // boss's waits: the session is stopped
+  await until(() => hand !== undefined)
+  hand?.()
+  await until(() => expect(heard).toEqual([['sub-1', '7'], ['sub-1', '12']]))
+  await $.prompt.submit({ text: 'go on' })
+  await until(() => expect(heard.at(-1)).toEqual(['boss', '9']))
+  expect(sent.map(t => t.split('\n').slice(1))).toEqual([['09:00 [t-1] rasa: fix it'], ['09:02 [t-1] rasa: and that']])
+  expect(entered.join('\n').match(/and you/g)).toHaveLength(1)
+  expect(entered.join('\n')).toContain('stand is free') // a notice has no position: told, and nothing to tell of it
+  expect(envs).toEqual([{ CREW_ACKS: '1' }, { CREW_ACKS: '1' }])
+})
+
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
   quick(on)
   const spawned: string[][] = []
