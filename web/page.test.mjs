@@ -175,3 +175,19 @@ test('an address that does not decode opens Crew, not a blank page', async t => 
   await page.locator('nav').getByText('one', {exact: true}).waitFor();
   assert.deepEqual(page.errors, []);
 });
+
+test('the search shows what was asked last, whichever answer comes last', async t => {
+  const {d, page, until} = await crew(t);
+  const id = d.rooms.one[0].id, hit = {id, at: id, depth: 1};
+  d.on['/api/search'] = u => u.searchParams.get('q') === 'first' ? [hit] : [hit, hit, hit];
+  await page.locator('#searchBtn').click();
+  d.hold('/api/search');
+  await page.evaluate(() => { runFind('f'); });
+  await until(() => d.seen.some(x => x.includes('q=f')), 'asked');
+  await page.evaluate(() => { runFind('first'); });
+  await until(() => d.seen.some(x => x.includes('q=first')), 'asked again');
+  d.release('/api/search', true);
+  await until(() => page.evaluate(() => !!$('#headMode .findN')?.textContent), 'counted');
+  await page.waitForTimeout(150);
+  assert.equal(await page.locator('#headMode .findN').textContent(), '1 / 1');
+});
