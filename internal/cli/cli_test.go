@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -434,15 +435,70 @@ func TestAnEventIsHeardOnceHandled(t *testing.T) {
 	if at := d.Store.Resume("eva"); at != from {
 		t.Errorf("at work on the first of two, she would go on from %d, not %d", at, from)
 	}
-	next <- true
-	two := <-got
-	if at := d.Store.Resume("eva"); at != one.Pos {
-		t.Errorf("at work on the second, she would go on from %d, not %d", at, one.Pos)
+	goesOn := func(when string, pos uint64) {
+		t.Helper()
+		for end := time.Now().Add(3 * time.Second); d.Store.Resume("eva") != pos; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s, she would go on from %d, not %d", when, d.Store.Resume("eva"), pos)
+			}
+		}
 	}
 	next <- true
-	for end := time.Now().Add(3 * time.Second); d.Store.Resume("eva") != two.Pos; time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("both handled, she would go on from %d, not %d", d.Store.Resume("eva"), two.Pos)
+	two := <-got
+	goesOn("at work on the second", one.Pos)
+	next <- true
+	goesOn("both handled", two.Pos)
+}
+
+// A daemon slow to take what was heard, its writers ahead at the disk, holds up no event: a listener told it one by
+// one, and fell seconds behind the room.
+func TestEventsDoNotWaitForWhatWasHeard(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	l, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	busy, told := make(chan bool), make(chan uint64, 9)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"pos":1}`) })
+	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
+		for pos := 2; pos < 6; pos++ {
+			fmt.Fprintf(w, "data: {\"pos\":%d,\"kind\":\"msg\",\"body\":{}}\n\n", pos)
+		}
+		http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("POST /api/heard", func(w http.ResponseWriter, r *http.Request) {
+		<-busy
+		var at map[string]uint64
+		json.NewDecoder(r.Body).Decode(&at)
+		told <- at["eva"]
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(l)
+	defer srv.Close()
+	got := make(chan uint64, 9)
+	go watchCmd(client.Socket(dir), store.Filter{For: "eva"}, func(v store.View) { got <- v.Pos })
+	for want := uint64(2); want < 6; want++ {
+		select {
+		case pos := <-got:
+			if pos != want {
+				t.Fatalf("event %d, want %d", pos, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("event %d waits for the daemon to take what was heard", want)
+		}
+	}
+	close(busy)
+	for last := uint64(0); last != 5; {
+		select {
+		case last = <-told:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("told %d last, want 5", last)
 		}
 	}
 }

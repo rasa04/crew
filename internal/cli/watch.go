@@ -163,10 +163,23 @@ func watchCmd(c *client.Client, f store.Filter, fn func(store.View)) error {
 	}
 	after, said := me.Pos, me.Pos
 	own := !f.Acks && f.For != "" && f.Room == ""
-	heard := func(pos uint64) {
-		if own && pos > said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
-			said = pos
+	// Said beside the events, the last one alone when several are done meanwhile: a busy daemon takes its time to answer.
+	tell, told := make(chan uint64, 1), make(chan struct{})
+	go func() {
+		defer close(told)
+		for pos := range tell {
+			if own && pos > said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
+				said = pos
+			}
 		}
+	}()
+	defer func() { close(tell); <-told }()
+	heard := func(pos uint64) {
+		select {
+		case <-tell:
+		default:
+		}
+		tell <- pos
 	}
 	f.Acks = f.Acks || own
 	for pause := time.Second; ; {

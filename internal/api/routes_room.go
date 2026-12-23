@@ -237,6 +237,16 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		from = min(after, s.Resume(f.For))
 	}
 	s.Heard(f, from)
+	// Noted once it caught up, not at each entry: the note waits its turn behind every writer and its disk, and under
+	// six of them a listener fell seconds behind.
+	var at uint64
+	note := func() {
+		if at > 0 && !f.Acks {
+			s.Heard(f, at)
+			at = 0
+		}
+	}
+	defer note()
 	send := func(v store.View) error {
 		if f.Guest && fold.Service(v.Kind) {
 			v.Body = json.RawMessage(`{}`)
@@ -246,8 +256,8 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		if err == nil { // one written to a connection already gone fails here, not above: it was not heard
 			err = rc.Flush()
 		}
-		if err == nil && v.Kind != "notice" && !f.Acks {
-			s.Heard(f, v.Pos)
+		if err == nil && v.Kind != "notice" {
+			at = v.Pos
 		}
 		if err == nil && sent != nil {
 			sent(v)
@@ -260,6 +270,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 			return
 		}
 	}
+	note()
 	if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
 		return
 	}
@@ -274,6 +285,9 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 			if send(v) != nil {
 				unsent = []store.View{v}
 				return
+			}
+			if len(sb.C) == 0 {
+				note()
 			}
 		case <-ping.C:
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil || rc.Flush() != nil {

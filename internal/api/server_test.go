@@ -757,6 +757,30 @@ func TestAnEventNotSentIsNotHeard(t *testing.T) {
 	}
 }
 
+// How far a listener has read is noted as it catches up, not entry by entry: each note waits its turn behind the
+// writers, and under six of them the listener fell seconds behind.
+func TestAListenerIsNotedAsItCatchesUp(t *testing.T) {
+	d, c := startTest(t)
+	d.Store.Join("bot")
+	from := d.Store.Resume("bot")
+	for range 3 {
+		c.Write("", "r1", "msg", fold.MsgBody{Text: "for the bot", To: []string{"bot"}})
+	}
+	ctx, gone := context.WithCancel(t.Context())
+	sent, last := 0, uint64(0)
+	serveWatch(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/watch", nil).WithContext(ctx), d.Store, store.Filter{For: "bot"}, from, func(v store.View) {
+		if sent++; d.Store.Resume("bot") != from {
+			t.Errorf("noted at entry %d of 3", sent)
+		}
+		if last = v.Pos; sent == 3 {
+			gone()
+		}
+	})
+	if at := d.Store.Resume("bot"); sent != 3 || at != last {
+		t.Errorf("%d sent, up to %d; noted %d", sent, last, at)
+	}
+}
+
 // A write the daemon took is answered, even as it stops: cut off with an EOF, an agent wrote it again, and every update
 // of Crew is such a stop. A wait then ends with nothing new.
 func TestAStopAnswersWhatItTook(t *testing.T) {
