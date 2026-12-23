@@ -143,6 +143,8 @@ type Loops struct {
 	waitDelay time.Duration // how long a run's pipes may outlive it
 	hold      time.Duration // how often one that waits for a host asks the gate: soon after the gate's own dial finds it
 	nap       time.Duration // how often a waiting loop looks at the wall clock
+	again     time.Duration // how soon a loops.json that was not written is tried again
+	unsaved   bool          // it was not: under mu
 	wall      func() time.Time
 	running   sync.WaitGroup
 	runs      context.Context // what runs goes on as the daemon stops, until Wait gives up on it and cuts it
@@ -248,7 +250,7 @@ func answers(host string) bool {
 
 func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second,
-		hold: 15 * time.Second, nap: time.Minute, wall: func() time.Time { return time.Now().Round(0) }} // no monotonic reading
+		hold: 15 * time.Second, nap: time.Minute, again: 5 * time.Second, wall: func() time.Time { return time.Now().Round(0) }} // no monotonic reading
 	l.runs, l.cut = context.WithCancel(context.Background())
 	if err := os.MkdirAll(filepath.Join(dir, "watch"), 0o700); err != nil { // a command writes CREW_STATE there with no word on the folder
 		log.Printf("loops: %v", err)
@@ -442,6 +444,13 @@ func (l *Loops) launch(lr *loopRun) {
 // report a run was making is kept, not cut by the daemon's exit. What runs
 // longer is cut, and its report lost.
 func (l *Loops) Wait(d time.Duration) {
+	defer func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.unsaved {
+			l.save()
+		}
+	}()
 	done := make(chan struct{})
 	go func() { l.running.Wait(); close(done) }()
 	select {
@@ -791,6 +800,19 @@ func (l *Loops) save() {
 	if err != nil {
 		log.Printf("loops: %v", err)
 	}
+	// A disk that is full, or no descriptor left, passes: the next run may be hours off, and a restart before it
+	// loses a loop just started, brings back one stopped and says a report twice.
+	if err != nil && !l.unsaved {
+		time.AfterFunc(l.again, func() {
+			l.mu.Lock()
+			defer l.mu.Unlock()
+			if l.unsaved && l.ctx.Err() == nil {
+				l.unsaved = false
+				l.save()
+			}
+		})
+	}
+	l.unsaved = err != nil
 }
 
 // report: a loop's message that tells what its command said, not what the

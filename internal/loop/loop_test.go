@@ -1243,3 +1243,25 @@ func TestLoopsOverdueAtTheStartRunInTurn(t *testing.T) {
 		t.Errorf("the one not due waits %s", got)
 	}
 }
+
+// A disk full as a loop starts lost it to the next restart: loops.json waited for the loop's next run.
+func TestLoopsAreSavedOnceTheDiskTakesThem(t *testing.T) {
+	dir := t.TempDir()
+	l, _ := open(t, t.Context(), storetest.Open(t, t.TempDir()), dir)
+	l.again = 20 * time.Millisecond
+	bad := filepath.Join(dir, "loops.json")
+	os.Mkdir(bad, 0o700) // a file does not take a folder's place
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	os.Remove(bad)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if b, _ := os.ReadFile(bad); strings.Contains(string(b), `"ci"`) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the loop is not written down")
+		}
+	}
+}
