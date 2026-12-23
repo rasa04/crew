@@ -166,6 +166,7 @@ func TestLoopAndShareCommands(t *testing.T) {
 	expect(t, "usage: crew loop ROOM NAME", "loop", "r")
 	expect(t, "--every: ", "loop", "r", "bad", "--every", "soon", "--", "echo", "hi")
 	expect(t, "executable file not found", "loop", "r", "bad", "--", "no-such-command-of-crew")
+	expect(t, "a line of shell goes as: -- sh -c", "loop", "r", "bad", "--", "echo hi | cat") // one word of a whole line
 	expect(t, "stopped tick", "loop", "stop", "tick")
 	expect(t, "error: ", "loop", "stop", "tick") // gone: nothing to stop
 

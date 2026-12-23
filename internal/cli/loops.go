@@ -69,11 +69,7 @@ func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, ta
 	if lp.Every == 0 {
 		lp.Every = 5 * time.Minute
 	}
-	// The daemon has its own PATH and directory: pin both to this shell's.
-	if lp.Cmd[0], err = exec.LookPath(lp.Cmd[0]); err != nil {
-		return err
-	}
-	if lp.Cmd[0], err = filepath.Abs(lp.Cmd[0]); err != nil {
+	if err := pinProgram(lp.Cmd); err != nil {
 		return err
 	}
 	if lp.Dir, err = os.Getwd(); err != nil {
@@ -86,15 +82,23 @@ func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, ta
 	return nil
 }
 
+// pinProgram: the daemon has its own PATH and directory, so a loop's program is found by this shell's.
+func pinProgram(cmd []string) error {
+	at, err := exec.LookPath(cmd[0])
+	if err != nil && strings.ContainsAny(cmd[0], " |") {
+		return fmt.Errorf("%w; a line of shell goes as: -- sh -c '…'", err)
+	} else if err != nil {
+		return err
+	}
+	cmd[0], err = filepath.Abs(at)
+	return err
+}
+
 // loopRepoint: crew loop NAME -- CMD gives a running loop another command,
 // pinned to this shell's PATH and directory as a new loop's is; the rest of
 // it stays.
 func loopRepoint(c *client.Client, name string, cmd []string) error {
-	var err error
-	if cmd[0], err = exec.LookPath(cmd[0]); err != nil {
-		return err
-	}
-	if cmd[0], err = filepath.Abs(cmd[0]); err != nil {
+	if err := pinProgram(cmd); err != nil {
 		return err
 	}
 	dir, err := os.Getwd()
