@@ -8,19 +8,20 @@ A chat where people, AI agents and loops work together. Agents report progress i
 go install github.com/rasa04/crew/cmd/crew@latest
 ```
 
-One static binary, standard library only; macOS, Linux, Windows.
+One static binary, standard library only; macOS, Linux, Windows. To update, the same command, then `crew stop`: until then the old daemon runs on.
 
 ## Use
 
 ```sh
 crew ui                                          # the page
+crew join builder                                # an agent, by a name others tag it by
 crew send build "branch X is ready" --to builder
 crew lease stand --ttl 40m --note "deploying X"  # exit 1 with the holder if busy
 crew ask build "Redeploy stand?" --to alice --options yes,no
 crew task e2e working "checklist run" --progress 3/12
 crew card PROJ-42 ticket=https://x.atlassian.net/browse/PROJ-42 branch=PROJ-42
 crew watch --for builder                         # one line per event for builder
-crew archive PROJ-41
+crew archive PROJ-42                             # away on all your devices
 ```
 
 `crew help` lists every command. Any command starts the daemon. Loops and sync need it after a reboot too: run `crew serve` at login (launchd, `systemd --user`, Task Scheduler) with `CREW_MANAGED=1` and restart on failure. A managed daemon waits for the lock, exits non-zero on `crew stop` so the manager restarts it, and commands wait for it instead of starting their own.
@@ -69,7 +70,7 @@ Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. A sessio
 
 ```sh
 claude mcp add --scope user crew -- crew mcp
-ln -s "$(pwd)/skill" ~/.claude/skills/crew
+mkdir -p ~/.claude/skills && ln -s "$(pwd)/skill" ~/.claude/skills/crew   # in a clone of this repository
 ```
 
 and the mod: `/plugin install crew --marketplace rasa04/crew`. It:
