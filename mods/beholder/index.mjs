@@ -38,6 +38,12 @@ export function split(line, names) {
   return [names[0], line]
 }
 
+// place takes the position off a line of a watch under CREW_ACKS=1; 0 for one without: a notice, an older crew's.
+export function place(line) {
+  const [, at, rest] = /^(\d+)\t(.*)$/s.exec(line) ?? []
+  return at === undefined ? [0, line] : [Number(at), rest]
+}
+
 // frame: lines for the agent that joined the name, or for the subagent working as it.
 export function frame(lines, name, toSubagent) {
   const head = toSubagent ? `Crew → ${name} (answer with send; nothing to do: one word):` : `Crew for ${name}:`
@@ -124,7 +130,9 @@ export function apply(ctx, config = {}) {
   const labels = new Map() // a subagent's id → its description
   const beats = new Map() // a name → when it last said it was at work
   const said = new Map() // a name → its last busy report: the next goes after it, so an --off never overtakes
-  const pending = new Map()
+  const pending = new Map() // a name → its events of this moment
+  const last = new Map() // a name → the position of the last event its watch gave: a watch started again gives what is not handled once more
+  const hands = new Map() // a name → the handing over under way, the next goes after it
   let watch = null, timer = null, again = null
   const log = text => ctx.logger?.warn?.(`crew: ${text}`)
   const busy = (n, on) => said.set(n, (said.get(n) ?? Promise.resolve()).then(() =>
@@ -169,32 +177,40 @@ export function apply(ctx, config = {}) {
     }
   }
 
-  const deliver = async () => {
+  // forget: a name gone from here; back, it goes on from what crew knows handled.
+  const forget = who => { names.delete(who); last.delete(who); pending.delete(who) }
+
+  const deliver = () => {
     timer = null
-    const batch = [...pending]
+    for (const [who, events] of pending) hands.set(who, (hands.get(who) ?? Promise.resolve()).then(() => hand(who, events)).catch(e => log(`could not hand ${who} its events: ${e}`)))
     pending.clear()
-    for (const [who, lines] of batch) {
-      const owner = names.get(who)
-      if (!owner) continue
-      let kid = self.get(owner.id) === who ? null : await child(owner, who)
-      const live = kid && ctx.get?.('agents')?.get(kid.id)
-      if (kid && !live && kid.mode !== 'continuable') kid = null // a one-shot child that ended takes nothing: its owner does
-      try {
-        if (live) live.steer(message(frame(lines, who, true)))
-        else if (kid) await ctx.get('subagents').prompt({ // a resting child wakes for it
-          requestId: randomUUID(), parentSessionId: owner.id, childSessionId: kid.id,
-          mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text: frame(lines, who, true) }],
-        }, AbortSignal.timeout(30_000))
-      } catch (e) {
-        log(`could not hand ${who} its events: ${e}`)
-        kid = null // nor may they be lost: Crew sends them once, so their owner gets them
-      }
-      try {
-        if (!kid) owner.steer(message(frame(lines, who, false))) // an idle agent starts a turn on it
-      } catch (e) {
-        log(`could not hand ${who} its events: ${e}`)
-      }
+  }
+
+  // hand gives who its events, then tells crew they are handled: until then they come again to the name's next watch.
+  const hand = async (who, events) => {
+    const owner = names.get(who), lines = events.map(e => e.text)
+    if (!owner) return
+    let kid = self.get(owner.id) === who ? null : await child(owner, who)
+    const live = kid && ctx.get?.('agents')?.get(kid.id)
+    if (kid && !live && kid.mode !== 'continuable') kid = null // a one-shot child that ended takes nothing: its owner does
+    try {
+      if (live) live.steer(message(frame(lines, who, true)))
+      else if (kid) await ctx.get('subagents').prompt({ // a resting child wakes for it
+        requestId: randomUUID(), parentSessionId: owner.id, childSessionId: kid.id,
+        mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text: frame(lines, who, true) }],
+      }, AbortSignal.timeout(30_000))
+    } catch (e) {
+      log(`could not hand ${who} its events: ${e}`)
+      kid = null // nor may they be lost: Crew sends them once, so their owner gets them
     }
+    try {
+      if (!kid) owner.steer(message(frame(lines, who, false))) // an idle agent starts a turn on it
+    } catch (e) {
+      log(`could not hand ${who} its events: ${e}`)
+      return
+    }
+    const at = Math.max(...events.map(e => e.at))
+    if (at > 0) execFile(crew, ['heard', who, String(at)], { timeout: 10_000 }, () => {})
   }
 
   const listen = () => {
@@ -203,12 +219,14 @@ export function apply(ctx, config = {}) {
     if (names.size === 0) return
     const list = [...names.keys()]
     // --session: the app's process, the one crew mcp runs under, so a join again stays this app's.
-    const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'] })
+    const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CREW_ACKS: '1' } })
     watch = w
     createInterface({ input: w.stdout }).on('line', line => {
-      const [who, text] = split(line, list)
+      const [who, rest] = split(line, list), [at, text] = place(rest)
+      if (!names.has(who) || (at > 0 && at <= (last.get(who) ?? 0))) return
+      if (at > 0) last.set(who, at)
       if (!pending.has(who)) pending.set(who, [])
-      pending.get(who).push(text)
+      pending.get(who).push({ at, text })
       timer ??= setTimeout(deliver, GATHER_MS)
     })
     createInterface({ input: w.stderr }).on('line', line => log(line))
@@ -238,7 +256,7 @@ export function apply(ctx, config = {}) {
     if (exec.name === 'mcp__crew__leave' && !result.isError) {
       const given = exec.arguments?.names
       const gone = Array.isArray(given) && given.length > 0 ? given : [...names.keys()]
-      for (const g of gone) names.delete(g)
+      for (const g of gone) forget(g)
       for (const [id, g] of self) if (gone.includes(g)) self.delete(id)
       keep.drop(gone)
       listen()
@@ -256,7 +274,7 @@ export function apply(ctx, config = {}) {
     rest(agent)
     labels.delete(agent.id)
     let gone = false
-    for (const [n, a] of names) if (a === agent) { names.delete(n); gone = true }
+    for (const [n, a] of names) if (a === agent) { forget(n); gone = true }
     self.delete(agent.id)
     if (gone) listen()
   })

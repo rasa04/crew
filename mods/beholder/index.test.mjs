@@ -222,3 +222,21 @@ test('events a subagent could not take go to its owner', async t => {
   await until(() => h.steered.length > 0)
   assert.deepEqual(h.steered, ['Crew for eva:\n09:01 [r] kim → eva: go'])
 })
+
+test('an event is told handled once its agent has it; a watch started again on a join brings the rest, nothing twice', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  const heard = () => existsSync(join(tmp, 'heard')) ? readFileSync(join(tmp, 'heard'), 'utf8') : ''
+  writeFileSync(bin, `#!/bin/sh
+case "$1 $3" in
+  "watch boss") printf "$CREW_ACKS"'5\t09:00 [r] kim → boss: one\n'; exec sleep 5 ;;
+  "watch boss,eva") printf 'boss\t15\t09:00 [r] kim → boss: one\nboss\t16\t09:01 [r] kim → boss: two\nboss\t0\t09:01 [r] crew: free\n'; exec sleep 5 ;;
+  heard*) echo "$2 $3" >> "${tmp}/heard" ;;
+esac
+`, { mode: 0o755 })
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => heard() === 'boss 15\n')
+  await h.join('eva')
+  await until(() => heard() === 'boss 15\nboss 16\n')
+  assert.deepEqual(h.steered, ['Crew for boss:\n09:00 [r] kim → boss: one', 'Crew for boss:\n09:01 [r] kim → boss: two\n09:01 [r] crew: free'])
+})
