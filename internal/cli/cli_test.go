@@ -103,6 +103,7 @@ func TestRunCommands(t *testing.T) {
 		{[]string{"card", "r", "branch=X-1"}, "card by"},
 		{[]string{"card", "r"}, "branch=X-1"},
 		{[]string{"lease", "r", "stand", "--ttl", "5m", "--note", "deploy"}, "took stand"},
+		{[]string{"leases"}, "r: stand held by "},
 		{[]string{"release", "r", "stand"}, "released stand"},
 		{[]string{"read", "r", "--n", "5"}, "# r"},
 		{[]string{"rooms"}, "r "},

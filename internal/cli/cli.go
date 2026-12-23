@@ -46,6 +46,7 @@ Usage (crew COMMAND --help: that command's alone):
   crew lease ROOM [RES] [--ttl 30m] [--note TEXT] [--wait]
                                              exit 1 if someone else holds it; --wait until it frees
   crew release ROOM [RES]
+  crew leases                               who holds what now, in every room
   crew name [ROLE]                          an agent's handle and name: for Crew's own, an idle one first, its journal put aside;
                                              for a plugin's ROLE, or none idle, a new one
   crew rules                                the md files the Crew plugins add to Crew's agent, the default one, on top of its role: one path a line
@@ -244,6 +245,7 @@ var commands = map[string]command{
 	}},
 	"lease":   {args: 2, flags: []string{"note", "ttl", "wait"}, write: true, run: lease},
 	"release": {args: 2, write: true, run: lease},
+	"leases":  {run: func(x call) error { return leasesCmd(x.c) }},
 	"name":    {args: 1, run: func(x call) error { return nameCmd(x.c, x.pos) }},
 	"person":  {args: words, run: func(x call) error { return personCmd(x.c, x.pos) }},
 	"setting": {args: words, flags: []string{"env"}, run: func(x call) error { return settingCmd(x.c, x.pos, x.fl) }},

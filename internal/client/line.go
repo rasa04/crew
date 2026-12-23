@@ -287,6 +287,14 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 	return s.String(), nil
 }
 
+func LeaseText(l store.LeaseView) string {
+	line := fmt.Sprintf("%s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
+	if l.Note != "" {
+		line += fmt.Sprintf(" (%s)", l.Note)
+	}
+	return oneLine(line)
+}
+
 func RoomText(st *store.RoomState) string {
 	var s strings.Builder
 	fmt.Fprintf(&s, "# %s\n", st.Name)
@@ -318,11 +326,7 @@ func RoomText(st *store.RoomState) string {
 	}
 	s.WriteString(PlaceText(st))
 	for _, l := range st.Leases {
-		line := fmt.Sprintf("lease: %s held by %s until %s", l.Res, l.Holder, time.UnixMilli(l.Until).Format("15:04"))
-		if l.Note != "" {
-			line += fmt.Sprintf(" (%s)", l.Note)
-		}
-		s.WriteString(oneLine(line) + "\n")
+		s.WriteString("lease: " + LeaseText(l) + "\n")
 	}
 	for _, a := range st.Asks {
 		line := fmt.Sprintf("open question #%s %s → %s: %s", journal.Short(a.ID), a.From, strings.Join(a.To, ", "), a.Text)

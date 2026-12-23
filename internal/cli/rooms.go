@@ -153,6 +153,26 @@ func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]stri
 	return wrote(c.Write(as, pos[0], "lease", b))
 }
 
+func leasesCmd(c *client.Client) error {
+	var rooms []store.RoomInfo
+	if err := c.Get("/api/rooms", &rooms); err != nil {
+		return err
+	}
+	for _, r := range rooms {
+		if r.Leases == 0 {
+			continue
+		}
+		st, err := c.Room(r.Name, 1)
+		if err != nil {
+			return err
+		}
+		for _, l := range st.Leases {
+			fmt.Printf("%s: %s\n", r.Name, client.LeaseText(l))
+		}
+	}
+	return nil
+}
+
 // muteCmd: mute, unmute, archive or unarchive, as cmd says.
 func muteCmd(c *client.Client, cmd, as string, pos []string) error {
 	if err := need(cmd, pos, 1); err != nil {
