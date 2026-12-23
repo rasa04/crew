@@ -108,7 +108,6 @@ type Mod = {
   // Subagents this mod handed events to, by agent id: their hand-backs and
   // notifications are dropped until the orchestrator itself writes to them.
   handed: Map<string, { name: string; to: string }>
-  sending: boolean
   names: Map<string, string> // agent id → its description, the Crew name it works as
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
   helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
@@ -498,7 +497,6 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     const a = (await $.agent.list()).find(x => x.id === s.id)
     const busy = cut || ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
     if (!busy && await afresh($, m, name, s.id, a?.type, lines)) return true
-    m.sending = true
     // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
@@ -514,8 +512,6 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     return true
   } catch {
     return false
-  } finally {
-    m.sending = false
   }
 }
 
@@ -1004,7 +1000,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -1036,12 +1032,13 @@ export const register: Register = on => {
   })
 
   // Once the orchestrator itself writes to a subagent, it waits for the answer;
-  // events it hands over in the mod's own frame are answered in Crew.
+  // events it hands over in the mod's own frame are answered in Crew. The
+  // mod's own sends never come here: a plugin's hooks are skipped for its calls.
   on('tool.call', { tool: 'SendMessage' }, async ($, e, next) => {
     const to = (e as { to?: unknown }).to
     const relay = String((e as { message?: unknown }).message ?? '').startsWith('Crew → ')
-    if (!m.sending && relay && typeof to === 'string' && m.names.has(to)) m.handed.set(to, { name: m.names.get(to)!, to })
-    else if (!m.sending) for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
+    if (relay && typeof to === 'string' && m.names.has(to)) m.handed.set(to, { name: m.names.get(to)!, to })
+    else for (const [id, a] of m.handed) if (to === id || to === a.to || to === a.name) m.handed.delete(id)
     return next(e)
   })
 

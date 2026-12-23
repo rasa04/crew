@@ -308,6 +308,33 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
   expect((await $.prompt.submit({ text: back })).drop).toBe('sub-1 закончил: ответ уже в комнате Crew')
 })
 
+test('what the orchestrator asks a subagent while the mod hands events to another is still answered to it', async ($, on) => {
+  quick(on)
+  const submitted: string[] = [], sent: unknown[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, async (_$, e) => {
+    sent.push((e as { to?: unknown }).to)
+    if (sent.length === 2) await new Promise(resolve => setTimeout(resolve, 300)) // the mod's hand-over to sub-2, slow
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: ['1', '2'].map(n => ({ id: `ag${n}`, description: `sub-${n}`, type: 'crew-agent-task', status: 'idle' })) }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'sub-2') await new Promise(resolve => setTimeout(resolve, 100))
+    if (name !== 'boss') yield { stream: 'stdout', text: `09:00 [t-1] rasa → ${name}: go\n` }
+    await new Promise(resolve => setTimeout(resolve, 600))
+  }))
+  on('prompt.submit', ($, e) => {
+    submitted.push(e.text)
+    return { text: e.text }
+  })
+  for (const name of ['boss', 'sub-1', 'sub-2']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await until(() => expect(sent).toEqual(['ag1', 'ag2']))
+  await $.tool.call({ tool: 'SendMessage', to: 'ag1', message: 'what did you find?' })
+  expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag1</task-id>\n<result>three of the seven tests are red</result>' })).drop).toBeUndefined()
+  expect(submitted.at(-1)).toContain('three of the seven')
+  await new Promise(resolve => setTimeout(resolve, 300)) // the slow hand-over ends within the test
+})
+
 test('a stop, a cancel or «срочно» is urgent in a message alone, and not in a report of one', () => {
   const urgentOf = (line: string) => urgent(line, 'rasa')
   for (const t of ['стопай тесты', 'бля отмен', 'срочно я сказал', '@kay стоп, rasa отменил', 'остановись', 'Stop the run', 'хватит'])
