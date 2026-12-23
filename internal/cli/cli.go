@@ -322,8 +322,11 @@ func share(x call) error { return shareCmd(x.c, x.name, x.pos, x.fl) }
 // listFlags take several values, given once with commas or as many times.
 var listFlags = []string{"file", "for", "options", "to"}
 
-// parseArgs splits positionals from --flags, which may appear anywhere.
-func parseArgs(args []string) ([]string, map[string]string, error) {
+// noValue: the flags that say all by being there.
+var noValue = []string{"env", "off", "wait", "yes"}
+
+// parseArgs splits command name's positionals from its --flags, which may appear anywhere; takes are those it has, --as besides.
+func parseArgs(name string, takes, args []string) ([]string, map[string]string, error) {
 	var pos []string
 	fl := map[string]string{}
 	set := func(k, v string) error {
@@ -343,12 +346,17 @@ func parseArgs(args []string) ([]string, map[string]string, error) {
 			pos = append(pos, a)
 			continue
 		}
-		v := "true"
-		if name, val, ok := strings.Cut(k, "="); ok {
-			k, v = name, val
-		} else if i+1 < len(args) && !strings.HasPrefix(args[i+1], "--") && k != "wait" && k != "off" && k != "env" { // --wait, --off and --env take no value
-			v = args[i+1]
-			i++
+		k, v, given := strings.Cut(k, "=")
+		if k != "as" && !slices.Contains(takes, k) { // a typo of --until must not start a loop that never stops
+			return nil, nil, fmt.Errorf("crew %s takes no --%s; see crew help", name, k)
+		}
+		if !given && slices.Contains(noValue, k) {
+			v = "true"
+		} else if !given {
+			if i++; i == len(args) || strings.HasPrefix(args[i], "--") { // --until --max 3h must not loop until "true"
+				return nil, nil, fmt.Errorf("--%s needs a value; one that starts with -- goes as --%s=VALUE", k, k)
+			}
+			v = args[i]
 		}
 		if err := set(k, v); err != nil {
 			return nil, nil, err
@@ -401,18 +409,13 @@ func Run(args []string) error {
 	if i := slices.Index(args, "--"); i > 0 {
 		args, x.tail = args[:i], args[i+1:]
 	}
-	var err error
-	if x.pos, x.fl, err = parseArgs(args[1:]); err != nil {
-		return err
-	}
 	cmd, known := commands[x.name]
 	if !known { // before the daemon is dialed: a typo starts none
 		return fmt.Errorf("unknown command %q; see crew help", x.name)
 	}
-	for k := range x.fl {
-		if k != "as" && !slices.Contains(cmd.flags, k) { // a typo of --until must not start a loop that never stops
-			return fmt.Errorf("crew %s takes no --%s; see crew help", x.name, k)
-		}
+	var err error
+	if x.pos, x.fl, err = parseArgs(x.name, cmd.flags, args[1:]); err != nil {
+		return err
 	}
 	if x.name != "on" && x.name != "loop" { // the two that run what follows "--"; for the rest it only ends the flags
 		x.pos, x.tail = append(x.pos, x.tail...), nil

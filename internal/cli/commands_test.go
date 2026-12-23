@@ -320,3 +320,14 @@ func TestTextPastTwoDashes(t *testing.T) {
 	expect(t, ": run it with --all now", "send", "r", "run it", "--", "with", "--all", "now")
 	expect(t, ": --all breaks it", "send", "r", "--", "--all breaks it")
 }
+
+// A flag whose value was left out was taken as "true": the loop ran until its output said "true", the message went to an agent of that name.
+func TestFlagWithoutItsValue(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, "--until needs a value", "loop", "r", "ci", "--until", "--max", "3h", "--", "echo", "hi")
+	expect(t, "--note needs a value", "lease", "r", "--note")
+	expect(t, "--note=VALUE", "lease", "r", "--note", "--wait")
+	expect(t, "--dry", "lease", "r", "--note=--dry", "--wait")
+	expect(t, "crew send takes no --help", "send", "--help")
+}
