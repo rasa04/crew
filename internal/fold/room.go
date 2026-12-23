@@ -376,8 +376,9 @@ func (f *Fold) applyAsk(room *Room, r *Rec) {
 func (f *Fold) applyAnswer(room *Room, r *Rec) {
 	var b AnswerBody
 	if json.Unmarshal(r.Body, &b) == nil {
-		// Another person answers only what was asked of them, or of everyone.
-		if a := room.Asks[b.Ask]; a != nil && a.AnsweredBy == "" && (!f.Other[r.Author] || slices.Contains(a.To, f.Names[r.Author]) || slices.Contains(a.To, "all")) {
+		// Another person answers only what was asked of them, or of everyone, and closes what they asked; the host's
+		// Crew has let in what its side answers.
+		if a := room.Asks[b.Ask]; a != nil && a.AnsweredBy == "" && (!f.Other[r.Author] || a.Author == r.Author || f.hostSide(room, r.Author) || slices.Contains(a.To, f.Names[r.Author]) || slices.Contains(a.To, "all")) {
 			a.Answer, a.AnsweredBy, a.ClosedBy = b.Text, r.Author, r.ID
 			room.Answers[r.ID] = a
 		}

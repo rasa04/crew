@@ -1234,6 +1234,38 @@ func TestGuestLooksLikeNoOneHere(t *testing.T) {
 	}
 }
 
+// A question closed by whoever asked it is closed on both sides of an invite, asked by the host's agent or by the guest's.
+func TestAskerClosesOwnQuestionForTheOtherSideToo(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	t.Setenv("CREW_OWNER", "bob")
+	g, err := Open(t.TempDir(), Trust{Hosts: map[string]string{"r": h.fold.Owner.Pub}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	h.Join("ha")
+	ga, _ := g.Join("ga")
+	q := mustPost(t, h, "ha", "r", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
+	g.Host("r", h.fold.Owner.Pub, "ga")
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, h, "ha", "r", "answer", fold.AnswerBody{Ask: q.ID, Text: "no longer needed"})
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	q = mustPost(t, g, "ga", "r", "ask", fold.AskBody{Text: "which stand?", To: []string{"alice"}})
+	mustPost(t, g, "ga", "r", "answer", fold.AnswerBody{Ask: q.ID, Text: "found it"})
+	if _, err := h.Ingest(append(feedOf(g, "r", "ga"), feedOf(g, "r", "")...), "g"); err != nil {
+		t.Fatal(err)
+	}
+	for who, s := range map[string]*Store{"the host": h, "the guest": g} {
+		if st, _ := s.RoomState("r", 10); len(st.Asks) != 0 {
+			t.Errorf("%s still waits for %+v", who, st.Asks)
+		}
+	}
+}
+
 // A room's host says who is on their side, not that one of them is the guest's own person: their words would come to
 // the guest's agents as their human's.
 func TestHostSpeaksAsNoOneOfTheGuests(t *testing.T) {
