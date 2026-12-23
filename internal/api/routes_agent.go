@@ -146,7 +146,10 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		if n := d.busy.AskerOf(q.TranscriptPath, q.AgentID, s.LocalAgent); n != "" {
 			at := time.Now().UnixMilli()
 			d.busy.SetAsking(n, agent.AskingNow{Text: agent.PromptText(q.ToolName, q.ToolInput), Host: d.busy.NameAt(q.TranscriptPath), At: at, Path: path})
-			d.push.asking(n, at)
+			d.push.asking(n, at, func() bool {
+				d.busy.ReadTranscripts() // no page in sight has them read
+				return d.asking()[n].At == at
+			})
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}))

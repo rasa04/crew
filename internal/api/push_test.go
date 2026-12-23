@@ -230,6 +230,8 @@ func (f *fakePush) none() bool {
 	}
 }
 
+func still() bool { return true }
+
 func testPusher(t *testing.T) (*pusher, *fakePush) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
@@ -246,18 +248,18 @@ func testPusher(t *testing.T) (*pusher, *fakePush) {
 
 func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	p, f := testPusher(t)
-	p.notify("ask:1", "ask", "naina", "SETTINGS-311")
+	p.notify("ask:1", "ask", "naina", "SETTINGS-311", still)
 	n, ok := f.next()
 	if !ok || n.Title != "naina ждёт твоего ответа" || n.Body != "SETTINGS-311" || n.URL != "/SETTINGS-311" || n.Tag != "ask:1" {
 		t.Fatalf("push %+v, %v", n, ok)
 	}
-	p.notify("ask:1", "ask", "naina", "SETTINGS-311")
+	p.notify("ask:1", "ask", "naina", "SETTINGS-311", still)
 	f.none()
 	p.look()
-	p.notify("perm:naina:1", "perm", "naina", "")
+	p.notify("perm:naina:1", "perm", "naina", "", still)
 	f.none()
 	p.looked.Store(time.Now().Add(-2 * presence).UnixMilli())
-	p.notify("perm:naina:1", "perm", "naina", "")
+	p.notify("perm:naina:1", "perm", "naina", "", still)
 	f.none() // seen while the human looked: it is not news later
 	// The key and the subscription outlive the daemon.
 	q := newPusher(p.dir, p.store)
@@ -265,7 +267,7 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 		t.Fatal("push.json lost the key or the subscription")
 	}
 	f.status.Store(http.StatusGone)
-	p.notify("perm:naina:2", "perm", "naina", "")
+	p.notify("perm:naina:2", "perm", "naina", "", still)
 	f.next()
 	time.Sleep(100 * time.Millisecond)
 	p.mu.Lock()
@@ -281,7 +283,7 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	p, f := testPusher(t)
 	p.again = []time.Duration{50 * time.Millisecond, 50 * time.Millisecond}
 	f.status.Store(http.StatusServiceUnavailable)
-	p.notify("ask:1", "ask", "naina", "r1")
+	p.notify("ask:1", "ask", "naina", "r1", still)
 	f.next()
 	f.status.Store(http.StatusCreated)
 	if n, ok := f.next(); !ok || n.Tag != "ask:1" {
@@ -289,13 +291,22 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	}
 	f.none()
 	f.status.Store(http.StatusBadRequest)
-	p.notify("ask:2", "ask", "naina", "r1")
+	p.notify("ask:2", "ask", "naina", "r1", still)
 	f.next()
 	f.none()
 	f.status.Store(http.StatusServiceUnavailable)
-	p.notify("ask:3", "ask", "naina", "r1")
+	p.notify("ask:3", "ask", "naina", "r1", still)
 	f.next()
 	p.look()
+	f.none()
+	// What was answered on another device meanwhile, or a device that turned them off, gets no second one.
+	p.looked.Store(0)
+	p.notify("ask:4", "ask", "naina", "r1", func() bool { return false })
+	f.next()
+	f.none()
+	p.notify("ask:5", "ask", "naina", "r1", still)
+	f.next()
+	p.drop(f.sub().Endpoint)
 	f.none()
 }
 
@@ -347,7 +358,7 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" || strings.Contains(n.Body, "done") {
 		t.Fatalf("mention push %+v, %v", n, ok)
 	}
-	p.asking("bot", 42)
+	p.asking("bot", 42, still)
 	if n, ok := f.next(); !ok || n.Title != "bot ждёт разрешения" || n.URL != "/" {
 		t.Fatalf("permission push %+v, %v", n, ok)
 	}

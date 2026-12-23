@@ -158,6 +158,13 @@ func (p *pusher) drop(endpoint string) error {
 	return p.save()
 }
 
+// has: whether a device still takes notifications.
+func (p *pusher) has(s pushSub) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return slices.ContainsFunc(p.subs, func(x pushSub) bool { return x.Endpoint == s.Endpoint })
+}
+
 // look: a page of the human is in sight now.
 func (p *pusher) look() { p.looked.Store(time.Now().UnixMilli()) }
 
@@ -197,8 +204,9 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 }
 
 // notify pushes item to each subscribed device: what (ask, perm, msg) of who
-// in room. Once per item, and not while the human looks at a page.
-func (p *pusher) notify(item, what, who, room string) {
+// in room. Once per item, and not while the human looks at a page. A push that
+// goes again asks waits first: the human may have answered elsewhere since.
+func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 	now := time.Now().UnixMilli()
 	p.mu.Lock()
 	if _, done := p.sent[item]; done || len(p.subs) == 0 {
@@ -226,7 +234,7 @@ func (p *pusher) notify(item, what, who, room string) {
 					break
 				}
 				time.Sleep(wait)
-				if p.inSight() {
+				if p.inSight() || !p.has(s) || !waits() {
 					return
 				}
 				err = p.send(s, n)
@@ -412,19 +420,22 @@ func (p *pusher) entry(v store.View) {
 	}
 	switch v.Kind {
 	case "ask":
-		if slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a store.AskView) bool { return a.ID == v.ID }) {
-			p.notify("ask:"+v.ID, "ask", v.From, v.Room)
+		waits := func() bool {
+			return slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a store.AskView) bool { return a.ID == v.ID })
+		}
+		if waits() {
+			p.notify("ask:"+v.ID, "ask", v.From, v.Room, waits)
 		}
 	case "msg":
 		var b fold.MsgBody
 		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.KindOf(v.From) == "agent" {
-			p.notify("msg:"+v.ID, "msg", v.From, v.Room)
+			p.notify("msg:"+v.ID, "msg", v.From, v.Room, func() bool { return true })
 		}
 	}
 }
 
-// asking: an agent waits on a permission prompt (crew asking), in the room it is responsible for.
-func (p *pusher) asking(name string, at int64) {
+// asking: an agent waits on a permission prompt (crew asking), in the room it is responsible for, while waits says so.
+func (p *pusher) asking(name string, at int64, waits func() bool) {
 	room := ""
 	for _, r := range p.store.Rooms() {
 		if r.Responsible == name && !r.Archived {
@@ -432,7 +443,7 @@ func (p *pusher) asking(name string, at int64) {
 			break
 		}
 	}
-	p.notify(fmt.Sprintf("perm:%s:%d", name, at), "perm", name, room)
+	p.notify(fmt.Sprintf("perm:%s:%d", name, at), "perm", name, room, waits)
 }
 
 // The page as an app a phone keeps on its home screen: Web Push reaches an
