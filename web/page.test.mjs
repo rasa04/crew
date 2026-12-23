@@ -596,6 +596,18 @@ test('the words searched for are lit after a letter that grows in lower case', a
   assert.deepEqual(await page.evaluate(() => [...CSS.highlights.get('findOn')].map(String)), ['Go']);
 });
 
+// At every poll the line under the pointer got its title back, and the browser's own tip came up over Crew's.
+test('what an agent does is said by one tip', async t => {
+  const {d, page} = await crew(t);
+  d.on['/api/busy'] = () => ({busy: {ann: Date.now()}, doing: {}, ctx: {}, listening: [], seen: {}, asking: {ann: {text: 'rm -rf build', at: Date.now()}}});
+  await page.evaluate(() => showBusy());
+  const line = page.locator('#people .person[data-who=ann] .acting');
+  await line.hover();
+  await page.evaluate(() => showBusy());
+  assert.equal(await line.evaluate(n => n.title), '');
+  assert.match(await line.getAttribute('data-tip'), /rm -rf build/);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);

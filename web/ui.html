@@ -4705,7 +4705,7 @@ function renderNow() {
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    [now.querySelector('.t').textContent, now.title] = k === 'idle' ? [li.dataset.idle, ''] : a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    [now.querySelector('.t').textContent, now.dataset.tip] = k === 'idle' ? [li.dataset.idle, ''] : a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
     now.classList.toggle('there', k === 'q' && !!there);
     now.onclick = k === 'q' && there ? e => { e.stopPropagation(); go(there); } : null;
   }
