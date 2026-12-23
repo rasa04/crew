@@ -235,6 +235,36 @@ func TestLoopTimeIsUpMidPause(t *testing.T) {
 	}
 }
 
+// The word that a loop's time is up, not taken by the room (a full disk), is said once it takes it: it was in the log
+// alone, and who waited on the loop waited for good.
+func TestLoopSaysItsTimeIsUpOnceItCan(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.hold = 20 * time.Millisecond
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", To: []string{"alice"}, Every: time.Hour, Max: time.Second, Cmd: []string{"git", "--version"}}); err != nil {
+		t.Fatal(err)
+	}
+	nextText(t, sb)
+	feed := filepath.Join(dir, "rooms", journal.RoomID("r"), s.PubOf("ci")+".jsonl")
+	if err := os.Chmod(feed, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1200 * time.Millisecond)
+	os.Chmod(feed, 0o600)
+	if got := nextText(t, sb); !strings.HasPrefix(got, "loop stopped: time is up") {
+		t.Fatalf("said %q", got)
+	}
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "canceled" {
+		t.Errorf("task %+v", task)
+	}
+}
+
 // A loop's own timeout cuts its run and is kept across a restart; a loop
 // that names none keeps the default.
 func TestLoopRunCutAtItsTimeout(t *testing.T) {

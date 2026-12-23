@@ -479,7 +479,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			stopped = cause
 		}
 		if stopped != nil {
-			l.finish(lr, "canceled", stopped.Error(), false)
+			l.finish(lr, "canceled", stopped.Error())
 			return
 		}
 		if ctx.Err() != nil { // the daemon goes down: no run starts now
@@ -496,7 +496,17 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			if lr.Last != "" { // where things stand, so its recipients need not look
 				why += "; last: " + FirstLine(lr.Last)
 			}
-			l.finish(lr, "canceled", why, true)
+			l.mu.Lock()
+			lp := lr.Loop // Repoint may write it meanwhile
+			l.mu.Unlock()
+			if _, err := l.post(lp, "msg", fold.MsgBody{Text: "loop stopped: " + why, To: lp.To}); err != nil {
+				log.Printf("loop %s: %v", lr.Name, err)
+				if time.Since(time.UnixMilli(lr.Ends)) < 24*time.Hour { // a full disk passes: who waits on the loop has nothing else to hear it from
+					wait = l.hold
+					continue
+				}
+			}
+			l.finish(lr, "canceled", why)
 			return
 		}
 		if lr.offline != "" {
@@ -607,7 +617,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		l.save()
 		l.mu.Unlock()
 		if !failed && unsaid == nil && lr.until != nil && lr.until.MatchString(out) {
-			l.finish(lr, "completed", FirstLine(out), false)
+			l.finish(lr, "completed", FirstLine(out))
 			return
 		}
 		wait = min(next, time.Until(time.UnixMilli(cur.Ends))) // a backoff pause ends with --max
@@ -660,15 +670,10 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	return clip(strings.TrimSpace(out.String())), false
 }
 
-func (l *Loops) finish(lr *loopRun, state, text string, notify bool) {
+func (l *Loops) finish(lr *loopRun, state, text string) {
 	l.mu.Lock()
 	lp := lr.Loop // Repoint may write it meanwhile
 	l.mu.Unlock()
-	if notify {
-		if _, err := l.post(lp, "msg", fold.MsgBody{Text: "loop stopped: " + text, To: lp.To}); err != nil {
-			log.Printf("loop %s: %v", lr.Name, err)
-		}
-	}
 	if _, err := l.post(lp, "task", fold.TaskBody{Task: lp.Task, State: state, Text: text}); err != nil {
 		log.Printf("loop %s: %v", lr.Name, err)
 	}
