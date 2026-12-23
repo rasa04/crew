@@ -6,9 +6,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/flow"
+	"github.com/rasa04/crew/internal/loop"
 )
 
 // humanShell: the environment of the human's own terminal against c's daemon, whatever shell the tests run in.
@@ -355,4 +357,22 @@ func TestArgumentTooMany(t *testing.T) {
 	expect(t, `"notes" is one too many`, "read", "Release", "notes")
 	expect(t, "usage: crew share", "share", "Release", "notes")
 	expect(t, "one argument too many", "peer", "allow", strings.Repeat("a", 64), strings.Repeat("b", 64))
+}
+
+// A loop held by a host that does not answer said «next in -23m56s»: nothing told it from a dead one.
+func TestLoopsSayWhyOneIsLate(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, ": hi", "send", "r", "hi")
+	expect(t, "loop far in r", "loop", "r", "far", "--", "sh", "-c", "echo 'crew: нет связи с 127.0.0.1:1' >&2; exit 1")
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var all []loop.Loop
+		if c.Get("/api/loops", &all); len(all) == 1 && all[0].Offline != "" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("it holds for no host: %+v", all)
+		}
+	}
+	expect(t, ", waits for 127.0.0.1:1 to answer, ends", "loops")
 }

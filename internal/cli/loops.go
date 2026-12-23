@@ -34,8 +34,14 @@ func loopsCmd(c *client.Client, dir string) error {
 	for _, lp := range all {
 		ran := "not yet"
 		if lp.Ran > 0 {
-			next := time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())).Round(time.Second)
-			ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago, next in " + next.String()
+			ran = time.Since(time.UnixMilli(lp.Ran)).Round(time.Second).String() + " ago"
+		}
+		if next := time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())).Round(time.Second); lp.Offline != "" { // it asks every minute, whatever its pace
+			ran += ", waits for " + lp.Offline + " to answer"
+		} else if lp.Ran > 0 && next <= 0 {
+			ran += ", due now"
+		} else if lp.Ran > 0 {
+			ran += ", next in " + next.String()
 		}
 		now, _ := os.ReadFile(loop.NowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
 		fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
