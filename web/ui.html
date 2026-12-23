@@ -2959,16 +2959,18 @@ async function post(kind, body, roomName = room) {
 const drafts = {}; // ask id → the answer being typed
 function answerControls(a, field = true) {
   const box = el('div');
+  let sent = false; // a second press of a double click, or of Enter, while the first is on its way answers nothing
+  const answer = async text => sent ? false : (sent = true, sent = await post('answer', {ask: a.id, text}, a.room));
   // A question a minute old can be waved off: «неактуально» answers it. Not
   // at once, so a question just read is not dismissed by a slip.
   const stale = el('button', 'stale', T.stale);
-  [stale.type, stale.onclick] = ['button', () => post('answer', {ask: a.id, text: T.stale}, a.room)];
+  [stale.type, stale.onclick] = ['button', () => answer(T.stale)];
   const left = (a.ts || 0) + 6e4 - Date.now();
   if (left > 0) { stale.hidden = true; setTimeout(() => { stale.hidden = false; }, left); }
   box.append(el('div', 'opts', ...(a.options || []).map(o => {
     const b = el('button', '', o);
     b.type = 'button';
-    b.onclick = () => post('answer', {ask: a.id, text: o}, a.room);
+    b.onclick = () => answer(o);
     return b;
   }), stale));
   const inp = el('input');
@@ -2980,7 +2982,7 @@ function answerControls(a, field = true) {
   f.onsubmit = async e => {
     e.preventDefault();
     const text = handles(inp.value.trim()); // whatever is written here answers the question, a question back too
-    if (text && await post('answer', {ask: a.id, text}, a.room)) delete drafts[a.id];
+    if (text && await answer(text)) delete drafts[a.id];
   };
   if (field) box.append(f);
   return box;

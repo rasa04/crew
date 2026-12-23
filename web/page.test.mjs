@@ -309,3 +309,18 @@ test('a question and a pin older than the feed are in reach', async t => {
   assert.deepEqual(posts()[0], {room: 'two', kind: 'answer', body: {ask: q.id, text: 'yes'}});
   await page.locator('#pins').waitFor({state: 'hidden'});
 });
+
+test('a question answered by a press is answered once', async t => {
+  const {d, page, until, posts} = await crew(t);
+  d.say('one', 'ann', 'ask', {text: 'go on?', to: ['me'], options: ['yes', 'no']});
+  const yes = page.locator('#pins').getByText('yes', {exact: true});
+  await yes.waitFor();
+  d.hold('/api/post');
+  await yes.dblclick();
+  await until(() => d.seen.some(x => x.includes('/api/post')), 'answered');
+  await page.waitForTimeout(100);
+  d.release('/api/post');
+  await until(() => posts().length, 'answered');
+  await page.waitForTimeout(150);
+  assert.equal(posts().length, 1);
+});
