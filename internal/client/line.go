@@ -157,7 +157,7 @@ func line(v store.View, at string) string {
 // oneLine keeps what one said on its line: past a line break, or a character that moves a terminal's cursor, its text
 // could draw a line of another's, the human's among them.
 func oneLine(s string) string {
-	return plain(strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s))
+	return plain(strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\u2028", " ⏎ ", "\u2029", " ⏎ ").Replace(s))
 }
 
 // plain: s without what moves a terminal's cursor or gives it orders, its line breaks kept.
