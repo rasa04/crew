@@ -281,6 +281,18 @@ test('the room left does nothing in the one still on its way', async t => {
   assert.deepEqual(await inSight(), [true, true]);
 });
 
+test("hundreds of rooms counted leave the list's buttons in the column", async t => {
+  const {page} = await crew(t, {locale: 'ru-RU'});
+  const over = n => page.evaluate(n => {
+    $('#roomTabs').hidden = false;
+    for (const c of document.querySelectorAll('#roomTabs .count')) c.textContent = n;
+    const edge = $('#roomsSec').getBoundingClientRect().right;
+    return [...document.querySelectorAll('#roomsSec h3 button')].filter(b => b.getBoundingClientRect().right > edge - 8).map(b => b.ariaLabel);
+  }, n);
+  await page.locator('nav').getByText('two', {exact: true}).waitFor();
+  for (const n of [45, 180, 1003]) assert.deepEqual(await over(n), [], n + ' rooms');
+});
+
 test('a room picked again is one step of Back, not two', async t => {
   const {page, go} = await crew(t);
   await go('two', 'second words');

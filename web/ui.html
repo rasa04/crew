@@ -791,7 +791,9 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .folder summary .count { font-weight: 500; opacity: .7; }
 .sortBtn { flex: none; display: inline-grid; place-items: center; vertical-align: -4px; width: 20px; height: 20px; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: 0; transition: opacity .12s; }
 #roomsSec h3:hover .sortBtn, .folder summary:hover .sortBtn, .rooms li.lobby:is(:hover, .hov) .sortBtn, .sortBtn:focus-visible { opacity: 1; }
-#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 12px 22px 8px 12px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
+#roomsSec h3 { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; margin: 0 -12px; padding: 12px 12px 8px; background: var(--side); } /* the list's head stays as its rooms scroll under it */
+#roomsSec h3::after { content: ''; flex: 0 99999 10px; } /* its buttons stand over the rooms' times; hundreds of rooms counted, this goes first, then the name's end: never a button */
+#roomsSec h3 > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #roomsSec h3 .joinBtn + .sortBtn { margin-left: 4px; } /* apart enough for each its 24 px to hit */
 .joinBtn { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; opacity: .75; }
 .joinBtn:hover { opacity: 1; color: var(--fg); background: var(--hover); }
@@ -810,6 +812,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 /* The rooms at work, or those put away: it stays under the list's head as the rooms scroll, on the island's own colour. */
 #roomTabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: none; overflow: visible; /* the drop stretching past it is no reason for a scrollbar */ margin: -4px 8px -4px 10px; padding: 0; background: none; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: calc(12px * var(--fs, 1)); } /* in the list's head, by its name */
 #roomTabs button { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid transparent; border-radius: 999px; padding: 3px 9px; white-space: nowrap; font-size: inherit; background: none; color: var(--muted); transition: color .3s; }
+@media (min-width: 701px) { #roomTabs { margin-inline: 6px 2px; } #roomTabs button { gap: 4px; padding-inline: 5px; } } /* the column is narrow */
 #roomTabs button:hover { color: var(--fg); }
 #roomTabs button.on { color: var(--accent-text); font-weight: 600; }
 /* The drop under the side picked, its edges moving apart: the front one fast, the back one after it, so it stretches and gathers. */
@@ -2043,7 +2046,7 @@ body.away .node::after, body.away #doing .row::before { animation-play-state: pa
 <nav>
   <div class="brand" role="link" tabindex="0"><b>Crew</b><span id="noOrch" data-t="noOrch" hidden></span><span id="cache" hidden></span></div>
   <section id="pipeSec" hidden><h3 data-t="pipeline"></h3><ul id="pipeline" class="rooms"></ul></section>
-  <section id="roomsSec"><h3 data-t="rooms"></h3><div id="roomTabs" class="seg" hidden></div><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
+  <section id="roomsSec"><h3><span data-t="rooms"></span></h3><div id="roomTabs" class="seg" hidden></div><ul id="pinned" class="rooms"></ul><p id="noRooms" class="hint" data-t="noRooms" hidden></p>
     <div id="folders"></div>
   </section>
   <section id="setNav"><h3 data-t="settings"></h3></section>
