@@ -298,6 +298,7 @@ func Serve(dir string) error {
 	if why := crashed(filepath.Join(dir, "crew.log")); why != "" { // it is back in a second, and nobody would know
 		platform.Alarm("Crew fell and is started again; the trace is in %s: %s", filepath.Join(dir, "crew.log"), why)
 	}
+	debug.SetGCPercent(50) // the store sits in memory whole, and the default lets garbage grow to its size again
 	trimLog(filepath.Join(dir, "crew.log"))
 	log.SetOutput(&platform.Quiet{W: os.Stderr})
 	d, err := Start(dir)
