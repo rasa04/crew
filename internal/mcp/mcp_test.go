@@ -395,3 +395,20 @@ func TestMCPGolden(t *testing.T) {
 	v, _ := json.Marshal(platform.Version())
 	golden.Check(t, "mcp.txt", strings.Replace(out.String(), `"version":`+string(v), `"version":"VERSION"`, 1))
 }
+
+// An argument a tool does not take was dropped in silence, and the call did something else: a lease of the room's name
+// in place of the stand's, a new task in place of the state of the old one.
+func TestMCPRefusesAnArgumentItDoesNotTake(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call("join", json.RawMessage(`{"name":"a1"}`))
+	if _, err := m.call("lease", json.RawMessage(`{"room":"r","resource":"main4","as":"a1"}`)); err == nil || !strings.Contains(err.Error(), `takes no "resource"`) || !strings.Contains(err.Error(), "res, room, ttl_minutes") {
+		t.Fatalf("lease: %v", err)
+	}
+	if rs := d.Store.Rooms(); len(rs) != 0 {
+		t.Fatalf("it wrote all the same: %+v", rs)
+	}
+	if _, err := m.call("rooms", json.RawMessage(`{"as":"a1"}`)); err != nil {
+		t.Fatalf("as, which goes with every call: %v", err)
+	}
+}

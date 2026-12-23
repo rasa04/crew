@@ -304,6 +304,15 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return "", fmt.Errorf("bad arguments: %w", err)
 		}
+		// One it does not take is told, not dropped: lease with resource for res leased the room's name, and main4 was free.
+		var given map[string]json.RawMessage
+		json.Unmarshal(raw, &given)
+		takes := tools[slices.IndexFunc(tools, func(t tool) bool { return t.Name == name })].InputSchema["properties"].(map[string]any)
+		for _, k := range slices.Sorted(maps.Keys(given)) {
+			if takes[k] == nil && k != "as" { // as goes with every call, as the instructions say
+				return "", fmt.Errorf("%s takes no %q, so nothing was done; it takes %s", name, k, strings.Join(slices.Sorted(maps.Keys(takes)), ", "))
+			}
+		}
 	}
 	var me string
 	var w *waiter
