@@ -6756,6 +6756,7 @@ function startChips(n) {
       b.classList.toggle('own', !!o);
       b.replaceChildren(face ? face(v) : word);
       b.dataset.tip = `${title}: ${word} · ${o ? T.ownModel : T.roleModel}`;
+      b.setAttribute('aria-label', `${title}: ${word}`); // an effort is drawn, not written
     };
     b.type = 'button';
     b.setAttribute('aria-haspopup', 'menu');
@@ -7656,6 +7657,7 @@ function tip(btn, label, on) {
   btn.classList.toggle('on', !!on);
 }
 tip($('#infoBtn'), T.details);
+tip($('#searchBtn'), T.search);
 tip($('#backBtn'), T.back);
 $('#backBtn').onclick = () => go(HOME);
 tip($('#sendBtn'), T.send);

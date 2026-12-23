@@ -409,3 +409,9 @@ test('an event leaves the keyboard where it is', async t => {
   await page.waitForTimeout(150);
   assert.equal(await tile.evaluate(x => x === document.activeElement), true);
 });
+
+test('every button of a room has a name to be read out', async t => {
+  const {page} = await crew(t);
+  const bare = () => page.evaluate(() => [...document.querySelectorAll('button, [role=button]')].filter(b => b.checkVisibility() && !b.closest('[aria-hidden=true]') && !(b.getAttribute('aria-label') || b.textContent.trim())).map(b => b.id || b.className));
+  assert.deepEqual(await bare(), []);
+});
