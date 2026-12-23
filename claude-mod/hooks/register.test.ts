@@ -309,12 +309,18 @@ test('events for a subagent go to it, and its hand-back stays out of the orchest
 })
 
 test('a stop, a cancel or «срочно» is urgent in a message alone, and not in a report of one', () => {
+  const urgentOf = (line: string) => urgent(line, 'rasa')
   for (const t of ['стопай тесты', 'бля отмен', 'срочно я сказал', '@kay стоп, rasa отменил', 'остановись', 'Stop the run', 'хватит'])
-    expect([t, urgent(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, true])
-  for (const t of ['тесты остановлены', 'rasa отменил тесты', 'не срочно, глянь потом', 'стопроцентно так', 'ок'])
-    expect([t, urgent(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, false])
-  expect(urgent('18:08 [S-1] card by kay: wait=стоп')).toBe(false)
-  expect(urgent('18:08 [S-1] kay: Тесты остановлены, стоп сказал')).toBe(true)
+    expect([t, urgentOf(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, true])
+  for (const t of ['тесты остановлены', 'rasa отменил тесты', 'не срочно, глянь потом', 'стопроцентно так', 'ок',
+    '`stop-host.sh` видел?', 'запусти с --abort', 'garage_stop падает', '> kay: ⏎ > Стоп, стенд занят. ⏎ а кем?'])
+    expect([t, urgentOf(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, false])
+  expect(urgentOf('18:08 [S-1] card by kay: wait=стоп')).toBe(false)
+  // Another agent stops one by saying so first; its reports, which only hold such a word, stop nobody.
+  for (const t of ['@kay хватит ждать по 120 секунд', 'Стоп: стенд занят', '@kay @tester stop'])
+    expect([t, urgentOf(`18:08 [S-1] orchestrator → kay: ${t}`)]).toEqual([t, true])
+  for (const t of ['Тестерам хватит `supervisorctl status`', 'Дата закрытия и отмена объединения сделаны в f477585a', '@kay правка в main4. Зачем срочно: без неё стоит фронт'])
+    expect([t, urgentOf(`18:08 [S-1] yulian → kay: ${t}`)]).toEqual([t, false])
 })
 
 test('an urgent message stops its subagent mid-command and wakes it with it; any other waits for the command', async ($, on) => {

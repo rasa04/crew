@@ -543,11 +543,20 @@ async function woke($: EngineInterface, id: string): Promise<boolean> {
 }
 
 // URGENT: words that stop an agent at once, in a message's own text: a stop, a cancel, «срочно». Whole words and
-// the imperative alone: a report of a stop («отменил», «остановлены») stops nobody, nor «стопроцентно» or «не срочно».
-export const URGENT = /(?<![\p{L}\p{N}])(?<!не )(?:стоп(?:ай|айте|ни|ните)?|останови(?:сь|те|тесь)?|отмен(?:а|и|ите|яй)?|срочно|хватит|прекрати(?:те)?|stop|abort)(?![\p{L}\p{N}])/iu
+// the imperative alone: a report of a stop («отменил», «остановлены») stops nobody, nor «стопроцентно» or «не срочно»,
+// nor a name that holds one («stop-host.sh», «--abort», «garage_stop»).
+export const URGENT = /(?<![\p{L}\p{N}_-])(?<!не )(?:стоп(?:ай|айте|ни|ните)?|останови(?:сь|те|тесь)?|отмен(?:а|и|ите|яй)?|срочно|хватит|прекрати(?:те)?|stop|abort)(?![_-]?[\p{L}\p{N}])/iu
 
-// urgent: the line is a message, whoever it is from, whose text holds such a word.
-export const urgent = (line: string) => URGENT.test(/^\S+ \[[^\]]+\] [^\s:]+(?: → [^:]+)?: (.*)$/s.exec(line)?.[1] ?? '')
+// urgent: the line is a message whose text, past what it quotes, holds such a word: anywhere in the human's; at its
+// start in anyone else's, whose long reports say «хватит» of time and «отмена» of a feature and cut agents all day.
+export function urgent(line: string, human?: string): boolean {
+  const [, from, text] = /^\S+ \[[^\]]+\] ([^\s:]+)(?: → [^:]+)?: (.*)$/s.exec(line) ?? []
+  if (text === undefined) return false
+  const own = text.split('⏎').map(l => l.trim()).filter(l => !l.startsWith('>')).join(' ')
+  if (from === human) return URGENT.test(own)
+  const lead = own.replace(/^(?:@\S+\s+)*/, '')
+  return URGENT.exec(lead)?.index === 0
+}
 
 // CUT: what the agent stopped for an urgent message reads first.
 export const CUT = 'You were stopped mid-command for the urgent message below: before anything else, see what the cut command left half done.'
@@ -832,7 +841,7 @@ async function flush($: EngineInterface, m: Mod) {
   }
   const taken = new Set<string>() // agents whose subagent took their events
   for (const [agent, got] of perAgent) {
-    const cut = got.some(urgent) && await pinch($, m, agent)
+    const cut = got.some(l => urgent(l, human)) && await pinch($, m, agent)
     if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got)) taken.add(agent)
   }
   const prompts = new Map<string, string[]>() // whose → lines, in the order they came
