@@ -144,8 +144,14 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree b
 	}
 	d.shareMu.Lock()
 	d.shares = append(d.shares, sh)
-	d.saveShares()
+	err = d.saveShares()
+	if err != nil { // one gone with the next restart is none either
+		d.shares = d.shares[:len(d.shares)-1]
+	}
 	d.shareMu.Unlock()
+	if err != nil {
+		return Share{}, nil, fmt.Errorf("no link: %w", errors.Unwrap(err))
+	}
 	var urls []string
 	hosts := d.hosts()
 	if invite {

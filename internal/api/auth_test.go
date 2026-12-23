@@ -437,6 +437,9 @@ func TestKeepingSomeoneOutNotWritten(t *testing.T) {
 			t.Errorf("%s: %d, no word that it was not written", q.path, r.StatusCode)
 		}
 	}
+	if r := ui.do("POST", "/api/share", map[string]any{"room": "Work"}, me); r.StatusCode == http.StatusOK || !strings.Contains(read(r), "no link") {
+		t.Errorf("a link not written: %d, it would be gone once Crew restarts", r.StatusCode)
+	}
 	if r := ui.do("GET", "/api/account", nil, lost); r.StatusCode != http.StatusUnauthorized || len(d.liveShares(false)) != 0 {
 		t.Errorf("the lost session got %d, %d links live: not written, it still holds now", r.StatusCode, len(d.liveShares(false)))
 	}
