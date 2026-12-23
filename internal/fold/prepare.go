@@ -205,7 +205,7 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 			b.To = append(b.To, tags...)
 		}
 	}
-	if b.To, err = f.CheckNames(b.To); err != nil {
+	if b.To, err = f.CheckNames(b.To, w.room); err != nil {
 		return nil, err
 	}
 	if pick && w.room != nil {
@@ -270,7 +270,7 @@ func (f *Fold) prepareAsk(w write) (any, error) {
 			return nil, err
 		}
 	}
-	if b.To, err = f.CheckNames(b.To); err != nil {
+	if b.To, err = f.CheckNames(b.To, w.room); err != nil {
 		return nil, err
 	}
 	if len(b.To) == 0 {
@@ -607,8 +607,9 @@ func strict(raw json.RawMessage, v any) error {
 }
 
 // CheckNames normalizes recipients and rejects unknown ones: a typo must not
-// silently send a message nobody will read.
-func (f *Fold) CheckNames(to []string) ([]string, error) {
+// silently send a message nobody will read. The refusal lists who is in room, when there is one: every name there
+// ever was is hundreds, removed agents and old loops among them.
+func (f *Fold) CheckNames(to []string, room *Room) ([]string, error) {
 	var out []string
 	for _, n := range to {
 		n = strings.TrimPrefix(strings.TrimSpace(n), "@")
@@ -617,11 +618,19 @@ func (f *Fold) CheckNames(to []string) ([]string, error) {
 		}
 		if n != "all" && !f.Known(n) {
 			for _, k := range f.KnownNames() {
-				if strings.EqualFold(k, n) {
+				if near(n, k) {
 					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
 				}
 			}
-			return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(f.KnownNames(), ", "))
+			if room == nil {
+				return nil, fmt.Errorf("unknown recipient %q; known: %s", n, strings.Join(f.KnownNames(), ", "))
+			}
+			var in []string
+			for pub := range room.Members {
+				in = append(in, f.Name(pub))
+			}
+			slices.Sort(in)
+			return nil, fmt.Errorf("unknown recipient %q; in %s: %s", n, room.Name, strings.Join(slices.Compact(in), ", "))
 		}
 		out = append(out, n)
 	}

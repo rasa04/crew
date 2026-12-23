@@ -262,6 +262,11 @@ func TestRecipientsAreChecked(t *testing.T) {
 	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"bott"}}); err == nil || !strings.Contains(err.Error(), "bot") {
 		t.Fatalf("err = %v, want unknown recipient listing bot", err)
 	}
+	s.Join("gone")
+	mustPost(t, s, "bot", "r2", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := tryPost(s, "", "r2", "msg", fold.MsgBody{Text: "hi", To: []string{"reviewer"}}); err == nil || !strings.HasSuffix(err.Error(), "in r2: alice, bot") {
+		t.Fatalf("err = %v, want who is in the room and no one else", err)
+	}
 	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "hi", To: []string{"@bot"}}); err != nil || !v.New {
 		t.Fatalf("the write that made a room: %+v %v", v, err)
 	}

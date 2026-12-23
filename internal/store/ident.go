@@ -408,7 +408,7 @@ func (s *Store) PersonNames() []string {
 func (s *Store) CheckNames(to []string) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.fold.CheckNames(to)
+	return s.fold.CheckNames(to, nil)
 }
 
 // Ours tells whether a participant is this device's human or one of their
