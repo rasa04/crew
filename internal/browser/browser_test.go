@@ -109,3 +109,18 @@ func TestDownKeepsCookies(t *testing.T) {
 		t.Errorf("the login is gone after down: %v %s", err, out)
 	}
 }
+
+// The port a browser left in its profile (a machine switched off) may be another's by now.
+func TestAliveIsThisBrowser(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"webSocketDebuggerUrl": "ws://`+r.Host+`/devtools/browser/1b4e"}`)
+	}))
+	defer srv.Close()
+	dir, port := t.TempDir(), srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	for id, up := range map[string]bool{"/devtools/browser/1b4e": true, "/devtools/browser/77aa": false} {
+		os.WriteFile(filepath.Join(dir, "DevToolsActivePort"), []byte(port+"\n"+id), 0o600)
+		if got := alive(dir) != 0; got != up {
+			t.Errorf("%s: up %v, want %v", id, got, up)
+		}
+	}
+}

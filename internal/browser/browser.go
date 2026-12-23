@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -117,14 +118,16 @@ func cmp(s ...string) string {
 	return ""
 }
 
-// alive: the port of the profile's browser if it answers.
+// alive: the port of the profile's browser if it answers: that very browser, by the id it wrote after its port. A port
+// left in the file by a machine switched off may be another profile's browser by now, with another agent's logins.
 func alive(dir string) int {
 	b, err := os.ReadFile(filepath.Join(dir, "DevToolsActivePort"))
 	if err != nil {
 		return 0
 	}
-	p, _ := strconv.Atoi(strings.TrimSpace(strings.SplitN(string(b), "\n", 2)[0]))
-	if p == 0 {
+	port, id, _ := strings.Cut(strings.TrimSpace(string(b)), "\n")
+	p, _ := strconv.Atoi(port)
+	if p == 0 || id == "" {
 		return 0
 	}
 	c := http.Client{Timeout: 2 * time.Second}
@@ -132,7 +135,10 @@ func alive(dir string) int {
 	if err != nil {
 		return 0
 	}
-	r.Body.Close()
+	defer r.Body.Close()
+	if v, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16)); !strings.Contains(string(v), id) {
+		return 0
+	}
 	return p
 }
 
