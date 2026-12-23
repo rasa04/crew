@@ -216,6 +216,9 @@ echo '{"packages": {"node_modules/playwright-core": {"version": "`+PW+`"}}}' > "
 `), 0o700)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", bin)
+	said, _ := os.Create(filepath.Join(bin, "said"))
+	defer func(f *os.File) { os.Stderr = f }(os.Stderr)
+	os.Stderr = said
 	var all sync.WaitGroup
 	for range 5 {
 		all.Go(func() {
@@ -227,6 +230,9 @@ echo '{"packages": {"node_modules/playwright-core": {"version": "`+PW+`"}}}' > "
 	all.Wait()
 	if b, _ := os.ReadFile(filepath.Join(bin, "runs")); string(b) != "x" {
 		t.Errorf("npm install ran %d times", len(b))
+	}
+	if b, _ := os.ReadFile(said.Name()); strings.Count(string(b), "downloading") != 5 { // the ones that wait for the first too, for minutes
+		t.Errorf("said:\n%s", b)
 	}
 }
 

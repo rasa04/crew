@@ -384,14 +384,12 @@ func Ensure(home string) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	fmt.Fprintln(os.Stderr, "crew browser: downloading Playwright and its browser, once, for a few minutes")
 	lock, err := platform.LockWait(filepath.Join(root(home), "pw.lock")) // agents that come at once install it once
 	if err != nil {
 		return "", err
 	}
 	defer lock.Close()
-	if !have() || shellPath() == "" {
-		fmt.Fprintln(os.Stderr, "crew browser: downloading Playwright and its browser, once, for a few minutes")
-	}
 	if !have() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
