@@ -3,11 +3,13 @@
 package platform
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -47,6 +49,28 @@ func TestOnExitFiresWhenTheProcessEnds(t *testing.T) {
 	case <-gone:
 	case <-time.After(10 * time.Second):
 		t.Fatal("never heard the process end")
+	}
+}
+
+// A disk that takes no locks is said so: no other daemon holds it.
+func TestLockFileTellsHeldFromUnsupported(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lock")
+	f, err := LockFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LockFile(path); !errors.Is(err, ErrLocked) {
+		t.Fatalf("a held lock: %v", err)
+	}
+	f.Close()
+	pipe := filepath.Join(t.TempDir(), "pipe") // macOS locks no pipe; Linux does
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := LockFile(pipe); errors.Is(err, ErrLocked) {
+		t.Fatalf("no lock to take, told as held: %v", err)
+	} else if err == nil {
+		f.Close()
 	}
 }
 
