@@ -216,7 +216,7 @@ func (s *Store) publish(r *fold.Rec) {
 }
 
 // match decides what wakes a participant: messages and questions addressed to
-// it or, unless it is a loop, to all, and answers to its own questions. A room
+// it or to all it is one of, and answers to its own questions. A room
 // the participant muted only lets through its own human and answers to its
 // questions.
 func (s *Store) match(f Filter, r *fold.Rec) bool {
@@ -244,7 +244,7 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 	}
 	switch r.Kind {
 	case "msg", "ask":
-		if !slices.Contains(r.To, f.For) && !s.fold.Meant(r.To, me) && !(slices.Contains(r.To, "all") && r.Room.Members[me] && s.fold.Kinds[me] != "loop") {
+		if !slices.Contains(r.To, f.For) && !s.fold.Meant(r.To, me) && !(slices.Contains(r.To, "all") && s.oneOfAll(r, me)) {
 			return false
 		}
 		return !r.Room.Muted[me] || s.fold.SameHuman(r.Author, s.fold.OwnerOf[me])
@@ -253,6 +253,14 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 		return a != nil && s.fold.SameHuman(a.Author, me)
 	}
 	return false
+}
+
+// oneOfAll: words to all in r's room are to me: a member, no loop; an agent
+// only what came once it was in, as a watch hears it live: let into a room,
+// it was woken by the room's old words at the next restart of its watch.
+func (s *Store) oneOfAll(r *fold.Rec, me string) bool {
+	kind := s.fold.Kinds[me]
+	return r.Room.Members[me] && kind != "loop" && (kind != "agent" || r.Pos > r.Room.Came[me].Pos)
 }
 
 // closesAskTo tells whether r closes a question to name: an answer to it, or

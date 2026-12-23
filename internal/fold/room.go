@@ -76,6 +76,7 @@ type Room struct {
 	Last     int64 // ms: the newest of them
 	Feeds    map[string]FeedHead
 	Members  map[string]bool
+	Came     map[string]*Rec // a member's key → the entry that brought it in: words to all that came before were not to it
 	Card     map[string]Card
 	Leases   map[string]*Lease
 	past     map[string][]*Lease // leases that ended, two days back: another room's take may have landed on one (ActiveLease)
@@ -104,6 +105,7 @@ func NewRoom(id string) *Room {
 		ID:       id,
 		Feeds:    map[string]FeedHead{},
 		Members:  map[string]bool{},
+		Came:     map[string]*Rec{},
 		Card:     map[string]Card{},
 		Leases:   map[string]*Lease{},
 		past:     map[string][]*Lease{},
@@ -274,7 +276,9 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 			delete(room.Members, b.Pub)
 			return
 		}
-		room.Members[b.Pub] = true
+		if !room.Members[b.Pub] {
+			room.Members[b.Pub], room.Came[b.Pub] = true, r
+		}
 		if b.Guest || host {
 			if !f.Other[b.Pub] && room.Feeds[b.Pub].Seq > 0 { // what it wrote here may have been judged a stranger's
 				f.refold[room] = true

@@ -1091,6 +1091,36 @@ func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	}
 }
 
+// Words to all wake who was in the room as they came, live and in a backlog alike: an agent that heard nothing for days
+// and was let into a room got its old words to all at the next restart of its watch.
+func TestWordsToAllFromBeforeItCameAreNotReplayed(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	s.Join("a")
+	at := s.Resume("a")
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "old", To: []string{"all"}})
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "old, to it", To: []string{"a"}})
+	if err := s.Enter("a", []string{"r"}); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "new", To: []string{"all"}})
+	for _, when := range []string{"", "after a restart: "} {
+		backlog, sb := s.Subscribe(Filter{For: "a"}, at)
+		s.Unsubscribe(sb)
+		var got []string
+		for _, v := range backlog {
+			var b fold.MsgBody
+			json.Unmarshal(v.Body, &b)
+			got = append(got, b.Text)
+		}
+		if !slices.Equal(got, []string{"old, to it", "new"}) {
+			t.Errorf("%sheard %q", when, got)
+		}
+		s.Close()
+		s = openTest(t, dir)
+	}
+}
+
 func TestWaitersOutliveARestart(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
