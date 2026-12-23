@@ -604,15 +604,29 @@ func TestHungPeerEndsTheRoundMidFile(t *testing.T) {
 	aDir, bDir := t.TempDir(), t.TempDir()
 	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
 	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
-	put := make(chan struct{}, 1)
+	put := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut {
+		switch {
+		case r.Method == http.MethodPut:
 			io.Copy(io.Discard, r.Body)
-			put <- struct{}{}
+			close(put)
 			<-r.Context().Done()
-			return
+		case r.URL.Path == "/peer/stream": // it pings till it hangs
+			for {
+				io.WriteString(w, ": ping\n\n")
+				w.(http.Flusher).Flush()
+				select {
+				case <-put:
+					<-r.Context().Done()
+					return
+				case <-r.Context().Done():
+					return
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+		default:
+			routes.ServeHTTP(w, r)
 		}
-		routes.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
 	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
