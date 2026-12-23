@@ -591,7 +591,11 @@ func (f *Fold) threadRoot(room *Room, id string) string {
 // threadPeople: who spoke in a thread, its root's author first, but not who writes now nor a loop.
 func (f *Fold) threadPeople(room *Room, root, me string) []string {
 	var out []string
+	id := []byte(root)
 	for _, r := range room.Log {
+		if r.ID != root && !bytes.Contains(r.Body, id) { // an entry of the thread names its root: the rest of the room is not read
+			continue
+		}
 		var b struct{ Thread, Ask string }
 		json.Unmarshal(r.Body, &b)
 		if r.ID != root && b.Thread != root && !(r.Kind == "answer" && b.Ask == root) {
