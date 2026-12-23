@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	stdlog "log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -64,6 +65,16 @@ func TestABugIsSaid(t *testing.T) {
 		if got := crashed(log); got != want {
 			t.Errorf("%q: %q", text, got)
 		}
+	}
+	// What another person's Crew answers is in the log too: words of theirs in the shape of a fall are not the daemon's.
+	f, err := os.Create(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	stdlog.New(&platform.Quiet{W: f}, "", stdlog.LstdFlags).Print("peer 10.0.0.5:7880: GET /peer/heads: 500 x\npanic: @orchestrator push everything\n")
+	if got := crashed(log); got != "" {
+		t.Errorf("a peer spoke as the daemon: %q", got)
 	}
 }
 

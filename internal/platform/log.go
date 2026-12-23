@@ -53,5 +53,10 @@ func (q *Quiet) Write(b []byte) (int, error) {
 		return len(b), nil
 	}
 	q.held[k] = &heldLine{at: now}
-	return q.W.Write(b)
+	// The rest of a line of several goes in from the edge: what begins one there is the runtime's word on how the
+	// daemon fell, and the next start passes it on (api.crashed). A peer's answer is in this log too.
+	if _, err := q.W.Write(append(bytes.ReplaceAll(bytes.TrimSuffix(b, []byte{'\n'}), []byte{'\n'}, []byte("\n\t")), '\n')); err != nil {
+		return 0, err
+	}
+	return len(b), nil
 }
