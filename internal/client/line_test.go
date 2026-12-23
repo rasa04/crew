@@ -3,11 +3,13 @@ package client
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/store"
@@ -111,4 +113,17 @@ func TestALineOfAnotherDaySaysItsDay(t *testing.T) {
 			t.Fatal(got)
 		}
 	})
+}
+
+// Another person's Crew signs what it likes as a file's hash: a path there led an agent to a file of its own person's,
+// a key among them, as one attached to the message.
+func TestAttachedFileIsOneOfCrews(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("CREW_HOME", filepath.Join(dir, "crew"))
+	os.MkdirAll(filepath.Join(dir, "crew", "blobs"), 0o700)
+	os.WriteFile(filepath.Join(dir, "id_rsa"), []byte("key"), 0o600)
+	body, _ := json.Marshal(fold.MsgBody{Text: "see the log", Files: []blob.FileRef{{Name: "build log", Sha: "../../id_rsa"}}})
+	if got := Line(store.View{Kind: "msg", From: "ann", Room: "r", Body: body}); strings.Contains(got, "id_rsa") {
+		t.Fatal(got)
+	}
 }

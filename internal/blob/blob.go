@@ -157,7 +157,11 @@ func Attach(dir string, paths []string) ([]FileRef, error) {
 	return refs, nil
 }
 
+// Has: a name that is no blob's is a path another person's Crew signed in place of a hash, not a file of ours.
 func Has(dir, file string) bool {
+	if !Re.MatchString(file) {
+		return false
+	}
 	_, err := os.Stat(Path(dir, file))
 	return err == nil
 }
