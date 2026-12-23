@@ -139,6 +139,7 @@
 			"internal/browser",
 			"internal/cli",
 			"internal/client",
+			"internal/flow",
 			"internal/fold",
 			"internal/journal",
 			"internal/loop",

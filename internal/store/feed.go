@@ -62,7 +62,7 @@ func (s *Store) loadRooms() error {
 	var recs []*fold.Rec
 	for _, fr := range reads {
 		if fr.err != nil {
-			log.Printf("feed %s: %v; writes to it are blocked until it is fixed", fr.path, fr.err)
+			platform.Alarm("feed %s: %v; writes to it are blocked until it is fixed", fr.path, fr.err)
 		}
 		feed := make([]*fold.Rec, len(fr.lines))
 		for i, l := range fr.lines {

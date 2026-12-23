@@ -57,7 +57,7 @@ func (s *Store) loadKeys() error {
 		}
 		if err != nil {
 			broken = append(broken, f)
-			log.Printf("%s: %v", f, err)
+			platform.Alarm("key %s: %v", f, err)
 			continue
 		}
 		s.addIdent(id, seed)

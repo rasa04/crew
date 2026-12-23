@@ -251,7 +251,7 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 		}
 		re, err := compileUntil(lp.Until)
 		if err != nil {
-			log.Printf("loop %s: %v", lp.Name, err)
+			platform.Alarm("loop %s is dropped: %v", lp.Name, err)
 			continue
 		}
 		// A daemon started again keeps the loop's pace: what is not due yet waits

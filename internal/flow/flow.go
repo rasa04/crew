@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // File: where a plugin keeps its flow, at its root.
@@ -163,13 +165,22 @@ func Load(config string) Flow {
 	var inst struct {
 		Plugins map[string][]struct{ InstallPath string }
 	}
-	b, _ := os.ReadFile(filepath.Join(config, "plugins", "installed_plugins.json"))
-	json.Unmarshal(b, &inst)
+	list := filepath.Join(config, "plugins", "installed_plugins.json")
+	if b := read(list); len(b) > 0 {
+		if err := json.Unmarshal(b, &inst); err != nil {
+			platform.Alarm("no Crew plugin is read, the track, the pipeline and the roles are gone: %s: %v", list, err)
+		}
+	}
 	out, seen := Flow{Track: []Step{}, Card: []CardField{}, Pipeline: []Pipe{}, Says: map[string]map[string]Say{}, Together: []Together{}, Connect: []Connection{}, Agent: []string{}, Plugins: []Plugin{}}, map[string]bool{}
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		for _, i := range inst.Plugins[key] {
 			var f Flow
-			if seen[i.InstallPath] || json.Unmarshal(read(filepath.Join(i.InstallPath, File)), &f) != nil {
+			b := read(filepath.Join(i.InstallPath, File))
+			if seen[i.InstallPath] || len(b) == 0 {
+				continue
+			}
+			if err := json.Unmarshal(b, &f); err != nil {
+				platform.Alarm("plugin %s is left out, its track, pipeline and roles too: %s: %v", key, filepath.Join(i.InstallPath, File), err)
 				continue
 			}
 			seen[i.InstallPath] = true

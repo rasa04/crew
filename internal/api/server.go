@@ -143,7 +143,7 @@ func Start(dir string) (*Daemon, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
 	if d.loops, err = loop.Open(ctx, st, dir); err != nil {
-		log.Printf("loops: %v", err)
+		platform.Alarm("loops: %v", err)
 	}
 	go st.KeepWaits(ctx, 10*time.Second)
 	go d.sweepNightly(ctx)
@@ -176,6 +176,7 @@ func Start(dir string) (*Daemon, error) {
 	if err := d.loadShares(); err != nil {
 		log.Printf("shares: %v", err)
 	}
+	alarmsSaid(st)
 	go d.api.Serve(ln) // once all it reads is set: a command that started the daemon asks at once
 	if d.uiOff == "" {
 		log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
@@ -324,7 +325,7 @@ func setUpPipeline(st *store.Store, f flow.Flow) {
 		}
 		body, _ := json.Marshal(fold.CardBody{Fields: fields})
 		if _, err := st.Post(store.PostReq{Room: p.Room, Kind: "card", Body: body}); err != nil {
-			log.Printf("pipeline %s: %v", p.Room, err)
+			platform.Alarm("pipeline room %s is not set up: %v", p.Room, err)
 		}
 	}
 }
@@ -345,6 +346,7 @@ func (d *Daemon) sweepNightly(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			alarmsSaid(d.Store)
 			if day := now.Format(time.DateOnly); now.Hour() >= sweepHour && day != done {
 				done = day
 				for _, n := range d.Store.Stale(staleAge) {

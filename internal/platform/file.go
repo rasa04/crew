@@ -3,24 +3,58 @@ package platform
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
 // ErrLocked: another process holds the lock.
 var ErrLocked = errors.New("locked")
 
+// What broke with nobody there to be told: once each, till the daemon takes it on (Alarms).
+var alarms struct {
+	sync.Mutex
+	said map[string]bool
+	left []string
+}
+
+// Alarm logs what broke, and keeps it for the daemon to tell: nobody reads a log.
+func Alarm(format string, args ...any) {
+	text := fmt.Sprintf(format, args...)
+	alarms.Lock()
+	defer alarms.Unlock()
+	if alarms.said[text] {
+		return
+	}
+	if alarms.said == nil {
+		alarms.said = map[string]bool{}
+	}
+	alarms.said[text] = true
+	alarms.left = append(alarms.left, text)
+	log.Print(text)
+}
+
+// Alarms: those not taken yet.
+func Alarms() []string {
+	alarms.Lock()
+	defer alarms.Unlock()
+	left := alarms.left
+	alarms.left = nil
+	return left
+}
+
 // LoadJSON reads a settings file into v; a missing one leaves v as it was.
-// One that does not parse goes aside to .bad, said in the log: the next save
-// must not write over what it held unseen.
+// One that does not parse goes aside to .bad, an Alarm: the next save must not
+// write over what it held unseen.
 func LoadJSON(path string, v any) error {
 	b, err := os.ReadFile(path)
 	if err == nil {
 		if err = json.Unmarshal(b, v); err != nil {
-			log.Printf("%s does not parse, moved to .bad: %v", path, err)
+			Alarm("%s does not parse, moved to .bad, begun anew without it: %v", path, err)
 			os.Rename(path, path+".bad")
 		}
 	}

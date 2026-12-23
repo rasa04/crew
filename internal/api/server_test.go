@@ -22,6 +22,7 @@ import (
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/loop"
@@ -35,6 +36,56 @@ func TestSecondDaemonRefused(t *testing.T) {
 	d, _ := startTest(t)
 	if _, err := Start(d.Dir); err == nil {
 		t.Fatal("two daemons on one directory")
+	}
+}
+
+// What a start finds broken it goes on without, and that was in its log alone: the loops, the password, the plugins'
+// track were gone, and nobody was told. The orchestrator is, once.
+func TestWhatIsBrokenIsToldToTheOrchestrator(t *testing.T) {
+	d, _ := startTest(t)
+	if _, err := d.Store.Join("orchestrator"); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(fold.CardBody{Fields: map[string]string{"responsible": "orchestrator"}})
+	if _, err := d.Store.Post(store.PostReq{Room: "ops", Kind: "card", Body: body}); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	conf := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", conf)
+	os.MkdirAll(filepath.Join(conf, "plugins"), 0o700)
+	list, _ := json.Marshal(map[string]any{"plugins": map[string]any{"testers@x": []map[string]string{{"installPath": conf}}}})
+	for p, b := range map[string]string{filepath.Join(d.Dir, "loops.json"): `[{"name":`, filepath.Join(d.Dir, "auth.json"): "", filepath.Join(conf, flow.File): `{"track": [},`, filepath.Join(conf, "plugins", "installed_plugins.json"): string(list)} {
+		if err := os.WriteFile(p, []byte(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		d2, err := Start(d.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d = d2
+		t.Cleanup(d.Close)
+		text := ""
+		st, err := d.Store.RoomState("ops", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range st.Entries {
+			if v.Kind == "msg" {
+				text += string(v.Body)
+			}
+		}
+		for _, w := range []string{"@orchestrator", "loops.json", "auth.json", "testers@x"} {
+			if !strings.Contains(text, w) {
+				t.Errorf("not told of %s: %s", w, text)
+			}
+		}
+		if n := strings.Count(text, "@orchestrator"); n != 1 {
+			t.Errorf("told %d times: %s", n, text)
+		}
+		d.Close()
 	}
 }
 

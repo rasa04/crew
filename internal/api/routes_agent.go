@@ -14,6 +14,7 @@ import (
 	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 )
 
@@ -315,6 +316,19 @@ func restartsSaid(s *store.Store, changed []string) {
 	if len(changed) == 0 {
 		return
 	}
+	tellOrchestrator(s, "агенты стартуют иначе:\n- "+strings.Join(changed, "\n- ")+"\nЗапущенные держат прежнее. Перезапусти агентов этих ролей между их шагами: останови и запусти снова с журналом.")
+}
+
+// alarmsSaid tells the orchestrator what the daemon found broken (platform.Alarm): it goes on without it, and nobody
+// would know. Its session tells the human.
+func alarmsSaid(s *store.Store) {
+	if a := platform.Alarms(); len(a) > 0 {
+		tellOrchestrator(s, "Crew нашёл сломанное и работает без него:\n- "+strings.Join(a, "\n- ")+"\nСкажи человеку: почини файл или реши, что он не нужен.")
+	}
+}
+
+// tellOrchestrator: a message from the human's side in the room the orchestrator answers for, the pipeline's first.
+func tellOrchestrator(s *store.Store, text string) {
 	var at string
 	for _, r := range s.Rooms() {
 		if r.Responsible == "orchestrator" && !r.Archived && (at == "" || r.Pipeline != "") {
@@ -324,10 +338,9 @@ func restartsSaid(s *store.Store, changed []string) {
 	if at == "" {
 		return
 	}
-	text := "@orchestrator агенты стартуют иначе:\n- " + strings.Join(changed, "\n- ") + "\nЗапущенные держат прежнее. Перезапусти агентов этих ролей между их шагами: останови и запусти снова с журналом."
-	body, _ := json.Marshal(fold.MsgBody{Text: text, To: []string{"orchestrator"}})
+	body, _ := json.Marshal(fold.MsgBody{Text: "@orchestrator " + text, To: []string{"orchestrator"}})
 	if _, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body}); err != nil {
-		log.Printf("crew: telling the orchestrator of new agent starts: %v", err)
+		log.Printf("crew: telling the orchestrator: %v", err)
 	}
 }
 
