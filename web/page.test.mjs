@@ -652,6 +652,21 @@ test('in half a screen the details of a room stand under its header, over its bo
   assert.deepEqual(covered, []);
 });
 
+test('what Tab reaches in the feed is in sight, not under the questions', async t => {
+  const {d, page} = await crew(t);
+  for (let i = 0; i < 30; i++) d.say('one', i % 2 ? 'ann' : 'bob', 'msg', {text: 'words ' + i});
+  for (const n of ['ann', 'bob']) d.say('one', n, 'ask', {text: 'go on?', to: ['me'], options: ['yes', 'no']});
+  await page.locator('#pins').getByText('yes', {exact: true}).last().waitFor();
+  await page.evaluate(() => { log.scrollTop = 300; log.querySelector('li.msg .copy').focus({preventScroll: true}); });
+  const covered = [];
+  for (let i = 0; i < 90; i++) {
+    await page.keyboard.press('Tab');
+    const under = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return log.contains(e) && t && !log.contains(t) ? t.id || t.className || t.tagName : ''; });
+    if (under) covered.push(under);
+  }
+  assert.deepEqual(covered, []);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
