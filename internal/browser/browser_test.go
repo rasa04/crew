@@ -201,12 +201,18 @@ func TestEnsureInstallsOnce(t *testing.T) {
 	shell := filepath.Join(bin, "chromium_headless_shell-1", "chrome-headless-shell-x", "chrome-headless-shell")
 	os.MkdirAll(filepath.Dir(shell), 0o700)
 	os.WriteFile(shell, nil, 0o700)
+	os.WriteFile(filepath.Join(bin, "chromium_headless_shell-1", "INSTALLATION_COMPLETE"), nil, 0o600)
+	// Left half written by a full disk or a killed install: neither is taken for the real one.
+	half, pkg := strings.Replace(shell, "shell-1", "shell-2", 1), filepath.Join(home, "browser", "pw", "node_modules", "playwright-core")
+	os.MkdirAll(filepath.Dir(half), 0o700)
+	os.WriteFile(half, nil, 0o700)
+	os.MkdirAll(pkg, 0o700)
+	os.WriteFile(filepath.Join(pkg, "package.json"), []byte(`{"version": "`+PW+`"}`), 0o600)
 	os.WriteFile(filepath.Join(bin, "node"), []byte("#!/bin/sh\n"), 0o700)
 	os.WriteFile(filepath.Join(bin, "npm"), []byte(`#!/bin/sh
 printf x >> "`+bin+`/runs"
 sleep 0.3
-mkdir -p "$3/node_modules/playwright-core"
-echo '{"version": "`+PW+`"}' > "$3/node_modules/playwright-core/package.json"
+echo '{"packages": {"node_modules/playwright-core": {"version": "`+PW+`"}}}' > "$3/node_modules/.package-lock.json"
 `), 0o700)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("PLAYWRIGHT_BROWSERS_PATH", bin)

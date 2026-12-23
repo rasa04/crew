@@ -372,7 +372,7 @@ func Ensure(home string) (string, error) {
 	dir := filepath.Join(root(home), "pw")
 	pkg := filepath.Join(dir, "node_modules", "playwright-core")
 	have := func() bool {
-		b, _ := os.ReadFile(filepath.Join(pkg, "package.json"))
+		b, _ := os.ReadFile(filepath.Join(dir, "node_modules", ".package-lock.json")) // npm's last word: a package.json comes before the rest
 		return strings.Contains(string(b), `"version": "`+PW+`"`)
 	}
 	if have() && shellPath() != "" {
@@ -429,6 +429,10 @@ func shellPath() string {
 		exe += ".exe"
 	}
 	m, _ := filepath.Glob(filepath.Join(base, "chromium_headless_shell-*", "chrome-headless-shell-*", exe))
+	m = slices.DeleteFunc(m, func(p string) bool { // half unpacked: a full disk or a killed install, or another agent's still at it
+		_, err := os.Stat(filepath.Join(filepath.Dir(filepath.Dir(p)), "INSTALLATION_COMPLETE"))
+		return err != nil
+	})
 	slices.SortFunc(m, func(a, b string) int { return revision(b) - revision(a) })
 	if len(m) == 0 {
 		return ""
