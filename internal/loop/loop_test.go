@@ -775,3 +775,83 @@ func TestLoopInARoomNamedByItsTitle(t *testing.T) {
 	storetest.MustPost(t, s, "", "Моя комната", "msg", fold.MsgBody{Text: "@ci stop"})
 	waitGone(t, l)
 }
+
+// A command that finds no way to a host that answers is broken, not offline:
+// the room hears of it as of any error, and that it is over; a word of the
+// error is not lost to a spell offline either.
+func TestLoopOfflineToAHostThatAnswers(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	host := ln.Addr().String()
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.errFor = 0 // an error is said at once
+	script := filepath.Join(t.TempDir(), "script")
+	next := func(sh string) {
+		t.Helper()
+		runs := filepath.Join(t.TempDir(), "ran")
+		os.WriteFile(script, []byte("touch "+runs+"\n"+sh), 0o600)
+		l.gate.mu.Lock()
+		if _, ok := l.gate.down[host]; ok { // its minute has passed
+			l.gate.down[host] = time.Now().Add(-2 * time.Minute)
+		}
+		l.gate.mu.Unlock()
+		if len(l.List()) == 0 {
+			if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", script}}); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+		}
+		storetest.Eventually(t, "a run of "+sh, func() bool { _, err := os.Stat(runs); return err == nil })
+	}
+	said := func() string {
+		for {
+			select {
+			case v := <-room.C:
+				var b fold.MsgBody
+				if json.Unmarshal(v.Body, &b); v.From == "ci" && v.Kind == "msg" {
+					return b.Text
+				}
+			case <-time.After(400 * time.Millisecond):
+				return ""
+			}
+		}
+	}
+	lost := "echo 'нет связи с " + host + "' >&2; exit 1"
+	next(lost)
+	if got := said(); got != "" {
+		t.Fatalf("offline said %q", got)
+	}
+	next(lost) // the host is back, the command does not see it
+	if got := said(); !strings.HasSuffix(got, ": нет связи с "+host) {
+		t.Fatalf("broken said %q", got)
+	}
+	next("exit 0")
+	if got := said(); got != "Снова работает" {
+		t.Fatalf("back said %q", got)
+	}
+	next("echo boom >&2; exit 1")
+	if got := said(); !strings.HasSuffix(got, ": boom") {
+		t.Fatalf("an error said %q", got)
+	}
+	next(lost)
+	if got := said(); got != "" {
+		t.Fatalf("offline after an error said %q", got)
+	}
+	next("exit 0")
+	if got := said(); got != "Снова работает" {
+		t.Fatalf("back after a spell offline said %q", got)
+	}
+}

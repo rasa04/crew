@@ -95,6 +95,7 @@ type loopRun struct {
 	stop    context.CancelCauseFunc
 	gone    chan struct{} // closed once it no longer runs
 	offline string // the host its command last found unreachable
+	answers string // the host that came back, till its command runs well
 }
 
 type Loops struct {
@@ -188,17 +189,25 @@ func (g *netGate) up(host string) bool {
 	if time.Since(at) < time.Minute {
 		return false
 	}
+	if !answers(host) {
+		g.down[host] = time.Now()
+		return false
+	}
+	delete(g.down, host)
+	return true
+}
+
+// answers: host takes a connection, at 443 when it names no port.
+func answers(host string) bool {
 	addr := host
 	if _, _, err := net.SplitHostPort(host); err != nil {
 		addr = net.JoinHostPort(host, "443")
 	}
 	c, err := net.DialTimeout("tcp", addr, 3*time.Second)
 	if err != nil {
-		g.down[host] = time.Now()
 		return false
 	}
 	c.Close()
-	delete(g.down, host)
 	return true
 }
 
@@ -457,11 +466,13 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			l.finish(lr, "canceled", why, true)
 			return
 		}
-		if lr.offline != "" && !l.gate.up(lr.offline) {
-			wait = time.Minute // back, it runs at once
-			continue
+		if lr.offline != "" {
+			if !l.gate.up(lr.offline) {
+				wait = time.Minute // back, it runs at once
+				continue
+			}
+			lr.offline, lr.answers = "", lr.offline
 		}
-		lr.offline = ""
 		l.mu.Lock()
 		cur := lr.Loop // Repoint may change its command meanwhile
 		l.mu.Unlock()
@@ -487,11 +498,16 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			wait = 0
 			continue
 		}
-		if m := OfflineRe.FindStringSubmatch(out); failed && m != nil { // nobody works here now: nothing to tell
+		// Nobody works here now: nothing to tell. But a host that is back, and
+		// answers now, is no reason: held for it, the loop would run every
+		// minute, broken, and never say so.
+		if m := OfflineRe.FindStringSubmatch(out); failed && m != nil && (m[1] != lr.answers || !answers(m[1])) {
 			lr.offline = m[1]
 			l.gate.lost(lr.offline)
 			l.mu.Lock()
-			lr.Err, lr.ErrAt = "", 0
+			if lr.Err == "" { // one the room has heard stays, for it to hear that it is over
+				lr.ErrAt = 0
+			}
 			l.save()
 			l.mu.Unlock()
 			wait = time.Minute
@@ -529,7 +545,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			lr.Last, said = out, out
 		}
 		if !failed {
-			lr.Err, lr.ErrAt = "", 0
+			lr.Err, lr.ErrAt, lr.answers = "", 0, ""
 		}
 		if said != "" && !failed {
 			lr.Idle = 0
