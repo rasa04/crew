@@ -263,6 +263,24 @@ test('a room whose answer is slower than its events is still drawn', async t => 
   await page.locator('#log').getByText('word 3').first().waitFor({timeout: 4000});
 });
 
+// The room left stays on the page till the next one comes: seconds on a slow network. Its × took the agent out of the
+// room opened, its pin and its thread went there too.
+test('the room left does nothing in the one still on its way', async t => {
+  const {d, page, until, go} = await crew(t);
+  d.on['/api/leave'] = () => ({});
+  const inSight = () => page.evaluate(() => [$('.icon.kick'), $('#log li .copy')].map(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }));
+  await page.locator('#log').getByText('first words').hover();
+  assert.deepEqual(await inSight(), [true, true]);
+  d.hold('/api/room');
+  await go('two');
+  await until(() => d.seen.some(x => x.startsWith('GET /api/room?') && x.endsWith('two')), 'the next room asked');
+  assert.equal(await page.locator('#log').getByText('first words').count(), 1);
+  assert.deepEqual(await inSight(), [false, false]);
+  d.release('/api/room');
+  await page.locator('#log').getByText('second words').hover();
+  assert.deepEqual(await inSight(), [true, true]);
+});
+
 test('a room picked again is one step of Back, not two', async t => {
   const {page, go} = await crew(t);
   await go('two', 'second words');

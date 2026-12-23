@@ -5163,6 +5163,7 @@ async function loadRoom() {
   const name = room;
   const cached = seenStates.has(name) && lastSt?.name !== name ? seenStates.get(name) : null;
   if (cached) show(cached); // a room looked at before shows at once, then comes fresh
+  log.inert = $('aside').inert = lastSt?.name !== name; // the room left is in sight till this one comes: its × and pins would act on this one
   const url = `/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), n = ++roomAsked;
   if (roomFetch?.url !== url) { // another room picked meanwhile: its 300 entries need not come. The same room's do: events quicker than its answer would put it off for good
     roomFetch?.abort();
@@ -5197,6 +5198,7 @@ async function older() {
 function show(st) {
   members = st.members;
   lastSt = st;
+  log.inert = $('aside').inert = false;
   if (roomView === 'docs') { // the talk is not in sight: its hundreds of messages are drawn when it is, not under the graph's move
     feedDue = true;
     renderInfo(st);
