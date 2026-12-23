@@ -985,6 +985,13 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "how bad?", To: []string{"bot", "alice"}}); err != nil || strings.Contains(string(v.Body), `"bot"`) {
 		t.Fatalf("a reply in a thread a removed agent spoke in: %v %+v", err, v.Body)
 	}
+	// A tag of another name that begins with its name, or a mail address, is no tag of it.
+	s.Join("bot-2")
+	for _, text := range []string{"@bot-2 how bad?", "write to alice@bot.example"} {
+		if v, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: text, To: []string{"bot", "bot-2"}}); err != nil || strings.Contains(string(v.Body), `"bot"`) {
+			t.Fatalf("%q in a thread a removed agent spoke in: %v %s", text, err, v.Body)
+		}
+	}
 	if err := s.Drop(Orchestrator); err == nil {
 		t.Fatal("the orchestrator was removed")
 	}

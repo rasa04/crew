@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -166,7 +167,7 @@ func (s *Store) Post(q PostReq) (View, error) {
 		for _, n := range to {
 			if !s.dropped[n] {
 				out = append(out, n)
-			} else if strings.Contains(text, "@"+n) {
+			} else if slices.Contains(fold.Mentions(text), n) { // "@bot-2" and "a@bot.example" are no tag of bot
 				return nil, fmt.Errorf("%s was removed from Crew: it gets nothing; tag someone else", n)
 			}
 		}

@@ -486,7 +486,7 @@ func (f *Fold) tagged(text string) ([]string, error) {
 		if fence || strings.HasPrefix(t, ">") {
 			continue
 		}
-		for _, n := range mentions(codeSpanRe.ReplaceAllString(l, "")) {
+		for _, n := range Mentions(codeSpanRe.ReplaceAllString(l, "")) {
 			if n == "all" || f.Known(n) {
 				out = append(out, n)
 				continue
@@ -526,9 +526,9 @@ func near(a, b string) bool {
 	return string(ra[i+1:]) == string(rb[i:]) // one letter added
 }
 
-// mentions pulls @names out of a text; trailing dots and dashes are
+// Mentions pulls @names out of a text; trailing dots and dashes are
 // punctuation, and an address like user@host is not a mention.
-func mentions(text string) []string {
+func Mentions(text string) []string {
 	var out []string
 	for _, m := range MentionRe.FindAllStringSubmatch(text, -1) {
 		if n := strings.TrimRight(m[1], ".-_"); n != "" {
