@@ -38,7 +38,7 @@ Usage (crew COMMAND --help: that command's alone):
   crew read ROOM [--n 30] [--thread ID]     card, leases, questions, tasks and recent entries; a thread whole
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
                                              --edits: TEXT is the new text of your own earlier message ID
-  crew ask ROOM TEXT --to NAME[,NAME] [--options yes,no] [--replaces ID] [--thread ID]
+  crew ask ROOM TEXT [--to NAME[,NAME]] [--options yes,no] [--replaces ID] [--thread ID]
   crew answer ID TEXT
   crew card ROOM [key=value ...]            show the card, or set fields (empty value clears)
   crew room new TITLE                       open a room known by its title alone: prints its id, which the page does not show; ROOM takes either

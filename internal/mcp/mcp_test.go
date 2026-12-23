@@ -630,6 +630,7 @@ func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
 		{"card", `{"room":"r","fields":{"note":"n1"},"as":"a1"}`, "n1"},
 		{"ask", `{"room":"r","question":"push?","options":"yes, all of it","to":"alice","as":"a1"}`, "push? [yes, all of it]"},
 		{"ask", `{"room":"r","question":"push?","text":"pull?","to":"alice","as":"a1"}`, `ask takes no "question"`},
+		{"ask", `{"room":"r","question":"merge?","as":"a1"}`, "a1 → alice: merge?"},
 		{"lease", `{"room":"r","resource":"main4","ttl_minutes":"5","as":"a1"}`, "took main4"},
 		{"release", `{"room":"r","resource":"main4","as":"a1"}`, "released main4"},
 		{"task", `{"room":"r","status":"working","text":"build","as":"a1"}`, "working"},

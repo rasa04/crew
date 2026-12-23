@@ -274,7 +274,10 @@ func (f *Fold) prepareAsk(w write) (any, error) {
 		return nil, err
 	}
 	if len(b.To) == 0 {
-		return nil, errors.New("ask needs a recipient")
+		if w.id.Kind == "human" {
+			return nil, errors.New("say who is asked: --to NAME, or @name in the text")
+		}
+		b.To = []string{f.Owner.Name}
 	}
 	if len(b.Options) > 10 {
 		return nil, errors.New("at most 10 options")
