@@ -669,6 +669,67 @@ type goneConn struct{ *httptest.ResponseRecorder }
 
 func (goneConn) FlushError() error { return errors.New("broken pipe") }
 
+// dyingConn: one whose other end goes once so many flushes went through.
+type dyingConn struct {
+	*httptest.ResponseRecorder
+	left *int
+}
+
+func (c dyingConn) FlushError() error {
+	if *c.left--; *c.left < 0 {
+		return errors.New("broken pipe")
+	}
+	return nil
+}
+
+// A notice is no entry: no cursor finds it again. One whose connection broke waits for the agent's next watch, as if it
+// had not been sent.
+func TestANoticeNotSentWaits(t *testing.T) {
+	d, _ := startTest(t)
+	for _, n := range []string{"a1", "bot"} {
+		d.Store.Join(n)
+	}
+	mux := http.NewServeMux()
+	d.roomRoutes(mux)
+	lease := func(as, op string) error {
+		_, err := storetest.TryPost(d.Store, as, "r1", "lease", fold.LeaseBody{Res: "m4", Op: op})
+		return err
+	}
+	free := func() { // bot is told its turn
+		t.Helper()
+		lease("bot", "release") // of the time before
+		took, refused := lease("a1", "take"), lease("bot", "take")
+		if left := lease("a1", "release"); took != nil || refused == nil || left != nil {
+			t.Fatalf("a1 took it: %v, then bot: %v, a1 gave it back: %v", took, refused, left)
+		}
+	}
+	kept := func(where string) {
+		t.Helper()
+		got, sb := d.Store.Subscribe(store.Filter{For: "bot"}, d.Store.Pos())
+		d.Store.Unsubscribe(sb)
+		if len(got) != 1 || got[0].Kind != "notice" {
+			t.Errorf("%s: bot's next watch gets %d notices", where, len(got))
+		}
+	}
+	get := func(path string, left int) {
+		mux.ServeHTTP(dyingConn{httptest.NewRecorder(), &left}, httptest.NewRequest("GET", path, nil))
+	}
+	free()
+	get("/api/watch?for=bot", 0)
+	kept("a watch's backlog")
+	lease("bot", "take")
+	free()
+	get("/api/wait?for=bot", 0)
+	kept("a wait")
+	lease("bot", "take")
+	done := make(chan struct{})
+	go func() { get("/api/watch?for=bot", 1); close(done) }() // its hello goes through
+	storetest.Eventually(t, "the watch", func() bool { return slices.Contains(d.Store.Listeners(), "bot") })
+	free()
+	<-done
+	kept("a watch")
+}
+
 // An event that did not leave this machine is not one its agent heard: its next watch gets it.
 func TestAnEventNotSentIsNotHeard(t *testing.T) {
 	d, c := startTest(t)

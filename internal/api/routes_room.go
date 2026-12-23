@@ -101,7 +101,8 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 		}
 		s.Heard(f, after)
 		backlog, sb := s.Subscribe(f, after)
-		defer s.Unsubscribe(sb)
+		var unsent []store.View
+		defer func() { s.Unsubscribe(sb, unsent...) }()
 		if len(backlog) == 0 {
 			select {
 			case v, ok := <-sb.C:
@@ -113,6 +114,9 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			}
 		}
 		writeJSON(w, backlog)
+		if http.NewResponseController(w).Flush() != nil {
+			unsent = backlog
+		}
 	})
 	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
@@ -214,7 +218,8 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 	w.Header().Set("Cache-Control", "no-store")
 	rc := http.NewResponseController(w)
 	backlog, sb := s.Subscribe(f, after)
-	defer s.Unsubscribe(sb)
+	var unsent []store.View
+	defer func() { s.Unsubscribe(sb, unsent...) }()
 	s.Heard(f, after)
 	send := func(v store.View) error {
 		if f.Guest && fold.Service(v.Kind) {
@@ -233,8 +238,9 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		}
 		return err
 	}
-	for _, v := range backlog {
+	for i, v := range backlog {
 		if send(v) != nil {
+			unsent = backlog[i:]
 			return
 		}
 	}
@@ -246,7 +252,11 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 	for {
 		select {
 		case v, ok := <-sb.C:
-			if !ok || send(v) != nil {
+			if !ok {
+				return
+			}
+			if send(v) != nil {
+				unsent = []store.View{v}
 				return
 			}
 		case <-ping.C:

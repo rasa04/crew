@@ -88,7 +88,7 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 		}
 		for _, v := range s.mailbox[f.For] {
 			if f.Room == "" || f.Room == v.Room {
-				v.Pos = at
+				v.Pos, v.solo = at, true // out of the mailbox, it is with nobody else
 				backlog = append(backlog, v)
 			} else {
 				kept = append(kept, v)
@@ -176,7 +176,8 @@ func (s *Store) Resume(name string) uint64 {
 	return uint64(len(s.all))
 }
 
-func (s *Store) Unsubscribe(sb *Sub) {
+// Unsubscribe ends a subscription. unsent is what it was given and did not pass on: its reader was gone.
+func (s *Store) Unsubscribe(sb *Sub, unsent ...View) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.subs, sb)
@@ -185,17 +186,12 @@ func (s *Store) Unsubscribe(sb *Sub) {
 	}
 	// A wait returns its first event and leaves: notices queued behind it go
 	// back to the mailbox (entries are found again by cursor).
-	for {
-		select {
-		case v, ok := <-sb.ch:
-			if !ok {
-				return
-			}
-			if v.solo { // another listener has it otherwise
-				s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
-			}
-		default:
-			return
+	for len(sb.ch) > 0 {
+		unsent = append(unsent, <-sb.ch)
+	}
+	for _, v := range unsent {
+		if v.solo { // another listener has it otherwise
+			s.mailbox[sb.f.For] = append(s.mailbox[sb.f.For], v)
 		}
 	}
 }
