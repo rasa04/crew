@@ -27,10 +27,14 @@ type anyBody struct {
 // Wrote is what its writer is told of a write: its line, and a message's id,
 // which an edit of it names.
 func Wrote(v store.View) string {
+	l := Line(v)
 	if v.Kind == "msg" {
-		return Line(v) + " #" + journal.Short(v.ID)
+		l += " #" + journal.Short(v.ID)
 	}
-	return Line(v)
+	if len(v.Deaf) > 0 {
+		l += "\n(not listening now: " + strings.Join(v.Deaf, ", ") + ": they get it once their session listens again)"
+	}
+	return l
 }
 
 // toldRunes: how much of its own words a writer is told back.

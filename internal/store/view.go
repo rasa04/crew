@@ -26,6 +26,7 @@ type View struct {
 	Body  json.RawMessage `json:"body"`
 	Asked *AskView        `json:"asked,omitempty"` // the question an answer closes, so the answer reads on its own
 	New   bool            `json:"new,omitempty"`   // this write created its room: a typo in its name shows
+	Deaf  []string        `json:"deaf,omitempty"`  // agents of this device this write is to and nobody listens for now: told its writer, who may wait on them
 	Raw   []byte          `json:"-"`               // the stored line, for a peer: never in what clients and waits.json get
 	via   string
 	solo  bool // a notice only one subscription got: if it leaves unread, the mailbox keeps it

@@ -455,6 +455,35 @@ func TestMCPOneSessionManyAgents(t *testing.T) {
 	}
 }
 
+// A send to an agent whose session is gone read as delivered, and its writer waited for an answer nobody would give.
+func TestMCPSendSaysWhoIsNotListening(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	call := func(tool, args string) string {
+		got, err := m.call(t.Context(), tool, json.RawMessage(args))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	call("join", `{"name":"boss"}`)
+	call("join", `{"name":"eva"}`)
+	const deaf = "(not listening now: eva: they get it once their session listens again)"
+	for _, args := range []string{`{"room":"r","text":"@eva look","as":"boss"}`, `{"room":"r","text":"@eva and @alice, look","as":"boss"}`} { // the human reads the page
+		if got := call("send", args); !strings.HasSuffix(got, "\n"+deaf) {
+			t.Errorf("sent to a name nobody listens for: %q", got)
+		}
+	}
+	if got := call("ask", `{"room":"r","text":"@eva well?","as":"boss"}`); !strings.Contains(got, deaf) {
+		t.Errorf("asked: %q", got)
+	}
+	_, sub := d.Store.Subscribe(store.Filter{For: "eva"}, 0)
+	defer d.Store.Unsubscribe(sub)
+	if got := call("send", `{"room":"r","text":"@eva again","as":"boss"}`); strings.Contains(got, "not listening") {
+		t.Errorf("sent to one who listens: %q", got)
+	}
+}
+
 // A room opened by its title has an id for a name: the list says the title, and says so when it holds no room.
 func TestMCPRoomsTellTitles(t *testing.T) {
 	_, c := startTest(t)

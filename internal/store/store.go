@@ -215,6 +215,13 @@ func (s *Store) Post(q PostReq) (View, error) {
 	s.released(r)
 	v := s.view(r)
 	v.New = created
+	var to struct{ To []string }
+	json.Unmarshal(r.Body, &to)
+	for _, n := range to.To {
+		if a := s.fold.Idents[n]; a != nil && a.Kind == "agent" && !s.listening(n, room.Name) {
+			v.Deaf = append(v.Deaf, n)
+		}
+	}
 	return v, nil
 }
 
