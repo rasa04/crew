@@ -102,7 +102,7 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 			} else if sh.Tree {
 				kind = ", with its folder"
 			}
-			fmt.Printf("%s until %s%s\n", sh.Room, time.UnixMilli(sh.Until).Format("01-02 15:04"), kind)
+			fmt.Printf("%s until %s%s\n", sh.Room, stamp(sh.Until), kind)
 		}
 		return nil
 	}
@@ -134,7 +134,7 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 	if err := c.Post("/api/share", map[string]any{"room": pos[0], "hours": hours}, &out); err != nil {
 		return err
 	}
-	fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], time.UnixMilli(out.Until).Format("01-02 15:04"))
+	fmt.Printf("read-only link to %s until %s; send one that the viewer's network reaches:\n", pos[0], stamp(out.Until))
 	for _, u := range out.Urls {
 		fmt.Println("  " + u)
 	}

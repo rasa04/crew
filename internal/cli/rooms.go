@@ -23,6 +23,15 @@ import (
 	"github.com/rasa04/crew/internal/store"
 )
 
+// stamp: a moment as a list says it, its year first when that is not this one: a room last spoken in a year ago stood
+// in the list as «12-24 03:34», today's by its looks.
+func stamp(ms int64) string {
+	if t := time.UnixMilli(ms); t.Year() != time.Now().Year() {
+		return t.Format("2006-01-02 15:04")
+	}
+	return time.UnixMilli(ms).Format("01-02 15:04")
+}
+
 func roomsCmd(c *client.Client) error {
 	var rooms []store.RoomInfo
 	if err := c.Get("/api/rooms", &rooms); err != nil {
@@ -36,7 +45,7 @@ func roomsCmd(c *client.Client) error {
 		}
 		// Its title: a room opened by it has for a name an id no one knows.
 		fmt.Printf("%-24s %5d entries  last %s  questions %d  leases %d  tasks %d",
-			r.Name, r.Entries, time.UnixMilli(r.Last).Format("01-02 15:04"), r.Asks, r.Leases, r.Tasks)
+			r.Name, r.Entries, stamp(r.Last), r.Asks, r.Leases, r.Tasks)
 		fmt.Println(client.WithTopic("", r.Topic))
 		if r.Deaf {
 			fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)

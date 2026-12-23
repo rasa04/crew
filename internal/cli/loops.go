@@ -45,7 +45,7 @@ func loopsCmd(c *client.Client, dir string) error {
 		}
 		now, _ := os.ReadFile(loop.NowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
 		fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
-			lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), ran, time.UnixMilli(lp.Ends).Format("01-02 15:04"), loop.FirstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
+			lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), ran, stamp(lp.Ends), loop.FirstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report
 	}
 	return nil
 }
@@ -78,7 +78,7 @@ func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, ta
 	if err := c.Post("/api/loop", lp, &lp); err != nil {
 		return err
 	}
-	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), time.UnixMilli(lp.Ends).Format("01-02 15:04"))
+	fmt.Printf("loop %s in %s → %s, %s; ends %s\n", lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), stamp(lp.Ends))
 	return nil
 }
 
