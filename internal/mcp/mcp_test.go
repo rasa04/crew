@@ -1,8 +1,10 @@
 package mcp
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -190,6 +192,42 @@ func TestMCPWaitsOutADaemonRestart(t *testing.T) {
 	}
 	if strings.Contains(out.String(), `"isError":true`) {
 		t.Fatalf("a call across the restart: %s", out.String())
+	}
+}
+
+// A session that opens while the daemon is down gets its tools at once, not
+// after the daemon: one that did not come up in time left it without Crew for
+// good. The first call waits for it.
+func TestMCPAnswersBeforeTheDaemonIsUp(t *testing.T) {
+	d, _ := startTest(t)
+	os.WriteFile(filepath.Join(d.Dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
+	d.Close()
+	inR, in, _ := os.Pipe()
+	out, outW, _ := os.Pipe()
+	stdin, stdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = inR, outW
+	ended := make(chan error, 1)
+	go func() { ended <- Run(d.Dir) }()
+	defer func() {
+		in.Close()
+		<-ended
+		os.Stdin, os.Stdout = stdin, stdout
+	}()
+	lines := bufio.NewScanner(out)
+	out.SetReadDeadline(time.Now().Add(5 * time.Second)) // the daemon itself is waited for longer
+	fmt.Fprintln(in, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	if !lines.Scan() || !strings.Contains(lines.Text(), "serverInfo") {
+		t.Fatalf("with no daemon, initialize got %q, %v", lines.Text(), lines.Err())
+	}
+	fmt.Fprintln(in, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"rooms","arguments":{}}}`)
+	d2, err := api.Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d2.Close()
+	out.SetReadDeadline(time.Now().Add(20 * time.Second))
+	if !lines.Scan() || strings.Contains(lines.Text(), `"isError":true`) {
+		t.Fatalf("the first call, the daemon coming up: %q, %v", lines.Text(), lines.Err())
 	}
 }
 

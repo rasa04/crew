@@ -121,10 +121,8 @@ type waiter struct {
 }
 
 func Run(dir string) error {
-	c, err := client.Dial(dir)
-	if err != nil {
-		return err
-	}
+	c := client.Later(dir)
+	go c.Get("/api/whoami", nil) // starts the daemon; the session's handshake does not wait for it, its calls do
 	m := &mcpServer{c: c, out: os.Stdout}
 	r := bufio.NewReaderSize(os.Stdin, 1<<20)
 	var wg sync.WaitGroup

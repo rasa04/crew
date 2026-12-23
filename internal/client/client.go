@@ -49,12 +49,18 @@ func Socket(dir string) *Client {
 // Dial talks to the daemon of dir, starting one if there is none; so does each
 // request of its client later on: a daemon restarting is waited out.
 func Dial(dir string) (*Client, error) {
-	c := Socket(dir)
-	c.waits = true
+	c := Later(dir)
 	if err := c.up(); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// Later is Dial that does not wait for the daemon here: the first request does.
+func Later(dir string) *Client {
+	c := Socket(dir)
+	c.waits = true
+	return c
 }
 
 // up returns once the daemon answers: it starts one, or waits for a managed
