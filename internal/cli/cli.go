@@ -75,7 +75,8 @@ Usage (crew COMMAND --help: that command's alone):
   crew watch [--for NAME[,NAME...]] [--room ROOM] [--session PID]
                                              one line per event, for Monitor or a terminal; several names: each line
                                              after its name and a tab; PID: the agent session
-                                             it prints to (from a Monitor: $PPID), so that session's later join is its own;
+                                             it prints to (from a Monitor: $PPID), so that session's later join is its own,
+                                             and the watch ends with it;
                                              under CREW_ACKS=1 a line comes after its position and a tab too, and what
                                              crew heard has not named comes again to the name's next watch
   crew heard NAME POS [NAME POS...]         NAME's events are handled up to the one at POS (a mod's, after CREW_ACKS=1 crew watch)

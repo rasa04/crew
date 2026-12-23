@@ -6,7 +6,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +22,7 @@ import (
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
-// TestMain lets client.Dial start this binary as the daemon, as it starts crew.
+// TestMain lets client.Dial start this binary as the daemon, as it starts crew, and a test start it as a watch.
 // Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
@@ -28,7 +31,7 @@ func TestMain(m *testing.M) {
 	if err := storetest.Install(cfg); err != nil {
 		panic(err)
 	}
-	if len(os.Args) == 2 && os.Args[1] == "serve" {
+	if len(os.Args) == 2 && os.Args[1] == "serve" || len(os.Args) > 1 && os.Args[1] == "watch" {
 		if err := Run(os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "crew:", err)
 			os.Exit(1)
@@ -374,6 +377,46 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 
 // An event is heard once it is handled, not as it leaves the daemon: a watch killed in between, or a crew on whose
 // session ended with a queue waiting, took the rest with it.
+// A shell between a session and its watch (a pipe, a list of commands) outlives the session killed: the watch went on
+// under it, and the name was refused to the next session.
+func TestAWatchEndsWithItsSession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sleep to stand for the session")
+	}
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	session := exec.Command("sleep", "60")
+	if err := session.Start(); err != nil {
+		t.Fatal(err)
+	}
+	go session.Wait() // reaped as it dies, as a session is
+	defer session.Process.Kill()
+	watch := exec.Command(os.Args[0], "watch", "--for", "eva", "--session", strconv.Itoa(session.Process.Pid)) // its parent, this test, lives on
+	watch.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
+	if err := watch.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer watch.Process.Kill()
+	ended := make(chan error, 1)
+	go func() { ended <- watch.Wait() }()
+	for len(d.Store.Listeners()) == 0 {
+		select {
+		case err := <-ended:
+			t.Fatalf("it ended before its session: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	session.Process.Kill()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the watch of a session gone goes on")
+	}
+}
+
 func TestAnEventIsHeardOnceHandled(t *testing.T) {
 	d, c := startTest(t)
 	c.Post("/api/join", map[string]any{"name": "eva"}, nil)

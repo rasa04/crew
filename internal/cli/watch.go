@@ -30,6 +30,13 @@ import (
 func watchFor(c *client.Client, as string, fl map[string]string) error {
 	platform.OnOrphan(func() { os.Exit(0) }) // not on: Codex starts it in the background of a shell that exits
 	session, _ := strconv.Atoi(fl["session"])
+	if session = cmp.Or(session, client.SessionPID(os.Getppid(), platform.ParentOf)); session > 1 { // 1: unknown (HeldElsewhere)
+		// Its parent may be a shell that outlives the session (a pipe, a list of commands): the name stayed taken.
+		platform.OnExit(session, func() {
+			fmt.Fprintf(os.Stderr, "crew watch: session %d is gone\n", session)
+			os.Exit(0)
+		})
+	}
 	f := store.Filter{Room: fl["room"], Session: session, Acks: fl["room"] == "" && platform.Getenv("ACKS") != ""}
 	line := func(v store.View) string {
 		switch {
