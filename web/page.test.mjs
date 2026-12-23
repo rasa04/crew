@@ -400,6 +400,15 @@ test('a line that only begins with code opens no block, and no word of a block o
   assert.ok(ms < 500, `64 KB of blanks under a table's head took ${Math.round(ms)} ms`);
 });
 
+// Such a name every plain object already has: the feed took it for an earlier report and drew nothing at all.
+test('a loop named constructor is drawn as any', async t => {
+  const {d, page} = await crew(t);
+  d.members.push({name: 'constructor', kind: 'loop'});
+  for (const text of ['one', 'two']) d.say('one', 'constructor', 'msg', {text: 'report ' + text});
+  await page.locator('#log').getByText('report two').first().waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 test('a table keeps the | written as \\| in its cell', async t => {
   const {d, page} = await crew(t);
   d.say('one', 'ann', 'msg', {text: '| cmd | what |\n|---|---|\n| `ls \\| wc` | counts |'});

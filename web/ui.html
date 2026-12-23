@@ -3688,7 +3688,7 @@ function feedOf(st, pane = false) {
   };
   for (const v of st.entries) if (v.kind === 'msg' && v.body.edits && oneWriter(byId.get(v.body.edits), v)) (edits[v.body.edits] ??= []).push(v);
   const items = [];
-  let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
+  let prevDay = '', prev = null, reports = new Map(); // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
   const stamp = ts => el('span', 'meta', clock(ts)); // the day stands over the feed
   const bubble = (v, cont, cls, ...kids) => {
@@ -3731,7 +3731,7 @@ function feedOf(st, pane = false) {
       d.dataset.day = dayLabel(v.ts);
       items.push(d);
       out.push(d);
-      prevDay = day; prev = null; reports = {};
+      prevDay = day; prev = null; reports = new Map();
     }
     const sys = (icon, text) => el('li', 'sys', el('span', 'pill', el('span', 't', (icon ? icon + ' ' : '') + text), el('span', 'time', v.ts ? clock(v.ts) : '')));
     const she = (people[v.from] || {}).gender === 'she'; // the verbs agree with who did it
@@ -3753,7 +3753,7 @@ function feedOf(st, pane = false) {
         if (inThread(v) || answerPics.has(v) || b.edits && oneWriter(byId.get(b.edits), v)) break; // in its thread; in its answer; in the message it edits
         const eds = edits[v.id];
         if (eds) v = {...v, body: {...b, text: eds.at(-1).body.text}}; // copied and quoted as it reads now
-        const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];
+        const loop = kindOf[v.from] === 'loop', older = loop && reports.get(v.from);
         if (older) { items.splice(items.indexOf(older.node), 1); older.node.remove(); } // the newest report stands for the run
         const cont = !older && prev && prev.from === v.from;
         const said = v.body.text;
@@ -3790,7 +3790,7 @@ function feedOf(st, pane = false) {
         if (loop) {
           const n = older ? older.n + 1 : 1;
           if (n > 1) node.querySelector('.meta').prepend(`×${n} · `);
-          reports[v.from] = {node, n};
+          reports.set(v.from, {node, n});
         }
         break;
       }
@@ -3870,7 +3870,7 @@ function feedOf(st, pane = false) {
       items.push(node);
       out.push(node);
       prev = said ? v : null;
-      if (said && kindOf[v.from] !== 'loop') reports = {}; // someone spoke: the next report starts its own line
+      if (said && kindOf[v.from] !== 'loop') reports = new Map(); // someone spoke: the next report starts its own line
     }
     if (keep) { [prev, prevDay, reports] = keep; items.length = keep[3]; }
     return out;
