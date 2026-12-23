@@ -586,6 +586,16 @@ test('a folder slides open to the height it then has', async t => {
   assert.equal(Math.round(to), await page.evaluate(() => Math.round(document.querySelector('.folder > ul').getBoundingClientRect().height)));
 });
 
+// A search the network cut read «nothing found».
+test('a search that failed says why, not that nothing is found', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/search'] = () => [500, {error: 'the daemon is busy'}];
+  await page.locator('#searchBtn').click();
+  await page.evaluate(() => runFind('words'));
+  assert.equal(await page.locator('#err').textContent(), 'the daemon is busy');
+  assert.equal(await page.locator('#headMode .findN').textContent(), '');
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);

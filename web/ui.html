@@ -8085,8 +8085,10 @@ $('#searchBtn').onclick = () => {
 };
 async function runFind(q) {
   const asked = findQ = q.trim(), r = room;
-  const got = asked ? await api(`/api/search?name=${encodeURIComponent(r)}&q=${encodeURIComponent(asked)}`).catch(() => []) : [];
+  let failed;
+  const got = asked ? await api(`/api/search?name=${encodeURIComponent(r)}&q=${encodeURIComponent(asked)}`).catch(e => { failed = e; }) : [];
   if (r !== room || asked !== findQ || headMode !== 'search') return; // asked something else meanwhile, or left
+  if (failed) { refreshErr = $('#err').textContent = failed.message; return; } // not asked is not "nothing found"; the words go as Crew answers again
   finds = got;
   findAt = -1;
   if (finds.length) await goFind(0); else { findCount(); lightFinds(); }
