@@ -135,3 +135,22 @@ func TestFlagIsNoProfile(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// xhr on with another RE captures by it: on the page as it is, and on the ones opened after.
+func TestXhrOnAgain(t *testing.T) {
+	crew, _ := sandbox(t, "1m")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "hi") }))
+	defer srv.Close()
+	defer crew("down")
+	nav := "nav " + srv.URL + "/; "
+	ask := "eval Promise.all([fetch('/one'), fetch('/two')]).then(() => new Promise(done => setTimeout(done, 200))); xhr log"
+	if out, err := crew("run", "xhr on /one; "+nav+ask); err != nil || !strings.Contains(out, "GET /one 200") {
+		t.Fatalf("the first: %v %s", err, out)
+	}
+	for _, steps := range []string{"xhr on /two; xhr clear; " + ask, "xhr on /two; xhr clear; " + nav + ask} {
+		crew("xhr", "on", "/one")
+		if out, err := crew("run", steps); err != nil || !strings.Contains(out, "GET /two 200") || strings.Contains(out, "GET /one 200") {
+			t.Errorf("%s: %v %s", steps, err, out)
+		}
+	}
+}

@@ -171,9 +171,10 @@ const pick = (v, paths) => Object.fromEntries(paths.split(',').map(p => [p, get(
 // again by every cdp call while the port's marker file is there, and into each new document of that call.
 const xhrMark = `${dir}/xhr-mark`;
 const xhrHook = re => `(() => {
-  if (window.__e2eX) return 'on'; window.__e2eX = 1;
-  const K = '__e2e_xhr', re = new RegExp(${JSON.stringify(re)});
-  const push = e => { if (!re.test(e.u)) return; let a; try { a = JSON.parse(sessionStorage.getItem(K) || '[]'); } catch { a = []; }
+  const was = window.__e2eX; window.__e2eX = new RegExp(${JSON.stringify(re)}); // hooked already: the last RE asked for
+  if (was) return 'on';
+  const K = '__e2e_xhr';
+  const push = e => { if (!window.__e2eX.test(e.u)) return; let a; try { a = JSON.parse(sessionStorage.getItem(K) || '[]'); } catch { a = []; }
     e.i = (a.length ? a[a.length - 1].i || a.length : 0) + 1; a.push(e); try { sessionStorage.setItem(K, JSON.stringify(a.slice(-200))); } catch { try { sessionStorage.setItem(K, JSON.stringify(a.slice(-10))); } catch {} } };
   const s = v => { try { return typeof v === 'string' ? v : v == null ? '' : v instanceof URLSearchParams ? String(v) : JSON.stringify(v); } catch { return String(v); } };
   const X = XMLHttpRequest.prototype, open = X.open, send = X.send, head = X.setRequestHeader;
