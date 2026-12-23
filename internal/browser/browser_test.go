@@ -149,7 +149,16 @@ func TestUpWhileTheLastCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(time.Second, func() { closing.Close() })
+	go func() {
+		for t.Context().Err() == nil {
+			if _, err := os.Stat(filepath.Join(dir, "host.log")); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(time.Second) // the new keeper runs, and finds the profile taken
+		closing.Close()
+	}()
 	defer crew("down")
 	if out, err := crew("up"); err != nil {
 		t.Errorf("up: %v %s", err, out)
