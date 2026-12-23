@@ -460,14 +460,19 @@ test('the bars of the phone take the theme picked', async t => {
 });
 
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
-test('a page whose session was ended shows the login', async t => {
+test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
+  await page.locator('#text').pressSequentially('half a thought');
   const out = ['whoami', 'rooms', 'room', 'asks', 'busy', 'people', 'watch'].map(p => '/api/' + p);
   for (const p of out) d.on[p] = () => [401, 'This tab is not signed in.'];
   d.on['/api/login'] = () => ({in: false, set: true});
   for (const w of d.watches) w.end();
   await page.locator('#login input[type=password]').waitFor();
   assert.equal(await page.getByText('first words').count(), 0);
+  for (const p of out) delete d.on[p];
+  await page.reload();
+  await page.locator('#text').getByText('half a thought').waitFor();
+  assert.equal(await page.locator('#sendBtn').isDisabled(), false);
 });
 
 // A wrong password is a 401 as well, and the page took it for its session's end: it opened anew and said nothing.

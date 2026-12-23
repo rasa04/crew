@@ -2954,8 +2954,12 @@ async function api(path, body, signal) {
   try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
   catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
   // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
-  // answer of its own, a wrong password in the settings.
-  if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) location.reload();
+  // answer of its own, a wrong password in the settings. What was typed waits in this tab for the one who signs in again.
+  if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) {
+    const typed = [mainBox, threadBox].map(b => b.text.value.trim()).filter(Boolean).join('\n\n');
+    try { if (typed) sessionStorage.setItem('crew.typed', typed); } catch {}
+    location.reload();
+  }
   if (r.status === 404 && SHARED && path === '/api/busy') document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
   return json(r);
 }
@@ -8381,7 +8385,10 @@ api('/api/whoami').then(w => {
     document.body.classList.add('shared');
     document.body.classList.toggle('tree', TREE);
     document.title = w.room + ' · Crew';
-  } else [me, myNames, myAgents] = [w.name, w.names || [], w.agents || []];
+  } else {
+    [me, myNames, myAgents] = [w.name, w.names || [], w.agents || []];
+    try { const typed = sessionStorage.getItem('crew.typed'); if (typed) { mainBox.text.value = typed; ready(mainBox); sessionStorage.removeItem('crew.typed'); } } catch {}
+  }
   $('#me').textContent = w.name;
   refresh();
   loadPeople();
