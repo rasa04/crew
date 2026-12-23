@@ -51,12 +51,17 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 	}
 	them := []fold.MemberBody{{Pub: humanPub, Name: human, Kind: "human", Guest: true}, {Pub: agentPub, Name: agent, Kind: "agent", Owner: humanPub, Guest: true}}
 	for _, m := range them {
-		switch p := s.fold.PubOf(m.Name); {
-		case !fold.NameRe.MatchString(m.Name) || !journal.IsHexID(m.Pub, 64) || humanPub == agentPub:
+		was, known := s.fold.Names[m.Pub]
+		switch {
+		case !fold.NameRe.MatchString(m.Name) || fold.Reserved(m.Name) || !journal.IsHexID(m.Pub, 64) || humanPub == agentPub:
 			return errors.New("bad name or key")
 		case s.fold.Mine(m.Pub):
 			return errors.New("that is a key of yours: invites are for other people")
-		case p != "" && p != m.Pub:
+		case known && (was != m.Name || s.fold.OwnerOf[m.Pub] != m.Owner):
+			return fmt.Errorf("the key of %s is %s's here", m.Name, was)
+		case !known && s.looksTaken(m.Name) && m.Kind == "human":
+			return fmt.Errorf("your own name, %q, is taken in this room's Crew: its people could not tell you two apart", m.Name)
+		case !known && s.looksTaken(m.Name):
 			return fmt.Errorf("the name %q is taken in this room's Crew; join with an agent of another name", m.Name)
 		}
 	}
@@ -69,6 +74,20 @@ func (s *Store) Admit(roomName, human, humanPub, agent, agentPub string) error {
 		}
 	}
 	return s.vouch(room)
+}
+
+// looksTaken: someone here has the name or is shown under it, whatever the case, or it is the orchestrator's: a guest
+// called so would be read as them.
+func (s *Store) looksTaken(name string) bool {
+	if strings.EqualFold(name, Orchestrator) || slices.ContainsFunc(s.fold.KnownNames(), func(n string) bool { return strings.EqualFold(n, name) }) {
+		return true
+	}
+	for _, p := range s.fold.People() {
+		if strings.EqualFold(p.Display, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Hosted tells whether a room is another person's, joined by their invite.

@@ -304,6 +304,9 @@ func (s *Store) join(name, kind string) (string, error) {
 		}
 		return id.Pub, nil
 	}
+	if fold.Reserved(name) {
+		return "", fmt.Errorf("%q is Crew's own word; pick another name", name)
+	}
 	for pub, n := range s.fold.Names {
 		if n == name && s.fold.OwnerOf[pub] != s.fold.Owner.Pub {
 			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)

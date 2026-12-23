@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/rasa04/crew/internal/journal"
 )
@@ -113,6 +114,21 @@ func (r *Roster) PubOf(name string) string {
 		}
 	}
 	return ""
+}
+
+// Reserved: a name no participant takes: "all" is everyone in a room, and "crew" signs Crew's own notices.
+func Reserved(name string) bool {
+	return strings.EqualFold(name, "all") || strings.EqualFold(name, "crew")
+}
+
+// ownPerson: name reads as this person's: their word is a request to the agents here.
+func (r *Roster) ownPerson(name string) bool {
+	for pub, n := range r.Names {
+		if (pub == r.Owner.Pub || r.Devices[pub]) && strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Local: pub's identity when it is on this device.

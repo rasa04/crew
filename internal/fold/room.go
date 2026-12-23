@@ -281,6 +281,9 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 			f.side[b.Pub] = r.Author
 		}
 		if _, known := f.Names[b.Pub]; !known {
+			if host && (!NameRe.MatchString(b.Name) || Reserved(b.Name) || f.ownPerson(b.Name)) {
+				b.Name = journal.Short(b.Pub) // the host's word: no one on their side speaks here as this person, nor as Crew
+			}
 			f.Names[b.Pub] = b.Name
 			f.Kinds[b.Pub] = b.Kind
 		}
