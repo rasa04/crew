@@ -669,9 +669,13 @@ func (f *Fold) spokeTo(room *Room, me, name string, to []string) (out []talk) {
 	said := map[string]bool{} // the threads it spoke in since
 	for i := len(room.Log) - 1; i >= 0; i-- {
 		r := room.Log[i]
+		mine := r.Author == me && (r.Kind == "msg" || r.Kind == "ask")
+		if !mine && (f.Kinds[r.Author] != "human" || r.Kind != "answer" && !slices.Contains(r.To, name)) {
+			continue // neither its own words nor a human's to it: the body is not read
+		}
 		var b struct{ Thread, Ask, Text string }
 		json.Unmarshal(r.Body, &b)
-		if r.Author == me && (r.Kind == "msg" || r.Kind == "ask") {
+		if mine {
 			switch {
 			case len(out) > 0:
 				return out // words before it it answered then

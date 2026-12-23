@@ -103,6 +103,16 @@ func scaleRun(b *testing.B, dir string, trust Trust, big, small string) {
 			b.Fatal(err)
 		}
 	}
+	for _, n := range []string{"helper", "helper2"} {
+		if _, err := s.Join(n); err != nil {
+			b.Fatal(err)
+		}
+	}
+	talk := func() { // an agent no human spoke to here looks for such words through the whole room
+		if _, err := tryPost(s, "helper", big, "msg", fold.MsgBody{Text: "ok", To: []string{"helper2"}}); err != nil {
+			b.Fatal(err)
+		}
+	}
 	reads := []struct {
 		name string
 		f    func()
@@ -113,6 +123,7 @@ func scaleRun(b *testing.B, dir string, trust Trust, big, small string) {
 		{"state-small", func() { s.RoomState(small, 300) }},
 		{"post-small", post(small)},
 		{"reply-big", reply},
+		{"talk-big", talk},
 	}
 	for _, r := range reads {
 		b.Run(r.name, func(b *testing.B) { latency(b, r.f) })
