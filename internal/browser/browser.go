@@ -70,8 +70,8 @@ func Cmd(home string, args []string) error {
 	if !nameRe.MatchString(name) {
 		return fmt.Errorf("browser profile %q: letters, digits, - and _, no - first", name)
 	}
-	if len(rest) == 0 {
-		return errors.New(Usage)
+	if len(rest) == 0 { // as crew alone does: agents run it bare to read it
+		rest = []string{"help"}
 	}
 	switch rest[0] {
 	case "help", "--help", "-h":

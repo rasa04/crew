@@ -237,8 +237,8 @@ func TestXhrOnAgain(t *testing.T) {
 func TestHelpStartsNoBrowser(t *testing.T) {
 	t.Setenv("PATH", "") // no Node: a start would say so
 	home := t.TempDir()
-	for _, a := range []string{"--help", "-h", "help"} {
-		if err := Cmd(home, []string{a}); err != nil {
+	for _, a := range [][]string{nil, {"--help"}, {"-h"}, {"help"}} {
+		if err := Cmd(home, a); err != nil {
 			t.Errorf("crew browser %s: %v", a, err)
 		}
 	}
