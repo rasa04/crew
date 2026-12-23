@@ -59,6 +59,18 @@ var (
 
 func alias(m string) string { return cmp.Or(byID[m], m) }
 
+// picked: a saved id as its alias, unless the alias starts another model by now: then the id is what the human wants.
+func picked(m string) string {
+	a := byID[m]
+	if a == "" { // most of them: Models reads transcripts
+		return m
+	}
+	if now, _ := Models(); now[a] != "" && now[a] != m {
+		return m
+	}
+	return a
+}
+
 // The least window an agent works in: below it a turn's own reading fills it.
 const leastWindow = 64_000
 
@@ -72,10 +84,10 @@ var prefsMu sync.Mutex // the page and the terminal can save at once
 func LoadPrefs(dir string) Prefs {
 	p := Prefs{Model: "opus", Effort: "high", Explore: "haiku"} // a search needs no Opus
 	platform.LoadJSON(agentPrefsPath(dir), &p)
-	p.Model, p.Explore = alias(p.Model), alias(p.Explore)
+	p.Model, p.Explore = picked(p.Model), picked(p.Explore)
 	for _, ms := range []map[string]string{p.Models, p.Named} {
 		for k, m := range ms {
-			ms[k] = alias(m)
+			ms[k] = picked(m)
 		}
 	}
 	return p

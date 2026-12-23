@@ -155,6 +155,11 @@ func TestHarness(t *testing.T) {
 	if p := LoadPrefs(dir); p.Model != "opus" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
 		t.Errorf("ids read as %+v", p)
 	}
+	testResolved = map[string]string{"opus": "claude-opus-5-6", "haiku": "claude-haiku-5-5"} // Opus moved on: 5.5 is a pick of its own
+	defer func() { testResolved = nil }()
+	if p := LoadPrefs(dir); p.Model != "claude-opus-5-5" || p.Explore != "haiku" || p.Models["auditor"] != "sonnet" {
+		t.Errorf("ids after an alias moved on read as %+v", p)
+	}
 }
 
 // A role's tools are switched off by name or by a server's whole set, and none switches them all on again.

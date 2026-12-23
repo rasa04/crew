@@ -127,7 +127,7 @@ func (h Harness) EffortNames() []string {
 // by its id. Looked up at most once a minute.
 func Models() (resolved map[string]string, seen []string) {
 	if testing.Testing() { // a test reads no transcripts of the machine it runs on
-		return nil, nil
+		return testResolved, nil
 	}
 	modelsCache.Lock()
 	defer modelsCache.Unlock()
@@ -137,6 +137,8 @@ func Models() (resolved map[string]string, seen []string) {
 	}
 	return modelsCache.resolved, modelsCache.seen
 }
+
+var testResolved map[string]string // what the names resolve to in a test
 
 var modelsCache struct {
 	sync.Mutex
