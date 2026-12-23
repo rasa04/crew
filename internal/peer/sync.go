@@ -380,6 +380,9 @@ func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
 			continue
 		}
 		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
+		if errors.As(err, new(*url.Error)) {
+			return // the connection is gone: each file of a long list would wait it out in turn
+		}
 		if err != nil {
 			continue // the peer lacks it too; another may have it
 		}

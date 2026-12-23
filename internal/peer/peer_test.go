@@ -456,3 +456,29 @@ func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {
 		t.Errorf("a room's invite: %q %v", room, err)
 	}
 }
+
+// A connection lost while files are fetched ends the round at once: each file
+// of a long list is not tried in turn against a peer that is gone.
+func TestLostConnectionIsNotTriedForEveryFile(t *testing.T) {
+	n := joiner(t)
+	var tries atomic.Int32
+	gone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tries.Add(1)
+		if tries.Load() == 1 { // the peer lacks the first one: the rest may still be there
+			http.NotFound(w, r)
+			return
+		}
+		c, _, _ := http.NewResponseController(w).Hijack()
+		c.Close()
+	}))
+	defer gone.Close()
+	p := &peerClient{s: n.s, dir: n.dir, conf: Dial{Addr: gone.Listener.Addr().String()}, hc: &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}}
+	var files []string
+	for i := range 50 {
+		files = append(files, fmt.Sprintf("%064x.png", i))
+	}
+	p.fetchFiles(t.Context(), files)
+	if tries.Load() != 2 {
+		t.Fatalf("%d tries", tries.Load())
+	}
+}
