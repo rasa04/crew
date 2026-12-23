@@ -209,4 +209,27 @@ func TestDeviceJoinsByOneCode(t *testing.T) {
 	storetest.Eventually(t, "b's bot on a, a's own", func() bool {
 		return strings.Contains(storetest.Texts(a.Store, "r1"), "from b's bot") && a.Store.Ours("bot")
 	})
+
+	// a's Mac is replaced: another key answers at its address. The dead dial goes, the old key's words stay the person's.
+	cfg, err = peer.LoadConfig(b.Dir)
+	if err != nil || len(cfg.Dial) != 1 {
+		t.Fatalf("b dials %v: %v", cfg.Dial, err)
+	}
+	lost := strings.Repeat("d", 64)
+	cfg.Dial = append(cfg.Dial, peer.Dial{Addr: cfg.Dial[0].Addr, Pub: lost})
+	if err := peer.SaveConfig(b.Dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cb, err = client.Dial(b.Dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := ca.Post("/api/peer/invite", nil, &inv); err != nil {
+		t.Fatal(err)
+	}
+	if err := cb.Post("/api/peer/join", map[string]string{"code": inv.Code}, &pd); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _ = peer.LoadConfig(b.Dir); len(cfg.Dial) != 1 || cfg.Dial[0].Pub != a.Store.OwnerKey() || !slices.Contains(cfg.Trust().Devices, lost) {
+		t.Fatalf("b dials %v, its devices %v", cfg.Dial, cfg.Trust().Devices)
+	}
 }

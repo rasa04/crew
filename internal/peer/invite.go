@@ -277,7 +277,13 @@ func (n *Node) JoinDevice(code string) (Dial, error) {
 		json.Unmarshal(body, &out)
 		pd := Dial{Addr: a, Pub: c.Pub, Name: out.Name}
 		_, err := n.edit(func(cfg *Config) {
-			cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(d Dial) bool { return d.Pub == pd.Pub }), pd)
+			cfg.Dial = append(slices.DeleteFunc(cfg.Dial, func(d Dial) bool {
+				old := d.Room == "" && d.Addr == pd.Addr && d.Pub != pd.Pub // the device lost its key and made another: nobody answers by the old one, whose words stay the person's
+				if old && !slices.Contains(cfg.Allow, d.Pub) {
+					cfg.Allow = append(cfg.Allow, d.Pub)
+				}
+				return old || d.Pub == pd.Pub
+			}), pd)
 			for _, k := range out.Devices {
 				if journal.IsHexID(k, 64) && k != own && !slices.Contains(cfg.Allow, k) {
 					cfg.Allow = append(cfg.Allow, k)
