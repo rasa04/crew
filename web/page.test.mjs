@@ -992,3 +992,18 @@ test('notifications that do not get here say so at their switch', async t => {
   await go('-/settings');
   await page.locator('.scard small').getByText('did not get here: push.test: 403 Forbidden').waitFor();
 });
+
+// Who saw the person's words is sent once, not with every beat: the marks stay while the daemon has nothing new to say of them.
+test('the seen marks stay on a beat that says nothing of them', async t => {
+  const {d, page, until, posts} = await crew(t);
+  await page.locator('#text').pressSequentially('look here');
+  await page.keyboard.press('Enter');
+  await until(() => posts().length, 'the message sent');
+  const id = d.rooms.one.at(-1).id, asked = [];
+  d.on['/api/busy'] = u => { asked.push(u.searchParams.get('seen')); return {busy: {}, listening: [], ...asked.length === 1 && {seen: {[id]: ['ann']}, seen_at: 77}}; };
+  await page.evaluate(() => showBusy());
+  await page.locator('.msg.mine .seen').waitFor();
+  await page.evaluate(() => showBusy());
+  assert.deepEqual([asked[0], asked.at(-1)], ['-1', '77']);
+  assert.equal(await page.locator('.msg.mine .seen').count(), 1);
+});

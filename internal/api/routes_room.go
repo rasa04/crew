@@ -146,7 +146,7 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			w = revocable{w, func() bool { return d.auth.live(h) }}
 		}
 		serveWatch(w, r, s, f, after, func(v store.View) {
-			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
+			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") && s.KindOf(v.From) == "human" { // the page marks the person's own words alone
 				d.busy.Handed(f.For, v.ID, time.Now().UnixMilli())
 			}
 		})

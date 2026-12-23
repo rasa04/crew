@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -145,7 +146,12 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 			d.push.look()
 		}
 		d.busy.ReadTranscripts()
-		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": d.busy.SeenBy(), "asking": d.asking(),
+		at, err := strconv.ParseInt(r.URL.Query().Get("seen"), 10, 64)
+		if err != nil {
+			at = -1 // a page from before it told: all of them
+		}
+		seen, at := d.busy.SeenSince(at)
+		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": seen, "seen_at": at, "asking": d.asking(),
 			"listening": s.Listeners()}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
 	})
 	// A session is about to show a permission prompt (its PermissionRequest

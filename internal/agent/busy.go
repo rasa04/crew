@@ -28,18 +28,19 @@ import (
 )
 
 type Busy struct {
-	mu    sync.Mutex
-	until map[string]int64      // name → ms
-	ctx   map[string]ContextUse // name → its context at its last report
-	doing map[string]DoingNow   // name → the tool call it is in; never saved, never shared
-	sent  map[string][]handout  // name → what its watch got that it has not yet seen
-	seen  map[string][]string   // entry id → the agents that have it in their context
-	order []string              // seen's ids, oldest first, to forget the oldest
-	paths map[string]string     // name → its transcript, where what it does and has seen are read
-	reads map[string]transcriptRead
-	asks  map[string]AskingNow // name → the call it waits to be let run, in its session's window
-	file  string               // busy.json, once Load named it
-	soon  *time.Timer          // the write the changes since the last one wait for
+	mu     sync.Mutex
+	until  map[string]int64      // name → ms
+	ctx    map[string]ContextUse // name → its context at its last report
+	doing  map[string]DoingNow   // name → the tool call it is in; never saved, never shared
+	sent   map[string][]handout  // name → what its watch got that it has not yet seen
+	seen   map[string][]string   // entry id → the agents that have it in their context
+	order  []string              // seen's ids, oldest first, to forget the oldest
+	seenAt int64                 // when seen last changed, ms: a page that has it as it is is not sent it again
+	paths  map[string]string     // name → its transcript, where what it does and has seen are read
+	reads  map[string]transcriptRead
+	asks   map[string]AskingNow // name → the call it waits to be let run, in its session's window
+	file   string               // busy.json, once Load named it
+	soon   *time.Timer          // the write the changes since the last one wait for
 }
 
 // busySaveEvery: how long a change waits to be written. Agents report at
@@ -195,7 +196,7 @@ func (b *Busy) saw(name string, before int64) {
 			b.order = append(b.order, h.ID)
 		}
 		if !slices.Contains(b.seen[h.ID], name) {
-			b.seen[h.ID] = append(b.seen[h.ID], name)
+			b.seen[h.ID], b.seenAt = append(b.seen[h.ID], name), max(time.Now().UnixMilli(), b.seenAt+1)
 		}
 	}
 	b.sent[name] = rest
@@ -205,15 +206,19 @@ func (b *Busy) saw(name string, before int64) {
 	}
 }
 
-// SeenBy: who has seen each entry, for the page.
-func (b *Busy) SeenBy() map[string][]string {
+// SeenSince: who has seen each entry, for the page, and when that last changed; none when at, as the page has it, is
+// that. A page asks every 2 s, and two thousand entries are 160 KB.
+func (b *Busy) SeenSince(at int64) (map[string][]string, int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if at == b.seenAt {
+		return nil, at
+	}
 	out := make(map[string][]string, len(b.seen))
 	for id, names := range b.seen {
 		out[id] = slices.Clone(names)
 	}
-	return out
+	return out, b.seenAt
 }
 
 // DoingNow: the tool call an agent is in, as its mod saw it start: a command,

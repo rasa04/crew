@@ -136,14 +136,24 @@ func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
 	b.Handed("b", "e1", 100)
 	b.Handed("a", "e2", 300) // came after the handover: the next step takes it
 	b.saw("a", 200)
-	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a"}) || got["e2"] != nil {
+	if got, _ := b.SeenSince(-1); !slices.Equal(got["e1"], []string{"a"}) || got["e2"] != nil {
 		t.Fatalf("after a's step: %v", got)
 	}
 	b.saw("b", 200)
 	b.saw("a", 400)
 	b.saw("a", 400) // a step that was handed nothing new changes nothing
-	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
+	if got, _ := b.SeenSince(-1); !slices.Equal(got["e1"], []string{"a", "b"}) || !slices.Equal(got["e2"], []string{"a"}) {
 		t.Fatalf("after both: %v", got)
+	}
+	_, at := b.SeenSince(-1)
+	if got, _ := b.SeenSince(at); got != nil {
+		t.Fatalf("a page that has it is sent it again: %v", got)
+	}
+	b.saw("a", 500) // handed nothing since
+	b.Handed("b", "e2", 600)
+	b.saw("b", 700)
+	if got, now := b.SeenSince(at); now == at || len(got) != 2 || !slices.Equal(got["e2"], []string{"a", "b"}) {
+		t.Fatalf("one more saw it: %v", got)
 	}
 }
 
@@ -239,7 +249,7 @@ func TestSeenAfterAShortTurn(t *testing.T) {
 	b.SetTranscript("a", path)
 	b.Handed("a", "e1", at.UnixMilli()-100)
 	b.ReadTranscripts() // a's turn is over: it is not busy
-	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a"}) {
+	if got, _ := b.SeenSince(-1); !slices.Equal(got["e1"], []string{"a"}) {
 		t.Fatalf("seen = %v", got)
 	}
 }
@@ -309,7 +319,7 @@ func TestTranscriptGoesOnFromWhereItWasRead(t *testing.T) {
 	}
 	read := took + call("t1", "one")
 	step(read, "$ one")
-	if len(b.SeenBy()["e1"]) != 1 {
+	if got, _ := b.SeenSince(-1); len(got["e1"]) != 1 {
 		t.Fatal("what it took in is not seen")
 	}
 	past := took + call("t1", "xxx") // read before: not looked at again

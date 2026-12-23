@@ -2288,7 +2288,7 @@ const pathRoom = () => {
 };
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(crew)?/, ''));
 let me = '', myNames = [], myAgents = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
-let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, listening = new Set(), busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
+let busy = {}, ctxs = {}, doing = {}, seenBy = {}, seenAt = -1, asking = {}, listening = new Set(), busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
 let people = {}; // name → {avatar, display, gender, role}: a picture for its drawn face, a name shown for its handle
 const shown = n => (people[n] && people[n].display) || loopName(n) || n;
 // loopName: a watcher's name as people read it: mr-31754 is MR !31754, jira-settings-273 Jira SETTINGS-273.
@@ -2974,7 +2974,7 @@ async function api(path, body, signal) {
     try { if (typed) sessionStorage.setItem('crew.typed', typed); } catch {}
     location.reload();
   }
-  if (r.status === 404 && SHARED && path === '/api/busy') document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
+  if (r.status === 404 && SHARED && path.startsWith('/api/busy')) document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
   return json(r);
 }
 // json reads a reply; one that is not JSON (the login guard, a dead link, a proxy) fails with its own text.
@@ -4547,11 +4547,11 @@ const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown
 async function showBusy() {
   if (document.hidden) return;
   let b;
-  try { b = await api('/api/busy'); } catch { return; }
+  try { b = await api('/api/busy?seen=' + seenAt); } catch { return; }
   busy = (b && b.busy) || {};
   ctxs = (b && b.ctx) || {};
   doing = (b && b.doing) || {};
-  seenBy = (b && b.seen) || {};
+  if (b?.seen) [seenBy, seenAt] = [b.seen, b.seen_at ?? -1]; // left out while it is as this page has it
   asking = (b && b.asking) || {};
   listening = new Set(b?.listening || []);
   $('#noOrch').hidden = !b?.listening || b.listening.some(orch); // a share link is not told who listens
