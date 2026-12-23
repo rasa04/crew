@@ -222,14 +222,15 @@ func (n *Node) routes() *http.ServeMux {
 		rc := http.NewResponseController(w)
 		backlog, sb := s.Subscribe(store.Filter{Skip: peer}, after)
 		defer s.Unsubscribe(sb)
-		sc := scopeOf(r)
+		guest := scopeOf(r) != nil
 		send := func(v store.View) error {
-			if sc != nil { // a guest hears their room while they are still let in
+			if guest { // a guest hears a room while they are still let in to it
+				sc, ok := n.guestScope(peer)
+				if !ok {
+					return errors.New("the guest was let out")
+				}
 				if sc.rooms[journal.FeedOfLine(v.Raw)[0]] == "" {
 					return nil
-				}
-				if _, ok := n.guestScope(peer); !ok {
-					return errors.New("the guest was let out")
 				}
 			}
 			_, err := fmt.Fprintf(w, "data: %s\n\n", v.Raw)

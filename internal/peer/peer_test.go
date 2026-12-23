@@ -1,6 +1,7 @@
 package peer
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -366,5 +367,62 @@ func TestDeviceInviteNeedsATailnetListener(t *testing.T) {
 		if ap := netip.MustParseAddrPort(a); !tailscale(ap.Addr()) {
 			t.Errorf("%s in the code", a)
 		}
+	}
+}
+
+// A guest of two rooms let out of one hears no more of it at once, on the
+// stream they had open too; the other room goes on.
+func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a := storetest.Open(t, aDir) // a guest
+	b := storetest.Open(t, bDir) // its host
+	n := New(b, bDir)
+	for _, room := range []string{"r1", "r2"} {
+		storetest.MustPost(t, b, "", room, "msg", fold.MsgBody{Text: "hi"})
+		if err := n.AddGuest(Guest{Pub: a.OwnerKey(), Room: room}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	srv := httptest.NewServer(n.GuestHandler())
+	defer srv.Close()
+	p := &peerClient{s: a, dir: aDir, conf: Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()}, hc: &http.Client{}}
+	resp, err := p.do(t.Context(), http.MethodGet, "/peer/stream?after=0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	got := make(chan string, 16)
+	go func() {
+		for sc := bufio.NewScanner(resp.Body); sc.Scan(); {
+			if l, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
+				got <- l
+			}
+		}
+		close(got)
+	}()
+	next := func(want string) string {
+		for {
+			select {
+			case l, ok := <-got:
+				if !ok {
+					t.Fatalf("the stream ended before %q", want)
+				}
+				if strings.Contains(l, want) || strings.Contains(l, "secret") {
+					return l
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("no %q on the stream", want)
+			}
+		}
+	}
+	storetest.MustPost(t, b, "", "r1", "msg", fold.MsgBody{Text: "both in"})
+	next("both in")
+	if err := n.DropGuest("r1", a.OwnerKey()); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, b, "", "r1", "msg", fold.MsgBody{Text: "secret"})
+	storetest.MustPost(t, b, "", "r2", "msg", fold.MsgBody{Text: "still in"})
+	if l := next("still in"); strings.Contains(l, "secret") {
+		t.Fatalf("the guest heard the room they were let out of: %s", l)
 	}
 }
