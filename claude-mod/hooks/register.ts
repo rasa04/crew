@@ -586,12 +586,13 @@ async function pinch($: EngineInterface, m: Mod, name: string): Promise<boolean>
     if (s === undefined) return false
     const busy = async () => ['running', 'waiting'].includes(String((await $.agent.list()).find(x => x.id === s.id)?.status))
     if (!await busy()) return false
+    m.cut.set(s.id, Date.now()) // before the stop: its notice may come first
     const r = await $.tool.call({ tool: 'TaskStop', task_id: s.id })
     if (r.deny !== undefined || r.isError === true) {
+      m.cut.delete(s.id)
       $.ui.status(`${name} not stopped for an urgent message: TaskStop refused`)
       return false
     }
-    m.cut.set(s.id, Date.now())
     for (let i = 0; i < 30 && await busy(); i++) await $.clock.sleep(100) // stopped, it is resumed by the send, not queued on
     return true
   } catch {
