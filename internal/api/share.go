@@ -62,7 +62,7 @@ func sharesPath(dir string) string { return filepath.Join(dir, "shares.json") }
 
 func (d *Daemon) loadShares() error {
 	if err := platform.LoadJSON(sharesPath(d.Dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		log.Printf("shares: %v", err) // the links are gone, the guests' sync is not
 	}
 	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() {
 		return d.listenShares()

@@ -130,6 +130,19 @@ func TestLinkThatDidNotOpenIsNoLink(t *testing.T) {
 	}
 }
 
+// A links file that does not read takes the links with it, not the guests' way in: their rooms still sync.
+func TestGuestsSyncPastABrokenLinksFile(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, _ := startTest(t)
+	if err := d.peers.AddGuest(peer.Guest{Name: "bob", Room: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(sharesPath(d.Dir), []byte(`[{"room":`), 0o600)
+	if err := d.loadShares(); err != nil || d.shareAddr == "" {
+		t.Fatalf("guests have nowhere to sync: %v", err)
+	}
+}
+
 func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
 	ln, err := net.Listen("tcp", ":0")
 	if err != nil {
