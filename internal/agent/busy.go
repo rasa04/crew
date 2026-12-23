@@ -138,11 +138,21 @@ func (b *Busy) Asking() map[string]AskingNow {
 }
 
 // transcriptRead: what a transcript said at a size and time; one unchanged
-// since is not read again, though every open page asks every 2 s.
+// since is not read again, though every open page asks every 2 s, and of one
+// that grew only what it grew by.
 type transcriptRead struct {
-	size int64
-	mod  time.Time
-	now  transcriptNow
+	size  int64
+	mod   time.Time
+	end   int64  // read up to here
+	reply string // the model's last, by its id
+	calls []openCall
+	now   transcriptNow
+}
+
+// openCall: a call with no result yet.
+type openCall struct {
+	id, text string
+	d        DoingNow
 }
 
 // handout: an entry a watch got, and when.
@@ -266,7 +276,11 @@ func (b *Busy) ReadTranscripts() {
 		}
 		r, ok := old[p]
 		if !ok || r.size != fi.Size() || !r.mod.Equal(fi.ModTime()) {
-			r = transcriptRead{fi.Size(), fi.ModTime(), readTranscript(p)}
+			if fi.Size() <= r.size { // written anew
+				r = transcriptRead{}
+			}
+			r = readTranscript(p, r)
+			r.size, r.mod = fi.Size(), fi.ModTime()
 		}
 		reads[p] = r
 		return r, true
@@ -312,15 +326,12 @@ type transcriptNow struct {
 // its subagents (forSubagent), on a line of their own in whatever carries them.
 var handedRe = regexp.MustCompile(`(?m)^Crew(?:: ?| → )`)
 
-func readTranscript(path string) transcriptNow {
-	var out transcriptNow
-	type call struct {
-		id, text string
-		d        DoingNow
-	}
-	var open []call
-	reply := "" // the model's last, by its id
-	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
+// readTranscript goes on from where old stopped, over the last 512 KB at most.
+func readTranscript(path string, old transcriptRead) transcriptRead {
+	out := transcriptRead{end: old.end, reply: old.reply, calls: slices.Clone(old.calls), now: transcriptNow{took: old.now.took}}
+	data, at := tailFrom(path, 512<<10, old.end)
+	for line := range bytes.SplitAfterSeq(data, []byte{'\n'}) {
+		at += int64(len(line))
 		var r struct {
 			Type      string    `json:"type"`
 			Timestamp time.Time `json:"timestamp"`
@@ -336,7 +347,11 @@ func readTranscript(path string) transcriptNow {
 		}
 		// The turns alone, and what was said to an agent at work: a copy of a request (api-request-blob) repeats its
 		// calls with no time and no results after it.
-		if json.Unmarshal(line, &r) != nil {
+		err := json.Unmarshal(line, &r)
+		if err == nil || bytes.HasSuffix(line, []byte{'\n'}) { // one still being written is read again, whole
+			out.end = at
+		}
+		if err != nil {
 			continue
 		}
 		if r.Type == "attachment" && r.Attachment.Type == "queued_command" {
@@ -345,10 +360,10 @@ func readTranscript(path string) transcriptNow {
 		if len(r.Message.Content) == 0 || r.Type != "assistant" && r.Type != "user" || r.Timestamp.IsZero() {
 			continue
 		}
-		if r.Type == "assistant" && r.Message.ID != reply { // it answers over every call before it: one with no result was cut
-			reply, open = r.Message.ID, nil
+		if r.Type == "assistant" && r.Message.ID != out.reply { // it answers over every call before it: one with no result was cut
+			out.reply, out.calls = r.Message.ID, nil
 		}
-		at := r.Timestamp.UnixMilli()
+		ms := r.Timestamp.UnixMilli()
 		var text string
 		var blocks []struct {
 			Type      string         `json:"type"`
@@ -365,21 +380,21 @@ func readTranscript(path string) transcriptNow {
 			switch bl.Type {
 			case "tool_use":
 				t := doingText(bl.Name, bl.Input)
-				open = append(open, call{bl.ID, cmp.Or(t, bl.Name), DoingNow{t, at}})
+				out.calls = append(out.calls, openCall{bl.ID, cmp.Or(t, bl.Name), DoingNow{t, ms}})
 			case "tool_result":
-				open = slices.DeleteFunc(open, func(c call) bool { return c.id == bl.ToolUseID })
+				out.calls = slices.DeleteFunc(out.calls, func(c openCall) bool { return c.id == bl.ToolUseID })
 			case "text":
 				text += bl.Text
 			}
 		}
 		if r.Message.Role == "user" && handedRe.MatchString(text) {
-			out.took = at
+			out.now.took = ms
 		}
 	}
-	for _, c := range open {
-		out.open = append(out.open, c.text)
+	for _, c := range out.calls {
+		out.now.open = append(out.now.open, c.text)
 		if c.d.Text != "" { // the session's own bookkeeping is not what it does
-			out.doing = c.d
+			out.now.doing = c.d
 		}
 	}
 	return out
@@ -440,16 +455,23 @@ func masked(command string) string {
 
 // tailOf: the end of a file, at most n bytes; the first line may be cut.
 func tailOf(path string, n int64) []byte {
+	data, _ := tailFrom(path, n, 0)
+	return data
+}
+
+// tailFrom: tailOf, but nothing before from, and where it starts.
+func tailFrom(path string, n, from int64) ([]byte, int64) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil
+		return nil, from
 	}
 	defer f.Close()
-	if st, err := f.Stat(); err == nil && st.Size() > n {
-		f.Seek(st.Size()-n, io.SeekStart)
+	if st, err := f.Stat(); err == nil {
+		from = max(from, st.Size()-n)
 	}
+	f.Seek(from, io.SeekStart)
 	data, _ := io.ReadAll(f)
-	return data
+	return data, from
 }
 
 // Doings: what the busy ones do now.

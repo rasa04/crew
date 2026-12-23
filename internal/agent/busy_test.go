@@ -156,7 +156,7 @@ func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 		`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"sent"}]}}`,
 	}
 	os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
-	got := readTranscript(path)
+	got := readTranscript(path, transcriptRead{}).now
 	if got.doing.Text != "$ go test ." || got.doing.At != time.Date(2026, 10, 19, 9, 0, 3, 0, time.UTC).UnixMilli() {
 		t.Fatalf("doing = %+v", got.doing)
 	}
@@ -166,7 +166,7 @@ func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	done := append(lines, `{"type":"user","timestamp":"2026-10-19T09:00:09Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}`,
 		`{"type":"api-request-blob","hash":"h","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go test ."}}]}}`) // a request's copy, after its result
 	os.WriteFile(path, []byte(strings.Join(done, "\n")), 0o600)
-	if got := readTranscript(path); got.doing.Text != "" || len(got.open) != 0 {
+	if got := readTranscript(path, transcriptRead{}).now; got.doing.Text != "" || len(got.open) != 0 {
 		t.Fatalf("a finished call still shown: %+v", got)
 	}
 }
@@ -181,11 +181,11 @@ func TestACutCallEndsAtTheNextReply(t *testing.T) {
 	}
 	result := `{"type":"user","timestamp":"2026-12-15T18:31:22Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}` + "\n"
 	os.WriteFile(path, []byte(call("m1", "t1", "one")+result+call("m1", "t2", "two")+call("m1", "t3", "three")), 0o600)
-	if got := readTranscript(path); len(got.open) != 2 || got.doing.Text != "$ three" {
+	if got := readTranscript(path, transcriptRead{}).now; len(got.open) != 2 || got.doing.Text != "$ three" {
 		t.Fatalf("side by side: %+v", got)
 	}
 	os.WriteFile(path, []byte(call("m1", "t2", "two")+`{"type":"assistant","timestamp":"2026-12-15T18:46:51Z","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"back"}]}}`+"\n"), 0o600)
-	if got := readTranscript(path); len(got.open) != 0 || got.doing.Text != "" {
+	if got := readTranscript(path, transcriptRead{}).now; len(got.open) != 0 || got.doing.Text != "" {
 		t.Fatalf("a cut call still shown: %+v", got)
 	}
 }
@@ -209,7 +209,7 @@ func TestTranscriptKnowsTheModsEvents(t *testing.T) {
 		for _, l := range lines {
 			path := filepath.Join(t.TempDir(), "agent.jsonl")
 			os.WriteFile(path, []byte(l+"\n"), 0o600)
-			if got := readTranscript(path).took != 0; got != want {
+			if got := readTranscript(path, transcriptRead{}).now.took != 0; got != want {
 				t.Errorf("took events = %v, want %v: %s", got, want, l)
 			}
 		}
@@ -283,6 +283,41 @@ func TestTranscriptReadOnlyWhenItChanged(t *testing.T) {
 	if b.doing["a"].Text != "" {
 		t.Fatalf("a changed transcript not read: %+v", b.doing["a"])
 	}
+}
+
+// Of a transcript that grew only what it grew by is read: a page asks every
+// 2 s, and an agent at work writes all the time. A line caught half-written
+// is read whole the next time.
+func TestTranscriptGoesOnFromWhereItWasRead(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	took := `{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"Crew → a. …"}}` + "\n"
+	call := func(id, cmd string) string {
+		return `{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"` + id + `","name":"Bash","input":{"command":"` + cmd + `"}}]}}` + "\n"
+	}
+	result := `{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t2","content":"ok"}]}}` + "\n"
+	var b Busy
+	b.Set("a", time.Minute)
+	b.SetTranscript("a", path)
+	b.Handed("a", "e1", 1)
+	step := func(text, doing string) {
+		t.Helper()
+		os.WriteFile(path, []byte(text), 0o600)
+		b.ReadTranscripts()
+		if got := b.doing["a"].Text; got != doing {
+			t.Fatalf("doing %q, want %q", got, doing)
+		}
+	}
+	read := took + call("t1", "one")
+	step(read, "$ one")
+	if len(b.SeenBy()["e1"]) != 1 {
+		t.Fatal("what it took in is not seen")
+	}
+	past := took + call("t1", "xxx") // read before: not looked at again
+	half := call("t2", "two")
+	step(past+half[:40], "$ one")
+	step(past+half, "$ two")
+	step(past+half+result, "$ one")
+	step(call("t3", "three"), "$ three") // shorter: written anew
 }
 
 // A prompt holds up the Crew agent whose call it is, or whose subagent's
