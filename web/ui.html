@@ -3113,6 +3113,9 @@ addEventListener('storage', e => {
 // they were last drawn in, and a room new meanwhile waits at the bottom until
 // the pointer leaves. The pinned go as they were dragged instead.
 let shownAt = new Map(); // room → its place as last drawn with the pointer away
+// The list is drawn on every event, and of hundreds of rooms one has changed: a row, a folder or a status block drawn
+// from the same as last time is the node it was, and a list has moved only those out of place.
+let keptRows = new Map(); // its key → {r, sig, n}: the room and the rest it was drawn from, and the node
 const held = rs => [...rs].sort((a, b) => (shownAt.get(a.name) ?? 1e9) - (shownAt.get(b.name) ?? 1e9));
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
@@ -3165,7 +3168,14 @@ function renderRooms(rooms, picked = false) {
   allRooms = rooms;
   const focused = document.activeElement?.dataset?.fk; // the list is redrawn on every event: focus comes back after, to a room, a block's head, a folder or its order
   const hovered = $('nav').matches(':hover') && ($('nav li[data-room]:hover') || $('nav li[data-room].hov'))?.dataset.room; // and the row under the pointer stays as hovered: a new one takes :hover a frame late, and its buttons came in again
-  const rows = () => document.querySelectorAll('nav li[data-room]'), tall = new Map([...rows()].map(li => [li.dataset.room, li.getBoundingClientRect().height - 8])); // but its padding
+  const was = keptRows, fills = [], made = []; // the lists to put in order once all is read, the rows drawn anew
+  keptRows = new Map();
+  const kept = (k, r, sig, make) => { // sig null: never the same
+    const o = was.get(k), n = o && sig !== null && o.sig === sig && (o.r === r || JSON.stringify(o.r) === JSON.stringify(r)) ? o.n : make();
+    keptRows.set(k, {r, sig, n});
+    return n;
+  };
+  const fill = (box, kids) => (fills.push([box, kids]), box);
   $('#noRooms').hidden = rooms.length > 0;
   const mine = {}, asked = {}; // what waits on this human by room — its questions, a pipeline room's about it, its agent's prompt — and the newest question
   for (const a of inbox) for (const n of asksIn(a)) { mine[n] = (mine[n] || 0) + 1; asked[n] = a; }
@@ -3257,8 +3267,16 @@ function renderRooms(rooms, picked = false) {
     if (r.name === room) name.setAttribute('aria-current', 'page');
     name.onkeydown = e => { if (e.key === 'Enter') li.click(); };
     if (group) draggable(li, r.name, group);
+    made.push(li);
     return li;
   };
+  // What a row is drawn from beside its room: a question to this human is asked anew each time, its row is drawn so.
+  const sigOf = (r, bare) => {
+    if (asked[r.name]) return null;
+    const who = r.responsible, p = people[who] || {}, w = atWork(r);
+    return [r.name === room, isPinned(r), !!bare, who && [p.avatar, p.gender, shown(who), isBusy(who)], w ? shown(w) : r.last && when(r.last), r.entries - seen[r.name], (r.for_me || 0) - seenMe[r.name], roomWords(r.wait)].join('\n');
+  };
+  const row = (r, bare) => kept('r ' + r.name, r, sigOf(r, bare), () => item(r, null, bare));
   // Sorted by status, the rooms of one status go under it, said once, those
   // waiting on this human first; a room with no track keeps what it waits on
   // in its own line.
@@ -3270,38 +3288,50 @@ function renderRooms(rooms, picked = false) {
     return c;
   };
   const listOf = (f, rs) => {
-    if ((sortOf(f) || {}).by !== 'status') return rs.map(r => item(r));
+    if ((sortOf(f) || {}).by !== 'status') return rs.map(r => row(r));
     const out = [], blocks = new Map(); // a status is one block, where its first room stands, whatever order its rooms come in
     for (const r of rs) {
       const k = stKey(r);
-      if (!k) { out.push(item(r)); continue; }
-      let g = blocks.get(k);
-      if (!g) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
-        const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + (w.steps.includes(w.k) ? '' : '/' + w.steps.join()) + ' ' + w.cls)(where(r.track))), shut = !!closed[id], head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
-        [head.tabIndex, head.role, head.dataset.fk] = [0, 'button', 'st ' + id];
-        head.setAttribute('aria-expanded', String(!shut));
-        head.onclick = e => { // its rooms slide out and away, as a folder's
-          e.stopPropagation();
-          if (shut) { delete closed[id]; unfolding = id; } else closed[id] = true;
-          prefs.set('closed', closed);
-          if (shut) renderRooms(allRooms);
-          else slide(g, false, () => renderRooms(allRooms));
-        };
-        head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
-        g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls) + (shut ? ' shut' : ''), head, el('ul', 'rooms'));
-        g.dataset.st = id;
-        blocks.set(k, g);
-        out.push(g);
+      if (!k) { out.push(row(r)); continue; }
+      let b = blocks.get(k);
+      if (!b) { // a block of its own: the status over its rooms, on a rail of its colour; its head folds it
+        const id = f + '\n' + (asked[r.name] ? 'need' : (w => w.k + (w.steps.includes(w.k) ? '' : '/' + w.steps.join()) + ' ' + w.cls)(where(r.track))), shut = !!closed[id];
+        b = {kids: [], g: kept('st ' + id + '\n' + k, undefined, String(shut), () => {
+          const head = el('div', 'stHead', stHead(r), el('span', 'n')); // folded by its step: a new date or language keeps it so
+          [head.tabIndex, head.role, head.dataset.fk] = [0, 'button', 'st ' + id];
+          head.setAttribute('aria-expanded', String(!shut));
+          head.onclick = e => { // its rooms slide out and away, as a folder's
+            e.stopPropagation();
+            if (shut) { delete closed[id]; unfolding = id; } else closed[id] = true;
+            prefs.set('closed', closed);
+            if (shut) renderRooms(allRooms);
+            else slide(g, false, () => renderRooms(allRooms));
+          };
+          head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } };
+          const g = el('li', 'stGroup ' + (asked[r.name] ? 'need' : where(r.track).cls) + (shut ? ' shut' : ''), head, el('ul', 'rooms'));
+          g.dataset.st = id;
+          return g;
+        })};
+        blocks.set(k, b);
+        out.push(b.g);
       }
-      g.lastElementChild.append(item(r, null, true));
-      const n = g.lastElementChild.children.length;
-      g.querySelector('.n').textContent = n > 1 || g.classList.contains('shut') ? T.nTasks(n) : ''; // folded, it says how many it holds, in words
+      b.kids.push(row(r, true));
+    }
+    for (const {g, kids} of blocks.values()) {
+      fill(g.lastElementChild, kids);
+      g.querySelector('.n').textContent = kids.length > 1 || g.classList.contains('shut') ? T.nTasks(kids.length) : ''; // folded, it says how many it holds, in words
     }
     return out;
   };
   // An epic: its room is the folder's head, the arrow folds the subtasks under it; folded, it carries their questions.
   const epic = (f, lobby, n, waiting) => {
-    const open = !closed[f], head = item(lobby), fold = el('button', 'fold');
+    const open = !closed[f], carried = !open && waiting && !mine[lobby.name] ? roomsOf(f).filter(r => r !== lobby && mine[r.name]).map(r => r.topic || r.name).join('\n') : null; // where they wait
+    const box = kept('e ' + f, lobby, (s => s === null ? s : [s, open, n, waiting, carried].join('\n'))(sigOf(lobby)), () => epicBox(f, lobby, n, waiting, open, carried));
+    if (open) fill(box.lastElementChild, content(f));
+    return box;
+  };
+  const epicBox = (f, lobby, n, waiting, open, carried) => {
+    const head = item(lobby), fold = el('button', 'fold');
     fold.dataset.fk = 'fold ' + f;
     fold.type = 'button';
     fold.setAttribute('aria-label', T.subtasks(n));
@@ -3326,18 +3356,18 @@ function renderRooms(rooms, picked = false) {
     head.firstChild.replaceWith(fold);
     head.querySelector('.roomActs').prepend(sortBtn(f)); // with the room's own buttons: in the name, a long one wrapped it to a line of its own
     head.classList.add('lobby');
-    if (!open && waiting && !mine[lobby.name]) {
+    if (carried !== null) {
       const c = el('span', 'stage', el('span', 'need', glyph('ask'), `${T.needsYou} · ${waiting}`)); // folded, the epic carries its subtasks' questions as its status, in place of what it waits on: after that, a long one hid it
-      c.dataset.tip = roomsOf(f).filter(r => r !== lobby && mine[r.name]).map(r => r.topic || r.name).join('\n'); // where they wait
+      c.dataset.tip = carried;
       head.querySelector('.preview').replaceChildren(c);
       head.classList.remove('one');
     }
-    const box = el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub', ...content(f)) : null);
+    const box = el('div', 'folder epic' + (open ? ' open' : ''), el('ul', 'rooms', head), open ? el('ul', 'rooms sub') : null);
     box.dataset.f = f;
     return box;
   };
   $('#pipeSec').hidden = !pipe.length;
-  $('#pipeline').replaceChildren(...pipe.map((r, i) => {
+  fill($('#pipeline'), pipe.map((r, i) => {
     const li = item(r);
     const k = r.step || (r.scheme ? 'scheme' : '');
     li.firstChild.replaceWith(el('span', 'num lead' + (k ? '' : ' dot'), GLYPHS[STEP_ICONS[k] || k] ? glyph(STEP_ICONS[k] || k) : k ? String(i + 1) : null)); // a room of no step, a dot
@@ -3346,7 +3376,7 @@ function renderRooms(rooms, picked = false) {
   }));
   $('#roomsSec h3 .sortBtn')?.remove();
   $('#roomsSec h3').append(joinBtn, sortBtn(''));
-  $('#pinned').replaceChildren(...pins.map(r => item(r, pins))); // the pinned alone are dragged into place
+  fill($('#pinned'), pins.map(r => item(r, pins))); // the pinned alone are dragged into place
   // A folder's rooms with all in its folders, its head first, as they are drawn: its folders first, then its own.
   const roomsOf = f => [...lobbies.has(f) ? [lobbies.get(f)] : [], ...subsOf(f).flatMap(b => b.of), ...groups.get(f) || []];
   const newest = b => Math.max(...b.of.map(r => r.last || 0)), behind = b => Math.min(...b.of.map(stepRank)), first = b => Math.min(...b.of.map(r => shownAt.get(r.name) ?? 1e9));
@@ -3361,13 +3391,18 @@ function renderRooms(rooms, picked = false) {
     return fs;
   })();
   // In a folder its folders go first, in its order, then its rooms.
-  const content = f => [...subsOf(f).map(b => el('li', 'subf', folder(b.f))), ...listOf(f, groups.get(f) || [])];
+  const content = f => [...subsOf(f).map(b => fill(kept('sub ' + b.f, undefined, '', () => el('li', 'subf')), [folder(b.f)])), ...listOf(f, groups.get(f) || [])];
   const folder = f => {
     const of = roomsOf(f).filter(r => r !== lobbies.get(f)), waiting = of.reduce((n, r) => n + (mine[r.name] || 0), 0);
     if (lobbies.has(f)) return epic(f, lobbies.get(f), of.length, waiting);
-    const d = el('details', 'folder', el('summary', '', el('span', 'fico', glyph('folder'), glyph('folderOpen')), label(f), el('span', 'count', String(of.length)),
+    const d = kept('f ' + f, undefined, [label(f), of.length, waiting, !closed[f]].join('\n'), () => folderBox(f, of.length, waiting));
+    fill(d.lastElementChild, content(f));
+    return d;
+  };
+  const folderBox = (f, n, waiting) => {
+    const d = el('details', 'folder', el('summary', '', el('span', 'fico', glyph('folder'), glyph('folderOpen')), label(f), el('span', 'count', String(n)),
         waiting ? el('span', 'badge amber', `${T.needsYou} · ${waiting}`) : null, sortBtn(f)),
-      el('ul', 'rooms', ...content(f)));
+      el('ul', 'rooms'));
     d.open = !closed[f];
     d.dataset.f = f;
     d.firstChild.dataset.fk = 'folder ' + f;
@@ -3396,10 +3431,17 @@ function renderRooms(rooms, picked = false) {
     if (!b.r) { parts.push(folder(b.f)); continue; }
     const run = [b.r];
     while (blocks[i + 1]?.r) run.push(blocks[++i].r);
-    parts.push(el('ul', 'rooms', ...listOf('', run)));
+    parts.push(fill(kept('run ' + b.r.name, undefined, '', () => el('ul', 'rooms')), listOf('', run))); // a run by its first room: one more run above renames none
   }
-  $('#folders').replaceChildren(...parts);
-  for (const li of rows()) if (tall.get(li.dataset.room) > 0) li.style.containIntrinsicBlockSize = `auto ${tall.get(li.dataset.room)}px`; // out of sight, as tall as it was: the list stays where it was scrolled
+  fill($('#folders'), parts);
+  const old = new Map([...document.querySelectorAll('nav li[data-room]')].map(li => [li.dataset.room, li])), tall = made.map(li => old.get(li.dataset.room)?.getBoundingClientRect().height - 8); // but its padding
+  for (const [box, kids] of fills) { // what is gone from a list goes first: a row drawn anew stands where the old one stood, and those after it stay
+    const stay = new Set(kids);
+    for (const x of [...box.childNodes]) if (!stay.has(x)) x.remove();
+    let at = box.firstChild;
+    for (const k of kids) { if (k === at) at = at.nextSibling; else box.insertBefore(k, at); }
+  }
+  made.forEach((li, i) => { if (tall[i] > 0) li.style.containIntrinsicBlockSize = `auto ${tall[i]}px`; }); // out of sight, as tall as it was: the list stays where it was scrolled
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
   // The switch: one drop under the side picked; it flows to the other, its front edge ahead of its back, and
   // squashes a little as it lands.
@@ -3422,7 +3464,8 @@ function renderRooms(rooms, picked = false) {
   tabs.dataset.side = side;
   if (focused) [...document.querySelectorAll('nav [data-fk]')].find(x => x.dataset.fk === focused)?.focus({preventScroll: true}); // a clicked room keeps focus too: the list stays where it was scrolled
   const hov = hovered && [...document.querySelectorAll('nav li[data-room]')].find(x => x.dataset.room === hovered);
-  if (hov) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); }
+  for (const x of document.querySelectorAll('nav li.hov')) if (x !== hov) x.classList.remove('hov'); // a row kept, the pointer gone from it since
+  if (hov && !hov.classList.contains('hov')) { hov.classList.add('hov'); hov.addEventListener('mouseleave', () => hov.classList.remove('hov'), {once: true}); } // a row kept is marked once
 }
 
 // slide: a folder's rooms unfold under its head, each a beat after the one
@@ -7447,6 +7490,7 @@ async function loadFlow() {
   // A plugin's roles by its words, in its order; Crew knows its own agent and the orchestrator alone.
   for (const w of f.plugins.flatMap(p => p.words)) [T.roles[w.role], T.rolesMany[w.role]] = [words(w, w.label) || T.roles[w.role] || w.role, words(w, w.many) || T.rolesMany[w.role]];
   ROLE_ORDER = [...new Set([...f.plugins.flatMap(p => p.roles), 'default'])];
+  keptRows = new Map(); // the rooms' statuses are in other words now
   refresh();
 }
 async function loadPeople() {

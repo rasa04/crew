@@ -1220,3 +1220,53 @@ test('what a room cost is rounded neither to nothing nor to a thousand thousands
   assert.equal(await costs(1.25, 999960000), '$1.3 1.0B');
   assert.deepEqual(await page.evaluate(() => [700, 1499, 999400, 999600, 999600000].map(kTok)), ['700', '1k', '999k', '1.0M', '1.0B']);
 });
+
+// The list is drawn on every event, and of hundreds of rooms one has changed: a room that has not keeps its row, the
+// very node, and its folder too. All of them made anew each second held a slow machine for a quarter of a second, and a
+// letter typed then waited for it. What is kept is what a list drawn anew would show.
+test('a room that has not changed keeps its row in the list', async t => {
+  const {d, page, until} = await crew(t);
+  const more = {one: {responsible: 'ann', track: {ai: 'run'}}, two: {responsible: 'bob', track: {ai: 'run'}}, three: {folder: 'box', track: {ai: 'ok'}}, four: {folder: 'box', wait: 'a word'}, five: {folder: 'plain'}};
+  for (const n of ['box', 'three', 'four', 'five']) d.rooms[n] = [entry(n, 'bob', 'msg', {text: n}, 7)];
+  d.on['/api/rooms'] = () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1).ts, leases: 0, asks: 0, tasks: 0, ...more[name]}));
+  d.on['/api/flow'] = () => ({track: [{step: 'ai', label: {en: 'Audit'}}], says: {}, together: [], pipeline: [], plugins: [], card: []});
+  await page.evaluate(() => loadFlow());
+  await until(() => page.locator('nav .folder.epic li[data-room=three] .stage').count(), 'the rooms with their statuses');
+  const mark = () => page.evaluate(() => { for (const x of document.querySelectorAll('nav li[data-room], nav .folder, nav .stGroup')) x.was = true; });
+  const kept = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('nav li[data-room], nav .folder, nav .stGroup')].map(x => [x.dataset.room || x.dataset.f || x.dataset.st.replace('\n', '/'), !!x.was])));
+  // What is kept is what would be drawn: the list as it stands, and drawn from nothing.
+  const drawn = () => page.evaluate(() => ['#pipeline', '#pinned', '#folders'].map(s => $(s).innerHTML).join('\n').replace(/ style="[^"]*"/g, ''));
+  const same = async why => { const now = await drawn(); await page.evaluate(() => { keptRows = new Map(); renderRooms(allRooms, true); }); assert.equal(now, await drawn(), why); await mark(); };
+  await mark();
+  d.rooms.two.push(entry('two', 'bob', 'msg', {text: 'more'}, 0));
+  await page.evaluate(() => loadRooms());
+  assert.deepEqual(await kept(), {two: false, box: true, three: true, four: true, plain: true, five: true, one: true});
+  await same('a word in a room');
+  d.on['/api/busy'] = () => ({busy: {ann: Date.now() + 6e4}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null});
+  await page.evaluate(() => showBusy());
+  assert.equal(await page.locator('nav li[data-room=one] .dots').count(), 1, 'its agent at work');
+  assert.deepEqual(await kept(), {two: true, box: true, three: true, four: true, plain: true, five: true, one: false});
+  await same('an agent at work');
+  d.people.ann.display = 'Anna';
+  await page.evaluate(() => loadPeople());
+  await until(() => page.locator('nav li[data-room=one] .av[aria-label=Anna]').count(), 'the new name on its face');
+  await same('a name changed');
+  await page.evaluate(() => go('two'));
+  await until(() => page.locator('nav li[data-room=two].on').count(), 'the room picked');
+  await same('another room picked');
+  // By status: the rooms of one status under it, the block kept as its rooms are.
+  await page.evaluate(() => { folderSort[''] = {by: 'status', up: false}; renderRooms(allRooms, true); });
+  await mark();
+  d.rooms.five.push(entry('five', 'ann', 'msg', {text: 'more'}, 0));
+  await page.evaluate(() => loadRooms());
+  assert.deepEqual(await kept(), {five: false, plain: true, '/ai run': true, one: true, two: true, box: true, three: true, four: true});
+  await same('sorted by status');
+  await page.locator('nav .folder.epic .fold').click();
+  await until(() => page.evaluate(() => !document.querySelector('nav .folder.epic.open, nav .sliding')), 'the epic folded');
+  await same('an epic folded');
+  await page.locator('nav .folder.epic .fold').click();
+  await until(() => page.evaluate(() => document.querySelector('nav .folder.epic.open') && !document.querySelector('nav .sliding')), 'and open again');
+  assert.equal(await page.locator('nav .folder.epic li[data-room]').count(), 3);
+  await same('an epic opened');
+  assert.deepEqual(page.errors, []);
+});
