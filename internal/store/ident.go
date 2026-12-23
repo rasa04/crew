@@ -234,8 +234,16 @@ func (s *Store) Left(name string) bool {
 	return s.left[name] || s.dropped[name]
 }
 
-// Drop: the human removes an agent. It goes out of every room, its listeners end, what came for it is
-// forgotten, and a message tagging it is refused, so no one starts it by a tag; it is back once it joins.
+// Removed: the human removed name, and it has not joined since.
+func (s *Store) Removed(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dropped[name]
+}
+
+// Drop: the human removes an agent. It goes out of every room, what it leased is free, its listeners end, what came
+// for it is forgotten, it writes nothing, and a message tagging it is refused, so no one starts it by a tag; it is back
+// once it joins.
 func (s *Store) Drop(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -244,6 +252,13 @@ func (s *Store) Drop(name string) error {
 		return fmt.Errorf("%s is no agent of this device to remove", name)
 	}
 	for _, room := range s.fold.Rooms {
+		for res := range room.Leases { // no one else lets go of what it held, for up to a day
+			if l := fold.LeaseIn(room, res, s.now().UnixMilli()); l != nil && l.Holder == id.Pub {
+				if _, err := s.append(room, id, "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
+					return err
+				}
+			}
+		}
 		if room.Name == "" || !room.Members[id.Pub] {
 			continue
 		}

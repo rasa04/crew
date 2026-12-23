@@ -1008,9 +1008,20 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
 	s.Join("bot")
+	s.Join("next")
 	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "hi"})
+	mustPost(t, s, "bot", "r1", "lease", fold.LeaseBody{Res: "stand", Op: "take", TTL: fold.MaxTTL})
+	if _, err := tryPost(s, "next", "r1", "lease", fold.LeaseBody{Res: "stand", Op: "take"}); err == nil {
+		t.Fatal("next took a stand bot holds")
+	}
 	if err := s.Drop("bot"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := tryPost(s, "next", "r1", "lease", fold.LeaseBody{Res: "stand", Op: "take"}); err != nil {
+		t.Errorf("the stand a removed agent held stays held: %v", err)
+	}
+	if _, err := tryPost(s, "bot", "r1", "msg", fold.MsgBody{Text: "still here"}); err == nil || !strings.Contains(err.Error(), "removed") {
+		t.Errorf("a removed agent wrote: %v", err)
 	}
 	if len(s.Joined("bot")) != 0 || !s.Left("bot") {
 		t.Fatalf("after Drop: rooms %v, left %v", s.Joined("bot"), s.Left("bot"))
@@ -1042,6 +1053,7 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 		t.Fatal("joining again did not bring it back")
 	}
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot welcome back"})
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "back"})
 	// Its turn for what it had asked for came while it was removed: joined again, it is not told of it.
 	mustPost(t, s, "", "r1", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	tryPost(s, "bot", "r1", "lease", fold.LeaseBody{Res: "m4", Op: "take"})

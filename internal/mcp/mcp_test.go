@@ -490,6 +490,11 @@ func TestMCPRemoveHalfway(t *testing.T) {
 	if !d.Store.Left("eva") {
 		t.Fatal("eva stayed")
 	}
+	// A crew mcp that starts anew takes up the names of this device by itself; a removed one waits for its join.
+	m = &mcpServer{c: c}
+	if _, err := m.call(t.Context(), "send", json.RawMessage(`{"room":"r","text":"still here","as":"eva"}`)); err == nil || !d.Store.Left("eva") {
+		t.Fatalf("a word of a removed agent's brought it back into Crew: %v", err)
+	}
 }
 
 // A room called by its title heard nothing: the wait went by it for a name, and «nothing new» was all it said.

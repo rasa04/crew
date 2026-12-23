@@ -155,6 +155,9 @@ func (s *Store) Post(q PostReq) (View, error) {
 		if id == s.fold.Owner {
 			return View{}, fmt.Errorf("%q is the human; agents write under their own name", q.As)
 		}
+		if s.dropped[q.As] { // a word of its would put it back in the room, where no tag reaches it
+			return View{}, fmt.Errorf("%s was removed from Crew: it writes again once it joins", q.As)
+		}
 	}
 	room, body, err := s.fold.Prepare(id, q.Kind, q.Room, q.Body, s.now().UnixMilli())
 	if busy := (*fold.BusyError)(nil); errors.As(err, &busy) {
