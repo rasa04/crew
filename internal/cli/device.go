@@ -164,6 +164,8 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 			state := "connected"
 			if !p.Connected {
 				state = "down: " + p.Error
+			} else if p.Error != "" {
+				state += ", but " + p.Error
 			}
 			fmt.Printf("peer %s %s… %s", p.Addr, journal.Short(p.Pub), state)
 			if p.LastSync > 0 {

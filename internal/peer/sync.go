@@ -254,10 +254,22 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
 		case <-people:
 			people = time.After(peopleEvery)
-			if err := p.people(ctx); err != nil && ctx.Err() == nil && err.Error() != logged {
+			err := p.people(ctx)
+			if ctx.Err() != nil {
+				continue
+			}
+			if err != nil && err.Error() != logged {
 				logged = err.Error()
 				log.Printf("peer %s: people: %v", p.conf.Addr, err)
 			}
+			setState(func(st *State) {
+				const lag = "names, pictures and rights lag: "
+				if err != nil && st.Error == "" {
+					st.Error = lag + err.Error()
+				} else if err == nil && strings.HasPrefix(st.Error, lag) {
+					st.Error = ""
+				}
+			})
 		case v, ok := <-sb.C:
 			if !ok {
 				return errors.New("fell behind; resyncing")

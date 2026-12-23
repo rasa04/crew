@@ -245,6 +245,39 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	storetest.Eventually(t, "the file fetched in the next round", func() bool { return blob.Has(aDir, file) })
 }
 
+// A device that takes the entries and not the people is no healthy one: a name given on one stays unseen on the other, and
+// both said «in sync». Its state says what lags, until it passes.
+func TestPeopleThatDoNotSyncAreSaid(t *testing.T) {
+	defer func(d time.Duration) { peopleEvery = d }(peopleEvery)
+	peopleEvery = 20 * time.Millisecond
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	var full atomic.Bool
+	full.Store(true)
+	h := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if full.Load() && r.URL.Path == "/peer/people" {
+			http.Error(w, "no space left on device", http.StatusInternalServerError)
+			return
+		}
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	var mu sync.Mutex
+	var st State
+	said := func() string { mu.Lock(); defer mu.Unlock(); return st.Error }
+	p := &peerClient{s: a, dir: aDir, conf: Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()}, hc: &http.Client{}}
+	go func() { p.syncOnce(ctx, func(f func(*State)) { mu.Lock(); f(&st); mu.Unlock() }); close(done) }()
+	storetest.Eventually(t, "what lags said", func() bool {
+		return strings.HasPrefix(said(), "names, pictures and rights lag: ") && strings.Contains(said(), "no space left")
+	})
+	full.Store(false)
+	storetest.Eventually(t, "and taken back", func() bool { return said() == "" })
+}
+
 func writeTemp(t *testing.T, name, data string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
