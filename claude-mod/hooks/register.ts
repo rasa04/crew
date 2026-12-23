@@ -1200,9 +1200,9 @@ export const register: Register = on => {
     }
     if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
-    // Said once: a call sent again with the words already in it goes as it is, so auto mode's review of it holds.
+    // Said once: a call sent again with the words already in it, on a line of their own too, goes as it is, so auto mode's review of it holds.
     const add = speaks(m.people.get(call.description)) + await aboutHuman($, m)
-    const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add) ? call.prompt + add : call.prompt
+    const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add.trim()) ? call.prompt + add : call.prompt
     const r = role ?? m.people.get(call.description)?.role
     const ran = await next({ ...e, effort: call.effort ?? p.namedEfforts?.[call.description] ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt }) // the agent's own over its role's
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
