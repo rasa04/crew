@@ -640,6 +640,18 @@ test('the nodes of a room\'s documents grow with the letters', async t => {
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.gnode :is(.gt, .gv)')].filter(n => { const lines = n.clientHeight / parseFloat(getComputedStyle(n).lineHeight); return Math.abs(lines - Math.round(lines)) > .1; }).map(n => n.textContent)), []);
 });
 
+test('in half a screen the details of a room stand under its header, over its box', async t => {
+  const {d, page} = await crew(t);
+  for (let i = 0; i < 12; i++) d.members.push({name: 'agent-' + i, kind: 'agent'});
+  d.say('one', 'ann', 'ask', {text: 'go on?', to: ['me'], options: ['yes', 'no']});
+  await page.setViewportSize({width: 900, height: 600});
+  await page.locator('#pins').getByText('yes', {exact: true}).waitFor();
+  await page.locator('#infoBtn').click();
+  const covered = await page.evaluate(() => { const a = document.querySelector('aside'); return [...a.querySelectorAll('h3, .person')].filter(x => x.checkVisibility()).map(x => [x, x.getBoundingClientRect()])
+    .filter(([, r]) => r.bottom < innerHeight && !a.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2))).map(([x]) => x.textContent); });
+  assert.deepEqual(covered, []);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
