@@ -8119,15 +8119,14 @@ async function goFind(i) {
 function lightFinds() {
   if (!CSS.highlights) return;
   if (!findQ || headMode !== 'search') { CSS.highlights.delete('find'); CSS.highlights.delete('findOn'); return; }
-  const want = findQ.toLowerCase(), all = [], on = [], f = finds[findAt];
+  const want = new RegExp(reEsc(findQ), 'giu'), all = [], on = [], f = finds[findAt]; // on the text as it stands: a lower-cased «İ» is two letters, and the places after it were past the text's end
   const cur = f && (log.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || log.querySelector(`li[data-id="${CSS.escape(f.id)}"]`));
   const walk = document.createTreeWalker(log, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) {
-    const s = n.data.toLowerCase();
-    for (let i = s.indexOf(want); i >= 0; i = s.indexOf(want, i + want.length)) {
+    for (const m of n.data.matchAll(want)) {
       const r = new Range();
-      r.setStart(n, i);
-      r.setEnd(n, i + want.length);
+      r.setStart(n, m.index);
+      r.setEnd(n, m.index + m[0].length);
       (cur?.contains(n) ? on : all).push(r);
     }
   }

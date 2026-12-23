@@ -586,6 +586,16 @@ test('a folder slides open to the height it then has', async t => {
   assert.equal(Math.round(to), await page.evaluate(() => Math.round(document.querySelector('.folder > ul').getBoundingClientRect().height)));
 });
 
+test('the words searched for are lit after a letter that grows in lower case', async t => {
+  const {d, page} = await crew(t);
+  const v = d.say('one', 'ann', 'msg', {text: 'İİİ Go'});
+  await page.locator('#log').getByText('İİİ Go').waitFor();
+  d.on['/api/search'] = () => [{id: v.id, at: v.id, depth: 1}];
+  await page.locator('#searchBtn').click();
+  await page.evaluate(() => runFind('go'));
+  assert.deepEqual(await page.evaluate(() => [...CSS.highlights.get('findOn')].map(String)), ['Go']);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
