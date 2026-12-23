@@ -1202,3 +1202,33 @@ func TestHostsRoomByItsTitle(t *testing.T) {
 		t.Errorf("words to a room by its title go to %s", at.Name)
 	}
 }
+
+// Another person's Crew signs what it likes: a text that is a number, files that are no list, a body of null. The
+// page reads each entry as its kind has it, and one such line left the whole room blank for everyone in it.
+func TestForeignBodyIsShownAsItsKind(t *testing.T) {
+	s, pc := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	for _, x := range []struct{ kind, body, want string }{
+		{"msg", `null`, `{"text":""}`},
+		{"msg", `{"text":5,"to":"ann","files":[null,{"name":7}],"thread":"t"}`, `{"text":"","thread":"t","files":[{"name":"","size":0,"sha":""},{"name":"","size":0,"sha":""}]}`},
+		{"msg", `{"text":"a\ud800b"}`, `{"text":"a�b"}`}, // half a character: the page's encodeURIComponent throws on it
+		{"ask", `{"text":"go?","options":"yes"}`, `{"text":"go?","to":null}`},
+		{"answer", `[]`, `{"ask":"","text":""}`},
+		{"card", `{"fields":null}`, `{"fields":{}}`},
+		{"task", `null`, `{"state":""}`},
+		{"lease", `5`, `{"res":"","op":""}`},
+		{"pin", `null`, `{"entry":"","on":false}`},
+		{"of a later Crew", `null`, `{"text":""}`},
+	} {
+		if _, err := pc.append(pc.fold.Room("r"), pc.fold.Owner, x.kind, json.RawMessage(x.body)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.Ingest(allLines(pc), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		st, _ := s.RoomState("r", 1)
+		if got := string(st.Entries[0].Body); got != x.want {
+			t.Errorf("%s %s is shown as %s, want %s", x.kind, x.body, got, x.want)
+		}
+	}
+}

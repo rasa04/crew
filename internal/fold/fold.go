@@ -7,6 +7,8 @@
 package fold
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -105,6 +107,39 @@ type WaitBody struct {
 	Pass int64  `json:"pass,omitempty"`
 	For  string `json:"for,omitempty"`
 	Of   string `json:"of,omitempty"`
+}
+
+// Legible gives an entry's body as its kind has it: every field of its type, none that a page counts on missing. The
+// signed line stays as it came. Another person's Crew signs what it likes there, and one text that was a number, or a
+// body of null, left the page of everyone in the room blank. A kind of a later Crew's is read as a message's: its text
+// is what is shown of it.
+func Legible(kind string, raw json.RawMessage) json.RawMessage {
+	var b any = &MsgBody{}
+	switch kind {
+	case "ask":
+		b = &AskBody{}
+	case "answer":
+		b = &AnswerBody{}
+	case "card":
+		b = &CardBody{}
+	case "task":
+		b = &TaskBody{}
+	case "lease":
+		b = &LeaseBody{}
+	case "pin":
+		b = &PinBody{}
+	case "room", "member", "mute", "archive", "wait":
+		return raw // no one is shown it
+	}
+	json.Unmarshal(raw, b) // what does not fit is left out, the rest read
+	if c, ok := b.(*CardBody); ok && c.Fields == nil {
+		c.Fields = map[string]string{}
+	}
+	out, _ := json.Marshal(b)
+	if bytes.Equal(out, raw) {
+		return raw // the line's own bytes, not a copy of them
+	}
+	return out
 }
 
 func CheckName(name string) error {
