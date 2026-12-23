@@ -139,7 +139,7 @@ func Start(dir string) (*Daemon, error) {
 	d.auth = loadAuth(dir)
 	d.auth.ended = d.push.sessionEnded
 	mux := d.routes()
-	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	d.api = hearsStop(&http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second})
 
 	if tl, err := net.Listen("tcp", UIAddr()); err != nil {
 		log.Printf("ui: %v; the web page is off, tools still work", err)
@@ -152,7 +152,7 @@ func Start(dir string) (*Daemon, error) {
 			return nil, err
 		}
 		d.uiAddr = tl.Addr().String()
-		d.ui = &http.Server{Handler: gzipped(guard(mux, token, d.uiAddr, d.auth)), ReadHeaderTimeout: 5 * time.Second}
+		d.ui = hearsStop(&http.Server{Handler: gzipped(guard(mux, token, d.uiAddr, d.auth)), ReadHeaderTimeout: 5 * time.Second})
 		go d.ui.Serve(tl)
 	}
 	if err := d.peers.Start(ctx); err != nil {
@@ -164,6 +164,14 @@ func Start(dir string) (*Daemon, error) {
 	go d.api.Serve(ln) // once all it reads is set: a command that started the daemon asks at once
 	log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
 	return d, nil
+}
+
+// hearsStop: a server's waits and streams end as it shuts down; by themselves they end in 50 s, or never.
+func hearsStop(s *http.Server) *http.Server {
+	ctx, cancel := context.WithCancel(context.Background())
+	s.BaseContext = func(net.Listener) context.Context { return ctx }
+	s.RegisterOnShutdown(cancel)
+	return s
 }
 
 func (d *Daemon) Close() {
@@ -179,9 +187,15 @@ func (d *Daemon) Close() {
 		d.shareSrv.Close()
 	}
 	d.shareMu.Unlock()
-	d.api.Close()
-	if d.ui != nil {
-		d.ui.Close()
+	// What was asked is answered first: a write cut off is written, and its writer, told it failed, writes it again. A
+	// second is many writes' time, and a connection opened and not used yet holds Shutdown for all of it.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	for _, s := range []*http.Server{d.api, d.ui} {
+		if s != nil {
+			s.Shutdown(ctx)
+			s.Close()
+		}
 	}
 	if err := d.Store.SaveWaits(); err != nil {
 		log.Printf("waits: %v", err)

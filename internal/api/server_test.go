@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -680,5 +682,56 @@ func TestAnEventNotSentIsNotHeard(t *testing.T) {
 		t.Error("the message is lost to the bot")
 	} else {
 		d.Store.Unsubscribe(sb)
+	}
+}
+
+// A write the daemon took is answered, even as it stops: cut off with an EOF, an agent wrote it again, and every update
+// of Crew is such a stop. A wait then ends with nothing new.
+func TestAStopAnswersWhatItTook(t *testing.T) {
+	d, c := startTest(t)
+	c.Write("", "r", "msg", fold.MsgBody{Text: "first"})
+	waited := make(chan error, 1)
+	go func() {
+		_, err := client.Socket(d.Dir).Wait(store.Filter{For: "alice"}, d.Store.Pos()+1e6, 50)
+		waited <- err
+	}()
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	cut := map[string]error{}
+	for i := range 16 {
+		wg.Go(func() {
+			c := client.Socket(d.Dir)
+			for n := 0; ; n++ {
+				text := fmt.Sprintf("w%d-%d", i, n)
+				if _, err := c.Write("", "r", "msg", fold.MsgBody{Text: text}); err != nil {
+					mu.Lock()
+					cut[text] = err
+					mu.Unlock()
+					return
+				}
+			}
+		})
+	}
+	time.Sleep(300 * time.Millisecond)
+	d.Close()
+	wg.Wait()
+	if err := <-waited; err != nil {
+		t.Errorf("a wait across the stop: %v", err)
+	}
+	s, err := store.Open(d.Dir, store.Trust{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	st, err := s.RoomState("r", 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range st.Entries {
+		var b fold.MsgBody
+		json.Unmarshal(v.Body, &b)
+		if err := cut[b.Text]; err != nil {
+			t.Errorf("%s is in the room, and its writer was told %v", b.Text, err)
+		}
 	}
 }

@@ -109,8 +109,7 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 					backlog = append(backlog, v)
 				}
 			case <-time.After(timeout):
-			case <-r.Context().Done():
-				return
+			case <-r.Context().Done(): // its client gone, or the daemon stopping: nothing new
 			}
 		}
 		writeJSON(w, backlog)
