@@ -4884,7 +4884,7 @@ function renderInfo(st) {
     else if (d) s.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], ease);
   }
 
-  if ($('#card').contains(document.activeElement)) return; // don't wipe a field being edited
+  if ($('#card').dataset.room === st.name && ($('#card').contains(document.activeElement) || $('#card textarea'))) return; // don't wipe a field being edited
   // A Jira task's MRs have a place of their own, empty until its agent fills it; a room with no ticket has none.
   const card = st.card.ticket && !st.card.mr ? {...st.card, mr: ''} : st.card;
   const keys = Object.keys(card).filter(k => !headed(k)).sort((a, b) => cardRank(a) - cardRank(b) || a.localeCompare(b));
@@ -5031,20 +5031,20 @@ const info0 = n => allRooms.find(r => r.name === n) || {};
 
 // editField swaps a card value for a text box: Enter or leaving it saves,
 // Shift+Enter starts a line, Escape cancels, an empty value removes the field.
-function editField(dd, k, v) {
-  const ta = el('textarea'), size = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+// It writes to the room it was opened in: leaving that room for another is one way to leave the field. What the
+// daemon did not take stands in the box again; typed: that text.
+function editField(dd, k, v, typed) {
+  const ta = el('textarea'), at = room, size = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
   let done = false;
-  const close = save => {
+  const close = async save => {
     if (done) return;
     done = true;
-    const nv = ta.value.trim();
-    if (save && nv !== v) {
-      dd.replaceChildren(md(nv));
-      post('card', {fields: {[k]: nv}});
-    }
+    const nv = ta.value.trim(), changed = save && nv !== v;
+    if (changed) dd.replaceChildren(md(nv));
     ta.replaceWith(dd);
+    if (changed && !await post('card', {fields: {[k]: nv}}, at) && dd.isConnected) editField(dd, k, v, nv);
   };
-  ta.value = v;
+  ta.value = typed ?? v;
   ta.oninput = size;
   ta.onblur = () => close(true);
   ta.onkeydown = e => {
@@ -5053,6 +5053,7 @@ function editField(dd, k, v) {
   };
   dd.replaceWith(ta);
   size();
+  if (typed !== undefined) return; // not taken: the focus stays where the human went
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
 }

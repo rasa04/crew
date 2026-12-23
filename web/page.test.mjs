@@ -1,0 +1,111 @@
+// The page itself in a headless browser, its daemon played by the test: what it answers, and when, is the test's to
+// say. Playwright is the one crew browser puts in place; TestPage (web_test.go) runs this file where it is there.
+import {test, after, before} from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+
+const PAGE = new URL('./ui.html', import.meta.url);
+let browser;
+before(async () => { browser = await createRequire(process.env.PW_DIR + '/')('playwright-core').chromium.launch(); });
+after(() => browser?.close());
+
+const ago = min => Date.now() - min * 6e4;
+let seq = 0;
+const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq).padStart(8, '0') + 'e'.repeat(56), room, from, kind, ts: ago(min), body});
+// crew: a daemon of two rooms and two agents, and a page open on it. hold(path) keeps the answers to a path back
+// until release(); sent: what the page posted, each {path, body}.
+async function crew(t, {path = '/one', ...opt} = {}) {
+  const d = {
+    people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], held: [], seen: [], on: {},
+    rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, watches: new Set(),
+  };
+  const hold = {};
+  d.hold = p => { hold[p] = []; };
+  d.release = p => { const q = hold[p] || []; delete hold[p]; q.forEach(f => f()); };
+  d.say = (room, from, kind, body) => { const v = entry(room, from, kind, body, 0); (d.rooms[room] ??= []).push(v); d.event(v); return v; };
+  d.event = v => { for (const w of d.watches) w.write(`data: ${JSON.stringify(v)}\n\n`); };
+  const members = r => [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}];
+  const get = {
+    '/api/whoami': () => ({name: 'me', names: ['me'], agents: ['ann', 'bob'], ui: d.ui}),
+    '/api/rooms': () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1)?.ts || 0, topic: d.cards[name]?.topic, leases: 0, asks: 0, tasks: 0})),
+    '/api/room': u => {
+      const name = u.searchParams.get('name'), es = d.rooms[name], n = +u.searchParams.get('limit');
+      return es ? {name, members: members(name), card: d.cards[name] || {}, leases: [], asks: [], tasks: [], pinned: [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
+    },
+    '/api/thread': u => { const es = d.rooms[u.searchParams.get('name')] || [], id = u.searchParams.get('id'); return es.some(v => v.id === id) ? es.filter(v => v.id === id || v.body.thread === id) : [404, {error: 'no entry'}]; },
+    '/api/asks': () => d.asks, '/api/people': () => d.people, '/api/busy': () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null}),
+    '/api/flow': () => ({track: [], pipeline: [], plugins: [], card: []}), '/api/shares': () => [], '/api/loops': () => [], '/api/peers': () => ({peers: []}),
+    '/api/usage': () => ({read: 0, write: 0, fresh: 0, hit: 0}), '/api/spent': () => ({rooms: {}, agents: {}, priced: true}), '/api/search': () => [],
+  };
+  const post = {
+    '/api/post': ({room, kind, body}) => d.say(room, 'me', kind, body),
+    '/api/blob': (_, u) => ({sha: 'f'.repeat(64), name: u.searchParams.get('name'), size: 3, type: 'text/plain'}),
+  };
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    let raw = '';
+    req.on('data', b => { raw += b; });
+    req.on('end', () => {
+      const answer = () => {
+        if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write(':\n\n'); d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
+        if (!u.pathname.startsWith('/api/')) { res.writeHead(u.pathname.includes('.') ? 404 : 200, {'content-type': 'text/html; charset=utf-8'}); return res.end(u.pathname.includes('.') ? '' : fs.readFileSync(PAGE)); }
+        let body = null;
+        try { body = JSON.parse(raw); } catch {}
+        const f = d.on[u.pathname] || (req.method === 'POST' ? post : get)[u.pathname], got = f ? req.method === 'POST' ? f(body, u) : f(u) : {};
+        if (req.method === 'POST') d.sent.push({path: u.pathname, body});
+        const [code, out] = Array.isArray(got) && typeof got[0] === 'number' ? got : [200, got];
+        res.writeHead(code, {'content-type': 'application/json'});
+        res.end(JSON.stringify(out));
+      };
+      d.seen.push(req.method + ' ' + req.url);
+      hold[u.pathname] ? hold[u.pathname].push(answer) : answer();
+    });
+  });
+  await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+  const ctx = await browser.newContext({viewport: {width: 1300, height: 850}, locale: 'en-US', reducedMotion: 'reduce', ...opt}), page = await ctx.newPage();
+  page.setDefaultTimeout(5000);
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  d.url = `http://127.0.0.1:${srv.address().port}`;
+  t.after(async () => { await ctx.close(); srv.closeAllConnections(); srv.close(); });
+  await page.goto(d.url + path);
+  if (path === '/one') await page.getByText('first words').waitFor();
+  const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
+  const go = async (name, words) => { await page.evaluate(n => go(n), name); if (words) await page.locator('#log').getByText(words).first().waitFor(); };
+  return {d, page, until, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(x => x.body)};
+}
+
+test('the page opens a room', async t => {
+  const {page} = await crew(t);
+  assert.deepEqual(page.errors, []);
+});
+
+// The room's card edited in the docs, then another room picked: what was typed is the first room's.
+test('a card field left for another room is written into its own', async t => {
+  const {d, page, until, posts, go} = await crew(t);
+  d.cards.one = {note: 'old'};
+  d.event({room: 'one'});
+  await page.evaluate(() => setView('docs'));
+  await page.locator('#card dd').getByText('old').dblclick();
+  await page.locator('#card textarea').fill('new');
+  await page.locator('nav').getByText('two', {exact: true}).click();
+  await until(() => posts().length, 'the field saved');
+  assert.deepEqual(posts()[0], {room: 'one', kind: 'card', body: {fields: {note: 'new'}}});
+});
+
+test('a card field the daemon refused stays typed', async t => {
+  const {d, page, until} = await crew(t);
+  d.cards.one = {note: 'old'};
+  d.event({room: 'one'});
+  await page.evaluate(() => setView('docs'));
+  await page.locator('#card dd').getByText('old').dblclick();
+  await page.locator('#card textarea').fill('a long note');
+  d.on['/api/post'] = () => [400, {error: 'not now'}];
+  await page.keyboard.press('Enter');
+  await page.locator('#err').getByText('not now').waitFor();
+  d.event({room: 'one'}); // nor does the next event wipe it
+  await until(() => d.seen.filter(x => x.includes('/api/room?')).length > 2, 'the room read again');
+  assert.equal(await page.locator('#card textarea').inputValue(), 'a long note');
+});
