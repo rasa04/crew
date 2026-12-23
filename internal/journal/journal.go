@@ -279,13 +279,14 @@ type Key struct {
 
 // Arrival orders keys as the order file at path saw them arrive, as indices
 // into keys. Entries it lacks (from before it existed, or a line lost in a
-// crash) follow in the order given, and the file is rewritten to hold them.
-func Arrival(path string, keys []Key) []int {
+// crash) follow in the order given, and the file is rewritten to hold them; on
+// a full disk it is not, and owed is what to write to it before any other line.
+func Arrival(path string, keys []Key) (out []int, owed []byte) {
 	left := make(map[Key]int, len(keys))
 	for i, k := range keys {
 		left[k] = i
 	}
-	out := make([]int, 0, len(keys))
+	out = make([]int, 0, len(keys))
 	b, _ := os.ReadFile(path)
 	// From the end: of two lines of one entry the earlier is of a write that
 	// failed, or was lost in a crash, before the one that landed (commit).
@@ -308,11 +309,15 @@ func Arrival(path string, keys []Key) []int {
 	}
 	slices.Reverse(out)
 	if len(left) == 0 && !torn {
-		return out
+		return out, nil
+	}
+	if torn {
+		owed = append(owed, " torn\n"...) // ends the cut line as no entry's
 	}
 	for i, k := range keys {
 		if _, ok := left[k]; ok {
 			out = append(out, i)
+			owed = fmt.Appendf(owed, "%s %s %d\n", k.Room, k.Author, k.Seq)
 		}
 	}
 	var w bytes.Buffer
@@ -321,8 +326,9 @@ func Arrival(path string, keys []Key) []int {
 	}
 	if err := platform.WriteFile(path, w.Bytes()); err != nil { // synced before its rename: a power cut must not leave it empty
 		log.Printf("order: %v", err)
+		return out, owed
 	}
-	return out
+	return out, nil
 }
 
 // Before: a sorts before b in the one global (lamport, author) order that

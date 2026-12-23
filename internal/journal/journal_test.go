@@ -106,7 +106,7 @@ func TestArrivalOfADamagedFile(t *testing.T) {
 	os.WriteFile(path, []byte("r b 1\n\nr a\nr a 1 x\nr gone 7\nq a 1\nr b 1\nr a x\nr a 1\nr a"), 0o600)
 	want := []int{3, 2, 0, 1}
 	for range 2 { // as it read it, and as it wrote it
-		if got := Arrival(path, keys); !slices.Equal(got, want) {
+		if got, _ := Arrival(path, keys); !slices.Equal(got, want) {
 			t.Fatalf("the order %v, want %v", got, want)
 		}
 		if b, _ := os.ReadFile(path); string(b) != "q a 1\nr b 1\nr a 1\nr a 2\n" {

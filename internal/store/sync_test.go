@@ -518,6 +518,36 @@ func TestOrderOutlivesAFailedWrite(t *testing.T) {
 	}
 }
 
+// A daemon started while the disk is still full cannot write the places it gave them down; the next entry's line brings
+// them along, or the next start puts that entry before them.
+func TestOrderOutlivesAStartOnAFullDisk(t *testing.T) {
+	for name, cut := range map[string]int{"two lines lost": 0, "and the one before cut short": 1} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := openTest(t, dir)
+			for range 12 {
+				mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before"})
+			}
+			s.Close()
+			order := filepath.Join(dir, "order")
+			b, _ := os.ReadFile(order)
+			lines := bytes.SplitAfter(b, []byte("\n"))
+			b = bytes.Join(lines[:len(lines)-3], nil)
+			os.WriteFile(order, b[:len(b)-2*cut], 0o600) // the newline, and a digit of its seq
+			os.Chmod(dir, 0o500)
+			s = openTest(t, dir)
+			os.Chmod(dir, 0o700)
+			mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "after"})
+			mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "and one more"})
+			want := arrived(s)
+			s.Close()
+			if got := arrived(openTest(t, dir)); !slices.Equal(got, want) {
+				t.Fatalf("after a restart the entries stand\n%v\nthey stood\n%v", shorts(got), shorts(want))
+			}
+		})
+	}
+}
+
 // arrived: the ids of the entries as they arrived.
 func arrived(s *Store) (ids []string) {
 	for _, r := range s.all {

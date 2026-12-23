@@ -107,7 +107,9 @@ func (s *Store) arrival(recs []*fold.Rec) []*fold.Rec {
 		keys[i] = journal.Key{Room: r.Room.ID, Author: r.Author, Seq: r.Seq}
 	}
 	out := make([]*fold.Rec, 0, len(recs))
-	for _, i := range journal.Arrival(filepath.Join(s.dir, "order"), keys) {
+	at, owed := journal.Arrival(filepath.Join(s.dir, "order"), keys)
+	s.owed = owed
+	for _, i := range at {
 		out = append(out, recs[i])
 	}
 	return out
