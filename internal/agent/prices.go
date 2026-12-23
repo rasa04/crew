@@ -18,9 +18,12 @@ import (
 // What a model's tokens cost, by its name, from LiteLLM's public table of models — Anthropic's, OpenAI's and the
 // rest, the cache's reads and writes too. It is fetched in the background once a day into the Crew home and read
 // from there; with no table yet, or a model the table has not, nothing is priced, and the page says so.
-const pricesURL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+var pricesURL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 
 const pricesEvery = 24 * time.Hour
+
+// pricesRetry: how long after a fetch that failed the next one is tried; the page asks for the counts every few seconds.
+const pricesRetry = time.Hour
 
 // Rate: dollars per token.
 type Rate struct {
@@ -35,6 +38,7 @@ var prices struct {
 	sync.Mutex
 	rates    map[string]Rate
 	read     time.Time // the file's time as last read
+	tried    time.Time // when a fetch last began
 	fetching bool
 }
 
@@ -48,6 +52,10 @@ func rates() map[string]Rate {
 	if testing.Testing() {
 		return testRates
 	}
+	return priceTable()
+}
+
+func priceTable() map[string]Rate {
 	prices.Lock()
 	defer prices.Unlock()
 	fi, err := os.Stat(pricesPath())
@@ -66,8 +74,8 @@ func rates() map[string]Rate {
 			}
 		}
 	}
-	if (err != nil || time.Since(fi.ModTime()) > pricesEvery) && !prices.fetching {
-		prices.fetching = true
+	if (err != nil || time.Since(fi.ModTime()) > pricesEvery) && !prices.fetching && time.Since(prices.tried) > pricesRetry {
+		prices.fetching, prices.tried = true, time.Now()
 		go fetchPrices()
 	}
 	return prices.rates
@@ -84,9 +92,6 @@ func fetchPrices() {
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	var m map[string]json.RawMessage
 	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(b, &m) != nil || len(m) == 0 {
-		if fi, err := os.Stat(pricesPath()); err == nil { // try again in an hour, not at every count
-			os.Chtimes(pricesPath(), time.Now(), fi.ModTime().Add(time.Hour))
-		}
 		return
 	}
 	tmp := pricesPath() + ".tmp"
@@ -99,6 +104,7 @@ var dated = regexp.MustCompile(`-\d{8}$`)
 
 // rateOf finds a model's rate: its name as it is, without a date at its end, or with its provider before it.
 func rateOf(m map[string]Rate, model string) (Rate, bool) {
+	model = strings.TrimSuffix(model, "[1m]")
 	if model == "" || m == nil {
 		return Rate{}, false
 	}
@@ -109,10 +115,9 @@ func rateOf(m map[string]Rate, model string) (Rate, bool) {
 			}
 		}
 	}
-	model = strings.TrimSuffix(model, "[1m]")
 	best, found := "", Rate{}
-	for k, r := range m { // a name the table writes longer (with its date): the shortest such, the same each time
-		if model != "" && strings.HasPrefix(k, model) && (r.In > 0 || r.Out > 0) && (best == "" || len(k) < len(best) || len(k) == len(best) && k < best) {
+	for k, r := range m { // a name the table writes with its date, not another version's: the first such, the same each time
+		if strings.HasPrefix(k, model) && dated.ReplaceAllString(k, "") == model && (r.In > 0 || r.Out > 0) && (best == "" || k < best) {
 			best, found = k, r
 		}
 	}
