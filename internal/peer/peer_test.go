@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -49,6 +50,40 @@ func TestFeedServedToPeersAtOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// What is written while a device asks for the heads reaches it: by them, or by the stream that goes on from their pos.
+func TestHeadsMissNothingWrittenMeanwhile(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	storetest.MustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "x"})
+	mux := New(s, dir).routes()
+	ctx, stop := context.WithTimeout(t.Context(), time.Second)
+	defer stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	for range 4 {
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				storetest.TryPost(s, "", "r1", "msg", fold.MsgBody{Text: "y"})
+			}
+		})
+	}
+	for ctx.Err() == nil {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/peer/heads", nil))
+		var out struct {
+			Pos   uint64
+			Heads map[string]map[string]uint64
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if had := out.Heads[journal.RoomID("r1")][s.OwnerKey()]; had < out.Pos {
+			stop()
+			t.Fatalf("the heads hold %d entries, the stream starts after %d", had, out.Pos)
+		}
+	}
 }
 
 // A dialer checks it reached the key it meant to before it pushes anything.

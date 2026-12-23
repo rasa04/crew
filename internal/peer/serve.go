@@ -103,13 +103,14 @@ func (n *Node) routes() *http.ServeMux {
 	// The heads answer is signed over the request's own signature, so the
 	// dialer knows it reached the key it meant to before pushing anything.
 	mux.HandleFunc("GET /peer/heads", func(w http.ResponseWriter, r *http.Request) {
+		pos := s.Pos() // before the heads: one written between the two is in both, the other way it would be in neither
 		heads := s.Heads()
 		carried := func(string) bool { return true }
 		if sc := scopeOf(r); sc != nil {
 			maps.DeleteFunc(heads, func(id string, _ map[string]uint64) bool { return sc.rooms[id] == "" })
 			carried = func(id string) bool { return sc.rooms[id] != "" }
 		}
-		out := map[string]any{"pos": s.Pos(), "heads": heads}
+		out := map[string]any{"pos": pos, "heads": heads}
 		if missing := s.MissingFiles(carried); len(missing) > 0 { // files a round failed to bring: the dialer puts those it has
 			out["missing"] = missing[:min(len(missing), peerBatch)]
 		}
