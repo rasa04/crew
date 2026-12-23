@@ -58,6 +58,20 @@ func TestCommandSaysWhyTheDaemonDidNotStart(t *testing.T) {
 	expect(t, "set CREW_HOME to a shorter folder", "rooms")
 }
 
+// CREW_HOME given relative to where the command runs: the daemon runs
+// elsewhere, and serves that folder all the same.
+func TestRelativeHome(t *testing.T) {
+	dir := home(t)
+	t.Chdir(dir)
+	t.Setenv("CREW_HOME", "data")
+	t.Cleanup(func() { stdout(t, func() error { return stopCmd(filepath.Join(dir, "data")) }) })
+	humanEnv(t)
+	expect(t, "hi", "send", "r", "hi")
+	if _, err := os.Stat(filepath.Join(dir, "data", "rooms")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // crew stop with no daemon up starts none, whose loops would run.
 func TestStopStartsNoDaemon(t *testing.T) {
 	dir := home(t)

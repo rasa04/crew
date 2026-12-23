@@ -128,6 +128,7 @@ func spawnDaemon(dir, log string) (<-chan error, error) {
 		return nil, err
 	}
 	defer logf.Close()
+	os.Setenv("CREW_HOME", dir) // relative here, or from no HOME at all, it would name another folder there
 	return platform.StartDetached(exe, []string{"serve"}, dir, logf)
 }
 

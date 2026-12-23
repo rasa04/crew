@@ -19,15 +19,18 @@ func Version() string {
 // Getenv reads CREW_<k>.
 func Getenv(k string) string { return os.Getenv("CREW_" + k) }
 
+// Home: Crew's folder, whole: the daemon runs in it, where a relative path
+// would name another one inside.
 func Home() string {
-	if d := Getenv("HOME"); d != "" {
-		return d
+	d := Getenv("HOME")
+	if d == "" {
+		h, _ := os.UserHomeDir()
+		d = filepath.Join(h, ".crew")
 	}
-	h, err := os.UserHomeDir()
-	if err != nil {
-		return ".crew"
+	if abs, err := filepath.Abs(d); err == nil {
+		return abs
 	}
-	return filepath.Join(h, ".crew")
+	return d
 }
 
 func started(cmd *exec.Cmd, err error) (<-chan error, error) {
