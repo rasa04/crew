@@ -8214,6 +8214,7 @@ document.addEventListener('keydown', e => {
 function route() {
   if (SHARED && !TREE) return;
   closeThread();
+  for (const b of document.querySelectorAll(':popover-open')) b.hidePopover(); // a question or a menu of the room left acts on the one open
   unmode(); room = pathRoom() || shareRoot; document.body.classList.remove('info');
   setView('chat'); // after the room is the new one: the old one's talk is not drawn on the way
   if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;

@@ -20,7 +20,7 @@ const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq)
 async function crew(t, {path = '/one', ...opt} = {}) {
   const d = {
     people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], seen: [], on: {}, slow: {},
-    rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, pinned: {}, watches: new Set(),
+    rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, pinned: {}, members: [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}], watches: new Set(),
   };
   const hold = {};
   d.hold = p => { hold[p] = []; };
@@ -28,13 +28,12 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   d.say = (room, from, kind, body) => { const v = entry(room, from, kind, body, 0); (d.rooms[room] ??= []).push(v); d.event(v); return v; };
   d.event = v => { for (const w of d.watches) w.write(`data: ${JSON.stringify(v)}\n\n`); };
   const open = es => es.filter(v => v.kind === 'ask' && !es.some(a => a.body.ask === v.id)).map(v => ({id: v.id, from: v.from, ts: v.ts, ...v.body}));
-  const members = r => [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}];
   const get = {
     '/api/whoami': () => ({name: 'me', names: ['me'], agents: ['ann', 'bob'], ui: d.ui}),
     '/api/rooms': () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1)?.ts || 0, topic: d.cards[name]?.topic, leases: 0, asks: 0, tasks: 0})),
     '/api/room': u => {
       const name = u.searchParams.get('name'), es = d.rooms[name], n = +u.searchParams.get('limit');
-      return es ? {name, members: members(name), card: d.cards[name] || {}, leases: [], asks: open(es), tasks: [], pinned: d.pinned[name] || [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
+      return es ? {name, members: d.members, card: d.cards[name] || {}, leases: [], asks: open(es), tasks: [], pinned: d.pinned[name] || [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
     },
     '/api/thread': u => { const es = d.rooms[u.searchParams.get('name')] || [], id = u.searchParams.get('id'); return es.some(v => v.id === id) ? es.filter(v => v.id === id || v.body.thread === id) : [404, {error: 'no entry'}]; },
     '/api/asks': () => d.asks, '/api/people': () => d.people, '/api/busy': () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null}),
@@ -336,4 +335,15 @@ test('a table keeps the | written as \\| in its cell', async t => {
   d.say('one', 'ann', 'msg', {text: '| cmd | what |\n|---|---|\n| `ls \\| wc` | counts |'});
   await page.locator('#log td').first().waitFor();
   assert.deepEqual(await page.locator('#log td').allTextContents(), ['ls | wc', 'counts']);
+});
+
+// «Take ann out?» asked in one room and left open on the way to another: its button would act there.
+test('a question asked over a button goes with its room', async t => {
+  const {d, page, go} = await crew(t);
+  await go('two', 'second words');
+  await page.evaluate(() => sure($('#archiveBtn'), 'sure?', null, 'yes', () => post('archive', {})));
+  await page.locator('#sure').waitFor();
+  await page.goBack();
+  await page.locator('#log').getByText('first words').waitFor();
+  await page.locator('#sure').waitFor({state: 'hidden', timeout: 1500});
 });
