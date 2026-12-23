@@ -364,6 +364,9 @@ func Ensure(home string) (string, error) {
 		return "", err
 	}
 	defer lock.Close()
+	if !have() || shellPath() == "" {
+		fmt.Fprintln(os.Stderr, "crew browser: downloading Playwright and its browser, once, for a few minutes")
+	}
 	if !have() {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 		defer cancel()
