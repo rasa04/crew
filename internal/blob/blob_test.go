@@ -22,6 +22,17 @@ func TestBlobNamesAndChecks(t *testing.T) {
 	if _, err := Put(dir, "a.txt", strings.NewReader("other"), ref.Sha); err == nil {
 		t.Fatal("bytes that do not match the hash were stored")
 	}
+	// a file cut short by a crash is whole again once it is sent again
+	p := Path(dir, ref.Sha+".png")
+	if err := os.Truncate(p, 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Put(dir, "Shot.PNG", strings.NewReader("png bytes"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); string(b) != "png bytes" {
+		t.Fatalf("left cut short: %q", b)
+	}
 }
 
 func TestPlacedPictures(t *testing.T) {

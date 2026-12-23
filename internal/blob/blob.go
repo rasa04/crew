@@ -125,7 +125,7 @@ func Put(dir, name string, r io.Reader, want string) (FileRef, error) {
 	}
 	ref.Type, _, _ = strings.Cut(ref.Type, ";")
 	p := Path(dir, File(ref.Sha, name))
-	if _, err := os.Stat(p); err == nil {
+	if st, err := os.Stat(p); err == nil && st.Size() == ref.Size { // one cut short by a crash is written whole
 		os.Chtimes(p, time.Time{}, time.Now()) // young again: gc leaves it to the entry about to name it
 		return ref, nil
 	}
