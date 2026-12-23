@@ -881,6 +881,8 @@ test('a skill the page gave to the builder runs only under its name', async ($, 
   expect(mayRun({ 'stand-reload': [] }, 'stand-reload', 'eva')).toBeUndefined() // an empty rule, as the daemon takes it: anyone
   expect(mayRun({ x: ['tester-?'] }, 'x', 'tester-2')).toBeUndefined() // the daemon's patterns: path.Match
   expect(mayRun({ x: ['*-builder'] }, 'x', 'eva')).toEqual(['*-builder'])
+  expect(mayRun({ x: ['tester-[^1]'] }, 'x', 'tester-2')).toBeUndefined() // all the testers but the first
+  expect(mayRun({ x: ['tester-[^1]'] }, 'x', 'tester-1')).toEqual(['tester-[^1]'])
   const ran: string[] = []
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'Skill' }, (_$, e) => { ran.push(String((e as { skill?: unknown }).skill)); return { result: { content: [{ type: 'text', text: 'ok' }] } } })

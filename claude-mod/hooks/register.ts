@@ -152,8 +152,8 @@ function warn($: EngineInterface, m: Mod, key: string, text: string) {
 // costs a tool call that much once in CACHE_MS, not every call its 15 s wait.
 const ASK_MS = 2_000, CACHE_MS = 30_000
 
-// glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class.
-const glob = (w: string) => new RegExp('^' + w.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$')
+// glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class, [^...] all but it.
+const glob = (w: string) => new RegExp('^' + w.replace(/(?<!\[)\^|[.+${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$')
 
 // mayRun: whether a Crew name, an agent doing role, may run a skill under
 // rules like builder (a role or a name) or tester* (no rule or an empty one, anyone).
