@@ -3470,7 +3470,9 @@ const PICTURE_ANSWER = ['↑ на картинке', '↑ in the picture']; // T
 // box's words as its answer (answering) only once picked there — «answer in the
 // box»: unpicked, the box writes messages, and a question come meanwhile takes nothing.
 let answering = null; // {id, from}: the question the box answers, picked by this human
-const forMe = to => !SHARED && (to.some(n => n === me || myNames.includes(n)) || to.includes('all')); // the person under another device's login too
+const isMe = n => n === me || myNames.includes(n); // the person under another device's login too
+const forMe = to => !SHARED && (to.some(isMe) || to.includes('all'));
+const oneWriter = (v, w) => !!v && (v.from === w.from || isMe(v.from) && isMe(w.from)); // as Crew takes an edit: its author's, from any device of theirs
 const placeholder = () => { // the box answering a question stays out, its field in sight, empty and unfocused too
   mainBox.text.dataset.ph = answering ? T.answerIn(shown(answering.from)) : mainBox.text.dataset.base || T.placeholder[0];
   $('#composer').classList.toggle('answering', !!answering);
@@ -3626,13 +3628,13 @@ function feedOf(st, pane = false) {
     const rs = replies[v.id];
     if (!node || !rs || pane) return;
     const faces = [...new Set(rs.map(r => r.from))].slice(0, 3).map(n => avatar(n, kindOf[n]));
-    const fresh = rs.filter(r => r.from !== me && r.ts > threadRead(v.id)).length; // said since this human last read it
+    const fresh = rs.filter(r => !isMe(r.from) && r.ts > threadRead(v.id)).length; // said since this human last read it
     const b = el('button', 'threadLink' + (fresh ? ' new' : ''), el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), fresh ? el('span', 'fresh', T.freshReplies(fresh)) : null, el('span', 'at', when(rs.at(-1).ts)));
     b.type = 'button';
     b.onclick = () => openThread(v.id);
     node.querySelector('.bubble').append(b);
   };
-  for (const v of st.entries) if (v.kind === 'msg' && v.body.edits && byId.get(v.body.edits)?.from === v.from) (edits[v.body.edits] ??= []).push(v);
+  for (const v of st.entries) if (v.kind === 'msg' && v.body.edits && oneWriter(byId.get(v.body.edits), v)) (edits[v.body.edits] ??= []).push(v);
   const items = [];
   let prevDay = '', prev = null, reports = {}; // a loop → its newest report while no one else spoke since
   const taken = {}; // res\0holder → the line of its take, to fold the release into it
@@ -3696,7 +3698,7 @@ function feedOf(st, pane = false) {
     let node = null;
     switch (v.kind) {
       case 'msg': {
-        if (inThread(v) || answerPics.has(v) || b.edits && byId.get(b.edits)?.from === v.from) break; // in its thread; in its answer; in the message it edits
+        if (inThread(v) || answerPics.has(v) || b.edits && oneWriter(byId.get(b.edits), v)) break; // in its thread; in its answer; in the message it edits
         const eds = edits[v.id];
         if (eds) v = {...v, body: {...b, text: eds.at(-1).body.text}}; // copied and quoted as it reads now
         const loop = kindOf[v.from] === 'loop', older = loop && reports[v.from];

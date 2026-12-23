@@ -459,6 +459,20 @@ test('the bars of the phone take the theme picked', async t => {
   assert.equal(await bar(), '#151515');
 });
 
+// The same person writes under another login on their other device: the feed took the edit made there for a line of its own.
+test("a message edited on the writer's other device reads as edited", async t => {
+  const {d, page, go} = await crew(t);
+  d.on['/api/whoami'] = () => ({name: 'me', names: ['me', 'mine-too'], agents: ['ann', 'bob'], ui: d.ui});
+  const v = d.say('two', 'me', 'msg', {text: 'with a typo'});
+  d.say('two', 'mine-too', 'msg', {text: 'put right', edits: v.id});
+  d.say('two', 'ann', 'msg', {text: 'not hers to edit', edits: v.id});
+  await page.reload();
+  await go('two', 'put right');
+  assert.equal(await page.locator('#log li.msg').count(), 3);
+  assert.equal(await page.locator('#log').getByText('with a typo').count(), 0);
+  assert.equal(await page.locator(`#log li[data-id="${v.id}"]`).getByText('put right').count(), 1);
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
