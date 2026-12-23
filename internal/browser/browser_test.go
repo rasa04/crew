@@ -28,6 +28,10 @@ func sandbox(t *testing.T) (crew func(args ...string) (string, error), home stri
 	}
 	t.Parallel() // a home, a browser and a port of its own each
 	home = t.TempDir()
+	t.Cleanup(func() { // a browser that answers no more still writes its profile down for a moment: TempDir's own removal, tried once, failed the test
+		for end := time.Now().Add(10 * time.Second); os.RemoveAll(home) != nil && time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		}
+	})
 	exe := filepath.Join(t.TempDir(), "crew")
 	if out, err := exec.Command("go", "build", "-o", exe, "../../cmd/crew").CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
