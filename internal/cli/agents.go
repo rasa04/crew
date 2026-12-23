@@ -241,6 +241,9 @@ func agentsCmd(c *client.Client, as string, pos []string) error {
 		if err != nil {
 			return err
 		}
+		for k, v := range f { // the word the help and the refusals say
+			f[k] = strings.TrimSuffix(v, ":none")
+		}
 		if o, ok := f["off"]; ok { // off=tester:WebFetch,WebSearch
 			role, ts, _ := strings.Cut(o, ":")
 			p.Off = map[string][]string{role: append([]string{}, list(ts)...)}

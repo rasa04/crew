@@ -145,7 +145,7 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	}{{q.Models, &p.Models, models}, {q.Efforts, &p.Efforts, efforts}, {q.Named, &p.Named, models}, {q.NamedEfforts, &p.NamedEfforts, efforts}} { // a name is checked as a role is: a handle of the same shape
 		for role, v := range x.got {
 			if !settable(role) || v != "" && !slices.Contains(x.kinds, v) {
-				return p, fmt.Errorf("%s=%s: an agents' role and one of %v, or none to give it its own", role, v, x.kinds)
+				return p, fmt.Errorf("%s=%s: an agent or a role and one of %v, or none for what it had", role, v, x.kinds)
 			}
 		}
 		if len(x.got) > 0 {

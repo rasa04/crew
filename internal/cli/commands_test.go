@@ -305,6 +305,9 @@ func TestAgentsCommand(t *testing.T) {
 	expect(t, "what agents start on is the human's", "agents", "named=eva:sonnet", "model=sonnet", "--as", "orchestrator")
 	expect(t, `"eva":"sonnet"`, "agents", "named=eva:sonnet", "--as", "orchestrator")
 	expect(t, `"eva":"sonnet"`, "agents") // reading is anyone's
+	if got := run(t, "agents", "named=eva:none", "--as", "orchestrator"); !strings.HasPrefix(got, "{") || strings.Contains(got, `"eva":"sonnet"`) {
+		t.Errorf("named=eva:none: %s", got)
+	}
 }
 
 // How a participant is shown: the human sets an agent's look and role from a terminal; an agent's shell does
