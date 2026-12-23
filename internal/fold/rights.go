@@ -8,9 +8,8 @@ package fold
 // crew mod skills. Each save is a version, dated, traded with the person's
 // other devices as people.json is: an agent's card or lease entry, written on
 // any of them, folds only if the version in force at its time lets it.
-// ponytail: roles have no history: an entry is judged by its author's role as
-// people.json has it when its room folds; date roles if one changed under
-// older entries matters.
+// ponytail: roles have no dates: an entry stands if any role its author has or
+// had lets it (Person.Had); date them if a role given later must not.
 
 import (
 	"bytes"
