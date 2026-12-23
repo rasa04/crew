@@ -1795,3 +1795,26 @@ func TestMembersInOneOrder(t *testing.T) {
 		}
 	}
 }
+
+// Who the human removed, and how far each name read, in a file that does not
+// parse: it goes aside with a word in the log, as every settings file does,
+// not written over unseen.
+func TestBrokenStateFilesGoAside(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []string{"dropped.json", "waits.json"} {
+		os.WriteFile(filepath.Join(dir, f), []byte(`{"bot": tr`), 0o600)
+	}
+	s := openTest(t, dir)
+	s.Join("bot")
+	if err := s.Drop("bot"); err != nil { // writes dropped.json
+		t.Fatal(err)
+	}
+	if err := s.SaveWaits(); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"dropped.json.bad", "waits.json.bad"} {
+		if b, _ := os.ReadFile(filepath.Join(dir, f)); string(b) != `{"bot": tr` {
+			t.Errorf("%s: %q, want what the broken file held", f, b)
+		}
+	}
+}

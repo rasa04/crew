@@ -18,6 +18,7 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // PostReq is a write request. As names a local identity; empty means the human.
@@ -95,9 +96,7 @@ func Open(dir string, t Trust) (*Store, error) {
 		left:    map[string]bool{},
 		dropped: map[string]bool{},
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "dropped.json")); err == nil {
-		json.Unmarshal(b, &s.dropped)
-	}
+	platform.LoadJSON(filepath.Join(dir, "dropped.json"), &s.dropped)
 	if err := s.loadKeys(); err != nil {
 		return nil, err
 	}

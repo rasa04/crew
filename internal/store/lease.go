@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"log"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"time"
@@ -219,9 +218,7 @@ func (s *Store) KeepWaits(ctx context.Context, every time.Duration) {
 // date.
 func (s *Store) loadWaits() {
 	var w waits
-	if b, err := os.ReadFile(filepath.Join(s.dir, "waits.json")); err == nil {
-		json.Unmarshal(b, &w)
-	}
+	platform.LoadJSON(filepath.Join(s.dir, "waits.json"), &w)
 	maps.Copy(s.mailbox, w.Mailbox)
 	maps.Copy(s.heard, w.Heard)
 	maps.Copy(s.heardAt, w.HeardAt)
