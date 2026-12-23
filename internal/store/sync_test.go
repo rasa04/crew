@@ -1102,6 +1102,9 @@ func TestGuestLooksLikeNoOneHere(t *testing.T) {
 	if err := h.Admit("r", "carol", key("d"), "bobbot", key("c")); err == nil {
 		t.Error("another guest took bob's agent for theirs")
 	}
+	if err := h.Admit("r", "bob", key("b"), "bobcaps", key("B")); err == nil {
+		t.Error("a key let in twice, in capitals as another's: on a disk that knows no case the two feeds are one file")
+	}
 	if err := h.Admit("r", "bob", key("b"), "bobbot2", key("e")); err != nil {
 		t.Errorf("a second agent of a guest's: %v", err)
 	}

@@ -196,6 +196,7 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 	}
 	key := func(i int) (string, error) {
 		pub, err := arg(i)
+		pub = strings.ToLower(pub)
 		if err == nil && !journal.IsHexID(pub, 64) {
 			err = errors.New("a key is 64 hex characters, see `crew peer` on the other device")
 		}

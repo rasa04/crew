@@ -286,8 +286,10 @@ func RoomID(name string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// IsHexID: an id or a key of n digits as Crew writes it, in small letters: in capitals the same key would be another
+// author, whose feed is the same file on a disk that knows no case.
 func IsHexID(s string, n int) bool {
-	if len(s) != n {
+	if len(s) != n || s != strings.ToLower(s) {
 		return false
 	}
 	_, err := hex.DecodeString(s)
