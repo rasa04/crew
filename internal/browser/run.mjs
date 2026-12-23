@@ -93,6 +93,12 @@ page.setDefaultTimeout(15000);
 // A headless tab found hidden (document.visibilityState) has its timers held to 1 s: a panel's slide and its handlers
 // lag seconds behind what the DOM shows. Focus emulation makes it visible again.
 await ctx.newCDPSession(page).then(s => s.send('Emulation.setFocusEmulationEnabled', {enabled: true})).catch(() => {});
+// Playwright answers the page's alert and confirm «no» by itself and says nothing: a click that asked first did nothing, and read as ok.
+page.on('dialog', d => {
+  if (d.type() === 'beforeunload') return d.accept().catch(() => {}); // as Playwright does with no one listening
+  console.error(`crew browser: the page asked (${d.type()}): «${d.message().slice(0, 300)}», dismissed`);
+  return d.dismiss().catch(() => {});
+});
 const js = expr => page.evaluate(expr);
 // TARGET's visible elements; text=Words: those whose text has the words, any case.
 const all = t => (t.startsWith('text=') ? page.getByText(t.slice(5).trim()) : page.locator(t)).filter({visible: true});
@@ -248,9 +254,11 @@ const step = async (cmd, a, b, rest = []) => {
       // Back at the page's load, or once its DOM is in and the page goes quiet: a page's load event may never come
       // (a request of its own that hangs), and waiting for it cost every visit 30 s.
       const end = Date.now() + 8000, left = () => Math.max(1, end - Date.now());
-      let loaded = false;
+      let loaded = false, moved = false;
       page.once('load', () => { loaded = true; });
-      await page.goto(a, {waitUntil: 'domcontentloaded', timeout: 8000}).catch(e => { if (e.name !== 'TimeoutError') throw e; });
+      page.on('framenavigated', f => { moved ||= f === page.mainFrame(); });
+      const got = await page.goto(a, {waitUntil: 'domcontentloaded', timeout: 8000}).catch(e => { if (e.name !== 'TimeoutError') throw e; });
+      if (!got && !moved) throw new Error(`${a} gave no answer in 8 s: the page is still ${page.url()}`); // the next steps would read the old page as the new one
       await page.waitForLoadState('load', {timeout: Math.min(left(), 3000)}).catch(() => {});
       // With no load event, wait for the page to go quiet — complete, or no new resource for half a second — within the same 8 s.
       if (!loaded) {
@@ -258,11 +266,14 @@ const step = async (cmd, a, b, rest = []) => {
           const tick = () => { const m = performance.getEntriesByType('resource').length; if (m !== n) { n = m; at = Date.now(); }
             document.readyState === 'complete' || Date.now() - at >= 500 || Date.now() - t0 >= ${left()} ? done() : setTimeout(tick, 100); }; tick(); })`).catch(() => {});
       }
-      return page.url();
+      return page.url() + (got?.status() >= 400 ? ` (HTTP ${got.status()})` : '');
     }
     case 'click': return b ? await clickUntil(a, b, +(rest[0] || 3)) : await click(a);
     case 'fill': await fill(a, b ?? ''); return;
-    case 'fillpw': await fill(a, process.env.PW ?? ''); return;
+    case 'fillpw':
+      if (!process.env.PW) throw new Error('$PW is empty: nothing typed');
+      await fill(a, process.env.PW);
+      return;
     case 'key':
       if (!KEYS.includes(a)) throw new Error(`key: one of ${KEYS}`);
       await page.keyboard.press(a);

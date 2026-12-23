@@ -339,11 +339,22 @@ func ls(home string) error {
 	return nil
 }
 
+// opensRe: a command that needs no page open before it.
+var opensRe = regexp.MustCompile(`^(run --dry |(run\s+)?(nav|cookies|xhr on|xhr off)\b)`)
+
 // Run: a page command or a run of steps in the profile's browser, started if it is not up.
 func Run(home, name string, args []string) error {
+	which := func() []byte {
+		b, _ := os.ReadFile(filepath.Join(profileDir(home, name), "DevToolsActivePort"))
+		return b
+	}
+	was := which()
 	port, err := Up(home, name, "")
 	if err != nil {
 		return err
+	}
+	if !bytes.Equal(was, which()) && !opensRe.MatchString(strings.Join(args, " ")) { // it fell, or 3 h passed: the page the agent goes on from is gone
+		fmt.Fprintf(os.Stderr, "crew browser: the browser of profile %s was not up: a new one is on a blank page, the logins kept: open your page first (nav)\n", name)
 	}
 	js := filepath.Join(root(home), "run.mjs")
 	if b, _ := os.ReadFile(js); !slices.Equal(b, runJS) {

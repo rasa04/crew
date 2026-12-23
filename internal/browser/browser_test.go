@@ -325,6 +325,43 @@ func TestXhrOnAgain(t *testing.T) {
 	}
 }
 
+// A step that did not do its thing says so: each of these read as done, and the agent went on from the page it was not on.
+func TestStepsSayWhatDidNotHappen(t *testing.T) {
+	crew, _ := sandbox(t)
+	hang := make(chan bool)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		switch r.URL.Path {
+		case "/hangs":
+			<-hang
+		case "/broken":
+			w.WriteHeader(http.StatusBadGateway)
+		}
+		io.WriteString(w, `<input id=p><button onclick="confirm('Delete it?')">Delete</button>`)
+	}))
+	defer srv.Close()
+	defer close(hang)
+	defer crew("down")
+	if out, err := crew("text"); err != nil || !strings.Contains(out, "a new one is on a blank page") {
+		t.Errorf("a browser started anew under a step: %v %s", err, out)
+	}
+	if out, err := crew("nav", srv.URL+"/"); err != nil || strings.TrimSpace(out) != srv.URL+"/" {
+		t.Fatalf("a page: %v %s", err, out)
+	}
+	if out, err := crew("click", "text=Delete"); err != nil || !strings.Contains(out, "the page asked (confirm): «Delete it?», dismissed") {
+		t.Errorf("a click that asked: %v %s", err, out)
+	}
+	if out, err := crew("fillpw", "#p"); err == nil || !strings.Contains(out, "$PW is empty") {
+		t.Errorf("a password not set: %v %s", err, out)
+	}
+	if out, err := crew("nav", srv.URL+"/broken"); err != nil || !strings.Contains(out, "/broken (HTTP 502)") {
+		t.Errorf("a server's error: %v %s", err, out)
+	}
+	if out, err := crew("nav", srv.URL+"/hangs"); err == nil || !strings.Contains(out, "/hangs gave no answer in 8 s: the page is still "+srv.URL+"/broken") {
+		t.Errorf("a server that does not answer: %v %s", err, out)
+	}
+}
+
 // Help and a word that is no step start no browser: one asked for help stood half an hour on the profile human.
 func TestHelpStartsNoBrowser(t *testing.T) {
 	t.Setenv("PATH", "") // no Node: a start would say so
