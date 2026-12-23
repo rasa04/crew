@@ -188,6 +188,10 @@ func (f *Fold) Apply(r *Rec) {
 	if (r.Kind == "card" || r.Kind == "lease" || r.Kind == "wait" || r.Kind == "room") && f.Other[r.Author] && !f.hostSide(room, r.Author) {
 		return
 	}
+	// So on the guest's own device: a lease of theirs, held here alone, would be a stand taken twice (applyCard: the card).
+	if (r.Kind == "lease" || r.Kind == "wait") && f.guestRoom(room) && !f.hostSide(room, r.Author) {
+		return
+	}
 	if !Service(r.Kind) {
 		delete(room.Muted, r.Author)            // writing in a room is coming back to it
 		if r.Kind == "msg" || r.Kind == "ask" { // so for a room put away; others' work there is not, nor an answer, given from anywhere
@@ -369,6 +373,9 @@ func (f *Fold) applyCard(room *Room, r *Rec) {
 			}
 		}
 		for k, v := range b.Fields {
+			if k != "folder" && f.guestRoom(room) && !f.hostSide(room, r.Author) {
+				continue
+			}
 			if cur, ok := room.Card[k]; !ok || journal.Newer(r.Lamport, r.Author, cur.Lamport, cur.Author) {
 				c := Card{Val: v, Lamport: r.Lamport, Author: r.Author, Since: r.TS, At: r.TS, By: f.Names[r.Author]}
 				if ok && cur.Val != "" && v != "" && stateWord(cur.Val) == stateWord(v) {
@@ -461,6 +468,9 @@ func (f *Fold) RefoldGuests() {
 	}
 	clear(f.refold)
 }
+
+// guestRoom: the room is another person's, joined by their invite.
+func (f *Fold) guestRoom(room *Room) bool { return room != nil && f.Hosts[room.ID] != "" }
 
 // hostSide: the key is the invite's host's in a room this device joined by
 // one: theirs, their agent's, or one they vouched for as their own.

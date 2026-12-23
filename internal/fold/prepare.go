@@ -73,11 +73,43 @@ func (f *Fold) Prepare(id *Ident, kind, roomName string, body json.RawMessage, n
 	if prepare == nil {
 		return nil, nil, fmt.Errorf("unsupported kind %q", kind)
 	}
+	if err := f.AsGuest(room, id, kind); err != nil {
+		return nil, nil, err
+	}
 	b, err := prepare(f, write{id: id, kind: kind, name: name, room: room, body: body, now: now})
 	if err != nil {
 		return nil, nil, err
 	}
 	return room, b, nil
+}
+
+// AsGuest: why a write to a room joined by invite would reach no one there: its card and leases are its host's, and
+// their Crew takes the words of this device's person and of the agents they let in alone.
+func (f *Fold) AsGuest(room *Room, id *Ident, kind string) error {
+	if !f.guestRoom(room) {
+		return nil
+	}
+	if kind == "lease" {
+		return f.theirs(room)
+	}
+	if id.Kind == "human" {
+		return nil
+	}
+	in := room.Members[id.Pub] // before the host's own word on it has come
+	for _, r := range room.Log {
+		var b MemberBody
+		if r.Kind == "member" && r.Author == f.Hosts[room.ID] && json.Unmarshal(r.Body, &b) == nil && b.Pub == id.Pub {
+			in = !b.Left
+		}
+	}
+	if !in {
+		return fmt.Errorf("%s is %s's room, and %s is not let in there: ask them for an invite for it", room.Name, f.Name(f.Hosts[room.ID]), id.Name)
+	}
+	return nil
+}
+
+func (f *Fold) theirs(room *Room) error {
+	return fmt.Errorf("%s is %s's room: its card and leases are theirs. Talk, ask and answer there; what is yours to lease, lease in a room of your own", room.Name, f.Name(f.Hosts[room.ID]))
 }
 
 // A write is what a kind's prepare checks: who writes, of which kind, to
@@ -98,6 +130,9 @@ func (f *Fold) prepareAnswer(id *Ident, roomName string, raw json.RawMessage) (*
 	}
 	room, a, err := f.findAsk(roomName, b.Ask)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := f.AsGuest(room, id, "answer"); err != nil {
 		return nil, nil, err
 	}
 	if a.AnsweredBy != "" {
@@ -273,6 +308,9 @@ func (f *Fold) prepareCard(w write) (any, error) {
 	}
 	if len(b.Fields) == 0 {
 		return nil, errors.New("no card fields")
+	}
+	if _, filed := b.Fields["folder"]; f.guestRoom(w.room) && !(filed && len(b.Fields) == 1 && w.id.Kind == "human") { // where it lies in their own list is the guest's
+		return nil, f.theirs(w.room)
 	}
 	if w.room == nil && w.id.Kind != "human" && w.id.Name != "orchestrator" { // a card is a room's: an agent's would open one for a ticket no task is on
 		return nil, fmt.Errorf("no room %q: an agent writes the card of a room there is; a task's room is opened by the human or the orchestrator", w.name)

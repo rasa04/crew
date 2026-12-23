@@ -146,8 +146,7 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.Host(pd.Room, pd.Pub) // before anything of theirs comes: their word on their side counts
-	if err := s.Enter(agent, []string{pd.Room}); err != nil {
+	if err := s.Host(pd.Room, pd.Pub, agent); err != nil { // before anything of theirs comes: their word on their side counts
 		return "", err
 	}
 	n.dial(pd)

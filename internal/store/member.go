@@ -113,15 +113,16 @@ func (s *Store) Hostable(roomName, pub string) error {
 	return nil
 }
 
-// Host records that a room is another person's, joined by their invite: what
-// their key says there of who is on their side counts.
-func (s *Store) Host(roomName, pub string) {
+// Host records that a room is another person's, joined by their invite with
+// this agent: what their key says there of who is on their side counts.
+func (s *Store) Host(roomName, pub, agent string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.fold.Hosts[journal.RoomID(roomName)] = pub
 	if room := s.fold.Rooms[journal.RoomID(roomName)]; room != nil {
 		s.fold.Rebuild(room)
 	}
+	return s.enter(agent, []string{roomName}, true)
 }
 
 // AddDevice counts a key as another device of this person's from now on, as
@@ -205,6 +206,11 @@ func (s *Store) refold(at int64, by func(*fold.Rec) bool) {
 func (s *Store) Enter(name string, rooms []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.enter(name, rooms, false)
+}
+
+// enter: Enter with s.mu held; invited by the host of these rooms.
+func (s *Store) enter(name string, rooms []string, invited bool) error {
 	id := s.fold.Idents[name]
 	if id == nil || id == s.fold.Owner {
 		return fmt.Errorf("%q is not an agent of this device", name)
@@ -218,6 +224,11 @@ func (s *Store) Enter(name string, rooms []string) error {
 				return err
 			}
 			if room, err = s.createRoom(rn, id); err != nil {
+				return err
+			}
+		}
+		if !invited {
+			if err := s.fold.AsGuest(room, id, "member"); err != nil {
 				return err
 			}
 		}

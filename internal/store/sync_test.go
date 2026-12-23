@@ -1008,7 +1008,7 @@ func TestHostVouchesForItsOtherDevices(t *testing.T) {
 	}
 	t.Cleanup(func() { g.Close() })
 	ga, _ := g.Join("ga")
-	g.Enter("ga", []string{"r"})
+	g.Host("r", h.fold.Owner.Pub, "ga")
 	pc.Join("pcbot")
 	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "from the pc", To: []string{"all"}})
 	mustPost(t, pc, "pcbot", "r", "card", fold.CardBody{Fields: map[string]string{"branch": "pc"}})
@@ -1123,7 +1123,7 @@ func TestHostSpeaksAsNoOneOfTheGuests(t *testing.T) {
 	}
 	t.Cleanup(func() { g.Close() })
 	g.Join("ga")
-	g.Enter("ga", []string{"r"})
+	g.Host("r", h.fold.Owner.Pub, "ga")
 	mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "the room"})
 	if _, err := h.append(h.fold.Room("r"), h.fold.Owner, "member", fold.MemberBody{Pub: x.fold.Owner.Pub, Name: "Bob", Kind: "human"}); err != nil {
 		t.Fatal(err)

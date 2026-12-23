@@ -266,11 +266,19 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	}
 	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.Store, "r1"), "hello bob") })
 	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
-	storetest.MustPost(t, b.Store, "bobbot", "r1", "lease", fold.LeaseBody{Res: "main4", Op: "take", TTL: 600})
-	storetest.Eventually(t, "bobbot's words on alice's", func() bool {
-		t := storetest.Texts(a.Store, "r1")
-		return strings.Contains(t, "hi from bobbot") && strings.Contains(t, "lease:")
-	})
+	storetest.Eventually(t, "bobbot's words on alice's", func() bool { return strings.Contains(storetest.Texts(a.Store, "r1"), "hi from bobbot") })
+	// What would reach no one is refused as it is written: alice's card and leases, and an agent of bob's she let in not.
+	b.Store.Join("second")
+	for as, body := range map[string]any{"bobbot": fold.LeaseBody{Res: "main4", Op: "take", TTL: 600}, "": fold.CardBody{Fields: map[string]string{"branch": "bob's"}}, "second": fold.MsgBody{Text: "me too"}} {
+		kind := map[string]string{"bobbot": "lease", "": "card", "second": "msg"}[as]
+		if _, err := storetest.TryPost(b.Store, as, "r1", kind, body); err == nil || !strings.Contains(err.Error(), "alice's room") {
+			t.Errorf("%s of %q in alice's room: %v", kind, as, err)
+		}
+	}
+	storetest.MustPost(t, b.Store, "", "r1", "card", fold.CardBody{Fields: map[string]string{"folder": "bob's"}}) // where it lies in his list
+	if err := b.Store.Enter("second", []string{"r1"}); err == nil {
+		t.Error("an agent alice did not let in entered her room")
+	}
 	if storetest.Texts(a.Store, "own") != "" || storetest.Texts(b.Store, "secret") != "" {
 		t.Fatalf("other rooms crossed: alice has %q, bob has %q", storetest.Texts(a.Store, "own"), storetest.Texts(b.Store, "secret"))
 	}
