@@ -107,6 +107,7 @@ Usage:
   crew version                              the build this command is
 
 Writes go out as the local human unless --as NAME or CREW_AS names a joined agent.
+-- ends the flags: crew send ROOM -- TEXT, for a TEXT that starts with --.
 Task states: submitted, working, input-required, completed, failed, canceled.
 Data lives in $CREW_HOME or ~/.crew.`
 
@@ -123,9 +124,9 @@ type command struct {
 }
 
 // call is a command line as Run reads it: the command's name, its
-// positionals and flags, what follows "--" (a command of its own, not ours
-// to parse) and the data directory; past the dial, the daemon's client and
-// whom a write goes out as.
+// positionals and flags, for on and loop what follows "--" (a command of its
+// own, not ours to parse) and the data directory; past the dial, the daemon's
+// client and whom a write goes out as.
 type call struct {
 	name string
 	pos  []string
@@ -412,6 +413,9 @@ func Run(args []string) error {
 		if k != "as" && !slices.Contains(cmd.flags, k) { // a typo of --until must not start a loop that never stops
 			return fmt.Errorf("crew %s takes no --%s; see crew help", x.name, k)
 		}
+	}
+	if x.name != "on" && x.name != "loop" { // the two that run what follows "--"; for the rest it only ends the flags
+		x.pos, x.tail = append(x.pos, x.tail...), nil
 	}
 	x.dir = platform.Home()
 	if cmd.local {

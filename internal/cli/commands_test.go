@@ -312,3 +312,11 @@ func TestPersonCommand(t *testing.T) {
 	expect(t, "eva's role changes on the page", "person", "eva", "role=builder")
 	expect(t, "", "person", "eva", "display=Eve") // its look is its own to change
 }
+
+// Past "--" there are no flags, only words: a message lost all of them, and one that starts with -- could not be sent.
+func TestTextPastTwoDashes(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, ": run it with --all now", "send", "r", "run it", "--", "with", "--all", "now")
+	expect(t, ": --all breaks it", "send", "r", "--", "--all breaks it")
+}
