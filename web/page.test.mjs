@@ -372,3 +372,14 @@ test('another room opens on its newest pin', async t => {
   await page.locator('#pinbar').getByText('two pin').waitFor();
   assert.match(await page.locator('#pinbar').innerText(), /two pin 2/);
 });
+
+test('a person who is no agent is not called inactive', async t => {
+  const {d, page} = await crew(t);
+  d.members.push({name: 'carl', kind: 'human'});
+  d.say('one', 'carl', 'msg', {text: 'a guest here'});
+  await page.locator('#log li.msg[data-from=carl] .av').hover();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator('#tip.on').count(), 0);
+  await page.locator('#log li.msg[data-from=ann] .av').hover();
+  await page.locator('#tip.on').getByText('Inactive', {exact: false}).waitFor();
+});

@@ -3628,7 +3628,7 @@ function feedOf(st, pane = false) {
     if (!mine) {
       const av = avatar(v.from, kind, true);
       if (live.has(v.from)) av.classList.add('live'); // a running loop's wheel turns here too
-      li.append(taggable(av, v.from));
+      li.append(ctxTip(taggable(av, v.from), SHARED || kind === 'human' || kind === 'loop' ? '' : v.from)); // what its agent is up to; of a person or a loop Crew knows no such thing
     }
     if (cont) { // the run's avatar and tail move down to its newest message
       const last = items[items.length - 1];
@@ -4272,7 +4272,6 @@ function diffWords(a, b) {
 function taggable(node, name) {
   if (SHARED || name === me) return node;
   node.classList.add('tag');
-  if (node.classList.contains('av')) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)]; // what its agent is up to
   node.onclick = e => { if (!e.target.closest('a, button')) mention(name); };
   return node;
 }
