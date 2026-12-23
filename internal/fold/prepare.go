@@ -543,37 +543,23 @@ func (f *Fold) refuse(w write, what string, rule func(Rights) []string) error {
 	return f.forbids(w.id.Kind, w.id.Name, what, rule, math.MaxInt64, w.now)
 }
 
-// tagged: the names a text tags. Lines in quotes and code are someone else's
-// words or the machine's, and an @word near no name ('@return' in a pasted
-// docblock) is no tag; one a letter off a name is a typo, refused with the name.
+// tagged: the names a text tags. An @word near no name ('@return' in a pasted docblock) is no tag; one a letter off a
+// name is a typo, refused with the name.
 func (f *Fold) tagged(text string) ([]string, error) {
 	var out []string
-	fence := false
-	for l := range strings.SplitSeq(text, "\n") {
-		t := strings.TrimSpace(l)
-		if strings.HasPrefix(t, "```") {
-			fence = !fence
+	for _, n := range Mentions(text) {
+		if n == "all" || f.Known(n) {
+			out = append(out, n)
 			continue
 		}
-		if fence || strings.HasPrefix(t, ">") {
-			continue
-		}
-		for _, n := range Mentions(codeSpanRe.ReplaceAllString(l, "")) {
-			if n == "all" || f.Known(n) {
-				out = append(out, n)
-				continue
-			}
-			for _, k := range f.KnownNames() {
-				if near(n, k) {
-					return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
-				}
+		for _, k := range f.KnownNames() {
+			if near(n, k) {
+				return nil, fmt.Errorf("unknown recipient %q; did you mean %s?", n, k)
 			}
 		}
 	}
 	return out, nil
 }
-
-var codeSpanRe = regexp.MustCompile("`[^`]*`")
 
 // near: the same name but for case or one letter.
 func near(a, b string) bool {
@@ -599,15 +585,58 @@ func near(a, b string) bool {
 }
 
 // Mentions pulls @names out of a text; trailing dots and dashes are
-// punctuation, and an address like user@host is not a mention.
+// punctuation, and an address like user@host is not a mention. Lines in quotes
+// and code are someone else's words or the machine's, and a link's address is
+// an address: what the page shows as one of these (md, rich) tags no one, the
+// rest does.
 func Mentions(text string) []string {
 	var out []string
-	for _, m := range MentionRe.FindAllStringSubmatch(text, -1) {
-		if n := strings.TrimRight(m[1], ".-_"); n != "" {
-			out = append(out, n)
+	fence := "" // what opened the code block the line is in
+	for l := range strings.SplitSeq(text, "\n") {
+		t := strings.TrimSpace(l)
+		rest := strings.TrimLeft(t, "`")
+		ticks := t[:len(t)-len(rest)]
+		switch {
+		case fence != "":
+			if rest == "" && len(ticks) >= len(fence) {
+				fence = ""
+			}
+			continue
+		case len(ticks) > 2 && !strings.Contains(rest, "`"): // ```a command``` with words after it opens nothing
+			fence = ticks
+			continue
+		case strings.HasPrefix(t, ">"):
+			continue
+		}
+		for _, m := range MentionRe.FindAllStringSubmatch(urlRe.ReplaceAllString(uncoded(l), " "), -1) {
+			if n := strings.TrimRight(m[1], ".-_"); n != "" {
+				out = append(out, n)
+			}
 		}
 	}
 	return out
+}
+
+var (
+	urlRe   = regexp.MustCompile(`https?://[^\s<>()\]]+`)
+	ticksRe = regexp.MustCompile("`+")
+)
+
+// uncoded is a line without its code spans: from a run of backticks to the next one as long.
+func uncoded(l string) string {
+	runs := ticksRe.FindAllStringIndex(l, -1)
+	var out strings.Builder
+	from := 0
+	for len(runs) > 0 {
+		open := runs[0]
+		runs = runs[1:]
+		i := slices.IndexFunc(runs, func(r []int) bool { return r[1]-r[0] == open[1]-open[0] })
+		if i >= 0 {
+			out.WriteString(l[from:open[0]] + " ")
+			from, runs = runs[i][1], runs[i+1:]
+		}
+	}
+	return out.String() + l[from:]
 }
 
 func strict(raw json.RawMessage, v any) error {

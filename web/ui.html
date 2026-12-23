@@ -2801,22 +2801,22 @@ setInterval(() => {
 // nothing is parsed as HTML — so a message cannot inject markup.
 // rich renders one line: `code`, [links](https://…), bare URLs, **bold**,
 // *italic*, _italic_, ~~strike~~ and @mentions.
-const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)|!\[([^\]\n]*)\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
+const INLINE = /(?<!`)(`+)(?!`)([\s\S]*?[^`])\1(?!`)|\[([^\]\n]+)\]\(((?:https?:\/\/|mailto:)[^\s)]+)\)|(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]»])|\*\*(?=\S)([\s\S]*?\S)\*\*|~~(?=\S)([\s\S]*?\S)~~|(?<![\w*])\*(?=\S)([^*]*?\S)\*(?![\w*])|(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)|(?<![A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)|!\[[^\]\n]*\]\(([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?)\)/g;
 function rich(text) {
   const f = document.createDocumentFragment(), re = new RegExp(INLINE.source, 'g');
   let last = 0, m;
   while ((m = re.exec(text))) {
-    let at = m.index, node;
+    const at = m.index;
+    let node;
     if (m[1] !== undefined) node = el('code', '', m[2]);
     else if (m[3] !== undefined) node = ticketLink(m[4], m[3]) || link(m[4], rich(m[3]));
     else if (m[5] !== undefined) node = ticketLink(m[5]) || link(m[5], urlLabel(m[5]), true);
     else if (m[6] !== undefined) node = el('strong', '', rich(m[6]));
     else if (m[7] !== undefined) node = el('s', '', rich(m[7]));
     else if (m[8] !== undefined || m[9] !== undefined) node = el('em', '', rich(m[8] ?? m[9]));
-    else if (m[13] !== undefined) node = placed(m[13], m[0]);
+    else if (m[11] !== undefined) node = placed(m[11], m[0]);
     else { // a mention; trailing dots and dashes are punctuation
-      at += m[10].length;
-      const name = m[11].replace(/[._-]+$/, '');
+      const name = m[10].replace(/[._-]+$/, '');
       const who = name === 'all' || !members.length || members.some(x => x.name === name); // '@return' in code tags nobody
       node = who ? el('span', 'mention' + (name === me ? ' me' : ''), '@' + shown(name)) : '@' + name;
       if (who && name !== 'all') taggable(node, name); // a click tags them in the composer, as their name over a message does
@@ -2903,25 +2903,27 @@ function link(href, label, bare) {
 }
 // md renders blocks: ``` code ```, | tables |, # headings, > quotes, lists;
 // lines in a paragraph keep their breaks, as in chat.
-const BLOCK = /^\s*(```|\|.*\|\s*$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|!\[[^\]\n]*\]\([0-9a-f]{64})/;
+const FENCE = /^\s*(`{3,})([^`]*)$/; // ```a command``` with words after it opens nothing: Mentions in Go reads it the same
+const BLOCK = /^\s*(`{3,}[^`]*$|\|.*\|\s*$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|!\[[^\]\n]*\]\([0-9a-f]{64})/;
 const PIC_LINE = /^\s*!\[[^\]\n]*\]\([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?\)\s*$/;
 const LIST = /^\s*([-*+]|\d+[.)])\s+/;
 function md(text, deep = 0) { // deep: quotes around it; past eight a > is a word: a phone's bubble is no wider, and a browser dies laying out thousands
   const lines = text.replace(/\r\n?/g, '\n').split('\n'), out = document.createDocumentFragment();
   for (let i = 0; i < lines.length;) {
-    const l = lines[i];
-    if (/^\s*```/.test(l)) {
-      const buf = [], paste = /^\s*```copy\s*$/.test(l); // ```copy: words to paste elsewhere, as words, not code
-      for (i++; i < lines.length && !/^\s*```\s*$/.test(lines[i]); i++) buf.push(lines[i]);
+    const l = lines[i], open = FENCE.exec(l);
+    if (open) {
+      const said = open[2].trim(), buf = /\s/.test(said) ? [said] : [], paste = said === 'copy'; // more than a language's name is code of its first line; ```copy: words to paste elsewhere, as words, not code
+      const shut = s => (s = s.trim()).length >= open[1].length && !s.replaceAll('`', '');
+      for (i++; i < lines.length && !shut(lines[i]); i++) buf.push(lines[i]);
       i++;
       const words = paste && el('div', 'pasteText cut', buf.join('\n')); // past five lines it folds; the button copies it whole
       out.append(paste ? el('div', 'codeBox paste', words, unfold(words), copyButton(buf.join('\n')))
         : el('div', 'codeBox', el('pre', '', el('code', '', buf.join('\n'))), copyButton(buf.join('\n')))); // a block is often something to paste
-    } else if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
+    } else if (/^\s*\|.*\|\s*$/.test(l) && /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/.test((lines[i + 1] || '').trim())) { // trimmed first: two runs of blanks side by side in a pattern took seconds on a line of 64 KB of them
       const cells = s => s.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|')); // \| is a | of the cell's own
       const head = cells(l), align = cells(lines[i + 1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : '');
-      const rows = [];
-      for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(cells(lines[i]));
+      const rows = [], last = head.length - 1;
+      for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(cells(lines[i]).reduce((cs, c, k) => (k > last ? cs[last] += ' | ' + c : cs.push(c), cs), [])); // a | not escaped (`a | b`): what it cut off stays in the last column
       const row = (cs, tag) => el('tr', '', ...head.map((_, k) => {
         const c = el(tag, '', rich(cs[k] || ''));
         if (align[k]) c.style.textAlign = align[k];

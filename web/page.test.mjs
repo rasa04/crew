@@ -388,6 +388,18 @@ test('a message of thousands of > is words, not a page that dies', async t => {
   await page.locator('#log').getByText('deep words').waitFor({timeout: 5000});
 });
 
+// What was after such a line showed as code to its end, its own first words nowhere; the same in Go, Mentions.
+test('a line that only begins with code opens no block, and no word of a block or a table is lost', async t => {
+  const {page} = await crew(t);
+  const shown = text => page.evaluate(s => { const e = document.createElement('div'); e.append(md(s)); return [e.textContent, e.querySelectorAll('pre').length, e.querySelectorAll('.mention').length]; }, text);
+  assert.deepEqual(await shown('```npm test``` passed\n@ann look'), ['npm test passed@ann look', 0, 1]);
+  assert.deepEqual(await shown('```SELECT 1\nFROM t\n```\n@ann'), ['SELECT 1\nFROM t@ann', 1, 1]);
+  assert.deepEqual((await shown('````md\n```js\nx\n```\n````\n@ann')).slice(1), [1, 1]);
+  assert.match((await shown('| cmd | note |\n|---|---|\n| a | b | said |'))[0], /b \| said/);
+  const ms = await page.evaluate(() => { const t0 = performance.now(); md('| a |\n|-' + ' '.repeat(64000) + 'x'); return performance.now() - t0; });
+  assert.ok(ms < 500, `64 KB of blanks under a table's head took ${Math.round(ms)} ms`);
+});
+
 test('a table keeps the | written as \\| in its cell', async t => {
   const {d, page} = await crew(t);
   d.say('one', 'ann', 'msg', {text: '| cmd | what |\n|---|---|\n| `ls \\| wc` | counts |'});

@@ -27,7 +27,7 @@ const (
 
 var (
 	NameRe    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
-	MentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])@([A-Za-z0-9][A-Za-z0-9._-]*)`)
+	MentionRe = regexp.MustCompile(`(?:^|[^A-Za-z0-9._@-])_?@([A-Za-z0-9][A-Za-z0-9._-]*)`)
 )
 
 var TaskStates = []string{"submitted", "working", "input-required", "completed", "failed", "canceled"}

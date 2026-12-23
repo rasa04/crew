@@ -1556,6 +1556,10 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 		"> @bot said so\nthanks",
 		"run `@bot rebuild` later",
 		"```\n@bot\n```\nok",
+		"```sh\nls\n```go\n@bot\n```\nok", // a block is closed by backticks alone
+		"````md\n```\n@bot\n```\n````\nok",
+		"in two: ``@bot``",
+		"its page https://medium.com/@bot/post",
 	} {
 		if v := mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: text}); len(to(v)) > 0 {
 			t.Errorf("%q tagged someone: %v", text, to(v))
@@ -1569,6 +1573,19 @@ func TestTagsSkipCodeQuotesAndStrangers(t *testing.T) {
 	}
 	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@Bot hi"}); err == nil || !strings.Contains(err.Error(), "did you mean bot") {
 		t.Errorf("a name in other case: %v", err)
+	}
+	for _, text := range []string{
+		"```npm test``` passed\n@bot look", // a line that only begins with code: it took all after it for code, and woke no one
+		"_@bot_, look",
+		"`a``@bot`` b` @bot",
+		"see [it](https://a.b/x)@bot",
+	} {
+		if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: text}); !slices.Equal(to(v), []string{"bot"}) {
+			t.Errorf("%q tagged %v, want bot", text, to(v))
+		}
+	}
+	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "https://medium.com/@Bot"}); err != nil {
+		t.Errorf("an address was refused as a name: %v", err)
 	}
 	s.Join("carl")
 	if v := mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "> carl:\n> done?\n@bot look", To: []string{"carl"}}); !slices.Equal(to(v), []string{"carl", "bot"}) {
