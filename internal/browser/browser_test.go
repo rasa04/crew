@@ -124,3 +124,14 @@ func TestAliveIsThisBrowser(t *testing.T) {
 		}
 	}
 }
+
+// An empty --profile $NAME takes the next flag for the profile's name.
+func TestFlagIsNoProfile(t *testing.T) {
+	home := t.TempDir()
+	if err := Cmd(home, []string{"--profile", "--port", "ls"}); err == nil {
+		t.Error("a profile named --port")
+	}
+	if err := Cmd(home, []string{"--profile", "tester-2-u", "ls"}); err != nil {
+		t.Error(err)
+	}
+}

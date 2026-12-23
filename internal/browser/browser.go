@@ -38,7 +38,7 @@ func idle() time.Duration {
 //go:embed run.mjs
 var runJS []byte
 
-var nameRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`) // not a flag: --profile $NAME --port 9334 with no NAME opened a profile «--port»
 
 func root(home string) string             { return filepath.Join(home, "browser") }
 func profileDir(home, name string) string { return filepath.Join(root(home), "profiles", name) }
@@ -67,7 +67,7 @@ func Cmd(home string, args []string) error {
 	}
 	name = cmp(name, platform.Getenv("AS"), "human")
 	if !nameRe.MatchString(name) {
-		return fmt.Errorf("browser profile %q: letters, digits, - and _", name)
+		return fmt.Errorf("browser profile %q: letters, digits, - and _, no - first", name)
 	}
 	if len(rest) == 0 {
 		return errors.New(Usage)
