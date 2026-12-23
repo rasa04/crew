@@ -204,3 +204,26 @@ test('a link made as its room is left is not shown as the next room\'s', async t
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => headMode + '|' + JSON.stringify(linksKnown['two\nshare'] || null)), '|null');
 });
+
+// A daemon that came back with a newer page: the page is taken once nothing typed is lost by it.
+test('a new page waits for what is typed: a draft in the box not in use, a password', async t => {
+  const {d, page, until, go} = await crew(t);
+  const stale = async () => {
+    await page.evaluate(() => { window.here = true; $('#err').textContent = ''; pageStale = true; refresh(); });
+    await until(() => page.evaluate(() => !window.here || !!$('#err').textContent).catch(() => false), 'a word on the new page');
+    return page.evaluate(() => !!window.here);
+  };
+  await page.locator('#text').pressSequentially('a draft');
+  await page.evaluate(id => openThread(id), d.rooms.one[0].id);
+  await page.locator('#threadLog').getByText('first words').waitFor();
+  assert.equal(await stale(), true);
+  assert.equal(await page.evaluate(() => mainBox.text.value), 'a draft');
+  await page.evaluate(() => { clearBox(mainBox); go(SETTINGS); });
+  await page.locator('.setTabs button[data-k=signin]').click();
+  await page.locator('.pwForm input[type=password]').first().fill('a new password');
+  await page.locator('.pwForm input').first().focus();
+  assert.equal(await stale(), true);
+  await page.locator('.pwForm input[type=password]').first().fill('');
+  await page.evaluate(() => document.activeElement.blur());
+  assert.equal(await stale(), false); // nothing typed: the new page is taken
+});

@@ -6150,8 +6150,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 let pageStale = false;
 function takeNewPage() {
   if (!pageStale) return;
-  // A draft counts while its question is still open for this human: one answered or withdrawn has no field left.
-  if (text.value.trim() || attached.length || inbox.some(a => (drafts[a.id] || '').trim()) || $('#cardKey').value || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
+  // A draft counts while its question is still open for this human: one answered or withdrawn has no field left. Both
+  // boxes hold one, whichever is in use; of the settings, a field in hand and any password, which the page never shows.
+  const boxes = [mainBox, threadBox].some(b => b.text.value.trim() || (b === box ? attached : b.files).length);
+  const fields = [...document.querySelectorAll('#settingsPage input:focus, #settingsPage input[type=password]')].some(i => i.value);
+  if (boxes || fields || inbox.some(a => (drafts[a.id] || '').trim()) || $('#cardKey').value || $('#cardVal').value || $('#card textarea')) $('#err').textContent = T.reload;
   else location.reload();
 }
 
