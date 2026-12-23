@@ -610,18 +610,22 @@ func indexRunes(s, sub []rune) int {
 	return -1
 }
 
-// Joined: the rooms name is a member of.
-func (s *Store) Joined(name string) []string {
+// InRooms: this device's agents, each with whether it is in one of rooms. One look for all of them: asked agent by
+// agent, each look waited its turn behind everyone writing.
+func (s *Store) InRooms(rooms map[string]bool) map[string]bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	id := s.fold.Idents[name]
-	if id == nil {
-		return nil
-	}
-	var out []string
-	for _, r := range s.fold.Rooms {
-		if r.Name != "" && r.Members[id.Pub] {
-			out = append(out, r.Name)
+	out := map[string]bool{}
+	for n, id := range s.fold.Idents {
+		if id.Kind != "agent" {
+			continue
+		}
+		out[n] = false
+		for _, r := range s.fold.Rooms {
+			if rooms[r.Name] && r.Members[id.Pub] {
+				out[n] = true
+				break
+			}
 		}
 	}
 	return out

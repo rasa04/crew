@@ -252,11 +252,12 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		for _, r := range rooms {
 			open[r.Name] = !r.Archived
 		}
+		joined := s.InRooms(open)
 		idle := func(n string) bool {
 			_, on := busy[n]
 			_, asks := asking[n]
-			return n != store.Orchestrator && s.LocalAgent(n) && !on && !asks && !slices.Contains(listening, n) &&
-				!slices.ContainsFunc(s.Joined(n), func(r string) bool { return open[r] }) &&
+			in, here := joined[n]
+			return n != store.Orchestrator && here && !in && !on && !asks && !slices.Contains(listening, n) &&
 				!slices.ContainsFunc(loops, func(lp loop.Loop) bool { return slices.Contains(lp.To, n) })
 		}
 		if q.Role == "" || q.Role == "default" {

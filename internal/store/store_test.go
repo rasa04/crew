@@ -1023,8 +1023,8 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	if _, err := tryPost(s, "bot", "r1", "msg", fold.MsgBody{Text: "still here"}); err == nil || !strings.Contains(err.Error(), "removed") {
 		t.Errorf("a removed agent wrote: %v", err)
 	}
-	if len(s.Joined("bot")) != 0 || !s.Left("bot") {
-		t.Fatalf("after Drop: rooms %v, left %v", s.Joined("bot"), s.Left("bot"))
+	if in := s.InRooms(map[string]bool{"r1": true}); in["bot"] || !in["next"] || !s.Left("bot") {
+		t.Fatalf("after Drop: in r1 %v, left %v", in, s.Left("bot"))
 	}
 	if _, err := tryPost(s, "", "r1", "msg", fold.MsgBody{Text: "@bot look"}); err == nil || !strings.Contains(err.Error(), "removed") {
 		t.Fatalf("a tag to a removed agent: %v", err)
