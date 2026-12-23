@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,16 +136,19 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 func peerCmd(c *client.Client, dir string, pos []string) error {
 	if len(pos) == 0 {
 		var out struct {
-			Name   string
-			Pub    string
-			Config peer.Config
-			Peers  []peer.State
+			Name    string
+			Pub     string
+			Config  peer.Config
+			Peers   []peer.State
+			Unheard string
 		}
 		if err := c.Get("/api/peers", &out); err != nil {
 			return err
 		}
 		fmt.Printf("this device: %s %s\n", out.Name, out.Pub)
-		if out.Config.Listen != "" {
+		if out.Unheard != "" {
+			fmt.Printf("not listening on %s, it tries again every 10 s: %s\n", out.Config.Listen, out.Unheard)
+		} else if out.Config.Listen != "" {
 			fmt.Printf("listening on %s for %d key(s)\n", out.Config.Listen, len(out.Config.Allow))
 		}
 		for _, p := range out.Peers {
@@ -186,6 +190,13 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		}
 		return pub, err
 	}
+	at := func(i int) (string, error) {
+		addr, err := arg(i)
+		if _, port, bad := net.SplitHostPort(addr); err == nil && (bad != nil || port == "") {
+			err = fmt.Errorf("%q: an address is IP:port, as 100.64.0.5:7879", addr)
+		}
+		return addr, err
+	}
 	most := 2 // the word and its argument
 	if pos[0] == "dial" {
 		most = 3
@@ -213,14 +224,12 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		fmt.Printf("joined %s at %s; restarting the daemon\n", cmp.Or(d.Name, journal.Short(d.Pub)+"…"), d.Addr)
 		return restart(c, dir)
 	case "listen":
-		a, err := arg(1)
-		if err != nil {
-			return err
+		cfg.Listen = ""
+		if a, _ := arg(1); a != "off" {
+			if cfg.Listen, err = at(1); err != nil {
+				return err
+			}
 		}
-		if a == "off" {
-			a = ""
-		}
-		cfg.Listen = a
 	case "allow":
 		pub, err := key(1)
 		if err != nil {
@@ -230,7 +239,7 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 			cfg.Allow = append(cfg.Allow, pub)
 		}
 	case "dial":
-		addr, err := arg(1)
+		addr, err := at(1)
 		if err != nil {
 			return err
 		}

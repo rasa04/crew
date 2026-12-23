@@ -109,3 +109,21 @@ func TestUIWithItsPortTaken(t *testing.T) {
 	t.Setenv("CREW_UI_ADDR", l.Addr().String())
 	expect(t, "the page is off", "ui")
 }
+
+// crew peer said «listening» of an address it only wished to: a word that is
+// no address, a port another program holds, a tailnet not up.
+func TestPeerSaysItDoesNotListen(t *testing.T) {
+	home(t)
+	humanEnv(t)
+	expect(t, "an address is IP:port", "peer", "listen", "nonsense")
+	expect(t, "an address is IP:port", "peer", "dial", "100.64.0.5", strings.Repeat("a", 64))
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	expect(t, "saved", "peer", "listen", taken.Addr().String())
+	expect(t, "not listening on "+taken.Addr().String(), "peer")
+	expect(t, "saved", "peer", "listen", "127.0.0.1:0")
+	expect(t, "\nlistening on 127.0.0.1:0", "peer")
+}

@@ -63,6 +63,7 @@ type Node struct {
 	Addr string // the listener's, once it listens
 
 	mu      sync.Mutex
+	unheard string // why the listener is not up, while it is not
 	peers   []*State
 	ctx     context.Context
 	guests  []Guest              // other people let into a room by invite, served on the share listener
@@ -98,12 +99,13 @@ func (n *Node) Start(ctx context.Context) error {
 		n.srv = &http.Server{Handler: onlyTailnet(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: peerRead} // a large file gets more (readFor)
 		listen := func() error {
 			ln, err := net.Listen("tcp", cfg.Listen)
+			n.mu.Lock()
+			defer n.mu.Unlock()
 			if err != nil {
+				n.unheard = err.Error()
 				return err
 			}
-			n.mu.Lock()
-			n.Addr = ln.Addr().String()
-			n.mu.Unlock()
+			n.Addr, n.unheard = ln.Addr().String(), ""
 			go n.srv.Serve(ln)
 			log.Printf("peers: listening on %s for %d key(s)", ln.Addr(), len(cfg.Allow))
 			return nil
@@ -132,6 +134,13 @@ func (n *Node) Start(ctx context.Context) error {
 		n.dial(pd)
 	}
 	return nil
+}
+
+// Unheard: why no other device can dial this one, "" when it can or listens for none.
+func (n *Node) Unheard() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.unheard
 }
 
 // Close closes the listener.

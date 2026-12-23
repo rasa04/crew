@@ -25,7 +25,7 @@ func (d *Daemon) deviceRoutes(mux *http.ServeMux) {
 			writeJSON(w, map[string]any{"peers": d.peers.States()})
 			return
 		}
-		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peers.States()})
+		writeJSON(w, map[string]any{"name": s.Owner(), "pub": s.OwnerKey(), "config": cfg, "peers": d.peers.States(), "unheard": d.peers.Unheard()})
 	})
 	// A device of this person's joins by a code another gives: the human's
 	// call, from a terminal (the CLI refuses agent shells).
