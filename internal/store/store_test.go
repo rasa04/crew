@@ -123,8 +123,8 @@ func TestBodyLimitIsMeasuredAsStored(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	// 20 KB from the page grows past 64 KiB once < is escaped, and peers refuse it.
 	body := json.RawMessage(`{"text":"` + strings.Repeat("<", 20000) + `"}`)
-	if _, err := s.Post(PostReq{Room: "r1", Kind: "msg", Body: body}); err == nil || len(s.Rooms()) != 0 {
-		t.Fatalf("err = %v, rooms %d: want a refusal before anything is written", err, len(s.Rooms()))
+	if _, err := s.Post(PostReq{Room: "r1", Kind: "msg", Body: body}); err == nil || !strings.HasSuffix(err.Error(), "attach the long part as a file") || len(s.Rooms()) != 0 {
+		t.Fatalf("err = %v, rooms %d: want a refusal that says what to do, before anything is written", err, len(s.Rooms()))
 	}
 }
 

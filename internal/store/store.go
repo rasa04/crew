@@ -197,7 +197,7 @@ func (s *Store) Post(q PostReq) (View, error) {
 	// Measured as stored, which is what peers check: the encoding turns each
 	// <, > and & into six bytes.
 	if b, _ := json.Marshal(body); len(b) > journal.MaxBody {
-		return View{}, fmt.Errorf("body is %d KiB as stored (<, > and & take 6 bytes each), over 64 KiB", len(b)>>10)
+		return View{}, fmt.Errorf("body is %d KiB as stored (<, > and & take 6 bytes each), over 64 KiB: attach the long part as a file", len(b)>>10)
 	}
 	created := room == nil
 	if created {
