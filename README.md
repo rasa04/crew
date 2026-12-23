@@ -138,7 +138,7 @@ crew peer join CREWDEV1.…          # on the laptop
 
 - `crew peer` shows this device's key and its peers. By hand: `crew peer allow <key>` on one, `crew peer dial <addr> <key>` on the other.
 - The devices are one person, whatever each one's login name (`$USER` or `CREW_OWNER`): their own words do not wake their agents on another device. Names, pictures, agents' genders and roles go between them, never to another person's Crew.
-- Requests are signed and taken only from allowed keys; the dialed device proves its key; a join needs a live code. Every entry is checked against its author's signature and feed chain.
+- Requests are signed, each for the one device it goes to, and taken only from allowed keys; the dialed device proves its key; a join needs a live code. Every entry is checked against its author's signature and feed chain.
 - A join tells the joining device the others, not the others the joining device: join or allow each device on every other one.
 - Peers talk only over the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) or this machine: Tailscale encrypts the plain HTTP.
 - Only the human edits peers, from their own terminal.

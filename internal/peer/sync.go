@@ -76,7 +76,12 @@ func newPeerClient(s *store.Store, dir string, pd Dial) *peerClient {
 }
 
 func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.conf.Addr+path, bytes.NewReader(body))
+	at := "?"
+	if strings.Contains(path, "?") {
+		at = "&"
+	}
+	// Whom it is for goes under the signature: it opens nothing at another who takes this key.
+	req, err := http.NewRequestWithContext(ctx, method, "http://"+p.conf.Addr+path+at+"to="+p.conf.Pub, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +97,9 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	}
 	resp, err := hc.Do(req)
 	if err != nil {
+		if e := (*url.Error)(nil); errors.As(err, &e) {
+			e.URL = "http://" + p.conf.Addr + path // crew peer and the page show it: no key in the middle
+		}
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -485,6 +493,8 @@ func (p *peerClient) people(ctx context.Context) error {
 	return p.sendFiles(ctx, out.Missing)
 }
 
+const notDialed = "the peer at this address does not hold the key it was dialed with"
+
 // signed checks an answer came from the key this dial meant to reach.
 func (p *peerClient) signed(resp *http.Response, body []byte) error {
 	pub, _ := hex.DecodeString(p.conf.Pub)
@@ -493,7 +503,7 @@ func (p *peerClient) signed(resp *http.Response, body []byte) error {
 		return errors.New("the peer runs an older crew that does not sign its heads; upgrade it")
 	}
 	if len(pub) != ed25519.PublicKeySize || !ed25519.Verify(pub, headsDigest(resp.Request.Header.Get("Crew-Sig"), body), sig) {
-		return errors.New("the peer at this address does not hold the key it was dialed with")
+		return errors.New(notDialed)
 	}
 	return nil
 }

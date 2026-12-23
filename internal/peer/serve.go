@@ -97,7 +97,7 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 	})
 }
 
-func (n *Node) routes() *http.ServeMux {
+func (n *Node) routes() http.Handler {
 	s := n.s
 	mux := http.NewServeMux()
 	// The heads answer is signed over the request's own signature, so the
@@ -262,7 +262,15 @@ func (n *Node) routes() *http.ServeMux {
 			}
 		}
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Signed for another key (peerClient.do), it came through that key's holder: a host playing its guest's request on
+		// to another host would read that one's rooms. A crew from before this names nobody.
+		if to := r.URL.Query().Get("to"); to != "" && !strings.EqualFold(to, s.OwnerKey()) {
+			http.Error(w, notDialed, http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // showsOut: the entry says this person, or an agent of theirs, left the room: the last they hear of it, so what they

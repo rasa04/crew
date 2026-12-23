@@ -542,6 +542,58 @@ func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
 	}
 }
 
+// What a guest signs for one host opens nothing at another who let them in too: a host that plays the guest's request on
+// to it had its rooms. A request from a crew that does not name its peer yet is served as before.
+func TestGuestsRequestIsForOneHostAlone(t *testing.T) {
+	guest := storetest.Open(t, t.TempDir())
+	host := func(room string) (*store.Store, *httptest.Server) {
+		dir := t.TempDir()
+		s := storetest.Open(t, dir)
+		storetest.MustPost(t, s, "", room, "msg", fold.MsgBody{Text: "words of " + room})
+		n := New(s, dir)
+		n.guests = []Guest{{Pub: guest.OwnerKey(), Room: room}}
+		srv := httptest.NewServer(n.GuestHandler())
+		t.Cleanup(srv.Close)
+		return s, srv
+	}
+	other, srv := host("r2")
+	ask := func(uri string, h http.Header) string {
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond) // a stream has no end of its own
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+uri, nil)
+		req.Header = h.Clone()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	var got string
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = ask(r.URL.RequestURI(), r.Header) }))
+	defer evil.Close()
+	dial := func(pub string) {
+		p := &peerClient{s: guest, conf: Dial{Addr: evil.Listener.Addr().String(), Pub: pub, Room: "r1"}, hc: &http.Client{}}
+		resp, err := p.do(t.Context(), http.MethodGet, "/peer/stream?after=0", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+	if dial(strings.Repeat("ab", 32)); strings.Contains(got, "words of r2") {
+		t.Fatalf("a host read another host's room by the guest's request:\n%s", got)
+	}
+	if dial(other.OwnerKey()); !strings.Contains(got, "words of r2") {
+		t.Fatalf("the guest's own request for this host: %s", got)
+	}
+	ts := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	pub, sig := guest.Sign(requestDigest(http.MethodGet, "/peer/stream?after=0", ts, nil))
+	if got := ask("/peer/stream?after=0", http.Header{"Crew-Key": {pub}, "Crew-Time": {ts}, "Crew-Sig": {hex.EncodeToString(sig)}}); !strings.Contains(got, "words of r2") {
+		t.Fatalf("a guest on an older crew: %s", got)
+	}
+}
+
 // An address of a code that answers but is no Crew of the inviter's (another
 // machine has it on this network) does not end the join: the next one may be.
 func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {
