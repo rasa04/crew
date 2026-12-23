@@ -4538,7 +4538,9 @@ async function showBusy() {
   renderNow();
   renderSeen();
   for (const a of document.querySelectorAll('.av.face[data-who]')) a.classList.toggle('live', isBusy(a.dataset.who)); // faces drawn before stay in step
-  const k = Object.keys(busy).sort().join() + '|' + Object.entries(ctxs).map(([n, c]) => n + ctxPct(c)).sort().join() + '|' + Object.keys(asking).sort().join() + '|' + [...listening].sort().join();
+  // A context fills with every turn of every agent at work: its bars are set where they stand, nothing drawn anew for them.
+  for (const f of document.querySelectorAll('.ctxbar')) ring(f, f.ringOf);
+  const k = [Object.keys(busy), Object.keys(ctxs), Object.keys(asking), [...listening]].map(ns => ns.sort().join()).join('|');
   if (room === SETTINGS) setRedraw(); // the agents' load, kept up as it moves
   if (k === busyKey) return;
   busyKey = k;
@@ -4730,6 +4732,7 @@ function ctxTip(node, name) {
 // ring: an agent's context as a thin green bar under its face, filling as the context does.
 function ring(node, name) {
   const c = ctxs[name];
+  node.ringOf = name;
   node.classList.toggle('ctxbar', !!c);
   if (c) node.style.setProperty('--p', Math.min(ctxPct(c), 100));
   return node;

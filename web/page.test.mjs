@@ -510,6 +510,24 @@ test('what one tab read and pinned holds in the others', async t => {
   assert.equal(writes, 0, 'the tabs rest');
 });
 
+// The agents' contexts move at every poll while they work: the whole list and the room's panel were drawn anew for each.
+test('a context that fills moves its bar and draws nothing anew', async t => {
+  const {d, page} = await crew(t);
+  d.members[1].listening = true;
+  d.event({room: 'one'});
+  await page.locator('#people .person:not(.off)').getByText('ann').first().waitFor();
+  let tokens = 1000;
+  d.on['/api/busy'] = () => ({busy: {ann: Date.now()}, doing: {}, ctx: {ann: {tokens, window: 10000}}, listening: ['ann'], seen: {}, asking: null});
+  const bar = () => page.evaluate(() => document.querySelector('#people .ctxbar')?.style.getPropertyValue('--p'));
+  await page.evaluate(() => showBusy());
+  assert.equal(await bar(), '10');
+  await page.evaluate(() => { window.was = [document.querySelector('nav li[data-room]'), document.querySelector('#people li')]; });
+  tokens = 5000;
+  await page.evaluate(() => showBusy());
+  assert.equal(await bar(), '50');
+  assert.deepEqual(await page.evaluate(() => window.was.map(x => x.isConnected)), [true, true]);
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
