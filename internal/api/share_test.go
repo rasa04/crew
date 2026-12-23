@@ -152,7 +152,13 @@ func TestShareWatchHasNoKeys(t *testing.T) {
 func TestShareLinkWithoutHistory(t *testing.T) {
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	d, c := startTest(t)
-	c.Write("", "open", "msg", fold.MsgBody{Text: "before"})
+	pinned, _ := c.Write("", "open", "msg", fold.MsgBody{Text: "before"})
+	c.Write("", "open", "pin", fold.PinBody{Entry: pinned.ID, On: true})
+	for title, state := range map[string]string{"done before": "completed", "still going": "working"} {
+		if _, err := c.Write("", "open", "task", fold.TaskBody{State: state, Text: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	time.Sleep(5 * time.Millisecond) // the link starts a millisecond after what came before it
 	var out struct{ Urls []string }
 	if err := c.Post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
@@ -161,7 +167,7 @@ func TestShareLinkWithoutHistory(t *testing.T) {
 	link := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
 	time.Sleep(5 * time.Millisecond)
 	c.Write("", "open", "msg", fold.MsgBody{Text: "after"})
-	if _, body := httpGet(t, link+"/api/room"); strings.Contains(body, "before") || !strings.Contains(body, "after") {
+	if _, body := httpGet(t, link+"/api/room"); strings.Contains(body, "before") || !strings.Contains(body, "after") || !strings.Contains(body, "still going") {
 		t.Fatalf("the room by the link: %s", body)
 	}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(link + "/api/watch?after=0") // asked from the start, it still starts at the link

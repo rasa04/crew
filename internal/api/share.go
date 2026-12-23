@@ -345,8 +345,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
-		st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
+		d.trimTo(sh, st)
 		writeJSON(w, withNow(d.Dir, st))
 	}))
 	// A thread of the link's room, as much of it as the link shows: from its From on.
@@ -426,6 +425,14 @@ func (d *Daemon) shareRoutes() http.Handler {
 		blob.Serve(w, r, d.Dir)
 	}))
 	return mux
+}
+
+// trimTo leaves of a room's state what the link shows: what was said from its From on, the tasks not over by then.
+func (d *Daemon) trimTo(sh Share, st *store.RoomState) {
+	st.Entries = slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.TS < sh.From })
+	st.Asks = slices.DeleteFunc(st.Asks, func(a store.AskView) bool { return a.TS < sh.From })
+	st.Pinned = slices.DeleteFunc(st.Pinned, func(p store.PinView) bool { return p.TS < sh.From })
+	st.Tasks = slices.DeleteFunc(st.Tasks, func(t store.TaskView) bool { return t.Updated < sh.From && fold.Terminal(t.State) })
 }
 
 // membersOf: the names in a room.
