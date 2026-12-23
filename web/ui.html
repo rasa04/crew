@@ -3059,6 +3059,22 @@ let firstVisit = !seen; // on the very first visit everything already there coun
 let firstMe = !seenMe; // and when this browser first counts what is for the human
 seen ||= {};
 seenMe ||= {};
+// Another tab of this browser read a room, pinned one or folded a folder: taken here as well, or this tab's next write
+// would put the old back. A read mark only grows; drawn only when it did, or two tabs would answer each other for good.
+addEventListener('storage', e => {
+  const k = (e.key || '').replace(/^crew\./, ''), v = prefs.get(k), marks = {seen, seenMe, threadSeen}[k];
+  if (!v) return;
+  if (marks) {
+    const more = Object.keys(v).filter(n => !(marks[n] >= v[n]));
+    if (!more.length) return;
+    for (const n of more) marks[n] = v[n];
+  } else if (k === 'order') order = v;
+  else if (k === 'pinned') pinned = v;
+  else if (k === 'closed') closed = v;
+  else if (k === 'folderSort') folderSort = v;
+  else return;
+  if (allRooms.length && !dragged) renderRooms(allRooms);
+});
 
 // Rooms go newest on top. While the pointer is over the list nothing moves,
 // so a click lands where it aimed: whatever the order, rooms keep the places

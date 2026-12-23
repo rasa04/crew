@@ -490,6 +490,26 @@ test('a room opened while the last one was being read further back opens at its 
   assert.ok(await page.evaluate(() => log.scrollHeight - log.scrollTop - log.clientHeight) < 8, 'at its newest');
 });
 
+// Each tab kept its own marks and wrote them over the others': a room read in one stood unread in the next, and again
+// after a reload in the first; a room pinned in one was let go by the other's next pin.
+test('what one tab read and pinned holds in the others', async t => {
+  const {d, page, until} = await crew(t);
+  d.rooms.three = [entry('three', 'ann', 'msg', {text: 'third words'}, 7)];
+  const other = await page.context().newPage(), row = (p, n) => p.locator(`nav li[data-room="${n}"]`);
+  await other.goto(d.url + '/two');
+  await other.locator('#log').getByText('second words').waitFor();
+  d.say('one', 'ann', 'msg', {text: 'more for the first'});
+  await page.locator('#log').getByText('more for the first').waitFor();
+  await until(() => other.evaluate(() => allRooms.find(r => r.name === 'one')?.entries === 2), 'the other tab heard it');
+  await until(async () => !await row(other, 'one').locator('.badge').count(), 'read in the other tab');
+  const pin = async (p, n) => { await row(p, n).hover(); await row(p, n).locator('.roomActs button').first().click(); };
+  await pin(page, 'one');
+  await pin(other, 'two');
+  await until(() => page.evaluate(() => JSON.stringify(pinned) === '["one","two"]'), 'both pinned');
+  const writes = await other.evaluate(() => new Promise(ok => { let n = 0; addEventListener('storage', () => n++); setTimeout(() => ok(n), 500); }));
+  assert.equal(writes, 0, 'the tabs rest');
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
