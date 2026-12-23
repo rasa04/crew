@@ -158,6 +158,10 @@ function warn($: EngineInterface, m: Mod, key: string, text: string) {
 // costs a tool call that much once in CACHE_MS, not every call its 20 s wait.
 const ASK_MS = 2_000, CACHE_MS = 30_000
 
+// age: how long ago at was, ms. A clock set back leaves it ahead of now: as old as that is far, not new until the clock
+// is there again, with a tool the page switched off running all that time.
+export const age = (at = -Infinity) => Math.abs(Date.now() - at)
+
 // glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class, [^...] all but it.
 const glob = (w: string) => new RegExp('^' + w.replace(/(?<!\[)\^|[.+${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$')
 
@@ -184,7 +188,7 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
 }
 
 async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, string[]>> {
-  if (m.skills === undefined || Date.now() - m.skills.at > CACHE_MS) {
+  if (m.skills === undefined || age(m.skills.at) > CACHE_MS) {
     let rules = m.skills?.rules ?? {} // no answer: the last known, until the next look
     try {
       const r = await $.process.run(['crew', 'rights'], { timeoutMs: ASK_MS })
@@ -308,9 +312,8 @@ async function report($: EngineInterface, m: Mod, step: string | undefined, on: 
       }, BEAT_MS)
     }
   }
-  const now = Date.now()
-  if (on && now - (m.beats.get(name) ?? 0) < BEAT_MS) return
-  m.beats.set(name, on ? now : 0)
+  if (on && age(m.beats.get(name)) < BEAT_MS) return
+  m.beats.set(name, on ? Date.now() : 0)
   const ctx = await contextArgs($, m, agentId).catch(() => [])
   await $.process.run(['crew', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx])
 }
@@ -654,7 +657,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     const file = `${await sessionDir($)}/subagents/agent-${old}`
     const { exitCode, stdout } = await $.process.run(['crew', 'context', `${file}.jsonl`], { timeoutMs: ASK_MS })
     const tokens = exitCode === 0 ? Number(stdout.trim()) : 0
-    if (why === undefined && (!(tokens >= FRESH_AT) || Date.now() - (m.freshAt.get(name) ?? -Infinity) < FRESH_GAP_MS)) return false
+    if (why === undefined && (!(tokens >= FRESH_AT) || age(m.freshAt.get(name)) < FRESH_GAP_MS)) return false
     type ??= (JSON.parse(String(await $.fs.read(`${file}.meta.json`))) as { agentType?: string }).agentType // gone from the list: its file says
     if (type === undefined || !ROLE.test(type)) return false
     const said = { dead: 'could not be woken', asked: 'had its context compacted at its human\'s word' }[why ?? 'full'] ?? 'ran its context full'
@@ -764,7 +767,7 @@ export function humanLine(h: { name?: string; display?: string; gender?: string 
 // personOf: name's record, no older than fresh: its human flips its gender or gives it another role while it works.
 async function personOf($: EngineInterface, m: Mod, name: string, fresh = CACHE_MS): Promise<Person> {
   const had = m.people.get(name)
-  if (had?.at !== undefined && Date.now() - had.at < fresh) return had
+  if (had?.at !== undefined && age(had.at) < fresh) return had
   let got: Person = had ?? {} // the daemon is down or slow
   try {
     const { gender, display, role } = JSON.parse((await $.process.run(['crew', 'person', name], { timeoutMs: ASK_MS })).stdout) as Person
@@ -776,7 +779,7 @@ async function personOf($: EngineInterface, m: Mod, name: string, fresh = CACHE_
 }
 
 async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
-  if (m.human === undefined || Date.now() - m.human.at > CACHE_MS) {
+  if (m.human === undefined || age(m.human.at) > CACHE_MS) {
     let got = {}
     try {
       const { exitCode, stdout } = await $.process.run(['crew', 'person'], { timeoutMs: ASK_MS })
@@ -793,7 +796,7 @@ async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
 // fresh: how old they may be; a daemon that gave no answer is asked again only in CACHE_MS, and calls at
 // once share one asking.
 async function agentPrefs($: EngineInterface, m: Mod, fresh = CACHE_MS): Promise<Prefs> {
-  if (m.prefs !== undefined && Date.now() - m.prefs.at <= (m.prefs.ok ? fresh : CACHE_MS)) return m.prefs.got
+  if (m.prefs !== undefined && age(m.prefs.at) <= (m.prefs.ok ? fresh : CACHE_MS)) return m.prefs.got
   m.asking ??= (async () => {
     let got = m.prefs?.got ?? {}, ok = false // a tool switched off stays off while the daemon restarts
     try {
@@ -831,7 +834,7 @@ async function toolDeny($: EngineInterface, m: Mod, agentId: string | undefined,
 // means Claude Code's layout moved: said once, and such events go to the
 // orchestrator, as to no subagent.
 function readSubagents($: EngineInterface, m: Mod): Promise<boolean> {
-  if (m.scan === undefined || Date.now() - m.scan.at >= 60_000) m.scan = { at: Date.now(), read: scanSubagents($, m) }
+  if (m.scan === undefined || age(m.scan.at) >= 60_000) m.scan = { at: Date.now(), read: scanSubagents($, m) }
   return m.scan.read
 }
 
@@ -869,7 +872,6 @@ export function place(line: string): [number, string] {
 }
 
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
-  const now = Date.now()
   const got = m.events.get(name) ?? { last: 0, open: new Set<number>() }
   m.events.set(name, got)
   for (const l of lines) {
@@ -882,7 +884,7 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
     const d = m.delivered.get(line)
     // A late copy for a name that never got the event is its own, except the
     // session's own copy of an event to all, which it left to its agents.
-    if (d !== undefined && now - d.at < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) {
+    if (d !== undefined && age(d.at) < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) {
       heed($, m, name, [at])
       continue
     }
@@ -928,7 +930,7 @@ async function flush($: EngineInterface, m: Mod) {
     // The session's own name in a room with its agents leaves an event to all to them.
     for (const a of names.keys()) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
   }
-  for (const [line, d] of m.delivered) if (Date.now() - d.at >= LATE_MS) m.delivered.delete(line)
+  for (const [line, d] of m.delivered) if (age(d.at) >= LATE_MS) m.delivered.delete(line)
   // `/compact` from the human to a name compacts it, as the page's button asks: no event to anyone.
   const human = lines.length > 0 ? (await aboutHuman($, m), m.human?.got.name) : undefined
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -1137,7 +1139,7 @@ export const register: Register = on => {
     const id = handBack(e.text)
     // An agent the mod stopped for an urgent message has it already and goes on: told it was stopped, the
     // orchestrator, whose context is the largest, woke for nothing and might start it a second time.
-    if (id !== undefined && /<status>killed</.test(e.text) && Date.now() - (m.cut.get(id) ?? -Infinity) < 10 * 60_000) {
+    if (id !== undefined && /<status>killed</.test(e.text) && age(m.cut.get(id)) < 10 * 60_000) {
       m.cut.delete(id)
       const name = m.names.get(id) ?? '', p = m.people.get(name)
       return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }

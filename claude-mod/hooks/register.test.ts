@@ -1,7 +1,7 @@
 import type { AgentInfo, On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
-import { agentSpec, brief, compactOf, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
+import { age, agentSpec, brief, compactOf, CUT, forSubagent, frame, humanLine, mayRun, speaks, split, tight, urgent } from './register'
 
 // spawnWatch stands for `crew watch --for a,b`: each name's lines as perName
 // yields them, after the name and a tab when there are several.
@@ -1087,6 +1087,12 @@ test('a daemon that does not answer switches no tool on: the last word holds', a
   down = true
   await new Promise(resolve => setTimeout(resolve, 2100)) // past what is kept (OFF_MS)
   expect(await deny()).toContain('switched off for tester')
+})
+
+test('age: what is dated ahead of a clock set back is old, not new', () => {
+  expect(age(Date.now() + 3_600_000)).toBeGreaterThan(3_500_000)
+  expect(age(Date.now())).toBeLessThan(1_000)
+  expect(age(undefined)).toBe(Infinity)
 })
 
 test('a session not in Crew keeps its own model for Explore', async ($, on) => {

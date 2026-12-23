@@ -316,7 +316,7 @@ export function apply(ctx, config = {}) {
     }
     const n = await nameOf(a)
     if (!n) return d
-    if (Date.now() - (beats.get(n) ?? 0) >= BEAT_MS) {
+    if (Math.abs(Date.now() - (beats.get(n) ?? 0)) >= BEAT_MS) {
       beats.set(n, Date.now())
       busy(n, true)
     }
