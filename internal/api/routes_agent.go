@@ -323,7 +323,7 @@ func restartsSaid(s *store.Store, changed []string) {
 // would know. Its session tells the human.
 func alarmsSaid(s *store.Store) {
 	if a := platform.Alarms(); len(a) > 0 {
-		tellOrchestrator(s, "Crew нашёл сломанное и работает без него:\n- "+strings.Join(a, "\n- ")+"\nСкажи человеку: почини файл или реши, что он не нужен.")
+		tellOrchestrator(s, "Crew нашёл сломанное и работает без него:\n- "+strings.Join(a, "\n- ")+"\nСкажи человеку: битый файл отложен рядом, с .bad или .broken, а упавшее - дефект самого Crew.")
 	}
 }
 

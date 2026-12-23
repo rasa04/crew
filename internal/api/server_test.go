@@ -39,6 +39,34 @@ func TestSecondDaemonRefused(t *testing.T) {
 	}
 }
 
+// A request that falls on a bug is answered as one; a daemon that fell of one is told of by the next.
+func TestABugIsSaid(t *testing.T) {
+	platform.Alarms()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /s/{token}/x", func(http.ResponseWriter, *http.Request) { var m map[string]int; m["a"] = 1 })
+	w := httptest.NewRecorder()
+	sayPanic(mux).ServeHTTP(w, httptest.NewRequest("GET", "/s/SECRET/x", nil))
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `{"error":"a bug in Crew`) || !strings.Contains(w.Body.String(), "nil map") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if a := strings.Join(platform.Alarms(), "\n"); !strings.Contains(a, "GET /s/{token}/x fell: assignment to entry in nil map") || strings.Contains(a, "SECRET") {
+		t.Errorf("the orchestrator's word: %q", a)
+	}
+	log := filepath.Join(t.TempDir(), "crew.log")
+	for text, want := range map[string]string{
+		"2026/12/24 03:00:00 crew: serving /x\npanic: assignment to entry in nil map\n\ngoroutine 7 [running]:\n":                     "panic: assignment to entry in nil map",
+		"2026/12/24 03:00:00 crew: serving /x\nfatal error: all goroutines are asleep - deadlock!\n":                                  "fatal error: all goroutines are asleep - deadlock!",
+		"panic: an old one\n2026/12/24 03:00:00 crew: serving /x\n2026/12/24 03:00:01 http: panic serving 127.0.0.1:50000: nil map\n": "",
+	} {
+		if err := os.WriteFile(log, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := crashed(log); got != want {
+			t.Errorf("%q: %q", text, got)
+		}
+	}
+}
+
 // What a start finds broken it goes on without, and that was in its log alone: the loops, the password, the plugins'
 // track were gone, and nobody was told. The orchestrator is, once.
 func TestWhatIsBrokenIsToldToTheOrchestrator(t *testing.T) {

@@ -253,7 +253,7 @@ func (d *Daemon) listenShares() error {
 		return fmt.Errorf("share listener %s: %w; free that address, or give the daemon another in CREW_SHARE_ADDR, then crew stop", addr, err)
 	}
 	d.shareAddr = ln.Addr().String()
-	d.shareSrv = &http.Server{Handler: gzipped(d.shareRoutes()), ReadHeaderTimeout: 5 * time.Second}
+	d.shareSrv = &http.Server{Handler: gzipped(sayPanic(d.shareRoutes())), ReadHeaderTimeout: 5 * time.Second}
 	go d.shareSrv.Serve(ln)
 	log.Printf("shares: serving read-only links on %s", d.shareAddr)
 	return nil

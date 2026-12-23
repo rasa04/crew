@@ -17,6 +17,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
+	"runtime/debug"
 	"sync"
 	"syscall"
 	"time"
@@ -153,7 +155,7 @@ func Start(dir string) (*Daemon, error) {
 	d.auth = loadAuth(dir)
 	d.auth.ended = d.push.sessionEnded
 	mux := d.routes()
-	d.api = hearsStop(&http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second})
+	d.api = hearsStop(&http.Server{Handler: sayPanic(mux), ReadHeaderTimeout: 5 * time.Second})
 
 	if tl, err := net.Listen("tcp", UIAddr()); err != nil {
 		log.Printf("ui: %v; the web page is off, tools still work", err)
@@ -167,7 +169,7 @@ func Start(dir string) (*Daemon, error) {
 			return nil, err
 		}
 		d.uiAddr = tl.Addr().String()
-		d.ui = hearsStop(&http.Server{Handler: gzipped(guard(mux, token, d.uiAddr, d.auth)), ReadHeaderTimeout: 5 * time.Second})
+		d.ui = hearsStop(&http.Server{Handler: gzipped(guard(sayPanic(mux), token, d.uiAddr, d.auth)), ReadHeaderTimeout: 5 * time.Second})
 		go d.ui.Serve(tl)
 	}
 	if err := d.peers.Start(ctx); err != nil {
@@ -184,6 +186,26 @@ func Start(dir string) (*Daemon, error) {
 		log.Printf("crew: serving %s", dir)
 	}
 	return d, nil
+}
+
+// sayPanic: a request that fell on a bug is answered so, and the orchestrator hears of it. net/http cuts the connection
+// and tells the log alone: to the caller it reads as a daemon gone.
+func sayPanic(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			e := recover()
+			if e == nil {
+				return
+			}
+			if e == http.ErrAbortHandler {
+				panic(e)
+			}
+			platform.Alarm("a bug in Crew: %s fell: %v; the trace is in crew.log", r.Pattern, e) // not the path: a link's has its token
+			log.Printf("%s: %v\n%s", r.Pattern, e, debug.Stack())
+			writeErr(w, http.StatusInternalServerError, fmt.Errorf("a bug in Crew, part of this may be done: %v", e))
+		}()
+		next.ServeHTTP(w, r)
+	})
 }
 
 // hearsStop: a server's waits and streams end as it shuts down; by themselves they end in 50 s, or never.
@@ -257,7 +279,25 @@ func trimLog(path string) {
 	os.WriteFile(path, b, 0o600) // its writer appends: it goes on at the new end
 }
 
+// crashRe: how the Go runtime begins what it says of a process it ends.
+var crashRe = regexp.MustCompile(`(?m)^(panic|fatal error|SIG[A-Z]+): .*$`)
+
+// crashed: what the daemon before this one fell of, by the log it left; "" when it was stopped, or killed with no word.
+func crashed(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	f.Seek(-1<<20, io.SeekEnd) // a shorter one is read from its start
+	b, _ := io.ReadAll(f)
+	return string(crashRe.Find(b[max(0, bytes.LastIndex(b, []byte("crew: serving "))):]))
+}
+
 func Serve(dir string) error {
+	if why := crashed(filepath.Join(dir, "crew.log")); why != "" { // it is back in a second, and nobody would know
+		platform.Alarm("Crew fell and is started again; the trace is in %s: %s", filepath.Join(dir, "crew.log"), why)
+	}
 	trimLog(filepath.Join(dir, "crew.log"))
 	log.SetOutput(&platform.Quiet{W: os.Stderr})
 	d, err := Start(dir)
