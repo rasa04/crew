@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -174,7 +175,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					return err
 				}
 				lines := bytes.Split(bytes.TrimSpace(body), []byte{'\n'})
-				p.fetchBlobs(ctx, lines) // before the entries, so the page never shows a file that is not here
+				lines = slices.DeleteFunc(lines, func(l []byte) bool { return !p.carries(l) }) // as the live stream takes: a host may send another room's
+				p.fetchBlobs(ctx, lines)                                                       // before the entries, so the page never shows a file that is not here
 				if _, err := s.Ingest(lines, p.conf.Pub); err != nil {
 					// A bad feed stays behind; the others still sync.
 					log.Printf("peer %s: %v", p.conf.Addr, err)

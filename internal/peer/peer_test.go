@@ -261,6 +261,38 @@ func TestListenerGetsItsMissingFileFromTheDialer(t *testing.T) {
 	}
 }
 
+// A host that answers for the room of its invite with another room's entries opens no room in the guest's Crew, and says
+// nothing in one of theirs: the catch-up takes what the live stream takes.
+func TestHostBringsNoOtherRoom(t *testing.T) {
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a := storetest.Open(t, aDir) // a guest, by an invite to r1
+	b := storetest.Open(t, bDir)
+	for _, room := range []string{"r1", "r2"} {
+		storetest.MustPost(t, b, "", room, "msg", fold.MsgBody{Text: "hi"})
+	}
+	honest := New(b, bDir).routes()
+	srv := httptest.NewServer(peerAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		honest.ServeHTTP(w, r)
+		if r.URL.Path == "/peer/feed" {
+			for _, l := range b.FeedAfter(journal.RoomID("r2"), b.OwnerKey(), 0, peerBatch) {
+				w.Write(append(bytes.Clone(l), '\n'))
+			}
+		}
+	}), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() }))
+	defer srv.Close()
+	p := &peerClient{s: a, dir: aDir, conf: Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey(), Room: "r1"}, hc: &http.Client{}}
+	ctx, cancel := context.WithCancel(t.Context())
+	p.syncOnce(ctx, func(f func(*State)) {
+		var st State
+		if f(&st); st.Connected { // caught up
+			cancel()
+		}
+	})
+	if h := a.Heads(); len(h[journal.RoomID("r1")]) == 0 || len(h[journal.RoomID("r2")]) != 0 {
+		t.Fatalf("the invite to r1 brought %v", h)
+	}
+}
+
 // A guest's key asking the host for its people is refused: people.json and
 // rights go between one's own devices.
 func TestGuestGetsNoPeople(t *testing.T) {
