@@ -297,6 +297,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			err := p.push(ctx, ls)
 			if err == nil {
 				setState(func(st *State) { st.LastSync = time.Now().UnixMilli() })
+			} else if errors.As(err, new(*refused)) && strings.Contains(err.Error(), "fork") {
+				f := journal.FeedOfLine(ls[0])
+				s.Doubt(p.conf.Pub, f[0], f[1])
 			}
 			return err
 		}}
@@ -400,9 +403,6 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					break
 				}
 				if err := out.take(lines); errors.As(err, new(*refused)) {
-					if strings.Contains(err.Error(), "fork") {
-						s.Doubt(p.conf.Pub, room, author)
-					}
 					log.Printf("peer %s: %v", p.conf.Addr, err)
 					feedErr = cmp.Or(feedErr, err)
 					break

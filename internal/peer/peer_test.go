@@ -1005,6 +1005,49 @@ func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
 	}
 }
 
+// Two machines run with one folder's keys, both connected: what the second
+// says takes the number of what the first said, and is not lost for it.
+func TestTwoMachinesOfOneKeyLoseNothing(t *testing.T) {
+	dir, twinDir := t.TempDir(), t.TempDir()
+	was, other := storetest.Open(t, dir), storetest.Open(t, t.TempDir())
+	storetest.MustPost(t, was, "", "r1", "msg", fold.MsgBody{Text: "before"})
+	if err := os.CopyFS(twinDir, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	twin := storetest.Open(t, twinDir)
+	n := New(other, t.TempDir())
+	srv := httptest.NewServer(peerAuth(n.routes(), func(k string) (*scope, bool) { return nil, k == was.OwnerKey() }))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	var dials sync.WaitGroup
+	defer func() { cancel(); dials.Wait() }()
+	for s, d := range map[*store.Store]string{was: dir, twin: twinDir} {
+		up := make(chan struct{})
+		once := sync.OnceFunc(func() { close(up) })
+		p := newPeerClient(s, d, Dial{Addr: srv.Listener.Addr().String(), Pub: other.OwnerKey()})
+		dials.Go(func() {
+			for ctx.Err() == nil {
+				p.syncOnce(ctx, func(f func(*State)) {
+					var st State
+					if f(&st); st.Connected {
+						once()
+					}
+				})
+			}
+		})
+		<-up
+	}
+	want := "msg:before|"
+	for i, s := range []*store.Store{was, twin, was, twin} {
+		text := fmt.Sprint("said", i)
+		want += "msg:" + text + "|"
+		storetest.MustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: text})
+		for _, s := range []*store.Store{s, other} {
+			storetest.Eventually(t, "it to have "+want, func() bool { return storetest.Texts(s, "r1")+"|" == want })
+		}
+	}
+}
+
 // A device put back from an older copy of ~/.crew that was written to before the other one was on: whichever of the two
 // dials, and whoever holds the longer way of a feed, both have it all in the end. So does a guest, who gives the host's
 // lost words back.
