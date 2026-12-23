@@ -404,19 +404,21 @@ func (f *Fold) prepareTask(w write) (any, error) {
 			}
 		}
 	}
-	if !slices.Contains(TaskStates, b.State) {
-		return nil, fmt.Errorf("task state must be one of %s", strings.Join(TaskStates, ", "))
-	}
 	b.Text = strings.TrimSpace(b.Text)
 	if b.Task == "" {
 		if b.Text == "" {
 			return nil, errors.New("a new task needs a text")
 		}
+		b.State = cmp.Or(b.State, "working")
 	} else {
 		var err error
 		if b.Task, err = f.resolveTask(w.room, b.Task); err != nil {
 			return nil, err
 		}
+		b.State = cmp.Or(b.State, w.room.Tasks[b.Task].State)
+	}
+	if !slices.Contains(TaskStates, b.State) {
+		return nil, fmt.Errorf("task state must be one of %s", strings.Join(TaskStates, ", "))
 	}
 	return b, nil
 }

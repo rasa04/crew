@@ -298,8 +298,8 @@ func TestTasks(t *testing.T) {
 	s.Join("bot")
 	v := mustPost(t, s, "bot", "r1", "task", fold.TaskBody{State: "working", Text: "e2e", Progress: "0/5"})
 	mustPost(t, s, "bot", "r1", "task", fold.TaskBody{Task: v.ID[:6], State: "working", Progress: "3/5"})
-	if _, err := tryPost(s, "bot", "r1", "task", fold.TaskBody{State: "done"}); err == nil {
-		t.Fatal("accepted an unknown state")
+	if _, err := tryPost(s, "bot", "r1", "task", fold.TaskBody{State: "done", Text: "e2e"}); err == nil || !strings.Contains(err.Error(), "must be one of") {
+		t.Fatalf("an unknown state: %v", err)
 	}
 	st, _ := s.RoomState("r1", 1)
 	if len(st.Tasks) != 1 || st.Tasks[0].Progress != "3/5" || st.Tasks[0].Title != "e2e" {
@@ -307,6 +307,22 @@ func TestTasks(t *testing.T) {
 	}
 	if _, err := tryPost(s, "bot", v.ID[:8], "task", fold.TaskBody{State: "completed", Text: "done"}); err == nil || !strings.Contains(err.Error(), "is a task of r1") {
 		t.Fatalf("a task's id for its room: %v", err)
+	}
+}
+
+// Agents leave the state out of a task they start or tell the progress of: ten times of ten the next call said working.
+func TestTaskStateLeftOut(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("bot")
+	state := func() string { st, _ := s.RoomState("r1", 1); return st.Tasks[0].State }
+	v := mustPost(t, s, "bot", "r1", "task", fold.TaskBody{Text: "e2e"})
+	if got := state(); got != "working" {
+		t.Fatalf("a new task is %q", got)
+	}
+	mustPost(t, s, "bot", "r1", "task", fold.TaskBody{Task: v.ID, State: "input-required"})
+	mustPost(t, s, "bot", "r1", "task", fold.TaskBody{Task: v.ID, Progress: "3/5"})
+	if got := state(); got != "input-required" {
+		t.Fatalf("its progress made the task %q", got)
 	}
 }
 
