@@ -59,8 +59,9 @@ async function crew(t, {path = '/one', ...opt} = {}) {
         const got = read || call(body);
         if (req.method === 'POST') d.sent.push({path: u.pathname, body});
         const [code, out] = Array.isArray(got) && typeof got[0] === 'number' ? got : [200, got];
-        res.writeHead(code, {'content-type': 'application/json'});
-        res.end(JSON.stringify(out));
+        const text = typeof out === 'string'; // the guard's word, not a route's
+        res.writeHead(code, {'content-type': text ? 'text/plain; charset=utf-8' : 'application/json'});
+        res.end(text ? out : JSON.stringify(out));
       };
       d.seen.push(req.method + ' ' + req.url);
       hold[u.pathname] ? hold[u.pathname].push(answer) : setTimeout(answer, d.slow[u.pathname] || 0);
@@ -461,11 +462,26 @@ test('the bars of the phone take the theme picked', async t => {
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login', async t => {
   const {d, page} = await crew(t);
-  for (const p of ['whoami', 'rooms', 'room', 'asks', 'busy', 'people', 'watch']) d.on['/api/' + p] = () => [401, {error: 'not signed in'}];
+  const out = ['whoami', 'rooms', 'room', 'asks', 'busy', 'people', 'watch'].map(p => '/api/' + p);
+  for (const p of out) d.on[p] = () => [401, 'This tab is not signed in.'];
   d.on['/api/login'] = () => ({in: false, set: true});
   for (const w of d.watches) w.end();
   await page.locator('#login input[type=password]').waitFor();
   assert.equal(await page.getByText('first words').count(), 0);
+});
+
+// A wrong password is a 401 as well, and the page took it for its session's end: it opened anew and said nothing.
+test('a wrong current password is said in the settings, not by the page opened anew', async t => {
+  const {d, page, go} = await crew(t);
+  d.on['/api/account'] = body => body?.password ? [401, {error: 'wrong username or password'}] : {set: true, user: 'me', sessions: [], passkeys: []};
+  await go('-/settings');
+  await page.locator('.setTabs button[data-k=signin]').click();
+  const pw = page.locator('.pwForm input[type=password]');
+  for (const [i, v] of ['not it', 'new password', 'new password'].entries()) await pw.nth(i).fill(v);
+  await page.evaluate(() => { window.same = true; });
+  await page.keyboard.press('Enter');
+  await page.locator('.pwForm .bad').getByText(/\S/).waitFor();
+  assert.equal(await page.evaluate(() => window.same), true);
 });
 
 // On a phone the words of the two views took the whole island: the room's name had no width and the last button stood off the screen.

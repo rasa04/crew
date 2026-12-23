@@ -2953,7 +2953,9 @@ async function api(path, body, signal) {
   // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
   try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
   catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
-  if (r.status === 401 && me) location.reload(); // its session ended while it was open: the page anew is its login
+  // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
+  // answer of its own, a wrong password in the settings.
+  if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) location.reload();
   if (r.status === 404 && SHARED && path === '/api/busy') document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
   return json(r);
 }
