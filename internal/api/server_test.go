@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,6 +31,37 @@ func TestSecondDaemonRefused(t *testing.T) {
 	d, _ := startTest(t)
 	if _, err := Start(d.Dir); err == nil {
 		t.Fatal("two daemons on one directory")
+	}
+}
+
+// A command that started the daemon asks as soon as its socket is there: it is answered by a daemon all set up. Under -race.
+func TestTheSocketAnswersOnceTheDaemonIsUp(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	at := make(chan string, 1)
+	go func() {
+		hc := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return net.Dial("unix", filepath.Join(dir, "crew.sock"))
+		}}}
+		for {
+			if resp, err := hc.Get("http://crew/api/addresses"); err == nil {
+				resp.Body.Close()
+				at <- resp.Status
+				return
+			}
+		}
+	}()
+	d, err := Start(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d.Close)
+	if st := <-at; st != "200 OK" {
+		t.Fatal(st)
 	}
 }
 

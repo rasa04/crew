@@ -135,7 +135,6 @@ func Start(dir string) (*Daemon, error) {
 	d.auth = loadAuth(dir)
 	mux := d.routes()
 	d.api = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go d.api.Serve(ln)
 
 	if tl, err := net.Listen("tcp", UIAddr()); err != nil {
 		log.Printf("ui: %v; the web page is off, tools still work", err)
@@ -143,6 +142,7 @@ func Start(dir string) (*Daemon, error) {
 		token, err := uiToken(dir)
 		if err != nil {
 			tl.Close()
+			ln.Close()
 			d.Close()
 			return nil, err
 		}
@@ -156,6 +156,7 @@ func Start(dir string) (*Daemon, error) {
 	if err := d.loadShares(); err != nil {
 		log.Printf("shares: %v", err)
 	}
+	go d.api.Serve(ln) // once all it reads is set: a command that started the daemon asks at once
 	log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
 	return d, nil
 }
