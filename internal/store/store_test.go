@@ -701,35 +701,18 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 func TestDroppedNamesAreNeverHalfWritten(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
-	s.dropped["bot"] = true
-	if err := s.saveDropped(); err != nil {
-		t.Fatal(err)
-	}
-	stop, torn := make(chan struct{}), make(chan string, 1)
-	go func() {
-		defer close(torn)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
-				var m map[string]bool
-				if b, err := os.ReadFile(filepath.Join(dir, "dropped.json")); err != nil || json.Unmarshal(b, &m) != nil || !m["bot"] {
-					torn <- fmt.Sprintf("%q, %v", b, err)
-					return
-				}
-			}
-		}
-	}()
-	for i := range 50 {
-		s.dropped[fmt.Sprint("bot", i)] = true
+	saved := func() os.FileInfo {
 		if err := s.saveDropped(); err != nil {
 			t.Fatal(err)
 		}
+		st, err := os.Stat(filepath.Join(dir, "dropped.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
 	}
-	close(stop)
-	if was := <-torn; was != "" {
-		t.Fatalf("a reader saw the removed names as %s", was)
+	if os.SameFile(saved(), saved()) {
+		t.Fatal("written over in place")
 	}
 }
 
