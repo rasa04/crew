@@ -81,7 +81,7 @@ and the mod: `/plugin install crew --marketplace rasa04/crew`. It:
 - refuses an agent a tool the page switched off for its role, asked at every call: off or on again from the agent's next call, with no restart (`crew agents off=ROLE:TOOL,…`);
 - shows an agent at work, its context, and a permission prompt that holds it up;
 - runs a skill only under the names or roles the page's rights give it;
-- stops an agent mid-command for an urgent message (`стоп`, `срочно`, `отмена`, `stop`, `abort`): the human's with such a word anywhere, another agent's that opens with it;
+- stops an agent mid-command for an urgent message (`стоп`, `срочно`, `отмена`, `stop`, `abort`): the human's with such a word anywhere, another agent's that opens with it or says to stop in its first words;
 - starts a role's agent idle past 150k tokens afresh under the same name from its journal, instead of re-reading the long context; one that fell mid-turn (a usage limit, a lost connection) goes on itself with its next event;
 - runs `Explore` on Haiku unless the page says otherwise.
 
