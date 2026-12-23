@@ -818,7 +818,7 @@ test('what the daemon did not take of the harness is told again with the next na
   on('config.list', () => ({ value: [{ key: 'model', label: 'Model', value: 'opus', type: 'enum', options: ['default', 'opus'], source: 'claude-code' }] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 0, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
   on('process.run', (_$, e) => ({ value: { exitCode: e.argv[1] === 'harness' && e.argv.length > 2 && ++told === 1 ? 1 : 0, stdout: '', stderr: '' } }))
-  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 300)) }))
+  on('process.spawn', spawnWatch(async function* () { await open() }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await until(() => told === 1)
   await new Promise(resolve => setTimeout(resolve, 50))
@@ -1087,7 +1087,7 @@ test('names saved for the session that do not read are said, and so are names no
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', () => ({ value: '{"self":"boss","na' })) // cut short by a full disk
   on('fs.write', () => { throw new Error('ENOSPC') })
-  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 300)) }))
+  on('process.spawn', spawnWatch(async function* () { await open() }))
   on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
   await $.tool.call({ tool: 'Read', file_path: '/x' })
   expect(statuses).toEqual(['not listening in Crew: the names this session joined as were not read; join again'])
@@ -1102,7 +1102,7 @@ test('a daemon that does not answer switches no tool on: the last word holds', a
   on('tool.call', { tool: 'WebSearch' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
   on('process.run', (_$, e) => down ? { value: { exitCode: 1, stdout: '', stderr: 'crew: the daemon is down' } }
     : { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"off":{"tester":["WebSearch"]}}' : e.argv[1] === 'person' ? '{"role":"tester"}' : '', stderr: '' } })
-  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 3000)) }))
+  on('process.spawn', spawnWatch(async function* () { await open() }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'tester-2' })
   const deny = async () => ((await $.tool.call({ tool: 'WebSearch', query: 'x' })) as { deny?: string }).deny
   expect(await deny()).toContain('switched off for tester')

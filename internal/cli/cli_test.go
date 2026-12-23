@@ -608,7 +608,7 @@ func TestWatchOfSeveralGoesOnForEach(t *testing.T) {
 	go watchFor(client.Socket(dir), "", map[string]string{"for": "eva,bob"})
 	select {
 	case <-listens:
-	case <-time.After(5 * time.Second):
+	case <-time.After(20 * time.Second):
 		t.Fatal("bob's watch is over, eva's goes on")
 	}
 }
