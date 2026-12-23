@@ -49,9 +49,13 @@ type peerClient struct {
 	dir  string
 	conf Dial
 	hc   *http.Client
-	big  *http.Client // for bodies over bigBody
-	cut  atomic.Bool  // the last round ended on a file whose connection broke
+	big  *http.Client  // for bodies over bigBody
+	cut  atomic.Bool   // the last round ended on a file whose connection broke
+	lag  time.Duration // how long the last round with feeds left behind waited for another
 }
+
+// A feed left behind gets another round soon, a full disk may have room by then, and ever later while it lags on.
+var lagFirst, lagMost = 15 * time.Second, 5 * time.Minute
 
 // A body counts as sent once the kernel has it, and the kernel may take
 // megabytes that a slow link carries for minutes: the answer to a body over
@@ -235,6 +239,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		cancel(nil)
 		work.Wait()
 	}()
+	began := time.Now()
 	lag := make(chan error, 1)
 	stuck := func(err error) {
 		if ctx.Err() != nil {
@@ -378,7 +383,11 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	var retry <-chan time.Time // feeds left behind (a clock ahead, a full disk) get another round
 	lags := func(err error) {
 		if feedErr = cmp.Or(feedErr, err); feedErr != nil && retry == nil {
-			retry = time.After(5 * time.Minute)
+			if time.Since(began) > lagMost { // all was well for long: this lag is a new one
+				p.lag = 0
+			}
+			p.lag = min(max(2*p.lag, lagFirst), lagMost)
+			retry = time.After(p.lag)
 			setState(func(st *State) { st.Error = "some feeds lag: " + feedErr.Error() })
 		}
 	}

@@ -15,6 +15,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -801,6 +802,48 @@ func TestLostConnectionEndsTheCatchUp(t *testing.T) {
 	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || tries.Load() > 5 { // the stream's and the people's among them, and the http client asks again on a new connection
 		t.Fatalf("%d tries: %v", tries.Load(), err)
 	}
+}
+
+// A feed the peer could not take, its disk full for a moment, gets another round soon, and later each time it fails again.
+func TestALaggingFeedIsTriedAgainSoon(t *testing.T) {
+	defer func(first, most time.Duration) { lagFirst, lagMost = first, most }(lagFirst, lagMost)
+	lagFirst, lagMost = 30*time.Millisecond, 100*time.Millisecond
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	storetest.MustPost(t, a, "", "r1", "msg", fold.MsgBody{Text: "x"})
+	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	var full atomic.Bool
+	full.Store(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/peer/push" && full.Load() {
+			io.Copy(io.Discard, r.Body)
+			io.WriteString(w, `{"error":"no space left on device"}`)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
+	var waits []time.Duration
+	for range 4 {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		err := p.syncOnce(ctx, func(func(*State)) {})
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), "another round") {
+			t.Fatalf("the round ended on %v", err)
+		}
+		waits = append(waits, p.lag)
+	}
+	if want := []time.Duration{lagFirst, 2 * lagFirst, lagMost, lagMost}; !slices.Equal(waits, want) {
+		t.Fatalf("waited %v, not %v", waits, want)
+	}
+	full.Store(false)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); p.syncOnce(ctx, func(func(*State)) {}) }()
+	storetest.Eventually(t, "the feed once there is room", func() bool { return strings.Contains(storetest.Texts(b, "r1"), "x") })
+	cancel()
+	<-done
 }
 
 // A large file on its way either way holds back what its author said in its room after it, and nothing else; the entry
