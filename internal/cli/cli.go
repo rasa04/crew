@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ import (
 
 const usage = `crew — a chat where people, agents and loops work together.
 
-Usage:
+Usage (crew COMMAND --help: that command's alone):
   crew ui                                   open the web page
   crew password                             set the username and password other devices sign in to the page by
   crew rooms                                rooms with open questions, leases, tasks
@@ -315,8 +316,12 @@ var commands = map[string]command{
 	}},
 }
 
-func help(call) error {
-	fmt.Println(usage)
+func help(x call) error {
+	if len(x.pos) > 0 && helpOf(x.pos[0]) != helpOf("") {
+		fmt.Println(helpOf(x.pos[0]))
+	} else {
+		fmt.Println(usage)
+	}
 	return nil
 }
 
@@ -334,7 +339,7 @@ func share(x call) error { return shareCmd(x.c, x.name, x.pos, x.fl) }
 var listFlags = []string{"file", "for", "options", "to"}
 
 // noValue: the flags that say all by being there.
-var noValue = []string{"env", "off", "wait", "yes"}
+var noValue = []string{"env", "help", "off", "wait", "yes"}
 
 // parseArgs splits command name's positionals from its --flags, which may appear anywhere; takes are those it has, --as besides.
 func parseArgs(name string, takes, args []string) ([]string, map[string]string, error) {
@@ -358,8 +363,8 @@ func parseArgs(name string, takes, args []string) ([]string, map[string]string, 
 			continue
 		}
 		k, v, given := strings.Cut(k, "=")
-		if k != "as" && !slices.Contains(takes, k) { // a typo of --until must not start a loop that never stops
-			return nil, nil, fmt.Errorf("crew %s takes no --%s; see crew help", name, k)
+		if k != "as" && k != "help" && !slices.Contains(takes, k) { // a typo of --until must not start a loop that never stops
+			return nil, nil, fmt.Errorf("crew %s takes no --%s; %s", name, k, helpOf(name))
 		}
 		if !given && slices.Contains(noValue, k) {
 			v = "true"
@@ -434,11 +439,15 @@ func Run(args []string) error {
 	if x.pos, x.fl, err = parseArgs(x.name, cmd.flags, args[1:]); err != nil {
 		return err
 	}
+	if x.fl["help"] != "" {
+		fmt.Println(helpOf(x.name))
+		return nil
+	}
 	if x.name != "on" && x.name != "loop" { // the two that run what follows "--"; for the rest it only ends the flags
 		x.pos, x.tail = append(x.pos, x.tail...), nil
 	}
 	if cmd.args != words && len(x.pos) > cmd.args {
-		return fmt.Errorf("crew %s takes %d argument(s) at most, %q is one too many; a name of several words goes in quotes; see crew help", x.name, cmd.args, x.pos[cmd.args])
+		return fmt.Errorf("crew %s takes %d argument(s) at most, %q is one too many; a name of several words goes in quotes; %s", x.name, cmd.args, x.pos[cmd.args], helpOf(x.name))
 	}
 	x.dir = platform.Home()
 	if cmd.local {
@@ -454,10 +463,26 @@ func Run(args []string) error {
 	return cmd.run(x)
 }
 
+// helpOf: what crew help says of one command.
+func helpOf(name string) string {
+	its := regexp.MustCompile(`^  crew ([^|]*\| (crew )?)?` + regexp.QuoteMeta(name) + `( |$)`)
+	var s strings.Builder
+	in := false
+	for line := range strings.Lines(usage) {
+		if !strings.HasPrefix(line, strings.Repeat(" ", 40)) { // no line that goes on about the command above
+			in = its.MatchString(line)
+		}
+		if in {
+			s.WriteString(line)
+		}
+	}
+	return "usage:\n" + strings.TrimRight(s.String(), "\n")
+}
+
 // need: the error when a command has fewer than n arguments.
 func need(cmd string, pos []string, n int) error {
 	if len(pos) < n {
-		return fmt.Errorf("%s needs %d argument(s); see crew help", cmd, n)
+		return fmt.Errorf("%s needs %d argument(s); %s", cmd, n, helpOf(cmd))
 	}
 	return nil
 }

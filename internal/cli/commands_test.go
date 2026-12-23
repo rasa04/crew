@@ -338,7 +338,15 @@ func TestFlagWithoutItsValue(t *testing.T) {
 	expect(t, "--note needs a value", "lease", "r", "--note")
 	expect(t, "--note=VALUE", "lease", "r", "--note", "--wait")
 	expect(t, "--dry", "lease", "r", "--note=--dry", "--wait")
-	expect(t, "crew send takes no --help", "send", "--help")
+	if got := expect(t, "crew send takes no --files; usage:\n  crew send ROOM TEXT", "send", "r", "hi", "--files", "x.png"); strings.Contains(got, "crew ask") || !strings.Contains(got, "--edits: TEXT is") {
+		t.Errorf("not the help of send alone: %s", got)
+	}
+	for _, args := range [][]string{{"loops", "--help"}, {"help", "loops"}} {
+		if got := run(t, args...); got != "usage:\n  crew loop stop NAME | crew loops         stop a loop | list this device's loops\n" {
+			t.Errorf("%v: %q", args, got)
+		}
+	}
+	expect(t, "crew — a chat", "help", "nothing-of-crew")
 	expect(t, "min=200k: a number of tokens", "harness", "codex", "min=200k") // it set none
 	expect(t, `--as "": names no one`, "send", "r", "hi", "--as", "")         // the human said it
 	expect(t, `--to "": names no one`, "send", "r", "hi", "--to=")
