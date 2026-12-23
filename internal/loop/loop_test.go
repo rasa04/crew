@@ -491,6 +491,7 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	l.errFor = 0 // were it an error, the room would hear it at once
+	l.hold = 50 * time.Millisecond
 	runs := filepath.Join(t.TempDir(), "runs")
 	cmd := "echo x >> " + runs + "; echo 'crew: нет связи с 127.0.0.1:1' >&2; exit 1"
 	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
@@ -519,10 +520,9 @@ func TestLoopHoldsWhileItsHostIsDown(t *testing.T) {
 	if b, _ := os.ReadFile(l.path); strings.Contains(string(b), "offline") {
 		t.Fatalf("kept: %s", b)
 	}
-	l.gate.mu.Lock() // the host is back, and a minute has passed
+	l.gate.mu.Lock() // another loop's dial found the host back: this one runs with no word said
 	delete(l.gate.down, "127.0.0.1:1")
 	l.gate.mu.Unlock()
-	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
 	storetest.Eventually(t, "the loop running again", func() bool { b, _ := os.ReadFile(runs); return string(b) == "x\nx\n" })
 }
 

@@ -116,6 +116,7 @@ type Loops struct {
 
 	errFor    time.Duration // how long a loop fails before the room hears it; under mu
 	waitDelay time.Duration // how long a run's pipes may outlive it
+	hold      time.Duration // how often one that waits for a host asks the gate: soon after the gate's own dial finds it
 	nap       time.Duration // how often a waiting loop looks at the wall clock
 	wall      func() time.Time
 	running   sync.WaitGroup
@@ -222,7 +223,7 @@ func answers(host string) bool {
 
 func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second,
-		nap: time.Minute, wall: func() time.Time { return time.Now().Round(0) }} // no monotonic reading
+		hold: 15 * time.Second, nap: time.Minute, wall: func() time.Time { return time.Now().Round(0) }} // no monotonic reading
 	l.runs, l.cut = context.WithCancel(context.Background())
 	if err := os.MkdirAll(filepath.Join(dir, "watch"), 0o700); err != nil { // a command writes CREW_STATE there with no word on the folder
 		log.Printf("loops: %v", err)
@@ -499,7 +500,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		}
 		if lr.offline != "" {
 			if !l.gate.up(lr.offline) {
-				wait = time.Minute // back, it runs at once
+				wait = l.hold // back, it runs at once
 				continue
 			}
 			l.mu.Lock()
@@ -544,7 +545,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			}
 			l.save()
 			l.mu.Unlock()
-			wait = time.Minute
+			wait = l.hold
 			continue
 		}
 		var to []string                                // errors are for the room to see, not a reason to wake anyone
