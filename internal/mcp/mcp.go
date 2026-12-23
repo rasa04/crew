@@ -514,7 +514,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 			return "", err
 		}
 		if a.Tree != "" {
-			return client.TreeText(rooms, strings.TrimPrefix(a.Tree, "*"))
+			return client.TreeText(rooms, a.Tree)
 		}
 		if len(rooms) == 0 {
 			return "no rooms yet; send creates one", nil

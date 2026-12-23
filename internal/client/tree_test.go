@@ -21,6 +21,9 @@ func TestTreeText(t *testing.T) {
 	if whole != want {
 		t.Errorf("whole tree:\n%s\nwant:\n%s", whole, want)
 	}
+	if got, err := TreeText(rooms, "*"); got != whole { // as the skill calls it, in the tool and in crew tree
+		t.Errorf("tree *: %q %v", got, err)
+	}
 	branch, _ := TreeText(rooms, "T-2")
 	if branch != "epic — The epic\n  T-2 [put away]\n" {
 		t.Errorf("branch:\n%s", branch)

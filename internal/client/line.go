@@ -185,8 +185,9 @@ func WithTopic(name, topic string) string {
 
 // TreeText draws the rooms as their folders hold them, a room a line under the room heading its folder (a folder no
 // room heads stands as «name/»). at: a room's branch alone — the rooms over it, then it and all under it, put away
-// ones too; the whole tree leaves out what is put away. A line: name — topic [responsible; put away; waits: …].
+// ones too; the whole tree ("" or "*") leaves out what is put away. A line: name — topic [responsible; put away; waits: …].
 func TreeText(rooms []store.RoomInfo, at string) (string, error) {
+	at = strings.TrimPrefix(at, "*")
 	by := map[string]store.RoomInfo{}
 	for _, r := range rooms {
 		by[r.Name] = r
