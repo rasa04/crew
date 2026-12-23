@@ -206,6 +206,12 @@ func (f *Fold) judging() ([]RightsVersion, map[string]Person) {
 	return f.rights, f.people
 }
 
+// People: the people this device has, as judging keeps them: not read from the disk at each call.
+func (f *Fold) People() map[string]Person {
+	_, people := f.judging()
+	return people
+}
+
 // forbids: why name, of kind, may not do what, by the rules rule picks from
 // the rights in force at each of ts; nil when it may. Agents and loops are
 // held to them; a human may do anything.

@@ -197,6 +197,15 @@ func scaleFixture(b *testing.B, dir string, big, rooms, small int) {
 		ids = append(ids, s.fold.Idents[fmt.Sprintf("a%d", i)])
 	}
 	s.Close()
+	// People as a store of that size has them: a room's state names its members by them.
+	if _, err := fold.EditPeople(dir, func(m map[string]fold.Person) error {
+		for i := range 100 {
+			m[fmt.Sprintf("a%d", i)] = fold.Person{Display: fmt.Sprintf("Agent %d", i), Gender: "she", Role: "builder"}
+		}
+		return nil
+	}); err != nil {
+		b.Fatal(err)
+	}
 	order, err := os.OpenFile(filepath.Join(dir, "order"), os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		b.Fatal(err)
