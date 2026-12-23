@@ -31,7 +31,20 @@ func (s *Store) Leave(roomName, name string) error {
 	if s.fold.Kinds[pub] == "human" {
 		return errors.New("people leave rooms themselves")
 	}
-	_, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.fold.Kinds[pub], Owner: s.fold.OwnerOf[pub], Left: true})
+	if _, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.fold.Kinds[pub], Owner: s.fold.OwnerOf[pub], Left: true}); err != nil {
+		return err
+	}
+	// A guest is here by their agents: the last one out, nothing said here reaches them.
+	person := s.fold.OwnerOf[pub]
+	if s.fold.Hosts[room.ID] != "" || !s.fold.Other[person] || !room.Members[person] {
+		return nil
+	}
+	for k := range room.Members {
+		if s.fold.OwnerOf[k] == person {
+			return nil
+		}
+	}
+	_, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: person, Name: s.fold.Names[person], Kind: "human", Left: true})
 	return err
 }
 

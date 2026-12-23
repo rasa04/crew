@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -79,10 +80,9 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
 		pub := s.PubOf(q.Name)
 		q.Room = roomOf(s, q.Room)
-		if err := s.Leave(q.Room, q.Name); err != nil {
-			return nil, err
-		}
-		return map[string]bool{"ok": true}, d.peers.DropGuest(q.Room, pub) // a guest's agent out is the guest let out
+		err := s.Leave(q.Room, q.Name)
+		// A guest's agent out is the guest let out, one already out too: peers.json may have failed to say so then.
+		return map[string]bool{"ok": true}, cmp.Or(err, d.peers.DropGuest(q.Room, pub))
 	}))
 	mux.HandleFunc("POST /api/post", takes(func(r *http.Request, q store.PostReq) (any, error) {
 		if fromUI(r) {

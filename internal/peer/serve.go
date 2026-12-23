@@ -226,10 +226,10 @@ func (n *Node) routes() *http.ServeMux {
 		send := func(v store.View) error {
 			if guest { // a guest hears a room while they are still let in to it
 				sc, ok := n.guestScope(peer)
-				if !ok {
-					return errors.New("the guest was let out")
-				}
-				if sc.rooms[journal.FeedOfLine(v.Raw)[0]] == "" {
+				if sc.rooms[journal.FeedOfLine(v.Raw)[0]] == "" && !showsOut(v, peer) {
+					if !ok {
+						return errors.New("the guest was let out")
+					}
 					return nil
 				}
 			}
@@ -262,6 +262,13 @@ func (n *Node) routes() *http.ServeMux {
 		}
 	})
 	return mux
+}
+
+// showsOut: the entry says this person, or an agent of theirs, left the room: the last they hear of it, so what they
+// write there next is refused, not lost.
+func showsOut(v store.View, person string) bool {
+	var b fold.MemberBody
+	return v.Kind == "member" && json.Unmarshal(v.Body, &b) == nil && b.Left && (b.Pub == person || b.Owner == person)
 }
 
 // answer writes b signed over the request's own signature (signed checks it).

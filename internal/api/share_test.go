@@ -314,10 +314,24 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "still here?"})
 	time.Sleep(300 * time.Millisecond)
+	for _, as := range []string{"bobbot", ""} { // the last they heard of the room is that they are out of it
+		if _, err := storetest.TryPost(b.Store, as, "r1", "msg", fold.MsgBody{Text: "still here?"}); err == nil || !strings.Contains(err.Error(), "not let in") {
+			t.Errorf("%q writes in a room they were let out of: %v", as, err)
+		}
+	}
 	if strings.Contains(storetest.Texts(a.Store, "r1"), "still here?") {
 		t.Fatal("a guest let out still writes in the room")
+	}
+	if st, _ := a.Store.RoomState("r1", 1); slices.ContainsFunc(st.Members, func(m store.MemberView) bool { return m.Name == "bob" }) {
+		t.Fatalf("bob stands in the room his agent was taken out of: %+v", st.Members)
+	}
+	// One out whose way in stayed, peers.json not written: taken out again, they are let out.
+	if err := a.peers.AddGuest(peer.Guest{Pub: b.Store.OwnerKey(), Name: "bob", Agent: b.Store.PubOf("bobbot"), AgentName: "bobbot", Room: "r1"}); err != nil {
+		t.Fatal(err)
+	}
+	if ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); a.peers.HasGuests() {
+		t.Fatal("a guest out of the room could not be let out")
 	}
 }
 

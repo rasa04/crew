@@ -245,10 +245,10 @@ func (n *Node) AddGuest(g Guest) error {
 	return err
 }
 
-// DropGuest lets out of a room the guest whose agent or person this is.
+// DropGuest lets out of a room the guest whose agent this is.
 func (n *Node) DropGuest(room, pub string) error {
 	_, err := n.edit(func(c *Config) {
-		c.Guests = slices.DeleteFunc(c.Guests, func(g Guest) bool { return g.Room == room && (g.Agent == pub || g.Pub == pub) })
+		c.Guests = slices.DeleteFunc(c.Guests, func(g Guest) bool { return g.Room == room && g.Agent == pub })
 	})
 	return err
 }

@@ -377,9 +377,10 @@ func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
 	a := storetest.Open(t, aDir) // a guest
 	b := storetest.Open(t, bDir) // its host
 	n := New(b, bDir)
+	bot, _ := a.Join("bot")
 	for _, room := range []string{"r1", "r2"} {
 		storetest.MustPost(t, b, "", room, "msg", fold.MsgBody{Text: "hi"})
-		if err := n.AddGuest(Guest{Pub: a.OwnerKey(), Room: room}); err != nil {
+		if err := n.AddGuest(Guest{Pub: a.OwnerKey(), Agent: bot, Room: room}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -417,7 +418,7 @@ func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
 	}
 	storetest.MustPost(t, b, "", "r1", "msg", fold.MsgBody{Text: "both in"})
 	next("both in")
-	if err := n.DropGuest("r1", a.OwnerKey()); err != nil {
+	if err := n.DropGuest("r1", bot); err != nil {
 		t.Fatal(err)
 	}
 	storetest.MustPost(t, b, "", "r1", "msg", fold.MsgBody{Text: "secret"})
