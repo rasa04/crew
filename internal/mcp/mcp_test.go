@@ -690,6 +690,21 @@ func TestMCPWriteTellsWhereNotWhat(t *testing.T) {
 	}
 }
 
+// Setting a card's field tells that field: the whole card came back with every set, 543 characters a call on a week
+// of real sessions, for a card its writer has just read.
+func TestMCPCardSetTellsWhatWasSet(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	m.call(t.Context(), "card", json.RawMessage(`{"room":"r","set":{"branch":"feature/x","stand":"main4"},"as":"orchestrator"}`))
+	if got, err := m.call(t.Context(), "card", json.RawMessage(`{"room":"r","set":{"wait":"alice: push it"},"as":"a1"}`)); err != nil || !strings.Contains(got, "card by a1: wait=alice: push it") || strings.Contains(got, "branch") {
+		t.Errorf("one field set tells that field: %q, %v", got, err)
+	}
+	if got, err := m.call(t.Context(), "card", json.RawMessage(`{"room":"r"}`)); err != nil || !strings.Contains(got, "branch=feature/x\n") || !strings.Contains(got, "wait=alice: push it\n") {
+		t.Errorf("the card without set is whole: %q, %v", got, err)
+	}
+}
+
 // An answer that names its question's room is the one a short id found in two rooms asks for: the tool refused the
 // room as an argument it does not take, though the call below it has always passed it on.
 func TestMCPAnswerNamesItsRoom(t *testing.T) {

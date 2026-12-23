@@ -562,10 +562,8 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 	case "answer":
 		return wrote(m.c.Write(me, a.Room, "answer", fold.AnswerBody{Ask: a.Ask, Text: a.Text}))
 	case "card":
-		if len(a.Set) > 0 {
-			if _, err := m.c.Write(me, a.Room, "card", fold.CardBody{Fields: a.Set}); err != nil {
-				return "", err
-			}
+		if len(a.Set) > 0 { // what was set, as every write tells its own; the whole card is a call without set
+			return wrote(m.c.Write(me, a.Room, "card", fold.CardBody{Fields: a.Set}))
 		}
 		st, err := m.c.Room(a.Room, 1)
 		if err != nil {
