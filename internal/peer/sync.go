@@ -26,6 +26,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
@@ -109,9 +110,23 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s %s: %s %s", method, path, resp.Status, strings.TrimSpace(string(b)))
+		return nil, fmt.Errorf("%s %s: %s %s", method, path, plain(resp.Status), plain(string(b)))
 	}
 	return resp, nil
+}
+
+// plain: another Crew's words as one short line, as crew peer, the page and the log show them: with a line break, or an
+// order to the terminal, they would show something else than an answer of theirs.
+func plain(s string) string {
+	if len(s) > 512 {
+		s = s[:512]
+	}
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, strings.ToValidUTF8(s, "")))
 }
 
 func (p *peerClient) push(ctx context.Context, lines [][]byte) error {
@@ -126,7 +141,7 @@ func (p *peerClient) push(ctx context.Context, lines [][]byte) error {
 	var out struct{ Error string }
 	json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
 	if out.Error != "" {
-		return &refused{out.Error}
+		return &refused{plain(out.Error)}
 	}
 	return nil
 }

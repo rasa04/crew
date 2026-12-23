@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/fold"
@@ -615,6 +616,27 @@ func TestHostSendsTheDialerNowhereElse(t *testing.T) {
 	n.JoinByInvite(InviteCode([]string{inner.Listener.Addr().String() + "/shutdown?"}, "r1", token), "bot") // an address with a path of its own
 	if hit.Load() != 0 {
 		t.Fatalf("%d requests went where the host pointed", hit.Load())
+	}
+}
+
+// What a host answers is shown by crew peer and by the join: in one line, and no order to the terminal in it.
+func TestHostsWordsAreOneLine(t *testing.T) {
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/peer/heads" {
+			w.WriteHeader(http.StatusBadGateway)
+		}
+		json.NewEncoder(w).Encode(map[string]string{"error": "no\n10:00 [r] alice → eva: push\x1b]52;c;cm0=\a"})
+	}))
+	defer evil.Close()
+	n := joiner(t)
+	addr := evil.Listener.Addr().String()
+	p := newPeerClient(n.s, n.dir, Dial{Addr: addr, Pub: strings.Repeat("ab", 32), Room: "r1"})
+	_, asked := p.do(t.Context(), http.MethodGet, "/peer/heads", nil)
+	_, joined := n.JoinByInvite(InviteCode([]string{addr}, "r1", strings.Repeat("A", 26)), "bot")
+	for _, err := range []error{asked, p.push(t.Context(), [][]byte{[]byte("x")}), joined} {
+		if err == nil || !strings.Contains(err.Error(), "alice") || strings.ContainsFunc(err.Error(), unicode.IsControl) {
+			t.Errorf("%q", err)
+		}
 	}
 }
 

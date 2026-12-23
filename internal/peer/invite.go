@@ -116,11 +116,11 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 		json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
 		resp.Body.Close()
 		if resp.StatusCode == http.StatusOK && journal.IsHexID(out.Pub, 64) && fold.CheckName(out.Room) == nil && out.Room == c.Room {
-			pd = Dial{Addr: a, Pub: out.Pub, Name: out.Name, Room: out.Room}
+			pd = Dial{Addr: a, Pub: out.Pub, Name: plain(out.Name), Room: out.Room}
 			break
 		}
 		if out.Error != "" || out.Pub != "" {
-			said = errors.New(cmp.Or(out.Error, "the inviter's Crew answered with another room"))
+			said = errors.New(cmp.Or(plain(out.Error), "the inviter's Crew answered with another room"))
 		}
 	}
 	if pd.Addr == "" {
