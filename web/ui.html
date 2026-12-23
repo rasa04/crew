@@ -5157,8 +5157,8 @@ async function older() {
   if (loadingOlder || !lastSt || lastSt.name !== room || lastSt.entries.length < n || n >= 3000) return; // all there is, or as far as a page holds
   loadingOlder = true;
   roomLimit.set(room, n + 300);
-  const h = log.scrollHeight;
-  try { await loadRoom(); log.scrollTop += log.scrollHeight - h; } finally { loadingOlder = false; }
+  const h = log.scrollHeight, at = room;
+  try { await loadRoom(); if (at === room) log.scrollTop += log.scrollHeight - h; } finally { loadingOlder = false; }
 }
 function show(st) {
   members = st.members;

@@ -473,6 +473,23 @@ test("a message edited on the writer's other device reads as edited", async t =>
   assert.equal(await page.locator(`#log li[data-id="${v.id}"]`).getByText('put right').count(), 1);
 });
 
+// Reading back, the feed keeps its place by what came above it; left for another room meanwhile, it moved that one instead.
+test('a room opened while the last one was being read further back opens at its newest', async t => {
+  const {d, page, until, go} = await crew(t);
+  d.rooms.one = Array.from({length: 700}, (_, i) => entry('one', i % 2 ? 'ann' : 'bob', 'msg', {text: 'line ' + i + ' of one'}, 900 - i));
+  d.rooms.two = Array.from({length: 80}, (_, i) => entry('two', 'me', 'msg', {text: 'line ' + i + ' of two'}, 900 - i)); // no faces: each, as it loaded, put the feed right again
+  await page.reload();
+  await go('two', 'line 79 of two'); // seen before: it shows at once, from what is here
+  await go('one', 'line 699 of one');
+  d.hold('/api/room');
+  await page.evaluate(() => { log.scrollTop = 0; });
+  await until(() => d.seen.some(x => x.includes('limit=600')), 'read further back');
+  await page.evaluate(() => go('two'));
+  await page.getByText('line 79 of two').waitFor();
+  await page.waitForTimeout(300);
+  assert.ok(await page.evaluate(() => log.scrollHeight - log.scrollTop - log.clientHeight) < 8, 'at its newest');
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
