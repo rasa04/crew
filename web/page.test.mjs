@@ -438,3 +438,22 @@ test('a handle with a capital is suggested by its letters', async t => {
   await page.locator('#text').pressSequentially('@Ze');
   await page.locator('#suggest').getByText('@Boris').waitFor({timeout: 1500});
 });
+
+// The phone's own bars are drawn in the theme-color that fits the system's theme: both take the picked one's.
+test('the bars of the phone take the theme picked', async t => {
+  const {page, go} = await crew(t);
+  const bar = () => page.evaluate(() => [...document.querySelectorAll('meta[name=theme-color]')].find(m => matchMedia(m.media).matches).content);
+  await page.emulateMedia({colorScheme: 'light'});
+  assert.equal(await bar(), '#ffffff');
+  await page.evaluate(() => localStorage.setItem('crew.theme', '"dark"'));
+  await page.reload();
+  await page.locator('#log').getByText('first words').waitFor();
+  assert.equal(await bar(), '#151515');
+  await go('-/settings');
+  await page.locator('.mini.light').click();
+  assert.equal(await bar(), '#ffffff');
+  await page.emulateMedia({colorScheme: 'dark'});
+  assert.equal(await bar(), '#ffffff');
+  await page.locator('.mini.auto').click();
+  assert.equal(await bar(), '#151515');
+});
