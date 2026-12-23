@@ -12,6 +12,7 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 )
 
@@ -47,10 +48,11 @@ func Install(config string) error {
 	}
 	fl, _ := json.Marshal(map[string]any{"track": steps})
 	inst, _ := json.Marshal(map[string]any{"plugins": map[string]any{"track@test": []map[string]string{{"installPath": dir}}}})
-	if err := os.WriteFile(filepath.Join(dir, "crew-flow.json"), fl, 0o644); err != nil {
+	// Whole at every moment: the folder is one for the machine, and a daemon of another test reads it meanwhile.
+	if err := platform.WriteFile(filepath.Join(dir, "crew-flow.json"), fl); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(config, "plugins", "installed_plugins.json"), inst, 0o644)
+	return platform.WriteFile(filepath.Join(config, "plugins", "installed_plugins.json"), inst)
 }
 
 // MustPost writes body as as (empty: the human), failing the test on an error.
