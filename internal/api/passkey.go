@@ -254,8 +254,7 @@ func (a *auth) addPasskey(r *http.Request, c credential) error {
 		return status{http.StatusConflict, errors.New("this passkey is registered already")}
 	}
 	a.acct.Passkeys = append(a.acct.Passkeys, p)
-	a.save()
-	return nil
+	return a.save()
 }
 
 // checkPasskey checks a login's assertion against the passkey it names and
@@ -329,13 +328,15 @@ func (a *auth) assert(r *http.Request, c credential) error {
 }
 
 // removePasskey forgets the passkey with this id.
-func (a *auth) removePasskey(id string) bool {
+func (a *auth) removePasskey(id string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	n := len(a.acct.Passkeys)
 	a.acct.Passkeys = slices.DeleteFunc(a.acct.Passkeys, func(p passkey) bool { return p.ID == strings.TrimRight(id, "=") })
-	a.save()
-	return len(a.acct.Passkeys) < n
+	if len(a.acct.Passkeys) == n {
+		return status{http.StatusNotFound, errors.New("no such passkey")}
+	}
+	return a.save()
 }
 
 // coseKey reads a COSE public key of an algorithm we take.

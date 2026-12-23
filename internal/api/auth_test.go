@@ -18,6 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/store/storetest"
 	"github.com/rasa04/crew/web"
 )
 
@@ -379,6 +381,40 @@ func TestEndedSessionEndsItsStream(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Errorf("%s: the stream is still open", how)
 		}
+	}
+}
+
+// A full disk: a password changed, a session ended or a link stopped in memory alone would be back as it was once Crew
+// restarts, so the human hears of it.
+func TestKeepingSomeoneOutNotWritten(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	storetest.MustPost(t, d.Store, "", "Work", "msg", fold.MsgBody{Text: "hi"})
+	ui := uiClient(t, d)
+	c.Post("/api/account", map[string]string{"user": "alice", "password": "correct horse"}, nil)
+	me, lost := ui.login("alice", "correct horse"), ui.login("alice", "correct horse")
+	if _, _, err := d.share("Work", time.Hour, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"auth.json", "shares.json"} { // a directory in its place: nothing is written over it
+		p := filepath.Join(d.Dir, f)
+		os.Remove(p)
+		os.MkdirAll(filepath.Join(p, "x"), 0o700)
+	}
+	for _, q := range []struct {
+		path string
+		body any
+	}{
+		{"/api/account/revoke", map[string]string{"id": sessionHash(lost.Value)[:16]}},
+		{"/api/account", map[string]string{"user": "alice", "password": "another horse", "old": "correct horse"}},
+		{"/api/share", map[string]any{"room": "Work", "stop": true}},
+	} {
+		if r := ui.do("POST", q.path, q.body, me); r.StatusCode == http.StatusOK || !strings.Contains(read(r), "until Crew restarts") {
+			t.Errorf("%s: %d, no word that it was not written", q.path, r.StatusCode)
+		}
+	}
+	if r := ui.do("GET", "/api/account", nil, lost); r.StatusCode != http.StatusUnauthorized || len(d.liveShares(false)) != 0 {
+		t.Errorf("the lost session got %d, %d links live: not written, it still holds now", r.StatusCode, len(d.liveShares(false)))
 	}
 }
 

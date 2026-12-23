@@ -274,18 +274,21 @@ func loadAuth(dir string) *auth {
 	return a
 }
 
-// save writes auth.json, the sessions run out left behind; a.mu is held.
-func (a *auth) save() {
+// save writes auth.json, the sessions run out left behind; a.mu is held. What
+// fails to be written (a full disk) holds until Crew restarts, no longer: the
+// human who meant to keep someone out is told.
+func (a *auth) save() error {
 	now := time.Now()
 	a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool { return now.Sub(time.UnixMilli(s.Seen)) > sessionTTL })
 	if err := platform.SaveJSON(a.path, a.acct); err != nil {
 		log.Printf("auth.json: %v", err)
+		return fmt.Errorf("this holds only until Crew restarts, it was not written: %w", err)
 	}
+	return nil
 }
 
-// end ends the sessions gone names, and says how many; a.mu is held.
-func (a *auth) end(gone func(session) bool) int {
-	n := len(a.acct.Sessions)
+// end ends the sessions gone names; a.mu is held.
+func (a *auth) end(gone func(session) bool) error {
 	a.acct.Sessions = slices.DeleteFunc(a.acct.Sessions, func(s session) bool {
 		if !gone(s) {
 			return false
@@ -293,8 +296,7 @@ func (a *auth) end(gone func(session) bool) int {
 		a.ended(s.id())
 		return true
 	})
-	a.save()
-	return n - len(a.acct.Sessions)
+	return a.save()
 }
 
 var errNoAccount = errors.New("no account is set yet: set one on Crew's page on that computer, or run crew password in its terminal")
@@ -336,8 +338,7 @@ func (a *auth) setPassword(user, password, keep string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.acct.User, a.acct.Hash = user, h
-	a.end(func(s session) bool { return s.Hash != keep })
-	return nil
+	return a.end(func(s session) bool { return s.Hash != keep })
 }
 
 // delay: how long a key waits after n failures: none for the first five, then
@@ -502,10 +503,14 @@ func (a *auth) signOut(w http.ResponseWriter, r *http.Request) {
 }
 
 // revoke ends the session with this id.
-func (a *auth) revoke(id string) bool {
+func (a *auth) revoke(id string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.end(func(s session) bool { return id != "" && s.id() == id }) > 0
+	is := func(s session) bool { return s.id() == id }
+	if !slices.ContainsFunc(a.acct.Sessions, is) {
+		return status{http.StatusNotFound, errors.New("no such session")}
+	}
+	return a.end(is)
 }
 
 // view: the account as the page shows it; current: the asking page's session.

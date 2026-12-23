@@ -54,7 +54,8 @@ func (d *Daemon) deviceRoutes(mux *http.ServeMux) {
 		Tree      bool // the folder the room heads goes with it
 	}) (any, error) {
 		if q.Stop {
-			return map[string]int{"stopped": d.stopShares(q.Room, q.Invite)}, nil
+			n, err := d.stopShares(q.Room, q.Invite)
+			return map[string]int{"stopped": n}, err
 		}
 		sh, urls, err := d.share(q.Room, time.Duration(q.Hours*float64(time.Hour)), q.NoHistory, q.Invite, q.Tree)
 		if err != nil {

@@ -70,8 +70,9 @@ func (d *Daemon) loadShares() error {
 	return nil
 }
 
-// saveShares keeps the live links; d.shareMu is held.
-func (d *Daemon) saveShares() {
+// saveShares keeps the live links; d.shareMu is held. One stopped but not
+// written so would work again once Crew restarts.
+func (d *Daemon) saveShares() error {
 	now := time.Now().UnixMilli()
 	live := d.shares[:0]
 	for _, sh := range d.shares {
@@ -82,7 +83,9 @@ func (d *Daemon) saveShares() {
 	d.shares = live
 	if err := platform.SaveJSON(sharesPath(d.Dir), d.shares); err != nil {
 		log.Printf("shares: %v", err)
+		return fmt.Errorf("this holds only until Crew restarts, it was not written: %w", err)
 	}
+	return nil
 }
 
 // liveShares lists the links that still work; with urls only for the page,
@@ -149,7 +152,7 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree b
 	return sh, urls, nil
 }
 
-func (d *Daemon) stopShares(room string, invite bool) int {
+func (d *Daemon) stopShares(room string, invite bool) (int, error) {
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	n := 0
@@ -159,8 +162,7 @@ func (d *Daemon) stopShares(room string, invite bool) int {
 			delete(d.viewers, d.shares[i].Token)
 		}
 	}
-	d.saveShares()
-	return n
+	return n, d.saveShares()
 }
 
 // saw notes a link's tab in sight now, or out of it; tabs gone quiet are dropped, and a link keeps at most 256.

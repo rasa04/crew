@@ -1,7 +1,6 @@
 package api
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/rasa04/crew/web"
@@ -33,8 +32,8 @@ func (d *Daemon) accountRoutes(mux *http.ServeMux) {
 		return d.auth.view(sessionOf(r)), nil
 	}))
 	mux.HandleFunc("POST /api/account/revoke", takes(func(r *http.Request, q struct{ ID string }) (any, error) {
-		if !d.auth.revoke(q.ID) {
-			return nil, status{http.StatusNotFound, errors.New("no such session")}
+		if err := d.auth.revoke(q.ID); err != nil {
+			return nil, err
 		}
 		return d.auth.view(sessionOf(r)), nil
 	}))
@@ -57,8 +56,8 @@ func (d *Daemon) accountRoutes(mux *http.ServeMux) {
 		return d.auth.view(sessionOf(r)), nil
 	}))
 	mux.HandleFunc("POST /api/passkey/remove", takes(func(r *http.Request, q struct{ ID string }) (any, error) {
-		if !d.auth.removePasskey(q.ID) {
-			return nil, status{http.StatusNotFound, errors.New("no such passkey")}
+		if err := d.auth.removePasskey(q.ID); err != nil {
+			return nil, err
 		}
 		return d.auth.view(sessionOf(r)), nil
 	}))
