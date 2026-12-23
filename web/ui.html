@@ -7508,61 +7508,77 @@ for (const list of [$('#log'), $('#threadLog')]) list.addEventListener('mouseup'
 }));
 document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) quoteBtn.hidden = true; });
 for (const list of [$('#log'), $('#threadLog')]) list.addEventListener('scroll', () => { quoteBtn.hidden = true; });
-// uploads sends a box's files ahead of its words: a picture's place in them gets its address. null: one failed, said.
+// uploads sends the files of the box in use ahead of its words: a picture's place in them gets its address. null: one
+// failed, said. The box takes nothing meanwhile: a second Enter would send it twice, and what is typed would go with it.
 async function uploads(v, files) {
-  const refs = [];
+  const refs = [], b = box, had = document.activeElement === b.text, at = room;
+  if (!files.length) return {v, files: refs};
+  b.form.inert = true;
+  if (had) b.text.blur(); // now: an inert field lets go of the keys only as the page is next drawn
   try {
     for (const f of files) {
       const ref = await upload(f);
       refs.push(ref);
       if (f.label) v = v.replace(token(f.label), m => m.replace(/\]$/, '](' + blobName(ref) + ')'));
     }
-  } catch (err) { $('#err').textContent = err.message; return null; }
+  } catch (err) { $('#err').textContent = err.message; return null; } finally {
+    b.form.inert = false;
+    if (had && at === room) b.text.focus({preventScroll: true});
+  }
   return {v, files: refs};
 }
+// takeBox empties a box as its words go, for the next to be typed at once. It gives back what ends it: taken, or not,
+// and then they stand in the box again, before what was typed since.
+function takeBox(b) {
+  const kept = [...b.text.childNodes], files = b === box ? attached : b.files;
+  b.text.replaceChildren();
+  clearBox(b);
+  return took => {
+    if (took) { for (const n of kept) for (const i of n.nodeName === 'IMG' ? [n] : n.querySelectorAll?.('img') || []) URL.revokeObjectURL(i.src); return; }
+    b.text.prepend(...kept, ...b.text.firstChild ? ['\n'] : []);
+    if (b === box) attached = [...files, ...attached]; else b.files = [...files, ...b.files];
+    ready(b);
+  };
+}
 // answerWith: a box's words answer a question; its pictures and files go in the question's thread, just before.
-async function answerWith(a, v, files) {
+async function answerWith(a, v, files, at) {
   const names = new Set(files.map(blobName));
   const said = v.replace(/!?\[[^\]\n]*\]\(([^)\s]+)\)/g, (m, to) => names.has(to) ? '' : m).trim();
-  return (!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]})) && await post('answer', {ask: a.id, text: said || T.pictureAnswer});
+  return (!files.length || await post('msg', {text: '', files, thread: a.id, to: [a.from]}, at)) && await post('answer', {ask: a.id, text: said || T.pictureAnswer}, at);
 }
+// What a box sends is for the room it was sent from, its question and its part of the scheme, whichever is open once
+// its files are up.
 $('#composer').onsubmit = async e => {
   e.preventDefault();
   use(mainBox);
   if (!text.value.trim() && !attached.length) return;
   $('#sendBtn').disabled = true;
-  const up = await uploads(handles(text.value.trim()), attached);
+  const at = room, a = answering, words = handles(text.value.trim()), said = spot ? `📍 ${spot}\n${words}` : words; // about the part picked on the scheme
+  const body = /^\s*>/m.test(said) ? quoting(said) : {text: said}; // a quote stays in the feed: a thread is its own pane
+  const up = await uploads(a ? words : said, attached);
   if (!up) { ready(mainBox); return; }
-  const files = up.files;
-  let v = up.v;
-  if (answering) {
-    if (await answerWith(answering, v, files)) {
-      clearBox(mainBox); answering = null; placeholder(); endNow();
-      mainBox.text.blur();
-    }
-    ready(mainBox);
+  if (a) {
+    const end = takeBox(mainBox), took = await answerWith(a, up.v, up.files, at);
+    end(took);
+    if (took && answering?.id === a.id) { answering = null; placeholder(); endNow(); mainBox.text.blur(); }
     return;
   }
-  if (spot) v = `📍 ${spot}\n${v}`; // about the part picked on the scheme
-  const body = /^\s*>/m.test(v) ? quoting(v) : {text: v}; // a quote stays in the feed: a thread is its own pane
+  const full = {...body, text: up.v, ...(up.files.length ? {files: up.files} : {})};
   const frame = $('#composer .box'), bs = getComputedStyle(frame), before = [...log.querySelectorAll('li.msg.mine')].at(-1)?.dataset.id;
-  const was = {rect: frame.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before}, full = files.length ? {...body, files} : body;
+  const was = {rect: frame.getBoundingClientRect(), bg: bs.backgroundColor, radius: bs.borderRadius, before};
   // The message stands in the feed at once and the box turns into it; the words come back to the box if it is not taken.
-  const t = mainBox.text, kept = [...t.childNodes], keptFiles = attached, p = showPending(full);
-  if (p) { t.replaceChildren(); clearBox(mainBox); sent = was; morphSent(p.ref, p.y); }
-  if (await post('msg', full)) {
-    for (const n of kept) for (const i of n.nodeName === 'IMG' ? [n] : n.querySelectorAll?.('img') || []) URL.revokeObjectURL(i.src);
-    pickSpot('');
-    if (!p) {
-      clearBox(mainBox); endNow();
-      sent = was;
-      setTimeout(() => { if (sent === was) { sent = null; if (!t.firstChild) t.blur(); } }, 1500); // no message to turn into: the box slides away
-    }
-  } else if (p) {
-    dropPending(p);
-    if (!t.firstChild) { t.replaceChildren(...kept); if (mainBox === box) attached = keptFiles; else mainBox.files = keptFiles; t.focus(); }
+  const t = mainBox.text, p = at === room && showPending(full), end = takeBox(mainBox);
+  if (p) { sent = was; morphSent(p.ref, p.y); }
+  const took = await post('msg', full, at);
+  end(took);
+  if (!took) { if (p) { dropPending(p); t.focus(); } return; }
+  if (at !== room) return;
+  pickSpot('');
+  if (!p) {
+    endNow();
+    sent = was;
+    setTimeout(() => { if (sent === was) { sent = null; if (!t.firstChild) t.blur(); } }, 1500); // no message to turn into: the box slides away
   }
-  ready(mainBox);
 };
 // morphSent: the box just sent turns into its message: its frame moves and shrinks onto the new bubble, whose words come up as it lands.
 // The box's room goes as the message comes: the feed, ref at y before it came, glides once by the two together, not up and back down.
@@ -8134,19 +8150,18 @@ function renderThreadPins() {
 threadBox.form.onsubmit = async e => {
   e.preventDefault();
   use(threadBox);
-  const root = threadOf, a = threadAnswering;
+  const root = threadOf, a = threadAnswering, at = room;
   if (!root || !text.value.trim() && !attached.length) return;
   threadBox.send.disabled = true;
-  const up = await uploads(handles(text.value.trim()), attached);
+  const words = handles(text.value.trim()), body = /^\s*>/m.test(words) ? quoting(words, root) : {text: words, thread: root};
+  const up = await uploads(words, attached);
   if (!up) { ready(threadBox); return; }
-  const body = /^\s*>/m.test(up.v) ? quoting(up.v, root) : {text: up.v, thread: root};
-  if (a ? await answerWith(a, up.v, up.files) : await post('msg', up.files.length ? {...body, files: up.files} : body)) {
-    clearBox(threadBox);
-    if (a) threadAnswering = null;
-    $('#threadLog').scrollTop = $('#threadLog').scrollHeight;
-    refresh();
-  }
-  ready(threadBox);
+  const end = takeBox(threadBox), took = a ? await answerWith(a, up.v, up.files, at) : await post('msg', {...body, text: up.v, ...(up.files.length ? {files: up.files} : {})}, at);
+  end(took);
+  if (!took || root !== threadOf) return;
+  if (a && threadAnswering?.id === a.id) threadAnswering = null;
+  $('#threadLog').scrollTop = $('#threadLog').scrollHeight;
+  refresh();
 };
 // The thread's box floats over its list as the room's does over the feed: the list ends above it and whatever
 // stands over it — a question's answers — so they cover no message, and a reader at the newest stays there as

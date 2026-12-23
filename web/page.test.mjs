@@ -109,3 +109,63 @@ test('a card field the daemon refused stays typed', async t => {
   await until(() => d.seen.filter(x => x.includes('/api/room?')).length > 2, 'the room read again');
   assert.equal(await page.locator('#card textarea').inputValue(), 'a long note');
 });
+
+const file = {name: 'log.txt', mimeType: 'text/plain', buffer: Buffer.from('abc')};
+
+test('a message whose file is still going up lands in the room it was sent from, once', async t => {
+  const {d, page, until, posts, go} = await crew(t);
+  await page.locator('#fileInput').setInputFiles(file);
+  await page.locator('#text').pressSequentially('for one');
+  d.hold('/api/blob');
+  await page.keyboard.press('Enter');
+  await until(() => d.seen.some(x => x.includes('/api/blob')), 'the file sent');
+  await page.keyboard.press('Enter');
+  await go('two', 'second words');
+  d.release('/api/blob');
+  await until(() => posts().length, 'the message sent');
+  await page.waitForTimeout(150);
+  assert.deepEqual(posts().map(p => [p.room, p.body.text, p.body.files.length]), [['one', 'for one', 1]]);
+  assert.equal(await page.locator('#text').innerText(), '');
+});
+
+test('a message not taken comes back to the box, before what is typed since', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/post'] = () => [500, {error: 'disk full'}];
+  d.hold('/api/post');
+  await page.locator('#text').pressSequentially('unsent');
+  await page.keyboard.press('Enter');
+  await until(() => d.seen.some(x => x.includes('/api/post')), 'the message sent');
+  await page.locator('#text').pressSequentially('next');
+  d.release('/api/post');
+  await page.locator('#err').getByText('disk full').waitFor();
+  assert.equal(await page.evaluate(() => mainBox.text.value), 'unsent\nnext');
+});
+
+test('a thread sends a message once and keeps what is typed next', async t => {
+  const {d, page, until, posts} = await crew(t);
+  await page.evaluate(id => openThread(id), d.rooms.one[0].id);
+  await page.locator('#threadLog').getByText('first words').waitFor();
+  d.hold('/api/post');
+  await page.locator('#threadText').pressSequentially('reply');
+  await page.keyboard.press('Enter');
+  await until(() => d.seen.some(x => x.includes('/api/post')), 'the reply sent');
+  await page.keyboard.press('Enter');
+  await page.locator('#threadText').pressSequentially('more');
+  d.release('/api/post');
+  await page.locator('#threadLog').getByText('reply').first().waitFor();
+  assert.deepEqual(posts().map(p => p.body.text), ['reply']);
+  assert.equal(await page.evaluate(() => threadBox.text.value), 'more');
+});
+
+test('a question is answered from the box, its file in its thread', async t => {
+  const {d, page, until, posts} = await crew(t);
+  const q = d.say('one', 'ann', 'ask', {text: 'go on?', to: ['me']});
+  await page.locator('#pins').getByText('go on?').or(page.locator('#pins .pin')).first().waitFor();
+  await page.evaluate(id => answerIn({id, from: 'ann'}), q.id);
+  await page.locator('#fileInput').setInputFiles(file);
+  await page.locator('#text').pressSequentially('yes');
+  await page.keyboard.press('Enter');
+  await until(() => posts().length > 1, 'both sent');
+  assert.deepEqual(posts().map(p => [p.room, p.kind, p.body.text]), [['one', 'msg', ''], ['one', 'answer', 'yes']]);
+  await until(() => page.evaluate(() => !answering && !mainBox.text.value), 'the box free again');
+});
