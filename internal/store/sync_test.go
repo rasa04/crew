@@ -1173,3 +1173,32 @@ func TestHostCallsTheRoomByTheInvite(t *testing.T) {
 		t.Fatalf("the host named the room %q", g.fold.Rooms[room.ID].Name)
 	}
 }
+
+// The title of a room of another person's opens none of this person's: a room of their own under that title comes
+// first, and a link to a folder shows no room of a host's, asked for by its title either.
+func TestHostsRoomByItsTitle(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	card := func(s *Store, room string, f map[string]string) {
+		mustPost(t, s, "", room, "card", fold.CardBody{Fields: f})
+	}
+	card(h, "r", map[string]string{"topic": "Планы"})
+	g := guestOf(t, h)
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	card(g, "r", map[string]string{"folder": "mine"}) // where it lies in their list
+	mustPost(t, g, "", "mine", "msg", fold.MsgBody{Text: "the folder's head"})
+	for _, name := range []string{"r", "Планы"} {
+		if g.InFolder("mine", name) {
+			t.Errorf("a link to the folder shows the host's room, asked for as %s", name)
+		}
+	}
+	own := "own"
+	for journal.RoomID(own) < journal.RoomID("r") { // of two under one title the lesser id is the one
+		own += "+"
+	}
+	card(g, own, map[string]string{"topic": "Планы"})
+	if at := g.fold.Room("Планы"); at.Name != own {
+		t.Errorf("words to a room by its title go to %s", at.Name)
+	}
+}

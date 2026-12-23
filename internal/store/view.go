@@ -512,7 +512,7 @@ func (s *Store) under(head, room string) bool {
 	if room == head {
 		return true
 	}
-	if s.fold.Hosts[journal.RoomID(room)] != "" {
+	if at := s.fold.Room(room); at == nil || s.fold.Hosts[at.ID] != "" { // it may be called by its title
 		return false
 	}
 	folder := func(name string) string {

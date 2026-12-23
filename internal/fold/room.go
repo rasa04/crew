@@ -173,7 +173,11 @@ func (f *Fold) Room(name string) *Room {
 	}
 	var found *Room
 	for _, r := range f.Rooms { // ponytail: a scan of every room, an index by topic if rooms grow to thousands
-		if r.Name != "" && r.Card["topic"].Val == name && r.Card["ticket"].Val == "" && (found == nil || r.ID < found.ID) {
+		if r.Name == "" || r.Card["topic"].Val != name || r.Card["ticket"].Val != "" {
+			continue
+		}
+		// This person's own first: a host titles their room as they like, and what is written by that title goes to them.
+		if found == nil || f.guestRoom(found) && !f.guestRoom(r) || f.guestRoom(found) == f.guestRoom(r) && r.ID < found.ID {
 			found = r
 		}
 	}
