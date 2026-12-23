@@ -100,6 +100,7 @@ type loopRun struct {
 	gone    chan struct{} // closed once it no longer runs
 	offline string        // the host its command last found unreachable; written under Loops.mu, List reads it
 	answers string        // the host that came back, till its command runs well
+	owed    bool          // a look asked for as the daemon went down, not taken by then
 }
 
 type Loops struct {
@@ -245,7 +246,7 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 			log.Printf("loop %s: %v", lp.Name, err)
 			continue
 		}
-		l.launch(&loopRun{Loop: lp, until: re})
+		l.launch(&loopRun{Loop: lp, until: re, owed: lp.Ran == 0})
 	}
 	return l, nil
 }
@@ -413,7 +414,7 @@ func (l *Loops) Wait(d time.Duration) {
 
 func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []store.View) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
-	asked := false                                       // someone wants a look now: a watcher asks what it otherwise asks less often
+	asked := lr.owed                                     // someone wants a look now: a watcher asks what it otherwise asks less often
 	var stopped error                                    // its human's or their agent's word
 	hear := func(v store.View, ok bool) {
 		switch {
@@ -508,7 +509,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		// it end, and its report is said (the watcher has kept what it saw),
 		// unless Wait gave up on it.
 		if ctx.Err() != nil && (context.Cause(ctx) != context.Canceled || l.runs.Err() != nil) {
-			wait = 0
+			wait, asked = 0, asked || by // cut before it told: the look is owed still
 			continue
 		}
 		// Nobody works here now: nothing to tell. But a host that is back, and

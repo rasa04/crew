@@ -961,3 +961,38 @@ func TestLoopHearsWhatAnotherDeviceBringsLate(t *testing.T) {
 	}
 	waitGone(t, l)
 }
+
+// A look asked for that the daemon's going down cut short is taken as it
+// comes back, as one asked for: a watcher then asks what it otherwise asks
+// less often.
+func TestLoopTakesTheLookARestartCut(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	ctx, down := context.WithCancel(t.Context())
+	l, err := open(t, ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, gate := filepath.Join(t.TempDir(), "runs"), filepath.Join(t.TempDir(), "gate")
+	ran := func(want string) func() bool {
+		return func() bool { b, _ := os.ReadFile(runs); return string(b) == want }
+	}
+	cmd := "echo x$CREW_ASKED >> " + runs + "; until [ -e " + gate + " ]; do sleep 0.02; done; rm " + gate
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", cmd}}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the first run", ran("x\n"))
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"}) // said before that run ends
+	os.WriteFile(gate, nil, 0o600)
+	storetest.Eventually(t, "the look asked for", ran("x\nx1\n"))
+	down()
+	l.Wait(0) // the look is cut
+	if _, err := open(t, t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the look again", ran("x\nx1\nx1\n"))
+	os.WriteFile(gate, nil, 0o600) // and it ends
+}
