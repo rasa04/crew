@@ -417,9 +417,12 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		r := room.Log[i]
 		var b, edit struct{ Text, Thread string }
 		json.Unmarshal(r.Body, &b)
-		if e := room.Edited[r.Author+id]; e != nil && journal.Before(&r.Entry, &e.Entry) { // its writer's edit alone, as the feed shows it
-			json.Unmarshal(e.Body, &edit)
-			b.Text = edit.Text
+		for _, e := range slices.Backward(room.Edited[id]) { // its writer's edit alone, as the feed shows it
+			if s.fold.SameWriter(r.Author, e.Author) && journal.Before(&r.Entry, &e.Entry) {
+				json.Unmarshal(e.Body, &edit)
+				b.Text = edit.Text
+				break
+			}
 		}
 		st.Pinned = append(st.Pinned, PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread})
 	}
@@ -550,7 +553,7 @@ func (s *Store) Search(name, q string, limit int) ([]Hit, error) {
 		}
 		var b struct{ Text, Edits, Ask string }
 		json.Unmarshal(r.Body, &b)
-		if o := byID[b.Edits]; r.Kind == "msg" && o != nil && o.r.Author == r.Author { // the page shows the newest words in the message
+		if o := byID[b.Edits]; r.Kind == "msg" && o != nil && s.fold.SameWriter(o.r.Author, r.Author) { // the page shows the newest words in the message
 			o.text = b.Text
 			continue
 		}

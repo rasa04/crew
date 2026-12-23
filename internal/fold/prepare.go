@@ -196,7 +196,7 @@ func (f *Fold) prepareEdit(w write, b MsgBody) (any, error) {
 	if r.Kind != "msg" || json.Unmarshal(r.Body, &was) != nil {
 		return nil, fmt.Errorf("#%s is not a message", journal.Short(id))
 	}
-	if r.Author != w.id.Pub && !f.SameHuman(r.Author, w.id.Pub) && !(f.Names[r.Author] == w.id.Name && f.SamePerson(r.Author, w.id.Pub)) {
+	if !f.SameWriter(r.Author, w.id.Pub) {
 		return nil, fmt.Errorf("#%s is %s's: only its writer edits it", journal.Short(id), f.Name(r.Author))
 	}
 	if b.Text == "" || len(b.Files) > 0 || len(b.To) > 0 || b.Thread != "" {

@@ -1475,6 +1475,40 @@ func TestPinsKeepTheRoomsTop(t *testing.T) {
 	}
 }
 
+// A message edited from the writer's other device reads by its new words in the pinned row and in search too: a person
+// is one under either login, an agent under its name.
+func TestEditFromAnotherDeviceIsItsWriters(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("bot")
+	mine := mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "ship on friday"})
+	bots := mustPost(t, a, "bot", "r", "msg", fold.MsgBody{Text: "build on friday"})
+	b.Join("bot") // before the Mac's entries came: a second key under the name
+	mustPost(t, b, "bot", "r", "msg", fold.MsgBody{Text: "here too"})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, b, "", "r", "msg", fold.MsgBody{Text: "ship on monday", Edits: mine.ID})
+	mustPost(t, b, "bot", "r", "msg", fold.MsgBody{Text: "build on monday", Edits: bots.ID})
+	if _, err := a.Ingest(allLines(b), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []*Store{a, b} {
+		mustPost(t, s, "", "r", "pin", fold.PinBody{Entry: mine.ID, On: true})
+		mustPost(t, s, "", "r", "pin", fold.PinBody{Entry: bots.ID, On: true})
+		st, _ := s.RoomState("r", 1)
+		if len(st.Pinned) != 2 || st.Pinned[0].Text != "ship on monday" || st.Pinned[1].Text != "build on monday" {
+			t.Errorf("pinned %+v", st.Pinned)
+		}
+		if was, _ := s.Search("r", "friday", 10); len(was) != 0 {
+			t.Errorf("found by the words that were edited out: %+v", was)
+		}
+		if now, _ := s.Search("r", "monday", 10); len(now) != 2 || now[0].ID != bots.ID || now[1].ID != mine.ID {
+			t.Errorf("not found in the messages by their new words: %+v", now)
+		}
+	}
+}
+
 // A pinned message shows its writer's edits alone, as the feed does: a guest's message naming it as the one it
 // edits, as no build writes one, stood at the room's top under the writer's name.
 func TestPinnedWordsAreTheirWriters(t *testing.T) {
