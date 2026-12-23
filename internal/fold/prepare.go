@@ -103,13 +103,13 @@ func (f *Fold) AsGuest(room *Room, id *Ident, kind string) error {
 }
 
 // LetIn: whether the host of a room joined by invite takes entries of this key: this device's person's and the invited
-// agents', until the host says they left. Any other room takes all.
+// agents', until the host says they left; the host's own came from there. Any other room takes all.
 func (f *Fold) LetIn(room *Room, pub string) bool {
 	if !f.guestRoom(room) {
 		return true
 	}
 	in, _ := f.letIn(room, pub)
-	return in
+	return in && f.Mine(pub)
 }
 
 // letIn: LetIn for a room joined by invite, and whether its host has said so.

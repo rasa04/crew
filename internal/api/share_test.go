@@ -292,6 +292,12 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if st, _ := a.Store.RoomState("r1", 1); len(st.Leases) != 0 {
 		t.Fatalf("a guest holds alice's main4: %+v", st.Leases)
 	}
+	// Sent back what she wrote while the two caught up, alice refuses it, and bob's page says for five minutes that she lags.
+	for _, k := range []string{a.Store.OwnerKey(), a.Store.PubOf("abot")} {
+		if id := journal.RoomID("r1"); b.Store.LetIn(id, k) || !b.Store.LetIn(id, b.Store.OwnerKey()) {
+			t.Errorf("bob sends alice's words back to her: %s", journal.Short(k))
+		}
+	}
 	if a.Store.Ours("bob") || a.Store.Ours("bobbot") || b.Store.Ours("alice") {
 		t.Fatal("the other person counts as one's own")
 	}
