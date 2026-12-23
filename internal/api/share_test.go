@@ -356,6 +356,9 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	if !strings.Contains(list, `"SUB-1"`) || strings.Contains(list, `"secret"`) {
 		t.Errorf("folder link's rooms: %s", list)
 	}
+	if ls := d.liveShares(true); len(ls) != 1 || !ls[0].Tree { // the page says of a link that its folder goes with it
+		t.Errorf("the links as the page lists them: %+v", ls)
+	}
 	one := shareLink(t, d, c, "research")
 	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) || strings.Contains(body, "EPIC-1") {
 		t.Errorf("a room link read another room, or names one: %s", body)

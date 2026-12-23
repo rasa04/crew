@@ -97,7 +97,7 @@ func (d *Daemon) liveShares(urls bool) []Share {
 	now, out := time.Now().UnixMilli(), []Share{}
 	for _, sh := range d.shares {
 		if sh.Until > now {
-			v := Share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite}
+			v := Share{Room: sh.Room, Until: sh.Until, From: sh.From, Invite: sh.Invite, Tree: sh.Tree}
 			for _, at := range d.viewers[sh.Token] {
 				if now-at < seeingFor.Milliseconds() {
 					v.Seeing++
