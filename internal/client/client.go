@@ -122,7 +122,8 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 		return c.hc.Do(req)
 	}
 	resp, err := ask()
-	if c.waits && undialed(err) { // it reached no daemon: nothing is done yet
+	// It reached no daemon, so nothing is done yet; a read cut in the middle has nothing to do twice.
+	if c.waits && err != nil && ctx.Err() == nil && (undialed(err) || method == http.MethodGet) {
 		if err := c.up(); err != nil {
 			return nil, err
 		}

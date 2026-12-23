@@ -1,6 +1,48 @@
 package client
 
-import "testing"
+import (
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+// A daemon stopped between taking a connection and reading it: a read is asked again, for a shared watch died of it and
+// its agent stayed deaf; a write is not, for it may have been done.
+func TestAReadCutIsAskedAgain(t *testing.T) {
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reads, writes atomic.Int32
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/room" && reads.Add(1) == 1, r.URL.Path == "/api/post" && writes.Add(1) == 1:
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+		default:
+			w.Write([]byte("{}"))
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	c := Socket(dir)
+	c.waits = true
+	if _, err := c.Room("r", 1); err != nil || reads.Load() != 2 {
+		t.Errorf("a read cut: %v after %d", err, reads.Load())
+	}
+	if err := c.Post("/api/post", nil, nil); err == nil || !strings.Contains(err.Error(), "may have been done") || writes.Load() != 1 {
+		t.Errorf("a write cut: %v after %d", err, writes.Load())
+	}
+}
 
 // A watch from a Monitor runs under shells: its session is the process past them.
 func TestSessionPIDSkipsShells(t *testing.T) {
