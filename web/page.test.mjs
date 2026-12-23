@@ -467,3 +467,19 @@ test('a page whose session was ended shows the login', async t => {
   await page.locator('#login input[type=password]').waitFor();
   assert.equal(await page.getByText('first words').count(), 0);
 });
+
+// On a phone the words of the two views took the whole island: the room's name had no width and the last button stood off the screen.
+test('a phone shows the name of the room and every button of its island', async t => {
+  const {page, go} = await crew(t, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, locale: 'ru-RU'});
+  const fit = () => page.evaluate(() => {
+    const h = document.querySelector('main header'), r = h.getBoundingClientRect();
+    return {name: document.querySelector('.titles').clientWidth, out: [...h.querySelectorAll('button')].filter(b => b.checkVisibility() && b.getBoundingClientRect().right > r.right).map(b => b.id)};
+  });
+  const {name, out} = await fit();
+  assert.deepEqual(out, []);
+  assert.ok(name > 80, 'the name has ' + name + ' px');
+  await page.getByRole('tab', {name: 'Документация'}).click();
+  await page.locator('#docs').waitFor();
+  await page.getByRole('tab', {name: 'Чат'}).click();
+  await page.locator('#log').getByText('first words').waitFor();
+});

@@ -1864,6 +1864,14 @@ aside details[open] > .cards, aside details[open] > form { margin-top: 8px; }
 aside summary:hover { color: var(--fg); }
 /* A room's docs, in place of its talk: where it stands among rooms and what it is tied to, a graph round it, then its fields. */
 #viewSeg { margin: 0 6px 0 8px; }
+#viewSeg svg { display: none; width: 18px; height: 18px; }
+@media (max-width: 700px) { /* the name keeps its width: of the two views, the one to go to alone, a button as the others */
+  #viewSeg { margin: 0; padding: 0; background: none; }
+  #viewSeg button { position: relative; padding: 7px; border-radius: 8px; line-height: 1; }
+  #viewSeg button.on { display: none; }
+  #viewSeg svg { display: block; }
+  #viewSeg span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } /* for a reader alone */
+}
 main header.mode #viewSeg { display: none; }
 #docs { position: absolute; inset: 0; overflow-y: auto; padding: calc(var(--head) + 18px) var(--gut) 40px; }
 #docs[hidden] { display: none; }
@@ -4944,7 +4952,7 @@ function setView(v) {
   else if (stick) endNow();
 }
 for (const b of $('#viewSeg').children) { // the page opens on the talk: that tab lit from the start, not only after a room is picked
-  b.textContent = T[b.dataset.v + 'Tab'];
+  b.append(glyph(b.dataset.v === 'docs' ? 'tFile' : 'thread'), el('span', '', T[b.dataset.v + 'Tab']));
   b.onclick = () => setView(b.dataset.v);
   b.classList.toggle('on', b.dataset.v === roomView);
   b.setAttribute('aria-selected', String(b.dataset.v === roomView));
