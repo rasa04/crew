@@ -20,7 +20,7 @@ cat > "$3" <<EOF
 #!/bin/bash
 # build $n
 [[ \$1 == rooms ]] || exit 0
-for ((i = 0; i < 15; i++)); do # as a command waits 15 s for a managed daemon
+for ((i = 0; i < 20; i++)); do # as a command waits 20 s for a managed daemon
   [[ -e \$HOME/.crew/daemon ]] && { echo "build$n asked, \$(cat \$HOME/.crew/daemon) answered" >> \$W/log; exit 0; }
   sleep 1
 done
@@ -87,13 +87,13 @@ func TestShipAsksTheNewDaemonNotTheOneItStops(t *testing.T) {
 	}
 }
 
-// launchd starts a replaced binary 10 s after its first spawn fails, past the old daemon's last seconds: a command's 15 s
+// launchd starts a replaced binary 10 s after its first spawn fails, past the old daemon's last seconds: a command's 20 s
 // were over, and a build that landed was called one that does not answer.
 func TestShipWaitsForADaemonThatIsLate(t *testing.T) {
 	w := newWorld(t)
 	w.ship()
-	if out, failed := w.ship("DIES=5", "UP=17"); failed || !strings.Contains(w.read("../log"), "build2 asked, build2 answered") {
-		t.Fatalf("the new daemon up 17 s after the kickstart: failed %v\n%s", failed, out)
+	if out, failed := w.ship("DIES=5", "UP=22"); failed || !strings.Contains(w.read("../log"), "build2 asked, build2 answered") {
+		t.Fatalf("the new daemon up 22 s after the kickstart: failed %v\n%s", failed, out)
 	}
 }
 

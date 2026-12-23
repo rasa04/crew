@@ -155,7 +155,7 @@ function warn($: EngineInterface, m: Mod, key: string, text: string) {
 }
 
 // ASK_MS: how long a hook waits on the crew CLI; a daemon that is down then
-// costs a tool call that much once in CACHE_MS, not every call its 15 s wait.
+// costs a tool call that much once in CACHE_MS, not every call its 20 s wait.
 const ASK_MS = 2_000, CACHE_MS = 30_000
 
 // glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class, [^...] all but it.
