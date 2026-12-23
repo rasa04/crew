@@ -2317,7 +2317,9 @@ const dayOf = ms => new Date(ms).toDateString();
 function dayLabel(ms) {
   const d = dayOf(ms);
   if (d === new Date().toDateString()) return T.today;
-  if (d === new Date(Date.now() - 864e5).toDateString()) return T.yesterday;
+  const y = new Date();
+  y.setDate(y.getDate() - 1); // the calendar's day before: 24 hours back skips a day of 23, the night after the clocks go ahead
+  if (d === y.toDateString()) return T.yesterday;
   return new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', {day: 'numeric', month: 'long'});
 }
 const when = ms => dayOf(ms) === new Date().toDateString() ? hhmm(ms) : new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', {day: 'numeric', month: 'short'});

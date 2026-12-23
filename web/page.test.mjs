@@ -22,7 +22,7 @@ const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq)
 // crew: a daemon of two rooms and two agents, and a page open on it. hold(path) keeps the answers to a path back
 // until release(), the last asked first if so told: what was read is as it was when asked. slow[path]: an answer's own
 // time on the way, in ms. sent: what the page posted, each {path, body}.
-async function crew(t, {path = '/one', ...opt} = {}) {
+async function crew(t, {path = '/one', now, ...opt} = {}) { // now: what the page's clock says, its timers running on
   const d = {
     people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], seen: [], on: {}, slow: {},
     rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, pinned: {}, members: [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}], watches: new Set(),
@@ -82,6 +82,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   for (const e of ['requestfinished', 'requestfailed']) page.on(e, q => asked.delete(q));
   d.url = `http://127.0.0.1:${srv.address().port}`;
   t.after(async () => { await ctx.close(); srv.closeAllConnections(); srv.close(); });
+  if (now) await page.clock.setFixedTime(now);
   await page.goto(d.url + path);
   // Longer than five seconds: that long Chromium keeps the connection of a stream closed right after its head.
   const until = async (f, what) => { for (let i = 0; i < 250; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
@@ -1071,4 +1072,16 @@ test('a silent stream is opened anew, a reading without an answer let go', async
   await page.evaluate(() => { window.got = api('/api/thread?name=one').catch(e => e.message); });
   await page.clock.fastForward(31000);
   assert.equal(await page.evaluate(() => got), 'Crew is not answering, reconnecting…');
+});
+
+// The day over the feed, as the reader scrolls back. A day before is the calendar's, not 24 hours ago: the night after
+// the clocks went an hour ahead, the first hour after midnight called the day before yesterday «Yesterday».
+test('yesterday is the day before, also the night after the clocks went ahead', async t => {
+  const at = s => new Date(s).getTime(), days = page => page.evaluate(() => [...document.querySelectorAll('#log > li.day')].map(x => x.dataset.day));
+  const {d, page, until} = await crew(t, {timezoneId: 'America/New_York', now: at('2026-03-09T00:30:00-04:00')}); // the 8th had 23 hours there
+  d.rooms.one = [['2026-03-07T12:00:00-05:00', 'the 7th'], ['2026-03-08T12:00:00-04:00', 'the 8th'], ['2026-03-09T00:10:00-04:00', 'the 9th']].map(([ts, text]) => ({...entry('one', 'ann', 'msg', {text}), ts: at(ts)}));
+  d.event({room: 'one'});
+  await page.getByText('the 9th').waitFor();
+  await until(async () => (await days(page)).length === 3, 'three days drawn');
+  assert.deepEqual(await days(page), ['March 7', 'Yesterday', 'Today']);
 });
