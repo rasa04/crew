@@ -139,7 +139,7 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	m := &mcpServer{c: c}
-	if _, err := m.call("send", json.RawMessage(`{"room":"r","as":"tess","text":"hi"}`)); err == nil || !strings.Contains(err.Error(), "another session") {
+	if _, err := m.call(t.Context(), "send", json.RawMessage(`{"room":"r","as":"tess","text":"hi"}`)); err == nil || !strings.Contains(err.Error(), "another session") {
 		t.Fatalf("wrote as a name another session holds: %v", err)
 	}
 }
@@ -149,18 +149,18 @@ func TestMCPActsAsNoNameAnotherSessionHolds(t *testing.T) {
 func TestMCPWaitHandsAnEntryOnce(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
-	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"a2"}`)); err != nil {
 		t.Fatal(err)
 	}
 	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy main4 now", To: []string{"a2"}})
-	if got, _ := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); !strings.Contains(got, "deploy main4 now") {
+	if got, _ := m.call(t.Context(), "wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); !strings.Contains(got, "deploy main4 now") {
 		t.Fatalf("the room's wait: %q", got)
 	}
 	c.Write("", "q", "msg", fold.MsgBody{Text: "and this", To: []string{"a2"}})
-	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); strings.Contains(got, "deploy main4 now") || !strings.Contains(got, "and this") {
+	if got, _ := m.call(t.Context(), "wait", json.RawMessage(`{"timeout_seconds":1}`)); strings.Contains(got, "deploy main4 now") || !strings.Contains(got, "and this") {
 		t.Fatalf("the wait over all rooms: %q", got)
 	}
-	if got, _ := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); got != "nothing new" {
+	if got, _ := m.call(t.Context(), "wait", json.RawMessage(`{"timeout_seconds":1}`)); got != "nothing new" {
 		t.Fatalf("then: %q", got)
 	}
 }
@@ -198,11 +198,11 @@ func TestMCPNumbersAreNumbers(t *testing.T) {
 	_, c := startTest(t)
 	c.Write("", "r", "msg", fold.MsgBody{Text: "hi"})
 	m := &mcpServer{c: c}
-	if _, err := m.call("read", json.RawMessage(`{"room":"r","limit":10.0}`)); err != nil {
+	if _, err := m.call(t.Context(), "read", json.RawMessage(`{"room":"r","limit":10.0}`)); err != nil {
 		t.Fatalf("read with limit 10.0: %v", err)
 	}
-	m.call("join", json.RawMessage(`{"name":"a1"}`))
-	if _, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1.0}`)); err != nil {
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	if _, err := m.call(t.Context(), "wait", json.RawMessage(`{"timeout_seconds":1.0}`)); err != nil {
 		t.Fatalf("wait with timeout 1.0: %v", err)
 	}
 }
@@ -269,7 +269,7 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
-	if _, err := m.call("join", json.RawMessage(`{"name":"a2"}`)); err != nil {
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"a2"}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, room := range []string{"s", "r"} {
@@ -277,10 +277,10 @@ func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, err := m.call("wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in r") {
+	if got, err := m.call(t.Context(), "wait", json.RawMessage(`{"room":"r","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in r") {
 		t.Fatalf("wait r: %q %v", got, err)
 	}
-	if got, err := m.call("wait", json.RawMessage(`{"timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in s") {
+	if got, err := m.call(t.Context(), "wait", json.RawMessage(`{"timeout_seconds":1}`)); err != nil || !strings.Contains(got, "for a2 in s") {
 		t.Fatalf("wait after it skipped room s: %q %v", got, err)
 	}
 }
@@ -288,7 +288,7 @@ func TestMCPWaitOnOneRoomKeepsOthersUnread(t *testing.T) {
 func TestMCPOneSessionManyAgents(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
-	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	call := func(tool, args string) (string, error) { return m.call(t.Context(), tool, json.RawMessage(args)) }
 	if _, err := call("join", `{"name":"orchestrator","rooms":["t-1"]}`); err != nil {
 		t.Fatal(err)
 	}
@@ -321,11 +321,11 @@ func TestMCPRoomsTellTitles(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
 	c.Write("", "a1b2c3d4e5f6", "card", fold.CardBody{Fields: map[string]string{"topic": "Release notes"}})
-	if got, _ := m.call("rooms", nil); !strings.HasPrefix(got, "a1b2c3d4e5f6 — Release notes: 1 entries") {
+	if got, _ := m.call(t.Context(), "rooms", nil); !strings.HasPrefix(got, "a1b2c3d4e5f6 — Release notes: 1 entries") {
 		t.Fatalf("rooms: %q", got)
 	}
 	c.Write("", "a1b2c3d4e5f6", "archive", fold.MuteBody{On: true})
-	if got, _ := m.call("rooms", nil); !strings.Contains(got, "all are put away") {
+	if got, _ := m.call(t.Context(), "rooms", nil); !strings.Contains(got, "all are put away") {
 		t.Fatalf("rooms, none in use: %q", got)
 	}
 }
@@ -333,7 +333,7 @@ func TestMCPRoomsTellTitles(t *testing.T) {
 func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
-	call := func(tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	call := func(tool, args string) (string, error) { return m.call(t.Context(), tool, json.RawMessage(args)) }
 	call("join", `{"name":"builder","rooms":["builds"]}`)
 	call("ask", `{"room":"builds","text":"rebuild?","to":["alice"],"options":["yes","no"]}`)
 	got, err := call("task", `{"room":"builds","state":"working","text":"rebuild main4"}`)
@@ -344,7 +344,7 @@ func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
 
 func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 	_, c := startTest(t)
-	call := func(m *mcpServer, tool, args string) (string, error) { return m.call(tool, json.RawMessage(args)) }
+	call := func(m *mcpServer, tool, args string) (string, error) { return m.call(t.Context(), tool, json.RawMessage(args)) }
 	old := &mcpServer{c: c}
 	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
 	call(old, "join", `{"name":"sub-b"}`)
@@ -367,11 +367,11 @@ func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 func TestMCPSendTakesPicturesByPath(t *testing.T) {
 	_, c := startTest(t)
 	m := &mcpServer{c: c}
-	m.call("join", json.RawMessage(`{"name":"shooter"}`))
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"shooter"}`))
 	shot := filepath.Join(t.TempDir(), "shot.png")
 	os.WriteFile(shot, []byte("png"), 0o600)
 	args, _ := json.Marshal(map[string]string{"room": "r", "text": "look ![x](" + shot + ") ![y](/no/such.png)"})
-	if _, err := m.call("send", args); err != nil {
+	if _, err := m.call(t.Context(), "send", args); err != nil {
 		t.Fatal(err)
 	}
 	var st store.RoomState
@@ -381,7 +381,7 @@ func TestMCPSendTakesPicturesByPath(t *testing.T) {
 	if len(b.Files) != 1 || strings.Contains(b.Text, shot) || !strings.Contains(b.Text, "](/no/such.png)") {
 		t.Fatalf("stored %+v", b)
 	}
-	if _, err := m.call("send", json.RawMessage(`{"room":"r","text":"log","files":["no-such.log"]}`)); err == nil || !strings.Contains(err.Error(), "pass an absolute path") {
+	if _, err := m.call(t.Context(), "send", json.RawMessage(`{"room":"r","text":"log","files":["no-such.log"]}`)); err == nil || !strings.Contains(err.Error(), "pass an absolute path") {
 		t.Fatalf("a relative path: %v", err)
 	}
 }
@@ -401,14 +401,40 @@ func TestMCPGolden(t *testing.T) {
 func TestMCPRefusesAnArgumentItDoesNotTake(t *testing.T) {
 	d, c := startTest(t)
 	m := &mcpServer{c: c}
-	m.call("join", json.RawMessage(`{"name":"a1"}`))
-	if _, err := m.call("lease", json.RawMessage(`{"room":"r","resource":"main4","as":"a1"}`)); err == nil || !strings.Contains(err.Error(), `takes no "resource"`) || !strings.Contains(err.Error(), "res, room, ttl_minutes") {
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	if _, err := m.call(t.Context(), "lease", json.RawMessage(`{"room":"r","resource":"main4","as":"a1"}`)); err == nil || !strings.Contains(err.Error(), `takes no "resource"`) || !strings.Contains(err.Error(), "res, room, ttl_minutes") {
 		t.Fatalf("lease: %v", err)
 	}
 	if rs := d.Store.Rooms(); len(rs) != 0 {
 		t.Fatalf("it wrote all the same: %+v", rs)
 	}
-	if _, err := m.call("rooms", json.RawMessage(`{"as":"a1"}`)); err != nil {
+	if _, err := m.call(t.Context(), "rooms", json.RawMessage(`{"as":"a1"}`)); err != nil {
 		t.Fatalf("as, which goes with every call: %v", err)
+	}
+}
+
+// A wait its human interrupted takes nothing with it: it went on to its end, and what came meanwhile went into a reply
+// no one read.
+func TestMCPCancelledWaitLosesNoEvent(t *testing.T) {
+	_, c := startTest(t)
+	var out bytes.Buffer
+	m := &mcpServer{c: c, out: &out}
+	m.handle([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"join","arguments":{"name":"a1"}}}`))
+	out.Reset()
+	done := make(chan struct{})
+	go func() {
+		m.handle([]byte(`{"jsonrpc":"2.0","id":"w-2","method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":3}}}`))
+		close(done)
+	}()
+	time.Sleep(200 * time.Millisecond) // it waits by now
+	m.handle([]byte(`{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"w-2","reason":"interrupted"}}`))
+	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy now", To: []string{"a1"}})
+	<-done
+	if out.Len() > 0 {
+		t.Errorf("a cancelled call answered: %s", out.String())
+	}
+	m.handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":1}}}`))
+	if !strings.Contains(out.String(), "deploy now") {
+		t.Fatalf("the next wait: %s", out.String())
 	}
 }

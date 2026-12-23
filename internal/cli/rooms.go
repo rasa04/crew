@@ -4,6 +4,7 @@ package cli
 
 import (
 	"cmp"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -204,7 +205,7 @@ func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
-		views, err := c.Wait(store.Filter{For: me, Room: room}, after, 50)
+		views, err := c.Wait(context.Background(), store.Filter{For: me, Room: room}, after, 50)
 		var refused *client.APIError
 		if errors.As(err, &refused) {
 			return err

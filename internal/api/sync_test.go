@@ -45,7 +45,7 @@ func TestTwoDevicesSync(t *testing.T) {
 	storetest.Eventually(t, "bot known on b", func() bool { return b.Store.Pos() > 0 && strings.Contains(storetest.Texts(b.Store, "r1"), "bot here") })
 	got, pos := make(chan []store.View, 1), a.Store.Pos() // read before b writes: the ping comes after it
 	go func() {
-		vs, _ := ca.Wait(store.Filter{For: "bot"}, pos, 5)
+		vs, _ := ca.Wait(t.Context(), store.Filter{For: "bot"}, pos, 5)
 		got <- vs
 	}()
 	if _, err := cb.Write("", "r1", "msg", fold.MsgBody{Text: "@bot ping from b"}); err != nil {

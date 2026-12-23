@@ -5,6 +5,7 @@ package mcp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -109,7 +110,8 @@ type mcpServer struct {
 	wmu sync.Mutex // serializes responses
 
 	mu    sync.Mutex
-	names map[string]*waiter // who joined in this session
+	names map[string]*waiter            // who joined in this session
+	under map[string]context.CancelFunc // the calls under way, by their request's id
 }
 
 // waiter is where one joined name's waits resume.
@@ -163,6 +165,15 @@ func (m *mcpServer) handle(b []byte) {
 		m.reply(nil, nil, &rpcErr{-32600, "invalid request"})
 		return
 	}
+	if q.Method == "notifications/cancelled" { // the human stopped the agent in the middle of a call
+		var p struct{ RequestID json.RawMessage }
+		json.Unmarshal(q.Params, &p)
+		m.mu.Lock()
+		if cancel := m.under[string(p.RequestID)]; cancel != nil {
+			cancel()
+		}
+		m.mu.Unlock()
+	}
 	if len(q.ID) == 0 {
 		return // notification
 	}
@@ -197,7 +208,21 @@ func (m *mcpServer) handle(b []byte) {
 			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
-		text, err := m.call(p.Name, p.Arguments)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		m.mu.Lock()
+		if m.under == nil {
+			m.under = map[string]context.CancelFunc{}
+		}
+		m.under[string(q.ID)] = cancel
+		m.mu.Unlock()
+		text, err := m.call(ctx, p.Name, p.Arguments)
+		m.mu.Lock()
+		delete(m.under, string(q.ID))
+		m.mu.Unlock()
+		if ctx.Err() != nil {
+			return // no one reads its reply
+		}
 		if err != nil {
 			text = err.Error()
 		}
@@ -298,7 +323,7 @@ func (m *mcpServer) listen(name string, pos uint64) *waiter {
 	return m.names[name]
 }
 
-func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
+func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) (string, error) {
 	var a toolArgs
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &a); err != nil {
@@ -476,7 +501,7 @@ func (m *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 		m.mu.Lock()
 		after := max(w.cursor, w.cursors[a.Room])
 		m.mu.Unlock()
-		vs, err := m.c.Wait(store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
+		vs, err := m.c.Wait(ctx, store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
 			return "", err
 		}

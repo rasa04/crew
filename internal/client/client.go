@@ -203,10 +203,10 @@ func (c *Client) Write(as, room, kind string, body any) (store.View, error) {
 	return v, err
 }
 
-func (c *Client) Wait(f store.Filter, after uint64, timeout int) ([]store.View, error) {
+func (c *Client) Wait(ctx context.Context, f store.Filter, after uint64, timeout int) ([]store.View, error) {
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "timeout": {strconv.Itoa(timeout)}}
 	var out []store.View
-	err := c.Get("/api/wait?"+q.Encode(), &out)
+	err := c.do(ctx, http.MethodGet, "/api/wait?"+q.Encode(), nil, &out)
 	return out, err
 }
 

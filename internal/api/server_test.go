@@ -230,7 +230,7 @@ func TestWaitDeliversOverSocket(t *testing.T) {
 	}
 	got := make(chan []store.View, 1)
 	go func() {
-		vs, err := c.Wait(store.Filter{For: "bot"}, j.Pos, 5)
+		vs, err := c.Wait(t.Context(), store.Filter{For: "bot"}, j.Pos, 5)
 		if err != nil {
 			t.Error(err)
 		}
@@ -692,7 +692,7 @@ func TestAStopAnswersWhatItTook(t *testing.T) {
 	c.Write("", "r", "msg", fold.MsgBody{Text: "first"})
 	waited := make(chan error, 1)
 	go func() {
-		_, err := client.Socket(d.Dir).Wait(store.Filter{For: "alice"}, d.Store.Pos()+1e6, 50)
+		_, err := client.Socket(d.Dir).Wait(t.Context(), store.Filter{For: "alice"}, d.Store.Pos()+1e6, 50)
 		waited <- err
 	}()
 	var mu sync.Mutex
