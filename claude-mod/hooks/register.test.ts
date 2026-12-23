@@ -1234,6 +1234,28 @@ test('a role whose file the mod cannot read runs on its file, said once', async 
   expect(statuses).toEqual(['crew-agent-editor: its file\'s frontmatter is past what the mod reads; it runs as Claude Code reads it, without a window set in Crew'])
 })
 
+test('a window set in Crew that the session refuses is said once, by its role', async ($, on) => {
+  const statuses: (string | undefined)[] = []
+  on('command.register', () => ({ value: undefined }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => { if (e.path.endsWith('.json')) throw new Error('no such file'); return { value: EDITOR } })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"context":{"editor":200000}}' : '', stderr: '' } }))
+  on('agent.register', () => { throw new Error('too small') })
+  on('ui.status', (_$, e) => {
+    statuses.push(e.text)
+    return { value: undefined }
+  })
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.session.start({ cwd: '/w/proj', surface: null, isInteractive: false })
+  await $.prompt.submit({ text: 'start' }) // looks at the page's windows again
+  await until(() => statuses.length > 0)
+  expect(statuses).toHaveLength(1)
+  expect(statuses[0]).toMatch(/^crew-agent-editor: the window set in Crew is not taken: ./)
+})
+
 test('a transcript not where the mod looks gives no context ring, said once; the agent still shows at work', async ($, on) => {
   quick(on)
   const busy: string[][] = [], statuses: (string | undefined)[] = []
