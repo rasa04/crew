@@ -71,7 +71,7 @@ func (c *Client) up() error {
 	}
 	log := filepath.Join(c.Dir, "crew.log")
 	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
-		for range ManagedWait / (50 * time.Millisecond) {
+		for end := time.Now().Add(ManagedWait); time.Now().Before(end); { // by the clock: one that hangs is a second to ask
 			time.Sleep(50 * time.Millisecond)
 			if c.Alive() {
 				return nil

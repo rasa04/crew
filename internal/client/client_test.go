@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A daemon stopped between taking a connection and reading it: a read is asked again, for a shared watch died of it and
@@ -41,6 +42,30 @@ func TestAReadCutIsAskedAgain(t *testing.T) {
 	}
 	if err := c.Post("/api/post", nil, nil); err == nil || !strings.Contains(err.Error(), "may have been done") || writes.Load() != 1 {
 		t.Errorf("a write cut: %v after %d", err, writes.Load())
+	}
+}
+
+// A managed daemon that takes connections and answers none is waited for as long as one that is down, not a second more
+// for each time it was asked.
+func TestAHungDaemonIsWaitedForByTheClock(t *testing.T) {
+	defer func(w time.Duration) { ManagedWait = w }(ManagedWait)
+	ManagedWait = 200 * time.Millisecond
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	if err := os.WriteFile(filepath.Join(dir, "managed"), []byte("start it"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	start := time.Now()
+	if _, err := Dial(dir); err == nil || time.Since(start) > 3*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(start))
 	}
 }
 
