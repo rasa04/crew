@@ -30,6 +30,7 @@ chmod +x "$3"`,
 	"launchctl": `[[ -z ${NOKICK:-} ]] || { echo "Could not find service" >&2; exit 113; }
 echo 0 > "$W/ticks"; echo "${DIES:-0} ${UP:-1} $(sed -n 's/^# build //p' "$HOME/.local/bin/crew")" > "$W/plan"
 [[ ${DIES:-0} != 0 ]] || rm -f "$HOME/.crew/daemon" "$HOME/.crew/crew.sock"`,
+	"curl": `[[ -e $HOME/.crew/daemon ]]`,
 	"sleep": `[[ -e $W/plan ]] || exit 0
 read -r dies up build < "$W/plan"
 t=$(($(cat "$W/ticks") + 1)); echo $t > "$W/ticks"
@@ -102,5 +103,22 @@ func TestShipSaysHowToGoBackWhenLaunchdRefuses(t *testing.T) {
 	w.ship()
 	if out, failed := w.ship("NOKICK=1"); !failed || !strings.Contains(out, "the one before: mv ") {
 		t.Fatalf("failed %v\n%s", failed, out)
+	}
+}
+
+// crew.old is what the script says to go back to: after a build that did not start, the next ship put that build there,
+// and the last one that worked was gone.
+func TestShipKeepsTheLastBuildThatWorked(t *testing.T) {
+	w := newWorld(t)
+	w.ship()
+	w.ship()
+	if out, failed := w.ship("UP=never"); !failed {
+		t.Fatalf("a build that never started: %s", out)
+	}
+	if out, failed := w.ship(); failed {
+		t.Fatalf("the build after it: %s", out)
+	}
+	if bin, old := w.read(".local/bin/crew"), w.read(".local/bin/crew.old"); !strings.Contains(bin, "# build 4\n") || !strings.Contains(old, "# build 2\n") {
+		t.Fatalf("crew is not build 4 or crew.old not build 2:\n%.30s\n%.30s", bin, old)
 	}
 }

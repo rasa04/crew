@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Ship a build to the live daemon: tests, build, install, restart, commit.
-# The binary it replaced stays beside it, as crew.old.
+# The last build whose daemon answered stays beside it, as crew.old.
 #
 #   scripts/ship.sh [--dry-run] [--no-tests] [-m "message" path...]
 #
@@ -67,7 +67,10 @@ failed() {
 }
 
 step go build -o "$bin.new" ./cmd/crew
-[[ ! -e $bin ]] || step cp "$bin" "$bin.old"
+# crew.old is the last build whose daemon answered: after a ship that failed, the binary in place is not it.
+if [[ -e $bin ]] && { [[ ! -e $bin.old ]] || curl -sf -m 2 --unix-socket "$sock" http://crew/api/whoami >/dev/null; }; then
+  step cp "$bin" "$bin.old"
+fi
 step mv "$bin.new" "$bin"
 was=$(bound)
 step launchctl kickstart -k "$agent" || failed "launchd did not restart the daemon"
