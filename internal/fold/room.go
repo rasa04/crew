@@ -151,6 +151,9 @@ func New(dir string) *Fold {
 // rooms made before ids were derived are still found by name. A room opened by
 // its title alone is found by that title too (its topic): its name is a hidden id.
 func (f *Fold) Room(name string) *Room {
+	if name == "" { // every room without a title has this one
+		return nil
+	}
 	if r := f.Rooms[journal.RoomID(name)]; r != nil && r.Name == name {
 		return r
 	}

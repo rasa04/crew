@@ -1755,6 +1755,18 @@ func TestRoomByTitle(t *testing.T) {
 	}
 }
 
+// A write with no room named went to a room without a title, whichever came first.
+func TestNoRoomNamedIsNoRoom(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := tryPost(s, "", "", "msg", fold.MsgBody{Text: "to nowhere"}); err == nil {
+		t.Fatalf("a message with no room is in one: %s", texts(s, "r1"))
+	}
+	if st, err := s.RoomState("", 1); err == nil {
+		t.Fatalf("no name reads %s", st.Name)
+	}
+}
+
 // A room's title, its topic, is one line of at most 64 characters, as long as a room's name.
 func TestTitleIsShort(t *testing.T) {
 	s := openTest(t, t.TempDir())
