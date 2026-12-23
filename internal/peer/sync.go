@@ -294,8 +294,14 @@ func (p *peerClient) signed(resp *http.Response, body []byte) error {
 
 // stream ingests what the peer relays live. An entry that does not fit ends
 // the round so the next one catches its feed up — unless the feed already
-// failed this round; then it waits for the next one quietly.
+// failed this round; then it waits for the next one quietly. A peer hung
+// alive keeps its connection and says nothing, not even its pings: that ends
+// the round too.
 func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string]bool) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	silent := time.AfterFunc(peerSilence, func() { cancel(fmt.Errorf("the peer has been silent for %s", peerSilence)) })
+	defer silent.Stop()
 	resp, err := p.do(ctx, http.MethodGet, "/peer/stream?after="+strconv.FormatUint(after, 10), nil)
 	if err != nil {
 		return err
@@ -304,6 +310,7 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4*journal.MaxBody)
 	for sc.Scan() {
+		silent.Stop() // the files an entry names take their own time
 		if line, ok := bytes.CutPrefix(sc.Bytes(), []byte("data: ")); ok && p.carries(line) {
 			line = bytes.Clone(line)
 			p.fetchBlobs(ctx, [][]byte{line})
@@ -311,8 +318,9 @@ func (p *peerClient) stream(ctx context.Context, after uint64, bad map[[2]string
 				return err
 			}
 		}
+		silent.Reset(peerSilence)
 	}
-	if err := sc.Err(); err != nil {
+	if err := cmp.Or(context.Cause(ctx), sc.Err()); err != nil {
 		return err
 	}
 	return io.ErrUnexpectedEOF

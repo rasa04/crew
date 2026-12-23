@@ -482,3 +482,34 @@ func TestLostConnectionIsNotTriedForEveryFile(t *testing.T) {
 		t.Fatalf("%d tries", tries.Load())
 	}
 }
+
+// A peer whose process hangs keeps the connection up and says nothing: the
+// round ends, so the page shows it down and the next round finds it again.
+func TestSilentPeerEndsTheRound(t *testing.T) {
+	defer func(d time.Duration) { peerSilence = d }(peerSilence)
+	peerSilence = 300 * time.Millisecond
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for range 5 { // it lived longer than the silence allowed
+			io.WriteString(w, ": ping\n\n")
+			w.(http.Flusher).Flush()
+			time.Sleep(100 * time.Millisecond)
+		}
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	p := &peerClient{s: storetest.Open(t, dir), dir: dir, conf: Dial{Addr: srv.Listener.Addr().String()}, hc: &http.Client{}}
+	done := make(chan error, 1)
+	start := time.Now()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	go func() { done <- p.stream(ctx, 0, nil) }()
+	select {
+	case err := <-done:
+		if d := time.Since(start); d < 500*time.Millisecond || !strings.Contains(fmt.Sprint(err), "silent") {
+			t.Fatalf("the stream ended after %s: %v", d, err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream of a hung peer goes on")
+	}
+}

@@ -36,6 +36,10 @@ var listenRetry = 10 * time.Second
 // peopleEvery: how often a device trades people.json with one it dials.
 var peopleEvery = time.Minute
 
+// peerSilence: a stream pings every 25 s; one this long without a line is no
+// longer served.
+var peerSilence = 90 * time.Second
+
 // A peer's request is read within peerRead; a known key's large body gets
 // time by its size, down to a poor link's pace, so the largest file arrives
 // over a slow mobile link too.
