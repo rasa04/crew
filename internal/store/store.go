@@ -125,10 +125,13 @@ func Open(dir string, t Trust) (*Store, error) {
 }
 
 // Close lets go of the files the store keeps open: on Windows an open file
-// cannot be removed, and its directory with it.
+// cannot be removed, and its directory with it. Its lines wait no more.
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	for _, t := range s.waitT {
+		t.Stop()
+	}
 	return s.order.Close()
 }
 

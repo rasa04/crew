@@ -745,6 +745,40 @@ func TestLeaseLineWithAnOlderDevice(t *testing.T) {
 	}
 }
 
+// A waiter keeps its place when its turn came and went with no word of it here: the release came by sync only after, or
+// with it another device's pass. It asks again, and hears its turn.
+func TestTurnNobodyHereHeardOfIsNotPassed(t *testing.T) {
+	for _, passed := range []bool{false, true} { // whether the other device was there to let it pass
+		synctest.Test(t, func(t *testing.T) {
+			a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+			a.fold.Devices[b.fold.Owner.Pub], b.fold.Devices[a.fold.Owner.Pub] = true, true
+			a.Join("pa")
+			b.Join("pb")
+			b.Join("pb2")
+			push := func(from, to *Store) {
+				t.Helper()
+				if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 7200})
+			push(b, a)
+			tryPost(a, "pa", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+			push(a, b)
+			_, sb := a.Subscribe(Filter{For: "pa"}, a.Pos())
+			mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}) // a is offline
+			if !passed {
+				b.Close() // b is gone before it lets pa pass: its feeds alone come later
+			}
+			time.Sleep(time.Hour)
+			push(b, a)
+			if got := told1(sb); len(got) != 1 || !strings.Contains(got[0], "; your turn: lease it by") {
+				t.Fatalf("let pass %v: pa was told %q", passed, got)
+			}
+		})
+	}
+}
+
 // A waiter whose device is off for good is let pass by another device of its
 // person once its turn ends: the next is told, and at the next free nobody
 // waits on it. Two devices writing that pass fold it once, and another

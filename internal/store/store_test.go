@@ -1101,6 +1101,87 @@ func TestWaitersOutliveARestart(t *testing.T) {
 	}
 }
 
+// told1: what the subscriber was told since it was last asked.
+func told1(sb *Sub) (out []string) {
+	for len(sb.ch) > 0 {
+		var m fold.MsgBody
+		json.Unmarshal((<-sb.ch).Body, &m)
+		out = append(out, m.Text)
+	}
+	return out
+}
+
+// A lease that ran out while the machine slept is told of within a minute of its waking, in the order of the line: the
+// timer's clock had stood still, and by the wall's each turn had come and gone with nobody told.
+func TestLeaseLineGoesOnAfterASleep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := openTest(t, t.TempDir())
+		for _, n := range []string{"a1", "a2", "a3"} {
+			s.Join(n)
+		}
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 2400})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		tryPost(s, "a3", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		_, a2 := s.Subscribe(Filter{For: "a2"}, s.Pos())
+		_, a3 := s.Subscribe(Filter{For: "a3"}, s.Pos())
+		s.mu.Lock()
+		s.now = func() time.Time { return time.Now().Add(8 * time.Hour) }
+		s.mu.Unlock()
+		time.Sleep(time.Minute + time.Second)
+		if got, other := told1(a2), told1(a3); len(got) != 1 || !strings.Contains(got[0], "; your turn: lease it by") || len(other) != 0 {
+			t.Fatalf("a minute after the wake a2 was told %q, a3 %q", got, other)
+		}
+		time.Sleep(fold.TurnTime)
+		if got, other := told1(a2), told1(a3); len(got) != 0 || len(other) != 1 || !strings.HasPrefix(other[0], "m4 is free (a2 let its turn pass); your turn") {
+			t.Fatalf("a2's turn passed: a2 was told %q, a3 %q", got, other)
+		}
+		time.Sleep(time.Hour)
+		if got, other := told1(a2), told1(a3); len(got)+len(other) != 0 {
+			t.Fatalf("both let their turns pass, and were told again: %q, %q", got, other)
+		}
+	})
+}
+
+// A restart within a turn tells it no second time; one whose turn came and went while the daemon was down hears it as
+// the daemon is back.
+func TestTurnsOverARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		s := openTest(t, dir)
+		for _, n := range []string{"a1", "a2", "a3"} {
+			s.Join(n)
+		}
+		restart := func(down time.Duration) {
+			if err := s.SaveWaits(); err != nil {
+				t.Fatal(err)
+			}
+			s.Close()
+			time.Sleep(down)
+			s = openTest(t, dir)
+		}
+		turns := func(name string) int {
+			backlog, sb := s.Subscribe(Filter{For: name}, s.Pos())
+			s.Unsubscribe(sb)
+			return len(backlog)
+		}
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+		tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		tryPost(s, "a3", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+		mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+		if n := turns("a2"); n != 1 {
+			t.Fatalf("a2 was told its turn %d times", n)
+		}
+		restart(time.Second)
+		if n := turns("a2"); n != 0 {
+			t.Fatalf("a2 was told the same turn again over a restart")
+		}
+		restart(time.Hour)
+		if n, other := turns("a2"), turns("a3"); n != 0 || other != 1 {
+			t.Fatalf("back an hour later a2, told before it, was told %d times, a3, who never was, %d", n, other)
+		}
+	})
+}
+
 // A line kept in waits.json before lines were synced joins the synced one,
 // in its order, on the restart that brings the new build.
 func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {

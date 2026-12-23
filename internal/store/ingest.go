@@ -88,6 +88,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		dirty    = map[*fold.Room]bool{}
 		members  = map[*fold.Room]bool{}               // rooms where another device of this person's said who someone is
 		written  = map[string]bool{}                   // feeds written unsynced: each is synced once, below
+		deaf     = map[string][]fold.Spot{}            // waiters here another device let pass, told of no turn
 		held     map[*fold.Room]map[string]*fold.Lease // own leases before this batch, in every room: one may lose to another room's
 	)
 	for _, line := range lines {
@@ -108,6 +109,9 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 			for _, room := range s.fold.Rooms {
 				held[room] = s.fold.OwnLeases(room, s.now().UnixMilli())
 			}
+		}
+		if res, w := s.letPass(r); res != "" {
+			deaf[res] = append(deaf[res], w)
 		}
 		if !s.place(r) {
 			dirty[r.Room] = true
@@ -136,6 +140,9 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	// cursor moved past it must not skip the rest of the batch.
 	for _, r := range fresh {
 		s.publish(r)
+	}
+	for res, ws := range deaf {
+		s.askAgain(res, ws)
 	}
 	for _, r := range fresh {
 		s.released(r)

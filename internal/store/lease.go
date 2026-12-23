@@ -57,10 +57,15 @@ type queued struct{ Pub, Room string }
 // told is whose turn for a resource this device last saw begin, and after
 // which lease: the human may take and free it again within one turn.
 type told struct {
-	pub, holder string
-	end         int64
-	since       uint64
+	Pub, Holder string
+	End         int64
+	Since       uint64
 }
+
+// nap: how often a line looks at the wall clock. A timer's stands still while
+// the machine sleeps (macOS), and a lease that ran out overnight was free
+// for its rest still.
+const nap = time.Minute
 
 // settle does what this device owes the line for res: the person's waiters
 // whose turn passed leave the line, its own whose turn it is hear that it is
@@ -75,9 +80,13 @@ func (s *Store) settle(res string) {
 	// up at the next free, and a device back from off passes nothing on the
 	// log it had. ponytail: each device that saw the turn writes the pass, an
 	// entry apiece folded as one; leave it to one device if the log minds.
+	var deaf []fold.Spot
 	for _, w := range t.Line[:max(t.Head, 0)] {
 		id, b := s.fold.Local(w.Pub), fold.WaitBody{Res: res, Pass: w.End}
-		if id == nil && w.Pub == was.pub && w.End == was.end && s.fold.SamePerson(s.fold.Owner.Pub, w.Pub) {
+		if id != nil && (w.Pub != was.Pub || w.End != was.End) {
+			deaf = append(deaf, w)
+		}
+		if id == nil && w.Pub == was.Pub && w.End == was.End && s.fold.SamePerson(s.fold.Owner.Pub, w.Pub) {
 			id, b = s.fold.Owner, fold.WaitBody{Of: res, Pass: w.End, For: w.Pub}
 		}
 		if id == nil {
@@ -87,14 +96,20 @@ func (s *Store) settle(res string) {
 			log.Printf("letting %s's turn on %s pass: %v", s.fold.Name(w.Pub), res, err)
 		}
 	}
+	if s.askAgain(res, deaf); len(deaf) > 0 {
+		t = s.fold.TurnOf(res, s.now().UnixMilli())
+	}
 	if old := s.waitT[res]; old != nil {
 		old.Stop()
 		delete(s.waitT, res)
 	}
+	if len(t.Line) == 0 {
+		delete(s.told, res)
+	}
 	if t.Head >= len(t.Line) { // nobody waits, or every turn passed: it is free for anyone
 		return
 	}
-	s.waitT[res] = time.AfterFunc(time.Duration(t.End-s.now().UnixMilli())*time.Millisecond+50*time.Millisecond, func() {
+	s.waitT[res] = time.AfterFunc(min(time.Duration(t.End-s.now().UnixMilli())*time.Millisecond+50*time.Millisecond, nap), func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.settle(res)
@@ -103,9 +118,9 @@ func (s *Store) settle(res string) {
 		return
 	}
 	w, l := t.Line[t.Head], t.Last.Lease
-	now := told{pub: w.Pub, end: t.End}
+	now := told{Pub: w.Pub, End: t.End}
 	if l != nil {
-		now.holder, now.since = l.Holder, l.Since
+		now.Holder, now.Since = l.Holder, l.Since
 	}
 	if now == was {
 		return
@@ -119,9 +134,39 @@ func (s *Store) settle(res string) {
 		s.notice(w.Room.Name, w.Pub, text+"; your turn: lease it by "+time.UnixMilli(t.End).Format("15:04:05")+" if you still need it, or the next in line gets it", true)
 	}
 	// A holder still at work (a build longer than its ttl) must not go on as if it held it.
-	if l != nil && l.Gone == 0 && (was.holder != l.Holder || was.since != l.Since) && s.fold.Local(l.Holder) != nil {
+	if l != nil && l.Gone == 0 && (was.Holder != l.Holder || was.Since != l.Since) && s.fold.Local(l.Holder) != nil {
 		s.notice(t.Last.Room.Name, l.Holder, "your lease on "+res+" ran out and the next in line was told it is free; stop using it, and lease it again to queue if you still need it", false)
 	}
+}
+
+// askAgain puts waiters here back in line for res: their turn came and went while this device slept, was down or had no
+// word of the release, so they were told of none. s.mu is held.
+func (s *Store) askAgain(res string, deaf []fold.Spot) {
+	line, _, _ := s.fold.Line(res, s.now().UnixMilli())
+	for _, w := range deaf {
+		if slices.ContainsFunc(line, func(l fold.Spot) bool { return l.Pub == w.Pub }) {
+			continue
+		}
+		if _, err := s.append(w.Room, s.fold.Local(w.Pub), "wait", fold.WaitBody{Res: res}); err != nil {
+			log.Printf("%s waiting for %s again: %v", s.fold.Name(w.Pub), res, err)
+		}
+	}
+}
+
+// letPass finds the waiter here whose turn a peer's entry, not folded yet, lets pass, when it was told of none.
+func (s *Store) letPass(r *fold.Rec) (res string, w fold.Spot) {
+	var b fold.WaitBody
+	if r.Kind != "wait" || json.Unmarshal(r.Body, &b) != nil || b.Of == "" || s.fold.Local(b.For) == nil {
+		return "", w
+	}
+	if t := s.told[b.Of]; t.Pub == b.For && t.End == b.Pass {
+		return "", w
+	}
+	line, _, _ := s.fold.Line(b.Of, s.now().UnixMilli())
+	if i := slices.IndexFunc(line, func(l fold.Spot) bool { return l.Pub == b.For }); i >= 0 {
+		return b.Of, line[i]
+	}
+	return "", w
 }
 
 // queue puts one refused res in line, as asked in roomName: asking again
@@ -177,6 +222,7 @@ type waits struct {
 	Mailbox map[string][]View
 	Heard   map[string]uint64
 	HeardAt map[string]int64
+	Told    map[string]told `json:",omitempty"` // whose turns were told, so that a restart within one does not tell it again
 }
 
 // SaveWaits writes waits.json when it changed since its last write: one write
@@ -185,7 +231,7 @@ func (s *Store) SaveWaits() error {
 	s.waitsMu.Lock()
 	defer s.waitsMu.Unlock()
 	s.mu.Lock()
-	b, _ := json.Marshal(waits{Mailbox: s.mailbox, Heard: s.heard, HeardAt: s.heardAt})
+	b, _ := json.Marshal(waits{Mailbox: s.mailbox, Heard: s.heard, HeardAt: s.heardAt, Told: s.told})
 	s.mu.Unlock()
 	if bytes.Equal(b, s.waitsLast) {
 		return nil
@@ -222,6 +268,7 @@ func (s *Store) loadWaits() {
 	maps.Copy(s.mailbox, w.Mailbox)
 	maps.Copy(s.heard, w.Heard)
 	maps.Copy(s.heardAt, w.HeardAt)
+	maps.Copy(s.told, w.Told)
 	for n := range s.heard {
 		if _, ok := s.heardAt[n]; !ok { // a file from before cursors aged: their age starts now
 			s.heardAt[n] = s.now().UnixMilli()
