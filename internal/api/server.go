@@ -43,6 +43,7 @@ type Daemon struct {
 	api      *http.Server
 	ui       *http.Server
 	uiAddr   string
+	uiOff    string // why the page is off, "" when it is on
 	cancel   context.CancelFunc
 	done     chan struct{}
 	stopOnce sync.Once
@@ -146,6 +147,7 @@ func Start(dir string) (*Daemon, error) {
 
 	if tl, err := net.Listen("tcp", UIAddr()); err != nil {
 		log.Printf("ui: %v; the web page is off, tools still work", err)
+		d.uiOff = err.Error()
 	} else {
 		token, err := uiToken(dir)
 		if err != nil {
@@ -165,7 +167,11 @@ func Start(dir string) (*Daemon, error) {
 		log.Printf("shares: %v", err)
 	}
 	go d.api.Serve(ln) // once all it reads is set: a command that started the daemon asks at once
-	log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
+	if d.uiOff == "" {
+		log.Printf("crew: serving %s, ui http://%s", dir, onLoopback(d.uiAddr))
+	} else {
+		log.Printf("crew: serving %s", dir)
+	}
 	return d, nil
 }
 

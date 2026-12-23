@@ -4,6 +4,7 @@ package cli
 // daemon just went down, meets.
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -79,4 +80,17 @@ func TestStopStartsNoDaemon(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "keys")); err == nil {
 		t.Fatal("a daemon was started to be stopped")
 	}
+}
+
+// The page's port taken by another program: crew ui says so, and does not
+// hand that program the token that signs in.
+func TestUIWithItsPortTaken(t *testing.T) {
+	home(t)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	t.Setenv("CREW_UI_ADDR", l.Addr().String())
+	expect(t, "the page is off", "ui")
 }

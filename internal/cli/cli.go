@@ -180,11 +180,25 @@ var commands = map[string]command{
 	}},
 	"password": {run: func(x call) error { return passwordCmd(x.c) }},
 	"ui": {run: func(x call) error {
-		token, err := os.ReadFile(filepath.Join(x.dir, "ui.token"))
+		var me struct {
+			Page string
+			Off  string `json:"page_off"`
+		}
+		if err := x.c.Get("/api/whoami", &me); err != nil {
+			return err
+		}
+		if me.Off != "" { // another program answers there: it is not to get the token
+			return fmt.Errorf("the page is off: %s; free that address, or give the daemon another in CREW_UI_ADDR, then crew stop and crew ui", me.Off)
+		}
+		page, tokenFile := "http://"+cmp.Or(me.Page, api.UILocal())+"/?t=", filepath.Join(x.dir, "ui.token") // a daemon older than this command does not say where
+		token, err := os.ReadFile(tokenFile)
 		if err != nil {
 			return err
 		}
-		return platform.OpenURL("http://" + api.UILocal() + "/?t=" + url.QueryEscape(strings.TrimSpace(string(token))))
+		if err := platform.OpenURL(page + url.QueryEscape(strings.TrimSpace(string(token)))); err != nil {
+			return fmt.Errorf("no browser opened (%w); the page's address: echo \"%s$(cat '%s')\"", err, page, tokenFile)
+		}
+		return nil
 	}},
 	"join":   {args: 1, run: func(x call) error { return joinCmd(x.c, x.pos) }},
 	"leave":  {args: 1, run: func(x call) error { return leaveCmd(x.c, x.pos) }},

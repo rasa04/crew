@@ -11,7 +11,13 @@ func (d *Daemon) accountRoutes(mux *http.ServeMux) {
 	s := d.Store
 	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("for")
-		writeJSON(w, map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.LocalAgent(name), "agents": s.LocalAgents(), "ui": web.Rev})
+		who := map[string]any{"name": s.Owner(), "names": s.PersonNames(), "pos": s.Resume(name), "agent": s.LocalAgent(name), "agents": s.LocalAgents(), "ui": web.Rev}
+		if d.uiOff == "" {
+			who["page"] = onLoopback(d.uiAddr)
+		} else {
+			who["page_off"] = d.uiOff
+		}
+		writeJSON(w, who)
 	})
 	// The account other devices sign in as (auth.go): its username and sessions.
 	mux.HandleFunc("GET /api/account", func(w http.ResponseWriter, r *http.Request) {
