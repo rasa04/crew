@@ -489,12 +489,12 @@ func TestLostConnectionIsNotTriedForEveryFile(t *testing.T) {
 // round ends, so the page shows it down and the next round finds it again.
 func TestSilentPeerEndsTheRound(t *testing.T) {
 	defer func(d time.Duration) { peerSilence = d }(peerSilence)
-	peerSilence = 300 * time.Millisecond
+	peerSilence = 800 * time.Millisecond
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for range 5 { // it lived longer than the silence allowed
+		for range 6 { // it lived longer than the silence allowed
 			io.WriteString(w, ": ping\n\n")
 			w.(http.Flusher).Flush()
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(200 * time.Millisecond)
 		}
 		<-r.Context().Done()
 	}))
@@ -508,7 +508,7 @@ func TestSilentPeerEndsTheRound(t *testing.T) {
 	go func() { done <- p.stream(ctx, 0, nil) }()
 	select {
 	case err := <-done:
-		if d := time.Since(start); d < 500*time.Millisecond || !strings.Contains(fmt.Sprint(err), "silent") {
+		if d := time.Since(start); d < 1200*time.Millisecond || !strings.Contains(fmt.Sprint(err), "silent") {
 			t.Fatalf("the stream ended after %s: %v", d, err)
 		}
 	case <-time.After(5 * time.Second):
