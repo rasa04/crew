@@ -29,3 +29,18 @@ func TestTreeText(t *testing.T) {
 		t.Errorf("an unknown room: %v", err)
 	}
 }
+
+// Two rooms in each other's folder, a card's slip, are drawn once each: the walk went round until the memory ran out.
+func TestTreeTextOfALoop(t *testing.T) {
+	for _, away := range []bool{false, true} {
+		rooms := []store.RoomInfo{{Name: "a", Folder: "b", Archived: away}, {Name: "b", Folder: "a", Archived: away}, {Name: "c"}}
+		for at, want := range map[string]string{"a": "b\n  a\n", "": "c\na\n  b\n"} {
+			if away {
+				want = map[string]string{"a": "b [put away]\n  a [put away]\n", "": "c\n"}[at]
+			}
+			if got, err := TreeText(rooms, at); err != nil || got != want {
+				t.Errorf("at %q, away %v: %q %v", at, away, got, err)
+			}
+		}
+	}
+}

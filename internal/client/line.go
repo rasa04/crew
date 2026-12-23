@@ -186,12 +186,11 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 			roots = append(roots, n)
 		}
 	}
-	var live func(string) bool // in use: not put away, or over a room that is not
-	live = func(n string) bool {
-		if r, ok := by[n]; ok && !r.Archived {
-			return true
+	live := map[string]bool{} // in use: not put away, or over a room that is not
+	for _, r := range rooms {
+		for n := r.Name; !r.Archived && n != "" && !live[n]; n = up(n) {
+			live[n] = true
 		}
-		return slices.ContainsFunc(kids[n], live)
 	}
 	line := func(n string) string {
 		r, ok := by[n]
@@ -218,11 +217,13 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 		return s
 	}
 	var s strings.Builder
+	drawn := map[string]bool{} // once each: folders named in a loop would go round for good
 	var walk func(n string, depth int, all bool)
 	walk = func(n string, depth int, all bool) {
-		if !all && !live(n) {
+		if drawn[n] || !all && !live[n] {
 			return
 		}
+		drawn[n] = true
 		fmt.Fprintf(&s, "%s%s\n", strings.Repeat("  ", depth), line(n))
 		ks := slices.Sorted(slices.Values(kids[n]))
 		for _, k := range ks {
@@ -231,7 +232,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 	}
 	if at == "" {
 		slices.Sort(roots)
-		for _, n := range roots {
+		for _, n := range append(roots, slices.Sorted(maps.Keys(nodes))...) { // then those in a loop, under no root
 			walk(n, 0, false)
 		}
 		return s.String(), nil
@@ -244,6 +245,7 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 		path = append([]string{n}, path...)
 	}
 	for i, n := range path {
+		drawn[n] = true
 		fmt.Fprintf(&s, "%s%s\n", strings.Repeat("  ", i), line(n))
 	}
 	walk(at, len(path), true)
