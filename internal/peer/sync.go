@@ -64,13 +64,17 @@ const bigBody = 64 << 10
 
 var peerAnswer = 20 * time.Second
 
+// stay follows no redirect: a peer answers itself, and another person's would send this daemon to a program of this
+// device or its network, which trusts who comes from here.
+func stay(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 func newPeerClient(s *store.Store, dir string, pd Dial) *peerClient {
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 20 * time.Second}
 	if pd.Room == "" { // one's own device; a guest's dial goes where the invite says, as it always did
 		dialer.Control = dialTailnet
 	}
 	client := func(answer time.Duration) *http.Client {
-		return &http.Client{Transport: &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: answer}}
+		return &http.Client{CheckRedirect: stay, Transport: &http.Transport{DialContext: dialer.DialContext, ResponseHeaderTimeout: answer}}
 	}
 	return &peerClient{s: s, dir: dir, conf: pd, hc: client(peerAnswer), big: client(peerRead)}
 }

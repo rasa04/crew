@@ -594,6 +594,30 @@ func TestGuestsRequestIsForOneHostAlone(t *testing.T) {
 	}
 }
 
+// A host of another person's that answers with a redirect sends this daemon nowhere: not to a program of this device, which
+// takes who comes from here for its own.
+func TestHostSendsTheDialerNowhereElse(t *testing.T) {
+	var hit atomic.Int32
+	inner := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hit.Add(1) }))
+	defer inner.Close()
+	evil := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, inner.URL+"/shutdown", http.StatusTemporaryRedirect)
+	}))
+	defer evil.Close()
+	n := joiner(t)
+	addr := evil.Listener.Addr().String()
+	p := newPeerClient(n.s, n.dir, Dial{Addr: addr, Pub: strings.Repeat("ab", 32), Room: "r1"})
+	p.do(t.Context(), http.MethodGet, "/peer/heads", nil)
+	p.do(t.Context(), http.MethodPost, "/peer/push", make([]byte, bigBody+1))
+	token := strings.Repeat("A", 26)
+	n.JoinByInvite(InviteCode([]string{addr}, "r1", token), "bot")
+	n.JoinDevice(encode(devicePrefix, Invite{Addrs: []string{addr}, Pub: strings.Repeat("ab", 32), Token: token}))
+	n.JoinByInvite(InviteCode([]string{inner.Listener.Addr().String() + "/shutdown?"}, "r1", token), "bot") // an address with a path of its own
+	if hit.Load() != 0 {
+		t.Fatalf("%d requests went where the host pointed", hit.Load())
+	}
+}
+
 // An address of a code that answers but is no Crew of the inviter's (another
 // machine has it on this network) does not end the join: the next one may be.
 func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
@@ -76,7 +77,8 @@ func decode(prefix, code string) (Invite, bool) {
 		return c, false
 	}
 	for _, a := range c.Addrs {
-		if _, _, err := net.SplitHostPort(a); err != nil {
+		_, _, bad := net.SplitHostPort(a)
+		if u, err := url.Parse("http://" + a); bad != nil || err != nil || u.Host != a { // no path in it: the code is another person's word on what this daemon asks
 			return c, false
 		}
 	}
@@ -100,7 +102,7 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 		return "", err
 	}
 	body, _ := json.Marshal(Guest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
-	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
+	hc := &http.Client{Timeout: 10 * time.Second, CheckRedirect: stay, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
 	var pd Dial
 	said := fmt.Errorf("the inviter's Crew does not answer at %s", strings.Join(c.Addrs, ", "))
 	// A network that keeps its clients apart, or one not shared, does not
@@ -253,7 +255,7 @@ func (n *Node) JoinDevice(code string) (Dial, error) {
 	if c.Pub == own {
 		return Dial{}, errors.New("that is this device's own code")
 	}
-	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
+	hc := &http.Client{Timeout: 10 * time.Second, CheckRedirect: stay, Transport: &http.Transport{
 		DialContext: (&net.Dialer{Timeout: 3 * time.Second, Control: dialTailnet}).DialContext,
 	}}
 	var err error
