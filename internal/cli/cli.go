@@ -369,6 +369,9 @@ func parseArgs(name string, takes, args []string) ([]string, map[string]string, 
 			}
 			v = args[i]
 		}
+		if v == "" && slices.Contains([]string{"as", "for", "to"}, k) { // --as "$UNSET" would write as the human, --to tag no one
+			return nil, nil, fmt.Errorf("--%s \"\": names no one", k)
+		}
 		if _, err := strconv.Atoi(v); err != nil && slices.Contains([]string{"pid", "session"}, k) { // --pid "$UNSET": read as none, it would outlive its session
 			return nil, nil, fmt.Errorf("--%s %q: a process's number", k, v)
 		}

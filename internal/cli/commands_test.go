@@ -340,6 +340,8 @@ func TestFlagWithoutItsValue(t *testing.T) {
 	expect(t, "--dry", "lease", "r", "--note=--dry", "--wait")
 	expect(t, "crew send takes no --help", "send", "--help")
 	expect(t, "min=200k: a number of tokens", "harness", "codex", "min=200k") // it set none
+	expect(t, `--as "": names no one`, "send", "r", "hi", "--as", "")         // the human said it
+	expect(t, `--to "": names no one`, "send", "r", "hi", "--to=")
 	expect(t, `--pid "": a process's number`, "on", "--for", "eva", "--pid", "", "--", "no-such-command-of-crew")
 }
 
