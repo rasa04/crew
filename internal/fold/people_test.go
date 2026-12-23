@@ -38,6 +38,49 @@ func TestSetPerson(t *testing.T) {
 	}
 }
 
+// The page shows display names alone, so two alike would pass for one; and what one device refuses, it does not take from
+// another either: a path for a picture, a role that is no role's name.
+func TestWhatAPersonIsNot(t *testing.T) {
+	dir := t.TempDir()
+	eva, long, bad := "Eva", strings.Repeat("ж", 41), "Of Any Kind"
+	if _, err := SetPerson(dir, "bot", nil, &eva, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	same, handle := " eVA ", "BOT"
+	for what, set := range map[string]func() (map[string]Person, error){
+		"nobody":              func() (map[string]Person, error) { return SetPerson(dir, "", nil, &bad, nil, nil) },
+		"another's name":      func() (map[string]Person, error) { return SetPerson(dir, "rasa", nil, &same, nil, nil) },
+		"another's handle":    func() (map[string]Person, error) { return SetPerson(dir, "rasa", nil, &handle, nil, nil) },
+		"a name too long":     func() (map[string]Person, error) { return SetPerson(dir, "rasa", nil, &long, nil, nil) },
+		"a gender of neither": func() (map[string]Person, error) { return SetPerson(dir, "rasa", nil, nil, &bad, nil) },
+		"a role in two words": func() (map[string]Person, error) { return SetPerson(dir, "rasa", nil, nil, nil, &bad) },
+	} {
+		if m, err := set(); err == nil {
+			t.Errorf("%s was taken: %+v", what, m)
+		}
+	}
+	she, role, off := "she", "tester", ""
+	if m, err := SetPerson(dir, "bot", nil, &same, &she, &role); err != nil || m["bot"].Display != "eVA" || m["bot"].Gender != "she" || m["bot"].Role != "tester" {
+		t.Errorf("their own name anew: %v %+v", err, m)
+	}
+	if m, err := SetPerson(dir, "bot", nil, nil, &off, &off); err != nil || m["bot"].Gender != "" || m["bot"].Role != "" || m["bot"].Had != "tester" {
+		t.Errorf("taken off: %v %+v", err, m)
+	}
+
+	pic := strings.Repeat("a", 64)
+	m, err := MergePeople(dir, map[string]Person{
+		"../x": {Display: "x", At: 9}, "nothing": {}, "p1": {Avatar: "../../ui.png", At: 9}, "p2": {Avatar: pic + ".html", At: 9},
+		"p3": {Display: long, At: 9}, "p4": {Gender: "it", At: 9}, "p5": {Role: bad, At: 9}, "p6": {Had: "tester," + bad, At: 9},
+		"ann": {Avatar: pic + ".png", Display: "Ann", Gender: "she", Role: "qa", Had: "tester", At: 9}, "bob": {Gender: "he"}, // dated by no clock
+	})
+	if err != nil || len(m) != 3 || m["ann"].Display != "Ann" || m["bob"].Gender != "he" {
+		t.Errorf("of another device's people: %v %+v", err, m)
+	}
+	if again := LoadPeople(dir); len(again) != 3 {
+		t.Errorf("kept: %+v", again)
+	}
+}
+
 // A settings file that does not parse is kept aside, not written over by the next save.
 func TestBadSettingsFileIsKeptAside(t *testing.T) {
 	dir := t.TempDir()
