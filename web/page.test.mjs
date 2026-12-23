@@ -628,6 +628,18 @@ test('on a phone a ticket\'s key that does not fit ends in dots', async t => {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#title a')).display), 'inline'); // a box of its own is cut with no dots
 });
 
+test('the nodes of a room\'s documents grow with the letters', async t => {
+  const {d, page} = await crew(t);
+  d.cards.one = {topic: 'a topic so long that it takes two lines of the node it stands in', branch: 'feature/a-branch-with-a-name-so-long-that-it-takes-two-lines-as-well'};
+  await page.setViewportSize({width: 360, height: 700});
+  await page.evaluate(() => localStorage.setItem('crew.fs', '1.5'));
+  await page.reload();
+  await page.locator('#viewSeg [data-v=docs]').click();
+  await page.locator('.gnode.tie').waitFor();
+  // Squeezed into its node, a text ends in the middle of a line.
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.gnode :is(.gt, .gv)')].filter(n => { const lines = n.clientHeight / parseFloat(getComputedStyle(n).lineHeight); return Math.abs(lines - Math.round(lines)) > .1; }).map(n => n.textContent)), []);
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);

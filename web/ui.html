@@ -5011,7 +5011,8 @@ function drawDocs(st) {
   let right = ['ticket', 'mr', 'branch', 'stand', 'contract'].filter(val).map(k => ({id: `tie:${st.name}:${k}`, kind: 'tie', key: fieldWord(k), value: val(k)}));
   const up = st.up ? roomNode(st.up, T.docUp) : null;
   let under = (st.under || []).map(n => roomNode(n, ''));
-  const NH = 62, CH = 70, gap = 12, rowGap = 40, at = [], put = (n, x, y, w, h, d) => at.push({...n, x, y, w, h, d});
+  const big = Math.max(1, (prefs.get('fs') || FS) / FS); // larger letters, taller nodes: two lines fit
+  const NH = Math.round(62 * big), CH = Math.round(70 * big), gap = 12, rowGap = 40, at = [], put = (n, x, y, w, h, d) => at.push({...n, x, y, w, h, d});
   const me0 = {id: 'room:' + st.name, kind: 'me', title: c.topic || st.name, sub: c.topic ? st.name : ''};
   let H;
   if (W < 640) { // narrow: a tree, the room on top and all it is tied to on one line down its left
