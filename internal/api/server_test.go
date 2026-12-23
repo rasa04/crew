@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -561,6 +562,14 @@ func TestRoomTasksShowAWatchersNow(t *testing.T) {
 
 // The settings files kept here, read and written again, come out as they
 // were: no field renamed, dropped or added.
+func TestNoLoopsIsAnEmptyList(t *testing.T) {
+	_, c := startTest(t)
+	var out json.RawMessage
+	if err := c.Get("/api/loops", &out); err != nil || strings.TrimSpace(string(out)) != "[]" { // the page maps over it
+		t.Fatalf("%s %v", out, err)
+	}
+}
+
 func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "push.json", &pushFile{})
 	golden.RoundTrip(t, "shares.json", &[]Share{})

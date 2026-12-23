@@ -21,7 +21,7 @@ func (d *Daemon) loopRoutes(mux *http.ServeMux) {
 			Checks []loop.Check `json:"checks"`
 			Next   int64        `json:"next"` // its next look (unix ms): the soonest of what it asks, at its next run
 		}
-		var out []view
+		out := []view{}
 		for _, lp := range d.loops.List() {
 			b, _ := os.ReadFile(loop.NowPath(d.Dir, lp.Name))
 			cs, run := loop.Checks(d.Dir, lp), max(lp.Ran+lp.Pace().Milliseconds(), time.Now().UnixMilli())
