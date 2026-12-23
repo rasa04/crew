@@ -240,8 +240,14 @@ var commands = map[string]command{
 		if err != nil {
 			return err
 		}
-		lo, _ := strconv.Atoi(q["min"])
-		hi, _ := strconv.Atoi(q["max"])
+		var lo, hi int
+		for k, n := range map[string]*int{"min": &lo, "max": &hi} {
+			if v := q[k]; v != "" {
+				if *n, err = strconv.Atoi(v); err != nil {
+					return fmt.Errorf("%s=%s: a number of tokens, digits alone", k, v)
+				}
+			}
+		}
 		tools := list(q["tools"])
 		var told struct { // tools=-: on stdin, what each tool does and what each role's file gives of them
 			About map[string]string          `json:"about"`
