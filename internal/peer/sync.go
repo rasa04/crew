@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -155,19 +156,34 @@ func (e *refused) Error() string { return "peer refused: " + e.msg }
 // gone is a connection that does not carry even a small question any more.
 type gone struct{ error }
 
+// peopleFirst: the authors of a room's feeds in the order to carry them. A person's own feed says who their agents are:
+// an agent's words that came before it stood under a key, not a name, in what woke another agent.
+func peopleFirst(authors map[string]uint64, person func(pub string) bool) []string {
+	last := map[string]int{}
+	for a := range authors {
+		if !person(a) {
+			last[a] = 1
+		}
+	}
+	return slices.SortedFunc(maps.Keys(authors), func(a, b string) int { return cmp.Compare(last[a], last[b]) })
+}
+
 // lanes carries entries on in their feeds' order, each after the files it names are across. A file on a slow link takes
-// minutes: it holds back its own feed alone. Files cross one at a time.
+// minutes: it holds back its own feed, and the agents new to the room its person's feed has yet to name. Files cross
+// one at a time.
 type lanes struct {
-	waits func(line []byte) bool     // it names a file still to cross
-	files func(line []byte) error    // takes them across
-	pass  func(lines [][]byte) error // the entries themselves
-	stuck func(err error)            // a feed went no further: the rest of it is for a later round
-	ctx   context.Context            // the round's
-	work  *sync.WaitGroup
+	person func(pub string) bool      // a key is a person's
+	waits  func(line []byte) bool     // it names a file still to cross
+	files  func(line []byte) error    // takes them across
+	pass   func(lines [][]byte) error // the entries themselves
+	stuck  func(err error)            // a feed went no further: the rest of it is for a later round
+	ctx    context.Context            // the round's
+	work   *sync.WaitGroup
 
 	one  sync.Mutex // the file crossing now
 	mu   sync.Mutex
-	held map[[2]string][][]byte // a feed behind a file, or stuck → what comes after
+	held map[[2]string][][]byte      // a feed behind a file, or stuck → what comes after
+	on   map[[2]string]chan struct{} // a person's feed behind a file → closed once it is across, or stuck
 }
 
 // take carries on lines of one feed: at once, up to the first that waits for a file, and the rest behind it. What does
@@ -177,6 +193,23 @@ func (l *lanes) take(lines [][]byte) error {
 	l.mu.Lock()
 	q, held := l.held[feed]
 	n := slices.IndexFunc(lines, l.waits)
+	person := l.person(feed[1])
+	var naming []chan struct{} // the feeds that may have yet to say who this one is
+	if !held && !person && begins(lines[0]) {
+		for f, c := range l.on {
+			if f[0] == feed[0] {
+				naming, n = append(naming, c), 0
+			}
+		}
+	}
+	var on chan struct{}
+	if !held && n >= 0 && person {
+		if l.on == nil {
+			l.on = map[[2]string]chan struct{}{}
+		}
+		on = make(chan struct{})
+		l.on[feed] = on
+	}
 	switch {
 	case held:
 		n = 0
@@ -192,13 +225,41 @@ func (l *lanes) take(lines [][]byte) error {
 			l.mu.Lock()
 			l.hold(feed, nil)
 			l.mu.Unlock()
+			l.across(feed, on)
 			return err
 		}
 	}
 	if !held && n < len(lines) {
-		l.work.Go(func() { l.carry(feed) })
+		l.work.Go(func() {
+			defer l.across(feed, on)
+			for _, c := range naming {
+				select {
+				case <-c:
+				case <-l.ctx.Done():
+				}
+			}
+			l.carry(feed)
+		})
 	}
 	return nil
+}
+
+// across: a person's feed waits for no file any more, or goes no further: who waited for it goes on.
+func (l *lanes) across(feed [2]string, on chan struct{}) {
+	if on != nil {
+		l.mu.Lock()
+		if l.on[feed] == on {
+			delete(l.on, feed)
+		}
+		l.mu.Unlock()
+		close(on)
+	}
+}
+
+// begins: the line is its feed's first.
+func begins(line []byte) bool {
+	_, e, err := journal.Decode(line)
+	return err == nil && e.Seq == 1
 }
 
 func (l *lanes) hold(feed [2]string, lines [][]byte) {
@@ -283,12 +344,13 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		}
 	}
 	in := &lanes{ctx: ctx, work: &work, stuck: stuck,
+		person: func(pub string) bool { return pub == p.conf.Pub || s.Person(pub) }, // the peer's own may be news here
 		waits: func(l []byte) bool {
 			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && !blob.Has(p.dir, b) })
 		},
 		files: func(l []byte) error { p.fetchFiles(ctx, blob.Of(l)); return nil }, // before the entry, so the page never shows a file that is not here
 		pass:  func(ls [][]byte) error { _, err := s.Ingest(ls, p.conf.Pub); return err }}
-	out := &lanes{ctx: ctx, work: &work, stuck: stuck,
+	out := &lanes{ctx: ctx, work: &work, stuck: stuck, person: s.Person,
 		waits: func(l []byte) bool {
 			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && blob.Has(p.dir, b) })
 		},
@@ -341,8 +403,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		if !p.carriesRoom(room) {
 			continue
 		}
-		for author, seq := range authors {
-			for have := local[room][author]; have < seq; {
+		for _, author := range peopleFirst(authors, in.person) {
+			for have, seq := local[room][author], authors[author]; have < seq; {
 				q := url.Values{"room": {room}, "author": {author}, "after": {strconv.FormatUint(have, 10)}}
 				resp, err := p.do(ctx, http.MethodGet, "/peer/feed?"+q.Encode(), nil)
 				if err != nil {
@@ -393,7 +455,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		if !p.carriesRoom(room) {
 			continue
 		}
-		for author, seq := range authors {
+		for _, author := range peopleFirst(authors, out.person) {
+			seq := authors[author]
 			if p.conf.Room != "" && !s.LetIn(room, author) && !s.HostSigns(room, author) {
 				continue // the guest's own business there: their orchestrator put the room away
 			}

@@ -260,6 +260,60 @@ func TestMissedFileIsFetchedNextRound(t *testing.T) {
 	storetest.Eventually(t, "the file fetched in the next round", func() bool { return blob.Has(aDir, file) })
 }
 
+// devices: two of one person's, each holding the other's agents for its own.
+func devices(t *testing.T) (a, b *store.Store, aDir, bDir string) {
+	aDir, bDir = t.TempDir(), t.TempDir()
+	a, b = storetest.Open(t, aDir), storetest.Open(t, bDir)
+	ka, kb := a.OwnerKey(), b.OwnerKey()
+	a.Close()
+	b.Close()
+	a, _ = store.Open(aDir, store.Trust{Devices: []string{kb}})
+	b, _ = store.Open(bDir, store.Trust{Devices: []string{ka}})
+	t.Cleanup(func() { a.Close(); b.Close() })
+	return a, b, aDir, bDir
+}
+
+// After a time apart an agent's words reach the other device under its name, both ways: who it is stands in its
+// person's own feed, and an agent's feed that came before that woke the other device's agents with a key for a name.
+func TestAgentsNamesComeBeforeTheirWords(t *testing.T) {
+	a, b, aDir, bDir := devices(t)
+	ka, kb := a.OwnerKey(), b.OwnerKey()
+	for _, d := range []struct {
+		s    *store.Store
+		name string
+	}{{a, "ann"}, {b, "bot"}} {
+		for i := range 8 {
+			if _, err := d.s.Join(fmt.Sprint(d.name, i)); err != nil {
+				t.Fatal(err)
+			}
+			storetest.MustPost(t, d.s, fmt.Sprint(d.name, i), "r1", "msg", fold.MsgBody{Text: "hi"})
+		}
+	}
+	_, atA := a.Subscribe(store.Filter{Room: "r1"}, a.Pos())
+	_, atB := b.Subscribe(store.Filter{Room: "r1"}, b.Pos())
+	srv := httptest.NewServer(peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == ka }))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	p := &peerClient{s: a, dir: aDir, conf: Dial{Addr: srv.Listener.Addr().String(), Pub: kb}, hc: &http.Client{}}
+	go func() { p.syncOnce(ctx, func(func(*State)) {}); close(done) }()
+	for where, sb := range map[string]*store.Sub{"bot": atA, "ann": atB} {
+		for n := 0; n < 8; {
+			select {
+			case v := <-sb.C:
+				if v.Kind == "msg" && strings.Contains(string(v.Body), "hi") {
+					if n++; !strings.HasPrefix(v.From, where) {
+						t.Errorf("%s0-7 on the other device: one is called %s", where, v.From)
+					}
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatalf("%d of 8 of %s's came", n, where)
+			}
+		}
+	}
+}
+
 // A device that takes the entries and not the people is no healthy one: a name given on one stays unseen on the other, and
 // both said «in sync». Its state says what lags, until it passes.
 func TestPeopleThatDoNotSyncAreSaid(t *testing.T) {
@@ -955,11 +1009,10 @@ func TestALaggingFeedIsTriedAgainSoon(t *testing.T) {
 	<-done
 }
 
-// A large file on its way either way holds back what its author said in its room after it, and nothing else; the entry
-// that names it comes after it, and its feed in order.
+// A large file on its way either way holds back what its author said in its room after it, an agent who came there only
+// then and would stand under its key, and nothing else; the entry that names it comes after it, and its feed in order.
 func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
-	aDir, bDir := t.TempDir(), t.TempDir()
-	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	a, b, aDir, bDir := devices(t)
 	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
 	crossing, across, over := make(chan string, 2), make(chan struct{}), make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1003,6 +1056,11 @@ func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
 			t.Fatalf("%s, not %s", m, way.method)
 		}
 		storetest.MustPost(t, way.from, "", room, "msg", fold.MsgBody{Text: "after it"})
+		if _, err := way.from.Join("new" + way.method); err != nil {
+			t.Fatal(err)
+		}
+		_, heard := way.to.Subscribe(store.Filter{Room: room}, way.to.Pos())
+		storetest.MustPost(t, way.from, "new"+way.method, room, "msg", fold.MsgBody{Text: "who, me"})
 		storetest.MustPost(t, way.from, "", other, "msg", fold.MsgBody{Text: "meanwhile"})
 		storetest.Eventually(t, "another room's word past the file", func() bool { return strings.Contains(storetest.Texts(way.to, other), "meanwhile") })
 		if got := storetest.Texts(way.to, room); strings.Contains(got, "file") || strings.Contains(got, "after") {
@@ -1012,6 +1070,14 @@ func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {
 		storetest.Eventually(t, "the file's room", func() bool { return strings.Contains(storetest.Texts(way.to, room), "after it") })
 		if got := storetest.Texts(way.to, room); strings.Index(got, "the file") > strings.Index(got, "after it") || !strings.Contains(got, "the file") {
 			t.Fatalf("%s: out of order: %s", way.method, got)
+		}
+		for v := range heard.C {
+			if strings.Contains(string(v.Body), "who, me") {
+				if v.From != "new"+way.method {
+					t.Errorf("%s: a newcomer's words came from %s", way.method, v.From)
+				}
+				break
+			}
 		}
 	}
 }
