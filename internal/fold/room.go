@@ -257,8 +257,9 @@ func (f *Fold) applyPin(room *Room, r *Rec) {
 func (f *Fold) applyRoom(room *Room, r *Rec) {
 	var b RoomBody
 	// The first room entry names it. Not checked against roomID(name):
-	// rooms from before ids came from names keep theirs.
-	if json.Unmarshal(r.Body, &b) == nil && room.Name == "" {
+	// rooms from before ids came from names keep theirs. One joined by invite is: under another name its host would get
+	// what is written to a room of this person's.
+	if json.Unmarshal(r.Body, &b) == nil && room.Name == "" && !(f.guestRoom(room) && journal.RoomID(b.Name) != room.ID) {
 		room.Name = b.Name
 		// Twins made apart before ids came from names: the lesser id is
 		// the name's, whichever came first, here and after a restart.

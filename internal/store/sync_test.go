@@ -1139,3 +1139,37 @@ func TestHostSpeaksAsNoOneOfTheGuests(t *testing.T) {
 		}
 	}
 }
+
+// guestOf: bob's Crew, whose agent ga joined h's room r by invite.
+func guestOf(t *testing.T, h *Store) *Store {
+	t.Helper()
+	t.Setenv("CREW_OWNER", "bob")
+	g, err := Open(t.TempDir(), Trust{Hosts: map[string]string{"r": h.fold.Owner.Pub}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { g.Close() })
+	g.Join("ga")
+	g.Host("r", h.fold.Owner.Pub, "ga")
+	return g
+}
+
+// A room joined by invite goes by the invite's name, whatever its host calls it there: called as a room the guest has
+// not opened yet, it would get what their agents write to that one, all of it to the host.
+func TestHostCallsTheRoomByTheInvite(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	room := fold.NewRoom(journal.RoomID("r"))
+	os.MkdirAll(filepath.Join(h.dir, "rooms", room.ID), 0o700)
+	h.fold.Rooms[room.ID] = room
+	if _, err := h.append(room, h.fold.Owner, "room", fold.RoomBody{Name: "release"}); err != nil {
+		t.Fatal(err)
+	}
+	g := guestOf(t, h)
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, g, "", "release", "msg", fold.MsgBody{Text: "the key is under the mat"})
+	if g.fold.Room("release") == g.fold.Rooms[room.ID] || g.fold.Room("r") != g.fold.Rooms[room.ID] {
+		t.Fatalf("the host named the room %q", g.fold.Rooms[room.ID].Name)
+	}
+}
