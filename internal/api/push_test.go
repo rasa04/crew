@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -187,8 +188,8 @@ func newFakePush(t *testing.T) *fakePush {
 			t.Errorf("malformed push: %s %v", r.Method, r.Header)
 		}
 		c := checkJWT(t, jwt, unb64(t, k))
-		if sub := fmt.Sprint(c["sub"]); c["aud"] != f.srv.URL || !strings.HasPrefix(sub, "https://") && !strings.HasPrefix(sub, "mailto:") {
-			t.Errorf("claims %v, want aud %s", c, f.srv.URL)
+		if sub := fmt.Sprint(c["sub"]); c["aud"] != "https://"+r.Host || !strings.HasPrefix(sub, "https://") && !strings.HasPrefix(sub, "mailto:") {
+			t.Errorf("claims %v, want aud https://%s", c, r.Host)
 		}
 		body, _ := io.ReadAll(r.Body)
 		pt, err := decryptPush(body, f.ua, f.auth)
@@ -296,6 +297,34 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	f.next()
 	p.look()
 	f.none()
+}
+
+// A laptop that slept or switched its VPN holds a dead connection to the push service: nothing comes back on it, and
+// nothing says so. The next push does not go there.
+func TestPushAfterItsConnectionDied(t *testing.T) {
+	p, f := testPusher(t)
+	var conns atomic.Int64
+	srv := httptest.NewUnstartedServer(f.srv.Config.Handler)
+	srv.EnableHTTP2 = true // as the services answer
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.StartTLS()
+	defer srv.Close()
+	p.hc = newPusher(t.TempDir(), p.store).hc // the daemon's own, trusting the test's certificate
+	p.hc.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	s := f.sub()
+	s.Endpoint = srv.URL + "/push/1"
+	for range 2 {
+		if err := p.send(s, notice{Title: "hi"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := conns.Load(); n != 2 {
+		t.Fatalf("two pushes over %d connections", n)
+	}
 }
 
 func TestPushOnAsksAndMentions(t *testing.T) {

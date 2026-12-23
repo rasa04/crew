@@ -77,7 +77,9 @@ type pusher struct {
 const presence = time.Minute
 
 func newPusher(dir string, s *store.Store) *pusher {
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second}, sent: map[string]int64{}}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DisableKeepAlives = true // one kept open is dead after a sleep or a VPN switch, and over HTTP/2 each next push would wait it out in vain
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
