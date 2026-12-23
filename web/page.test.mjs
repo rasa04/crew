@@ -77,14 +77,23 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   page.setDefaultTimeout(5000);
   page.errors = [];
   page.on('pageerror', e => page.errors.push(e.message));
+  const asked = new Set();
+  page.on('request', q => { if (!q.url().endsWith('/api/watch')) asked.add(q); });
+  for (const e of ['requestfinished', 'requestfailed']) page.on(e, q => asked.delete(q));
   d.url = `http://127.0.0.1:${srv.address().port}`;
   t.after(async () => { await ctx.close(); srv.closeAllConnections(); srv.close(); });
   await page.goto(d.url + path);
-  if (path === '/one') await page.getByText('first words').waitFor();
   // Longer than five seconds: that long Chromium keeps the connection of a stream closed right after its head.
   const until = async (f, what) => { for (let i = 0; i < 250; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
+  // Nothing on its way to the page and nothing due: a reading still coming draws it anew under the test's hands.
+  const quiet = () => until(async () => !asked.size && await page.evaluate(() => !dueSince && !reading), 'the page at rest');
+  if (path === '/one') {
+    await page.getByText('first words').waitFor();
+    await until(() => d.seen.filter(x => x.includes('/api/whoami')).length > 1, 'the stream open'); // and all read again after it
+    await quiet();
+  }
   const go = async (name, words) => { await page.evaluate(n => go(n), name); if (words) await page.locator('#log').getByText(words).first().waitFor(); };
-  return {d, page, until, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(x => x.body)};
+  return {d, page, until, quiet, go, posts: () => d.sent.filter(x => x.path === '/api/post').map(x => x.body)};
 }
 
 test('the page opens a room', async t => {
@@ -559,10 +568,11 @@ test('what one tab read and pinned holds in the others', async t => {
 
 // The agents' contexts move at every poll while they work: the whole list and the room's panel were drawn anew for each.
 test('a context that fills moves its bar and draws nothing anew', async t => {
-  const {d, page} = await crew(t);
+  const {d, page, quiet} = await crew(t);
   d.members[1].listening = true;
   d.event({room: 'one'});
   await page.locator('#people .person:not(.off)').getByText('ann').first().waitFor();
+  await quiet();
   let tokens = 1000;
   d.on['/api/busy'] = () => ({busy: {ann: Date.now()}, doing: {}, ctx: {ann: {tokens, window: 10000}}, listening: ['ann'], seen: {}, asking: null});
   const bar = () => page.evaluate(() => document.querySelector('#people .ctxbar')?.style.getPropertyValue('--p'));
