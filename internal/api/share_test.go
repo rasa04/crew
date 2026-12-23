@@ -18,6 +18,7 @@ import (
 	"github.com/rasa04/crew/internal/blob"
 	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
@@ -245,6 +246,8 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	a, ca := startAs(t, "alice")
 	b, _ := startAs(t, "bob")
 	storetest.MustPost(t, a.Store, "", "r1", "msg", fold.MsgBody{Text: "hello bob"})
+	a.Store.Join("abot")
+	storetest.MustPost(t, a.Store, "abot", "r1", "msg", fold.MsgBody{Text: "and I am hers"})
 	storetest.MustPost(t, a.Store, "", "secret", "msg", fold.MsgBody{Text: "alice only"})
 	storetest.MustPost(t, b.Store, "", "own", "msg", fold.MsgBody{Text: "bob only"})
 	alices, bobs := "Алиса", "Боб"
@@ -279,6 +282,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	storetest.MustPost(t, b.Store, "", "r1", "card", fold.CardBody{Fields: map[string]string{"folder": "bob's"}}) // where it lies in his list
 	if err := b.Store.Enter("second", []string{"r1"}); err == nil {
 		t.Error("an agent alice did not let in entered her room")
+	}
+	if err := b.Store.Leave("r1", "abot"); err == nil || !strings.Contains(err.Error(), "alice's room") {
+		t.Errorf("a guest took the host's agent out, for his own eyes alone: %v", err)
 	}
 	if storetest.Texts(a.Store, "own") != "" || storetest.Texts(b.Store, "secret") != "" {
 		t.Fatalf("other rooms crossed: alice has %q, bob has %q", storetest.Texts(a.Store, "own"), storetest.Texts(b.Store, "secret"))
@@ -315,7 +321,10 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if err := ca.Post("/api/leave", map[string]string{"room": "r1", "name": "bobbot"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(300 * time.Millisecond)
+	storetest.Eventually(t, "the guests hear they are out", func() bool {
+		id := journal.RoomID("r1")
+		return !b.Store.LetIn(id, b.Store.OwnerKey()) && !b.Store.LetIn(id, b.Store.PubOf("bobbot"))
+	})
 	for _, as := range []string{"bobbot", ""} { // the last they heard of the room is that they are out of it
 		if _, err := storetest.TryPost(b.Store, as, "r1", "msg", fold.MsgBody{Text: "still here?"}); err == nil || !strings.Contains(err.Error(), "not let in") {
 			t.Errorf("%q writes in a room they were let out of: %v", as, err)

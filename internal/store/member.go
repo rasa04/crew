@@ -31,6 +31,9 @@ func (s *Store) Leave(roomName, name string) error {
 	if s.fold.Kinds[pub] == "human" {
 		return errors.New("people leave rooms themselves")
 	}
+	if h := s.fold.Hosts[room.ID]; h != "" && !s.fold.Mine(pub) { // said here, it would hold on this device alone
+		return fmt.Errorf("%s is %s's room: only they take %s out of it", roomName, s.fold.Name(h), name)
+	}
 	if _, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.fold.Kinds[pub], Owner: s.fold.OwnerOf[pub], Left: true}); err != nil {
 		return err
 	}
