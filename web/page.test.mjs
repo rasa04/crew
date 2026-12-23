@@ -415,3 +415,26 @@ test('every button of a room has a name to be read out', async t => {
   const bare = () => page.evaluate(() => [...document.querySelectorAll('button, [role=button]')].filter(b => b.checkVisibility() && !b.closest('[aria-hidden=true]') && !(b.getAttribute('aria-label') || b.textContent.trim())).map(b => b.id || b.className));
   assert.deepEqual(await bare(), []);
 });
+
+// A name people see may begin another's: the longer one is meant.
+test('a mention goes to the one named in full', async t => {
+  const {d, page, until, posts} = await crew(t);
+  Object.assign(d.people.ann, {display: 'Anna'});
+  Object.assign(d.people.bob, {display: 'Anna Maria'});
+  d.event({kind: 'person'});
+  await page.reload();
+  await page.locator('#log').getByText('first words').waitFor();
+  await page.locator('#text').pressSequentially('@Anna Maria look');
+  await page.keyboard.press('Enter');
+  await until(() => posts().length, 'sent');
+  assert.equal(posts()[0].body.text, '@bob look');
+});
+
+test('a handle with a capital is suggested by its letters', async t => {
+  const {d, page} = await crew(t);
+  d.people.Zed = {gender: 'he', display: 'Boris'};
+  await page.reload();
+  await page.locator('#log').getByText('first words').waitFor();
+  await page.locator('#text').pressSequentially('@Ze');
+  await page.locator('#suggest').getByText('@Boris').waitFor({timeout: 1500});
+});

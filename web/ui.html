@@ -7381,7 +7381,7 @@ function suggest() {
   const m = /(^|\s)@([\p{L}\d._-]*)$/u.exec(beforeCaret()), q = m ? m[2].toLowerCase() : '';
   // The room's people and the orchestrator; a letter typed, anyone this device knows: a tag reaches them in any room.
   const pool = [...new Set([...members.map(x => x.name), ...Object.keys(people).filter(n => q || orch(n))])];
-  const names = m ? pool.filter(n => n !== me && (n.startsWith(q) || shown(n).toLowerCase().startsWith(q))) : []; // by the handle or the name
+  const names = m ? pool.filter(n => n !== me && [n, shown(n)].some(x => x.toLowerCase().startsWith(q))) : []; // by the handle or the name
   box.suggest.hidden = !names.length;
   box.suggest.replaceChildren(...names.map((n, i) => {
     const b = el('button', i ? '' : 'on', '@' + shown(n), roleOf(n) ? el('span', 'hint', ' ' + roleOf(n)) : null);
@@ -7479,7 +7479,7 @@ function mention(n) {
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // handles: a mention by the name people see tags its handle, as Crew knows names by handles:
 // anyone this device knows, not only the open room's people (an answer on Home is in another room).
-const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].reduce((t, n) => shown(n) === n ? t
+const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].sort((a, b) => shown(b).length - shown(a).length).reduce((t, n) => shown(n) === n ? t
   : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
 text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); };
 threadBox.text.oninput = () => edited(); // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
