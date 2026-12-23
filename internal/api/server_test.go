@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -658,5 +659,26 @@ func TestDropByOrchestratorOrHuman(t *testing.T) {
 	}
 	if err := c.Post("/api/drop", map[string]any{"name": "ivan"}, nil); err != nil {
 		t.Fatalf("the human's terminal: %v", err)
+	}
+}
+
+// goneConn: a connection whose other end is gone: a short write still fits the buffer, sending it fails.
+type goneConn struct{ *httptest.ResponseRecorder }
+
+func (goneConn) FlushError() error { return errors.New("broken pipe") }
+
+// An event that did not leave this machine is not one its agent heard: its next watch gets it.
+func TestAnEventNotSentIsNotHeard(t *testing.T) {
+	d, c := startTest(t)
+	d.Store.Join("bot")
+	from := d.Store.Resume("bot")
+	c.Write("", "r1", "msg", fold.MsgBody{Text: "for the bot", To: []string{"bot"}})
+	serveWatch(goneConn{httptest.NewRecorder()}, httptest.NewRequest("GET", "/api/watch", nil), d.Store, store.Filter{For: "bot"}, from, func(v store.View) {
+		t.Errorf("%s handed over", v.Kind)
+	})
+	if left, sb := d.Store.Subscribe(store.Filter{For: "bot"}, d.Store.Resume("bot")); len(left) == 0 {
+		t.Error("the message is lost to the bot")
+	} else {
+		d.Store.Unsubscribe(sb)
 	}
 }

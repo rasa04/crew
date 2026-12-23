@@ -217,6 +217,9 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 		}
 		b, _ := json.Marshal(v)
 		_, err := fmt.Fprintf(w, "id: %d\ndata: %s\n\n", v.Pos, b)
+		if err == nil { // one written to a connection already gone fails here, not above: it was not heard
+			err = rc.Flush()
+		}
 		if err == nil && v.Kind != "notice" {
 			s.Heard(f, v.Pos)
 		}
@@ -242,13 +245,10 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 				return
 			}
 		case <-ping.C:
-			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
+			if _, err := io.WriteString(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
 				return
 			}
 		case <-r.Context().Done():
-			return
-		}
-		if rc.Flush() != nil {
 			return
 		}
 	}
