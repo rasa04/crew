@@ -618,6 +618,27 @@ test('a context that fills moves its bar and draws nothing anew', async t => {
   assert.deepEqual(await page.evaluate(() => window.was.map(x => x.isConnected)), [true, true]);
 });
 
+// Neither is told by an event of the room looked at: its people stood as they were for up to half a minute.
+test('the room shows at once who asks in another room, and who began to listen', async t => {
+  const {d, page, until} = await crew(t);
+  const people = () => page.evaluate(() => [...document.querySelectorAll('#people li.person[data-who]')].map(li => li.dataset.who + (li.classList.contains('off') ? ' off' : '')));
+  await until(async () => (await people()).length === 3, 'the people drawn');
+  assert.deepEqual(await people(), ['me', 'ann off', 'bob off']);
+  await page.evaluate(() => showBusy());
+  d.members[2].listening = true;
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['bob'], seen: {}, asking: null});
+  await page.evaluate(() => showBusy());
+  await until(async () => (await people()).join() === 'me,bob,ann off', 'bob listening');
+  d.members[1].listening = true;
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['ann', 'bob'], seen: {}, asking: null});
+  await page.evaluate(() => showBusy());
+  await until(async () => (await people()).join() === 'me,ann,bob', 'ann listening');
+  const ask = entry('two', 'bob', 'ask', {text: 'which way?', to: ['me']}, 0);
+  d.asks = [{id: ask.id, from: 'bob', room: 'two', ts: ask.ts, ...ask.body}];
+  d.event(ask);
+  await until(async () => (await people()).join() === 'me,bob,ann', 'bob asking');
+});
+
 // An agent is given its name as it joins, or renamed on another device: a page open by then showed its handle till a reload.
 test('a name given while the page is open shows in its feed', async t => {
   const {d, page, until} = await crew(t);

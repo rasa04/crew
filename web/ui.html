@@ -4573,7 +4573,9 @@ async function showBusy() {
   doing = (b && b.doing) || {};
   if (b?.seen) [seenBy, seenAt] = [b.seen, b.seen_at ?? -1]; // left out while it is as this page has it
   asking = (b && b.asking) || {};
+  const ears = [...listening].join();
   listening = new Set(b?.listening || []);
+  if (busyKey && lastSt && [...listening].join() !== ears) refresh(); // who listens in the room its state says, and no event tells of it
   const named = peopleRev !== null && b.people !== peopleRev; // an agent given its name, one renamed elsewhere: this page hears of no such thing otherwise
   peopleRev = b.people;
   if (named) loadPeople();
@@ -6161,6 +6163,7 @@ async function roomsNow() {
   return roomsNow();
 }
 let roomsAsked = 0, roomsDrawn = 0; // which reading of the rooms is asked, which is on the page
+let waitsKey = '';
 async function loadRooms() {
   if (SHARED && !TREE) return;
   const n = ++roomsAsked;
@@ -6171,6 +6174,9 @@ async function loadRooms() {
   renderInbox();
   if (dragged) allRooms = rooms; // re-rendering now would drop the dragged room
   else renderRooms(rooms);
+  const waits = JSON.stringify([asks.map(a => a.from), rooms.map(r => r.wait)]);
+  if (waits !== waitsKey && lastSt && lastSt.name === room) renderInfo(lastSt); // who asks and who waits stand first among the room's people
+  waitsKey = waits;
   for (const b of document.querySelectorAll('.sBox[data-users]')) { b.querySelector('.many').textContent = '×' + usersN(b.dataset.users); } // a shared leaf's users, live
   for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
     const names = roleNames(b.dataset.agents);
