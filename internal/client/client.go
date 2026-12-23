@@ -69,6 +69,7 @@ func (c *Client) up() error {
 	if c.Alive() {
 		return nil
 	}
+	log := filepath.Join(c.Dir, "crew.log")
 	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
 		for range ManagedWait / (50 * time.Millisecond) {
 			time.Sleep(50 * time.Millisecond)
@@ -76,10 +77,9 @@ func (c *Client) up() error {
 				return nil
 			}
 		}
-		return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
-			strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
+		return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it); %s ends: %s",
+			strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"), log, lastLine(log))
 	}
-	log := filepath.Join(c.Dir, "crew.log")
 	pause := 300 * time.Millisecond
 	for end := time.Now().Add(startWait); time.Now().Before(end); pause *= 2 {
 		ended, err := spawnDaemon(c.Dir, log)

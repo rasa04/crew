@@ -56,6 +56,10 @@ func TestCommandSaysWhyTheDaemonDidNotStart(t *testing.T) {
 	if d := time.Since(at); d > 10*time.Second {
 		t.Fatalf("told after %v", d)
 	}
+	defer func(w time.Duration) { client.ManagedWait = w }(client.ManagedWait)
+	client.ManagedWait = 100 * time.Millisecond
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("launchctl …"), 0o600) // so does the one a service manager runs
+	expect(t, "restore it from a backup", "rooms")
 	long := filepath.Join(dir, strings.Repeat("x", 100))
 	t.Setenv("CREW_HOME", long)
 	expect(t, "set CREW_HOME to a shorter folder", "rooms")
