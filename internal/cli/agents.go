@@ -102,6 +102,9 @@ func personCmd(c *client.Client, pos []string) error {
 		p := m[who.Name]
 		return json.NewEncoder(os.Stdout).Encode(map[string]string{"name": who.Name, "display": p.Display, "gender": p.Gender})
 	}
+	if k, _, field := strings.Cut(pos[0], "="); field { // read as a name, it printed an empty record: set, one thought
+		return fmt.Errorf("whose %s? crew person NAME %s", k, strings.Join(pos, " "))
+	}
 	if len(pos) == 1 {
 		var m map[string]fold.Person
 		if err := c.Get("/api/people", &m); err != nil {

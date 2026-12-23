@@ -315,6 +315,7 @@ func TestPersonCommand(t *testing.T) {
 		t.Fatalf("person eva: %q", got)
 	}
 	expect(t, "is the human's name", "person", "eva", "display=Alice")
+	expect(t, "whose display? crew person NAME display=Ева", "person", "display=Ева")
 	expect(t, "the human's own look changes on the page", "person", "alice", "display=Boss")
 	expect(t, "error: ", "person", "eva", "colour=red")
 	expect(t, "", "person", "eva", "role=") // empty takes it off
