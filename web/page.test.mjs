@@ -568,3 +568,10 @@ test('a tile of a loop that waits for a host names it', async t => {
   await page.getByText('waits for git.x.test:443 to answer').waitFor({timeout: 3000});
   assert.equal(await page.locator('#homePage .loopTile.err').count(), 0);
 });
+
+test('on a phone the line under a room\'s name that does not fit ends in dots, not in half a word', async t => {
+  const {page} = await crew(t, {viewport: {width: 320, height: 844}}), sub = page.locator('#sub > span');
+  await sub.waitFor();
+  const cut = await sub.evaluate(x => [x.scrollWidth > x.clientWidth, getComputedStyle(x).textOverflow, x.getBoundingClientRect().right <= x.parentNode.getBoundingClientRect().right + 1]);
+  assert.deepEqual(cut, [true, 'ellipsis', true]);
+});
