@@ -258,7 +258,7 @@ func SessionPID(pid int, parent func(int) (int, string, bool)) int {
 
 var shells = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true, "ksh": true}
 
-// Watch streams events to fn until the stream breaks; it returns the last pos seen.
+// Watch streams events to fn until the stream breaks, an io.ErrUnexpectedEOF; it returns the last pos seen.
 func (c *Client) Watch(ctx context.Context, f store.Filter, after uint64, fn func(store.View)) (uint64, error) {
 	session := cmp.Or(f.Session, SessionPID(os.Getppid(), platform.ParentOf)) // the session it prints to, unless told
 	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "session": {strconv.Itoa(session)}}
@@ -280,7 +280,7 @@ func (c *Client) Watch(ctx context.Context, f store.Filter, after uint64, fn fun
 			fn(v)
 		}
 	}
-	if err := sc.Err(); err != nil {
+	if err := sc.Err(); err != nil && ctx.Err() != nil {
 		return after, err
 	}
 	return after, io.ErrUnexpectedEOF

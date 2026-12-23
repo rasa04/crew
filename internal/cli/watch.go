@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -121,7 +122,7 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 		return err
 	}
 	after := me.Pos
-	for {
+	for pause := time.Second; ; {
 		var err error
 		after, err = c.Watch(context.Background(), f, after, func(v store.View) {
 			if !fold.Service(v.Kind) {
@@ -132,6 +133,16 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 		if errors.Is(err, context.Canceled) || errors.As(err, &refused) {
 			return err
 		}
-		time.Sleep(time.Second)
+		pause = pauseAfter(pause, err)
+		time.Sleep(pause)
 	}
+}
+
+// pauseAfter: how long a listener waits to ask again: a second when its stream
+// was cut, a restart; ever longer while no daemon comes up, for each try starts one.
+func pauseAfter(last time.Duration, err error) time.Duration {
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return time.Second
+	}
+	return min(2*last, 30*time.Second)
 }

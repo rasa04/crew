@@ -4,6 +4,8 @@ package cli
 // daemon just went down, meets.
 
 import (
+	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -70,6 +72,19 @@ func TestRelativeHome(t *testing.T) {
 	expect(t, "hi", "send", "r", "hi")
 	if _, err := os.Stat(filepath.Join(dir, "data", "rooms")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Listeners on a daemon that cannot start do not start one a second each, forever.
+func TestListenersEaseOff(t *testing.T) {
+	pause := time.Second
+	for _, want := range []time.Duration{2, 4, 8, 16, 30, 30} {
+		if pause = pauseAfter(pause, errors.New("daemon did not start")); pause != want*time.Second {
+			t.Fatalf("the next pause is %s, want %ds", pause, want)
+		}
+	}
+	if pause = pauseAfter(pause, io.ErrUnexpectedEOF); pause != time.Second {
+		t.Fatalf("a restart is waited out by the second, not %s", pause)
 	}
 }
 
