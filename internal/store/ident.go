@@ -308,7 +308,7 @@ func (s *Store) join(name, kind string) (string, error) {
 		return "", fmt.Errorf("%q is Crew's own word; pick another name", name)
 	}
 	for pub, n := range s.fold.Names {
-		if n == name && s.fold.OwnerOf[pub] != s.fold.Owner.Pub {
+		if n == name && s.fold.OwnerOf[pub] != s.fold.Owner.Pub && !(name == Orchestrator && s.fold.Other[pub]) { // a host's orchestrator leaves the guest's Crew its own: a session joins under no other name
 			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
 		}
 		if n != name && strings.EqualFold(n, name) { // one key file on a disk that ignores case

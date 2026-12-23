@@ -497,3 +497,30 @@ func TestLinksAndGuestsGoByTheRoomsName(t *testing.T) {
 		t.Fatalf("a guest taken out of the room by its title still syncs it: %v", err)
 	}
 }
+
+// A host's orchestrator in the room leaves the guest's Crew its own: a session joins under that name alone, so a Crew
+// installed for the invite could start none.
+func TestGuestsCrewHasItsOwnOrchestrator(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	a, _ := startAs(t, "alice")
+	b, cb := startAs(t, "bob")
+	a.Store.Join("orchestrator")
+	storetest.MustPost(t, a.Store, "orchestrator", "r1", "msg", fold.MsgBody{Text: "alice's"})
+	_, codes, err := a.share("r1", 0, false, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.peers.JoinByInvite(codes[0], "bobbot"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "alice's orchestrator on bob's", func() bool { return b.Store.Known("orchestrator") })
+	if err := cb.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getpid()}, nil); err != nil {
+		t.Fatalf("bob's own orchestrator: %v", err)
+	}
+	if !b.Store.LocalAgent("orchestrator") || b.Store.PubOf("orchestrator") == a.Store.PubOf("orchestrator") {
+		t.Fatal("bob's orchestrator is alice's")
+	}
+	if storetest.MustPost(t, b.Store, "orchestrator", "own", "msg", fold.MsgBody{Text: "bob's"}); !b.Store.Ours("orchestrator") {
+		t.Fatal("bob's orchestrator is not bob's")
+	}
+}
