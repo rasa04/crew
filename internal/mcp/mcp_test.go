@@ -637,6 +637,7 @@ func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
 		{"read", `{"room":"r","n":"lots","as":"a1"}`, `n is number, not "lots"`},
 		{"read", `{"room":"r","since":"14:28","as":"a1"}`, `read takes no "since"`},
 		{"send", `{"room":"r","text":"hi","to":null,"thread":null,"as":"a1"}`, "a1: hi"},
+		{"send", `{"text":"hi","as":"a1"}`, "room is missing"},
 	} {
 		got, err := m.call(t.Context(), x.tool, json.RawMessage(x.args))
 		if err != nil {
@@ -732,7 +733,7 @@ func TestMCPAnswerNamesItsRoom(t *testing.T) {
 func TestMCPJoinMakesNoRoomOfEachWord(t *testing.T) {
 	d, c := startTest(t)
 	m := &mcpServer{c: c}
-	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"orchestrator","rooms":"Release notes"}`)); err == nil || !strings.Contains(err.Error(), `bad room name "Release notes"`) {
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"orchestrator","rooms":"Release notes"}`)); err == nil || !strings.Contains(err.Error(), `no room "Release notes", by its name or title`) {
 		t.Errorf("a title for a room's name: %v", err)
 	}
 	if rs := d.Store.Rooms(); len(rs) != 0 {

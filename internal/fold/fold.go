@@ -7,6 +7,7 @@
 package fold
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -107,10 +108,13 @@ type WaitBody struct {
 }
 
 func CheckName(name string) error {
-	if name == "" || utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, func(r rune) bool {
+	if name == "" {
+		return errors.New("room is missing: which one")
+	}
+	if utf8.RuneCountInString(name) > 64 || strings.ContainsFunc(name, func(r rune) bool {
 		return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/'
 	}) {
-		return fmt.Errorf("bad room name %q: 1-64 chars, no spaces or slashes", name)
+		return fmt.Errorf("no room %q, by its name or title; a new one's name has no spaces or slashes, 64 characters at most", name)
 	}
 	return nil
 }
