@@ -4791,7 +4791,6 @@ function dots(name) {
   return d;
 }
 
-// kickButton takes an agent out of the room; one that writes there again comes back.
 // holdFocus, called before root is drawn anew, gives what puts the keyboard back after: on what stands for the same
 // thing, told by its data-fk, else its name, and its place among those of that name.
 function holdFocus(root) {
@@ -4810,6 +4809,7 @@ function btn(cls, text, label, onclick) {
   b.onclick = onclick;
   return b;
 }
+// kickButton takes an agent out of the room; one that writes there again comes back.
 function kickButton(name) {
   const b = btn('icon kick', '×', T.kick + ': ' + shown(name), () => sure(b.closest('.person') || b, T.kickQ(shown(name)), null, T.kick, async () => { if (await post0('/api/leave', {room, name})) refresh(); }));
   return b;
