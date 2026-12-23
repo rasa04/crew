@@ -462,3 +462,38 @@ func TestShareLinkOpensAThread(t *testing.T) {
 		t.Fatalf("a room link read another room's thread: %d %s", code, body)
 	}
 }
+
+// A room named by its title is the same room to a link and to a guest: the link is kept by the room's name, so the page
+// lists and stops it, its folder comes with it and a new title does not break it; a guest taken out so is let out.
+func TestLinksAndGuestsGoByTheRoomsName(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	b, _ := startAs(t, "bob")
+	c.Write("", "ID-1", "card", fold.CardBody{Fields: map[string]string{"topic": "Заголовок"}})
+	c.Write("", "SUB-1", "card", fold.CardBody{Fields: map[string]string{"folder": "ID-1"}})
+	var out struct {
+		Urls    []string
+		Code    string
+		Stopped int
+	}
+	if err := c.Post("/api/share", map[string]any{"room": "Заголовок", "tree": true}, &out); err != nil || len(out.Urls) == 0 {
+		t.Fatalf("share: %v %v", err, out.Urls)
+	}
+	link := "http://" + d.shareAddr + "/s/" + out.Urls[0][strings.LastIndex(out.Urls[0], "/")+1:]
+	c.Write("", "ID-1", "card", fold.CardBody{Fields: map[string]string{"topic": "Другой"}})
+	if _, body := httpGet(t, link+"/api/rooms"); !strings.Contains(body, `"SUB-1"`) {
+		t.Errorf("the folder by a link made by its title: %s", body)
+	}
+	if err := c.Post("/api/share", map[string]any{"room": "ID-1", "stop": true}, &out); err != nil || out.Stopped != 1 {
+		t.Errorf("stopped %d links: %v", out.Stopped, err)
+	}
+	if err := c.Post("/api/share", map[string]any{"room": "Другой", "invite": true}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if room, err := b.peers.JoinByInvite(out.Code, "bobbot"); err != nil || room != "ID-1" {
+		t.Fatalf("an invite by the title: %q %v", room, err)
+	}
+	if err := c.Post("/api/leave", map[string]string{"room": "Другой", "name": "bobbot"}, nil); err != nil || d.peers.HasGuests() {
+		t.Fatalf("a guest taken out of the room by its title still syncs it: %v", err)
+	}
+}

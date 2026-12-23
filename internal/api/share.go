@@ -64,6 +64,9 @@ func (d *Daemon) loadShares() error {
 	if err := platform.LoadJSON(sharesPath(d.Dir), &d.shares); err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("shares: %v", err) // the links are gone, the guests' sync is not
 	}
+	for i := range d.shares { // one made by the room's title before links went by its name
+		d.shares[i].Room = roomOf(d.Store, d.shares[i].Room)
+	}
 	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() {
 		return d.listenShares()
 	}

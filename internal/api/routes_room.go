@@ -78,6 +78,7 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	// The human takes an agent or a finished loop out of a room.
 	mux.HandleFunc("POST /api/leave", takes(func(r *http.Request, q struct{ Room, Name string }) (any, error) {
 		pub := s.PubOf(q.Name)
+		q.Room = roomOf(s, q.Room)
 		if err := s.Leave(q.Room, q.Name); err != nil {
 			return nil, err
 		}
@@ -190,6 +191,14 @@ func withNow(dir string, st *store.RoomState) *store.RoomState {
 	return st
 }
 
+// roomOf: the name of the room people call name, which may be its title: links, guests and listeners are kept by it.
+func roomOf(s *store.Store, name string) string {
+	if st, err := s.RoomState(name, 0); err == nil {
+		return st.Name
+	}
+	return name
+}
+
 // filterOf reads for/room/after; no after (or Last-Event-ID) means "from now".
 func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 	q := r.URL.Query()
@@ -202,13 +211,7 @@ func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 		after = n
 	}
 	session, _ := strconv.Atoi(q.Get("session"))
-	room := q.Get("room")
-	if room != "" {
-		if st, err := s.RoomState(room, 0); err == nil { // named by its title, as everywhere else: what is said there comes under its name
-			room = st.Name
-		}
-	}
-	return store.Filter{For: q.Get("for"), Room: room, Closes: q.Get("closes") == "1", Session: session}, after
+	return store.Filter{For: q.Get("for"), Room: roomOf(s, q.Get("room")), Closes: q.Get("closes") == "1", Session: session}, after
 }
 
 // serveWatch streams what matches f as server-sent events until the client
