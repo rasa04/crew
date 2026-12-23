@@ -134,6 +134,7 @@ type Mod = {
   // Subagents a fresh one took over from (afresh): never handed events again.
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
+  compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
   cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   flushed: Promise<void> // the last flush, the next goes after it: two at once would start two successors
@@ -518,20 +519,36 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   }
 }
 
-// compactOf: who asked, of a line that is a message saying `/compact` and nothing else.
-export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+: \/compact\s*$/.exec(line)?.[1]
+// compactOf: who asked, of a line that is a message saying `/compact` and nothing else, in a thread too.
+export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+: \/compact\s*(?:\(thread #\w+\)\s*)?$/.exec(line)?.[1]
 
 // compactAgent: the session's own name compacts its conversation, as /compact does; a subagent's successor starts
-// from its journal once its turn is over (30 min at most), as when its context runs full.
+// from its journal once its turn is over, however long, as when its context runs full. One successor for one agent: a
+// second ask while the first waits adds nothing, and the check and the start go among the flushes, one of which may
+// have woken the agent again or started its successor meanwhile.
 async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (name === m.self) {
     await $.session.compact()
     return
   }
   const s = await subagent($, m, name)
-  if (s === undefined) return
-  for (let i = 0; i < 360 && atWork(await $.agent.list(), s.id); i++) await $.clock.sleep(5_000)
-  await afresh($, m, name, s.id, (await $.agent.list()).find(x => x.id === s.id)?.type, [], 'asked')
+  if (s === undefined || m.compacting.has(s.id)) return
+  m.compacting.add(s.id)
+  try {
+    for (let done = false; !done;) {
+      while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
+      const turn = m.flushed.then(async () => {
+        const list = await $.agent.list()
+        if (atWork(list, s.id)) return false
+        if (!m.retired.has(s.id)) await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')
+        return true
+      })
+      m.flushed = turn.then(() => {}, () => {})
+      done = await turn
+    }
+  } finally {
+    m.compacting.delete(s.id)
+  }
 }
 
 // WAKE_MS: how long a send to an agent gone from the list waits for it to show up at work.
@@ -987,7 +1004,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
+  const m: Mod = { watching: [], pending: new Map(), delivered: new Map(), handed: new Map(), sending: false, names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), flushed: Promise.resolve() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

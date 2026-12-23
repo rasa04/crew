@@ -1401,9 +1401,24 @@ test('the human\'s /compact to an agent starts its successor from its journal on
   expect(submitted).toEqual([])
 })
 
+test('/compact asked twice starts one successor, and only once the turn is over, however long it takes', async ($, on) => {
+  let slept = 0
+  on('clock.sleep', async () => { slept++; await new Promise(resolve => setTimeout(resolve, 0)); return { value: undefined } })
+  const { spawned, list } = crowd(on, { 'sub-1': { status: 'running', context: '90000', events: ['09:00 [T-1] rasa → sub-1: /compact', '09:01 [T-1] rasa → sub-1: /compact'] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => slept > 800, 5000) // over an hour of five-second looks
+  expect(spawned).toEqual([]) // two at work under one name else
+  list[0].status = 'idle'
+  await until(() => expect(spawned.length).toBe(1))
+  await new Promise(resolve => setTimeout(resolve, 400)) // a second spawn takes 200
+  expect(spawned.length).toBe(1)
+})
+
 test('compactOf: who sent /compact alone', () => {
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1, sub-2: /compact ')).toBe('rasa')
+  expect(compactOf('09:00 [T-1] rasa → sub-1: /compact (thread #4f9328a2)')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact please')).toBeUndefined()
   expect(compactOf('09:00 [T-1] rasa: /compact')).toBeUndefined() // to nobody
 })
