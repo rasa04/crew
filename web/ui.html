@@ -8280,7 +8280,9 @@ function route() {
   if (SHARED && !TREE) return;
   closeThread();
   for (const b of document.querySelectorAll(':popover-open')) b.hidePopover(); // a question or a menu of the room left acts on the one open
+  const left = room;
   unmode(); room = pathRoom() || shareRoot; document.body.classList.remove('info');
+  if (left !== room && roomLimit.delete(left)) seenStates.delete(left); // read far back, a room opens again at its newest: all of that would come with its every event
   setView('chat'); // after the room is the new one: the old one's talk is not drawn on the way
   if (![SETTINGS, HOME, CREW].includes(room)) lastRoom = room;
   trackPick = ''; // a step picked in one room means nothing in another

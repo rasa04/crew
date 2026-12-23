@@ -528,6 +528,20 @@ test('a context that fills moves its bar and draws nothing anew', async t => {
   assert.deepEqual(await page.evaluate(() => window.was.map(x => x.isConnected)), [true, true]);
 });
 
+// Read far back once, a room brought all of it again with every event for as long as the tab lived.
+test('a room read back and left is read from its newest 300 again', async t => {
+  const {d, page, until, go} = await crew(t);
+  d.rooms.one = Array.from({length: 700}, (_, i) => entry('one', 'ann', 'msg', {text: 'line ' + i + ' of one'}, 900 - i));
+  await page.reload();
+  await page.getByText('line 699 of one').waitFor();
+  await page.evaluate(() => { log.scrollTop = 0; });
+  await until(() => page.evaluate(() => lastSt.entries.length === 600), 'read further back');
+  await go('two', 'second words');
+  await go('one', 'line 699 of one');
+  await until(() => page.evaluate(() => lastSt.name === 'one' && lastSt.entries.length === 300), 'read anew');
+  assert.match(d.seen.filter(x => x.includes('name=one')).at(-1), /limit=300&/);
+});
+
 // Signed out elsewhere, the page open here goes to its login: it said the daemon was gone and kept the room in sight.
 test('a page whose session was ended shows the login, and what was typed waits for the next one', async t => {
   const {d, page} = await crew(t);
