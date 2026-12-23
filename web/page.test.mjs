@@ -194,6 +194,7 @@ test('the search shows what was asked last, whichever answer comes last', async 
   await until(() => page.evaluate(() => !!$('#headMode .findN')?.textContent), 'counted');
   await page.waitForTimeout(150);
   assert.equal(await page.locator('#headMode .findN').textContent(), '1 / 1');
+  assert.equal(await page.locator('#headMode').getByRole('status').textContent(), '1 / 1'); // said to a reader too
 });
 
 test('a link made as its room is left is not shown as the next room\'s', async t => {

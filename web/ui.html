@@ -8079,7 +8079,7 @@ $('#searchBtn').onclick = () => {
     b.onclick = () => goFind(findAt + d);
     return b;
   };
-  [q.type, q.placeholder, q.ariaLabel] = ['search', T.searchPh, T.search];
+  [q.type, q.placeholder, q.ariaLabel, n.role] = ['search', T.searchPh, T.search, 'status']; // a reader hears how many are found
   q.oninput = () => { clearTimeout(findTimer); findTimer = setTimeout(() => runFind(q.value), 250); };
   q.onkeydown = e => {
     if (e.key === 'Enter') { e.preventDefault(); goFind(findAt + (e.shiftKey ? -1 : 1)); }
