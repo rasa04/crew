@@ -88,14 +88,19 @@ func onTunnel(addr string) bool {
 }
 
 // clientIP: who sent the request; behind a proxy on this machine (tailscale
-// serve), the address it was forwarded for.
+// serve), the address it was forwarded for, none when that does not read.
 func clientIP(r *http.Request) netip.Addr {
 	ap, _ := netip.ParseAddrPort(r.RemoteAddr)
 	ip := ap.Addr().Unmap()
-	if f := r.Header.Get("X-Forwarded-For"); ip.IsLoopback() && f != "" {
-		if p, err := netip.ParseAddr(strings.TrimSpace(f[strings.LastIndex(f, ",")+1:])); err == nil { // the proxy appends the address it saw
-			return p.Unmap()
+	if fs := r.Header.Values("X-Forwarded-For"); ip.IsLoopback() && len(fs) > 0 {
+		f := fs[len(fs)-1] // the proxy appends the address it saw, to the client's line or on one of its own
+		f = strings.TrimSpace(f[strings.LastIndex(f, ",")+1:])
+		p, err := netip.ParseAddr(f)
+		if err != nil {
+			ap, _ := netip.ParseAddrPort(f)
+			p = ap.Addr()
 		}
+		return p.Unmap()
 	}
 	return ip
 }

@@ -63,10 +63,12 @@ func TestOnlyNearSourcesAreServed(t *testing.T) {
 		}
 	}
 	// Behind a proxy on this machine (tailscale serve, a funnel): whom it was forwarded for.
-	for xff, want := range map[string]bool{"100.101.102.103": true, "8.8.8.8": false, "10.0.0.1, 8.8.8.8": false, "8.8.8.8, 192.168.0.2": true} {
+	for xff, want := range map[string]bool{"100.101.102.103": true, "8.8.8.8": false, "10.0.0.1, 8.8.8.8": false, "8.8.8.8, 192.168.0.2": true,
+		"10.0.0.1\n8.8.8.8": false, "8.8.8.8\n192.168.0.2": true, // a proxy that adds a line of its own (HAProxy) leaves the client's first
+		"8.8.8.8:4431": false, "192.168.0.2:4431": true, "unknown": false} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.RemoteAddr = "127.0.0.1:1"
-		r.Header.Set("X-Forwarded-For", xff)
+		r.Header["X-Forwarded-For"] = strings.Split(xff, "\n")
 		if got := isNear(clientIP(r)); got != want {
 			t.Errorf("forwarded for %s: %v, want %v", xff, got, want)
 		}
