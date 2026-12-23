@@ -215,6 +215,7 @@ func host(home, name, port string) error {
 		return err
 	}
 	defer lock.Close()
+	go dropCaches(home, time.Now())
 	shell, err := Ensure(home)
 	if err != nil {
 		return err
@@ -269,6 +270,24 @@ func host(home, name, port string) error {
 			os.Remove(filepath.Join(dir, "DevToolsActivePort"))
 			return nil
 		}
+	}
+}
+
+// dropCaches: a profile nobody opened for a week keeps its login, not the pages' caches: up to 400 MB each, and profiles only add up.
+func dropCaches(home string, now time.Time) {
+	used, _ := filepath.Glob(filepath.Join(root(home), "profiles", "*", "used"))
+	for _, u := range used {
+		dir := filepath.Dir(u)
+		lock, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+		if err != nil {
+			continue // up
+		}
+		if st, err := os.Stat(u); err == nil && now.Sub(st.ModTime()) > 7*24*time.Hour {
+			for _, c := range []string{"Cache", "Code Cache"} {
+				os.RemoveAll(filepath.Join(dir, "Default", c))
+			}
+		}
+		lock.Close()
 	}
 }
 

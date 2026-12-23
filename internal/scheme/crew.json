@@ -50,6 +50,7 @@
 	{
 		"path": "internal/browser",
 		"opens": [
+			"Default",
 			"DevToolsActivePort",
 			"args",
 			"host.lock",

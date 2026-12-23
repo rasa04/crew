@@ -137,9 +137,10 @@ func TestDiesWithItsKeeper(t *testing.T) {
 	}
 }
 
-// What a page set is in the profile the moment the browser is closed: a login a second before down too.
+// What a page set is in the profile the moment the browser is closed: a login a second before down too. It stays once
+// the caches of a profile long unused are gone.
 func TestDownKeepsCookies(t *testing.T) {
-	crew, _ := sandbox(t)
+	crew, home := sandbox(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/login" {
 			http.SetCookie(w, &http.Cookie{Name: "who", Value: "kim", Path: "/", MaxAge: 3600})
@@ -155,6 +156,19 @@ func TestDownKeepsCookies(t *testing.T) {
 		t.Fatalf("down: %v %s", err, out)
 	}
 	defer crew("down")
+	cache := filepath.Join(profileDir(home, "t"), "Default", "Cache")
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatalf("no caches where they are dropped: %v", err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) { // its keeper goes a moment after it
+		dropCaches(home, time.Now().Add(8*24*time.Hour))
+		if _, err := os.Stat(cache); err != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the caches stay")
+		}
+	}
 	if out, err := crew("run", "nav "+srv.URL+"/; text h1"); err != nil || !strings.Contains(out, "text h1: who=kim") {
 		t.Errorf("the login is gone after down: %v %s", err, out)
 	}
@@ -396,6 +410,42 @@ func TestHelpStartsNoBrowser(t *testing.T) {
 	for _, a := range []string{"nav", "click", "fill", "wait", "gone", "text", "url", "eval", "shot", "key", "xhr", "cookies", "run"} {
 		if err := Cmd(home, []string{a}); err == nil || !strings.Contains(err.Error(), "Node.js") {
 			t.Errorf("%s does not reach the browser: %v", a, err)
+		}
+	}
+}
+
+// Profiles add up, 400 MB of caches each: one long unused keeps its login alone.
+func TestLongUnusedProfileKeepsItsLoginNotItsCaches(t *testing.T) {
+	home := t.TempDir()
+	profile := func(name string, unused time.Duration) string {
+		dir := profileDir(home, name)
+		for _, f := range []string{"Default/Cache/Cache_Data/f_01", "Default/Code Cache/js/index", "Default/Cookies"} {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, f)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		touch(dir)
+		at := time.Now().Add(-unused)
+		os.Chtimes(filepath.Join(dir, "used"), at, at)
+		return dir
+	}
+	has := func(dir, f string) bool { _, err := os.Stat(filepath.Join(dir, "Default", f)); return err == nil }
+	old, up, fresh := profile("old", 8*24*time.Hour), profile("up", 8*24*time.Hour), profile("fresh", time.Hour)
+	lock, err := platform.LockFile(filepath.Join(up, "host.lock")) // its browser runs
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	dropCaches(home, time.Now())
+	if has(old, "Cache") || has(old, "Code Cache") || !has(old, "Cookies") {
+		t.Fatal("long unused: want its login alone")
+	}
+	for _, dir := range []string{up, fresh} {
+		if !has(dir, "Cache") || !has(dir, "Code Cache") {
+			t.Fatalf("%s lost its caches", dir)
 		}
 	}
 }
