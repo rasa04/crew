@@ -542,13 +542,15 @@ export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+:
 // from its journal once its turn is over, however long, as when its context runs full. One successor for one agent: a
 // second ask while the first waits adds nothing, and the check and the start go in the name's turn, after its events,
 // which may have woken the agent again or started its successor meanwhile.
+// What did not come of it is thrown: the page that asked shows nothing.
 async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (name === m.self) {
     await $.session.compact()
     return
   }
   const s = await subagent($, m, name)
-  if (s === undefined || m.compacting.has(s.id)) return
+  if (s === undefined) throw new Error('no agent runs under that name here')
+  if (m.compacting.has(s.id)) return
   m.compacting.add(s.id)
   try {
     for (let done = false; !done;) {
@@ -556,7 +558,7 @@ async function compactAgent($: EngineInterface, m: Mod, name: string) {
       done = await inTurn(m, name, async () => {
         const list = await $.agent.list()
         if (atWork(list, s.id)) return false
-        if (!m.retired.has(s.id)) await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')
+        if (!m.retired.has(s.id) && !await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')) throw new Error('no successor of it would start')
         return true
       })
     }
@@ -932,7 +934,7 @@ async function flush($: EngineInterface, m: Mod) {
     const [line, names] = lines[i]
     if (human === undefined || compactOf(line) !== human) continue
     for (const [n, at] of names) {
-      void compactAgent($, m, n).catch(() => {})
+      void compactAgent($, m, n).catch(e => tell($, m, `Crew: your human asked to compact ${n}, and it was not done: ${e instanceof Error ? e.message : e}. Tell them in Crew.`))
       perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
       heed($, m, n, at)
     }

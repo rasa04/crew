@@ -1667,6 +1667,13 @@ test('/compact asked twice starts one successor, and only once the turn is over,
 test('compactOf: who sent /compact alone', () => {
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1, sub-2: /compact ')).toBe('rasa')
+test('/compact of an agent that no successor can take is told the session: the page that asked shows nothing', async ($, on) => {
+  const { submitted } = crowd(on, { 'sub-1': { context: '90000', deny: true, events: ['09:00 [T-1] rasa → sub-1: /compact'] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(submitted).toEqual(['Crew: your human asked to compact sub-1, and it was not done: no successor of it would start. Tell them in Crew.']))
+})
+
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact (thread #4f9328a2)')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact please')).toBeUndefined()
   expect(compactOf('09:00 [T-1] rasa: /compact')).toBeUndefined() // to nobody
