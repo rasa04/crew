@@ -295,6 +295,7 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name, report)
 	lp.Err, lp.ErrAt, lp.Ran, lp.Idle = "", 0, 0, 0
 	l.launch(&loopRun{Loop: lp, until: re})
+	l.save()
 	return lp, nil
 }
 
@@ -337,15 +338,21 @@ func (l *Loops) List() []Loop {
 	return out
 }
 
-// launch registers and starts a loop; l.mu is held.
+// launch registers and starts a loop; l.mu is held. A new one is the caller's
+// to save: Open, which has them all from the file, must not write it short,
+// the ones not launched yet left out.
 func (l *Loops) launch(lr *loopRun) {
 	ctx, stop := context.WithCancelCause(l.ctx)
 	lr.stop = stop
 	l.m[lr.Name] = lr
-	l.save()
-	// Subscribed before it runs, so a message right after the start is heard.
-	_, sb := l.s.Subscribe(store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
-	l.running.Go(func() { l.run(ctx, lr, sb) })
+	// Subscribed before it runs, so a message right after the start is heard;
+	// so is one that came past its last run as the daemon went down.
+	f, after := store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos()
+	if lr.Ran > 0 {
+		f.Since, after = lr.Ran, 0
+	}
+	missed, sb := l.s.Subscribe(f, after)
+	l.running.Go(func() { l.run(ctx, lr, sb, missed) })
 }
 
 // Wait gives the loops, their context done, up to d to end their runs: a
@@ -366,28 +373,62 @@ func (l *Loops) Wait(d time.Duration) {
 	}
 }
 
-func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
+func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []store.View) {
 	defer func() { l.s.Unsubscribe(sb); lr.stop(nil) }() // its ctx leaves the daemon's too
-	wait, asked := time.Duration(0), false
+	asked := false                                       // someone wants a look now: a watcher asks what it otherwise asks less often
+	var stopped error                                    // its human's or their agent's word
+	hear := func(v store.View, ok bool) {
+		switch {
+		case !ok: // fell behind; whatever it missed only asked for a run
+			_, sb = l.s.Subscribe(store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
+			asked = true
+		case v.Kind == "msg" && isStop(v) && l.s.Ours(v.From):
+			stopped = errors.New("stopped by " + v.From)
+		default:
+			asked = true
+		}
+	}
+	for _, v := range missed {
+		hear(v, true)
+	}
+	// A daemon started again keeps the loop's pace: what is not due yet waits
+	// its turn, what is overdue or never ran runs now.
+	wait := min(time.Until(time.UnixMilli(lr.Ran).Add(lr.Pace())), lr.Pace(), time.Until(time.UnixMilli(lr.Ends)))
+	if asked || stopped != nil {
+		wait = 0
+	}
 	for {
 		t := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():
-			t.Stop()
-			if cause := context.Cause(ctx); cause != context.Canceled { // not the daemon going down
-				l.finish(lr, "canceled", cause.Error(), false)
+		case v, ok := <-sb.C:
+			hear(v, ok)
+		case <-t.C:
+		}
+		t.Stop()
+		for more := true; more; { // several asks are one look
+			select {
+			case v, ok := <-sb.C:
+				hear(v, ok)
+			default:
+				more = false
+			}
+		}
+		if cause := context.Cause(ctx); cause != nil && cause != context.Canceled { // not the daemon going down
+			stopped = cause
+		}
+		if stopped != nil {
+			l.finish(lr, "canceled", stopped.Error(), false)
+			return
+		}
+		if ctx.Err() != nil { // the daemon goes down: no run starts now
+			if asked { // the look is owed: the next start takes it at once
+				l.mu.Lock()
+				lr.Ran = 0
+				l.save()
+				l.mu.Unlock()
 			}
 			return
-		case v, ok := <-sb.C:
-			t.Stop()
-			asked = true // someone wants a look now: a watcher asks what it otherwise asks less often
-			if !ok {     // fell behind; whatever it missed only asked for a run
-				_, sb = l.s.Subscribe(store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos())
-			} else if v.Kind == "msg" && isStop(v) && l.s.Ours(v.From) {
-				l.finish(lr, "canceled", "stopped by "+v.From, false)
-				return
-			}
-		case <-t.C:
 		}
 		if time.Now().UnixMilli() >= lr.Ends {
 			why := "time is up"
@@ -402,10 +443,6 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub) {
 			continue
 		}
 		lr.offline = ""
-		if ctx.Err() != nil { // the daemon goes down: no run starts now
-			wait = 0
-			continue
-		}
 		l.mu.Lock()
 		cur := lr.Loop // Repoint may change its command meanwhile
 		l.mu.Unlock()

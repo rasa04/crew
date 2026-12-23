@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -601,4 +602,105 @@ func TestLoopRunsOnPastANULInItsReport(t *testing.T) {
 	if got := nextText(t, sb); got != "after ab" {
 		t.Fatalf("second report %q", got)
 	}
+}
+
+// A daemon started again keeps its loops' pace: one that ran a moment ago
+// waits its turn, one overdue runs now; and loops.json, which holds them all,
+// is not written short while they start.
+func TestLoopKeepsItsPaceOverARestart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	ctx, down := context.WithCancel(t.Context())
+	l, err := Open(ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := map[string]string{}
+	runs := func(name string) string { b, _ := os.ReadFile(ran[name]); return string(b) }
+	for _, n := range []string{"a", "b", "c"} {
+		ran[n] = filepath.Join(t.TempDir(), n)
+		if _, err := l.Start(Loop{Name: n, Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", "echo x >> " + ran[n]}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storetest.Eventually(t, "the first runs", func() bool {
+		all := l.List()
+		return all[0].Ran > 0 && all[1].Ran > 0 && all[2].Ran > 0
+	})
+	down()
+	l.Wait(5 * time.Second)
+	b, _ := os.ReadFile(l.path)
+	var saved []Loop
+	if err := json.Unmarshal(b, &saved); err != nil || len(saved) != 3 {
+		t.Fatalf("saved: %v %s", err, b)
+	}
+	for i := range saved {
+		if saved[i].Name == "b" { // its turn passed while the daemon was down
+			saved[i].Ran -= 2 * time.Hour.Milliseconds()
+		}
+	}
+	b, _ = json.Marshal(saved)
+	os.WriteFile(l.path, b, 0o600)
+	was, _ := os.Stat(l.path)
+	ctx, down = context.WithCancel(t.Context())
+	down() // the file as Open leaves it, no loop running to write it
+	if l, err = Open(ctx, s, dir); err != nil {
+		t.Fatal(err)
+	}
+	l.Wait(5 * time.Second)
+	if now, _ := os.Stat(l.path); !os.SameFile(was, now) {
+		t.Fatal("Open wrote loops.json again, a loop at a time")
+	}
+	if l, err = Open(t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the overdue loop's run", func() bool { return runs("b") == "x\nx\n" })
+	time.Sleep(200 * time.Millisecond)
+	if runs("a") != "x\n" || runs("c") != "x\n" {
+		t.Fatalf("not due yet, run again at the restart: a %q, c %q", runs("a"), runs("c"))
+	}
+}
+
+// What was said to a loop as the daemon went down, its own listening over, is
+// heard as the daemon comes back: a look asked for, and a stop.
+func TestLoopHearsWhatCameWhileTheDaemonWasDown(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "warm"})
+	ctx, down := context.WithCancel(t.Context())
+	l, err := Open(ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := filepath.Join(t.TempDir(), "runs")
+	for _, n := range []string{"asked", "stopped", "left"} {
+		if _, err := l.Start(Loop{Name: n, Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", "echo $CREW_AS$CREW_ASKED >> " + runs}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ran := func() string {
+		b, _ := os.ReadFile(runs)
+		out := strings.Fields(string(b))
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	storetest.Eventually(t, "the first runs", func() bool {
+		return !slices.ContainsFunc(l.List(), func(lp Loop) bool { return lp.Ran == 0 })
+	})
+	down()
+	l.Wait(5 * time.Second)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@asked check"})
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@stopped stop"})
+	if l, err = Open(t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the look asked for and the stop", func() bool {
+		return len(l.List()) == 2 && ran() == "asked asked1 left stopped"
+	})
 }

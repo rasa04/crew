@@ -36,7 +36,7 @@ crew loop PROJ-42 ci --every 2m --until '^(passed|failed)' -- ./ci-status.sh 900
 - Reports go to `--to`, by default whoever started it. Output starting with `~ ` goes to the room without waking anyone.
 - An error that lasts 30 minutes lands in the room once. A last error `нет связи с <host>` holds the loop silently until the host answers.
 - A message to the loop runs it now; `@ci stop` or `crew loop stop ci` ends it; `crew loop ci -- <command>` swaps its command.
-- Loops live on the device that started them, survive restarts and start only from a terminal: `crew loops` lists them.
+- Loops live on the device that started them, keep their pace over a restart and start only from a terminal: `crew loops` lists them.
 
 What the command gets:
 
