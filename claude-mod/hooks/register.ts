@@ -502,12 +502,14 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
-    if (r.deny !== undefined || r.isError === true) return false
+    // Not delivered is an answer like any («no room for another agent now»), no error.
+    const refused = r.deny !== undefined || r.isError === true || (r.result as { success?: unknown } | undefined)?.success === false
     // Gone from the list, a send by its id wakes it, or lands nowhere and says so no more than a queued one: an agent
     // stopped, or of the session's earlier process, took a human's messages for days. Not up in a few seconds, its
     // successor takes the events from its journal. Marked at work only once it is: a send that woke nobody showed
     // the name thinking for as long as events kept coming.
-    if (a === undefined && !await woke($, s.id)) return await afresh($, m, name, s.id, undefined, lines, 'dead') // else the orchestrator gets them, and nobody is shown at work
+    if (a === undefined && r.deny === undefined && (refused || !await woke($, s.id))) return await afresh($, m, name, s.id, undefined, lines, 'dead') // else the orchestrator gets them, and nobody is shown at work
+    if (refused) return false
     if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
     follow($, m, s.id)

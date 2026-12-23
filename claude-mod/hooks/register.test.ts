@@ -1308,14 +1308,16 @@ test('the script of a skill is kept to its runner after a cd into the skill too'
 // command), its events coming a moment apart; a spawn under a name, slower
 // than that, answers deny or a new agent, listed first: only its
 // predecessor's retirement keeps the older from being picked.
-type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; events: string[] }
+type Sub = { type?: string; status?: AgentInfo['status']; context?: string; successor?: string; deny?: boolean; unsent?: boolean; events: string[] }
 function crowd(on: On, subs: Record<string, Sub>, agents = '') {
   quick(on)
   const sent: unknown[] = [], spawned: { description: string; prompt: string; subagentType: string; model?: string }[] = [], submitted: string[] = [], toasts: string[] = [], ran: string[][] = []
   const list: AgentInfo[] = Object.entries(subs).map(([name, s]) => ({ id: `ag-${name}`, description: name, type: s.type ?? 'crew-agent-task', status: s.status ?? 'idle' }))
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
-    sent.push((e as { to?: unknown }).to)
+    const to = String((e as { to?: unknown }).to)
+    sent.push(to)
+    if (subs[to.replace(/^ag-/, '')]?.unsent) return { result: { success: false, message: `${to} was not resumed, and your message was not delivered: this session has no room for another agent now` } } // no error to the engine
     return { result: { content: [{ type: 'text', text: 'sent' }] } }
   })
   on('agent.list', () => ({ value: list }))
@@ -1413,6 +1415,18 @@ test('a subagent gone from the list that a send does not wake and that no succes
   expect(spawned).toEqual([])
   expect(submitted[0]).toContain(first)
   expect(busy.filter(a => a[1] === 'busy' && a[2] === 'sub-1' && a[3] === '--for')).toEqual([]) // a send that woke nobody shows nobody at work
+})
+
+test('a send that answers it was not delivered leaves the events to the orchestrator, and the agent is not shown at work', async ($, on) => {
+  const first = '09:00 [T-1] rasa → sub-1: ало'
+  const { sent, spawned, submitted, ran: busy } = crowd(on, { 'sub-1': { context: '40000', unsent: true, events: [first] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(submitted.length).toBe(1))
+  expect(submitted[0]).toContain(first)
+  expect(sent).toEqual(['ag-sub-1'])
+  expect(spawned).toEqual([])
+  expect(busy.filter(a => a[1] === 'busy' && a[2] === 'sub-1' && a[3] === '--for')).toEqual([])
 })
 
 test('the human\'s /compact to an agent starts its successor from its journal once its turn is over, and reaches nobody as an event', async ($, on) => {
