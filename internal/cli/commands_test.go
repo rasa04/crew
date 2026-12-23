@@ -331,3 +331,22 @@ func TestFlagWithoutItsValue(t *testing.T) {
 	expect(t, "--dry", "lease", "r", "--note=--dry", "--wait")
 	expect(t, "crew send takes no --help", "send", "--help")
 }
+
+// An argument past those a command takes was dropped in silence: crew remove eva bob removed eva alone, crew watch eva
+// printed every event of every room, crew stop ci stopped the daemon.
+func TestArgumentTooMany(t *testing.T) {
+	d, c := startTest(t)
+	humanShell(t, c)
+	for _, n := range []string{"eva", "bob"} {
+		expect(t, n+" ", "join", n)
+	}
+	expect(t, `"bob" is one too many`, "remove", "eva", "bob")
+	if !d.Store.Known("eva") {
+		t.Fatal("eva removed by a command that was refused")
+	}
+	expect(t, `"eva" is one too many`, "watch", "eva")
+	expect(t, `"ci" is one too many`, "stop", "ci")
+	expect(t, `"notes" is one too many`, "read", "Release", "notes")
+	expect(t, "usage: crew share", "share", "Release", "notes")
+	expect(t, "one argument too many", "peer", "allow", strings.Repeat("a", 64), strings.Repeat("b", 64))
+}

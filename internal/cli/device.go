@@ -98,7 +98,10 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 	if err := need(cmd, pos, 1); err != nil {
 		return err
 	}
-	if pos[0] == "stop" && len(pos) == 2 {
+	if len(pos) == 2 && pos[0] != "stop" {
+		return errors.New("usage: crew share ROOM [--hours 8] | crew share stop ROOM; a room's title of several words goes in quotes")
+	}
+	if len(pos) == 2 {
 		var out struct{ Stopped int }
 		if err := c.Post("/api/share", map[string]any{"room": pos[1], "stop": true}, &out); err != nil {
 			return err
@@ -175,6 +178,13 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 			err = errors.New("a key is 64 hex characters, see `crew peer` on the other device")
 		}
 		return pub, err
+	}
+	most := 2 // the word and its argument
+	if pos[0] == "dial" {
+		most = 3
+	}
+	if len(pos) > most {
+		return fmt.Errorf("peer %s: %q is one argument too many", pos[0], pos[most])
 	}
 	switch pos[0] {
 	case "invite":
