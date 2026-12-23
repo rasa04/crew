@@ -1958,3 +1958,34 @@ func TestBrokenStateFilesGoAside(t *testing.T) {
 		}
 	}
 }
+
+// Entries whose place in the arrival order a full disk kept out of the order file keep it all the same: it is written
+// with the next one's.
+func TestOrderOutlivesAFailedWrite(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "one"})
+	order := s.order
+	full, err := os.Open(filepath.Join(dir, "order")) // takes no write
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.order = full
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "two"})
+	full.Close()
+	s.order = order
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "three"})
+	want := arrived(s)
+	s.Close()
+	if got := arrived(openTest(t, dir)); !slices.Equal(got, want) {
+		t.Fatalf("after a restart the entries stand %q, they came %q", got, want)
+	}
+}
+
+// arrived: the ids of the entries as they arrived.
+func arrived(s *Store) (ids []string) {
+	for _, r := range s.all {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}

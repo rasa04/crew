@@ -59,6 +59,7 @@ type Store struct {
 	orch    int               // the session that joined as the orchestrator, till it leaves
 
 	order *os.File // arrival order of entries, so positions survive a restart
+	owed  []byte   // what a full disk kept out of it, a line's rest among it: goes with the next
 	fsync func(*os.File) error
 
 	waitsMu   sync.Mutex // one waits.json write at a time

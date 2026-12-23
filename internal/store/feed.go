@@ -110,7 +110,11 @@ func (s *Store) commit(room *fold.Room, e journal.Entry, id string, line []byte,
 	// feed's sync: that one drive flush (F_FULLFSYNC on macOS, ~5 ms; a second
 	// one an entry would double it) makes both durable. A failed write leaves
 	// its order line behind, and the retry's later line wins (arrival).
-	fmt.Fprintf(s.order, "%s %s %d\n", room.ID, e.Author, e.Seq)
+	s.owed = fmt.Appendf(s.owed, "%s %s %d\n", room.ID, e.Author, e.Seq)
+	n, err := s.order.Write(s.owed)
+	if s.owed = s.owed[n:]; err != nil {
+		log.Printf("order: %v", err)
+	}
 	var sync func(*os.File) error
 	if synced {
 		sync = func(f *os.File) error {
