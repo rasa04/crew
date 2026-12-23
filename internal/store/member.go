@@ -135,12 +135,15 @@ func (s *Store) MergeRights(theirs []fold.RightsVersion) error {
 }
 
 // MergePeople takes in another device's people, a role among them: an agent's writes come ahead of it, and rights that
-// go by roles kept them out.
+// go by roles kept them out. s.mu is not held over the file: naming an agent asks the store who is known (agent.NewAgent)
+// with the file's lock taken.
 func (s *Store) MergePeople(theirs map[string]fold.Person) (map[string]fold.Person, error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	was := s.fold.People()
+	s.mu.Unlock()
 	m, err := fold.MergePeople(s.dir, theirs)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	changed := func(n string) bool { return m[n].Role != was[n].Role }
 	if err == nil && slices.ContainsFunc(slices.Collect(maps.Keys(m)), changed) {
 		s.refold(0, func(r *fold.Rec) bool { return changed(s.fold.Names[r.Author]) })

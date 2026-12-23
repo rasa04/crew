@@ -243,3 +243,29 @@ func TestCardWaitOneLine(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// An agent is named (EditPeople, asking the store who is known) while another device's people come in: neither waits for
+// the other for good.
+func TestPeopleComeInAsAnAgentIsNamed(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	merged := make(chan error, 1)
+	fold.EditPeople(dir, func(map[string]fold.Person) error {
+		go func() {
+			_, err := s.MergePeople(map[string]fold.Person{"eva": {Role: "tester", At: 1}})
+			merged <- err
+		}()
+		time.Sleep(50 * time.Millisecond) // it waits for the file by now
+		known := make(chan bool, 1)
+		go func() { known <- s.Known("eva") }()
+		select {
+		case <-known:
+		case <-time.After(5 * time.Second):
+			t.Error("the store is locked by one who waits for the file")
+		}
+		return nil
+	})
+	if err := <-merged; err != nil {
+		t.Fatal(err)
+	}
+}
