@@ -182,7 +182,7 @@ func (sp *Spend) Count(s leads, b *Busy) SpentAll {
 	sp.mu.Lock()
 	defer sp.mu.Unlock()
 	now := time.Now()
-	if now.UnixMilli()-sp.all.At < spentEvery.Milliseconds() && sp.all.Priced == (rates() != nil) {
+	if now.Sub(time.UnixMilli(sp.all.At)).Abs() < spentEvery && sp.all.Priced == (rates() != nil) { // ahead of now: the clock was set back
 		return sp.all
 	}
 	return sp.count(claudeDirs(), s.LedRooms(), s.LocalAgent, b, now)

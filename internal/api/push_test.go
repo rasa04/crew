@@ -260,7 +260,12 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	f.none()
 	p.looked.Store(time.Now().Add(-2 * presence).UnixMilli())
 	p.notify("perm:naina:1", "perm", "naina", "", still)
-	f.none() // seen while the human looked: it is not news later
+	f.none()                                                  // seen while the human looked: it is not news later
+	p.looked.Store(time.Now().Add(3 * time.Hour).UnixMilli()) // the clock was set back three hours since the look
+	p.notify("perm:naina:back", "perm", "naina", "", still)
+	if _, ok := f.next(); !ok {
+		t.Fatal("a clock set back silences the phone")
+	}
 	// The key and the subscription outlive the daemon.
 	q := newPusher(p.dir, p.store)
 	if a, _ := p.publicKey(); len(q.subs) != 1 || q.key == nil || func() string { b, _ := q.publicKey(); return b }() != a {

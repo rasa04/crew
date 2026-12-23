@@ -44,7 +44,7 @@ func Today() Usage {
 	usageCache.Lock()
 	defer usageCache.Unlock()
 	now := time.Now()
-	if d := usageCache.day; d.Day == now.Format(time.DateOnly) && now.UnixMilli()-d.At < usageEvery.Milliseconds() {
+	if d := usageCache.day; d.Day == now.Format(time.DateOnly) && now.Sub(time.UnixMilli(d.At)).Abs() < usageEvery {
 		return d
 	}
 	return usageCache.count(claudeDirs(), now)

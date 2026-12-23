@@ -182,7 +182,10 @@ func (p *pusher) has(s pushSub) bool {
 // look: a page of the human is in sight now.
 func (p *pusher) look() { p.looked.Store(time.Now().UnixMilli()) }
 
-func (p *pusher) inSight() bool { return time.Since(time.UnixMilli(p.looked.Load())) < presence }
+// Abs: a clock set back leaves the last look hours ahead, and nobody looking for that long.
+func (p *pusher) inSight() bool {
+	return time.Since(time.UnixMilli(p.looked.Load())).Abs() < presence
+}
 
 var pushWords = map[string]map[string]string{
 	"ru": {"ask": "%s ждёт твоего ответа", "perm": "%s ждёт разрешения", "msg": "%s пишет тебе", "on": "Уведомления Crew включены"},

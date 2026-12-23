@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/store"
 )
 
 func TestCountUsage(t *testing.T) {
@@ -54,3 +56,26 @@ func TestCountUsage(t *testing.T) {
 		t.Fatalf("the next day: %+v", d)
 	}
 }
+
+// A clock set back leaves the last count hours ahead: what is counted at most once in five minutes is counted now, not
+// once the clock gets there.
+func TestCountedAfterTheClockWentBack(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	now := time.Now()
+	ahead := now.Add(3 * time.Hour).UnixMilli()
+	t.Cleanup(func() { usageCache.day = Usage{} })
+	usageCache.day = Usage{Day: now.Format(time.DateOnly), At: ahead}
+	if d := Today(); d.At == ahead {
+		t.Error("the day's usage stands still")
+	}
+	sp := &Spend{all: SpentAll{At: ahead, Priced: rates() != nil}}
+	if all := sp.Count(noLeads{}, &Busy{}); all.At == ahead {
+		t.Error("what rooms cost stands still")
+	}
+}
+
+type noLeads struct{}
+
+func (noLeads) LedRooms() map[string]store.Led { return nil }
+func (noLeads) LocalAgent(string) bool         { return false }
