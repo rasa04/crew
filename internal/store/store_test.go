@@ -1312,7 +1312,8 @@ func TestLeaseLineGoesOnAfterASleep(t *testing.T) {
 		s.now = func() time.Time { return time.Now().Add(8 * time.Hour) }
 		s.mu.Unlock()
 		time.Sleep(time.Minute + time.Second)
-		if got, other := told1(a2), told1(a3); len(got) != 1 || !strings.Contains(got[0], "; your turn: lease it by") || len(other) != 0 {
+		// Free, and no word of who let a turn pass: those were its own and a3's, gone by in the sleep with nobody told.
+		if got, other := told1(a2), told1(a3); len(got) != 1 || !strings.HasPrefix(got[0], "m4 is free; your turn: lease it by") || len(other) != 0 {
 			t.Fatalf("a minute after the wake a2 was told %q, a3 %q", got, other)
 		}
 		time.Sleep(fold.TurnTime)

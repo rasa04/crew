@@ -98,6 +98,7 @@ func (s *Store) settle(res string) {
 	}
 	if s.askAgain(res, deaf); len(deaf) > 0 {
 		t = s.fold.TurnOf(res, s.now().UnixMilli())
+		t.Why = "" // the turns nobody heard are no reason to give: «free (bob let its turn pass); your turn» was said to bob himself
 	}
 	if old := s.waitT[res]; old != nil {
 		old.Stop()
