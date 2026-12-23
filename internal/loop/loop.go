@@ -114,6 +114,8 @@ type Loops struct {
 
 	errFor    time.Duration // how long a loop fails before the room hears it; under mu
 	waitDelay time.Duration // how long a run's pipes may outlive it
+	nap       time.Duration // how often a waiting loop looks at the wall clock
+	wall      func() time.Time
 	running   sync.WaitGroup
 	runs      context.Context // what runs goes on as the daemon stops, until Wait gives up on it and cuts it
 	cut       context.CancelFunc
@@ -217,7 +219,8 @@ func answers(host string) bool {
 }
 
 func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
-	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
+	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second,
+		nap: time.Minute, wall: func() time.Time { return time.Now().Round(0) }} // no monotonic reading
 	l.runs, l.cut = context.WithCancel(context.Background())
 	if err := os.MkdirAll(filepath.Join(dir, "watch"), 0o700); err != nil { // a command writes CREW_STATE there with no word on the folder
 		log.Printf("loops: %v", err)
@@ -438,14 +441,23 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		wait = 0
 	}
 	for {
-		t := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-		case v, ok := <-sb.C:
-			hear(v, ok)
-		case <-t.C:
+		// A timer's clock stands still while the machine sleeps, the wall's goes
+		// on: asked every nap, it tells what fell due meanwhile.
+		due, wall := time.Now().Add(wait), l.wall().Add(wait)
+		for woken := false; !woken; {
+			t := time.NewTimer(min(wait, l.nap))
+			select {
+			case <-ctx.Done():
+				woken = true
+			case v, ok := <-sb.C:
+				hear(v, ok)
+				woken = true
+			case <-t.C:
+				wait = min(time.Until(due), wall.Sub(l.wall()))
+				woken = wait <= 0
+			}
+			t.Stop()
 		}
-		t.Stop()
 		for more := true; more; { // several asks are one look
 			select {
 			case v, ok := <-sb.C:

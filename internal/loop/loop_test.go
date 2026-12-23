@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -995,4 +996,35 @@ func TestLoopTakesTheLookARestartCut(t *testing.T) {
 	}
 	storetest.Eventually(t, "the look again", ran("x\nx1\nx1\n"))
 	os.WriteFile(gate, nil, 0o600) // and it ends
+}
+
+// A loop whose turn came while the machine slept runs soon after it wakes: a
+// timer's clock stood still meanwhile, the wall's did not.
+func TestLoopRunsWhatFellDueInASleep(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slept atomic.Int64
+	l.nap, l.wall = 20*time.Millisecond, func() time.Time { return time.Now().Round(0).Add(time.Duration(slept.Load())) }
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	runs := func(n int) func() bool { return func() bool { return l.List()[0].Idle == n } }
+	storetest.Eventually(t, "the first run", runs(1))
+	time.Sleep(200 * time.Millisecond)
+	if !runs(1)() {
+		t.Fatal("run again before its turn")
+	}
+	slept.Store(int64(8 * time.Hour))
+	storetest.Eventually(t, "the run due in the sleep", runs(2))
+	time.Sleep(200 * time.Millisecond)
+	if !runs(2)() {
+		t.Fatal("run more than once for one sleep")
+	}
 }
