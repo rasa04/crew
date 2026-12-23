@@ -904,3 +904,24 @@ test('a link stopped while it is read says so, not that Crew is gone', async t =
   for (const w of d.watches) w.destroy();
   await page.waitForFunction(() => document.body.classList.contains('offline') && document.body.dataset.offline.startsWith('This link is over'), null, {timeout: 9000}); // who works is asked every 5 s
 });
+
+// A narrow bubble (a picture's, a phone's): the time stands under its full last line, and the button beside the time
+// had what was left of the row, its words broken by the letter.
+test('the replies under a message stand in one line, whatever is left beside its time', async t => {
+  const {d, page} = await crew(t);
+  const sha = 'a'.repeat(64), svg = '<svg xmlns="http://www.w3.org/2000/svg" width="210" height="280"/>';
+  await page.route(/\/api\/blob\//, r => r.fulfill({contentType: 'image/svg+xml', body: svg}));
+  const root = d.say('one', 'me', 'msg', {text: `![picture 1](${sha}.png)\nare all of these loops needed?`, files: [{sha, name: 'loops.png', size: 9, type: 'image/png'}]});
+  d.say('one', 'ann', 'msg', {text: 'not all of them', thread: root.id});
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {[root.id]: ['ann']}, asking: null}); // who took it in stands by the time and widens it
+  const button = page.getByRole('button', {name: '1 reply'});
+  await page.reload(); // asked at once, not at the next poll
+  await page.locator('.withPic .seen').waitFor();
+  await page.waitForFunction(() => document.querySelector('.withPic img')?.naturalWidth);
+  for (const viewport of [{width: 1300, height: 850}, {width: 390, height: 844}, {width: 320, height: 640}]) {
+    await page.setViewportSize(viewport);
+    const [lines, inside] = await button.evaluate(b => [[...b.querySelectorAll('b, .fresh, .at')].map(x => { const r = document.createRange(); r.selectNodeContents(x); return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }),
+      b.getBoundingClientRect().right <= b.closest('.bubble').getBoundingClientRect().right && b.getBoundingClientRect().top >= b.closest('.bubble').querySelector('.seen').getBoundingClientRect().bottom]);
+    assert.deepEqual([lines, inside], [[1, 1, 1], true], viewport.width + ' px');
+  }
+});
