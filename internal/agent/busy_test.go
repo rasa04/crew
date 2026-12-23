@@ -150,7 +150,7 @@ func TestSeenAtTheStepAfterTheHandover(t *testing.T) {
 func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.jsonl")
 	lines := []string{
-		`{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"The coordinator sent a message while you were working:\nCrew: new events for you, a. …"}}`,
+		`{"type":"user","timestamp":"2026-10-19T09:00:00Z","message":{"role":"user","content":"The coordinator sent a message while you were working:\nCrew → a. Your reply here reaches nobody: …\n14:00 [r] rasa: go"}}`,
 		`{"type":"assistant","timestamp":"2026-10-19T09:00:02Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t1","name":"mcp__crew__send","input":{"text":"on it"}}]}}`,
 		`{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"go  test ."}}]}}`,
 		`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"sent"}]}}`,
@@ -168,6 +168,60 @@ func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	os.WriteFile(path, []byte(strings.Join(done, "\n")), 0o600)
 	if got := readTranscript(path); got.doing.Text != "" || len(got.open) != 0 {
 		t.Fatalf("a finished call still shown: %+v", got)
+	}
+}
+
+// The mod's events as they stand in transcripts: a prompt of their own, the end
+// of a successor's first prompt, a line queued to an agent at work.
+func TestTranscriptKnowsTheModsEvents(t *testing.T) {
+	for want, lines := range map[bool][]string{
+		true: {
+			`{"type":"user","timestamp":"2026-11-27T14:13:35Z","message":{"role":"user","content":"The crew plugin sent a message:\nCrew:\n19:13 [r] rasa: go"}}`,
+			`{"type":"user","timestamp":"2026-11-27T14:13:35Z","message":{"role":"user","content":"The crew plugin sent a message:\nCrew: People see you as Рем; your handle still tags you.\n19:13 [r] rasa: go"}}`,
+			`{"type":"user","timestamp":"2026-11-27T14:13:35Z","message":{"role":"user","content":[{"type":"text","text":"You take over as a.\n\nCrew → a. Your reply here reaches nobody: …"}]}}`,
+			`{"type":"attachment","timestamp":"2026-11-27T14:13:35Z","attachment":{"type":"queued_command","prompt":"Crew → a. Your reply here reaches nobody: …"}}`,
+		},
+		false: {
+			`{"type":"user","timestamp":"2026-11-27T14:13:35Z","message":{"role":"user","content":"Your name in Crew: a. Crew → page"}}`,
+			`{"type":"user","timestamp":"2026-11-27T14:13:35Z","message":{"role":"user","content":"Crew for b: hand them to the subagent working as b"}}`, // b's, not the session's own
+			`{"type":"attachment","timestamp":"2026-11-27T14:13:35Z","attachment":{"type":"invoked_skills","prompt":"Crew: rooms"}}`,
+		},
+	} {
+		for _, l := range lines {
+			path := filepath.Join(t.TempDir(), "agent.jsonl")
+			os.WriteFile(path, []byte(l+"\n"), 0o600)
+			if got := readTranscript(path).took != 0; got != want {
+				t.Errorf("took events = %v, want %v: %s", got, want, l)
+			}
+		}
+	}
+}
+
+// The words handedRe looks for are the mod's own: changed there alone, no
+// message was ever marked seen.
+func TestTheModOpensEventsAsTheDaemonExpects(t *testing.T) {
+	mod, err := os.ReadFile("../../claude-mod/hooks/register.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, head := range []string{"`Crew:${speaks(self)}`", "`Crew → ${name}. "} {
+		if !strings.Contains(string(mod), head) || !handedRe.MatchString(strings.Trim(head, "`")) {
+			t.Errorf("the mod does not open its events with %s, or handedRe does not know it", head)
+		}
+	}
+}
+
+// A turn over before a page looked still says what it took in.
+func TestSeenAfterAShortTurn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	at := time.Now()
+	os.WriteFile(path, []byte(`{"type":"user","timestamp":"`+at.Format(time.RFC3339Nano)+`","message":{"role":"user","content":"Crew → a. …"}}`+"\n"), 0o600)
+	var b Busy
+	b.SetTranscript("a", path)
+	b.Handed("a", "e1", at.UnixMilli()-100)
+	b.ReadTranscripts() // a's turn is over: it is not busy
+	if got := b.SeenBy(); !slices.Equal(got["e1"], []string{"a"}) {
+		t.Fatalf("seen = %v", got)
 	}
 }
 

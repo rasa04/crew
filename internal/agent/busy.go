@@ -152,7 +152,7 @@ type handout struct {
 }
 
 // Handed notes that name's watch got entry id: its agent sees it at the
-// first step it takes after its mod hands it over (crew seen).
+// first step it takes after its mod hands it over (ReadTranscripts).
 func (b *Busy) Handed(name, id string, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -241,13 +241,14 @@ func (b *Busy) SetTranscript(name, path string) {
 }
 
 // ReadTranscripts takes what each agent at work does now and what it has
-// taken in from its transcript. Its mod cannot tell: an agent the mod woke
+// taken in from its transcript; a turn that began and ended with no page in
+// sight is read later, while what its watch got waits to be seen. Its mod cannot tell: an agent the mod woke
 // runs as the mod's own call, and a mod never sees its own calls' steps.
 func (b *Busy) ReadTranscripts() {
 	b.mu.Lock()
 	now, paths := time.Now().UnixMilli(), map[string]string{}
 	for n, p := range b.paths {
-		if b.until[n] > now {
+		if b.until[n] > now || len(b.sent[n]) > 0 {
 			paths[n] = p
 		}
 	}
@@ -307,7 +308,9 @@ type transcriptNow struct {
 	open  []string // the calls with no result yet, as PromptText tells them
 }
 
-var handedKey = "Crew: new events for" // how the mod's events open, for the session and its subagents alike
+// handedRe: how the mod's events open, for the session itself (frame) and for
+// its subagents (forSubagent), on a line of their own in whatever carries them.
+var handedRe = regexp.MustCompile(`(?m)^Crew(?:: ?| → )`)
 
 func readTranscript(path string) transcriptNow {
 	var out transcriptNow
@@ -324,10 +327,20 @@ func readTranscript(path string) transcriptNow {
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
+			Attachment struct {
+				Type   string          `json:"type"`
+				Prompt json.RawMessage `json:"prompt"`
+			} `json:"attachment"`
 		}
-		// The turns alone: a copy of a request (api-request-blob) repeats its
+		// The turns alone, and what was said to an agent at work: a copy of a request (api-request-blob) repeats its
 		// calls with no time and no results after it.
-		if json.Unmarshal(line, &r) != nil || len(r.Message.Content) == 0 || r.Type != "assistant" && r.Type != "user" || r.Timestamp.IsZero() {
+		if json.Unmarshal(line, &r) != nil {
+			continue
+		}
+		if r.Type == "attachment" && r.Attachment.Type == "queued_command" {
+			r.Type, r.Message.Role, r.Message.Content = "user", "user", r.Attachment.Prompt
+		}
+		if len(r.Message.Content) == 0 || r.Type != "assistant" && r.Type != "user" || r.Timestamp.IsZero() {
 			continue
 		}
 		at := r.Timestamp.UnixMilli()
@@ -354,7 +367,7 @@ func readTranscript(path string) transcriptNow {
 				text += bl.Text
 			}
 		}
-		if r.Message.Role == "user" && strings.Contains(text, handedKey) {
+		if r.Message.Role == "user" && handedRe.MatchString(text) {
 			out.took = at
 		}
 	}
