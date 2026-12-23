@@ -702,9 +702,13 @@ func FirstLine(s string) string {
 	return line
 }
 
+// clip: what of a report is kept. A tool's own code page, or a rune the cut
+// goes through, is one mark: loops.json and the room keep text, and a report
+// they changed would be news again after a restart.
 func clip(s string) string {
-	if len(s) <= maxOutput {
-		return s
+	cut := ""
+	if len(s) > maxOutput {
+		s, cut = s[:maxOutput], "…"
 	}
-	return strings.ToValidUTF8(s[:maxOutput], "�") + "…" // a rune cut in two, or a tool's own code page, is one mark
+	return strings.ToValidUTF8(s, "�") + cut
 }

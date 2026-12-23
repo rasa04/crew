@@ -543,6 +543,10 @@ func TestClipKeepsTheReport(t *testing.T) {
 	if !utf8.ValidString(got) || len(got) < maxOutput-utf8.UTFMax || !strings.HasSuffix(got, "…") {
 		t.Fatalf("%d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
+	// A short one is kept as the room and loops.json keep it: raw, it would differ from them, news again after a restart.
+	if got := clip("\x8f\xa0 green"); got != "� green" {
+		t.Fatalf("%q", got)
+	}
 }
 
 // loops.json read and written again comes out as it was: no field renamed,
