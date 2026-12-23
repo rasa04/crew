@@ -16,6 +16,7 @@ import (
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -190,9 +191,10 @@ func TestLoopSurvivesRestartAndStopsOnOwnersWord(t *testing.T) {
 	s := storetest.Open(t, dir)
 	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
 	ctx, down := context.WithCancel(t.Context())
-	startTestLoop(t, s, dir, ctx)
+	old, _ := startTestLoop(t, s, dir, ctx)
 	nextText(t, sb)
 	down() // the daemon goes down: the loop pauses, it does not end
+	old.Wait(5 * time.Second)
 	l, err := open(t, t.Context(), s, dir)
 	if err != nil || len(l.List()) != 1 {
 		t.Fatalf("after restart: %v %v", err, l.List())
@@ -853,5 +855,48 @@ func TestLoopOfflineToAHostThatAnswers(t *testing.T) {
 	next("exit 0")
 	if got := said(); got != "Снова работает" {
 		t.Fatalf("back after a spell offline said %q", got)
+	}
+}
+
+// A report the room did not take (a full disk) is said by the next run that
+// can, though the output is the same by then; the loop does not end on it.
+func TestLoopSaysWhatTheRoomDidNotTake(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	l, state := startTestLoop(t, s, dir, t.Context())
+	nextText(t, sb)
+	ran := func() int64 { return l.List()[0].Ran }
+	storetest.Eventually(t, "the first run", func() bool { return ran() > 0 })
+	feed := filepath.Join(dir, "rooms", journal.RoomID("r"), s.PubOf("ci")+".jsonl")
+	if err := os.Chmod(feed, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(state, []byte("merged · https://x\n"), 0o600)
+	was := ran()
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.Eventually(t, "a run", func() bool { return ran() > was })
+	os.Chmod(feed, 0o600)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "merged · https://x" {
+		t.Fatalf("said %q", got)
+	}
+	waitGone(t, l)
+}
+
+// "~ " with nothing after it (a command within it said nothing) is no news.
+func TestLoopQuietAndEmptyIsNothing(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	l, state := startTestLoop(t, s, dir, t.Context())
+	nextText(t, sb)
+	os.WriteFile(state, []byte("~ \n"), 0o600)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.Eventually(t, "a run", func() bool { return l.List()[0].Idle == 1 })
+	select {
+	case v := <-sb.C:
+		t.Fatalf("said %s", v.Body)
+	default:
 	}
 }

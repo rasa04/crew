@@ -15,6 +15,7 @@
 package loop
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,8 +95,8 @@ type loopRun struct {
 	until   *regexp.Regexp
 	stop    context.CancelCauseFunc
 	gone    chan struct{} // closed once it no longer runs
-	offline string // the host its command last found unreachable
-	answers string // the host that came back, till its command runs well
+	offline string        // the host its command last found unreachable
+	answers string        // the host that came back, till its command runs well
 }
 
 type Loops struct {
@@ -502,7 +503,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		// answers now, is no reason: held for it, the loop would run every
 		// minute, broken, and never say so.
 		if m := OfflineRe.FindStringSubmatch(out); failed && m != nil && (m[1] != lr.answers || !answers(m[1])) {
-			lr.offline = m[1]
+			lr.offline, asked = m[1], asked || by // the look asked for is taken once it is back
 			l.gate.lost(lr.offline)
 			l.mu.Lock()
 			if lr.Err == "" { // one the room has heard stays, for it to hear that it is over
@@ -513,12 +514,12 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			wait = time.Minute
 			continue
 		}
-		var to []string // errors are for the room to see, not a reason to wake anyone
-		quiet := strings.HasPrefix(out, "~ ")
-		out = strings.TrimPrefix(out, "~ ")
+		var to []string                                // errors are for the room to see, not a reason to wake anyone
+		out, quiet := strings.CutPrefix(out+" ", "~ ") // "~" alone too: nothing to say, said quietly
+		out = strings.TrimSpace(out)
 		said := "" // what the room hears
 		l.mu.Lock()
-		back := !failed && lr.Err != ""
+		was, back := lr.Loop, !failed && lr.Err != ""
 		switch {
 		case failed: // Last (CREW_LAST) stays the last report
 			// A blip — a restart, a slow answer — is nobody's news: an error is
@@ -555,14 +556,22 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		lr.Ran = time.Now().UnixMilli()
 		next := lr.Pace()
 		cur = lr.Loop // under the lock: Repoint writes it meanwhile
-		l.save()
 		l.mu.Unlock()
+		// Said first, kept as said after: cut between the two, the daemon says
+		// it once more, not never. What the room did not take is said next time.
+		var unsaid error
 		if said != "" {
-			if _, err := l.post(cur, "msg", fold.MsgBody{Text: said, To: to}); err != nil {
-				log.Printf("loop %s: %v", lr.Name, err)
+			if _, unsaid = l.post(cur, "msg", fold.MsgBody{Text: said, To: to}); unsaid != nil {
+				log.Printf("loop %s: %v", lr.Name, unsaid)
 			}
 		}
-		if !failed && lr.until != nil && lr.until.MatchString(out) {
+		l.mu.Lock()
+		if unsaid != nil {
+			lr.Last, lr.Err, lr.ErrAt = was.Last, was.Err, cmp.Or(was.ErrAt, lr.ErrAt)
+		}
+		l.save()
+		l.mu.Unlock()
+		if !failed && unsaid == nil && lr.until != nil && lr.until.MatchString(out) {
 			l.finish(lr, "completed", FirstLine(out), false)
 			return
 		}
