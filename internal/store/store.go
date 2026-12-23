@@ -58,9 +58,10 @@ type Store struct {
 	dropped map[string]bool   // names the human removed: no listener and no tag until one joins again; dropped.json
 	orch    int               // the session that joined as the orchestrator, till it leaves
 
-	order *os.File // arrival order of entries, so positions survive a restart
-	owed  []byte   // what a full disk kept out of it, a line's rest among it: goes with the next
-	fsync func(*os.File) error
+	order  *os.File // arrival order of entries, so positions survive a restart
+	owed   []byte   // what a full disk kept out of it, a line's rest among it: goes with the next
+	fsync  func(*os.File) error
+	closed bool // its files may be the next daemon's already: nothing is written
 
 	waitsMu   sync.Mutex // one waits.json write at a time
 	waitsLast []byte     // what it last wrote
@@ -126,13 +127,15 @@ func Open(dir string, t Trust) (*Store, error) {
 }
 
 // Close lets go of the files the store keeps open: on Windows an open file
-// cannot be removed, and its directory with it. Its lines wait no more.
+// cannot be removed, and its directory with it. Its lines wait no more, and a
+// write that waited for the lock meanwhile is refused.
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, t := range s.waitT {
 		t.Stop()
 	}
+	s.closed = true
 	return s.order.Close()
 }
 

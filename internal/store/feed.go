@@ -5,8 +5,7 @@ package store
 // line whole or not at all.
 
 import (
-	"github.com/rasa04/crew/internal/fold"
-
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -16,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/platform"
 )
@@ -106,6 +106,9 @@ func (s *Store) arrival(recs []*fold.Rec) []*fold.Rec {
 // line ends with its newline; via names the peer it came from. Unsynced, its
 // feed is the caller's to sync before the store's lock lets anyone see it.
 func (s *Store) commit(room *fold.Room, e journal.Entry, id string, line []byte, via string, synced bool) (*fold.Rec, error) {
+	if s.closed {
+		return nil, errors.New("the daemon is stopping: this was not written, say it again once it is back")
+	}
 	// Its place in the arrival order goes first, handed to the disk before the
 	// feed's sync: that one drive flush (F_FULLFSYNC on macOS, ~5 ms; a second
 	// one an entry would double it) makes both durable. A failed write leaves

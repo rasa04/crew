@@ -1067,6 +1067,21 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 	}
 }
 
+// A write that waited while the store closed is refused: the next daemon may be reading the feeds already.
+func TestNothingIsWrittenOnceClosed(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "in time"})
+	n := verifyFeeds(t, dir)
+	s.Close()
+	if _, err := tryPost(s, "", "r", "msg", fold.MsgBody{Text: "late"}); err == nil || !strings.Contains(err.Error(), "stopping") {
+		t.Errorf("a write to a closed store: %v", err)
+	}
+	if got := verifyFeeds(t, dir); got != n {
+		t.Errorf("%d entries came after the close", got-n)
+	}
+}
+
 // What a removed agent held goes to the next in line at once, and its own place in a line holds nobody up.
 func TestDropFreesTheLine(t *testing.T) {
 	s := openTest(t, t.TempDir())

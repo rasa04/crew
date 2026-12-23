@@ -112,7 +112,9 @@ func (s *Store) settle(res string) {
 	s.waitT[res] = time.AfterFunc(min(time.Duration(t.End-s.now().UnixMilli())*time.Millisecond+50*time.Millisecond, nap), func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.settle(res)
+		if !s.closed {
+			s.settle(res)
+		}
 	})
 	if t.Head < 0 {
 		return
