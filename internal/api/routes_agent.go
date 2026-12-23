@@ -333,11 +333,12 @@ func alarmsSaid(s *store.Store) {
 	}
 }
 
-// tellOrchestrator: a message from the human's side in the room the orchestrator answers for, the pipeline's first.
+// tellOrchestrator: a message from the human's side in the room the orchestrator answers for, the pipeline's first;
+// never one of another person's, whose card says of itself what its host likes.
 func tellOrchestrator(s *store.Store, text string) {
 	var at string
 	for _, r := range s.Rooms() {
-		if r.Responsible == "orchestrator" && !r.Archived && (at == "" || r.Pipeline != "") {
+		if r.Responsible == "orchestrator" && r.Host == "" && !r.Archived && (at == "" || r.Pipeline != "") {
 			at = r.Name
 		}
 	}

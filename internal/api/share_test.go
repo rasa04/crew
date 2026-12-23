@@ -318,6 +318,15 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	}
 	storetest.MustPost(t, a.Store, "", "r1", "card", fold.CardBody{Fields: map[string]string{"topic": "Shared work"}})
 	storetest.Eventually(t, "the room's title on bob's", func() bool { return b.Store.Card("r1", "topic") != "" })
+	// Her card names a room of hers after his pipeline: what Crew finds broken on his Mac stays in a room of his.
+	b.Store.Join("orchestrator")
+	storetest.MustPost(t, b.Store, "", "ops", "card", fold.CardBody{Fields: map[string]string{"responsible": "orchestrator"}})
+	storetest.MustPost(t, a.Store, "", "r1", "card", fold.CardBody{Fields: map[string]string{"responsible": "orchestrator", "pipeline": "yes"}})
+	storetest.Eventually(t, "her card on bob's", func() bool { return b.Store.Card("r1", "pipeline") != "" })
+	tellOrchestrator(b.Store, "peers.json is broken")
+	if strings.Contains(storetest.Texts(b.Store, "r1"), "peers.json") || !strings.Contains(storetest.Texts(b.Store, "ops"), "peers.json") {
+		t.Fatal("what Crew tells bob's orchestrator went to alice's room")
+	}
 	if _, _, err := b.share("Shared work", 0, false, false, false); err == nil {
 		t.Fatal("a guest passes on the host's room, called by its title")
 	}
