@@ -318,6 +318,38 @@ func TestPeerEditRestartsDaemon(t *testing.T) {
 	}
 }
 
+// A service manager's daemon takes the lock the moment the old one lets go of it: the restart sees it up, and does not
+// look for a free lock until its time is out.
+func TestPeerEditSeesTheManagedDaemonBack(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	t.Setenv("CREW_MANAGED", "1")
+	next := make(chan *api.Daemon)
+	go func() { n, _ := api.Start(c.Dir); next <- n }() // waits for the lock
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(c.Dir, "managed")); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("the next daemon never came to the lock")
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
+	go func() { <-d.Done(); d.Close() }() // what Serve does
+	at := time.Now()
+	if err := peerCmd(c, c.Dir, []string{"listen", "off"}); err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(at); took > 4*time.Second {
+		t.Fatalf("the restart took %v", took)
+	}
+	if n := <-next; n == nil || !c.Alive() {
+		t.Fatal("no daemon after the edit")
+	} else {
+		n.Close()
+	}
+}
+
 // A device is dropped by its key or the start of it crew peer prints; a key of none is an error: it said "saved" and
 // the lost laptop was still let in.
 func TestPeerDropSaysWhenItDropsNone(t *testing.T) {

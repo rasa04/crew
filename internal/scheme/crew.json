@@ -66,6 +66,7 @@
 			"internal/mcp"
 		],
 		"opens": [
+			"crew.sock",
 			"lock",
 			"ui.token"
 		]

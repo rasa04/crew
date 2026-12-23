@@ -307,6 +307,8 @@ func stopCmd(dir string) error {
 
 // restart stops the daemon and dials a new one, which reads peers.json.
 func restart(c *client.Client, dir string) error {
+	sock := filepath.Join(dir, "crew.sock")
+	was, _ := os.Stat(sock)
 	if err := c.Post("/api/stop", nil, nil); err != nil {
 		return err
 	}
@@ -317,6 +319,9 @@ func restart(c *client.Client, dir string) error {
 		if f, err := platform.LockFile(filepath.Join(dir, "lock")); err == nil {
 			f.Close()
 			break
+		}
+		if now, err := os.Stat(sock); err == nil && was != nil && !(os.SameFile(was, now) && was.ModTime().Equal(now.ModTime())) {
+			break // the managed one is back, and holds the lock already
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
