@@ -319,11 +319,13 @@ func readTranscript(path string) transcriptNow {
 		d        DoingNow
 	}
 	var open []call
+	reply := "" // the model's last, by its id
 	for line := range bytes.SplitSeq(tailOf(path, 512<<10), []byte{'\n'}) {
 		var r struct {
 			Type      string    `json:"type"`
 			Timestamp time.Time `json:"timestamp"`
 			Message   struct {
+				ID      string          `json:"id"`
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 			} `json:"message"`
@@ -342,6 +344,9 @@ func readTranscript(path string) transcriptNow {
 		}
 		if len(r.Message.Content) == 0 || r.Type != "assistant" && r.Type != "user" || r.Timestamp.IsZero() {
 			continue
+		}
+		if r.Type == "assistant" && r.Message.ID != reply { // it answers over every call before it: one with no result was cut
+			reply, open = r.Message.ID, nil
 		}
 		at := r.Timestamp.UnixMilli()
 		var text string

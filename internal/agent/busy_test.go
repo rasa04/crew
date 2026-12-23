@@ -171,6 +171,25 @@ func TestTranscriptSaysWhatAnAgentDoesAndHasSeen(t *testing.T) {
 	}
 }
 
+// A call cut off (its session killed, a limit hit) never gets its result: the
+// agent's next reply ends it, for the page and for a prompt on it. Calls made
+// side by side come in one reply, a line each, their results in between.
+func TestACutCallEndsAtTheNextReply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	call := func(reply, id, cmd string) string {
+		return `{"type":"assistant","timestamp":"2026-12-15T18:31:21Z","message":{"id":"` + reply + `","role":"assistant","content":[{"type":"tool_use","id":"` + id + `","name":"Bash","input":{"command":"` + cmd + `"}}]}}` + "\n"
+	}
+	result := `{"type":"user","timestamp":"2026-12-15T18:31:22Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}` + "\n"
+	os.WriteFile(path, []byte(call("m1", "t1", "one")+result+call("m1", "t2", "two")+call("m1", "t3", "three")), 0o600)
+	if got := readTranscript(path); len(got.open) != 2 || got.doing.Text != "$ three" {
+		t.Fatalf("side by side: %+v", got)
+	}
+	os.WriteFile(path, []byte(call("m1", "t2", "two")+`{"type":"assistant","timestamp":"2026-12-15T18:46:51Z","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"back"}]}}`+"\n"), 0o600)
+	if got := readTranscript(path); len(got.open) != 0 || got.doing.Text != "" {
+		t.Fatalf("a cut call still shown: %+v", got)
+	}
+}
+
 // The mod's events as they stand in transcripts: a prompt of their own, the end
 // of a successor's first prompt, a line queued to an agent at work.
 func TestTranscriptKnowsTheModsEvents(t *testing.T) {
