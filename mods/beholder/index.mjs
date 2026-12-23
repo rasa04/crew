@@ -139,7 +139,8 @@ export function apply(ctx, config = {}) {
   const pending = new Map() // a name → its events of this moment
   const last = new Map() // a name → the position of the last event its watch gave: a watch started again gives what is not handled once more
   const hands = new Map() // a name → the handing over under way, the next goes after it
-  let watch = null, timer = null, again = null
+  const notes = new Map() // an agent's id → the trouble it is told of at its next step: it wakes nobody
+  let watch = null, timer = null, again = null, failed = 0
   const log = text => ctx.logger?.warn?.(`crew: ${text}`)
   const busy = (n, on) => said.set(n, (said.get(n) ?? Promise.resolve()).then(() =>
     new Promise(done => execFile(crew, ['busy', n, ...(on ? ['--for', '10m'] : ['--off'])], { timeout: 10_000 }, () => done()))))
@@ -230,27 +231,36 @@ export function apply(ctx, config = {}) {
     if (names.size === 0) return
     const list = [...names.keys()]
     // --session: the app's process, the one crew mcp runs under, so a join again stays this app's.
+    const began = Date.now()
+    let why = 'crew watch fails'
     const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CREW_ACKS: '1' } })
     watch = w
     createInterface({ input: w.stdout }).on('line', line => {
       const [who, rest] = split(line, list), [at, text] = place(rest)
       if (!names.has(who) || (at > 0 && at <= (last.get(who) ?? 0))) return
+      failed = 0
       if (at > 0) last.set(who, at)
       if (!pending.has(who)) pending.set(who, [])
       pending.get(who).push({ at, text })
       timer ??= setTimeout(deliver, GATHER_MS)
     })
     createInterface({ input: w.stderr }).on('line', line => {
-      log(line)
+      log(why = line)
       // Another session's now: asked for again and again, it would come back here the moment that session restarts.
       const taken = /(\S+) is taken by another session/.exec(line)?.[1]
-      if (taken && watch === w) drop([taken])
+      if (taken && watch === w) {
+        if (names.has(taken)) notes.set(names.get(taken).id, `Crew: ${line.replace(/^crew: /, '')}: its events no longer come here. If it is yours, join as ${taken} again.`)
+        drop([taken])
+      }
     })
-    w.on('error', e => log(`crew watch: ${e.message}`)) // it did not start; unheard, the error would end the app
+    w.on('error', e => log(why = `crew watch: ${e.message}`)) // it did not start; unheard, the error would end the app
     w.on('close', code => {
       if (watch !== w) return
       watch = null
-      if (code !== 0) again = setTimeout(() => { if (!watch) listen() }, 5_000) // a blip, or it was killed: listen again
+      if (code === 0) return
+      again = setTimeout(() => { if (!watch) listen() }, 5_000) // a blip, or it was killed: listen again
+      failed = Date.now() - began < 60_000 ? failed + 1 : 1
+      if (failed === 3) for (const a of new Set(names.values())) notes.set(a.id, `Crew: events do not come to this session (${why.replace(/^crew: /, '')}): read your rooms yourself, and tell your human.`)
     })
   }
 
@@ -291,14 +301,20 @@ export function apply(ctx, config = {}) {
     let gone = false
     for (const [n, a] of names) if (a === agent) { forget(n); gone = true }
     self.delete(agent.id)
+    notes.delete(agent.id)
     if (gone) listen()
   })
   // At work while it steps, not once it stops. A subagent under a Crew name
   // gets its role's rules before its first step's messages, once: the step
   // waits for them, which subagent/start (not awaited) could not promise.
   ctx.on('agent/pre-step', async (payload, next) => {
-    const d = await next()
-    const a = payload.agent, n = await nameOf(a)
+    let d = await next()
+    const a = payload.agent
+    if (d.kind === 'enter' && notes.has(a.id)) {
+      d = { ...d, messages: [message(notes.get(a.id)), ...d.messages] }
+      notes.delete(a.id)
+    }
+    const n = await nameOf(a)
     if (!n) return d
     if (Date.now() - (beats.get(n) ?? 0) >= BEAT_MS) {
       beats.set(n, Date.now())

@@ -178,7 +178,8 @@ function harness(t, bin, subagents = {}) {
   t.after(() => dispose())
   const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
   const join_ = name => hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name }, agent: boss }, { isError: false }, async () => ({ kind: 'accept' }))
-  return { join: join_, steered, logged, dispose: () => dispose() }
+  const step = async () => (await hooks['agent/pre-step']({ agent: boss }, async () => ({ kind: 'enter', messages: [] }))).messages.map(m => m.content[0].text) // what the next step starts with
+  return { join: join_, step, steered, logged, dispose: () => dispose() }
 }
 
 // until: ok() within two seconds of real time, the timers under test being mocked.
@@ -223,6 +224,36 @@ exit 1
   const quiet = Date.now() + 500
   await until(() => { t.mock.timers.tick(5_000); return Date.now() > quiet })
   assert.equal(readFileSync(join(tmp, 'runs'), 'utf8'), 'x')
+  // The agent, told at its join that events come here, is told they no longer do: once, and with no wake of its own.
+  assert.deepEqual(await h.step(), ['Crew: boss is taken by another session on this device: its events no longer come here. If it is yours, join as boss again.'])
+  assert.deepEqual([await h.step(), h.steered], [[], []])
+})
+
+test('a watch that keeps failing is told its agents at their next step', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  const runs = () => existsSync(join(tmp, 'runs')) ? readFileSync(join(tmp, 'runs'), 'utf8').length : 0
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = watch ] || exit 0
+printf x >> "${tmp}/runs"
+echo 'crew: unknown command "watch"' >&2
+exit 1
+`, { mode: 0o755 })
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => runs() === 1)
+  assert.deepEqual(await h.step(), []) // a blip is nobody's trouble
+  await until(() => { t.mock.timers.tick(5_000); return runs() === 4 })
+  assert.deepEqual(await h.step(), ['Crew: events do not come to this session (unknown command "watch"): read your rooms yourself, and tell your human.'])
+})
+
+test('names that cannot be written are said at the join, and what was saved stays whole', async t => {
+  const bin = join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'crew')
+  const h = harness(t, bin), dir = join(process.env.DSH_HOME, 'storages')
+  assert.doesNotMatch((await h.join('boss')).additionalContexts[0].content[0].text, /not saved/)
+  mkdirSync(join(dir, 'crew.json.tmp')) // stands for a disk that takes no more
+  assert.match((await h.join('eva')).additionalContexts[0].content[0].text, /The name was not saved \(.*\): after a restart of the app join again\.$/)
+  assert.deepEqual(saved(join(dir, 'crew.json')).of('boss'), ['boss'])
 })
 
 test('events a subagent could not take go to its owner', async t => {
