@@ -247,6 +247,7 @@ export function apply(ctx, config = {}) {
     listen()
   })
   ctx.on('agent/disposed', ({ agent }) => {
+    rest(agent)
     labels.delete(agent.id)
     let gone = false
     for (const [n, a] of names) if (a === agent) { names.delete(n); gone = true }
@@ -270,12 +271,9 @@ export function apply(ctx, config = {}) {
     if (role) roles.add(a.id, role)
     return text ? { ...d, messages: [message(text), ...d.messages] } : d
   })
-  ctx.on('agent/turn-stopping', ({ agent }) => {
-    void nameOf(agent).then(n => {
-      if (!n) return
-      beats.delete(n)
-      busy(n, false)
-    })
-  })
+  // rest: it is at work no more. Its status says so, whichever way the turn ended: agent/turn-stopping never comes
+  // for one cancelled, or failed on a limit.
+  const rest = agent => void nameOf(agent).then(n => { if (n && beats.delete(n)) busy(n, false) })
+  ctx.on('agent/status', ({ agent, status }) => { if (status === 'idle') rest(agent) })
   ctx.effect(() => () => { watch?.kill(); clearTimeout(timer) })
 }

@@ -152,6 +152,12 @@ esac
   for (let i = 0; i < 100 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
   assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
 
+  hooks['agent/status']({ agent: eva, status: 'idle' }) // however its turn ended
+  hooks['agent/disposed']({ agent: tim }) // its session closed mid-turn
+  const off = () => (readFileSync(join(tmp, 'busy'), 'utf8').match(/^busy \w+ --off$/gm) ?? []).sort()
+  for (let i = 0; i < 100 && off().length < 2; i++) await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(off(), ['busy eva --off', 'busy tim --off'])
+
   await post({ name: 'mcp__crew__leave', arguments: {} })
   assert.deepEqual(JSON.parse(readFileSync(join(tmp, 'dsh', 'storages', 'crew.json'), 'utf8')), {})
 })
