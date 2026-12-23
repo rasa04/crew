@@ -10,6 +10,7 @@ import (
 // again every ten minutes for a day.
 func TestALeaseOfAnotherDaySaysItsDay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { // its clock: midnight UTC, 2000-01-01
+		time.Sleep(180 * 24 * time.Hour) // midsummer: west of Greenwich the bubble's first day is the last of 1999, and a day on is another year
 		at := func(d time.Duration) int64 { return time.Now().Add(d).UnixMilli() }
 		for _, c := range []struct {
 			until int64
