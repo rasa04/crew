@@ -231,6 +231,10 @@ func Arrival(path string, keys []Key) []int {
 	// From the end: of two lines of one entry the earlier is of a write that
 	// failed, or was lost in a crash, before the one that landed (commit).
 	lines := bytes.Split(b, []byte{'\n'})
+	// What follows the last newline is a line a power cut ended early: it is no entry's, though cut in its seq it
+	// reads as an older one's, and the next line written would run into it. The file is rewritten without it.
+	torn := len(lines[len(lines)-1]) > 0
+	lines = lines[:len(lines)-1]
 	for i := len(lines) - 1; i >= 0; i-- {
 		f := strings.Fields(string(lines[i]))
 		if len(f) != 3 {
@@ -244,7 +248,7 @@ func Arrival(path string, keys []Key) []int {
 		}
 	}
 	slices.Reverse(out)
-	if len(left) == 0 {
+	if len(left) == 0 && !torn {
 		return out
 	}
 	for i, k := range keys {

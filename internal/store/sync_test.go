@@ -387,6 +387,45 @@ func TestPositionsSurviveRestart(t *testing.T) {
 	}
 }
 
+// A power cut may end the order file mid-line. The line is no entry's, even when what is left of it reads as an older
+// one's, and the next entry's line does not run into it: either moved an entry to the end at the next start, and a
+// watcher's cursor then skipped one entry and repeated another.
+func TestTornOrderLineMovesNoEntry(t *testing.T) {
+	dir := t.TempDir()
+	a := openTest(t, dir)
+	for range 12 {
+		mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "before"})
+	}
+	pos := func(s *Store) (out []string) {
+		backlog, _ := s.Subscribe(Filter{}, 0)
+		for _, v := range backlog {
+			out = append(out, v.ID)
+		}
+		return out
+	}
+	ids := pos(a)
+	a.Close()
+	order := filepath.Join(dir, "order")
+	b, _ := os.ReadFile(order)
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	last := lines[len(lines)-1] // the newest entry's line, seq 1x: cut one digit short it names seq 1
+	os.WriteFile(order, []byte(string(b)+last[:len(last)-1]), 0o600)
+	a = openTest(t, dir)
+	ids = append(ids, mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "after the cut"}).ID, mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "and one more"}).ID)
+	before := pos(a)
+	a.Close()
+	if after := pos(openTest(t, dir)); !slices.Equal(before, ids) || !slices.Equal(after, ids) {
+		t.Fatalf("the entries arrived as\n%v\nwere read after the cut as\n%v\nand after one more start as\n%v", shorts(ids), shorts(before), shorts(after))
+	}
+}
+
+func shorts(ids []string) (out []string) {
+	for _, id := range ids {
+		out = append(out, journal.Short(id))
+	}
+	return out
+}
+
 func TestOwnWordsFromAnotherDeviceDoNotWake(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	a.fold.Devices[b.fold.Owner.Pub] = true
