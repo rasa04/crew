@@ -207,3 +207,18 @@ kill -9 $$
   await until(() => { t.mock.timers.tick(5_000); return Date.now() > quiet })
   assert.equal(runs(), 2)
 })
+
+test('events a subagent could not take go to its owner', async t => {
+  const bin = join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'crew')
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = watch ] && [ "$3" = boss,eva ] && { printf 'eva\t09:01 [r] kim → eva: go\n'; exec sleep 5; }
+`, { mode: 0o755 })
+  const h = harness(t, bin, {
+    listChildren: async () => [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }],
+    prompt: async () => { throw new Error('its model is gone') },
+  })
+  await h.join('boss')
+  await h.join('eva')
+  await until(() => h.steered.length > 0)
+  assert.deepEqual(h.steered, ['Crew for eva:\n09:01 [r] kim → eva: go'])
+})

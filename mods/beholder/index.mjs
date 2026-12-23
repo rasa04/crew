@@ -179,13 +179,18 @@ export function apply(ctx, config = {}) {
       let kid = self.get(owner.id) === who ? null : await child(owner, who)
       const live = kid && ctx.get?.('agents')?.get(kid.id)
       if (kid && !live && kid.mode !== 'continuable') kid = null // a one-shot child that ended takes nothing: its owner does
-      const text = frame(lines, who, !!kid)
       try {
-        if (live || !kid) (live ?? owner).steer(message(text)) // an idle agent starts a turn on it
-        else await ctx.get('subagents').prompt({ // a resting child wakes for it
+        if (live) live.steer(message(frame(lines, who, true)))
+        else if (kid) await ctx.get('subagents').prompt({ // a resting child wakes for it
           requestId: randomUUID(), parentSessionId: owner.id, childSessionId: kid.id,
-          mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text }],
+          mode: 'continuable', delivery: 'queue', content: [{ type: 'text', text: frame(lines, who, true) }],
         }, AbortSignal.timeout(30_000))
+      } catch (e) {
+        log(`could not hand ${who} its events: ${e}`)
+        kid = null // nor may they be lost: Crew sends them once, so their owner gets them
+      }
+      try {
+        if (!kid) owner.steer(message(frame(lines, who, false))) // an idle agent starts a turn on it
       } catch (e) {
         log(`could not hand ${who} its events: ${e}`)
       }
