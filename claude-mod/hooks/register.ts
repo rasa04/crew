@@ -1022,8 +1022,9 @@ const REFUSED = /taken by another session|unknown recipient|left Crew/
 // after its name and a tab. A watch that fails (a daemon restarting longer
 // than it waits) or could not start is tried again; a name refused goes, the others stay.
 async function watchNames($: EngineInterface, m: Mod, names: string[]) {
-  let said = ''
+  let said = '', failed = 0
   for (;;) {
+    const began = Date.now()
     const multi = names.length > 1 // its lines come after their name and a tab
     let tail = '', code: number | null = 0, left = false
     said = ''
@@ -1046,6 +1047,8 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
           refuse(chunk.text)
           continue
         }
+        if (failed >= 3) $.ui.status(undefined)
+        failed = 0
         const [got, rest] = split(tail + chunk.text)
         tail = rest
         const byName = new Map<string, string[]>()
@@ -1069,6 +1072,9 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
     }
     if (left && names.length > 0) continue
     if (code === 0 || names.length === 0) break
+    // One that keeps failing (no crew to run, an older one) leaves its names deaf, and their agents were told the mod listens.
+    failed = Date.now() - began < 60_000 ? failed + 1 : 1
+    if (failed === 3) $.ui.status(`no Crew events for ${names.join(', ')}: ${said.trim().replace(/^crew: /, '').slice(0, 120) || 'crew watch fails'}`)
     try {
       await $.clock.sleep(5_000)
     } catch {
@@ -1083,9 +1089,9 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
 async function restore($: EngineInterface, m: Mod) {
   if (m.restored) return
   m.restored = true
+  const saved = await sessionDir($).then(dir => $.fs.read(`${dir}/crew.json`)).catch(() => undefined)
+  if (saved === undefined) return // the session never joined
   try {
-    const dir = await sessionDir($)
-    const saved = await $.fs.read(`${dir}/crew.json`)
     const { self, names } = JSON.parse(String(saved)) as { self?: string; names: string[] }
     m.self ??= self
     const again = names.filter(n => !m.watching.includes(n))
@@ -1099,13 +1105,14 @@ async function restore($: EngineInterface, m: Mod) {
       }
     }
   } catch {
-    // the session never joined
+    if (m.watching.length === 0) $.ui.status('not listening in Crew: the names this session joined as were not read; join again')
   }
 }
 
 // saveNames keeps the names this session listens for, for a resume or a reload to listen to again.
 function saveNames($: EngineInterface, m: Mod) {
-  void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching }))).catch(() => {})
+  void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching })))
+    .catch(e => warn($, m, 'names', `the names joined in Crew are not saved, join again after a reload or a resume: ${e}`))
 }
 
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {

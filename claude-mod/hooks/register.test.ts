@@ -1028,21 +1028,6 @@ test('a watch that could not start or fails starts again, and what it says on st
   expect(submitted.join('\n')).not.toContain('did not come back')
 })
 
-test('a session not in Crew keeps its own model for Explore', async ($, on) => {
-  const spawned: (string | undefined)[] = []
-  on('agent.spawn', (_$, e) => {
-    spawned.push(e.model)
-    return { model: e.model ?? 'inherit', agentId: 'a1' }
-  })
-  await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
-  expect(spawned).toEqual([undefined])
-})
-
-test('a name another session holds leaves the shared watch; the others stay in it', async ($, on) => {
-  quick(on)
-  const submitted: string[] = []
-  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
-  on('process.spawn', spawnWatch(async function* (name) {
 test('a watch that keeps failing is said, once, and no more once an event comes', async ($, on) => {
   const clock = mock.clock(on)
   const statuses: (string | undefined)[] = []
@@ -1104,6 +1089,21 @@ test('a daemon that does not answer switches no tool on: the last word holds', a
   expect(await deny()).toContain('switched off for tester')
 })
 
+test('a session not in Crew keeps its own model for Explore', async ($, on) => {
+  const spawned: (string | undefined)[] = []
+  on('agent.spawn', (_$, e) => {
+    spawned.push(e.model)
+    return { model: e.model ?? 'inherit', agentId: 'a1' }
+  })
+  await $.agent.spawn({ description: 'look around', prompt: 'go', subagentType: 'Explore' })
+  expect(spawned).toEqual([undefined])
+})
+
+test('a name another session holds leaves the shared watch; the others stay in it', async ($, on) => {
+  quick(on)
+  const submitted: string[] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', spawnWatch(async function* (name) {
     if (name === 'held') {
       yield { stream: 'stderr', text: 'crew: held: held is taken by another session on this device\n' }
       return
@@ -1216,7 +1216,7 @@ test('a role whose file the mod cannot read runs on its file, said once', async 
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
-  on('fs.read', () => ({ value: '---\nname: crew-agent-editor\ndescription: >\n  edits\n---\nedit' }))
+  on('fs.read', (_$, e) => { if (e.path.endsWith('.json')) throw new Error('no such file'); return { value: '---\nname: crew-agent-editor\ndescription: >\n  edits\n---\nedit' } })
   on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"context":{"editor":200000}}' : '', stderr: '' } }))
   on('agent.register', (_$, e) => {
     registered.push(e)
@@ -1244,6 +1244,7 @@ test('a transcript not where the mod looks gives no context ring, said once; the
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', () => { throw new Error('no such file') })
+  on('fs.write', () => ({ value: undefined }))
   on('fs.exists', (_$, e) => ({ value: !e.path.includes('/subagents') })) // the session's own is there, its subagents' folder gone
   on('ui.status', (_$, e) => {
     statuses.push(e.text)
@@ -1279,6 +1280,7 @@ test('a subagent\'s transcript not written yet in its folder gives no ring and s
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
   on('fs.read', () => { throw new Error('no such file') })
+  on('fs.write', () => ({ value: undefined }))
   on('fs.exists', (_$, e) => ({ value: !e.path.endsWith('.jsonl') || !e.path.includes('/subagents/') }))
   on('ui.status', (_$, e) => {
     statuses.push(e.text)
@@ -1665,6 +1667,13 @@ test('the human\'s /compact to an agent starts its successor from its journal on
   expect(submitted).toEqual([])
 })
 
+test('/compact of an agent that no successor can take is told the session: the page that asked shows nothing', async ($, on) => {
+  const { submitted } = crowd(on, { 'sub-1': { context: '90000', deny: true, events: ['09:00 [T-1] rasa → sub-1: /compact'] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => expect(submitted).toEqual(['Crew: your human asked to compact sub-1, and it was not done: no successor of it would start. Tell them in Crew.']))
+})
+
 test('/compact asked twice starts one successor, and only once the turn is over, however long it takes', { timeoutMs: 25_000 }, async ($, on) => {
   let slept = 0
   on('clock.sleep', async () => { slept++; await new Promise(resolve => setTimeout(resolve, 0)); return { value: undefined } })
@@ -1682,13 +1691,6 @@ test('/compact asked twice starts one successor, and only once the turn is over,
 test('compactOf: who sent /compact alone', () => {
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1, sub-2: /compact ')).toBe('rasa')
-test('/compact of an agent that no successor can take is told the session: the page that asked shows nothing', async ($, on) => {
-  const { submitted } = crowd(on, { 'sub-1': { context: '90000', deny: true, events: ['09:00 [T-1] rasa → sub-1: /compact'] } })
-  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
-  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
-  await until(() => expect(submitted).toEqual(['Crew: your human asked to compact sub-1, and it was not done: no successor of it would start. Tell them in Crew.']))
-})
-
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact (thread #4f9328a2)')).toBe('rasa')
   expect(compactOf('09:00 [T-1] rasa → sub-1: /compact please')).toBeUndefined()
   expect(compactOf('09:00 [T-1] rasa: /compact')).toBeUndefined() // to nobody
