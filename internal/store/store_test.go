@@ -1443,7 +1443,9 @@ func TestWaitersOutliveAKill(t *testing.T) {
 	s := openTest(t, dir)
 	s.Join("a1")
 	s.Join("a2")
-	go s.KeepWaits(t.Context(), 10*time.Millisecond)
+	done := make(chan struct{})
+	go func() { defer close(done); s.KeepWaits(t.Context(), 10*time.Millisecond) }()
+	t.Cleanup(func() { <-done }) // its last write is over before the folder goes
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	s.Heard(Filter{For: "a2"}, 1)
