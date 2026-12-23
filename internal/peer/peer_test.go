@@ -644,3 +644,33 @@ func TestHungPeerEndsTheRoundMidFile(t *testing.T) {
 		t.Fatal("the round waits for the hung peer's answer to a file")
 	}
 }
+
+// A connection lost as the round sends what the peer lacks ends the round:
+// the file of each feed is not tried in turn against a peer that is gone.
+func TestLostConnectionEndsTheCatchUp(t *testing.T) {
+	aDir, bDir := t.TempDir(), t.TempDir()
+	a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+	for i := range 10 {
+		files, err := blob.Attach(aDir, []string{writeTemp(t, "f.txt", strconv.Itoa(i))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		storetest.MustPost(t, a, "", fmt.Sprint("r", i), "msg", fold.MsgBody{Files: files})
+	}
+	routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+	var tries atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/peer/heads" {
+			routes.ServeHTTP(w, r)
+			return
+		}
+		tries.Add(1)
+		c, _, _ := http.NewResponseController(w).Hijack()
+		c.Close()
+	}))
+	defer srv.Close()
+	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
+	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || tries.Load() > 3 { // the http client asks again on a new connection
+		t.Fatalf("%d tries: %v", tries.Load(), err)
+	}
+}

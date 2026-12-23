@@ -117,6 +117,9 @@ type refused struct{ msg string }
 
 func (e *refused) Error() string { return "peer refused: " + e.msg }
 
+// gone is a connection that does not carry even a small question any more.
+type gone struct{ error }
+
 // syncOnce catches both sides up, then relays new entries both ways until
 // the connection breaks.
 func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) error {
@@ -187,7 +190,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		}
 	}
 	// The files the peer lacks, of the rooms this dial carries: after the pull, whose entries name them here too.
-	if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); err != nil {
+	if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); errors.As(err, new(*gone)) {
+		return err
+	} else if err != nil {
 		log.Printf("peer %s: %v", p.conf.Addr, err)
 	}
 	for room, authors := range s.Heads() {
@@ -201,6 +206,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 					break
 				}
 				err := p.sendBlobs(ctx, lines) // a file the peer will not take holds back its feed, not the round
+				if errors.As(err, new(*gone)) {
+					return err
+				}
 				if err == nil {
 					if err = p.push(ctx, lines); err != nil && !errors.As(err, new(*refused)) {
 						return err
@@ -376,9 +384,13 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 		if !blob.Re.MatchString(b) || !blob.Has(dir, b) {
 			continue // never reached this device: the peer fetches it elsewhere
 		}
-		if resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil); err == nil {
+		resp, err := p.do(ctx, http.MethodHead, "/peer/blob/"+b, nil)
+		if err == nil {
 			resp.Body.Close()
 			continue
+		}
+		if errors.As(err, new(*url.Error)) {
+			return &gone{err}
 		}
 		data, err := os.ReadFile(blob.Path(dir, b))
 		if err != nil {
@@ -389,8 +401,7 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 			p.s.MarkMissing(b)
 			continue
 		}
-		resp, err := p.do(ctx, http.MethodPut, "/peer/blob/"+b, data)
-		if err != nil {
+		if resp, err = p.do(ctx, http.MethodPut, "/peer/blob/"+b, data); err != nil {
 			return err
 		}
 		resp.Body.Close()
