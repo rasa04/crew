@@ -167,6 +167,7 @@ func ReadFeed(path, roomID string) ([]Line, Head, error) {
 		}
 		l.Raw = b[:len(b)-1]
 		l.Share()
+		l.Room, l.Author, l.Prev = roomID, author, head.ID // the same words, as Parse checked: one string a feed, not three an entry
 		out = append(out, l)
 		head = Head{Seq: l.Seq, ID: l.ID}
 		off += int64(len(b))
