@@ -718,7 +718,8 @@ async function tellHarness($: EngineInterface, m: Mod) {
     const found = await specOf($, m, role).catch(() => undefined), got = named(m.got.get(role) ?? was[role]?.got)
     if (found || got.length > 0) roles[role] = { ...(found ? { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) } : {}), ...(got.length > 0 ? { got } : {}) }
   }
-  if (models.length > 0) await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify({ about, roles }) } : undefined)
+  const { exitCode } = models.length === 0 ? { exitCode: 0 } : await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify({ about, roles }) } : undefined)
+  m.told = exitCode === 0 // else the next name joined tells it
 }
 
 // FULL: the fewest tools a loop is asked about as it starts — a Crew agent has Crew's own and a few more. Fewer
@@ -1004,7 +1005,7 @@ const BATCH_MS = 50
 function listen($: EngineInterface, m: Mod, name: string) {
   if (m.watching.includes(name)) return
   m.watching.push(name)
-  void tellHarness($, m).catch(() => {})
+  void tellHarness($, m).catch(() => { m.told = false })
   void knownContext($, m, name).catch(() => {})
   void personOf($, m, name)
   m.batch.push(name)

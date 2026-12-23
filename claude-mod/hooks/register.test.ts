@@ -795,6 +795,21 @@ test('a session entering Crew tells the daemon the models its harness lists and 
   expect(brief(`${'word '.repeat(80)}`).length).toBeLessThanOrEqual(280)
 })
 
+test('what the daemon did not take of the harness is told again with the next name joined', async ($, on) => {
+  quick(on)
+  let told = 0
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('config.list', () => ({ value: [{ key: 'model', label: 'Model', value: 'opus', type: 'enum', options: ['default', 'opus'], source: 'claude-code' }] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 0, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('process.run', (_$, e) => ({ value: { exitCode: e.argv[1] === 'harness' && e.argv.length > 2 && ++told === 1 ? 1 : 0, stdout: '', stderr: '' } }))
+  on('process.spawn', spawnWatch(async function* () { await new Promise(resolve => setTimeout(resolve, 300)) }))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => told === 1)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'eva' })
+  await until(() => told === 2)
+})
+
 test('a crew subagent the session does not hear gets its kind as its role and is heard from then on; a helper is not', async ($, on) => {
   const clock = mock.clock(on)
   const called: unknown[] = [], ran: string[][] = [], watched: string[][] = []
