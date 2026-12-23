@@ -25,6 +25,9 @@ func TestTreeText(t *testing.T) {
 	if branch != "epic — The epic\n  T-2 [put away]\n" {
 		t.Errorf("branch:\n%s", branch)
 	}
+	if titled, err := TreeText(rooms, "Step 1"); titled != "epic — The epic\n  T-1 — Step 1 [kay; waits: rasa: a flag]\n" {
+		t.Errorf("a room by its title:\n%s%v", titled, err)
+	}
 	if _, err := TreeText(rooms, "nope"); err == nil || !strings.Contains(err.Error(), "no room") {
 		t.Errorf("an unknown room: %v", err)
 	}

@@ -237,6 +237,9 @@ func TreeText(rooms []store.RoomInfo, at string) (string, error) {
 		}
 		return s.String(), nil
 	}
+	if i := slices.IndexFunc(rooms, func(r store.RoomInfo) bool { return r.Topic == at }); !nodes[at] && i >= 0 { // by its title, as other commands take a room
+		at = rooms[i].Name
+	}
 	if !nodes[at] {
 		return "", fmt.Errorf("no room %q", at)
 	}
