@@ -270,7 +270,8 @@ const step = async (cmd, a, b, rest = []) => {
     case 'wait': await until(a, +(b || 10)); return;
     case 'gone': await until(a, +(b || 10), false); return;
     case 'text': {
-      const t = await js(a ? `(() => { const e = ${JSON.stringify(a)}.startsWith('text=') ? null : document.querySelector(${JSON.stringify(a)}); return (e || document.body).innerText })()` : 'document.body.innerText');
+      if (a && !await there(a)) throw new Error(`${a}: not there`); // not the whole page in its place, which read as its text
+      const t = a ? await (await one(a)).innerText() : await js('document.body.innerText');
       return (t || '').replace(/\n{3,}/g, '\n\n');
     }
     case 'url': return page.url();

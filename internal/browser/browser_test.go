@@ -54,6 +54,12 @@ func TestUpRunIdle(t *testing.T) {
 	if err != nil || !strings.Contains(out, "3 text .ok: done") {
 		t.Fatalf("run: %v %s", err, out)
 	}
+	if out, err := crew("text", ".missing"); err == nil || !strings.Contains(out, ".missing: not there") {
+		t.Errorf("the text of nothing: %v %s", err, out)
+	}
+	if out, err := crew("text", "text=don"); err != nil || strings.TrimSpace(out) != "done" {
+		t.Errorf("the text of an element by its words: %v %s", err, out)
+	}
 	if out, err := crew("wait", ".missing", "1"); err == nil || !strings.Contains(out, "not there after 1s") {
 		t.Errorf("a wait for nothing: %v %s", err, out)
 	}
