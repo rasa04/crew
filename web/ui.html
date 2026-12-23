@@ -8327,22 +8327,29 @@ api('/api/whoami').then(w => {
   refresh();
   loadPeople();
   loadFlow();
-  const es = new EventSource(BASE + '/api/watch');
-  es.onmessage = e => {
-    let v;
-    try { v = JSON.parse(e.data); } catch {}
-    if (v && v.room === room && (v.kind === 'msg' || v.kind === 'ask') && v.from !== me) $('#announce').textContent = `${shown(v.from)}: ${(v.body?.text || '').split('\n')[0]}`; // a screen reader hears what came
-    refresh(!v || v.room === room);
-  };
   document.body.dataset.offline = T.offline;
-  es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
-    setTimeout(refresh, 1000);
-    setTimeout(() => document.body.classList.toggle('offline', es.readyState !== EventSource.OPEN), 2000);
+  let es;
+  const watch = () => {
+    es = new EventSource(BASE + '/api/watch');
+    es.onmessage = e => {
+      let v;
+      try { v = JSON.parse(e.data); } catch {}
+      if (v && v.room === room && (v.kind === 'msg' || v.kind === 'ask') && v.from !== me) $('#announce').textContent = `${shown(v.from)}: ${(v.body?.text || '').split('\n')[0]}`; // a screen reader hears what came
+      refresh(!v || v.room === room);
+    };
+    es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
+      // The browser asks again only where nothing answered. A proxy before the daemon (tailscale serve) answers 502
+      // while it restarts, and that ends the stream for good: it is opened anew.
+      if (es.readyState === EventSource.CLOSED) setTimeout(watch, 3000);
+      setTimeout(refresh, 1000);
+      setTimeout(() => document.body.classList.toggle('offline', es.readyState !== EventSource.OPEN), 2000);
+    };
+    es.onopen = () => { // back after a restart: catch up
+      document.body.classList.remove('offline');
+      api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
+    };
   };
-  es.onopen = () => { // back after a restart: catch up
-    document.body.classList.remove('offline');
-    api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
-  };
+  watch();
   setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
   const poll = () => setTimeout(() => showBusy().finally(poll), Object.keys(busy).length ? 2000 : 5000); // every 2 s while someone works, 5 s while nobody
   showBusy().finally(poll); // a link shows who works too, of its room

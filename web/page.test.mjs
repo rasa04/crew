@@ -227,3 +227,16 @@ test('a new page waits for what is typed: a draft in the box not in use, a passw
   await page.evaluate(() => document.activeElement.blur());
   assert.equal(await stale(), false); // nothing typed: the new page is taken
 });
+
+test('events come again after a proxy answered for a daemon that was restarting', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/watch'] = () => [502, {error: 'bad gateway'}];
+  for (const w of d.watches) w.end();
+  await until(() => d.seen.filter(x => x.includes('/api/watch')).length > 1, 'the stream asked again');
+  await page.waitForTimeout(300);
+  delete d.on['/api/watch'];
+  for (let i = 0; i < 200 && !d.watches.size; i++) await page.waitForTimeout(50);
+  assert.equal(d.watches.size, 1);
+  d.say('one', 'ann', 'msg', {text: 'after the restart'});
+  await page.locator('#log').getByText('after the restart').waitFor();
+});
