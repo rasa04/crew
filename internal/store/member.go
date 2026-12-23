@@ -6,6 +6,7 @@ package store
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -115,7 +116,7 @@ func (s *Store) SaveRights(r fold.Rights) error {
 	defer s.mu.Unlock()
 	at, err := fold.SaveRights(s.dir, r)
 	if err == nil {
-		s.refold(at)
+		s.refold(at, nil)
 	}
 	return err
 }
@@ -128,18 +129,34 @@ func (s *Store) MergeRights(theirs []fold.RightsVersion) error {
 	ahead := s.now().Add(entrySkew).UnixMilli()
 	from, err := fold.MergeRights(s.dir, slices.DeleteFunc(theirs, func(v fold.RightsVersion) bool { return v.At > ahead }))
 	if from != 0 {
-		s.refold(from)
+		s.refold(from, nil)
 	}
 	return err
 }
 
+// MergePeople takes in another device's people, a role among them: an agent's writes come ahead of it, and rights that
+// go by roles kept them out.
+func (s *Store) MergePeople(theirs map[string]fold.Person) (map[string]fold.Person, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := s.fold.People()
+	m, err := fold.MergePeople(s.dir, theirs)
+	changed := func(n string) bool { return m[n].Role != was[n].Role }
+	if err == nil && slices.ContainsFunc(slices.Collect(maps.Keys(m)), changed) {
+		s.refold(0, func(r *fold.Rec) bool { return changed(s.fold.Names[r.Author]) })
+	}
+	return m, err
+}
+
 // refold folds again the rooms where rights dated at may judge an entry
-// otherwise: those with a card or lease entry from then on.
+// otherwise: those with a card or lease entry from then on, of those by picks (nil: any).
 // ponytail: a holder here whose take this voids is not told; tell it as
 // lostLeases does if one goes on using what it lost.
-func (s *Store) refold(at int64) {
+func (s *Store) refold(at int64, by func(*fold.Rec) bool) {
 	for _, room := range s.fold.Rooms {
-		if slices.ContainsFunc(room.Log, func(r *fold.Rec) bool { return r.TS >= at && (r.Kind == "card" || r.Kind == "lease") }) {
+		if slices.ContainsFunc(room.Log, func(r *fold.Rec) bool {
+			return r.TS >= at && (r.Kind == "card" || r.Kind == "lease") && (by == nil || by(r))
+		}) {
 			s.fold.Rebuild(room)
 		}
 	}

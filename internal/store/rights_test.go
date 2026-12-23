@@ -144,6 +144,36 @@ func TestRightsJudgeWhatAnotherDeviceWrote(t *testing.T) {
 	}
 }
 
+// An agent's writes on another device come at once, its role within a minute: the card shows them once the role is
+// known, not at the next restart.
+func TestARoleArrivingLaterLetsItsWritesIn(t *testing.T) {
+	mac, pc := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	mac.fold.Devices[pc.fold.Owner.Pub], pc.fold.Devices[mac.fold.Owner.Pub] = true, true
+	mustPost(t, mac, "", "T-1", "msg", fold.MsgBody{Text: "the room"})
+	if err := mac.SaveRights(fold.Rights{Card: map[string][]string{"e2e": {"tester"}}, Lease: map[string][]string{"stand": {"tester"}}}); err != nil {
+		t.Fatal(err)
+	}
+	pc.MergeRights(fold.RightsVersions(mac.dir))
+	pc.Ingest(allLines(mac), "mac")
+	role := "tester"
+	pc.Join("eva")
+	fold.SetPerson(pc.dir, "eva", nil, nil, nil, &role)
+	mustPost(t, pc, "eva", "T-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "run 1/5"}})
+	mustPost(t, pc, "eva", "stands", "lease", fold.LeaseBody{Op: "take", Res: "stand"})
+	if _, err := mac.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	if got := mac.Card("T-1", "e2e"); got != "" {
+		t.Fatalf("set before its role is known: %q", got)
+	}
+	if _, err := mac.MergePeople(fold.LoadPeople(pc.dir)); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := mac.RoomState("stands", 1); mac.Card("T-1", "e2e") != "run 1/5" || len(st.Leases) != 1 {
+		t.Fatalf("its role known: e2e %q, leases %+v", mac.Card("T-1", "e2e"), st.Leases)
+	}
+}
+
 // Rights saved on another device and arriving later judge from their date
 // on: what came before them stays set, what came after is undone, and the
 // next write is refused.

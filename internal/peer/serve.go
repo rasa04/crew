@@ -172,7 +172,7 @@ func (n *Node) routes() *http.ServeMux {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		m, err := fold.MergePeople(n.dir, theirs.People)
+		m, err := s.MergePeople(theirs.People)
 		if err == nil {
 			err = s.MergeRights(theirs.Rights)
 		}

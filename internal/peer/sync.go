@@ -303,7 +303,7 @@ func (p *peerClient) people(ctx context.Context) error {
 		pics = append(pics, q.Avatar)
 	}
 	p.fetchFiles(ctx, pics)
-	if _, err := fold.MergePeople(p.dir, out.People); err != nil {
+	if _, err := p.s.MergePeople(out.People); err != nil {
 		return err
 	}
 	if err := p.s.MergeRights(out.Rights); err != nil {
