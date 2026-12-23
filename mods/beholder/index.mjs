@@ -84,7 +84,7 @@ export function roleText(role, config = process.env.CLAUDE_CONFIG_DIR || join(ho
   for (const s of skills) {
     const short = s.includes(':') ? s.split(':').pop() : s
     const path = [join(config, 'skills', short, 'SKILL.md'), ...homes.map(h => join(h, 'skills', short, 'SKILL.md'))].find(existsSync)
-    if (path) parts.push(`Skill ${short}:\n\n${front(read(path)).body}`)
+    parts.push(path ? `Skill ${short}:\n\n${front(read(path)).body}` : `Skill ${short}, a part of your rules, is not installed here: you work without it. Say so in your first message to the room.`)
   }
   for (const r of rules) {
     const text = read(r)
@@ -322,7 +322,8 @@ export function apply(ctx, config = {}) {
     }
     if (d.kind !== 'enter' || self.get(a.id) === n || roles.of(a.id).length > 0) return d
     const role = await roleOf(n)
-    const text = role && roleText(role, undefined, config.ownAgents, role === 'default' ? await rulesOf() : [])
+    const text = role && (roleText(role, undefined, config.ownAgents, role === 'default' ? await rulesOf() : []) ??
+      `Your role in Crew is ${role}, and no file of its rules is installed here: you work without them. Say so in your first message to the room.`)
     if (role) roles.add(a.id, role)
     return text ? { ...d, messages: [message(text), ...d.messages] } : d
   })

@@ -45,6 +45,8 @@ test("a role's rules: its file from an installed plugin, then the skills it prel
   assert.match(t, /Тестер\./)
   assert.match(t, /Skill crew:\n\nCrew rules\./)
   assert.equal(roleText('nobody', cfg), null)
+  writeFileSync(join(plug, 'agents', 'crew-agent-tester.md'), '---\nskills: [crew, ctx:stand]\n---\nТестер.')
+  assert.match(roleText('tester', cfg), /Skill stand, a part of your rules, is not installed here: you work without it\. Say so/)
 })
 
 test("Crew's own agent: its file in Crew's folder, its skills, then the files the plugins add to it", () => {
@@ -90,7 +92,7 @@ test('events reach the owner or the subagent under the name; roles come first; a
   writeFileSync(bin, `#!/bin/sh
 case "$1" in
   watch) sleep 0.3; printf 'boss\\t09:00 [r] kim → boss: hi\\neva\\t09:01 [r] kim → eva: go\\n'; exec sleep 5 ;;
-  person) case "$2" in tim) echo '{}' ;; *) echo '{"role":"tester"}' ;; esac ;;
+  person) case "$2" in tim) echo '{}' ;; pam) echo '{"role":"analyst"}' ;; *) echo '{"role":"tester"}' ;; esac ;;
   rules) echo "${tmp}/track.md" ;;
   busy) echo "$@" >> "${tmp}/busy" ;;
 esac
@@ -110,7 +112,7 @@ esac
 
   const hooks = {}, steered = [], prompted = []
   const live = new Map()
-  const children = [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }, { kind: 'child', id: 'c2', label: 'tim', mode: 'continuable', activity: 'inactive' }]
+  const children = [{ kind: 'child', id: 'c1', label: 'eva', mode: 'continuable', activity: 'inactive' }, { kind: 'child', id: 'c2', label: 'tim', mode: 'continuable', activity: 'inactive' }, { kind: 'child', id: 'c3', label: 'pam', mode: 'continuable', activity: 'inactive' }]
   let dispose
   const ctx = {
     on: (ev, fn) => { hooks[ev] = fn },
@@ -149,6 +151,13 @@ esac
   const own = await hooks['agent/pre-step']({ agent: tim }, async () => ({ kind: 'enter', messages: [message('task')] }))
   assert.match(own.messages[0].content[0].text, /^Your role in Crew, default .*\n\nОдна задача\.\n\n---\n\nRules a Crew plugin adds to your role \(.*track\.md\):\n\nИди по треку\.$/s)
   assert.deepEqual(JSON.parse(readFileSync(join(tmp, 'dsh', 'storages', 'crew-roles.json'), 'utf8')), { c1: ['tester'], c2: ['default'] })
+
+  // One of a role whose plugin is not here starts without its rules, and is told so.
+  await post({ name: 'mcp__crew__join', arguments: { name: 'pam' }, agent: boss })
+  const pam = { id: 'c3', session: { header: { parentSession: 'boss' } } }
+  live.set('c3', pam)
+  const bare = await hooks['agent/pre-step']({ agent: pam }, async () => ({ kind: 'enter', messages: [message('task')] }))
+  assert.match(bare.messages[0].content[0].text, /^Your role in Crew is analyst, and no file of its rules is installed here: /)
   for (let i = 0; i < 100 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
   assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
 
