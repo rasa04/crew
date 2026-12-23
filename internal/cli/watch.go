@@ -78,6 +78,9 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	if platform.BatchFile(tail[0]) && slices.ContainsFunc(tail, func(a string) bool { return strings.Contains(a, "{}") }) {
 		return fmt.Errorf("%s is a batch file: cmd.exe would run an event's quote, & or %% as commands; give the program it starts (node with codex.js, a .exe)", tail[0])
 	}
+	if _, err := exec.LookPath(tail[0]); err != nil {
+		return err
+	}
 	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
 		platform.OnExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 	}
@@ -86,12 +89,19 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 		for i, a := range tail {
 			argv[i] = strings.ReplaceAll(a, "{}", line)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // one hung run must not hold every next event
-		defer cancel()
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-		if err := cmd.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "crew on:", err)
+		for try := 1; ; try++ {
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute) // one hung run must not hold every next event
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+			err := cmd.Run()
+			cancel()
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "crew on:", err)
+			}
+			if err == nil || cmd.Process != nil || try == 10 {
+				return
+			}
+			time.Sleep(time.Second) // it did not start, an update putting it in place: the event would be lost with it
 		}
 	})
 }

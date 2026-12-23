@@ -10,6 +10,7 @@ import (
 
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/flow"
+	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/loop"
 )
 
@@ -375,4 +376,43 @@ func TestLoopsSayWhyOneIsLate(t *testing.T) {
 		}
 	}
 	expect(t, ", waits for 127.0.0.1:1 to answer, ends", "loops")
+}
+
+// crew on: its command missing for a moment, as an update puts a new one in place, runs once it is there: the event was
+// taken for handed over, and lost.
+func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	cmd, heard := filepath.Join(t.TempDir(), "wake"), filepath.Join(t.TempDir(), "heard")
+	os.WriteFile(cmd, []byte("#!/bin/sh\necho \"$1\" >> "+heard+"\n"), 0o755)
+	done := make(chan error, 1)
+	on := func(cmd string) {
+		done <- onCmd(client.Socket(d.Dir), map[string]string{"for": "eva"}, []string{cmd, "{}"})
+	}
+	go on(cmd + "-typo")
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a command that is not there: no word of it")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("a command that is not there listens")
+	}
+	go on(cmd)
+	for len(d.Store.Listeners()) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	os.Rename(cmd, cmd+".new")
+	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy", To: []string{"eva"}})
+	time.Sleep(300 * time.Millisecond) // it has tried by now
+	os.Rename(cmd+".new", cmd)
+	for end := time.Now().Add(4 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if b, _ := os.ReadFile(heard); strings.Contains(string(b), "deploy") {
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("heard %q", b)
+		}
+	}
+	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
+	<-done
 }
