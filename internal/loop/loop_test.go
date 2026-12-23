@@ -366,10 +366,9 @@ func TestLoopStartedAgainKeepsItsWord(t *testing.T) {
 		}
 	}
 	cmd := l.List()[0].Cmd
-	if err := l.Stop("ci", s.Owner()); err != nil {
+	if err := l.Stop("ci", s.Owner()); err != nil { // returns with the name free: a start may follow it at once
 		t.Fatal(err)
 	}
-	waitGone(t, l)
 	lp := Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "^merged", Cmd: cmd}
 	if _, err := l.Start(lp); err != nil {
 		t.Fatal(err)

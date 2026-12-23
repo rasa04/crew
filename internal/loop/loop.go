@@ -93,6 +93,7 @@ type loopRun struct {
 	Loop
 	until   *regexp.Regexp
 	stop    context.CancelCauseFunc
+	gone    chan struct{} // closed once it no longer runs
 	offline string // the host its command last found unreachable
 }
 
@@ -279,6 +280,9 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.ctx.Err() != nil {
+		return lp, errStopping
+	}
 	if _, ok := l.m[lp.Name]; ok {
 		return lp, fmt.Errorf("loop %s is running; crew loop stop %s first", lp.Name, lp.Name)
 	}
@@ -316,17 +320,28 @@ func (l *Loops) Repoint(name string, cmd []string, dir string) (Loop, error) {
 	return lr.Loop, nil
 }
 
-// Stop asks a loop to end; it reports in its room once it has.
+// Stop ends a loop: a run under way is cut, the end reported in its room, its
+// name free for another start. What a run left behind may hold its pipes for
+// waitDelay; Stop waits a little past that and no longer.
 func (l *Loops) Stop(name, by string) error {
 	l.mu.Lock()
-	defer l.mu.Unlock()
 	lr := l.m[name]
+	l.mu.Unlock()
 	if lr == nil {
 		return fmt.Errorf("no loop %s here", name)
 	}
+	if l.ctx.Err() != nil { // too late to end it here: it would be back with the daemon
+		return errStopping
+	}
 	lr.stop(errors.New("stopped by " + by))
+	select {
+	case <-lr.gone:
+	case <-time.After(l.waitDelay + 5*time.Second):
+	}
 	return nil
 }
+
+var errStopping = errors.New("the daemon is stopping: say it again once it is back")
 
 func (l *Loops) List() []Loop {
 	l.mu.Lock()
@@ -343,7 +358,7 @@ func (l *Loops) List() []Loop {
 // the ones not launched yet left out.
 func (l *Loops) launch(lr *loopRun) {
 	ctx, stop := context.WithCancelCause(l.ctx)
-	lr.stop = stop
+	lr.stop, lr.gone = stop, make(chan struct{})
 	l.m[lr.Name] = lr
 	// Subscribed before it runs, so a message right after the start is heard;
 	// so is one that came past its last run as the daemon went down.
@@ -352,7 +367,7 @@ func (l *Loops) launch(lr *loopRun) {
 		f.Since, after = lr.Ran, 0
 	}
 	missed, sb := l.s.Subscribe(f, after)
-	l.running.Go(func() { l.run(ctx, lr, sb, missed) })
+	l.running.Go(func() { l.run(ctx, lr, sb, missed); close(lr.gone) })
 }
 
 // Wait gives the loops, their context done, up to d to end their runs: a
