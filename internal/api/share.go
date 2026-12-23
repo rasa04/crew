@@ -158,9 +158,7 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree b
 }
 
 func (d *Daemon) stopShares(room string, invite bool) (int, error) {
-	if st, err := d.Store.RoomState(room, 1); err == nil { // it may be called by its title
-		room = st.Name
-	}
+	room = roomOf(d.Store, room)
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	n := 0
