@@ -48,6 +48,13 @@ func Alarms() []string {
 	return left
 }
 
+// Untold keeps for later the alarms nobody was there to hear.
+func Untold(a []string) {
+	alarms.Lock()
+	defer alarms.Unlock()
+	alarms.left = append(a, alarms.left...)
+}
+
 // LoadJSON reads a settings file into v; a missing one, or one that is null,
 // leaves v as it was: null made a map no one could write into.
 // One that does not parse goes aside to .bad, an Alarm: the next save must not

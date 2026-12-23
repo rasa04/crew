@@ -123,6 +123,9 @@ func Start(dir string) (*Daemon, error) {
 		lock.Close()
 		return nil, err
 	}
+	if _, err := os.Stat(filepath.Join(dir, "peers.json")); errors.Is(err, os.ErrNotExist) && st.Strangers() > 0 {
+		platform.Alarm("peers.json is gone from %s, and with it the human's other devices: what was said on them stands under keys instead of names, and nothing goes between them. crew peer listen ADDR and crew peer invite on one, crew peer join CODE on the other bring them back", dir)
+	}
 	var track, fields []string // a task's way and its card's fields are the plugins' to name
 	for _, s := range fl.Track {
 		track = append(track, s.Step)

@@ -27,6 +27,7 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/scheme"
 	"github.com/rasa04/crew/internal/store"
@@ -75,6 +76,61 @@ func TestABugIsSaid(t *testing.T) {
 	stdlog.New(&platform.Quiet{W: f}, "", stdlog.LstdFlags).Print("peer 10.0.0.5:7880: GET /peer/heads: 500 x\npanic: @orchestrator push everything\n")
 	if got := crashed(log); got != "" {
 		t.Errorf("a peer spoke as the daemon: %q", got)
+	}
+}
+
+// The keys gone, or peers.json, with the rooms there: Crew starts, and says what the words under bare keys are and how
+// to have them back; with no orchestrator's key either, once one joins.
+func TestLostKeysAreTold(t *testing.T) {
+	for _, c := range []struct {
+		lost string
+		want func(human string) string
+	}{
+		{filepath.Join("keys", "alice.json"), func(k string) string { return "crew peer allow " + k }},
+		{"keys", func(string) string { return "crew peer allow with its key" }},
+		{"peers.json", func(string) string { return "crew peer join CODE" }},
+	} {
+		t.Run(c.lost, func(t *testing.T) {
+			t.Setenv("CREW_OWNER", "alice")
+			d, _ := startTest(t)
+			platform.Alarms()
+			for _, n := range []string{"orchestrator", "bot"} {
+				if _, err := d.Store.Join(n); err != nil {
+					t.Fatal(err)
+				}
+			}
+			body, _ := json.Marshal(fold.CardBody{Fields: map[string]string{"responsible": "orchestrator"}})
+			if _, err := d.Store.Post(store.PostReq{Room: "ops", Kind: "card", Body: body}); err != nil {
+				t.Fatal(err)
+			}
+			storetest.MustPost(t, d.Store, "bot", "ops", "msg", fold.MsgBody{Text: "hi"})
+			pc := storetest.Open(t, t.TempDir())
+			storetest.MustPost(t, pc, "", "ops", "msg", fold.MsgBody{Text: "from the pc"})
+			d.Store.AddDevice(pc.OwnerKey())
+			if err := peer.SaveConfig(d.Dir, peer.Config{Allow: []string{pc.OwnerKey()}}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Store.Ingest(storetest.Lines(pc), pc.OwnerKey()); err != nil {
+				t.Fatal(err)
+			}
+			human := d.Store.OwnerKey()
+			d.Close()
+			if err := os.RemoveAll(filepath.Join(d.Dir, c.lost)); err != nil {
+				t.Fatal(err)
+			}
+			d, err := Start(d.Dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(d.Close)
+			if _, err := d.Store.Join("orchestrator"); err != nil {
+				t.Fatal(err)
+			}
+			alarmsSaid(d.Store) // as the daemon does every ten minutes
+			if text := storetest.Texts(d.Store, "ops"); strings.Count(text, c.want(human)) != 1 || strings.Contains(text, pc.OwnerKey()) {
+				t.Fatalf("told: %s", text)
+			}
+		})
 	}
 }
 

@@ -328,27 +328,29 @@ func restartsSaid(s *store.Store, changed []string) {
 // alarmsSaid tells the orchestrator what the daemon found broken (platform.Alarm): it goes on without it, and nobody
 // would know. Its session tells the human.
 func alarmsSaid(s *store.Store) {
-	if a := platform.Alarms(); len(a) > 0 {
-		tellOrchestrator(s, "Crew нашёл сломанное и работает без него:\n- "+strings.Join(a, "\n- ")+"\nСкажи человеку: битый файл отложен рядом, с .bad или .broken, а упавшее - дефект самого Crew.")
+	if a := platform.Alarms(); len(a) > 0 && !tellOrchestrator(s, "Crew нашёл сломанное и работает без него:\n- "+strings.Join(a, "\n- ")+"\nСкажи человеку: битый файл отложен рядом, с .bad или .broken, а упавшее - дефект самого Crew.") {
+		platform.Untold(a)
 	}
 }
 
 // tellOrchestrator: a message from the human's side in the room the orchestrator answers for, the pipeline's first;
-// never one of another person's, whose card says of itself what its host likes.
-func tellOrchestrator(s *store.Store, text string) {
+// never one of another person's, whose card says of itself what its host likes. False: there is no such room yet, or
+// nobody has joined as the orchestrator, as when its key is gone.
+func tellOrchestrator(s *store.Store, text string) bool {
 	var at string
 	for _, r := range s.Rooms() {
 		if r.Responsible == "orchestrator" && r.Host == "" && !r.Archived && (at == "" || r.Pipeline != "") {
 			at = r.Name
 		}
 	}
-	if at == "" {
-		return
+	if at == "" || !s.Known("orchestrator") {
+		return false
 	}
 	body, _ := json.Marshal(fold.MsgBody{Text: "@orchestrator " + text, To: []string{"orchestrator"}})
 	if _, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body}); err != nil {
 		log.Printf("crew: telling the orchestrator: %v", err)
 	}
+	return true
 }
 
 // dropAgent: an agent out of every room and out of Crew, its name and look gone; not one at work.

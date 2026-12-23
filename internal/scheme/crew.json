@@ -33,6 +33,7 @@
 			"crew.sock",
 			"lock",
 			"managed",
+			"peers.json",
 			"push.json",
 			"shares.json",
 			"spent.gob",

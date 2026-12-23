@@ -73,6 +73,40 @@ func (s *Store) loadKeys() error {
 	return nil
 }
 
+// keyLost: rooms are here, and their human's key was not: a new one was just made. It is said how to have the old one's
+// words back, and by which key: the one that vouched for the agents whose keys are here, if they name one.
+func (s *Store) keyLost() {
+	was := map[string]bool{}
+	for _, r := range s.all {
+		var b fold.MemberBody
+		if r.Kind == "member" && json.Unmarshal(r.Body, &b) == nil && b.Owner == r.Author && s.keys[b.Pub] != nil && b.Pub != r.Author {
+			was[r.Author] = true
+		}
+	}
+	allow := "crew peer allow with its key"
+	if len(was) == 1 {
+		for k := range was {
+			allow = "crew peer allow " + k
+		}
+	}
+	platform.Alarm("keys/ in %s has no key of the human's, and the rooms are there: Crew made a new key, so what the human said before stands as a stranger's and other devices do not know this one. With a copy of keys/: stop Crew, put the files back, start Crew. With none: %s makes the old words the human's again, and crew peer invite on another device with crew peer join here brings the two together", s.dir, allow)
+}
+
+// Strangers: how many people's words are in the rooms whose keys nobody here speaks for: the human's other devices are
+// among them once peers.json is gone.
+func (s *Store) Strangers() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	who := map[string]bool{}
+	for _, r := range s.all {
+		var b fold.MemberBody
+		if r.Kind == "member" && s.fold.Names[r.Author] == "" && json.Unmarshal(r.Body, &b) == nil && b.Pub == r.Author && b.Kind == "human" {
+			who[r.Author] = true
+		}
+	}
+	return len(who)
+}
+
 func (s *Store) addIdent(f *keyFile, seed []byte) *fold.Ident {
 	key := ed25519.NewKeyFromSeed(seed)
 	id := &fold.Ident{Name: f.Name, Kind: f.Kind, Pub: hex.EncodeToString(key.Public().(ed25519.PublicKey))}

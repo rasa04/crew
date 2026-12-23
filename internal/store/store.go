@@ -106,7 +106,8 @@ func Open(dir string, t Trust) (*Store, error) {
 	if err := s.loadKeys(); err != nil {
 		return nil, err
 	}
-	if s.fold.Owner == nil {
+	keyless := s.fold.Owner == nil
+	if keyless {
 		if _, err := s.newIdent(ownerName(), "human"); err != nil {
 			return nil, err
 		}
@@ -119,6 +120,9 @@ func Open(dir string, t Trust) (*Store, error) {
 	}
 	if err := s.loadRooms(); err != nil {
 		return nil, err
+	}
+	if keyless && len(s.all) > 0 {
+		s.keyLost()
 	}
 	f, err := os.OpenFile(filepath.Join(dir, "order"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
