@@ -7787,6 +7787,8 @@ log.onscroll = () => {
 const toEnd = () => { if (stick) endNow(); };
 let logH = log.clientHeight, logKept = false; // the talk's height as last seen: a scheme's talk, shrinking or growing, keeps its newest where it stood
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
+const grown = new ResizeObserver(toEnd); // and an entry only when it is first in sight: till then it stands as a guess
+new MutationObserver(ms => { for (const m of ms) { for (const n of m.removedNodes) grown.unobserve(n); for (const n of m.addedNodes) grown.observe(n); } }).observe(log, {childList: true});
 new ResizeObserver(() => { const d = log.clientHeight - logH; logH = log.clientHeight; if (stick) toEnd(); else if (d && $('main').classList.contains('scheme')) { logKept = true; log.scrollTop -= d; } }).observe(log, {box: 'border-box'}); // the window resized, or a scheme's talk; not its padding, which dock() moves to the end itself
 // The way down runs past entries not drawn yet, each a guess at its height until seen: the glide ends short of the
 // end by what they grew, so it ends with a step to the end itself, unless the reader turned back meanwhile.

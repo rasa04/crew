@@ -489,3 +489,20 @@ test('a question over a button with nothing to add asks its question alone', asy
   await page.locator('#people [aria-label$=": bob"]').click();
   assert.deepEqual(await page.locator('#sure').evaluate(x => [...x.childNodes].map(n => n.nodeName)), ['B', 'DIV']);
 });
+
+// An entry just drawn stands 90 px tall till the browser lays it out: a long one then grew under the box, its reader at the newest left above it.
+test('a long message that comes is seen to its end by a reader at the newest', async t => {
+  const {d, page} = await crew(t, {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});
+  for (const n of ['one', 'two', 'three', 'four']) {
+    d.say('one', 'ann', 'msg', {text: 'a long message, all of it to be read. '.repeat(30) + n + ' ends'});
+    await page.locator('#log').getByText(n + ' ends').waitFor();
+    await page.waitForTimeout(250);
+    assert.ok(await page.evaluate(() => { const l = document.querySelector('#log'); return l.scrollHeight - l.clientHeight - l.scrollTop; }) < 8, n + ' is cut');
+  }
+  await page.evaluate(() => { document.querySelector('#log').scrollTop -= 300; }); // scrolled back, nothing pulls the reader down
+  await page.waitForTimeout(100);
+  const top = await page.evaluate(() => document.querySelector('#log').scrollTop);
+  d.say('one', 'ann', 'msg', {text: 'a word. '.repeat(200)});
+  await page.waitForTimeout(400);
+  assert.ok(Math.abs(await page.evaluate(() => document.querySelector('#log').scrollTop) - top) < 2);
+});
