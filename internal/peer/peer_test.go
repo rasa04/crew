@@ -175,6 +175,19 @@ func TestOnTailnet(t *testing.T) {
 	}
 }
 
+// Two devices with their clocks apart do not sync, and the page shows this answer: it says by how much, and what to do.
+func TestClocksApartSayByHowMuch(t *testing.T) {
+	pub, _, _ := ed25519.GenerateKey(nil)
+	r := httptest.NewRequest("GET", "/peer/heads", nil)
+	r.Header.Set("Crew-Key", hex.EncodeToString(pub))
+	r.Header.Set("Crew-Time", strconv.FormatInt(time.Now().Add(10*time.Minute).UnixMilli(), 10))
+	w := httptest.NewRecorder()
+	peerAuth(http.NotFoundHandler(), func(string) (*scope, bool) { return nil, true }).ServeHTTP(w, r)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "clocks are 10m0s apart: set the time") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 // A known key's large body gets time by its size; a body of unknown size keeps
 // the server's read limit.
 func TestPeerBodyGetsTimeBySize(t *testing.T) {

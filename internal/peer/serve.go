@@ -71,7 +71,7 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 			http.Error(w, "unknown key", http.StatusForbidden)
 			return
 		case time.Since(time.UnixMilli(ms)).Abs() > peerSkew:
-			http.Error(w, "clock skew", http.StatusForbidden)
+			http.Error(w, fmt.Sprintf("the two devices' clocks are %s apart: set the time on the wrong one", time.Since(time.UnixMilli(ms)).Abs().Round(time.Second)), http.StatusForbidden)
 			return
 		case len(sig) != ed25519.SignatureSize:
 			http.Error(w, "bad signature", http.StatusForbidden)
