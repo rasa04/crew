@@ -1753,6 +1753,19 @@ func TestRoomByTitle(t *testing.T) {
 			t.Fatal("the title opened a room of its own")
 		}
 	}
+	// What asks of a room compares names: called by its title, it is the room of that name still.
+	s.Join("bot")
+	if err := s.Enter("bot", []string{"Флоу тестирования"}); err != nil {
+		t.Fatalf("entered by its title: %v", err)
+	}
+	mustPost(t, s, "", "sub", "card", fold.CardBody{Fields: map[string]string{"folder": "a1b2c3d4e5f6"}})
+	_, sb := s.Subscribe(Filter{For: "bot", Room: "a1b2c3d4e5f6"}, s.Pos())
+	defer s.Unsubscribe(sb)
+	if st, _ = s.RoomState("Флоу тестирования", 10); !slices.Equal(st.Under, []string{"sub"}) || !slices.Contains(st.Members, MemberView{Name: "bot", Kind: "agent", Listening: true}) {
+		t.Fatalf("by its title: under it %v, members %+v", st.Under, st.Members)
+	}
+	ask := mustPost(t, s, "bot", "Флоу тестирования", "ask", fold.AskBody{Text: "go?", To: []string{"alice"}})
+	mustPost(t, s, "", "Флоу тестирования", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
 }
 
 // A write with no room named went to a room without a title, whichever came first.

@@ -322,7 +322,8 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 	if room == nil {
 		return nil, fmt.Errorf("no room %q", name)
 	}
-	st := &RoomState{Name: room.Name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}, Pinned: []PinView{}}
+	name = room.Name // it may be called by its title
+	st := &RoomState{Name: name, Members: []MemberView{}, Card: map[string]string{}, Leases: []LeaseView{}, Asks: []AskView{}, Tasks: []TaskView{}, Pinned: []PinView{}}
 	people, names := map[string]bool{}, s.fold.People()
 	for pub := range room.Members {
 		m := MemberView{Name: s.fold.Name(pub), Kind: s.fold.Kinds[pub], Muted: room.Muted[pub]}

@@ -295,6 +295,11 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 	if _, _, err := b.share("r1", 0, false, true, false); err == nil {
 		t.Fatal("a guest passes on the host's room")
 	}
+	storetest.MustPost(t, a.Store, "", "r1", "card", fold.CardBody{Fields: map[string]string{"topic": "Shared work"}})
+	storetest.Eventually(t, "the room's title on bob's", func() bool { return b.Store.Card("r1", "topic") != "" })
+	if _, _, err := b.share("Shared work", 0, false, false, false); err == nil {
+		t.Fatal("a guest passes on the host's room, called by its title")
+	}
 	if _, err := b.peers.JoinByInvite(code, "bobbot2"); err == nil {
 		t.Fatal("an invite let in a second agent")
 	}
@@ -392,6 +397,32 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 		if _, over := st.Topics["research"]; over || st.Up != want.Up || !slices.Equal(st.Path, want.Path) || !slices.Equal(st.Under, want.Under) {
 			t.Errorf("%s by its folder's link: up %q, path %v, under %v, topics %v", room, st.Up, st.Path, st.Under, st.Topics)
 		}
+	}
+}
+
+// A link asked for by the room's title (crew share "Release notes") is the room's own: its reader hears what is said
+// there, and it is stopped by either name.
+func TestShareLinkByTitle(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "a1b2c3", "card", fold.CardBody{Fields: map[string]string{"topic": "Release notes"}})
+	base := shareLink(t, d, c, "Release notes")
+	resp, err := http.Get(base + "/api/watch?after=0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if line, _ := bufio.NewReader(resp.Body).ReadString('\n'); !strings.HasPrefix(line, "id: ") {
+		t.Fatalf("its reader hears nothing of the room: %q", line)
+	}
+	for _, name := range []string{"Release notes", "a1b2c3"} {
+		if ls := d.liveShares(false); len(ls) != 1 || ls[0].Room != "a1b2c3" {
+			t.Fatalf("the links: %+v", ls)
+		}
+		if n, err := d.stopShares(name, false); n != 1 || err != nil {
+			t.Fatalf("stopped by %q: %d %v", name, n, err)
+		}
+		shareLink(t, d, c, "Release notes")
 	}
 }
 

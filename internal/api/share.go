@@ -121,9 +121,11 @@ func (d *Daemon) liveShares(urls bool) []Share {
 }
 
 func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree bool) (Share, []string, error) {
-	if _, err := d.Store.RoomState(room, 1); err != nil {
+	st, err := d.Store.RoomState(room, 1)
+	if err != nil {
 		return Share{}, nil, err
 	}
+	room = st.Name // it may be called by its title
 	if d.Store.Hosted(room) {
 		return Share{}, nil, errors.New("the room is another person's: links to it are theirs to give")
 	}
@@ -153,6 +155,9 @@ func (d *Daemon) share(room string, ttl time.Duration, noHistory, invite, tree b
 }
 
 func (d *Daemon) stopShares(room string, invite bool) (int, error) {
+	if st, err := d.Store.RoomState(room, 1); err == nil { // it may be called by its title
+		room = st.Name
+	}
 	d.shareMu.Lock()
 	defer d.shareMu.Unlock()
 	n := 0

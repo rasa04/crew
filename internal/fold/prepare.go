@@ -763,6 +763,9 @@ func (f *Fold) findAsk(roomName, prefix string) (*Room, *Ask, error) {
 	if len(prefix) < 4 {
 		return nil, nil, errors.New("ask id needs at least 4 characters")
 	}
+	if r := f.Room(roomName); r != nil { // called by its title
+		roomName = r.Name
+	}
 	var (
 		room *Room
 		ask  *Ask

@@ -156,12 +156,12 @@ func (s *Store) Enter(name string, rooms []string) error {
 	}
 	for _, rn := range rooms {
 		rn = strings.TrimSpace(rn)
-		if err := fold.CheckName(rn); err != nil {
-			return err
-		}
-		room := s.fold.Room(rn)
+		room := s.fold.Room(rn) // by its title too, which is no name
 		if room == nil {
-			var err error
+			err := fold.CheckName(rn)
+			if err != nil {
+				return err
+			}
 			if room, err = s.createRoom(rn, id); err != nil {
 				return err
 			}
