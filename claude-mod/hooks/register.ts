@@ -465,8 +465,8 @@ async function copyRoles($: EngineInterface, m: Mod) {
       const { agent } = await $.agent.register({ ...spec, name: `crew-agent-${role}`, description, autoCompactWindow: window } as AgentSpec)
       m.copies.set(type, { agent, window, ready: had?.ready ?? false })
       m.windows.set(agent, window)
-    } catch {
-      // the schema or the session refused it
+    } catch (e) { // the schema or the session refused it
+      warn($, m, `window ${type}`, `${type}: the window set in Crew is not taken: ${e}`)
     }
   }
 }
