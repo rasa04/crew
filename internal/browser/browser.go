@@ -198,6 +198,10 @@ func Up(home, name, port string) (int, error) {
 func host(home, name, port string) error {
 	dir := profileDir(home, name)
 	lock, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+	for end := time.Now().Add(10 * time.Second); errors.Is(err, platform.ErrLocked) && time.Now().Before(end); { // the last one still closing: it answers no more
+		time.Sleep(100 * time.Millisecond)
+		lock, err = platform.LockFile(filepath.Join(dir, "host.lock"))
+	}
 	if errors.Is(err, platform.ErrLocked) {
 		return nil
 	} else if err != nil {

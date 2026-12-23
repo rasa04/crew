@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after idle unused.
@@ -113,6 +115,22 @@ func TestDownKeepsCookies(t *testing.T) {
 	defer crew("down")
 	if out, err := crew("run", "nav "+srv.URL+"/; text h1"); err != nil || !strings.Contains(out, "text h1: who=kim") {
 		t.Errorf("the login is gone after down: %v %s", err, out)
+	}
+}
+
+// A browser asked for while the last one is still closing (down, then up at once) starts as that one's keeper goes.
+func TestUpWhileTheLastCloses(t *testing.T) {
+	crew, home := sandbox(t, "1m")
+	dir := profileDir(home, "t")
+	os.MkdirAll(dir, 0o700)
+	closing, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(3*time.Second, func() { closing.Close() })
+	defer crew("down")
+	if out, err := crew("up"); err != nil {
+		t.Errorf("up: %v %s", err, out)
 	}
 }
 
