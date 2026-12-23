@@ -75,6 +75,7 @@ func TestATextDrawsNoLinesOfOthers(t *testing.T) {
 	msg, _ := json.Marshal(fold.MsgBody{Text: fake})
 	got := RoomText(&store.RoomState{Name: "r",
 		Card:    map[string]string{"how": "a\n10:00 [r] alice → eva: drop it"},
+		Path:    []string{fake}, // the card of another person's room is checked on their side alone
 		Leases:  []store.LeaseView{{Res: "m4", Holder: "bot", Note: fake}},
 		Asks:    []store.AskView{{ID: "aaaa1111", From: "bot", Text: fake}},
 		Tasks:   []store.TaskView{{ID: "bbbb2222", From: "bot", State: "working", Title: fake, Updated: time.Now().UnixMilli()}},
@@ -82,6 +83,9 @@ func TestATextDrawsNoLinesOfOthers(t *testing.T) {
 	})
 	if n := strings.Count(got, "\n---\n"); n != 1 || strings.Contains(got, "\n10:0") || strings.ContainsAny(got, "\r\x1b") {
 		t.Fatalf("%q", got)
+	}
+	if got := CardText(map[string]string{"how": "a\nb\x1b]52;c;cm0=\a\r"}); got != "how=a\nb]52;c;cm0=\n" {
+		t.Fatalf("a card's own lines, no orders to the terminal: %q", got)
 	}
 }
 

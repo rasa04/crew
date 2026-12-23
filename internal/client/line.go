@@ -157,12 +157,17 @@ func line(v store.View, at string) string {
 // oneLine keeps what one said on its line: past a line break, or a character that moves a terminal's cursor, its text
 // could draw a line of another's, the human's among them.
 func oneLine(s string) string {
+	return plain(strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s))
+}
+
+// plain: s without what moves a terminal's cursor or gives it orders, its line breaks kept.
+func plain(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) && r != '\t' {
+		if unicode.IsControl(r) && r != '\t' && r != '\n' {
 			return -1
 		}
 		return r
-	}, strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ").Replace(s))
+	}, s)
 }
 
 func CardText(card map[string]string) string {
@@ -170,7 +175,7 @@ func CardText(card map[string]string) string {
 	for _, k := range slices.Sorted(maps.Keys(card)) {
 		fmt.Fprintf(&s, "%s=%s\n", k, card[k])
 	}
-	return s.String()
+	return plain(s.String()) // another person's room has the card its host wrote, checked by no one here
 }
 
 // PlaceText: where the room stands among rooms — the rooms over it from the top, then the rooms in the folder it
@@ -178,7 +183,7 @@ func CardText(card map[string]string) string {
 func PlaceText(st *store.RoomState) string {
 	var s strings.Builder
 	if len(st.Path) > 0 {
-		fmt.Fprintf(&s, "path: %s › %s\n", strings.Join(st.Path, " › "), st.Name)
+		s.WriteString(oneLine(fmt.Sprintf("path: %s › %s", strings.Join(st.Path, " › "), st.Name)) + "\n") // a folder may be named by a title
 	}
 	if len(st.Under) > 0 {
 		s.WriteString("rooms under it:\n")
