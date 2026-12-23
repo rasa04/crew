@@ -557,7 +557,6 @@ func TestLoopToolsAndRepoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
 	write := `echo "$CREW_STATE $CREW_NOW" && echo '[{"url":"u1","next":0}]' > "$CREW_CHECKS"`
 	lp, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", write}})
 	if err != nil {

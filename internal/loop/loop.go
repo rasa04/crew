@@ -204,6 +204,9 @@ func (g *netGate) up(host string) bool {
 func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 	l := &Loops{s: s, dir: dir, path: filepath.Join(dir, "loops.json"), ctx: ctx, m: map[string]*loopRun{}, errFor: 30 * time.Minute, waitDelay: 5 * time.Second}
 	l.runs, l.cut = context.WithCancel(context.Background())
+	if err := os.MkdirAll(filepath.Join(dir, "watch"), 0o700); err != nil { // a command writes CREW_STATE there with no word on the folder
+		log.Printf("loops: %v", err)
+	}
 	b, err := os.ReadFile(l.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return l, nil
