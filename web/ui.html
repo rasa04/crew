@@ -4727,6 +4727,16 @@ function dots(name) {
 }
 
 // kickButton takes an agent out of the room; one that writes there again comes back.
+// holdFocus, called before root is drawn anew, gives what puts the keyboard back after: on what stands for the same
+// thing, told by its data-fk, else its name, and its place among those of that name.
+function holdFocus(root) {
+  const was = document.activeElement;
+  if (!root?.contains(was)) return () => {};
+  const key = x => x.dataset.fk || x.getAttribute('aria-label') || x.textContent, k = key(was);
+  const same = () => [...root.querySelectorAll(was.localName)].filter(x => key(x) === k), at = same().indexOf(was);
+  return () => { if (!was.isConnected) (same()[at] || same()[0])?.focus({preventScroll: true}); };
+}
+
 // btn: a button that sends no form, named for screen readers.
 function btn(cls, text, label, onclick) {
   const b = el('button', cls, text);
@@ -4750,6 +4760,7 @@ function stopButton(name) {
 function leadButton(name, lead) {
   const on = name === lead, b = el('button', 'icon lead' + (on ? ' on' : ''), icon('crown'));
   b.type = 'button';
+  b.dataset.fk = 'lead ' + name;
   b.title = on ? T.dropLead : T.makeLead;
   b.setAttribute('aria-label', b.title);
   b.setAttribute('aria-pressed', String(on));
@@ -4765,6 +4776,7 @@ function renderInfo(st) {
   // A section that comes or goes above («В работе» as a task starts or ends) moves the rest: they glide there, not jump.
   const tops = infoRoom === st.name && !still() ? new Map([...document.querySelectorAll('aside > section')].map(s => [s, s.hidden ? null : s.getBoundingClientRect().top])) : null;
   infoRoom = st.name;
+  const back = holdFocus(document.activeElement.closest('aside, main > header'));
   // Loops are in the watches, not here.
   const lead = st.card.responsible || '';
   // Me, the responsible, the orchestrator, other people, then agents by what
@@ -4892,6 +4904,7 @@ function renderInfo(st) {
     else if (d) s.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], ease);
   }
 
+  back();
   if ($('#card').dataset.room === st.name && ($('#card').contains(document.activeElement) || $('#card textarea'))) return; // don't wipe a field being edited
   // A Jira task's MRs have a place of their own, empty until its agent fills it; a room with no ticket has none.
   const card = st.card.ticket && !st.card.mr ? {...st.card, mr: ''} : st.card;
@@ -7047,6 +7060,7 @@ async function renderHome() {
     node.onclick = e => { if (!e.target.closest('a, button, input, form')) go(name); };
     node.onkeydown = e => { if (e.key === 'Enter' && e.target === node) node.click(); };
     node.tabIndex = 0;
+    node.dataset.fk = node.classList[0] + ' ' + name;
     return node;
   };
   const stepBtn = k => {
@@ -7054,6 +7068,7 @@ async function renderHome() {
       el('span', 'dot', glyph(STEP_ICONS[k] || k)), el('b', '', String(ts.length)), el('span', '', T.stepShort[k] || T.steps[k]));
     b.style.setProperty('--h', Math.round(220 * STEPS.indexOf(k) / Math.max(1, STEPS.length - 1))); // red at the start, green midway, blue at the end
     b.type = 'button';
+    b.dataset.fk = 'step ' + k;
     b.setAttribute('aria-pressed', String(homePick === k));
     b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };
     return b;
@@ -7095,6 +7110,7 @@ async function renderHome() {
     const g = el('div', 'stepGroup', h, shut ? null : at(k).length ? el('ul', 'sheet', ...byStatus(k, at(k))) : el('p', 'hint', T.noneAtStep));
     g.dataset.k = k;
     h.tabIndex = 0;
+    h.dataset.fk = 'fold ' + k;
     h.setAttribute('role', 'button');
     h.setAttribute('aria-expanded', String(!shut));
     h.onclick = () => { // its tasks slide out and away, as a folder's rooms
@@ -7162,6 +7178,7 @@ async function renderHome() {
     b.onclick = () => { homeSpan = k; prefs.set('homeSpan', k); renderHome(); };
     return b;
   }));
+  const back = holdFocus(page);
   page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
     el('div', 'homeMain',
       sec(el('span', 'secHead', T.pipeline, spanPick()), null, el('div', 'railRow', rail, aside), el('div', 'homeTasks', ...(groups.length ? groups : [el('p', 'hint', T.noTasks)])))),
@@ -7172,6 +7189,7 @@ async function renderHome() {
           [host(x.addr), x.error].filter(Boolean).join(': '))))),
       ...postSecs,
       loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null)));
+  back();
 }
 // A page in place of a room: a section a card.
 const sec = (title, note, ...kids) => el('section', 'setSec', el('h3', '', title), note ? el('p', 'hint', note) : null, ...kids);

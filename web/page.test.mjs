@@ -383,3 +383,29 @@ test('a person who is no agent is not called inactive', async t => {
   await page.locator('#log li.msg[data-from=ann] .av').hover();
   await page.locator('#tip.on').getByText('Inactive', {exact: false}).waitFor();
 });
+
+// Each event draws the panel and Home anew: the keyboard stays on what it was on.
+test('an event leaves the keyboard where it is', async t => {
+  const {d, page, until, go} = await crew(t);
+  const on = () => page.evaluate(() => { const a = document.activeElement; return a.getAttribute('aria-label') || a.textContent; });
+  const kick = page.locator('#people [aria-label$=": bob"]');
+  await kick.focus();
+  const was = await on();
+  d.say('one', 'ann', 'msg', {text: 'an event'});
+  await page.locator('#log').getByText('an event').waitFor();
+  await page.waitForTimeout(100);
+  assert.equal(await on(), was);
+  d.on['/api/loops'] = () => [{name: 'ann', room: 'one', cmd: ['look', 'https://x.test/a'], every: '5m'}];
+  await go('');
+  const tile = page.locator('#homePage .loopTile'), span = page.locator('#homePage .seg button').last();
+  await span.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(100);
+  assert.equal(await on(), await span.textContent());
+  await tile.focus();
+  const n = d.seen.filter(x => x.includes('/api/rooms')).length;
+  d.say('two', 'bob', 'msg', {text: 'another event'});
+  await until(() => d.seen.filter(x => x.includes('/api/rooms')).length > n, 'read again');
+  await page.waitForTimeout(150);
+  assert.equal(await tile.evaluate(x => x === document.activeElement), true);
+});
