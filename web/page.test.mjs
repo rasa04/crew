@@ -330,3 +330,10 @@ test('a message of thousands of > is words, not a page that dies', async t => {
   d.say('one', 'ann', 'msg', {text: '>'.repeat(5000) + ' deep words'});
   await page.locator('#log').getByText('deep words').waitFor({timeout: 5000});
 });
+
+test('a table keeps the | written as \\| in its cell', async t => {
+  const {d, page} = await crew(t);
+  d.say('one', 'ann', 'msg', {text: '| cmd | what |\n|---|---|\n| `ls \\| wc` | counts |'});
+  await page.locator('#log td').first().waitFor();
+  assert.deepEqual(await page.locator('#log td').allTextContents(), ['ls | wc', 'counts']);
+});

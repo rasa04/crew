@@ -2885,7 +2885,7 @@ function md(text, deep = 0) { // deep: quotes around it; past twenty a > is a wo
       out.append(paste ? el('div', 'codeBox paste', words, unfold(words), copyButton(buf.join('\n')))
         : el('div', 'codeBox', el('pre', '', el('code', '', buf.join('\n'))), copyButton(buf.join('\n')))); // a block is often something to paste
     } else if (/^\s*\|.*\|\s*$/.test(l) && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
-      const cells = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const cells = s => s.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|')); // \| is a | of the cell's own
       const head = cells(l), align = cells(lines[i + 1]).map(c => c.endsWith(':') ? (c.startsWith(':') ? 'center' : 'right') : '');
       const rows = [];
       for (i += 2; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) rows.push(cells(lines[i]));
