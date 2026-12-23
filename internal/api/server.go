@@ -97,6 +97,16 @@ func Start(dir string) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One that is there and cannot be read (another user's, held by another program on Windows) is not an empty one: Crew
+	// would go on with no loops, no password, no devices, every name's events lost, and save that over it.
+	for _, n := range []string{"peers.json", "dropped.json", "waits.json", "orchestrator.json", "loops.json", "auth.json", "push.json", "shares.json"} {
+		if f, err := os.Open(filepath.Join(dir, n)); err == nil {
+			f.Close()
+		} else if !errors.Is(err, os.ErrNotExist) {
+			lock.Close()
+			return nil, err
+		}
+	}
 	var trust store.Trust
 	if cfg, err := peer.LoadConfig(dir); err != nil {
 		log.Printf("peers.json: %v", err)

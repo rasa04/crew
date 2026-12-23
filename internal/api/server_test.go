@@ -38,6 +38,32 @@ func TestSecondDaemonRefused(t *testing.T) {
 	}
 }
 
+// A state file that is there and cannot be read is not an empty one: Crew says which and starts nothing over it.
+func TestAnUnreadableStateFileStopsTheStart(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	for _, n := range []string{"loops.json", "auth.json", "waits.json", "peers.json"} {
+		p := filepath.Join(dir, n)
+		if err := os.WriteFile(p, []byte("{}"), 0); err != nil {
+			t.Fatal(err)
+		}
+		if b, err := os.ReadFile(p); err == nil {
+			t.Skipf("a file with no rights still reads here: %d bytes", len(b))
+		}
+		if d, err := Start(dir); err == nil {
+			d.Close()
+			t.Errorf("started with %s unread", n)
+		} else if !strings.Contains(err.Error(), n) {
+			t.Errorf("%s: %v", n, err)
+		}
+		os.Remove(p)
+	}
+}
+
 // A command that started the daemon asks as soon as its socket is there: it is answered by a daemon all set up. Under -race.
 func TestTheSocketAnswersOnceTheDaemonIsUp(t *testing.T) {
 	dir, err := os.MkdirTemp("", "vc")
