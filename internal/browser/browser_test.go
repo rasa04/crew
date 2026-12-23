@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -24,6 +26,7 @@ func sandbox(t *testing.T, idle string) (crew func(args ...string) (string, erro
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("no node")
 	}
+	t.Parallel() // a home, a browser and a port of its own each
 	home = t.TempDir()
 	exe := filepath.Join(t.TempDir(), "crew")
 	if out, err := exec.Command("go", "build", "-o", exe, "../../cmd/crew").CombinedOutput(); err != nil {
@@ -74,6 +77,21 @@ func TestUpRunIdle(t *testing.T) {
 	}
 }
 
+// kill ends the processes whose command line has every word, how many there were: this test's own, by its folder.
+func kill(words ...string) (n int) {
+	out, _ := exec.Command("ps", "-axww", "-o", "pid=,command=").Output()
+	for line := range strings.Lines(string(out)) {
+		if slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(line, w) }) {
+			continue
+		}
+		pid, _ := strconv.Atoi(strings.Fields(line)[0])
+		if p, err := os.FindProcess(pid); err == nil && p.Kill() == nil {
+			n++
+		}
+	}
+	return n
+}
+
 // A browser whose keeper was killed goes with it: nobody would close it, by its idle time or by down.
 func TestDiesWithItsKeeper(t *testing.T) {
 	if runtime.GOOS == "windows" {
@@ -84,13 +102,13 @@ func TestDiesWithItsKeeper(t *testing.T) {
 		t.Fatalf("up: %v %s", err, out)
 	}
 	dir := profileDir(home, "t")
-	if out, err := exec.Command("pkill", "-9", "-f", filepath.Dir(home)+".*browser host").CombinedOutput(); err != nil {
-		t.Fatal("no keeper to kill", err, string(out))
+	if kill(filepath.Dir(home), " browser host ") != 1 {
+		t.Fatal("no keeper to kill")
 	}
 	for end := time.Now().Add(5 * time.Second); alive(dir) != 0; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(end) {
 			crew("down")
-			exec.Command("pkill", "-9", "-f", "user-data-dir="+dir).Run()
+			kill("user-data-dir=" + dir)
 			t.Fatal("the browser is still up without its keeper")
 		}
 	}
@@ -128,7 +146,7 @@ func TestUpWhileTheLastCloses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(3*time.Second, func() { closing.Close() })
+	time.AfterFunc(time.Second, func() { closing.Close() })
 	defer crew("down")
 	if out, err := crew("up"); err != nil {
 		t.Errorf("up: %v %s", err, out)
