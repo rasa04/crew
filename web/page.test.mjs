@@ -268,18 +268,18 @@ test('the rooms and the room show what was read last, not what came last', async
   const asked = p => d.seen.filter(x => x.startsWith('GET ' + p)).length;
   for (const p of ['/api/rooms', '/api/room']) d.hold(p);
   for (const text of ['old', 'new']) {
-    const was = asked('/api/rooms');
+    const was = asked('/api/room');
     d.rooms['only-' + text] = [];
     d.rooms.one.push(entry('one', 'ann', 'msg', {text: text + ' words'}, 0));
     await page.evaluate(() => { loadRooms(); loadRoom(); });
-    await until(() => asked('/api/rooms') > was, text + ' asked');
+    await until(() => asked('/api/room') > was + 1, text + ' asked, the rooms and the room');
     if (text === 'old') delete d.rooms['only-old'];
   }
   for (const p of ['/api/rooms', '/api/room']) d.release(p, true);
   await page.locator('#log').getByText('new words').waitFor();
   await page.waitForTimeout(300);
   assert.equal(await page.locator('nav').getByText('only-new', {exact: true}).count(), 1);
-  assert.equal(await page.locator('#log').getByText('new words').count(), 1);
+  assert.equal(await page.evaluate(() => lastSt.entries.at(-1).body.text), 'new words'); // the state, not the feed: that one waits for its scroll to end
 });
 
 test('a room not read for a moment is read again', async t => {
