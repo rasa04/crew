@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -104,9 +105,12 @@ func TestUIHosts(t *testing.T) {
 }
 
 func TestPasswordHash(t *testing.T) {
+	if realIter != 600_000 {
+		t.Errorf("the daemon hashes with %d iterations", realIter)
+	}
 	h := hashPassword("correct horse")
 	f := strings.Split(h, "$")
-	if len(f) != 4 || f[0] != "pbkdf2-sha256" || f[1] != "600000" || len(f[2]) != 22 { // 16 bytes in unpadded base64
+	if len(f) != 4 || f[0] != "pbkdf2-sha256" || f[1] != strconv.Itoa(hashIter) || len(f[2]) != 22 { // 16 bytes in unpadded base64
 		t.Fatalf("hash %s", h)
 	}
 	if !checkHash(h, "correct horse") || checkHash(h, "correct horsE") || checkHash("", "") || h == hashPassword("correct horse") {
@@ -163,6 +167,7 @@ func TestLoginDelays(t *testing.T) {
 
 // Guesses sent at once are checked one by one: no more reach the hash than the free tries.
 func TestParallelGuessesWait(t *testing.T) {
+	iterations(t, realIter/10) // long enough for the guesses to overlap
 	a := loadAuth(t.TempDir())
 	if err := a.setPassword("alice", "correct horse", ""); err != nil {
 		t.Fatal(err)

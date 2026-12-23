@@ -33,10 +33,9 @@ import (
 	"github.com/rasa04/crew/web"
 )
 
-const (
-	sessionTTL = 30 * 24 * time.Hour // since it was last seen: a session in use stays
-	hashIter   = 600_000             // pbkdf2-sha256, OWASP's floor
-)
+const sessionTTL = 30 * 24 * time.Hour // since it was last seen: a session in use stays
+
+var hashIter = 600_000 // pbkdf2-sha256, OWASP's floor; fewer in tests alone
 
 // near: where a request may come from: this machine, private networks, the
 // tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48), IPv6 ULA and link-local (the

@@ -16,9 +16,20 @@ import (
 	"github.com/rasa04/crew/internal/store/storetest"
 )
 
+// realIter: the hash as the daemon makes it. Under -race one takes a second, so tests that
+// do not measure it go with a thousandth of that.
+var realIter = hashIter
+
+func iterations(t *testing.T, n int) {
+	was := hashIter
+	hashIter = n
+	t.Cleanup(func() { hashIter = was })
+}
+
 // TestMain lets client.Dial start this binary as the daemon, as it starts crew.
 // Times print in UTC: the golden files hold them.
 func TestMain(m *testing.M) {
+	hashIter = realIter / 1000
 	time.Local = time.UTC
 	cfg := filepath.Join(os.TempDir(), "crew-test-claude") // no Crew plugin of this machine's: one that brings the track the fixtures' cards walk
 	os.Setenv("CLAUDE_CONFIG_DIR", cfg)
