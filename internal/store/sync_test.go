@@ -1232,3 +1232,38 @@ func TestForeignBodyIsShownAsItsKind(t *testing.T) {
 		}
 	}
 }
+
+// A feed whose clock stood still, as no Crew of ours writes one, reads in its own order, and after a restart in the
+// same: by the clock and the author alone its entries were a draw, and the daemon came back with another room.
+func TestStoppedClockReadsAsItsFeed(t *testing.T) {
+	dir := t.TempDir()
+	s, pc := openTest(t, dir), openTest(t, t.TempDir())
+	for i := range 40 { // the clock of the other goes on to the middle of these
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "mine"})
+		if i == 20 {
+			pc.Ingest(allLines(s), "peer")
+			mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "0"})
+		}
+	}
+	lines := feedOf(pc, "r", "alice")
+	_, e, err := journal.Decode(lines[len(lines)-1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Prev = pc.fold.Room("r").Feeds[e.Author].ID
+	for i := range 30 {
+		e.Seq++
+		e.Body, _ = json.Marshal(fold.MsgBody{Text: fmt.Sprint(i + 1)})
+		var line []byte
+		if line, e.Prev, err = journal.Sign(e, pc.keys[e.Author]); err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line[:len(line)-1])
+	}
+	if _, err := s.Ingest(lines, "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if was, now := texts(s, "r"), texts(openTest(t, dir), "r"); now != was {
+		t.Fatalf("read as %s, after a restart as %s", was, now)
+	}
+}

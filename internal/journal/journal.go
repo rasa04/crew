@@ -7,6 +7,7 @@ package journal
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
@@ -267,9 +268,10 @@ func Arrival(path string, keys []Key) []int {
 }
 
 // Before: a sorts before b in the one global (lamport, author) order that
-// makes replay deterministic on every node.
+// makes replay deterministic on every node; an author whose clock stood still,
+// as no Crew's does, goes by its feed.
 func Before(a, b *Entry) bool {
-	return a.Lamport < b.Lamport || (a.Lamport == b.Lamport && a.Author < b.Author)
+	return cmp.Or(cmp.Compare(a.Lamport, b.Lamport), cmp.Compare(a.Author, b.Author), cmp.Compare(a.Seq, b.Seq)) < 0
 }
 
 // Newer: of two writes, (l, a) wins over (curL, curA), last writer first.
