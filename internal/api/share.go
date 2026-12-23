@@ -492,13 +492,16 @@ func (w revocable) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 // hosts: shareHosts, kept half a minute: finding them dials each address, and
 // the page asks on every room it opens.
 func (d *Daemon) hosts() []string {
-	d.hostsMu.Lock()
-	defer d.hostsMu.Unlock()
-	if d.shareAddr == "" {
+	d.shareMu.Lock()
+	addr := d.shareAddr
+	d.shareMu.Unlock()
+	if addr == "" {
 		return nil
 	}
-	if d.hostsFor != d.shareAddr || time.Since(d.hostsAt) > 30*time.Second {
-		d.hostsList, d.hostsFor, d.hostsAt = shareHosts(d.shareAddr), d.shareAddr, time.Now()
+	d.hostsMu.Lock()
+	defer d.hostsMu.Unlock()
+	if d.hostsFor != addr || time.Since(d.hostsAt) > 30*time.Second {
+		d.hostsList, d.hostsFor, d.hostsAt = shareHosts(addr), addr, time.Now()
 	}
 	return d.hostsList
 }

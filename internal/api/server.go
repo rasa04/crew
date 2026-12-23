@@ -168,9 +168,11 @@ func (d *Daemon) Close() {
 		d.loops.Wait(5 * time.Second)
 	}
 	d.peers.Close()
+	d.shareMu.Lock()
 	if d.shareSrv != nil {
 		d.shareSrv.Close()
 	}
+	d.shareMu.Unlock()
 	d.api.Close()
 	if d.ui != nil {
 		d.ui.Close()

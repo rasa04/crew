@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -93,6 +94,22 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	if code, body := get("/api/blob/" + file); code != 200 || body != "face pixels" {
 		t.Errorf("a member's avatar: %d %q", code, body)
 	}
+}
+
+// The page asks for the links while the first of them opens the listener: under -race.
+func TestLinksAreListedWhileTheFirstOpens(t *testing.T) {
+	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
+	d, c := startTest(t)
+	c.Write("", "open", "msg", fold.MsgBody{Text: "hi"})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		for len(d.liveShares(true)) == 0 {
+		}
+	})
+	if _, _, err := d.share("open", 0, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
 }
 
 func TestShareHostsDropAddressesThatDoNotAnswer(t *testing.T) {
