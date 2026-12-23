@@ -31,7 +31,12 @@ func TestResolvedByNewestStart(t *testing.T) {
 	put("a5", "haiku", "claude-haiku-4-5", 30*24*time.Hour)        // too long ago to tell
 	// A session run on a model of late: its id is seen, though no agent was started under it.
 	os.WriteFile(filepath.Join(dir, "proj", "sess.jsonl"), []byte(`{"type":"assistant","message":{"model":"claude-sonnet-5-5","usage":{}}}`+"\n"), 0o600)
+	half := filepath.Join(sub, "agent-a7.meta.json") // Claude Code is writing it: its file stays where it is
+	os.WriteFile(half, []byte(`{"descr`), 0o600)
 	got, seen := modelsIn([]string{dir}, now)
+	if _, err := os.Stat(half); err != nil {
+		t.Fatalf("the harness's file was moved: %v", err)
+	}
 	if len(got) != 2 || got["opus"] != "claude-opus-5-6" || got["fable"] != "claude-fable-5-1" {
 		t.Fatalf("resolved: %v", got)
 	}

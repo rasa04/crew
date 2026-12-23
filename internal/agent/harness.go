@@ -175,7 +175,8 @@ func modelsIn(dirs []string, now time.Time) (map[string]string, []string) {
 			var meta struct {
 				Model string `json:"model"`
 			}
-			platform.LoadJSON(p, &meta)
+			b, _ := os.ReadFile(p) // the harness's own file, maybe half written now: not LoadJSON, which would set it aside
+			json.Unmarshal(b, &meta)
 			switch name := strings.TrimSuffix(meta.Model, "[1m]"); {
 			case strings.HasPrefix(name, "claude-"):
 				ids[name] = true // started under an id: it answers to it
