@@ -339,6 +339,7 @@ func TestFlagWithoutItsValue(t *testing.T) {
 	expect(t, "--note=VALUE", "lease", "r", "--note", "--wait")
 	expect(t, "--dry", "lease", "r", "--note=--dry", "--wait")
 	expect(t, "crew send takes no --help", "send", "--help")
+	expect(t, `--pid "": a process's number`, "on", "--for", "eva", "--pid", "", "--", "no-such-command-of-crew")
 }
 
 // An argument past those a command takes was dropped in silence: crew remove eva bob removed eva alone, crew watch eva

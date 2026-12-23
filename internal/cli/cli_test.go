@@ -127,13 +127,13 @@ func TestWatchAsIsWhomItListensFor(t *testing.T) {
 	for _, c := range []struct {
 		args []string
 		env  string
-	}{{[]string{"watch", "--as", "nobody"}, ""}, {[]string{"watch"}, "nobody"}} {
+	}{{[]string{"watch", "--as", "nobody"}, ""}, {[]string{"watch"}, "nobody"}, {[]string{"watch", "--for", "nobody,"}, ""}} {
 		t.Setenv("CREW_AS", c.env)
 		done := make(chan error, 1)
 		go func() { done <- Run(c.args) }()
 		select {
 		case err := <-done:
-			if err == nil || !strings.Contains(err.Error(), "nobody") {
+			if err == nil || !strings.Contains(err.Error(), "nobody") || strings.Contains(err.Error(), "nobody,") {
 				t.Fatalf("%v CREW_AS=%s: %v", c.args, c.env, err)
 			}
 		case <-time.After(3 * time.Second):

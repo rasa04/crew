@@ -30,6 +30,9 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
 	if len(names) < 2 {
+		if len(names) == 1 {
+			forWhom = names[0] // without the comma left after it
+		}
 		if err := watchCmd(c, store.Filter{For: forWhom, Room: fl["room"], Session: session}, func(line string) { fmt.Println(line) }); !left(err) {
 			return err
 		}
