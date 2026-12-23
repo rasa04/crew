@@ -39,6 +39,18 @@ func ParentOf(pid int) (int, string, bool) {
 	return ppid, name, err == nil
 }
 
+// StartedAt: when process pid started, to the second; false when none runs.
+func StartedAt(pid int) (time.Time, bool) {
+	cmd := exec.Command("ps", "-o", "lstart=", "-p", strconv.Itoa(pid))
+	cmd.Env = append(os.Environ(), "LC_ALL=C") // its months in English
+	out, err := cmd.Output()
+	if err != nil {
+		return time.Time{}, false
+	}
+	at, err := time.ParseInLocation(time.ANSIC, strings.TrimSpace(string(out)), time.Local)
+	return at, err == nil
+}
+
 // OnExit calls fn once process pid is gone.
 func OnExit(pid int, fn func()) {
 	go func() {

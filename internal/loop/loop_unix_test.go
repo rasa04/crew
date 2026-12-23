@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -112,4 +113,85 @@ func TestLoopRunUnderWayWhenTheDaemonStopsIsSaid(t *testing.T) {
 		}
 	}
 	t.Fatal("the report of the run under way went unsaid")
+}
+
+// A daemon that died left a loop's run at work: the next one waits for it to
+// end, and does not take another process of that number for it.
+func TestLoopWaitsForTheRunADeadDaemonLeft(t *testing.T) {
+	left := exec.Command("sleep", "60")
+	if err := left.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan struct{})
+	go func() { left.Wait(); close(ended) }() // reaped, as init reaps it
+	t.Cleanup(func() { left.Process.Kill(); <-ended })
+	now := time.Now()
+	loops := func(name string, pid int, began time.Time) func() bool {
+		dir := t.TempDir()
+		ran := filepath.Join(dir, "ran")
+		b, _ := json.Marshal([]Loop{{Name: name, Room: "r", Every: time.Hour, Timeout: time.Hour, Cmd: []string{"touch", ran},
+			Ends: now.Add(time.Hour).UnixMilli(), Pid: pid, PidAt: began.UnixMilli()}})
+		if err := os.WriteFile(filepath.Join(dir, "loops.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := open(t, t.Context(), storetest.Open(t, dir), dir); err != nil {
+			t.Fatal(err)
+		}
+		return func() bool { _, err := os.Stat(ran); return err == nil }
+	}
+	soon := func(ran func() bool, what string) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); !ran(); time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal(what)
+			}
+		}
+	}
+	other := loops("other", left.Process.Pid, now.Add(-time.Minute))
+	soon(other, "it waits for a process that is not its run")
+	hung := loops("hung", left.Process.Pid, now.Add(-2*time.Hour))
+	soon(hung, "it waits for a run past its timeout")
+	ran := loops("w", left.Process.Pid, now)
+	time.Sleep(300 * time.Millisecond)
+	if ran() {
+		t.Fatal("ran beside the run left at work")
+	}
+	left.Process.Kill()
+	soon(ran, "never ran once the run it waited for ended")
+}
+
+// What a loop runs is on record while it runs: the next daemon looks for it there.
+func TestLoopKeepsItsRunOnRecord(t *testing.T) {
+	dir := t.TempDir()
+	l, err := open(t, t.Context(), storetest.Open(t, dir), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pidFile, done := filepath.Join(dir, "pid"), filepath.Join(dir, "done")
+	if _, err := l.Start(Loop{Name: "w", Room: "r", Every: time.Hour, Cmd: []string{"sh", "-c", "echo $$ > " + pidFile + "; while ! [ -e " + done + " ]; do sleep 0.05; done; echo ok"}}); err != nil {
+		t.Fatal(err)
+	}
+	onRecord := func(want func(Loop) bool, what string) Loop {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			var kept []Loop
+			b, _ := os.ReadFile(filepath.Join(dir, "loops.json"))
+			if json.Unmarshal(b, &kept); len(kept) == 1 && want(kept[0]) {
+				return kept[0]
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v", what, kept)
+			}
+		}
+	}
+	lp := onRecord(func(lp Loop) bool { return lp.Pid > 0 }, "its run is not on record")
+	b, _ := os.ReadFile(pidFile)
+	if pid, _ := strconv.Atoi(strings.TrimSpace(string(b))); pid != 0 && pid != lp.Pid || !lp.leftRunning() {
+		t.Fatalf("on record %+v, runs as %d", lp, pid)
+	}
+	if told := l.List(); told[0].Pid != 0 {
+		t.Fatalf("told: %+v", told)
+	}
+	os.WriteFile(done, nil, 0o600)
+	onRecord(func(lp Loop) bool { return lp.Last == "ok" && lp.Pid == 0 }, "its run ended, and it is on record still")
 }

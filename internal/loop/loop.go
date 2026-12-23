@@ -67,6 +67,10 @@ type Loop struct {
 	// Offline: the host it holds for, unreachable now: in a listing, never
 	// kept. Its next run is when the host answers, not at its pace.
 	Offline string `json:"offline,omitempty"`
+	// Pid, PidAt (unix ms): its run under way, for the daemon after one that
+	// died: the command outlives it. In the file only.
+	Pid   int   `json:"pid,omitempty"`
+	PidAt int64 `json:"pid_at,omitempty"`
 }
 
 // backoff: a loop whose report stays the same runs less often: three runs at
@@ -92,6 +96,18 @@ func (lp Loop) Pace() time.Duration {
 		d = max(lp.Slowest, lp.Every)
 	}
 	return d
+}
+
+// leftRunning: a daemon that died left the loop's run at work. Another process
+// may have its number by now, but started at another time. Past its timeout,
+// nobody cuts it: the loop waits no longer.
+func (lp Loop) leftRunning() bool {
+	began := time.UnixMilli(lp.PidAt)
+	if lp.Pid == 0 || time.Since(began) > lp.Timeout {
+		return false
+	}
+	at, ok := platform.StartedAt(lp.Pid)
+	return ok && at.Sub(began).Abs() < 10*time.Second
 }
 
 type loopRun struct {
@@ -328,7 +344,7 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	// the same report is not news. The rest of its state starts afresh,
 	// whatever the request held.
 	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name, report)
-	lp.Err, lp.ErrAt, lp.Ran, lp.Idle, lp.Offline = "", 0, 0, 0, ""
+	lp.Err, lp.ErrAt, lp.Ran, lp.Idle, lp.Offline, lp.Pid = "", 0, 0, 0, "", 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	l.save()
 	return lp, nil
@@ -380,7 +396,7 @@ func (l *Loops) List() []Loop {
 	out := []Loop{}
 	for _, lr := range l.m {
 		lp := lr.Loop
-		lp.Ran, lp.Offline = max(lp.Ran, -lp.Ran), lr.offline
+		lp.Ran, lp.Offline, lp.Pid, lp.PidAt = max(lp.Ran, -lp.Ran), lr.offline, 0, 0
 		out = append(out, lp)
 	}
 	return out
@@ -509,6 +525,10 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			l.finish(lr, "canceled", why)
 			return
 		}
+		if lr.leftRunning() {
+			wait = 2 * time.Second // two at once would do its work twice
+			continue
+		}
 		if lr.offline != "" {
 			if !l.gate.up(lr.offline) {
 				wait = l.hold // back, it runs at once
@@ -536,6 +556,9 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 				hear(v, ok)
 			}
 		}
+		l.mu.Lock()
+		lr.Pid, lr.PidAt = 0, 0 // saved with what comes of the run
+		l.mu.Unlock()
 		// Stopped, the run was cut and says nothing; the daemon going down let
 		// it end, and its report is said (the watcher has kept what it saw),
 		// unless Wait gave up on it.
@@ -649,7 +672,16 @@ func (l *Loops) exec(loop context.Context, lp Loop, asked bool) (string, bool) {
 	platform.Child(cmd)
 	out, errb := &capped{}, &capped{tail: true}
 	cmd.Stdout, cmd.Stderr = out, errb
-	err := cmd.Run()
+	err := cmd.Start()
+	if err == nil {
+		l.mu.Lock()
+		if lr := l.m[lp.Name]; lr != nil {
+			lr.Pid, lr.PidAt = cmd.Process.Pid, time.Now().UnixMilli()
+			l.save()
+		}
+		l.mu.Unlock()
+		err = cmd.Wait()
+	}
 	if errors.Is(err, exec.ErrWaitDelay) { // it exited 0; something it left behind holds the pipes
 		// ponytail: what it left behind lives on, as under cron; kill the group
 		// here (on Unix: a Windows pid may be someone else's by now) if they pile up.

@@ -128,6 +128,24 @@ func OnExit(pid int, fn func()) {
 	}()
 }
 
+// StartedAt: when process pid started; false when none runs.
+func StartedAt(pid int) (time.Time, bool) {
+	const queryLimitedInformation = 0x1000
+	h, err := syscall.OpenProcess(queryLimitedInformation|syscall.SYNCHRONIZE, false, uint32(pid))
+	if err != nil {
+		return time.Time{}, false
+	}
+	defer syscall.CloseHandle(h)
+	if on, _ := syscall.WaitForSingleObject(h, 0); on != syscall.WAIT_TIMEOUT {
+		return time.Time{}, false // ended, a handle somewhere still keeps it
+	}
+	var began, ended, kernel, user syscall.Filetime
+	if syscall.GetProcessTimes(h, &began, &ended, &kernel, &user) != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(0, began.Nanoseconds()), true
+}
+
 func noWindow() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{CreationFlags: createNoWindow, HideWindow: true}
 }
