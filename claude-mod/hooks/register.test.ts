@@ -344,9 +344,11 @@ test('a stop, a cancel or «срочно» is urgent in a message alone, and not
     expect([t, urgentOf(`18:07 [S-1] rasa → kay: ${t}`)]).toEqual([t, false])
   expect(urgentOf('18:08 [S-1] card by kay: wait=стоп')).toBe(false)
   // Another agent stops one by saying so first; its reports, which only hold such a word, stop nobody.
-  for (const t of ['@kay хватит ждать по 120 секунд', 'Стоп: стенд занят', '@kay @tester stop'])
+  for (const t of ['@kay хватит ждать по 120 секунд', 'Стоп: стенд занят', '@kay @tester stop',
+    '@kay e2e 310 останови: на стенде ещё нет правки', 'по S-3209 останови прогон на деве', '@kay S-326: останови e2e и верни стенд'])
     expect([t, urgentOf(`18:08 [S-1] orchestrator → kay: ${t}`)]).toEqual([t, true])
-  for (const t of ['Тестерам хватит `supervisorctl status`', 'Дата закрытия и отмена объединения сделаны в f477585a', '@kay правка в main4. Зачем срочно: без неё стоит фронт'])
+  for (const t of ['Тестерам хватит `supervisorctl status`', 'Дата закрытия и отмена объединения сделаны в f477585a', '@kay правка в main4. Зачем срочно: без неё стоит фронт',
+    'На это времени хватит', 'Правка в main4, прогон не останови', 'Сборка готова, воркер упал. Останови его сам, если мешает'])
     expect([t, urgentOf(`18:08 [S-1] yulian → kay: ${t}`)]).toEqual([t, false])
 })
 

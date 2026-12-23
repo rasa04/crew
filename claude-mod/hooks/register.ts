@@ -566,14 +566,16 @@ async function woke($: EngineInterface, id: string): Promise<boolean> {
 export const URGENT = /(?<![\p{L}\p{N}_-])(?<!не )(?:стоп(?:ай|айте|ни|ните)?|останови(?:сь|те|тесь)?|отмен(?:а|и|ите|яй)?|срочно|хватит|прекрати(?:те)?|stop|abort)(?![_-]?[\p{L}\p{N}])/iu
 
 // urgent: the line is a message whose text, past what it quotes, holds such a word: anywhere in the human's; at its
-// start in anyone else's, whose long reports say «хватит» of time and «отмена» of a feature and cut agents all day.
+// start in anyone else's, whose long reports say «хватит» of time and «отмена» of a feature and cut agents all day. An
+// order to stop may first name, in three words, what it stops: «e2e 310 останови: …».
 export function urgent(line: string, human?: string): boolean {
   const [, from, text] = /^\S+ \[[^\]]+\] ([^\s:]+)(?: → [^:]+)?: (.*)$/s.exec(line) ?? []
   if (text === undefined) return false
   const own = text.split('⏎').map(l => l.trim()).filter(l => !l.startsWith('>')).join(' ')
   if (from === human) return URGENT.test(own)
   const lead = own.replace(/^(?:@\S+\s+)*/, '')
-  return URGENT.exec(lead)?.index === 0
+  const word = URGENT.exec(lead)
+  return word !== null && (word.index === 0 || /^(?:стоп|остан|прекр)/i.test(word[0]) && lead.slice(0, word.index).trim().split(/\s+/).length <= 3)
 }
 
 // CUT: what the agent stopped for an urgent message reads first.
