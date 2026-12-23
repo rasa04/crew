@@ -191,3 +191,16 @@ test('the search shows what was asked last, whichever answer comes last', async 
   await page.waitForTimeout(150);
   assert.equal(await page.locator('#headMode .findN').textContent(), '1 / 1');
 });
+
+test('a link made as its room is left is not shown as the next room\'s', async t => {
+  const {d, page, until, go} = await crew(t);
+  d.on['/api/share'] = () => ({room: 'one', until: Date.now() + 36e5, urls: ['http://192.168.0.2/s/secret-of-one'], seeing: 0});
+  await page.evaluate(() => askLink(false));
+  d.hold('/api/share');
+  await page.locator('#headMode button.go').click();
+  await until(() => d.seen.some(x => x.includes('/api/share') && !x.includes('shares')), 'asked');
+  await go('two', 'second words');
+  d.release('/api/share');
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => headMode + '|' + JSON.stringify(linksKnown['two\nshare'] || null)), '|null');
+});

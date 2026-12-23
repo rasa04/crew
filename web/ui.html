@@ -7887,9 +7887,11 @@ function askLink(invite) {
   tell();
   ok.type = 'button';
   ok.onclick = async () => {
+    const at = room;
     ok.classList.add('busy'); // the daemon makes it: the button says it heard
     try {
       const live = {...await api('/api/share', {room, hours: +hours.value, noHistory: !invite && !hist.checked, invite, tree: heads && tree.checked}), invite};
+      if (at !== room) return; // another room's header now: this link is not its
       linksKnown[linkKey(invite)] = live;
       markLink(live, invite);
       showLink(live, invite);
@@ -7905,8 +7907,8 @@ const iconOf = b => $(b).querySelector(':scope > svg:not(.back)').cloneNode(true
 // meanwhile, puts its until on the button. Known nothing yet, it waits for it.
 const linkBtn = invite => () => {
   if (headMode === (invite ? 'invite' : 'share')) return unmode(); // the button takes back what it opened
-  const known = linksKnown[linkKey(invite)];
-  if (known === undefined) return showShare(false, invite).then(live => live ? showLink(live, invite) : askLink(invite), e => { $('#err').textContent = e.message; });
+  const known = linksKnown[linkKey(invite)], at = room;
+  if (known === undefined) return showShare(false, invite).then(live => at !== room || (live ? showLink(live, invite) : askLink(invite)), e => { $('#err').textContent = e.message; });
   known ? showLink(known, invite) : askLink(invite);
   showShare(false, invite).catch(() => {});
 };
