@@ -387,7 +387,8 @@ func (d *Daemon) shareRoutes() http.Handler {
 		if sh.Tree {
 			f.Room, f.Folder = "", sh.Room
 		}
-		serveWatch(revocable{w, d, sh.Token}, r, s, f, after, nil) // an after of its own replays nothing before the link
+		live := func() bool { _, ok := d.shared(sh.Token); return ok }
+		serveWatch(revocable{w, live}, r, s, f, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
@@ -458,17 +459,16 @@ func (d *Daemon) isAvatarIn(room, file string) bool {
 	return false
 }
 
-// revocable ends a guest's open stream at its first write after the link
-// was revoked or ran out.
+// revocable ends an open stream at its first write after what let its reader
+// in is over: a guest's link, a signed-in device's session.
 type revocable struct {
 	http.ResponseWriter
-	d     *Daemon
-	token string
+	live func() bool
 }
 
 func (w revocable) Write(b []byte) (int, error) {
-	if _, ok := w.d.shared(w.token); !ok {
-		return 0, errors.New("the link no longer works")
+	if !w.live() {
+		return 0, errors.New("the link or the session is over")
 	}
 	return w.ResponseWriter.Write(b)
 }

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -302,6 +303,45 @@ func TestPasswordChangeEndsOtherSessions(t *testing.T) {
 	}
 	if r := ui.do("POST", "/api/login", map[string]string{"user": "alice", "password": "battery staple"}, nil); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("the old password: %d", r.StatusCode)
+	}
+}
+
+// A page left open on a lost phone hears nothing once its session is ended there: its stream is no way around it.
+func TestEndedSessionEndsItsStream(t *testing.T) {
+	d, c := startTest(t)
+	c.Write("", "r1", "msg", map[string]string{"text": "before"})
+	c.Post("/api/account", map[string]string{"user": "alice", "password": "correct horse"}, nil)
+	ui := uiClient(t, d)
+	for how, end := range map[string]func(s *http.Cookie){
+		"logout": func(s *http.Cookie) { ui.do("POST", "/api/logout", nil, s) },
+		"revoke": func(s *http.Cookie) {
+			ui.do("POST", "/api/account/revoke", map[string]string{"id": sessionHash(s.Value)[:16]}, ui.login("alice", "correct horse"))
+		},
+		"password": func(*http.Cookie) {
+			c.Post("/api/account", map[string]string{"user": "alice", "password": "correct horse"}, nil)
+		},
+	} {
+		s := ui.login("alice", "correct horse")
+		br := bufio.NewReader(ui.do("GET", "/api/watch", nil, s).Body)
+		c.Write("", "r1", "msg", map[string]string{"text": "while signed in"})
+		for line := ""; !strings.Contains(line, "while signed in"); {
+			var err error
+			if line, err = br.ReadString('\n'); err != nil {
+				t.Fatalf("%s: the stream of a live session: %v", how, err)
+			}
+		}
+		end(s)
+		c.Write("", "r1", "msg", map[string]string{"text": "after"})
+		over := make(chan string, 1)
+		go func() { b, _ := io.ReadAll(br); over <- string(b) }()
+		select {
+		case rest := <-over:
+			if strings.Contains(rest, "after") {
+				t.Errorf("%s: the stream went on: %s", how, rest)
+			}
+		case <-time.After(3 * time.Second):
+			t.Errorf("%s: the stream is still open", how)
+		}
 	}
 }
 

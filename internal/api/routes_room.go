@@ -129,6 +129,9 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
 			return
 		}
+		if h := sessionOf(r); h != "" { // a device signed out, or by a password changed, hears no more
+			w = revocable{w, func() bool { return d.auth.live(h) }}
+		}
 		serveWatch(w, r, s, f, after, func(v store.View) {
 			if f.For != "" && f.Room == "" && (v.Kind == "msg" || v.Kind == "ask") {
 				d.busy.Handed(f.For, v.ID, time.Now().UnixMilli())

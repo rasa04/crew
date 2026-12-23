@@ -460,6 +460,13 @@ func (a *auth) session(w http.ResponseWriter, r *http.Request) string {
 	return h
 }
 
+// live: whether the session with this hash is still open.
+func (a *auth) live(h string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.ContainsFunc(a.acct.Sessions, func(s session) bool { return s.Hash == h })
+}
+
 // signOut ends the session the request's cookie names and clears the cookie.
 func (a *auth) signOut(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(a.cookie); err == nil {
