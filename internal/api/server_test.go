@@ -807,3 +807,31 @@ func TestAStopAnswersWhatItTook(t *testing.T) {
 		}
 	}
 }
+
+// A stop with a loop's run under way ends before launchd's patience does: `launchctl kickstart -k` kills the daemon 5 s
+// after its SIGTERM, and the wait for the run took all 5, so what comes after it never ran: the requests it had taken
+// went unanswered, and who was at work and what it cost was not saved.
+func TestAStopWithARunUnderWayFitsLaunchdsFiveSeconds(t *testing.T) {
+	d, _ := startTest(t)
+	mark := filepath.Join(d.Dir, "ran")
+	if _, err := d.loops.Start(loop.Loop{Name: "slow", Room: "r", Cmd: []string{"sh", "-c", "touch " + mark + "; exec sleep 30"}, Every: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; ; i++ {
+		if _, err := os.Stat(mark); err == nil {
+			break
+		}
+		if i > 500 {
+			t.Fatal("the loop never ran")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	at := time.Now()
+	d.Close()
+	if took := time.Since(at); took > 4500*time.Millisecond {
+		t.Fatalf("the stop took %v", took.Round(time.Millisecond))
+	}
+	if _, err := os.Stat(filepath.Join(d.Dir, "busy.json")); err != nil {
+		t.Fatalf("who was at work is not saved: %v", err)
+	}
+}

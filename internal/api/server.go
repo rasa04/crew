@@ -188,7 +188,9 @@ func (d *Daemon) Close() {
 		d.cancel()
 	}
 	if d.loops != nil {
-		d.loops.Wait(5 * time.Second)
+		// launchd kills the daemon 5 s after the SIGTERM of `kickstart -k`: the runs' 3 s, the second a cut run may
+		// take to go and the servers' second below fit in it. A run cut does not count: its loop is due again as the next daemon starts.
+		d.loops.Wait(3 * time.Second)
 	}
 	d.peers.Close()
 	d.shareMu.Lock()
