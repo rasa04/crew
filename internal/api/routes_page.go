@@ -27,7 +27,7 @@ func (d *Daemon) pageRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusInternalServerError, err)
 			return
 		}
-		writeJSON(w, map[string]string{"key": k})
+		writeJSON(w, map[string]any{"key": k, "failed": d.push.failed()})
 	})
 	mux.HandleFunc("POST /api/push", takes(func(r *http.Request, q struct {
 		pushSub

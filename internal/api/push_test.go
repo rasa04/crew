@@ -295,10 +295,16 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 		t.Fatalf("after a 503: %+v %v", n, ok)
 	}
 	f.none()
+	if b := p.failed(); len(b) > 0 {
+		t.Errorf("one that came in the end is called failed: %v", b)
+	}
 	f.status.Store(http.StatusBadRequest)
 	p.notify("ask:2", "ask", "naina", "r1", still)
 	f.next()
 	f.none()
+	if b := p.failed()[f.sub().Endpoint]; !strings.Contains(b.Why, "400 Bad Request") { // for the page to say it at the switch
+		t.Errorf("one refused: %+v", b)
+	}
 	f.status.Store(http.StatusServiceUnavailable)
 	p.notify("ask:3", "ask", "naina", "r1", still)
 	f.next()

@@ -983,3 +983,12 @@ test('the flow that did not come is asked again', async t => {
   d.on['/api/flow'] = () => ({track: [{step: 'ai'}], pipeline: [], plugins: [], card: []});
   await until(() => page.evaluate(() => STEPS.length === 1), 'the track');
 });
+
+// The switch of the notifications says they are on by the browser's own word; that none of them came was in the daemon's log alone.
+test('notifications that do not get here say so at their switch', async t => {
+  const {d, page, go} = await crew(t);
+  await page.evaluate(() => { navigator.serviceWorker.getRegistration = async () => ({pushManager: {getSubscription: async () => ({endpoint: 'https://push.test/1'})}}); });
+  d.on['/api/push'] = () => ({key: 'k', failed: {'https://push.test/1': {ts: Date.now(), why: 'push.test: 403 Forbidden'}}});
+  await go('-/settings');
+  await page.locator('.scard small').getByText('did not get here: push.test: 403 Forbidden').waitFor();
+});

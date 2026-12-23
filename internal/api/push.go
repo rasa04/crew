@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -73,7 +74,13 @@ type pusher struct {
 	hc   *http.Client
 	key  *ecdsa.PrivateKey
 	subs []pushSub
-	sent map[string]int64 // item → when: each goes once
+	sent map[string]int64   // item → when: each goes once
+	bad  map[string]pushBad // endpoint → why the last notice did not get there, until one does
+}
+
+type pushBad struct {
+	TS  int64  `json:"ts"`
+	Why string `json:"why"`
 }
 
 // presence: a page polls every 2–5 s while in sight; a minute without one is nobody looking.
@@ -82,7 +89,7 @@ const presence = time.Minute
 func newPusher(dir string, s *store.Store) *pusher {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // one kept open is dead after a sleep or a VPN switch, and over HTTP/2 each next push would wait it out in vain
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
@@ -149,6 +156,13 @@ func (p *pusher) add(s pushSub, old string) error {
 	}
 	p.subs = append(kept, s)
 	return p.save()
+}
+
+// failed: why the last notice to each device did not get there.
+func (p *pusher) failed() map[string]pushBad {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return maps.Clone(p.bad)
 }
 
 func (p *pusher) drop(endpoint string) error {
@@ -256,7 +270,11 @@ func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 				}
 				err = p.send(s, n)
 			}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			delete(p.bad, s.Endpoint)
 			if err != nil {
+				p.bad[s.Endpoint] = pushBad{time.Now().UnixMilli(), err.Error()} // the page tells: the switch on it still says on
 				log.Printf("push: %v", err)
 			}
 		}()
