@@ -76,6 +76,9 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		moved = map[string]string{}
 	}
 	for _, r := range was {
+		if r.Raw == nil { // damaged on the disk: no words to say again
+			continue
+		}
 		if k := same(r.Entry); theirs[k] > 0 { // said again already, by this device or its twin
 			theirs[k]--
 			continue
@@ -104,7 +107,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		return nil, err
 	}
 	for i, r := range recs { // a number keeps its place in the arrival order, as the order file has it; the new ones come last
-		if i < len(was) {
+		if i < len(was) && was[i].Pos > 0 {
 			r.Pos = was[i].Pos
 			s.all[r.Pos-1] = r
 			continue

@@ -5,6 +5,7 @@ package store
 // line whole or not at all.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log"
@@ -44,6 +45,10 @@ func (s *Store) loadRooms() error {
 			return err
 		}
 		for _, f := range feeds {
+			if !journal.IsHexID(strings.TrimSuffix(filepath.Base(f), ".jsonl"), 64) { // no feed: "<key> 2.jsonl", as a copy laid over makes them
+				log.Printf("%s is no feed, left as it is", f)
+				continue
+			}
 			reads = append(reads, &feedRead{path: f, room: room})
 		}
 	}
@@ -61,15 +66,14 @@ func (s *Store) loadRooms() error {
 	wg.Wait()
 	var recs []*fold.Rec
 	for _, fr := range reads {
-		if fr.err != nil {
-			platform.Alarm("feed %s: %v; writes to it are blocked until it is fixed", fr.path, fr.err)
-		}
 		feed := make([]*fold.Rec, len(fr.lines))
 		for i, l := range fr.lines {
 			feed[i] = &fold.Rec{Line: l, Room: fr.room}
+			if l.Raw != nil { // else its line is damaged: it only keeps its number
+				recs = append(recs, feed[i])
+			}
 		}
 		fr.room.Feeds[strings.TrimSuffix(filepath.Base(fr.path), ".jsonl")] = fold.FeedHead{Head: fr.head, Recs: feed}
-		recs = append(recs, feed...)
 	}
 	// One global (lamport, author) order makes replay deterministic on every node.
 	sort.Slice(recs, func(i, j int) bool { return journal.Before(&recs[i].Entry, &recs[j].Entry) })
@@ -79,6 +83,14 @@ func (s *Store) loadRooms() error {
 		s.fold.Apply(r)
 	}
 	s.fold.RefoldGuests()
+	for _, fr := range reads { // told by the names the entries gave
+		who := s.fold.Name(strings.TrimSuffix(filepath.Base(fr.path), ".jsonl"))
+		if fr.head.Broken {
+			platform.Alarm("room %s: what %s said there cannot be read, and nothing more of theirs is taken until it can and Crew starts again: %s: %v", cmp.Or(fr.room.Name, fr.room.ID), who, fr.path, fr.err)
+		} else if fr.err != nil {
+			platform.Alarm("room %s: some of what %s said there is damaged on the disk and left out, the rest stands. Another device of yours has it whole: stop Crew, move the file away, start Crew, and it comes back from there: %s: %v", cmp.Or(fr.room.Name, fr.room.ID), who, fr.path, fr.err)
+		}
+	}
 	// Positions follow arrival, as they did before the restart: cursors held
 	// by watchers stay valid.
 	s.all = s.arrival(recs)

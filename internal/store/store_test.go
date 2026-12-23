@@ -68,38 +68,49 @@ func TestPartialTailIsCut(t *testing.T) {
 	}
 }
 
-func TestDamagedFeedRefusesWrites(t *testing.T) {
-	dir := t.TempDir()
-	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
-	b, _ := os.ReadFile(files[0])
-	os.WriteFile(files[0], []byte(strings.Replace(string(b), `"seq":2`, `"seq":7`, 1)), 0o600)
-
-	s2 := openTest(t, dir)
-	if _, err := tryPost(s2, "", "r1", "msg", fold.MsgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
-		t.Fatalf("err = %v, want damaged feed", err)
-	}
-}
-
-// The last line edited on disk keeps its chain but not its signature: it is
-// not taken in, and the feed takes no more.
-func TestTamperedLineIsRefusedAtLoad(t *testing.T) {
-	dir := t.TempDir()
-	s := openTest(t, dir)
-	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "one"})
-	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "two"})
-	files, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", s.fold.Owner.Pub+".jsonl"))
-	b, _ := os.ReadFile(files[0])
-	os.WriteFile(files[0], bytes.Replace(b, []byte(`"two"`), []byte(`"too"`), 1), 0o600)
-
-	s2 := openTest(t, dir)
-	if st, _ := s2.RoomState("r1", 100); len(st.Entries) != 1 || !strings.Contains(string(st.Entries[0].Body), "one") {
-		t.Fatalf("%d entries after a tampered line, want the one before it", len(st.Entries))
-	}
-	if _, err := tryPost(s2, "", "r1", "msg", fold.MsgBody{Text: "three"}); err == nil || !strings.Contains(err.Error(), "damaged") {
-		t.Fatalf("err = %v, want damaged feed", err)
+// A line damaged on the disk, by another program or a hand, costs itself alone: it is not taken in, the ones after it
+// stand under their numbers, the feed takes more, and all of that is so after a restart too. A peer that has the feed
+// whole takes what is new.
+func TestADamagedLineCostsItselfAlone(t *testing.T) {
+	for _, c := range []struct {
+		name, was, is, want string
+		bad                 bool // the file is kept aside: its end is cut
+	}{
+		{"in the middle", `"two"`, `"too"`, "msg:one|msg:three|msg:four", false},
+		{"no line at all", `{"text":"two"`, "\n\x00\x00{", "msg:one|msg:three|msg:four", false},
+		{"the last", `"three"`, `"tree"`, "msg:one|msg:two|msg:four", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s, peer := openTest(t, dir), openTest(t, t.TempDir())
+			for _, w := range []string{"one", "two", "three"} {
+				mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: w})
+			}
+			if _, err := peer.Ingest(allLines(s), "mac"); err != nil {
+				t.Fatal(err)
+			}
+			path := s.feedPath(s.fold.Room("r1").ID, s.fold.Owner.Pub)
+			b, _ := os.ReadFile(path)
+			if err := os.WriteFile(path, bytes.Replace(b, []byte(c.was), []byte(c.is), 1), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s2 := openTest(t, dir)
+			mustPost(t, s2, "", "r1", "msg", fold.MsgBody{Text: "four"})
+			if got := texts(s2, "r1"); got != c.want {
+				t.Fatalf("%s, want %s", got, c.want)
+			}
+			if got := texts(openTest(t, dir), "r1"); got != c.want {
+				t.Fatalf("after a restart %s, want %s", got, c.want)
+			}
+			if _, err := os.Stat(path + ".bad"); (err == nil) != c.bad {
+				t.Fatalf("the file put aside: %v", err)
+			}
+			if !c.bad {
+				if _, err := peer.Ingest(s2.FeedAfter(s.fold.Room("r1").ID, s.fold.Owner.Pub, 5, 10), "mac"); err != nil || texts(peer, "r1") != "msg:one|msg:two|msg:three|msg:four" {
+					t.Fatalf("the peer has %s: %v", texts(peer, "r1"), err)
+				}
+			}
+		})
 	}
 }
 

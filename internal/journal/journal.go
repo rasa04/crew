@@ -65,8 +65,8 @@ func (l *Line) Share() {
 	}
 }
 
-// Head is where a feed stands: its last seq and id, and whether it is
-// damaged, which blocks writes to it.
+// Head is where a feed stands: its last seq and id, and whether its file
+// cannot be read, which blocks writes to it.
 type Head struct {
 	Seq    uint64
 	ID     string
@@ -130,8 +130,12 @@ func Parse(b []byte, roomID, author string, head Head) (Line, error) {
 }
 
 // ReadFeed loads one author's feed: its entries and its head. A partial last
-// line is what a crash mid-append leaves behind, so it is cut off; any other
-// damage stops the read and marks the feed broken.
+// line is what a crash mid-append leaves behind, so it is cut off. A line
+// damaged otherwise is told as the error, and costs itself alone: the ones
+// after it each say, signed, where they stand, and an entry with no words
+// keeps its number. Damaged lines at the end, whose ids nobody says, are cut
+// off, the file as it was kept in .bad. A feed that cannot be read or cut is
+// broken.
 func ReadFeed(path, roomID string) ([]Line, Head, error) {
 	author := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
@@ -140,22 +144,31 @@ func ReadFeed(path, roomID string) ([]Line, Head, error) {
 	}
 	defer f.Close()
 	var (
-		out  []Line
-		off  int64
-		head Head
+		out       []Line
+		off, good int64 // where the read is, and where the last entry taken in ends
+		head      Head
+		damage    error
 	)
 	br := bufio.NewReaderSize(f, 64<<10)
 	for {
 		b, err := br.ReadBytes('\n')
 		if err == io.EOF {
+			if off > good {
+				if err := keepBad(path); err != nil {
+					head.Broken = true
+					return out, head, errors.Join(damage, err)
+				}
+			}
 			if len(b) > 0 {
 				log.Printf("feed %s: dropping %d-byte partial tail", path, len(b))
-				if err := f.Truncate(off); err != nil {
+			}
+			if off += int64(len(b)); off > good {
+				if err := f.Truncate(good); err != nil {
 					head.Broken = true
 					return out, head, err
 				}
 			}
-			return out, head, nil
+			return out, head, damage
 		}
 		if err != nil {
 			head.Broken = true
@@ -163,16 +176,39 @@ func ReadFeed(path, roomID string) ([]Line, Head, error) {
 		}
 		l, err := Parse(b, roomID, author, head)
 		if err != nil {
-			head.Broken = true
-			return out, head, fmt.Errorf("byte %d: %w", off, err)
+			damage = cmp.Or(damage, fmt.Errorf("byte %d: %w", off, err))
+			_, e, _ := Decode(b)
+			l, err = Parse(b, roomID, author, Head{Seq: e.Seq - 1, ID: e.Prev})
+		}
+		off += int64(len(b))
+		if err != nil || l.Seq <= head.Seq {
+			continue
+		}
+		for seq := head.Seq + 1; seq < l.Seq; seq++ {
+			out = append(out, Line{Entry: Entry{Room: roomID, Author: author, Seq: seq}})
+			if seq == l.Seq-1 {
+				out[len(out)-1].ID = l.Prev
+			}
 		}
 		l.Raw = b[:len(b)-1]
 		l.Share()
-		l.Room, l.Author, l.Prev = roomID, author, head.ID // the same words, as Parse checked: one string a feed, not three an entry
+		l.Room, l.Author = roomID, author // the same words, as Parse checked: one string a feed, not three an entry
+		if l.Prev == head.ID {
+			l.Prev = head.ID
+		}
 		out = append(out, l)
 		head = Head{Seq: l.Seq, ID: l.ID}
-		off += int64(len(b))
+		good = off
 	}
+}
+
+// keepBad puts a feed's damaged file aside before it is cut.
+func keepBad(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return platform.WriteFile(path+".bad", b)
 }
 
 // AppendLine writes a whole line or nothing: a failed write is cut back so the

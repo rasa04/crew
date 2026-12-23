@@ -58,7 +58,7 @@ func (s *Store) named(f string, carried func(room string) bool) bool {
 // deletes them. It reads the files, not the daemon, so it runs either way.
 func GC(dir string, yes bool, now time.Time) (n int, size int64, err error) {
 	used := map[string]bool{}
-	feeds, err := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
+	feeds, err := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl*")) // a damaged one's .bad too
 	if err != nil {
 		return 0, 0, err
 	}
