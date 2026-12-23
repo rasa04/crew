@@ -1042,6 +1042,17 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 		t.Fatal("joining again did not bring it back")
 	}
 	mustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "@bot welcome back"})
+	// Its turn for what it had asked for came while it was removed: joined again, it is not told of it.
+	mustPost(t, s, "", "r1", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+	tryPost(s, "bot", "r1", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
+	s.Drop("bot")
+	mustPost(t, s, "", "r1", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+	s.Join("bot")
+	backlog, sb := s.Subscribe(Filter{For: "bot"}, s.Pos())
+	s.Unsubscribe(sb)
+	if len(backlog) != 0 {
+		t.Fatalf("back in Crew, it hears %s", backlog[0].Body)
+	}
 }
 
 func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {

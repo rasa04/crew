@@ -134,6 +134,7 @@ func (s *Store) Join(name string) (string, error) {
 		delete(s.left, name)
 		if s.dropped[name] { // started again: back in Crew
 			delete(s.dropped, name)
+			delete(s.mailbox, name) // its turns came for the one that was removed
 			s.saveDropped()
 		}
 		s.mu.Unlock()
