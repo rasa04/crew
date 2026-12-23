@@ -344,7 +344,9 @@ func TestMCPTaskRemindsOpenQuestion(t *testing.T) {
 
 func TestMCPRestartKnowsJoinedAgents(t *testing.T) {
 	_, c := startTest(t)
-	call := func(m *mcpServer, tool, args string) (string, error) { return m.call(t.Context(), tool, json.RawMessage(args)) }
+	call := func(m *mcpServer, tool, args string) (string, error) {
+		return m.call(t.Context(), tool, json.RawMessage(args))
+	}
 	old := &mcpServer{c: c}
 	call(old, "join", `{"name":"sub-a","rooms":["t-2"]}`)
 	call(old, "join", `{"name":"sub-b"}`)
@@ -436,5 +438,18 @@ func TestMCPCancelledWaitLosesNoEvent(t *testing.T) {
 	m.handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":1}}}`))
 	if !strings.Contains(out.String(), "deploy now") {
 		t.Fatalf("the next wait: %s", out.String())
+	}
+}
+
+// Refused halfway, remove tells whom it removed already: the orchestrator took it for none.
+func TestMCPRemoveHalfway(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	m := &mcpServer{c: c}
+	if _, err := m.call(t.Context(), "remove", json.RawMessage(`{"names":["eva","nobody"],"as":"orchestrator"}`)); err == nil || !strings.Contains(err.Error(), "removed before it: eva") {
+		t.Fatalf("remove: %v", err)
+	}
+	if !d.Store.Left("eva") {
+		t.Fatal("eva stayed")
 	}
 }

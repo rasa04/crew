@@ -347,7 +347,7 @@ func TestArgumentTooMany(t *testing.T) {
 		expect(t, n+" ", "join", n)
 	}
 	expect(t, `"bob" is one too many`, "remove", "eva", "bob")
-	if !d.Store.Known("eva") {
+	if d.Store.Left("eva") {
 		t.Fatal("eva removed by a command that was refused")
 	}
 	expect(t, `"eva" is one too many`, "watch", "eva")

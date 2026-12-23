@@ -383,9 +383,12 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		if len(a.Names) == 0 {
 			return "", errors.New("name the agents to remove")
 		}
-		for _, n := range a.Names {
+		for i, n := range a.Names {
 			if err := m.c.Post("/api/drop", map[string]any{"name": n, "session": os.Getppid()}, nil); err != nil {
-				return "", fmt.Errorf("%s: %w", n, err)
+				if err = fmt.Errorf("%s: %w", n, err); i > 0 {
+					err = fmt.Errorf("%w; removed before it: %s", err, strings.Join(a.Names[:i], ", "))
+				}
+				return "", err
 			}
 		}
 		return "Removed from Crew: " + strings.Join(a.Names, ", ") + ".", nil
