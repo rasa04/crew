@@ -81,7 +81,6 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, m)
 	})
-	// The human removes an agent: out of every room and out of Crew, its name and look gone; not one at work.
 	// The human removes an agent — on the page, in a terminal of theirs — or the orchestrator does, its session
 	// telling: no other agent removes one.
 	mux.HandleFunc("POST /api/drop", takes(func(r *http.Request, q struct {
