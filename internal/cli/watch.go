@@ -69,17 +69,23 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 		wg.Go(func() {
 			f := f
 			f.For = n
-			err := watchCmd(c, f, func(v store.View) {
+			for {
+				err := watchCmd(c, f, func(v store.View) {
+					mu.Lock()
+					defer mu.Unlock()
+					fmt.Printf("%s\t%s\n", n, line(v))
+				})
 				mu.Lock()
-				defer mu.Unlock()
-				fmt.Printf("%s\t%s\n", n, line(v))
-			})
-			mu.Lock()
-			defer mu.Unlock()
-			if left(err) {
-				gone++
+				fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
+				if left(err) {
+					gone++
+				}
+				mu.Unlock()
+				if e := new(client.APIError); errors.As(err, &e) && e.Code < http.StatusInternalServerError {
+					return
+				}
+				time.Sleep(time.Second) // the daemon was down as it asked: its watch over, this name alone would hear nothing
 			}
-			fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)
 		})
 	}
 	wg.Wait()

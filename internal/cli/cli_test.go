@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -568,6 +569,47 @@ func TestWatchReaderSaysWhatIsHandled(t *testing.T) {
 	})
 	if err != nil || !strings.HasPrefix(out, fmt.Sprintf("eva\t%d\t", v.Pos)) || !strings.Contains(out, "fix it") {
 		t.Fatalf("%v, printed %q", err, out)
+	}
+}
+
+// One name of several whose watch failed for a passing reason listens again: the process went on for the others, so
+// nothing started it anew, and that agent alone heard nothing till its session ended.
+func TestWatchOfSeveralGoesOnForEach(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	l, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/whoami", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("for") == "bob" && asked.Add(1) == 1 {
+			w.WriteHeader(http.StatusInternalServerError)
+			io.WriteString(w, `{"error":"too many open files"}`)
+			return
+		}
+		io.WriteString(w, `{"pos":1}`)
+	})
+	listens := make(chan bool)
+	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("for") == "bob" {
+			close(listens)
+		}
+		http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(l)
+	defer srv.Close()
+	go watchFor(client.Socket(dir), "", map[string]string{"for": "eva,bob"})
+	select {
+	case <-listens:
+	case <-time.After(5 * time.Second):
+		t.Fatal("bob's watch is over, eva's goes on")
 	}
 }
 
