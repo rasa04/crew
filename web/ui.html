@@ -721,8 +721,8 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 @media (max-width: 700px) { main header h2 .htopic, #hTrack .nowTxt span { display: none; } .titles { flex: 1 1 0; } #hTrack { overflow-x: auto; scrollbar-width: none; } } /* the rail scrolls in its own column, under no button */
 @media (max-width: 700px) { /* the name keeps its width: the ticket's arrow runs in the name's line, cut with it; the rail fades where it runs on */
   body.shared main header { padding-left: 18px; } /* a shared room has no way back to keep room for */
-  #title a { display: inline; }
-  #title a svg { vertical-align: -2px; margin-left: 4px; }
+  h2#title a { display: inline; }
+  h2#title a svg { vertical-align: -2px; margin-left: 4px; }
   #hTrack { padding-right: 20px; -webkit-mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask: linear-gradient(to right, #000 calc(100% - 20px), transparent); }
 }
 .node.todo svg { opacity: .5; }

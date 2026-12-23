@@ -620,6 +620,14 @@ test('a link leads where it says, whatever its words are', async t => {
     ['https://e.com/a?comment=5 e.com/a', 'https://git.e.com/mr/7 the merge of «a task of its own»']);
 });
 
+test('on a phone a ticket\'s key that does not fit ends in dots', async t => {
+  const {d, page, go} = await crew(t);
+  d.cards.two = {ticket: 'https://e.com/browse/SETTINGS-290'};
+  await page.setViewportSize({width: 360, height: 700});
+  await go('two', 'second words');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#title a')).display), 'inline'); // a box of its own is cut with no dots
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
