@@ -716,6 +716,34 @@ func TestDroppedNamesAreNeverHalfWritten(t *testing.T) {
 	}
 }
 
+// A removed agent started again is back in Crew once that is written: unwritten (a full disk), it said it joined, and the
+// next daemon had it removed still and told it nothing.
+func TestJoinOfARemovedOneIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	if _, err := s.Join("bot"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drop("bot"); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(dir, "dropped.json")
+	os.Remove(p)
+	if err := os.Mkdir(p, 0o700); err != nil { // nothing is written over a folder
+		t.Fatal(err)
+	}
+	if _, err := s.Join("bot"); err == nil {
+		t.Error("joined, and would be removed again after a restart")
+	}
+	os.Remove(p)
+	if _, err := s.Join("bot"); err != nil {
+		t.Errorf("the join after the disk had room: %v", err)
+	}
+	if b, _ := os.ReadFile(p); strings.Contains(string(b), "bot") {
+		t.Errorf("still removed: %s", b)
+	}
+}
+
 // A key that did not reach the disk (it is full) leaves no file behind: the
 // name's next join, once there is room, found the file there and was refused
 // until the daemon restarted.

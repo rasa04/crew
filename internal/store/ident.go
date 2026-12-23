@@ -134,8 +134,12 @@ func (s *Store) Join(name string) (string, error) {
 		delete(s.left, name)
 		if s.dropped[name] { // started again: back in Crew
 			delete(s.dropped, name)
+			if err := s.saveDropped(); err != nil { // unwritten, the next daemon would have it removed, and tell it nothing
+				s.dropped[name] = true
+				s.mu.Unlock()
+				return "", err
+			}
 			delete(s.mailbox, name) // its turns came for the one that was removed
-			s.saveDropped()
 		}
 		_, had := s.heard[name]
 		s.mu.Unlock()
