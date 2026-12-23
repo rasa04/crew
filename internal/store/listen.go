@@ -97,7 +97,9 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 				kept = append(kept, v)
 			}
 		}
-		s.mailbox[f.For] = kept
+		if s.mailbox[f.For] = kept; len(kept) == 0 { // every name that ever listened, each loop's too, would stay in waits.json
+			delete(s.mailbox, f.For)
+		}
 	}
 	ch := make(chan View, 256)
 	sb := &Sub{C: ch, f: f, ch: ch}

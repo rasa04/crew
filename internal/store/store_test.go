@@ -1366,6 +1366,23 @@ func TestTurnsOverARestart(t *testing.T) {
 	})
 }
 
+// A name with nothing waiting for it takes no place in waits.json, written every ten seconds: loops come and go by the thousand.
+func TestAnEmptyMailboxIsNotKept(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "waits.json"), []byte(`{"Mailbox":{"mr-1":null}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := openTest(t, dir)
+	_, sb := s.Subscribe(Filter{For: "mr-2"}, 0)
+	s.Unsubscribe(sb)
+	if err := s.SaveWaits(); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "waits.json")); !bytes.Contains(b, []byte(`"Mailbox":{}`)) {
+		t.Fatalf("kept: %s", b)
+	}
+}
+
 // A line kept in waits.json before lines were synced joins the synced one,
 // in its order, on the restart that brings the new build.
 func TestLeaseLineFromAnOlderWaitsFile(t *testing.T) {

@@ -271,6 +271,7 @@ func (s *Store) KeepWaits(ctx context.Context, every time.Duration) {
 func (s *Store) loadWaits() {
 	var w waits
 	platform.LoadJSON(filepath.Join(s.dir, "waits.json"), &w)
+	maps.DeleteFunc(w.Mailbox, func(_ string, vs []View) bool { return len(vs) == 0 }) // an older Crew wrote these too
 	maps.Copy(s.mailbox, w.Mailbox)
 	maps.Copy(s.heard, w.Heard)
 	maps.Copy(s.heardAt, w.HeardAt)
