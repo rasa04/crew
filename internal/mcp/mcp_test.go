@@ -404,7 +404,7 @@ func TestMCPRefusesAnArgumentItDoesNotTake(t *testing.T) {
 	d, c := startTest(t)
 	m := &mcpServer{c: c}
 	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
-	if _, err := m.call(t.Context(), "lease", json.RawMessage(`{"room":"r","resource":"main4","as":"a1"}`)); err == nil || !strings.Contains(err.Error(), `takes no "resource"`) || !strings.Contains(err.Error(), "res, room, ttl_minutes") {
+	if _, err := m.call(t.Context(), "lease", json.RawMessage(`{"room":"r","stand":"main4","as":"a1"}`)); err == nil || !strings.Contains(err.Error(), `takes no "stand"`) || !strings.Contains(err.Error(), "res, room, ttl_minutes") {
 		t.Fatalf("lease: %v", err)
 	}
 	if rs := d.Store.Rooms(); len(rs) != 0 {
@@ -468,5 +468,40 @@ func TestMCPWaitOnARoomByItsTitle(t *testing.T) {
 		if got, err := m.call(t.Context(), "wait", json.RawMessage(args)); err != nil || got != "nothing new" {
 			t.Fatalf("read already, yet %s: %q %v", args, got, err)
 		}
+	}
+}
+
+// An agent whose harness keeps the schemas out of its prompt guesses: card with fields for set was taken for a look at
+// the card, and what it waits for was never written there; "to": "rasa" was refused with the words of Go's decoder.
+func TestMCPArgumentsAsAgentsGuessThem(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a1"}`))
+	m.call(t.Context(), "join", json.RawMessage(`{"name":"a2"}`))
+	for _, x := range []struct{ tool, args, want string }{
+		{"send", `{"room":"r","text":"hi","to":"a2","as":"a1"}`, "a1 → a2: hi"},
+		{"send", `{"room":"r","text":"both","to":"a2, alice","as":"a1"}`, "→ a2, alice: both"},
+		{"send", `{"room":"r","text":"both","to":"[\"a2\",\"alice\"]","as":"a1"}`, "→ a2, alice: both"},
+		{"card", `{"room":"r","fields":"{\"wait\": \"alice: push it\"}","as":"a1"}`, "alice: push it"},
+		{"card", `{"room":"r","fields":{"note":"n1"},"as":"a1"}`, "n1"},
+		{"ask", `{"room":"r","question":"push?","options":"yes, all of it","to":"alice","as":"a1"}`, "push? [yes, all of it]"},
+		{"ask", `{"room":"r","question":"push?","text":"pull?","to":"alice","as":"a1"}`, `ask takes no "question"`},
+		{"lease", `{"room":"r","resource":"main4","ttl_minutes":"5","as":"a1"}`, "took main4"},
+		{"release", `{"room":"r","resource":"main4","as":"a1"}`, "released main4"},
+		{"task", `{"room":"r","status":"working","text":"build","as":"a1"}`, "working"},
+		{"read", `{"room":"r","n":"lots","as":"a1"}`, `n is number, not "lots"`},
+		{"read", `{"room":"r","since":"14:28","as":"a1"}`, `read takes no "since"`},
+		{"send", `{"room":"r","text":"hi","to":null,"thread":null,"as":"a1"}`, "a1: hi"},
+	} {
+		got, err := m.call(t.Context(), x.tool, json.RawMessage(x.args))
+		if err != nil {
+			got = err.Error()
+		}
+		if !strings.Contains(got, x.want) {
+			t.Errorf("%s %s: %q, want %q in it", x.tool, x.args, got, x.want)
+		}
+	}
+	if w := d.Store.Card("r", "wait"); w != "alice: push it" {
+		t.Errorf("the card's wait: %q", w)
 	}
 }

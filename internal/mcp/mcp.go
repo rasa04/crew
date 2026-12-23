@@ -323,20 +323,65 @@ func (m *mcpServer) listen(name string, pos uint64) *waiter {
 	return m.names[name]
 }
 
+// guessed: what agents call a tool's argument when their harness left its schema out of the prompt, where the guess
+// means one thing.
+var guessed = map[string]map[string]string{
+	"answer":  {"id": "ask", "answer": "text"},
+	"ask":     {"question": "text"},
+	"card":    {"fields": "set"},
+	"lease":   {"resource": "res"},
+	"read":    {"n": "limit", "last": "limit"},
+	"release": {"resource": "res"},
+	"task":    {"status": "state"},
+	"wait":    {"timeout": "timeout_seconds"},
+}
+
+// fit gives a call's arguments as the tool's schema has them: a guessed name made the real one, a list, a number or an
+// object sent as a string ("rasa" for ["rasa"]) read as what it is. One the tool does not take is told, not dropped:
+// lease with resource for res leased the room's name, and main4 was free.
+func fit(name string, given map[string]json.RawMessage) (map[string]json.RawMessage, error) {
+	takes := tools[slices.IndexFunc(tools, func(t tool) bool { return t.Name == name })].InputSchema["properties"].(map[string]any)
+	out := map[string]json.RawMessage{}
+	for _, k := range slices.Sorted(maps.Keys(given)) {
+		v, arg := given[k], k
+		if g := guessed[name][k]; g != "" && given[g] == nil {
+			arg = g
+		}
+		p, _ := takes[arg].(map[string]any)
+		if p == nil && k != "as" { // as goes with every call, as the instructions say
+			return nil, fmt.Errorf("%s takes no %q, so nothing was done; it takes %s", name, k, strings.Join(slices.Sorted(maps.Keys(takes)), ", "))
+		}
+		var s string
+		if p != nil && p["type"] != "string" && v[0] == '"' && json.Unmarshal(v, &s) == nil {
+			if p["type"] != "array" || strings.HasPrefix(strings.TrimSpace(s), "[") {
+				if v = json.RawMessage(s); !json.Valid(v) {
+					return nil, fmt.Errorf("%s: %s is %s, not %q", name, k, p["type"], s)
+				}
+			} else if arg == "files" || arg == "options" { // a comma may be in one
+				v, _ = json.Marshal([]string{s})
+			} else {
+				v, _ = json.Marshal(strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }))
+			}
+		}
+		out[arg] = v
+	}
+	return out, nil
+}
+
 func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) (string, error) {
 	var a toolArgs
 	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &a); err != nil {
-			return "", fmt.Errorf("bad arguments: %w", err)
-		}
-		// One it does not take is told, not dropped: lease with resource for res leased the room's name, and main4 was free.
 		var given map[string]json.RawMessage
-		json.Unmarshal(raw, &given)
-		takes := tools[slices.IndexFunc(tools, func(t tool) bool { return t.Name == name })].InputSchema["properties"].(map[string]any)
-		for _, k := range slices.Sorted(maps.Keys(given)) {
-			if takes[k] == nil && k != "as" { // as goes with every call, as the instructions say
-				return "", fmt.Errorf("%s takes no %q, so nothing was done; it takes %s", name, k, strings.Join(slices.Sorted(maps.Keys(takes)), ", "))
+		err := json.Unmarshal(raw, &given)
+		if err == nil {
+			if given, err = fit(name, given); err != nil {
+				return "", err
 			}
+			raw, _ = json.Marshal(given)
+			err = json.Unmarshal(raw, &a)
+		}
+		if err != nil {
+			return "", fmt.Errorf("bad arguments: %w", err)
 		}
 	}
 	var me string
