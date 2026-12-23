@@ -3067,7 +3067,8 @@ seenMe ||= {};
 // Another tab of this browser read a room, pinned one or folded a folder: taken here as well, or this tab's next write
 // would put the old back. A read mark only grows; drawn only when it did, or two tabs would answer each other for good.
 addEventListener('storage', e => {
-  const k = (e.key || '').replace(/^crew\./, ''), v = prefs.get(k), marks = {seen, seenMe, threadSeen}[k];
+  const k = (e.key || '').replace(/^crew\./, ''), marks = {seen, seenMe, threadSeen}[k];
+  const v = marks ? JSON.parse(e.newValue) : prefs.get(k); // marks as that tab wrote them: one event draws both tabs, and by now this one has often written its own over them
   if (!v) return;
   if (marks) {
     const more = Object.keys(v).filter(n => !(marks[n] >= v[n]));

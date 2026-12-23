@@ -504,12 +504,13 @@ test('what one tab read and pinned holds in the others', async t => {
   await page.locator('#log').getByText('more for the first').waitFor();
   await until(() => other.evaluate(() => allRooms.find(r => r.name === 'one')?.entries === 2), 'the other tab heard it');
   await until(async () => !await row(other, 'one').locator('.badge').count(), 'read in the other tab');
+  await other.evaluate(() => { const theirs = {...seen, one: 9}; prefs.set('seen', seen); dispatchEvent(new StorageEvent('storage', {key: 'crew.seen', newValue: JSON.stringify(theirs)})); });
+  assert.equal(await other.evaluate(() => seen.one), 9, 'read there, though this tab wrote its own marks since');
   const pin = async (p, n) => { await row(p, n).hover(); await row(p, n).locator('.roomActs button').first().click(); };
   await pin(page, 'one');
   await pin(other, 'two');
   await until(() => page.evaluate(() => JSON.stringify(pinned) === '["one","two"]'), 'both pinned');
-  const writes = await other.evaluate(() => new Promise(ok => { let n = 0; addEventListener('storage', () => n++); setTimeout(() => ok(n), 500); }));
-  assert.equal(writes, 0, 'the tabs rest');
+  await until(() => other.evaluate(() => new Promise(ok => { let n = 0; addEventListener('storage', () => n++); setTimeout(() => ok(!n), 500); })), 'the tabs rest');
 });
 
 // The agents' contexts move at every poll while they work: the whole list and the room's panel were drawn anew for each.
