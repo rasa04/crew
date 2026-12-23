@@ -156,6 +156,42 @@ func TestUpWhileTheLastCloses(t *testing.T) {
 	}
 }
 
+// A port another program holds is said at once: chromium took ::1 in its place, up told of 20 s without an answer, and
+// the profile stood locked for 3 h.
+func TestUpOnATakenPort(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	defer srv.Close()
+	port := srv.URL[strings.LastIndex(srv.URL, ":")+1:]
+	if _, err := Up(t.TempDir(), "t", port); err == nil || !strings.Contains(err.Error(), "--port "+port+":") {
+		t.Errorf("up on a taken port: %v", err)
+	}
+}
+
+// A browser that hung answers nothing, yet down closes it: its keeper holds the profile, and no other starts there.
+func TestDownClosesOneThatDoesNotAnswer(t *testing.T) {
+	home := t.TempDir()
+	dir := profileDir(home, "t")
+	os.MkdirAll(dir, 0o700)
+	keeper, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := make(chan bool, 1)
+	go func() {
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+			if _, err := os.Stat(filepath.Join(dir, "stop")); err == nil {
+				told <- true
+				break
+			}
+		}
+		keeper.Close()
+		close(told)
+	}()
+	if err := Down(home, "t"); err != nil || !<-told {
+		t.Errorf("down told its keeper nothing: %v", err)
+	}
+}
+
 // Playwright is one for all profiles: agents that ask at once, on a new Crew or a new version of it, install it once.
 func TestEnsureInstallsOnce(t *testing.T) {
 	if runtime.GOOS == "windows" {

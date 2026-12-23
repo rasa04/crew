@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -169,6 +170,13 @@ func Up(home, name, port string) (int, error) {
 		}
 		return p, nil
 	}
+	if port != "" { // chromium says nothing of a port that is taken: it listens on ::1, where no one asks it
+		l, err := net.Listen("tcp4", "127.0.0.1:"+port)
+		if err != nil {
+			return 0, fmt.Errorf("--port %s: %w; give another, or none", port, err)
+		}
+		l.Close()
+	}
 	if _, err := Ensure(home); err != nil {
 		return 0, err
 	}
@@ -198,7 +206,7 @@ func Up(home, name, port string) (int, error) {
 		}
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "host.log"))
-	return 0, fmt.Errorf("the browser of profile %s did not answer in 20 s: %s", name, strings.TrimSpace(string(b)))
+	return 0, fmt.Errorf("the browser of profile %s did not answer in 20 s: crew browser down --profile %s, then again. %s", name, name, strings.TrimSpace(string(b)))
 }
 
 // host keeps the browser: one per profile (its lock), closed at a stop, after idle() unused, with its own end.
@@ -293,7 +301,14 @@ func setArgs(home, name string, args []string) error {
 // Down closes the profile's browser.
 func Down(home, name string) error {
 	dir := profileDir(home, name)
-	if alive(dir) == 0 {
+	closed := func() bool { // one that hung answers no more, and its keeper holds the profile all the same
+		lock, err := platform.LockFile(filepath.Join(dir, "host.lock"))
+		if err == nil {
+			lock.Close()
+		}
+		return alive(dir) == 0 && !errors.Is(err, platform.ErrLocked)
+	}
+	if closed() {
 		fmt.Printf("profile %s: no browser up\n", name)
 		return nil
 	}
@@ -301,12 +316,12 @@ func Down(home, name string) error {
 		return err
 	}
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
-		if alive(dir) == 0 {
+		if closed() {
 			fmt.Printf("profile %s: browser closed\n", name)
 			return nil
 		}
 	}
-	return fmt.Errorf("profile %s: the browser still answers after 10 s", name)
+	return fmt.Errorf("profile %s: the browser is still up after 10 s", name)
 }
 
 func ls(home string) error {
