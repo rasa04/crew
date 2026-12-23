@@ -123,6 +123,9 @@ func Start(dir string) (*Daemon, error) {
 	ln, err := net.Listen("unix", d.sock)
 	if err != nil {
 		lock.Close()
+		if len(d.sock) > 100 {
+			err = fmt.Errorf("%w: a unix socket's path fits about 100 bytes, this one is %d; set CREW_HOME to a shorter folder", err, len(d.sock))
+		}
 		return nil, err
 	}
 	os.Chmod(d.sock, 0o600)

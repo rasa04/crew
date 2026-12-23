@@ -6,6 +6,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,6 +53,9 @@ func TestCommandSaysWhyTheDaemonDidNotStart(t *testing.T) {
 	if d := time.Since(at); d > 10*time.Second {
 		t.Fatalf("told after %v", d)
 	}
+	long := filepath.Join(dir, strings.Repeat("x", 100))
+	t.Setenv("CREW_HOME", long)
+	expect(t, "set CREW_HOME to a shorter folder", "rooms")
 }
 
 // crew stop with no daemon up starts none, whose loops would run.
