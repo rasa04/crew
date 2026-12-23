@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -99,9 +100,22 @@ func TestGCKeepsWhatIsNamedOrYoung(t *testing.T) {
 	if n, _, err := GC(s.dir, true, time.Now()); err != nil || n != 1 || blob.Has(s.dir, old) {
 		t.Fatalf("gc --yes: %d files, %v; want old.txt gone", n, err)
 	}
+	// Settings set aside as unreadable keep their pictures; a feed that cannot be read leaves unknown what it names.
+	os.Rename(fold.PeoplePath(s.dir), fold.PeoplePath(s.dir)+".bad")
+	if n, _, err := GC(s.dir, true, time.Now()); err != nil || n != 0 {
+		t.Fatalf("the avatar of a people.json set aside: %d files gone, %v", n, err)
+	}
+	os.Chtimes(blob.Path(s.dir, young), dayAgo, dayAgo)
+	os.MkdirAll(filepath.Join(s.dir, "rooms", "r", "x.jsonl"), 0o700)
+	if n, _, err := GC(s.dir, true, time.Now()); err == nil || n != 0 {
+		t.Fatalf("with a feed that cannot be read: %d files gone, %v", n, err)
+	}
 	for _, f := range []string{named, avatar, again, young} {
 		if !blob.Has(s.dir, f) {
 			t.Fatalf("%s went", f)
 		}
+	}
+	if n, _, err := GC(t.TempDir(), true, time.Now()); err != nil || n != 0 {
+		t.Fatalf("a Crew with no files yet: %d, %v", n, err)
 	}
 }
