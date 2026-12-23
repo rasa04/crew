@@ -379,12 +379,17 @@ func (l *Loops) launch(lr *loopRun) {
 	lr.stop, lr.gone = stop, make(chan struct{})
 	l.m[lr.Name] = lr
 	// Subscribed before it runs, so a message right after the start is heard;
-	// so is one that came past its last run as the daemon went down.
-	f, after := store.Filter{For: lr.Name, Room: lr.Room}, l.s.Pos()
+	// so is one that came past its last run as the daemon went down. What comes
+	// from here on is heard whatever its date: another device may bring late
+	// what was said on it before that run.
+	f := store.Filter{For: lr.Name, Room: lr.Room}
+	missed, sb := l.s.Subscribe(f, l.s.Pos())
 	if lr.Ran > 0 {
-		f.Since, after = lr.Ran, 0
+		f.Since = lr.Ran
+		past, gone := l.s.Subscribe(f, 0)
+		l.s.Unsubscribe(gone)
+		missed = append(missed, past...)
 	}
-	missed, sb := l.s.Subscribe(f, after)
 	l.running.Go(func() { l.run(ctx, lr, sb, missed); close(lr.gone) })
 }
 

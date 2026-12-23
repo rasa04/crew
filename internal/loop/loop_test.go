@@ -925,3 +925,39 @@ func TestLoopErrorReason(t *testing.T) {
 		}
 	}
 }
+
+// A stop said on another device before the loop's last run, brought here only
+// after the daemon started again, stops the loop all the same.
+func TestLoopHearsWhatAnotherDeviceBringsLate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s, other := storetest.Open(t, dir), storetest.Open(t, t.TempDir()) // the same person's laptop
+	s.AddDevice(other.OwnerKey())
+	other.AddDevice(s.OwnerKey())
+	ctx, down := context.WithCancel(t.Context())
+	l, err := open(t, ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.Ingest(storetest.Lines(s), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, other, "", "r", "msg", fold.MsgBody{Text: "@ci stop"})
+	time.Sleep(5 * time.Millisecond) // the run that follows is dated after it
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	storetest.Eventually(t, "a run after the stop was said", func() bool { return l.List()[0].Idle == 2 })
+	down()
+	l.Wait(5 * time.Second)
+	if l, err = open(t, t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Ingest(storetest.Lines(other), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	waitGone(t, l)
+}
