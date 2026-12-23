@@ -4,6 +4,7 @@ package store
 // watch picks up, and notices, which are no entries.
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"slices"
@@ -246,13 +247,29 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 	}
 	switch r.Kind {
 	case "msg", "ask":
-		if !slices.Contains(r.To, f.For) && !s.fold.Meant(r.To, me) && !(slices.Contains(r.To, "all") && s.oneOfAll(r, me)) {
+		named := slices.Contains(r.To, f.For) || s.fold.Meant(r.To, me)
+		if !(named && !s.namesake(r.Author, f.For, me)) && !(slices.Contains(r.To, "all") && s.oneOfAll(r, me)) {
 			return false
 		}
 		return !r.Room.Muted[me] || s.fold.SameHuman(r.Author, s.fold.OwnerOf[me])
 	case "answer":
 		a := r.Room.Answers[r.ID] // an answer the fold dropped wakes no one
 		return a != nil && s.fold.SameHuman(a.Author, me)
+	}
+	return false
+}
+
+// namesake: me, an agent of this device, has one of its name on the author's device, another of this person's: words
+// said there to that name are for that one.
+func (s *Store) namesake(author, name, me string) bool {
+	home := cmp.Or(s.fold.OwnerOf[author], author)
+	if !s.fold.Devices[home] || s.fold.Kinds[me] != "agent" {
+		return false
+	}
+	for pub, n := range s.fold.Names {
+		if n == name && s.fold.OwnerOf[pub] == home {
+			return true
+		}
 	}
 	return false
 }

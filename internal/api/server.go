@@ -374,12 +374,9 @@ func setUpPipeline(st *store.Store, f flow.Flow) {
 	}
 }
 
-// staleAge, sweepHour: each night past sweepHour, local time, the daemon removes the agents idle for staleAge
-// (Store.Stale), as the human would on the page; a Mac asleep then sweeps as it wakes.
-const (
-	staleAge  = 72 * time.Hour
-	sweepHour = 4
-)
+// sweepHour: each night past it, local time, the daemon removes the agents idle for store.StaleAge (Store.Stale), as
+// the human would on the page; a Mac asleep then sweeps as it wakes.
+const sweepHour = 4
 
 func (d *Daemon) sweepNightly(ctx context.Context) {
 	var done string // the day swept
@@ -394,11 +391,11 @@ func (d *Daemon) sweepNightly(ctx context.Context) {
 			if day := now.Format(time.DateOnly); now.Hour() >= sweepHour && day != done {
 				done = day
 				trimLog(filepath.Join(d.Dir, "crew.log")) // a daemon that runs for months never comes by Serve's
-				for _, n := range d.Store.Stale(staleAge) {
+				for _, n := range d.Store.Stale(store.StaleAge) {
 					if _, err := d.dropAgent(n); err != nil {
 						log.Printf("sweep: %s: %v", n, err)
 					} else {
-						log.Printf("sweep: %s removed, idle for %v", n, staleAge)
+						log.Printf("sweep: %s removed, idle for %v", n, store.StaleAge)
 					}
 				}
 			}

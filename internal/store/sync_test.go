@@ -277,6 +277,65 @@ func TestJoinRefusesAnotherDevicesName(t *testing.T) {
 	}
 }
 
+// A lost device's agents do not hold their names for good: the orchestrator, the one name a session joins under, is
+// each device's own, and another agent's is free once it is silent as long as the nightly sweep lets one be. Words to a
+// name two devices have are for the one on their author's.
+func TestALostDevicesNamesAreTakenAgain(t *testing.T) {
+	mac := openTest(t, t.TempDir())
+	pc := pcOf(t, mac)
+	hears := func(s *Store, name, text string) bool {
+		t.Helper()
+		backlog, sb := s.Subscribe(Filter{For: name}, 0)
+		s.Unsubscribe(sb)
+		return slices.ContainsFunc(backlog, func(v View) bool { return strings.Contains(string(v.Body), text) })
+	}
+	swap := func() {
+		t.Helper()
+		for from, to := range map[*Store]*Store{mac: pc, pc: mac} {
+			for range 2 { // the human's feed says who the agents are
+				if _, err := to.Ingest(allLines(from), "peer"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	for _, n := range []string{Orchestrator, "auditor"} {
+		if _, err := pc.Join(n); err != nil {
+			t.Fatal(err)
+		}
+		mustPost(t, pc, n, "r", "msg", fold.MsgBody{Text: "hi"})
+	}
+	swap()
+	if _, err := mac.Join(Orchestrator); err != nil {
+		t.Fatalf("no session joins on a second device: %v", err)
+	}
+	if _, err := mac.Join("auditor"); err == nil || !strings.Contains(err.Error(), "silent for 3 days") {
+		t.Fatalf("joined under a name another device's agent uses now: %v", err)
+	}
+	mac.now = func() time.Time { return time.Now().Add(StaleAge + time.Minute) }
+	if _, err := mac.Join("auditor"); err != nil {
+		t.Fatalf("a lost device's agent holds its name: %v", err)
+	}
+	mac.now = time.Now
+	for _, n := range []string{Orchestrator, "auditor"} {
+		mustPost(t, mac, n, "r", "msg", fold.MsgBody{Text: "here too"})
+		mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "from the mac to " + n, To: []string{n}})
+		mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "from the pc to " + n, To: []string{n}})
+	}
+	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "to everyone", To: []string{"all"}})
+	swap()
+	for _, n := range []string{Orchestrator, "auditor"} {
+		for _, d := range []struct {
+			s          *Store
+			own, other string
+		}{{mac, "from the mac to " + n, "from the pc to " + n}, {pc, "from the pc to " + n, "from the mac to " + n}} {
+			if !hears(d.s, n, d.own) || hears(d.s, n, d.other) || !hears(d.s, n, "to everyone") {
+				t.Errorf("%s of %s hears its own device's words %v, the other's %v, those to all %v", n, d.s.Owner(), hears(d.s, n, d.own), hears(d.s, n, d.other), hears(d.s, n, "to everyone"))
+			}
+		}
+	}
+}
+
 func TestIngestDistrustsStrangersAndWildClocks(t *testing.T) {
 	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
 	// b is not one of a's devices: its member entries name nobody, so its

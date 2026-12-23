@@ -352,8 +352,14 @@ func (s *Store) join(name, kind string) (string, error) {
 		return "", fmt.Errorf("%q is Crew's own word; pick another name", name)
 	}
 	for pub, n := range s.fold.Names {
-		if n == name && s.fold.OwnerOf[pub] != s.fold.Owner.Pub && !(name == Orchestrator && s.fold.Other[pub]) { // a host's orchestrator leaves the guest's Crew its own: a session joins under no other name
-			return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
+		if n == name && s.fold.OwnerOf[pub] != s.fold.Owner.Pub && name != Orchestrator { // each Crew has its own orchestrator: a session joins under no other name
+			// A lost device's agents would hold their names for good: the ones its orchestrator starts, a plugin's roles among them.
+			if kind != "agent" || s.fold.Kinds[pub] != "agent" || !s.fold.Devices[s.fold.OwnerOf[pub]] {
+				return "", fmt.Errorf("%q is taken by a participant on another device; pick another name", name)
+			}
+			if free := time.UnixMilli(s.lastSign()[name]).Add(StaleAge); s.now().Before(free) {
+				return "", fmt.Errorf("%q is taken by an agent on another device of yours, and free once that one is silent for %d days, %s; pick another name", name, StaleAge/(24*time.Hour), free.Format("01-02 15:04"))
+			}
 		}
 		if n != name && strings.EqualFold(n, name) { // one key file on a disk that ignores case
 			return "", fmt.Errorf("%q differs from %s only by case: join as %s", name, n, n)
@@ -437,13 +443,12 @@ func (s *Store) KindOf(name string) string {
 	return s.fold.Kinds[s.fold.PubOf(name)]
 }
 
-// Stale: the agents of this device idle for longer than age — nobody listens for them now, none read for them, they
-// wrote nothing and joined no room in that time — and responsible for no room still open: the nightly sweep removes
-// them, as the human would one by one. The orchestrator is never one.
-func (s *Store) Stale(age time.Duration) []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cut := s.now().Add(-age).UnixMilli()
+// StaleAge: an agent idle for longer is out of Crew: the nightly sweep of its device removes it (Stale), and another
+// device of this person's may give its name to one of its own.
+const StaleAge = 72 * time.Hour
+
+// lastSign: when each name last wrote or joined a room.
+func (s *Store) lastSign() map[string]int64 {
 	last := map[string]int64{}
 	for _, r := range s.all {
 		n := s.fold.Names[r.Author]
@@ -457,6 +462,17 @@ func (s *Store) Stale(age time.Duration) []string {
 			last[n] = r.TS
 		}
 	}
+	return last
+}
+
+// Stale: the agents of this device idle for longer than age — nobody listens for them now, none read for them, they
+// wrote nothing and joined no room in that time — and responsible for no room still open: the nightly sweep removes
+// them, as the human would one by one. The orchestrator is never one.
+func (s *Store) Stale(age time.Duration) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cut := s.now().Add(-age).UnixMilli()
+	last := s.lastSign()
 	held := map[string]bool{}
 	for _, r := range s.fold.Rooms {
 		if n := r.Card["responsible"].Val; r.Name != "" && n != "" && !s.away(r) {
