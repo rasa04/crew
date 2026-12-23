@@ -1,0 +1,106 @@
+//go:build darwin
+
+// Package scripts tests ship.sh on a go, a launchctl and a daemon of its own: nothing of this machine's Crew is touched.
+package scripts
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The stand-ins. The daemon is the file $HOME/.crew/daemon, which names the build that answers; a sleep is a second
+// that takes no time: the kickstart's plan says at which of them the old daemon goes (DIES) and the new one is up (UP).
+var stubs = map[string]string{
+	"go": `[[ $1 == build ]] || exit 0
+n=$(($(cat "$W/builds" 2>/dev/null || echo 0) + 1)); echo $n > "$W/builds"
+cat > "$3" <<EOF
+#!/bin/bash
+# build $n
+[[ \$1 == rooms ]] || exit 0
+for ((i = 0; i < 15; i++)); do # as a command waits 15 s for a managed daemon
+  [[ -e \$HOME/.crew/daemon ]] && { echo "build$n asked, \$(cat \$HOME/.crew/daemon) answered" >> \$W/log; exit 0; }
+  sleep 1
+done
+exit 1
+EOF
+chmod +x "$3"`,
+	"launchctl": `[[ -z ${NOKICK:-} ]] || { echo "Could not find service" >&2; exit 113; }
+echo 0 > "$W/ticks"; echo "${DIES:-0} ${UP:-1} $(sed -n 's/^# build //p' "$HOME/.local/bin/crew")" > "$W/plan"
+[[ ${DIES:-0} != 0 ]] || rm -f "$HOME/.crew/daemon" "$HOME/.crew/crew.sock"`,
+	"sleep": `[[ -e $W/plan ]] || exit 0
+read -r dies up build < "$W/plan"
+t=$(($(cat "$W/ticks") + 1)); echo $t > "$W/ticks"
+[[ $t != "$dies" ]] || rm -f "$HOME/.crew/daemon" "$HOME/.crew/crew.sock"
+[[ $t != "$up" ]] || { echo "build$build" > "$HOME/.crew/daemon"; rm -f "$HOME/.crew/crew.sock"; : > "$HOME/.crew/crew.sock"; }`,
+}
+
+type world struct {
+	t    *testing.T
+	home string
+	env  []string
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	w := t.TempDir()
+	for _, d := range []string{"bin", "home/.local/bin", "home/.crew", "tmp"} {
+		if err := os.MkdirAll(filepath.Join(w, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, body := range stubs {
+		if err := os.WriteFile(filepath.Join(w, "bin", name), []byte("#!/bin/bash\n"+body+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &world{t, filepath.Join(w, "home"), append(os.Environ(), "W="+w, "HOME="+filepath.Join(w, "home"), "TMPDIR="+filepath.Join(w, "tmp"),
+		"PATH="+filepath.Join(w, "bin")+":"+os.Getenv("PATH"), "CREW_HOME=")}
+}
+
+// ship runs the script once: what it said, and whether it failed.
+func (w *world) ship(env ...string) (string, bool) {
+	cmd := exec.Command("bash", "ship.sh", "--no-tests")
+	cmd.Env = append(w.env, env...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err != nil
+}
+
+func (w *world) read(path string) string {
+	b, _ := os.ReadFile(filepath.Join(w.home, path))
+	return string(b)
+}
+
+// kickstart -k does not wait, and the daemon it stops answers until its loops' runs end: the script asked that one,
+// said the build had landed, and the new daemon had never started.
+func TestShipAsksTheNewDaemonNotTheOneItStops(t *testing.T) {
+	w := newWorld(t)
+	if out, failed := w.ship(); failed {
+		t.Fatalf("the first build: %s", out)
+	}
+	out, failed := w.ship("DIES=2", "UP=never")
+	if !failed || !strings.Contains(out, "the new daemon does not answer; the one before: mv ") {
+		t.Fatalf("a build that never started, the old daemon answering 2 s more: failed %v\n%s", failed, out)
+	}
+}
+
+// launchd starts a replaced binary 10 s after its first spawn fails, past the old daemon's last seconds: a command's 15 s
+// were over, and a build that landed was called one that does not answer.
+func TestShipWaitsForADaemonThatIsLate(t *testing.T) {
+	w := newWorld(t)
+	w.ship()
+	if out, failed := w.ship("DIES=5", "UP=17"); failed || !strings.Contains(w.read("../log"), "build2 asked, build2 answered") {
+		t.Fatalf("the new daemon up 17 s after the kickstart: failed %v\n%s", failed, out)
+	}
+}
+
+// A restart launchd refused leaves the new binary in place: the script says how to go back, as when the daemon is silent.
+func TestShipSaysHowToGoBackWhenLaunchdRefuses(t *testing.T) {
+	w := newWorld(t)
+	w.ship()
+	if out, failed := w.ship("NOKICK=1"); !failed || !strings.Contains(out, "the one before: mv ") {
+		t.Fatalf("failed %v\n%s", failed, out)
+	}
+}

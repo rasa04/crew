@@ -36,6 +36,7 @@ fi
 
 bin=$HOME/.local/bin/crew
 agent=gui/$(id -u)/lab.crew.daemon
+sock=${CREW_HOME:-$HOME/.crew}/crew.sock
 logs=$(mktemp -d)
 
 step() {
@@ -59,15 +60,28 @@ if ((tests)); then
   check beholder mods/beholder node --test index.test.mjs
 fi
 
+bound() { stat -f %i "$sock" 2>/dev/null || true; } # the socket is made anew by each daemon that starts
+failed() {
+  echo "$1; the one before: mv $bin.old $bin && launchctl kickstart -k $agent" >&2
+  exit 1
+}
+
 step go build -o "$bin.new" ./cmd/crew
 [[ ! -e $bin ]] || step cp "$bin" "$bin.old"
 step mv "$bin.new" "$bin"
-step launchctl kickstart -k "$agent"
-echo "+ $bin rooms" # waits for the daemon to answer
-((dry)) || "$bin" rooms >/dev/null || {
-  echo "the new daemon does not answer; the one before: mv $bin.old $bin && launchctl kickstart -k $agent" >&2
-  exit 1
-}
+was=$(bound)
+step launchctl kickstart -k "$agent" || failed "launchd did not restart the daemon"
+# kickstart does not wait: the daemon it stops answers for seconds more, and launchd starts the next one 10 s after
+# a spawn that failed, as the first spawn of a replaced binary does. Only a socket made since is the new daemon's.
+echo "+ $bin rooms"
+if ((!dry)); then
+  for ((i = 0; i < 30; i++)); do
+    now=$(bound)
+    [[ -z $now || $now == "$was" ]] || break
+    sleep 1
+  done
+  ((i < 30)) && "$bin" rooms >/dev/null || failed "the new daemon does not answer"
+fi
 
 if ((${#paths[@]})); then
   step git add -- "${paths[@]}"
