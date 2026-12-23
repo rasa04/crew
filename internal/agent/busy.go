@@ -575,11 +575,14 @@ func (b *Busy) Save(path string) error {
 
 // Load takes back what Save kept, and has each change written there soon
 // after; what ran out meanwhile List drops, a transcript deleted meanwhile
-// Load does.
+// Load does, its agent's context with it.
 func (b *Busy) Load(path string) {
 	var v busySaved
 	err := platform.LoadJSON(path, &v)
 	maps.DeleteFunc(v.Paths, func(_, p string) bool { _, err := os.Stat(p); return err != nil })
+	maps.DeleteFunc(v.Ctx, func(n string, _ ContextUse) bool { // the page is sent them all every two seconds
+		return v.Paths[n] == "" && v.Until[n] <= time.Now().UnixMilli()
+	})
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.file = path

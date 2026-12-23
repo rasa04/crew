@@ -25,12 +25,13 @@ func TestBusyComesAndGoes(t *testing.T) {
 	os.WriteFile(tr, nil, 0o600)
 	b.SetTranscript("a", tr)
 	b.SetTranscript("gone", filepath.Join(dir, "gone.jsonl")) // deleted before the restart
+	b.SetContext("gone", ContextUse{20, 100})
 	if err := b.Save(p); err != nil {
 		t.Fatal(err)
 	}
 	var back Busy
 	back.Load(p)
-	if _, ok := back.List()["a"]; !ok || back.Contexts()["a"] != (ContextUse{10, 100}) || len(back.paths) != 1 || back.paths["a"] != tr {
+	if _, ok := back.List()["a"]; !ok || back.Contexts()["a"] != (ContextUse{10, 100}) || len(back.Contexts()) != 1 || len(back.paths) != 1 || back.paths["a"] != tr {
 		t.Fatalf("not kept over a restart: %v %v %v", back.List(), back.Contexts(), back.paths)
 	}
 	b.until["a"] = time.Now().Add(-time.Second).UnixMilli()
