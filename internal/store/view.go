@@ -5,6 +5,7 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -179,9 +180,12 @@ func (s *Store) OpenAsks(name string) []AskView {
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].TS < out[j].TS })
+	slices.SortFunc(out, byTime)
 	return out
 }
+
+// byTime: questions oldest first; of one moment, by id: read again they stand as they stood.
+func byTime(a, b AskView) int { return cmp.Or(cmp.Compare(a.TS, b.TS), strings.Compare(a.ID, b.ID)) }
 
 // LastSaid: the text of what name said last in room that ok takes, or "".
 func (s *Store) LastSaid(room, name string, ok func(string) bool) string {
@@ -283,7 +287,9 @@ func (s *Store) Rooms() []RoomInfo {
 			}
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Last > out[j].Last })
+	slices.SortFunc(out, func(a, b RoomInfo) int { // where no one has spoken yet, by name: read again they stand as they stood
+		return cmp.Or(cmp.Compare(b.Last, a.Last), strings.Compare(a.Name, b.Name))
+	})
 	return out
 }
 
@@ -414,7 +420,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 			st.Asks = append(st.Asks, s.askView(a))
 		}
 	}
-	sort.Slice(st.Asks, func(i, j int) bool { return st.Asks[i].TS < st.Asks[j].TS })
+	slices.SortFunc(st.Asks, byTime)
 	for _, t := range room.Tasks {
 		st.Tasks = append(st.Tasks, TaskView{ID: t.ID, From: s.fold.Name(t.Author), Title: t.Title, State: t.State, Progress: t.Progress, Text: t.Text, Updated: t.Updated})
 	}
@@ -423,7 +429,7 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		if fold.Terminal(a.State) != fold.Terminal(b.State) {
 			return !fold.Terminal(a.State)
 		}
-		return a.Updated > b.Updated
+		return a.Updated > b.Updated || a.Updated == b.Updated && a.ID < b.ID
 	})
 	st.Tasks = st.Tasks[:min(len(st.Tasks), 20)]
 	for _, id := range room.Pinned {

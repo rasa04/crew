@@ -2203,3 +2203,45 @@ func TestBrokenStateFilesGoAside(t *testing.T) {
 		}
 	}
 }
+
+// Read again, a list stands as it stood: rooms no one spoke in, and questions and tasks of one moment, came in the
+// order of a map, another at each read, and jumped in the page's list at every event.
+func TestListsKeepTheirOrder(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.now = func() time.Time { return time.UnixMilli(1e12) }
+	s.Join("bot")
+	rooms := []string{"a", "b", "c", "d", "e", "f"}
+	if err := s.Enter("bot", rooms); err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		var out []string
+		for _, r := range s.Rooms() {
+			out = append(out, r.Name)
+		}
+		st, _ := s.RoomState("a", 10)
+		for _, a := range append(s.OpenAsks("alice"), st.Asks...) {
+			out = append(out, a.Text)
+		}
+		for _, k := range st.Tasks {
+			out = append(out, k.Title)
+		}
+		return strings.Join(out, " ")
+	}
+	was := read()
+	for range 20 {
+		if now := read(); now != was {
+			t.Fatalf("rooms %q, then %q", was, now)
+		}
+	}
+	for _, n := range rooms {
+		mustPost(t, s, "bot", "a", "ask", fold.AskBody{Text: n + "?", To: []string{"alice"}})
+		mustPost(t, s, "bot", "a", "task", fold.TaskBody{Text: n})
+	}
+	was = read()
+	for range 20 {
+		if now := read(); now != was {
+			t.Fatalf("%q, then %q", was, now)
+		}
+	}
+}
