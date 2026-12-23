@@ -342,7 +342,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 	}))
 	mux.HandleFunc("GET /s/{token}/api/room", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-		if limit <= 0 || limit > 1000 {
+		if limit <= 0 {
 			limit = 300
 		}
 		name, ok := in(r, sh)
@@ -350,7 +350,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		st, err := s.RoomState(name, limit)
+		st, err := s.RoomState(name, min(limit, 5000)) // as the owner's: its reader scrolls up too
 		if err != nil {
 			writeErr(w, http.StatusNotFound, err)
 			return

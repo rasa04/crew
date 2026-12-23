@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -409,6 +410,13 @@ func TestFolderLinkReadsItsFolder(t *testing.T) {
 	}
 	if ls := d.liveShares(true); len(ls) != 1 || !ls[0].Tree { // the page says of a link that its folder goes with it
 		t.Errorf("the links as the page lists them: %+v", ls)
+	}
+	// The reader scrolls up past a thousand entries: the page asks for 300 more each time.
+	for i := range 310 {
+		storetest.MustPost(t, d.Store, "", "notes", "msg", fold.MsgBody{Text: "line " + strconv.Itoa(i)})
+	}
+	if _, body := httpGet(t, tree+"/api/room?name=notes&limit=1200"); !strings.Contains(body, `"line 0"`) {
+		t.Error("asked for 1200 entries back, a folder link gave the newest 300")
 	}
 	one := shareLink(t, d, c, "research")
 	if _, body := httpGet(t, one+"/api/room?name=SUB-1"); !strings.Contains(body, `"name":"research"`) || strings.Contains(body, "EPIC-1") {
