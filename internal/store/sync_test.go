@@ -584,6 +584,35 @@ func TestCloseReachesTheObserverAcrossLoginNames(t *testing.T) {
 	}
 }
 
+// A device catching up takes its peer's feeds one by one, in no order: the answer's may come before the question's.
+// The observer then hears no close after the question, so it is not told of the question either: its copy of it
+// would stay open for good.
+func TestObserverHearsNoQuestionAnsweredBeforeItCame(t *testing.T) {
+	for _, feeds := range [][]string{{"pa", "alice"}, {"alice", "pa"}} {
+		a := openTest(t, t.TempDir()) // alice on the Mac
+		b := pcOf(t, a)               // Abdurasul on the PC
+		a.Join("pa")
+		mustPost(t, a, "", "r", "msg", fold.MsgBody{Text: "hi"})
+		b.Ingest(allLines(a), "peer")
+		ask := mustPost(t, a, "pa", "r", "ask", fold.AskBody{Text: "deploy?", To: []string{"alice"}})
+		mustPost(t, a, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+		_, sb := b.Subscribe(Filter{For: "Abdurasul", Closes: true}, b.Pos())
+		for _, n := range feeds {
+			if _, err := b.Ingest(feedOf(a, "r", n), "peer"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var kinds []string
+		for len(sb.ch) > 0 {
+			kinds = append(kinds, (<-sb.ch).Kind)
+		}
+		b.Unsubscribe(sb)
+		if slices.Contains(kinds, "ask") != slices.Contains(kinds, "answer") {
+			t.Fatalf("feeds in the order %v: the observer heard %v, a question without its close", feeds, kinds)
+		}
+	}
+}
+
 // The person's names the page answers as are those the daemon takes an answer
 // under: a name an agent here holds too resolves to the agent, and is not one.
 func TestPersonNamesAreTheDaemonsToo(t *testing.T) {

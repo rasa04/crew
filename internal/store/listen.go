@@ -233,6 +233,9 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 	if f.Closes && s.closesAskTo(r, f.For) {
 		return true
 	}
+	if a := r.Room.Asks[r.ID]; f.Closes && r.Kind == "ask" && a != nil && a.AnsweredBy != "" {
+		return false // closed before it came (a peer's feeds come in no order): the observer has heard its close, or never will
+	}
 	me := s.fold.PubOf(f.For)
 	if s.fold.SameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
