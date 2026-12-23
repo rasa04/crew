@@ -426,3 +426,33 @@ func TestGuestLetOutOfOneRoomHearsNoMoreOfIt(t *testing.T) {
 		t.Fatalf("the guest heard the room they were let out of: %s", l)
 	}
 }
+
+// An address of a code that answers but is no Crew of the inviter's (another
+// machine has it on this network) does not end the join: the next one may be.
+func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {
+	stranger := httptest.NewServer(http.NotFoundHandler())
+	defer stranger.Close()
+	addr := stranger.Listener.Addr().String()
+
+	dev := listening(t, "127.0.0.1:0")
+	code, err := dev.InviteDevice()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := decode(devicePrefix, code)
+	c.Addrs = append([]string{addr}, c.Addrs...)
+	if d, err := joiner(t).JoinDevice(encode(devicePrefix, c)); err != nil || d.Addr != dev.Addr {
+		t.Errorf("a device's code: %+v %v", d, err)
+	}
+
+	host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"pub":%q,"name":"bob","room":"r1"}`, strings.Repeat("b", 64))
+	}))
+	defer host.Close()
+	n := joiner(t)
+	n.ctx = t.Context()
+	code = InviteCode([]string{"http://" + addr, host.URL}, "r1", strings.Repeat("A", 26))
+	if room, err := n.JoinByInvite(code, "bot"); err != nil || room != "r1" {
+		t.Errorf("a room's invite: %q %v", room, err)
+	}
+}

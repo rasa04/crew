@@ -98,27 +98,29 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	}
 	body, _ := json.Marshal(Guest{Pub: s.OwnerKey(), Name: s.Owner(), Agent: agentPub, AgentName: agent})
 	hc := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext}}
-	var resp *http.Response
-	addr := ""
-	for _, a := range c.Addrs { // a network that keeps its clients apart, or one not shared, does not answer: the next may
-		if resp, err = hc.Post("http://"+a+"/i/"+c.Token+"/join", "application/json", bytes.NewReader(body)); err == nil {
-			addr = a
+	var pd Dial
+	said := fmt.Errorf("the inviter's Crew does not answer at %s", strings.Join(c.Addrs, ", "))
+	// A network that keeps its clients apart, or one not shared, does not
+	// answer, and on another network a stranger may: then the next one.
+	for _, a := range c.Addrs {
+		resp, err := hc.Post("http://"+a+"/i/"+c.Token+"/join", "application/json", bytes.NewReader(body))
+		if err != nil {
+			continue
+		}
+		var out struct{ Pub, Name, Room, Error string }
+		json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusOK && journal.IsHexID(out.Pub, 64) && fold.CheckName(out.Room) == nil && out.Room == c.Room {
+			pd = Dial{Addr: a, Pub: out.Pub, Name: out.Name, Room: out.Room}
 			break
 		}
+		if out.Error != "" || out.Pub != "" {
+			said = errors.New(cmp.Or(out.Error, "the inviter's Crew answered with another room"))
+		}
 	}
-	if err != nil {
-		return "", fmt.Errorf("the inviter's Crew does not answer at %s", strings.Join(c.Addrs, ", "))
+	if pd.Addr == "" {
+		return "", said
 	}
-	defer resp.Body.Close()
-	var out struct{ Pub, Name, Room, Error string }
-	json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out)
-	switch {
-	case resp.StatusCode != http.StatusOK:
-		return "", errors.New(cmp.Or(out.Error, resp.Status))
-	case !journal.IsHexID(out.Pub, 64) || fold.CheckName(out.Room) != nil || out.Room != c.Room:
-		return "", errors.New("the inviter's Crew answered with another room")
-	}
-	pd := Dial{Addr: addr, Pub: out.Pub, Name: out.Name, Room: out.Room}
 	n.mu.Lock()
 	cfg, err := LoadConfig(n.dir)
 	if err == nil {
@@ -130,14 +132,14 @@ func (n *Node) JoinByInvite(code, agent string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.Host(out.Room, out.Pub) // before anything of theirs comes: their word on their side counts
-	if err := s.Enter(agent, []string{out.Room}); err != nil {
+	s.Host(pd.Room, pd.Pub) // before anything of theirs comes: their word on their side counts
+	if err := s.Enter(agent, []string{pd.Room}); err != nil {
 		return "", err
 	}
 	if !dialed {
 		n.dial(pd)
 	}
-	return out.Room, nil
+	return pd.Room, nil
 }
 
 // deviceTTL: how long a device's invite code works.
