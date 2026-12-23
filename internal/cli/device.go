@@ -237,10 +237,22 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
 		cfg.Dial = append(cfg.Dial, peer.Dial{Addr: addr, Pub: pub})
 	case "drop":
-		pub, err := arg(1)
+		a, err := arg(1)
 		if err != nil {
 			return err
 		}
+		// A key whole, or its start as crew peer prints it.
+		here := slices.Clone(cfg.Allow)
+		for _, d := range cfg.Dial {
+			here = append(here, d.Pub)
+		}
+		slices.Sort(here)
+		here = slices.Compact(here)
+		named := slices.DeleteFunc(slices.Clone(here), func(k string) bool { return !strings.HasPrefix(k, strings.TrimSuffix(a, "…")) })
+		if len(named) != 1 {
+			return fmt.Errorf("%q is the key of %d peers, nothing dropped; the keys here: %s", a, len(named), strings.Join(here, " "))
+		}
+		pub := named[0]
 		cfg.Allow = slices.DeleteFunc(cfg.Allow, func(k string) bool { return k == pub })
 		cfg.Dial = slices.DeleteFunc(cfg.Dial, func(d peer.Dial) bool { return d.Pub == pub })
 	default:

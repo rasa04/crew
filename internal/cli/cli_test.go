@@ -11,6 +11,7 @@ import (
 	"github.com/rasa04/crew/internal/api"
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -252,6 +253,32 @@ func TestPeerEditRestartsDaemon(t *testing.T) {
 	defer c.Post("/api/stop", nil, nil)
 	if !c.Alive() {
 		t.Fatal("a peer edit left the daemon down")
+	}
+}
+
+// A device is dropped by its key or the start of it crew peer prints; a key of none is an error: it said "saved" and
+// the lost laptop was still let in.
+func TestPeerDropSaysWhenItDropsNone(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	lost, kept := "ab"+strings.Repeat("0", 62), "ac"+strings.Repeat("0", 62)
+	if err := peer.SaveConfig(c.Dir, peer.Config{Allow: []string{lost, kept}, Dial: []peer.Dial{{Addr: "127.0.0.1:1", Pub: lost}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []string{"ad", "a", ""} {
+		if err := peerCmd(c, c.Dir, []string{"drop", a}); err == nil || !strings.Contains(err.Error(), lost) {
+			t.Fatalf("drop %q: %v", a, err)
+		}
+	}
+	gone := make(chan struct{})
+	go func() { <-d.Done(); d.Close(); close(gone) }() // what Serve does
+	if err := peerCmd(c, c.Dir, []string{"drop", lost[:8] + "…"}); err != nil {
+		t.Fatal(err)
+	}
+	<-gone
+	defer c.Post("/api/stop", nil, nil)
+	if cfg, err := peer.LoadConfig(c.Dir); err != nil || len(cfg.Dial) != 0 || len(cfg.Allow) != 1 || cfg.Allow[0] != kept {
+		t.Fatalf("after the drop: %+v %v", cfg, err)
 	}
 }
 
