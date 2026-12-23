@@ -324,3 +324,9 @@ test('a question answered by a press is answered once', async t => {
   await page.waitForTimeout(150);
   assert.equal(posts().length, 1);
 });
+
+test('a message of thousands of > is words, not a page that dies', async t => {
+  const {d, page} = await crew(t);
+  d.say('one', 'ann', 'msg', {text: '>'.repeat(5000) + ' deep words'});
+  await page.locator('#log').getByText('deep words').waitFor({timeout: 5000});
+});

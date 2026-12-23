@@ -2873,7 +2873,7 @@ function link(href, label, bare) {
 const BLOCK = /^\s*(```|\|.*\|\s*$|#{1,6}\s|>|[-*+]\s|\d+[.)]\s|!\[[^\]\n]*\]\([0-9a-f]{64})/;
 const PIC_LINE = /^\s*!\[[^\]\n]*\]\([0-9a-f]{64}(?:\.[a-z0-9]{1,10})?\)\s*$/;
 const LIST = /^\s*([-*+]|\d+[.)])\s+/;
-function md(text) {
+function md(text, deep = 0) { // deep: quotes around it; past twenty a > is a word, for a browser dies laying out thousands
   const lines = text.replace(/\r\n?/g, '\n').split('\n'), out = document.createDocumentFragment();
   for (let i = 0; i < lines.length;) {
     const l = lines[i];
@@ -2898,10 +2898,10 @@ function md(text) {
     } else if (/^\s*#{1,6}\s/.test(l)) {
       out.append(el('div', 'h', rich(l.replace(/^\s*#+\s*/, ''))));
       i++;
-    } else if (/^\s*>/.test(l)) {
+    } else if (/^\s*>/.test(l) && deep < 20) {
       const buf = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]); i++) buf.push(lines[i].replace(/^\s*>\s?/, ''));
-      out.append(el('blockquote', '', md(buf.join('\n'))));
+      out.append(el('blockquote', '', md(buf.join('\n'), deep + 1)));
     } else if (LIST.test(l)) {
       const ordered = /^\s*\d/.test(l), list = el(ordered ? 'ol' : 'ul');
       if (ordered) list.start = parseInt(l, 10) || 1;
