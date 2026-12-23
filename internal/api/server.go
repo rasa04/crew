@@ -390,6 +390,7 @@ func (d *Daemon) sweepNightly(ctx context.Context) {
 			alarmsSaid(d.Store)
 			if day := now.Format(time.DateOnly); now.Hour() >= sweepHour && day != done {
 				done = day
+				trimLog(filepath.Join(d.Dir, "crew.log")) // a daemon that runs for months never comes by Serve's
 				for _, n := range d.Store.Stale(staleAge) {
 					if _, err := d.dropAgent(n); err != nil {
 						log.Printf("sweep: %s: %v", n, err)
