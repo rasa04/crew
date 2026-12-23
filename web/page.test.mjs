@@ -15,7 +15,7 @@ const ago = min => Date.now() - min * 6e4;
 let seq = 0;
 const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq).padStart(8, '0') + 'e'.repeat(56), room, from, kind, ts: ago(min), body});
 // crew: a daemon of two rooms and two agents, and a page open on it. hold(path) keeps the answers to a path back
-// until release(); sent: what the page posted, each {path, body}.
+// until release(), the last asked first if so told; sent: what the page posted, each {path, body}.
 async function crew(t, {path = '/one', ...opt} = {}) {
   const d = {
     people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], held: [], seen: [], on: {},
@@ -23,7 +23,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
   };
   const hold = {};
   d.hold = p => { hold[p] = []; };
-  d.release = p => { const q = hold[p] || []; delete hold[p]; q.forEach(f => f()); };
+  d.release = (p, lastFirst) => { const q = hold[p] || []; delete hold[p]; if (lastFirst) q.reverse(); q.forEach((f, i) => setTimeout(f, i * 60)); };
   d.say = (room, from, kind, body) => { const v = entry(room, from, kind, body, 0); (d.rooms[room] ??= []).push(v); d.event(v); return v; };
   d.event = v => { for (const w of d.watches) w.write(`data: ${JSON.stringify(v)}\n\n`); };
   const members = r => [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}];
@@ -168,4 +168,10 @@ test('a question is answered from the box, its file in its thread', async t => {
   await until(() => posts().length > 1, 'both sent');
   assert.deepEqual(posts().map(p => [p.room, p.kind, p.body.text]), [['one', 'msg', ''], ['one', 'answer', 'yes']]);
   await until(() => page.evaluate(() => !answering && !mainBox.text.value), 'the box free again');
+});
+
+test('an address that does not decode opens Crew, not a blank page', async t => {
+  const {page} = await crew(t, {path: '/#100%'});
+  await page.locator('nav').getByText('one', {exact: true}).waitFor();
+  assert.deepEqual(page.errors, []);
 });

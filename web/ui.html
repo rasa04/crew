@@ -2253,8 +2253,11 @@ document.querySelector('#noOrch').title = T.noOrchTitle; // before $ is defined
 
 const $ = s => document.querySelector(s);
 // Addresses: / is Crew's own page, /settings the settings, /<name> a room;
-// a link from before, /#<name>, comes over to its path.
-const pathRoom = () => location.pathname.startsWith('/s/') ? new URLSearchParams(location.search).get('room') || '' : decodeURIComponent(location.pathname.slice(1)); // a folder link names its room in the query
+// a link from before, /#<name>, comes over to its path. One that does not decode names no room.
+const pathRoom = () => {
+  if (location.pathname.startsWith('/s/')) return new URLSearchParams(location.search).get('room') || ''; // a folder link names its room in the query
+  try { return decodeURIComponent(location.pathname.slice(1)); } catch { return ''; }
+};
 if (location.hash.length > 1 && !location.pathname.startsWith('/s/')) history.replaceState(null, '', '/' + location.hash.slice(1).replace(/^\/(crew)?/, ''));
 let me = '', myNames = [], myAgents = [], room = pathRoom(), members = [], inbox = []; // myNames: this person's logins on their other devices
 let busy = {}, ctxs = {}, doing = {}, seenBy = {}, asking = {}, listening = new Set(), busyKey = '', lastSt = null; // doing: name → the call it is in, this device's agents alone; seenBy: entry → the agents that took it in; asking: name → the call it waits to be let run
