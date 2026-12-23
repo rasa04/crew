@@ -8378,28 +8378,54 @@ api('/api/whoami').then(w => {
   loadPeople();
   loadFlow();
   document.body.dataset.offline = T.offline;
-  let es;
-  const watch = () => {
-    es = new EventSource(BASE + '/api/watch');
-    es.onmessage = e => {
+  // A browser keeps six connections to an address, all its tabs together, and a stream takes one for good: past six tabs
+  // of Crew no more opened, and none could send. One tab holds the stream and tells the others what it hears: the last
+  // one looked at, for a tab out of sight may be put to sleep. Where a page has no locks (plain http on the network),
+  // each tab holds its own.
+  const tabs = navigator.locks && window.BroadcastChannel ? new BroadcastChannel('crew' + BASE) : null;
+  let es, again, mine = false, turn = 0;
+  const heard = {
+    event: data => {
       let v;
-      try { v = JSON.parse(e.data); } catch {}
+      try { v = JSON.parse(data); } catch {}
       if (v && v.room === room && (v.kind === 'msg' || v.kind === 'ask') && v.from !== me) $('#announce').textContent = `${shown(v.from)}: ${(v.body?.text || '').split('\n')[0]}`; // a screen reader hears what came
       refresh(!v || v.room === room);
-    };
+    },
+    offline: yes => document.body.classList.toggle('offline', yes),
+    open: () => { // back after a restart: catch up
+      document.body.classList.remove('offline');
+      api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
+    },
+  };
+  const tell = (what, v) => { heard[what](v); tabs?.postMessage([what, v]); };
+  const watch = () => {
+    es = new EventSource(BASE + '/api/watch');
+    es.onmessage = e => tell('event', e.data);
+    es.onopen = () => tell('open');
     es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
       // The browser asks again only where nothing answered. A proxy before the daemon (tailscale serve) answers 502
       // while it restarts, and that ends the stream for good: it is opened anew.
-      if (es.readyState === EventSource.CLOSED) setTimeout(watch, 3000);
+      if (es.readyState === EventSource.CLOSED) again = setTimeout(watch, 3000);
       setTimeout(refresh, 1000);
-      setTimeout(() => document.body.classList.toggle('offline', es.readyState !== EventSource.OPEN), 2000);
-    };
-    es.onopen = () => { // back after a restart: catch up
-      document.body.classList.remove('offline');
-      api('/api/whoami').then(n => { pageStale = !!n.ui && n.ui !== w.ui; refresh(); }).catch(() => {});
+      setTimeout(() => es && tell('offline', es.readyState !== EventSource.OPEN), 2000);
     };
   };
-  watch();
+  const stop = () => { clearTimeout(again); es?.close(); es = null; };
+  // Each tab waits in line for the stream, for when its holder is closed, and one looked at takes it at once. Its own
+  // turn in line may come while it takes: only the loss of its last turn ends the stream.
+  const hold = steal => {
+    let n;
+    navigator.locks.request('crew' + BASE, {steal}, () => { n = ++turn; mine = true; stop(); watch(); return new Promise(() => {}); }).catch(e => {
+      if (n === turn) { mine = false; stop(); }
+      if (!steal && e.name === 'AbortError') hold(false);
+    });
+  };
+  if (tabs) {
+    tabs.onmessage = ({data: [what, v]}) => heard[what](v);
+    document.addEventListener('visibilitychange', () => document.hidden || mine || hold(true));
+    if (!document.hidden) hold(true);
+    hold(false);
+  } else watch();
   setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
   const poll = () => setTimeout(() => showBusy().finally(poll), Object.keys(busy).length ? 2000 : 5000); // every 2 s while someone works, 5 s while nobody
   showBusy().finally(poll); // a link shows who works too, of its room

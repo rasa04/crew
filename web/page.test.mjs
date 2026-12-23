@@ -52,7 +52,7 @@ async function crew(t, {path = '/one', ...opt} = {}) {
       const is = req.method === 'POST' ? post : get, call = body => (d.on[u.pathname] || is[u.pathname] || (() => ({})))(...req.method === 'POST' ? [body, u] : [u]);
       const read = req.method === 'GET' && u.pathname.startsWith('/api/') ? call() : null;
       const answer = () => {
-        if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write('retry: 200\n\n'); d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
+        if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write('retry: 200\n\n'); if (!res.destroyed) d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
         if (!u.pathname.startsWith('/api/')) { res.writeHead(u.pathname.includes('.') ? 404 : 200, {'content-type': 'text/html; charset=utf-8'}); return res.end(u.pathname.includes('.') ? '' : fs.readFileSync(PAGE)); }
         let body = null;
         try { body = JSON.parse(raw); } catch {}
@@ -512,4 +512,48 @@ test('quotes in quotes stay in their bubble on a phone', async t => {
   d.say('one', 'ann', 'msg', {text: '>'.repeat(20) + ' deep words'});
   await page.locator('#log').getByText('deep words').waitFor();
   assert.ok(await page.locator('#log .bubble').last().evaluate(b => b.scrollWidth <= b.clientWidth));
+});
+
+// A browser gives an address six connections, all its tabs together: a stream in each tab took them all.
+test('eight tabs of a browser open, send and hear what comes on one stream', async t => {
+  const {d, page, until} = await crew(t), tabs = [page];
+  for (let i = 0; i < 7; i++) {
+    const p = await page.context().newPage();
+    await p.goto(d.url + '/one', {timeout: 5000});
+    await p.locator('#log').getByText('first words').waitFor({timeout: 5000});
+    tabs.push(p);
+  }
+  await until(() => d.watches.size === 1, 'one stream for all');
+  const hears = async (tab, words) => { d.say('one', 'ann', 'msg', {text: words}); await tab.locator('#log').getByText(words).waitFor({timeout: 4000}); };
+  await hears(tabs[0], 'to the first');
+  await tabs[3].locator('#log').getByText('to the first').waitFor({timeout: 4000});
+  await tabs[0].locator('#text').pressSequentially('from the first');
+  await tabs[0].keyboard.press('Enter');
+  await tabs[7].locator('#log').getByText('from the first').waitFor({timeout: 4000});
+  await tabs[7].close(); // it held the stream, the last one opened
+  await until(() => d.watches.size === 1, 'another holds the stream');
+  await hears(tabs[0], 'after it closed');
+  for (const w of d.watches) w.destroy(); // the daemon restarts: the stream comes back, and all of them with it
+  await until(() => d.watches.size === 1, 'the stream again');
+  await hears(tabs[5], 'after the restart');
+});
+
+test('a tab looked at takes the stream, also as its holder closes', async t => {
+  const {d, page, until} = await crew(t), at = d.url + '/one';
+  const looked = p => p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); });
+  const held = () => page.evaluate(() => navigator.locks.query().then(q => q.held.map(l => l.clientId).join()));
+  const first = await held();
+  for (let i = 0; i < 6; i++) {
+    const other = await page.context().newPage();
+    await other.goto(at);
+    await until(async () => { const h = await held(); return h && h !== first; }, 'the new tab holds it');
+    if (i % 2) await looked(page); // looked at with the other still there
+    else await Promise.all([other.close(), looked(page)]);
+    await until(async () => await held() === first, 'back with the first');
+    await page.waitForTimeout(150);
+    await until(() => d.watches.size === 1, 'one stream, not one more each time');
+    d.say('one', 'ann', 'msg', {text: 'heard ' + i + '.'});
+    await page.locator('#log').getByText('heard ' + i + '.').waitFor({timeout: 4000});
+    if (i % 2) { await other.locator('#log').getByText('heard ' + i + '.').waitFor({timeout: 4000}); await other.close(); }
+  }
 });
