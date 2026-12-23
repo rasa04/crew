@@ -1,6 +1,6 @@
 // The page itself in a headless browser, its daemon played by the test: what it answers, and when, is the test's to
 // say. Playwright is the one crew browser puts in place; TestPage (web_test.go) runs this file where it is there.
-import {test, after, before} from 'node:test';
+import {suite, test as run, after, before} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -10,6 +10,11 @@ const PAGE = new URL('./ui.html', import.meta.url);
 let browser;
 before(async () => { browser = await createRequire(process.env.PW_DIR + '/')('playwright-core').chromium.launch(); });
 after(() => browser?.close());
+
+// Four at a time: each test has a page and a daemon of its own, and one after another they took a minute. The file is
+// read to its end first, so all of them are gathered.
+const all = [], test = (name, f) => all.push([name, f]);
+suite('the page', {concurrency: 4}, async () => { await new Promise(setImmediate); for (const [name, f] of all) run(name, f); });
 
 const ago = min => Date.now() - min * 6e4;
 let seq = 0;
