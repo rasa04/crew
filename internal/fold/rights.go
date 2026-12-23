@@ -16,7 +16,9 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path"
 	"path/filepath"
 	"slices"
@@ -58,29 +60,42 @@ func saveSettings(path string, v any) error {
 	return platform.SaveJSON(path, v)
 }
 
+// readSettings reads a settings file into v, a missing one as an empty one. One that is there and cannot be read (no
+// file handles left, held by another program on Windows) is an error: saved over, it would lose what it holds.
+func readSettings(path string, v any) error {
+	err := platform.LoadJSON(path, v)
+	if errors.As(err, new(*fs.PathError)) && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil // one that does not parse went aside
+}
+
 func rightsPath(dir string) string { return filepath.Join(dir, "rights.json") }
 
 // RightsVersions reads the versions of rights, oldest first.
 func RightsVersions(dir string) []RightsVersion {
 	rightsMu.Lock()
 	defer rightsMu.Unlock()
-	return versions(dir)
+	vs, _ := versions(dir)
+	return vs
 }
 
 // versions: RightsVersions under rightsMu. Rules saved before versions come as one
 // dated now, and are written back so: what was written before them stays as
 // it was folded, unchecked.
-func versions(dir string) []RightsVersion {
+func versions(dir string) ([]RightsVersion, error) {
 	var f rightsFile
-	platform.LoadJSON(rightsPath(dir), &f)
+	if err := readSettings(rightsPath(dir), &f); err != nil {
+		return nil, err
+	}
 	if f.At == 0 {
 		if len(f.Card)+len(f.Lease)+len(f.Skill) == 0 {
-			return nil
+			return nil, nil
 		}
 		f.At = time.Now().UnixMilli()
 		saveSettings(rightsPath(dir), f)
 	}
-	return append(f.Before, f.RightsVersion)
+	return append(f.Before, f.RightsVersion), nil
 }
 
 func saveVersions(dir string, vs []RightsVersion) error {
@@ -117,7 +132,10 @@ func SaveRights(dir string, r Rights) (int64, error) {
 	}
 	rightsMu.Lock()
 	defer rightsMu.Unlock()
-	vs := versions(dir)
+	vs, err := versions(dir)
+	if err != nil {
+		return 0, err
+	}
 	at := time.Now().UnixMilli()
 	if len(vs) > 0 {
 		at = max(at, vs[len(vs)-1].At+1)
@@ -131,7 +149,11 @@ func SaveRights(dir string, r Rights) (int64, error) {
 func MergeRights(dir string, theirs []RightsVersion) (int64, error) {
 	rightsMu.Lock()
 	defer rightsMu.Unlock()
-	vs, from := versions(dir), int64(0)
+	vs, err := versions(dir)
+	if err != nil {
+		return 0, err
+	}
+	from := int64(0)
 	for _, v := range theirs {
 		if v.At <= 0 || v.clean() != nil {
 			continue
@@ -198,10 +220,20 @@ func Refusal(what string, who []string) error {
 }
 
 // judging: the versions of rights and the people this device has, read again
-// once either was saved.
+// once either was saved. Those that cannot be read now stay as they were: no
+// rights would let any agent do anything.
 func (f *Fold) judging() ([]RightsVersion, map[string]Person) {
 	if g := settingsGen.Load(); f.people == nil || g != f.judged {
-		f.judged, f.rights, f.people = g, RightsVersions(f.dir), LoadPeople(f.dir)
+		rightsMu.Lock()
+		vs, err := versions(f.dir)
+		rightsMu.Unlock()
+		people, perr := readPeople(f.dir)
+		if f.judged = g; err != nil || perr != nil {
+			f.judged-- // and tried again at the next
+		}
+		if f.judged == g || f.people == nil {
+			f.rights, f.people = vs, people
+		}
 	}
 	return f.rights, f.people
 }

@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/blob"
-	"github.com/rasa04/crew/internal/platform"
 )
 
 type Person struct {
@@ -39,9 +38,14 @@ var (
 func PeoplePath(dir string) string { return filepath.Join(dir, "people.json") }
 
 func LoadPeople(dir string) map[string]Person {
-	m := map[string]Person{}
-	platform.LoadJSON(PeoplePath(dir), &m)
+	m, _ := readPeople(dir)
 	return m
+}
+
+func readPeople(dir string) (map[string]Person, error) {
+	m := map[string]Person{}
+	err := readSettings(PeoplePath(dir), &m)
+	return m, err
 }
 
 var peopleMu sync.Mutex // the page, the terminal and an agent's join can save at once
@@ -53,7 +57,10 @@ var peopleMu sync.Mutex // the page, the terminal and an agent's join can save a
 func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
-	m := LoadPeople(dir)
+	m, err := readPeople(dir)
+	if err != nil {
+		return m, err
+	}
 	was := maps.Clone(m)
 	if err := f(m); err != nil {
 		return m, err
@@ -121,7 +128,10 @@ func SetPerson(dir, name string, avatar, display, gender, role *string) (map[str
 func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
-	m := LoadPeople(dir)
+	m, err := readPeople(dir)
+	if err != nil {
+		return m, err
+	}
 	took := false
 	for name, p := range theirs {
 		if cur, ok := m[name]; (!ok || p.At > cur.At) && NameRe.MatchString(name) && p.valid() {

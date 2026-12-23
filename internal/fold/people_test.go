@@ -62,3 +62,47 @@ func TestSettingsRoundTrip(t *testing.T) {
 	golden.RoundTrip(t, "people.json", &map[string]Person{})
 	golden.RoundTrip(t, "rights.json", &rightsFile{})
 }
+
+// A people.json or rights.json that cannot be read right now is saved over by no edit, and rights already read stay in
+// force.
+func TestUnreadableSettingsAreKept(t *testing.T) {
+	dir := t.TempDir()
+	role := "tester"
+	if _, err := SetPerson(dir, "bot", nil, nil, nil, &role); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveRights(dir, Rights{Card: map[string][]string{"e2e": {"tester"}}}); err != nil {
+		t.Fatal(err)
+	}
+	f := New(dir)
+	f.judging()
+	files := []string{PeoplePath(dir), rightsPath(dir)}
+	for _, p := range files {
+		os.Chmod(p, 0)
+		if b, err := os.ReadFile(p); err == nil {
+			t.Skipf("a file with no rights still reads here: %d bytes", len(b))
+		}
+	}
+	if _, err := SetPerson(dir, "ann", nil, nil, nil, &role); err == nil {
+		t.Error("an edit went over people it could not read")
+	}
+	if _, err := MergePeople(dir, map[string]Person{"ann": {Role: role, At: 1}}); err == nil {
+		t.Error("another device's people went over people it could not read")
+	}
+	if _, err := SaveRights(dir, Rights{}); err == nil {
+		t.Error("rights went over rights it could not read")
+	}
+	if _, err := MergeRights(dir, []RightsVersion{{At: 1}}); err == nil {
+		t.Error("another device's rights went over rights it could not read")
+	}
+	settingsGen.Add(1)
+	if vs, people := f.judging(); len(vs) != 1 || people["bot"].Role != role {
+		t.Errorf("judging by %v and %v", vs, people)
+	}
+	for _, p := range files {
+		os.Chmod(p, 0o600)
+	}
+	if people := LoadPeople(dir); people["bot"].Role != role || len(people) != 1 {
+		t.Errorf("people.json holds %v", people)
+	}
+}
