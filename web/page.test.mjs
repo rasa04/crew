@@ -1049,3 +1049,25 @@ test('a message sent again after no answer keeps its key', async t => {
   assert.ok(a && a === b && c && c !== a, keys().join());
   assert.equal(posts().length, 3);
 });
+
+// A connection may die without a word: a stream that missed its pings is opened anew, one that pings is not; a reading
+// with no answer is let go.
+test('a silent stream is opened anew, a reading without an answer let go', async t => {
+  const {d, page, until} = await crew(t);
+  await page.clock.install();
+  await page.reload();
+  await page.getByText('first words').waitFor();
+  const opened = () => d.seen.filter(x => x.includes('/api/watch')).length, n = opened();
+  await page.clock.fastForward(50000);
+  for (const w of d.watches) w.write('event: ping\ndata:\n\n');
+  await new Promise(r => setTimeout(r, 200));
+  await page.clock.fastForward(50000);
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal(opened(), n);
+  await page.clock.fastForward(50000);
+  await until(() => opened() === n + 1, 'the stream opened anew');
+  d.hold('/api/thread');
+  await page.evaluate(() => { window.got = api('/api/thread?name=one').catch(e => e.message); });
+  await page.clock.fastForward(31000);
+  assert.equal(await page.evaluate(() => got), 'Crew is not answering, reconnecting…');
+});

@@ -662,6 +662,35 @@ func TestRoomReadOverTheCapGetsTheCap(t *testing.T) {
 	}
 }
 
+// The page tells a stream alive from one dead without a word by its ping: an event to a browser, nothing to crew watch.
+func TestAQuietStreamPingsThePage(t *testing.T) {
+	was := pingEvery
+	pingEvery = 20 * time.Millisecond
+	t.Cleanup(func() { pingEvery = was })
+	d, c := startTest(t)
+	d.Store.Join("bob")
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://crew/api/watch", nil)
+	resp, err := (&http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return net.Dial("unix", filepath.Join(d.Dir, "crew.sock"))
+	}}}).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	buf, got := make([]byte, 256), ""
+	for !strings.Contains(got, "event: ping\ndata:\n\n") {
+		n, err := resp.Body.Read(buf)
+		if got += string(buf[:n]); err != nil {
+			t.Fatalf("%q, %v", got, err)
+		}
+	}
+	quiet, stop := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer stop()
+	c.Watch(quiet, store.Filter{For: "bob"}, 0, func(v store.View) { t.Errorf("crew watch took a ping for an event: %+v", v) })
+}
+
 // A browser sends a POST again when the connection breaks before the answer: the message lands once.
 func TestAMessageSentAgainLandsOnce(t *testing.T) {
 	d, c := startTest(t)

@@ -2962,11 +2962,17 @@ const isEnd = s => s === 'completed' || s === 'failed' || s === 'canceled';
 // A read-only link (/s/<token>) shows one room: no list, no writing.
 const BASE = (location.pathname.match(/^\/s\/[^/]+/) || [''])[0], SHARED = !!BASE;
 let TREE = false, shareRoot = ''; // a folder link: its reader walks the rooms of the folder its room heads
-async function api(path, body, signal) {
+async function api(path, body, asked) {
   let r;
+  // An answer starts in seconds. With none in thirty its connection died without a word, the network changed or the
+  // machine asleep, and would hold one of the browser's six for minutes: it is let go. Of what acts, only a message is,
+  // which lands once however often it goes (post).
+  const cut = new AbortController(), signal = cut.signal, late = !body || path === '/api/post' ? setTimeout(() => cut.abort(), 30000) : 0;
+  if (asked?.aborted) cut.abort(); else asked?.addEventListener('abort', () => cut.abort());
   // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
   try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
-  catch (e) { throw e.name === 'AbortError' ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
+  catch (e) { throw asked?.aborted ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
+  finally { clearTimeout(late); }
   // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
   // answer of its own, a wrong password in the settings. What was typed waits in this tab for the one who signs in again.
   if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) {
@@ -8475,7 +8481,7 @@ api('/api/whoami').then(w => {
   // one looked at, for a tab out of sight may be put to sleep. Where a page has no locks (plain http on the network),
   // each tab holds its own.
   const tabs = navigator.locks && window.BroadcastChannel ? new BroadcastChannel('crew' + BASE) : null;
-  let es, again, mine = false, turn = 0;
+  let es, again, mine = false, turn = 0, alive = 0; // alive: when the stream last said anything, its ping every 25 s too
   const heard = {
     event: data => {
       let v;
@@ -8490,18 +8496,26 @@ api('/api/whoami').then(w => {
     },
   };
   const tell = (what, v) => { heard[what](v); tabs?.postMessage([what, v]); };
+  const gone = () => { // a restart is a blink; still gone two seconds on, it is said
+    setTimeout(refresh, 1000);
+    setTimeout(() => es && tell('offline', es.readyState !== EventSource.OPEN), 2000);
+  };
   const watch = () => {
+    alive = Date.now();
     es = new EventSource(BASE + '/api/watch');
-    es.onmessage = e => tell('event', e.data);
-    es.onopen = () => tell('open');
-    es.onerror = () => { // a restart is a blink; still gone two seconds on, it is said
+    es.onmessage = e => { alive = Date.now(); tell('event', e.data); };
+    es.addEventListener('ping', () => { alive = Date.now(); });
+    es.onopen = () => { alive = Date.now(); tell('open'); };
+    es.onerror = () => {
       // The browser asks again only where nothing answered. A proxy before the daemon (tailscale serve) answers 502
       // while it restarts, and that ends the stream for good: it is opened anew.
       if (es.readyState === EventSource.CLOSED) again = setTimeout(watch, 3000);
-      setTimeout(refresh, 1000);
-      setTimeout(() => es && tell('offline', es.readyState !== EventSource.OPEN), 2000);
+      gone();
     };
   };
+  // A connection that dies without a word, the network changed or the daemon's machine asleep, looks open for minutes:
+  // one that missed two pings is opened anew, or the room would stand still and say nothing of it.
+  setInterval(() => { if (es && Date.now() - alive > 60000) { stop(); watch(); gone(); } }, 10000);
   const stop = () => { clearTimeout(again); es?.close(); es = null; };
   // Each tab waits in line for the stream, for when its holder is closed, and one looked at takes it at once. Its own
   // turn in line may come while it takes: only the loss of its last turn ends the stream.

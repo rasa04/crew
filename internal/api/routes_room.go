@@ -303,6 +303,8 @@ func filterOf(r *http.Request, s *store.Store) (store.Filter, uint64) {
 
 // serveWatch streams what matches f as server-sent events until the client
 // goes, telling sent (if any) of each event it got out.
+var pingEvery = 25 * time.Second // the page opens anew a stream silent for a minute (ui.html, alive)
+
 func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.Filter, after uint64, sent func(store.View)) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
@@ -352,7 +354,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 	if _, err := io.WriteString(w, ": ok\n\n"); err != nil || rc.Flush() != nil {
 		return
 	}
-	ping := time.NewTicker(25 * time.Second)
+	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
 	for {
 		select {
@@ -368,7 +370,7 @@ func serveWatch(w http.ResponseWriter, r *http.Request, s *store.Store, f store.
 				note()
 			}
 		case <-ping.C:
-			if _, err := io.WriteString(w, ": ping\n\n"); err != nil || rc.Flush() != nil {
+			if _, err := io.WriteString(w, "event: ping\ndata:\n\n"); err != nil || rc.Flush() != nil { // the page counts on it; crew watch reads "data: " alone
 				return
 			}
 		case <-r.Context().Done():
