@@ -1009,6 +1009,57 @@ func TestALaggingFeedIsTriedAgainSoon(t *testing.T) {
 	<-done
 }
 
+// A file that did not come, its connection cut or the peer out of descriptors for a moment, is asked for again soon,
+// both ways: not only once the round's own connection breaks, days later.
+func TestAFileThatDidNotComeIsAskedForAgain(t *testing.T) {
+	defer func(first, most time.Duration) { lagFirst, lagMost = first, most }(lagFirst, lagMost)
+	lagFirst, lagMost = 30*time.Millisecond, 100*time.Millisecond
+	for _, cut := range []bool{false, true} {
+		a, b, aDir, bDir := devices(t)
+		routes := peerAuth(New(b, bDir).routes(), func(k string) (*scope, bool) { return nil, k == a.OwnerKey() })
+		var down atomic.Bool
+		down.Store(true)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch file := strings.HasPrefix(r.URL.Path, "/peer/blob/") && down.Load(); {
+			case file && !cut:
+				http.Error(w, "too many open files", http.StatusInternalServerError)
+			case file && r.Method == http.MethodGet:
+				c, _, _ := http.NewResponseController(w).Hijack()
+				c.Close()
+			default:
+				routes.ServeHTTP(w, r)
+			}
+		}))
+		defer srv.Close()
+		attach := func(s *store.Store, dir, room string) string {
+			refs, err := blob.Attach(dir, []string{writeTemp(t, "f.txt", room)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			storetest.MustPost(t, s, "", room, "msg", fold.MsgBody{Text: "the file", Files: refs})
+			return blob.File(refs[0].Sha, refs[0].Name)
+		}
+		ours := attach(a, aDir, "r2")
+		if _, err := b.Ingest(storetest.Lines(a), a.OwnerKey()); err != nil { // from a device that lacks the file
+			t.Fatal(err)
+		}
+		theirs := attach(b, bDir, "r1")
+		p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
+		ctx, cancel := context.WithCancel(t.Context())
+		var work sync.WaitGroup
+		defer work.Wait()
+		defer cancel()
+		work.Go(func() {
+			for ctx.Err() == nil {
+				p.syncOnce(ctx, func(func(*State)) {})
+			}
+		})
+		storetest.Eventually(t, "the words without their file", func() bool { return strings.Contains(storetest.Texts(a, "r1"), "the file") })
+		down.Store(false)
+		storetest.Eventually(t, "the files", func() bool { return blob.Has(aDir, theirs) && blob.Has(bDir, ours) })
+	}
+}
+
 // A large file on its way either way holds back what its author said in its room after it, an agent who came there only
 // then and would stand under its key, and nothing else; the entry that names it comes after it, and its feed in order.
 func TestAFileOnItsWayHoldsItsOwnFeedAlone(t *testing.T) {

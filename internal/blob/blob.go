@@ -106,7 +106,9 @@ func File(sha, name string) string {
 
 func Path(dir, file string) string { return filepath.Join(dir, "blobs", file) }
 
-// Put stores data under its hash; want, when set, is the hash it must have.
+var ErrHash = errors.New("blob does not match its hash")
+
+// Put stores data under its hash; want, when set, is the hash it must have, else ErrHash.
 func Put(dir, name string, r io.Reader, want string) (FileRef, error) {
 	data, err := io.ReadAll(io.LimitReader(r, MaxSize+1))
 	if err != nil {
@@ -118,7 +120,7 @@ func Put(dir, name string, r io.Reader, want string) (FileRef, error) {
 	sum := sha256.Sum256(data)
 	ref := FileRef{Name: filepath.Base(name), Size: int64(len(data)), Sha: hex.EncodeToString(sum[:])}
 	if want != "" && want != ref.Sha {
-		return FileRef{}, errors.New("blob does not match its hash")
+		return FileRef{}, ErrHash
 	}
 	if ref.Type = mime.TypeByExtension(filepath.Ext(name)); ref.Type == "" {
 		ref.Type = http.DetectContentType(data)

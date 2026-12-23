@@ -111,9 +111,15 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s %s: %s %s", method, path, plain(resp.Status), plain(string(b)))
+		return nil, &answered{resp.StatusCode, fmt.Errorf("%s %s: %s %s", method, path, plain(resp.Status), plain(string(b)))}
 	}
 	return resp, nil
+}
+
+// answered: the peer said no, and with what status.
+type answered struct {
+	code int
+	error
 }
 
 // plain: another Crew's words as one short line, as crew peer, the page and the log show them: with a line break, or an
@@ -348,8 +354,13 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		waits: func(l []byte) bool {
 			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && !blob.Has(p.dir, b) })
 		},
-		files: func(l []byte) error { p.fetchFiles(ctx, blob.Of(l)); return nil }, // before the entry, so the page never shows a file that is not here
-		pass:  func(ls [][]byte) error { _, err := s.Ingest(ls, p.conf.Pub); return err }}
+		files: func(l []byte) error { // before the entry, so the page never shows a file that is not here
+			if err := p.fetchFiles(ctx, blob.Of(l)); err != nil {
+				stuck(err)
+			}
+			return ctx.Err() // else its words go on without it, and another round asks again
+		},
+		pass: func(ls [][]byte) error { _, err := s.Ingest(ls, p.conf.Pub); return err }}
 	out := &lanes{ctx: ctx, work: &work, stuck: stuck, person: s.Person,
 		waits: func(l []byte) bool {
 			return slices.ContainsFunc(blob.Of(l), func(b string) bool { return blob.Re.MatchString(b) && blob.Has(p.dir, b) })
@@ -395,7 +406,9 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	work.Go(func() {
 		in.one.Lock()
 		defer in.one.Unlock()
-		p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom))
+		if err := p.fetchFiles(ctx, s.MissingFiles(p.carriesRoom)); err != nil {
+			stuck(err)
+		}
 	})
 	var feedErr error // the first feed that would not sync; the rest go on, and its live entries wait for another round
 	local, _ := s.HeadsFor(p.conf.Pub)
@@ -445,10 +458,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 	work.Go(func() {
 		out.one.Lock()
 		defer out.one.Unlock()
-		if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); errors.As(err, new(*gone)) {
-			cancel(err)
-		} else if err != nil {
-			log.Printf("peer %s: %v", p.conf.Addr, err)
+		if err := p.sendFiles(ctx, s.NamedIn(remote.Missing, p.carriesRoom)); err != nil {
+			stuck(err)
 		}
 	})
 	for room, authors := range s.Heads() {
@@ -504,7 +515,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			lags(err)
 		case <-retry:
 			if in.crossing() || out.crossing() { // a new round would begin that file anew
-				retry = time.After(time.Minute)
+				retry = time.After(lagFirst)
 				continue
 			}
 			return fmt.Errorf("another round for feeds that lag: %w", feedErr)
@@ -674,8 +685,9 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 	return nil
 }
 
-// fetchFiles gets from the peer those of files this device lacks.
-func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
+// fetchFiles gets from the peer those of files this device lacks. Its error is of the first that did not come though the
+// peer may have it.
+func (p *peerClient) fetchFiles(ctx context.Context, files []string) (left error) {
 	dir := p.dir
 	for _, b := range files {
 		if !blob.Re.MatchString(b) || blob.Has(dir, b) {
@@ -683,16 +695,24 @@ func (p *peerClient) fetchFiles(ctx context.Context, files []string) {
 		}
 		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
 		if errors.As(err, new(*url.Error)) {
-			return // the connection is gone: each file of a long list would wait it out in turn
+			return err // the connection is gone: each file of a long list would wait it out in turn
 		}
-		if err != nil {
+		if no := (*answered)(nil); errors.As(err, &no) && no.code < http.StatusInternalServerError {
 			continue // the peer lacks it too; another may have it
 		}
-		sha, ext, _ := strings.Cut(b, ".")
-		_, err = blob.Put(dir, "x."+ext, resp.Body, sha)
-		resp.Body.Close()
-		if err != nil {
+		if err == nil {
+			sha, ext, _ := strings.Cut(b, ".")
+			_, err = blob.Put(dir, "x."+ext, resp.Body, sha)
+			resp.Body.Close()
+		}
+		switch {
+		case err == nil:
+			p.cut.Store(false)
+		case errors.Is(err, blob.ErrHash): // nor has it whole
 			log.Printf("peer %s: blob %s: %v", p.conf.Addr, b, err)
+		case left == nil:
+			left = fmt.Errorf("blob %s: %w", b, err)
 		}
 	}
+	return left
 }
