@@ -109,7 +109,10 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 		fmt.Printf("revoked %d link(s) to %s\n", out.Stopped, pos[1])
 		return nil
 	}
-	hours, _ := strconv.ParseFloat(fl["hours"], 64)
+	hours, err := strconv.ParseFloat(cmp.Or(fl["hours"], "0"), 64) // 0: the daemon's default
+	if err != nil {
+		return fmt.Errorf("--hours %s: a number of hours, 8 or 0.5", fl["hours"])
+	}
 	var out struct {
 		Until int64
 		Urls  []string

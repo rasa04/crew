@@ -169,6 +169,10 @@ func TestLoopAndShareCommands(t *testing.T) {
 		t.Fatalf("a revoked link is still listed: %q", got)
 	}
 	expect(t, "share needs 1 argument(s)", "share")
+	expect(t, "--hours 2h: a number of hours", "share", "r", "--hours", "2h") // it gave a link for eight
+	if got := run(t, "shares"); got != "" {
+		t.Fatalf("a refused link is live: %q", got)
+	}
 
 	expect(t, "0 files, 0.0 MB", "gc")
 	expect(t, "deleted 0 files", "gc", "--yes")
