@@ -2320,9 +2320,11 @@ function dayLabel(ms) {
   const y = new Date();
   y.setDate(y.getDate() - 1); // the calendar's day before: 24 hours back skips a day of 23, the night after the clocks go ahead
   if (d === y.toDateString()) return T.yesterday;
-  return new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', {day: 'numeric', month: 'long'});
+  return new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', {day: 'numeric', month: 'long', ...far(ms) && {year: 'numeric'}});
 }
-const when = ms => dayOf(ms) === new Date().toDateString() ? hhmm(ms) : new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', {day: 'numeric', month: 'short'});
+// far: half a year off, where a day and a month alone read as this year's: such a date says its year.
+const far = ms => Math.abs(Date.now() - ms) > 183 * 864e5;
+const when = ms => dayOf(ms) === new Date().toDateString() ? hhmm(ms) : new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', far(ms) ? {day: '2-digit', month: '2-digit', year: '2-digit'} : {day: 'numeric', month: 'short'});
 function left(until) {
   const m = Math.max(0, Math.round((until - Date.now()) / 6e4));
   return m < 60 ? `${m} ${T.min}` : `${Math.floor(m / 60)} ${T.h} ${m % 60} ${T.min}`;

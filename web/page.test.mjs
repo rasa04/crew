@@ -1085,3 +1085,19 @@ test('yesterday is the day before, also the night after the clocks went ahead', 
   await until(async () => (await days(page)).length === 3, 'three days drawn');
   assert.deepEqual(await days(page), ['March 7', 'Yesterday', 'Today']);
 });
+
+// A date half a year off says its year: «24 декабря» over words of a year ago read as this week's, and a room last
+// spoken in then stood in the list with this year's rooms.
+test('a date of another year says the year', async t => {
+  const at = s => new Date(s).getTime();
+  const {d, page, until} = await crew(t, {timezoneId: 'Asia/Tashkent', locale: 'ru-RU', now: at('2026-12-24T12:00:00+05:00')});
+  d.rooms.one = [['2025-12-24T10:00:00+05:00', 'a year ago'], ['2026-12-10T10:00:00+05:00', 'two weeks ago'], ['2026-12-24T11:00:00+05:00', 'this morning']].map(([ts, text]) => ({...entry('one', 'ann', 'msg', {text}), ts: at(ts)}));
+  d.rooms.two = [{...entry('two', 'bob', 'msg', {text: 'old words'}), ts: at('2025-12-24T10:00:00+05:00')}];
+  d.event({room: 'one'});
+  await page.getByText('this morning').waitFor();
+  await until(() => page.evaluate(() => document.querySelectorAll('#log > li.day').length === 3), 'three days drawn');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('#log > li.day')].map(x => x.dataset.day)), ['24 декабря 2025 г.', '10 декабря', 'Сегодня']);
+  const times = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.rooms li[data-room]')].map(li => [li.dataset.room, li.querySelector('.time .at')?.textContent])));
+  await until(async () => (await times()).one === '11:00', 'the list drawn anew');
+  assert.deepEqual(await times(), {one: '11:00', two: '24.12.25'});
+});
