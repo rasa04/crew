@@ -230,7 +230,15 @@ func (f *Fold) forbids(kind, name, what string, rule func(Rights) []string, ts .
 
 // voids: whether the rights in force at r's time forbid its author what
 // rule picks, wherever it was written; another person's card and leases keep
-// to Apply's rule for guests instead.
+// to Apply's rule for guests instead. A role the author had before counts: it
+// was refused as it wrote if it had no right to, and a tester taken off the
+// team, or put on another role, took its results out of the cards with it.
 func (f *Fold) voids(r *Rec, rule func(Rights) []string) bool {
-	return !f.Other[r.Author] && f.forbids(f.Kinds[r.Author], f.Names[r.Author], "", rule, r.TS) != nil
+	name := f.Names[r.Author]
+	if f.Other[r.Author] || f.forbids(f.Kinds[r.Author], name, "", rule, r.TS) == nil {
+		return false
+	}
+	vs, people := f.judging()
+	who := rule(InForce(vs, r.TS))
+	return !slices.ContainsFunc(strings.Split(people[name].Had, ","), func(role string) bool { return Allowed(who, name, role) })
 }

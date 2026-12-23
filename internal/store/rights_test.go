@@ -67,6 +67,38 @@ func TestRights(t *testing.T) {
 	}
 }
 
+// A tester's results stay in the cards once it is taken off the team, as the nightly sweep does with one three days
+// idle, or put on another role: judged by the role it has now, they went at the next restart.
+func TestAFormerRolesWritesStay(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	role := func(name, r string) {
+		t.Helper()
+		if _, err := fold.SetPerson(dir, name, nil, nil, nil, &r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustPost(t, s, "", "T-1", "msg", fold.MsgBody{Text: "the room"})
+	for i, n := range []string{"eva", "ivan"} {
+		s.Join(n)
+		role(n, "tester")
+		if i == 0 {
+			fold.SaveRights(dir, fold.Rights{Card: map[string][]string{"e2e": {"tester"}, "e2e-kommo": {"tester"}}})
+		}
+	}
+	mustPost(t, s, "eva", "T-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "ok 5/5"}})
+	mustPost(t, s, "ivan", "T-1", "card", fold.CardBody{Fields: map[string]string{"e2e-kommo": "ok 3/3"}})
+	role("eva", "")
+	role("ivan", "auditor")
+	role("ivan", "builder")
+	if back := openTest(t, dir); back.Card("T-1", "e2e") != "ok 5/5" || back.Card("T-1", "e2e-kommo") != "ok 3/3" {
+		t.Fatalf("after a restart: e2e %q, e2e-kommo %q", back.Card("T-1", "e2e"), back.Card("T-1", "e2e-kommo"))
+	}
+	if _, err := tryPost(s, "ivan", "T-1", "card", fold.CardBody{Fields: map[string]string{"e2e": "ok"}}); err == nil {
+		t.Fatal("a tester no more still sets e2e")
+	}
+}
+
 // What an agent on another device had no right to, written there before the
 // rights came, is not set here, where the rights in force at its time forbid
 // it: the whole card write, and the take. The human's write is set, and so is

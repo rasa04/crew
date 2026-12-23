@@ -13,6 +13,7 @@ import (
 	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,7 @@ type Person struct {
 	Display string `json:"display,omitempty"` // shown instead of the handle; @handle still tags
 	Gender  string `json:"gender,omitempty"`  // an agent's: "she" or "he", how its face is drawn and how it speaks of itself in Russian
 	Role    string `json:"role,omitempty"`    // an agent's specialization, the kind of agent it runs as (tester, builder…)
+	Had     string `json:"had,omitempty"`     // the roles it had before, by commas: what it wrote by their rights stays written (voids)
 	At      int64  `json:"at,omitempty"`      // ms, its last edit: of a name's records on two devices the later wins (MergePeople)
 }
 
@@ -47,6 +49,7 @@ var peopleMu sync.Mutex // the page, the terminal and an agent's join can save a
 // EditPeople changes people.json by f, one change at a time: the file as
 // it is goes in, and goes back unless f fails. What f changed is dated after
 // the record it replaces, a person taken off too: the other devices take it.
+// A role it gave up stays in Had.
 func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person, error) {
 	peopleMu.Lock()
 	defer peopleMu.Unlock()
@@ -58,8 +61,11 @@ func EditPeople(dir string, f func(map[string]Person) error) (map[string]Person,
 	now := time.Now().UnixMilli()
 	for name, p := range m {
 		old := was[name]
-		if p.At = old.At; p != old {
+		if p.At, p.Had = old.At, old.Had; p != old {
 			p.At = max(now, old.At+1) // after the record it replaces, whatever the clocks
+			if had := strings.Split(p.Had, ","); old.Role != "" && p.Role != old.Role && !slices.Contains(had, old.Role) {
+				p.Had = strings.TrimPrefix(p.Had+","+old.Role, ",")
+			}
 			m[name] = p
 		} else if p == (Person{}) {
 			delete(m, name) // never set
@@ -132,5 +138,5 @@ func MergePeople(dir string, theirs map[string]Person) (map[string]Person, error
 func (p Person) valid() bool {
 	return p != (Person{}) && (p.Avatar == "" || blob.Re.MatchString(p.Avatar) && picFileRe.MatchString(p.Avatar)) &&
 		len([]rune(p.Display)) <= 40 && (p.Gender == "" || p.Gender == "she" || p.Gender == "he") &&
-		(p.Role == "" || roleRe.MatchString(p.Role))
+		(p.Role == "" || roleRe.MatchString(p.Role)) && (p.Had == "" || !slices.ContainsFunc(strings.Split(p.Had, ","), func(r string) bool { return !roleRe.MatchString(r) }))
 }
