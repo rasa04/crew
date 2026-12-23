@@ -1270,3 +1270,41 @@ test('a room that has not changed keeps its row in the list', async t => {
   await same('an epic opened');
   assert.deepEqual(page.errors, []);
 });
+
+// Agents answer in threads, and a reply is its root's count alone: the feed is not drawn anew for it, each message
+// stays the node it was. So is a reply whose root the page does not read: a message on the end. All of the feed made
+// again for each reply held a slow machine for most of a tenth of a second, once a second in a busy room.
+test('a reply in a thread leaves the feed as it stands', async t => {
+  const {d, page, until} = await crew(t);
+  const root = d.say('one', 'me', 'msg', {text: 'a task for you'});
+  await page.locator('#log').getByText('a task for you').waitFor();
+  const mark = () => page.evaluate(() => { for (const x of log.children) x.was = true; });
+  const kept = () => page.evaluate(() => [...log.children].map(x => !!x.was));
+  // What stands is what a feed drawn from nothing would show.
+  const same = () => page.evaluate(() => {
+    const bare = () => log.innerHTML.replace(/ style="[^"]*"/g, ''), now = bare();
+    feed = null; log.dataset.key = ''; renderFeed(lastSt);
+    return [now, bare()];
+  });
+  const link = () => page.evaluate(id => [...document.querySelectorAll(`#log li[data-id="${id}"] .threadLink`)].map(b => [b.querySelector('b').textContent, b.querySelectorAll('.faces .av').length]), root.id);
+  await mark();
+  d.say('one', 'ann', 'msg', {text: 'on it', thread: root.id, to: ['me']});
+  await until(async () => (await link()).length === 1, 'the reply counted under its root');
+  assert.deepEqual(await kept(), [true, true, true], 'a first reply');
+  let [was, anew] = await same();
+  assert.equal(was, anew);
+  await mark();
+  d.say('one', 'bob', 'msg', {text: 'me too', thread: root.id, to: ['me']});
+  await until(async () => (await link())[0]?.[1] === 2, 'both who replied under the root');
+  assert.equal((await link()).length, 1);
+  assert.deepEqual(await kept(), [true, true, true], 'a second reply');
+  [was, anew] = await same();
+  assert.equal(was, anew);
+  await mark();
+  d.say('one', 'bob', 'msg', {text: 'from afar', thread: 'a'.repeat(64)}); // its root is older than the page reads
+  await page.locator('#log').getByText('from afar').waitFor();
+  assert.deepEqual(await kept(), [true, true, true, false], 'a reply to what is not read');
+  [was, anew] = await same();
+  assert.equal(was, anew);
+  assert.deepEqual(page.errors, []);
+});

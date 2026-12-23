@@ -3638,12 +3638,13 @@ function renderFeed(st) {
   // A task's start or end of an agent that is no loop, a card's change and a pin are lines of their own, drawn on
   // the end as well: in a busy room they come every few seconds, and the whole feed drawn again for each froze a
   // weak machine's scroll.
-  const appends = v => v.kind === 'msg' && !v.body?.edits && !v.body?.thread || v.kind === 'ask' && !v.body?.replaces && !v.body?.thread ||
+  const appends = v => v.kind === 'msg' && !v.body?.edits && (!v.body?.thread || feed.threaded(v, st.entries)) || v.kind === 'ask' && !v.body?.replaces && !v.body?.thread ||
     v.kind === 'task' && feed.kindOf[v.from] !== 'loop' && !LOOP.test(feed.titles[v.body?.task || v.id] || v.body?.text || '') || v.kind === 'card' || v.kind === 'pin';
   if (added?.length && added.every(appends)) {
     const atEnd = stick;
     for (const v of added) {
       if (v.kind === 'ask') feed.askIds.add(v.id);
+      if (v.kind === 'msg' && v.body.thread) feed.threaded(v, st.entries, true);
       if (v.kind === 'task' && !v.body.task) feed.titles[v.id] = v.body.text;
       log.append(...feed.draw(v, st.entries));
     }
@@ -3662,8 +3663,8 @@ function renderFeed(st) {
     feedLater = setTimeout(() => { if (lastSt && lastSt.name === room) { renderFeed(lastSt); lightFinds(); } }, 600);
     return;
   }
-  const {items, draw, askIds, titles, kindOf} = feedOf(st);
-  feed = {room, ids: st.entries.map(v => v.id), sig: feedSig(st), draw, askIds, titles, kindOf};
+  const {items, draw, threaded, askIds, titles, kindOf} = feedOf(st);
+  feed = {room, ids: st.entries.map(v => v.id), sig: feedSig(st), draw, threaded, askIds, titles, kindOf};
   const fresh = log.dataset.room !== room;
   const atEnd = fresh || stick;
   const typing = log.contains(document.activeElement) && document.activeElement.dataset.ask ? document.activeElement : null;
@@ -3769,6 +3770,7 @@ function feedOf(st, pane = false) {
   // drawn as it will stand, leaving the run it joins as it was, for the message itself to join when it comes.
   const draw = (v, entries = st.entries, dry = false) => {
     const out = [], keep = dry && [prev, prevDay, reports, items.length];
+    if (!dry) byId.set(v.id, v); // one added on the end is a root to hang replies from like any
     const day = dayOf(v.ts), b = v.body || {};
     if (day !== prevDay) { // no line in the feed: the day shows over it as the reader scrolls back
       const d = el('li', 'day');
@@ -3920,7 +3922,22 @@ function feedOf(st, pane = false) {
     return out;
   };
   for (const v of st.entries) draw(v);
-  return {items, draw, askIds, titles, kindOf};
+  // threaded: whether a reply come to a thread is added on the end like a message, and with count, its being counted.
+  // Agents answer in threads, and the whole feed drawn again for each reply held a slow machine for most of a tenth of
+  // a second. Its root drawn here and still read: the root says one more, nothing else is touched. Its root not read
+  // at all (older than the page reads): a message of the feed, as draw makes it. Any other is for the whole feed.
+  const threaded = (v, entries, count) => {
+    const read = entries.some(e => e.id === v.body.thread);
+    if (!byId.has(v.body.thread)) return !read;
+    const node = read && items.find(li => li.dataset.id === v.body.thread), b = node && node.querySelector('.bubble');
+    if (!b || !inThread(v)) return false;
+    if (!count) return true;
+    (replies[v.body.thread] ??= []).push(v);
+    b.querySelector(':scope > .threadLink')?.remove();
+    threadFoot(node, {id: v.body.thread});
+    return true;
+  };
+  return {items, draw, threaded, askIds, titles, kindOf};
 }
 // pending: messages sent and drawn at once, before they come back: {room, text, top, nodes}. Each stands at the
 // feed's end till the message itself comes, then gives it its place and what is left of its landing.
