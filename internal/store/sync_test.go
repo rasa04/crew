@@ -1252,6 +1252,48 @@ func TestGuestKnowsWhoLeftBeforeIt(t *testing.T) {
 	}
 }
 
+// Let in to two rooms of one host, a guest sees in both what the host's other device put on the card, after a restart
+// too: only the room its host first told of that device in was read again.
+func TestGuestOfTwoRoomsKeepsTheirCards(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	pc := pcOf(t, h)
+	t.Setenv("CREW_OWNER", "bob")
+	dir, trust := t.TempDir(), Trust{Hosts: map[string]string{"r1": h.fold.Owner.Pub, "r2": h.fold.Owner.Pub}}
+	g, err := Open(dir, trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ga, _ := g.Join("ga")
+	for _, room := range []string{"r1", "r2"} {
+		g.Host(room, h.fold.Owner.Pub, "ga")
+		mustPost(t, pc, "", room, "card", fold.CardBody{Fields: map[string]string{"branch": "pc's"}})
+	}
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	for _, room := range []string{"r1", "r2"} {
+		if err := h.Admit(room, "bob", g.fold.Owner.Pub, "ga", ga); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	g.Close()
+	again, err := Open(dir, trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	for when, s := range map[string]*Store{"as it came": g, "after a restart": again} {
+		for _, room := range []string{"r1", "r2"} {
+			if st, err := s.RoomState(room, 10); err != nil || st.Card["branch"] != "pc's" {
+				t.Errorf("%s: %s's card is %v, %v", when, room, st.Card, err)
+			}
+		}
+	}
+}
+
 // The host's edit from their other device is an edit to a guest too: the pin and the search kept the old words.
 func TestGuestTakesTheHostsEditFromTheirOtherDevice(t *testing.T) {
 	h := openTest(t, t.TempDir())
