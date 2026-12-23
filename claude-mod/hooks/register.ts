@@ -167,6 +167,7 @@ export function mayRun(rules: Record<string, string[]>, skill: string, name: str
 // skillDeny: why a call that runs a skill is refused, or undefined. A session
 // that never joined Crew is the human's own and runs anything.
 async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined, skillOf: (rules: Record<string, string[]>) => string | undefined): Promise<string | undefined> {
+  await restore($, m) // the first call after a reload may be this one
   if (m.watching.length === 0) return undefined
   const rules = await skillRules($, m).catch(() => ({}) as Record<string, string[]>)
   const skill = skillOf(rules)

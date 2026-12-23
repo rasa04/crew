@@ -137,6 +137,24 @@ test('a module reloaded with no session start listens again at its first tool ca
   await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]))
 })
 
+test('the first call after a reload is held to the rights as any other', async ($, on) => {
+  quick(on)
+  const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['builder', 'boss'] }) }
+  on('tool.call', { tool: 'Skill' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => {
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
+  })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'rights' ? '{"skill":{"deploy":["builder"]}}' : '', stderr: '' } }))
+  on('process.spawn', spawnWatch(async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+  }))
+  expect(((await $.tool.call({ tool: 'Skill', skill: 'deploy' })) as { deny?: string }).deny).toContain('@builder')
+})
+
 test('a subagent at work through a reload shows at work again once the module listens', async ($, on) => {
   quick(on)
   const busy: string[][] = []
