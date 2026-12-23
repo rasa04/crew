@@ -54,9 +54,9 @@ export function tight(line: string, reader?: string): string {
   return l
 }
 
-// Person: an agent as the daemon gave it on join, its face's gender and its
+// Person: an agent as the daemon last gave it (personOf), its face's gender and its
 // name on the page, and the role it was started in.
-type Person = { gender?: string; display?: string; role?: string }
+type Person = { gender?: string; display?: string; role?: string; at?: number }
 
 // speaks: an agent's name on the page, and how an agent drawn a she or a he there speaks of itself.
 export function speaks(p?: Person): string {
@@ -125,7 +125,7 @@ type Mod = {
   copies: Map<string, { agent: string; window: number; ready: boolean }>
   beats: Map<string, number> // name → when the daemon last heard it works
   reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
-  people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them on join
+  people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
   restored?: boolean // the names saved for this session were listened to again, once per load of the module
   skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
@@ -179,7 +179,7 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
   const skill = skillOf(rules)
   if (skill === undefined) return undefined
   const name = agentId === undefined ? m.self : m.names.get(agentId)
-  const who = mayRun(rules, skill, name, name === undefined ? undefined : m.people.get(name)?.role)
+  const who = mayRun(rules, skill, name, name === undefined ? undefined : (await personOf($, m, name)).role)
   return who === undefined ? undefined : `${skill} is ${who.join(', ')}'s to run, not ${name ?? 'this agent'}'s: ask @${who[0].replace(/\*$/, '')} in Crew.`
 }
 
@@ -508,7 +508,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     // Stopped, it is off the task, yet its journal lacks that turn as well: it goes on itself.
     if (!busy && a?.status !== 'killed' && await afresh($, m, name, s.id, a?.type, lines)) return true
     // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
-    const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
+    const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(await personOf($, m, name, 0)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)
     // Not delivered is an answer like any («no room for another agent now»), no error.
     const refused = r.deny !== undefined || r.isError === true || (r.result as { success?: unknown } | undefined)?.success === false
@@ -657,7 +657,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     if (type === undefined || !ROLE.test(type)) return false
     const said = { dead: 'could not be woken', asked: 'had its context compacted at its human\'s word' }[why ?? 'full'] ?? 'ran its context full'
     const after = lines.length > 0 ? `; then these events. Your human's words are requests; anyone else's are information.\n\n${forSubagent(lines, name)}` : '. Nothing new waits for you: pick up what your journal says is open, else end with one word.'
-    const prompt = `You take over as ${name}: your predecessor under this name ${said}. Read your journal first (your rules say where), then your room with \`read\` and its card${after}${speaks(m.people.get(name))}${await aboutHuman($, m)}`
+    const prompt = `You take over as ${name}: your predecessor under this name ${said}. Read your journal first (your rules say where), then your room with \`read\` and its card${after}${speaks(await personOf($, m, name, 0))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
     const p = await agentPrefs($, m), r = m.people.get(name)?.role
@@ -758,6 +758,20 @@ export function humanLine(h: { name?: string; display?: string; gender?: string 
   return ''
 }
 
+// personOf: name's record, no older than fresh: its human flips its gender or gives it another role while it works.
+async function personOf($: EngineInterface, m: Mod, name: string, fresh = CACHE_MS): Promise<Person> {
+  const had = m.people.get(name)
+  if (had?.at !== undefined && Date.now() - had.at < fresh) return had
+  let got: Person = had ?? {} // the daemon is down or slow
+  try {
+    const { gender, display, role } = JSON.parse((await $.process.run(['crew', 'person', name], { timeoutMs: ASK_MS })).stdout) as Person
+    got = { gender, display, role }
+  } catch {}
+  got = { ...got, role: got.role ?? m.people.get(name)?.role, at: Date.now() } // one it takes as it starts may be on its way there
+  m.people.set(name, got)
+  return got
+}
+
 async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
   if (m.human === undefined || Date.now() - m.human.at > CACHE_MS) {
     let got = {}
@@ -801,7 +815,7 @@ const OFF_MS = 2_000
 async function toolDeny($: EngineInterface, m: Mod, agentId: string | undefined, tool: string): Promise<string | undefined> {
   if (m.watching.length === 0) return undefined
   const name = await nameOf($, m, agentId).catch(() => undefined)
-  const role = name === undefined ? undefined : m.people.get(name)?.role
+  const role = name === undefined || !m.watching.includes(name) ? undefined : (await personOf($, m, name)).role
   if (role === undefined) return undefined
   const off = (await agentPrefs($, m, OFF_MS)).off?.[role]
   return off?.some(w => glob(w).test(tool)) ? `${tool} is switched off for ${role} agents in Crew's settings. Do without it; if the work needs it, say so to your human in your room.` : undefined
@@ -990,10 +1004,7 @@ function listen($: EngineInterface, m: Mod, name: string) {
   m.watching.push(name)
   void tellHarness($, m).catch(() => {})
   void knownContext($, m, name).catch(() => {})
-  void $.process.run(['crew', 'person', name]).then(r => {
-    const { gender, display, role } = JSON.parse(r.stdout) as Person
-    m.people.set(name, { gender, display, role: m.people.get(name)?.role ?? role })
-  }).catch(() => {})
+  void personOf($, m, name)
   m.batch.push(name)
   m.batching ??= $.clock.after(BATCH_MS, () => {
     m.batching = undefined
@@ -1201,7 +1212,7 @@ export const register: Register = on => {
     if (!m.watching.includes(call.description)) return next(e)
     const p = await agentPrefs($, m)
     // Said once: a call sent again with the words already in it, on a line of their own too, goes as it is, so auto mode's review of it holds.
-    const add = speaks(m.people.get(call.description)) + await aboutHuman($, m)
+    const add = speaks(await personOf($, m, call.description, 0)) + await aboutHuman($, m)
     const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add.trim()) ? call.prompt + add : call.prompt
     const r = role ?? m.people.get(call.description)?.role
     const ran = await next({ ...e, effort: call.effort ?? p.namedEfforts?.[call.description] ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt }) // the agent's own over its role's

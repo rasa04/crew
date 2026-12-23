@@ -684,6 +684,29 @@ test('a tool the page switched off for a role is refused its agents at once, and
   expect(ran).toContain('WebSearch')
 })
 
+test('an agent whose gender or role the human changes on the page hears of it and is held by it with no restart', async ($, on) => {
+  quick(on)
+  const sent: string[] = []
+  let now = '{"gender":"he","display":"Женя","role":"tester"}'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'WebSearch' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('tool.call', { tool: 'Agent' }, (_$, e) => { sent.push(String((e as { prompt?: string }).prompt)); return { result: { content: [{ type: 'text', text: 'started' }] } } })
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"off":{"builder":["WebSearch"]}}' : e.argv[1] === 'person' && e.argv[2] === 'zhenya' ? now : '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    await new Promise(resolve => setTimeout(resolve, 300))
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'zhenya' })
+  const start = () => $.tool.call({ tool: 'Agent', description: 'zhenya', prompt: 'go', subagent_type: 'general-purpose' })
+  const denied = async () => 'deny' in await $.tool.call({ tool: 'WebSearch', query: 'x' })
+  await start()
+  expect(await denied()).toBe(false)
+  now = '{"gender":"she","display":"Женя","role":"builder"}'
+  await start()
+  expect(await denied()).toBe(true)
+  expect(sent.map(p => /я сделала?/.exec(p)?.[0])).toEqual(['я сделал', 'я сделала'])
+})
+
 test('the daemon is told what each role\'s file gives its agents of the session\'s tools', async ($, on) => {
   quick(on)
   let told = ''
