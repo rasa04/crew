@@ -8536,7 +8536,9 @@ api('/api/whoami').then(w => {
     if (!document.hidden) hold(true);
     hold(false);
   } else watch();
-  setInterval(() => { refresh(false); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000); // times and countdowns from what is here; the room's entries only on its events
+  // Times and countdowns from what is here; the room's entries only on its events, and once the day turns under a
+  // page left open: «Today» stood over yesterday's words until the next word in the room.
+  setInterval(() => { refresh(!!log.dataset.key && !log.dataset.key.endsWith(new Date().toDateString())); if (lastSt && lastSt.name === room) renderInfo(lastSt); }, 30000);
   const poll = () => setTimeout(() => showBusy().finally(poll), Object.keys(busy).length ? 2000 : 5000); // every 2 s while someone works, 5 s while nobody
   showBusy().finally(poll); // a link shows who works too, of its room
   setInterval(() => document.hidden || renderDoing(), 1000); // the rows' seconds tick between polls, from what is here

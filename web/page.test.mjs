@@ -22,7 +22,7 @@ const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq)
 // crew: a daemon of two rooms and two agents, and a page open on it. hold(path) keeps the answers to a path back
 // until release(), the last asked first if so told: what was read is as it was when asked. slow[path]: an answer's own
 // time on the way, in ms. sent: what the page posted, each {path, body}.
-async function crew(t, {path = '/one', now, ...opt} = {}) { // now: what the page's clock says, its timers running on
+async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what the page's clock says, its timers running on; from: a clock that runs on from there, the test's to move
   const d = {
     people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], seen: [], on: {}, slow: {},
     rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, pinned: {}, members: [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}], watches: new Set(),
@@ -83,6 +83,7 @@ async function crew(t, {path = '/one', now, ...opt} = {}) { // now: what the pag
   d.url = `http://127.0.0.1:${srv.address().port}`;
   t.after(async () => { await ctx.close(); srv.closeAllConnections(); srv.close(); });
   if (now) await page.clock.setFixedTime(now);
+  if (from) await page.clock.install({time: from});
   await page.goto(d.url + path);
   // Longer than five seconds: that long Chromium keeps the connection of a stream closed right after its head.
   const until = async (f, what) => { for (let i = 0; i < 250; i++) { if (await f()) return; await new Promise(r => setTimeout(r, 30)); } assert.fail('never: ' + what); };
@@ -1100,4 +1101,17 @@ test('a date of another year says the year', async t => {
   const times = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.rooms li[data-room]')].map(li => [li.dataset.room, li.querySelector('.time .at')?.textContent])));
   await until(async () => (await times()).one === '11:00', 'the list drawn anew');
   assert.deepEqual(await times(), {one: '11:00', two: '24.12.25'});
+});
+
+// A page left open over midnight in a room where nothing is said: its days stood as they were drawn, «Today» over the
+// words of yesterday, until the next word there.
+test('the day over the feed turns at midnight in a page left open', async t => {
+  const at = s => new Date(s).getTime(), days = page => page.evaluate(() => [...document.querySelectorAll('#log > li.day')].map(x => x.dataset.day).join());
+  const {d, page, until} = await crew(t, {timezoneId: 'Asia/Tashkent', from: at('2026-12-31T23:50:00+05:00')});
+  d.rooms.one = [{...entry('one', 'ann', 'msg', {text: 'before midnight'}), ts: at('2026-12-31T23:40:00+05:00')}];
+  d.event({room: 'one'});
+  await page.getByText('before midnight').waitFor();
+  await until(async () => await days(page) === 'Today', 'drawn before midnight');
+  await page.clock.fastForward('00:20:00'); // the lid closed and opened, or the night gone by: nothing said meanwhile
+  await until(async () => await days(page) === 'Yesterday', 'the day turned');
 });
