@@ -412,8 +412,8 @@ func harnesses(home, claude string) []struct{ path, name string } {
 // contexts: each Crew plugin — a plugin installed for root alone — over
 // what it brings: a role's agent (the role stands with it), a skill.
 func (w *walk) contexts() {
-	for dir, name := range w.plugins {
-		home := filepath.Dir(dir)
+	for _, dir := range slices.Sorted(maps.Keys(w.plugins)) { // one order every time: the page draws anew a scheme that changed
+		name, home := w.plugins[dir], filepath.Dir(dir)
 		id := "plugin:" + name
 		var v struct{ Version string }
 		b, _ := os.ReadFile(filepath.Join(home, ".claude-plugin", "plugin.json"))
@@ -592,9 +592,9 @@ func (w *walk) crewOwn() {
 	var set struct{ EnabledPlugins map[string]bool }
 	b, _ := os.ReadFile(p)
 	json.Unmarshal(b, &set)
-	for key, on := range set.EnabledPlugins {
+	for _, key := range slices.Sorted(maps.Keys(set.EnabledPlugins)) {
 		name, _, _ := strings.Cut(key, "@")
-		if id := "plugin:" + name; on && w.byID[id] != nil {
+		if id := "plugin:" + name; set.EnabledPlugins[key] && w.byID[id] != nil {
 			if w.byID[p] == nil {
 				w.add(Node{ID: p, Title: w.title(p, false), Type: "config", Sub: "Claude Code", Harness: true})
 			}

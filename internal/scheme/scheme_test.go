@@ -3,6 +3,7 @@ package scheme
 import (
 	"bytes"
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -516,6 +517,31 @@ func TestBuildOneConfigFolder(t *testing.T) {
 	for title, sec := range in {
 		if sec == "harnesses" && title != "~/.claude-cli/CLAUDE.md" && title != "orchestrator" {
 			t.Errorf("%s among the harnesses: %v", title, in)
+		}
+	}
+}
+
+// Nothing changed, nothing moves: with two Crew plugins their boxes changed places from one look to the next.
+func TestBuildTwiceIsTheSame(t *testing.T) {
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	inst, files := map[string]any{}, map[string]string{"crew/AGENTS.md": "a"}
+	for _, n := range []string{"one", "two", "three"} {
+		dir := ".claude/plugins/cache/" + n
+		files[dir+"/agents/crew-agent-"+n+".md"], files[dir+"/crew-flow.json"] = "x", "{}"
+		inst[n+"@m"] = []any{map[string]string{"scope": "local", "projectPath": root, "installPath": filepath.Join(home, dir)}}
+	}
+	b, _ := json.Marshal(map[string]any{"plugins": inst})
+	files[".claude/plugins/installed_plugins.json"] = string(b)
+	tree(t, home, files)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, ".claude"))
+	first := Build(root, home, Live{Dir: filepath.Join(home, ".crew")})
+	if b, _ := json.Marshal(first); !strings.Contains(string(b), "plugin:three") {
+		t.Fatalf("no plugins: %s", b)
+	}
+	for range 20 {
+		if !reflect.DeepEqual(Build(root, home, Live{Dir: filepath.Join(home, ".crew")}), first) {
+			t.Fatal("two builds of one tree differ")
 		}
 	}
 }
