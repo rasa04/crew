@@ -4563,6 +4563,7 @@ const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k)
 const isBusy = n => (busy[n] || 0) > Date.now() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
 // askHost: whose window shows an agent's prompt, unless its own.
 const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown(asking[n].host) : '';
+let peopleRev = document.hidden ? 0 : null; // the people as last read, by /api/busy; null: its first answer is of when the page read them itself
 async function showBusy() {
   if (document.hidden) return;
   let b;
@@ -4573,6 +4574,9 @@ async function showBusy() {
   if (b?.seen) [seenBy, seenAt] = [b.seen, b.seen_at ?? -1]; // left out while it is as this page has it
   asking = (b && b.asking) || {};
   listening = new Set(b?.listening || []);
+  const named = peopleRev !== null && b.people !== peopleRev; // an agent given its name, one renamed elsewhere: this page hears of no such thing otherwise
+  peopleRev = b.people;
+  if (named) loadPeople();
   $('#noOrch').hidden = !b?.listening || b.listening.some(orch); // a share link is not told who listens
   renderDoing();
   renderNow();
@@ -7440,8 +7444,8 @@ async function loadFlow() {
   refresh();
 }
 async function loadPeople() {
-  try { people = await api('/api/people'); } catch { return; }
-  log.dataset.key = ''; // the feed draws its names and faces again
+  try { people = await api('/api/people'); } catch { peopleRev = 0; return; } // asked again at the next poll
+  log.dataset.key = $('#threadLog').dataset.key = ''; // the feed draws its names and faces again
   $('#me').textContent = shown(me);
   $('#prefs .meAv').replaceChildren(avatar(me, 'human'));
   refresh();

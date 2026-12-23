@@ -405,8 +405,13 @@ func (d *Daemon) shareRoutes() http.Handler {
 		serveWatch(revocable{w, live}, r, s, f, after, nil) // an after of its own replays nothing before the link
 	}))
 	// Who of the room works now, and how its people show: only the room's own members.
+	peopleOf := func(sh Share) (map[string]bool, map[string]fold.Person) {
+		here, people := d.membersOf(roomsOf(sh)), fold.LoadPeople(d.Dir)
+		maps.DeleteFunc(people, func(n string, _ fold.Person) bool { return !here[n] })
+		return here, people
+	}
 	mux.HandleFunc("GET /s/{token}/api/busy", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		here := d.membersOf(roomsOf(sh))
+		here, people := peopleOf(sh)
 		busy, ctx := map[string]int64{}, map[string]agent.ContextUse{}
 		for n, until := range d.busy.List() {
 			if here[n] {
@@ -418,12 +423,11 @@ func (d *Daemon) shareRoutes() http.Handler {
 				ctx[n] = c
 			}
 		}
-		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx})
+		writeJSON(w, map[string]any{"busy": busy, "ctx": ctx, "people": peopleRev(people)})
 	}))
 	mux.HandleFunc("GET /s/{token}/api/people", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
-		here, out := d.membersOf(roomsOf(sh)), fold.LoadPeople(d.Dir)
-		maps.DeleteFunc(out, func(n string, _ fold.Person) bool { return !here[n] })
-		writeJSON(w, out)
+		_, people := peopleOf(sh)
+		writeJSON(w, people)
 	}))
 	mux.HandleFunc("GET /s/{token}/api/blob/{file}", with(func(w http.ResponseWriter, r *http.Request, sh Share) {
 		rooms, file := roomsOf(sh), r.PathValue("file")

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"log"
 	"net/http"
 	"slices"
@@ -152,7 +153,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		}
 		seen, at := d.busy.SeenSince(at)
 		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": seen, "seen_at": at, "asking": d.asking(),
-			"listening": s.Listeners()}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
+			"listening": s.Listeners(), "people": peopleRev(fold.LoadPeople(d.Dir))}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
 	})
 	// A session is about to show a permission prompt (its PermissionRequest
 	// hook runs crew asking): the agent it holds up waits on the human there.
@@ -372,4 +373,10 @@ func (d *Daemon) dropAgent(name string) (map[string]fold.Person, error) {
 	}
 	empty := ""
 	return fold.SetPerson(d.Dir, name, &empty, &empty, &empty, &empty)
+}
+
+// peopleRev moves when what a page is given of the people does: it polls busy, and reads them again then.
+func peopleRev(people map[string]fold.Person) uint32 {
+	b, _ := json.Marshal(people)
+	return crc32.ChecksumIEEE(b)
 }

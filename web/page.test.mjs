@@ -618,6 +618,25 @@ test('a context that fills moves its bar and draws nothing anew', async t => {
   assert.deepEqual(await page.evaluate(() => window.was.map(x => x.isConnected)), [true, true]);
 });
 
+// An agent is given its name as it joins, or renamed on another device: a page open by then showed its handle till a reload.
+test('a name given while the page is open shows in its feed', async t => {
+  const {d, page, until} = await crew(t);
+  let people = 1;
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null, people});
+  await page.evaluate(() => showBusy());
+  const reads = () => d.seen.filter(x => x === 'GET /api/people').length, was = reads();
+  await page.evaluate(() => showBusy());
+  assert.equal(reads(), was); // nothing changed, nothing asked
+  d.people.ann = {gender: 'she', display: 'Клементина'};
+  people = 2;
+  d.on['/api/people'] = () => [500, {error: 'not now'}]; // nor is it given up at a failure
+  await page.evaluate(() => showBusy());
+  await until(() => reads() > was, 'the people asked for');
+  delete d.on['/api/people'];
+  await page.evaluate(() => showBusy());
+  await page.locator('#log .who').getByText('Клементина').waitFor();
+});
+
 // Read far back once, a room brought all of it again with every event for as long as the tab lived.
 test('a room read back and left is read from its newest 300 again', async t => {
   const {d, page, until, go} = await crew(t);

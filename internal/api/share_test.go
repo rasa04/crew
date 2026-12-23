@@ -95,6 +95,24 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	if _, body := get("/api/people"); !strings.Contains(body, "Внутри") || strings.Contains(body, "outside") {
 		t.Errorf("people: %s", body)
 	}
+	// Its page and the human's hear of a name given since from what they poll, the link's of its own people alone.
+	rev := func() (page, link string) {
+		var own struct{ People json.Number }
+		c.Get("/api/busy", &own)
+		_, body := get("/api/busy")
+		return own.People.String(), body
+	}
+	page, link := rev()
+	name = "Иначе"
+	fold.SetPerson(c.Dir, "outside", nil, &name, nil, nil)
+	if p, l := rev(); p == page || l != link {
+		t.Errorf("another room's person renamed: the page's %s then %s, the link's %s then %s", page, p, link, l)
+	}
+	name = "Свой"
+	fold.SetPerson(c.Dir, "inside", nil, &name, nil, nil)
+	if _, l := rev(); l == link {
+		t.Error("the link's page is not told of its member's new name")
+	}
 	if code, body := get("/api/blob/" + file); code != 200 || body != "face pixels" {
 		t.Errorf("a member's avatar: %d %q", code, body)
 	}
