@@ -956,3 +956,30 @@ test('the replies under a message stand in one line, whatever is left beside its
     assert.deepEqual([lines, inside], [[1, 1, 1], true], viewport.width + ' px');
   }
 });
+
+// Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
+test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
+  const {d, page, go} = await crew(t);
+  d.on['/api/flow'] = () => ({track: [{step: 'ai', label: {en: 'Audit'}}], pipeline: [], plugins: [{name: 'p', roles: ['auditor'], words: [], resources: [], skills: [], settings: []}], card: []});
+  await page.reload();
+  await page.getByText('first words').waitFor();
+  d.on['/api/rights'] = () => [500, {error: 'open rights.json: too many open files'}];
+  await go('-/settings');
+  await page.locator('#err').getByText('too many open files').waitFor();
+  assert.equal(await page.locator('.rchip').count(), 0);
+  d.on['/api/rights'] = () => ({card: {ai: ['auditor']}});
+  d.event({room: 'two'});
+  await page.locator('.setTabs button[data-k=rights]').click();
+  await page.locator('.rchip.on').getByText('auditor').waitFor();
+  assert.equal(await page.locator('#err').textContent(), '');
+});
+
+// One failed reading of the plugins' flow left the page without the track, the pipeline and the plugins' settings till it was opened anew.
+test('the flow that did not come is asked again', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/flow'] = () => [500, {error: 'too many open files'}];
+  await page.reload();
+  await page.getByText('first words').waitFor();
+  d.on['/api/flow'] = () => ({track: [{step: 'ai'}], pipeline: [], plugins: [], card: []});
+  await until(() => page.evaluate(() => STEPS.length === 1), 'the track');
+});

@@ -5157,7 +5157,7 @@ async function loadRoom() {
     document.body.classList.add('noroom');
     $('main header').hidden = $('#composer').hidden = $('#feed').hidden = $('#scheme').hidden = true;
     if (home) { $('#settingsPage').hidden = true; return; } // loadRooms draws it once the rooms are in, again on every event
-    if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; setShown = ''; await renderSettings(); }
+    if ($('#settingsPage').hidden) { $('#settingsPage').hidden = false; setShown = ''; await renderSettings().catch(e => { $('#settingsPage').hidden = true; throw e; }); } // not read is not open: the next refresh asks again
     return;
   }
   $('#settingsPage').hidden = true;
@@ -6795,7 +6795,7 @@ function agentTile(n, j) {
     if (!(await post0('/api/drop', {name: n}))) return;
     await tile.animate([{opacity: 1, scale: 1}, {opacity: 0, scale: .8}], {duration: 220, easing: 'ease-in', fill: 'forwards'}).finished;
     await loadPeople();
-    renderSettings();
+    renderSettings().catch(sayErr);
   }));
   tile.append(drop);
   return tile;
@@ -6889,7 +6889,7 @@ function agentRec(s, n, u = {}, j) {
     if (!got) return;
     for (const i of ins) [i.value, i.placeholder] = ['', ''];
     took(got);
-    if (j === undefined) renderSettings(); // nothing left of a name that is no agent of the role
+    if (j === undefined) renderSettings().catch(sayErr); // nothing left of a name that is no agent of the role
   }));
   const ins = s.fields.map(f => {
     const i = el('input');
@@ -7281,14 +7281,15 @@ addEventListener('resize', () => setPlace());
 // each, over the page.
 const phone = matchMedia('(max-width: 700px), (max-height: 500px) and (pointer: coarse)'); // as the page's one-screen rules
 phone.addEventListener('change', () => setSeat());
+// What is set comes whole or not at all: rights that did not come, drawn as none, would be saved so at one press.
 async function renderSettings() {
-  const [agents, vals, rts, conn, mcp, har, acct, addrs, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness', '/api/account', '/api/addresses'].map(p => api(p).catch(() => null)), pushCard()]);
-  [launch, harness, account] = [agents || {}, har || {}, acct || {}];
+  const [agents, vals, rts, conn, mcp, har, acct, addrs, push] = await Promise.all([...['/api/agents', '/api/settings', '/api/rights', '/api/connections', '/api/mcp', '/api/harness', '/api/account', '/api/addresses'].map(p => api(p)), pushCard()]);
+  [launch, harness, account] = [agents, har, acct];
   const tabs = [
     ['general', T.general, () => [avatarPref(), push, lookCard()]],
     ['roster', T.roster, crewRoster],
-    FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals || {}, rts || {}))],
-    ['rights', T.rights, () => rightsCards(rts || {})],
+    FLOW.plugins?.length && ['plugins', T.plugins, () => FLOW.plugins.flatMap(p => pluginCards(p, vals, rts))],
+    ['rights', T.rights, () => rightsCards(rts)],
     (conn?.length || mcp?.length) && ['connections', T.connections, () => connCards(conn, mcp)],
     ['signin', T.signin, () => signinCards(addrs)],
   ].filter(Boolean);
@@ -7340,8 +7341,9 @@ async function renderSettings() {
   $('#settingsPage').replaceChildren(wrap);
   requestAnimationFrame(() => { place(); requestAnimationFrame(() => bar.classList.remove('still')); }); // in place at once, gliding after
 }
+const sayErr = e => { $('#err').textContent = e.message; };
 async function post0(path, body) {
-  try { return await api(path, body); } catch (e) { $('#err').textContent = e.message; return null; }
+  try { return await api(path, body); } catch (e) { sayErr(e); return null; }
 }
 // The Crew plugins and what each asks the human to set on this device, as its flow file says: a record of
 // fields for each agent of a role, read by those agents over the local socket; the page never gets a secret back.
@@ -7390,7 +7392,7 @@ function recordBox(s, m) {
 // loadFlow: the track's steps, their words and glyphs, and the pipeline's order, from the Crew plugins.
 async function loadFlow() {
   let f;
-  try { f = await api('/api/flow'); } catch { return; }
+  try { f = await api('/api/flow'); } catch { setTimeout(loadFlow, 3000); return; } // no steps and no plugins till it comes
   FLOW = f;
   STEPS = f.track.map(x => x.step);
   PIPE = f.pipeline.map(x => x.step);
