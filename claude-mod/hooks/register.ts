@@ -495,8 +495,10 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     if (s === undefined) return false
     // At work on the orchestrator's task, its result is the orchestrator's: only a run this mod wakes answers in Crew.
     const a = (await $.agent.list()).find(x => x.id === s.id)
-    const busy = cut || ['running', 'waiting', 'pending'].includes(String(a?.status)) // waiting on its own background work, or not started yet: still on the task
-    if (!busy && await afresh($, m, name, s.id, a?.type, lines)) return true
+    // Still on that task: waiting on its own background work, not started yet, or fallen mid-turn (the usage limit, a lost connection).
+    const busy = cut || ['running', 'waiting', 'pending', 'failed'].includes(String(a?.status))
+    // Stopped, it is off the task, yet its journal lacks that turn as well: it goes on itself.
+    if (!busy && a?.status !== 'killed' && await afresh($, m, name, s.id, a?.type, lines)) return true
     // Its name and gender, and its human's, with every hand-over: the spawn prompt said them once, a compaction forgets them.
     const r = await $.tool.call({ tool: 'SendMessage', to: s.to, summary: `Crew events for ${name}`, message: forSubagent(lines, name) + speaks(m.people.get(name)) + await aboutHuman($, m) })
     if (r.deny !== undefined) $.ui.status(`events for ${name} came here: SendMessage refused (allow it in settings)`)

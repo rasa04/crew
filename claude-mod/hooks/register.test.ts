@@ -1450,20 +1450,25 @@ test('compactOf: who sent /compact alone', () => {
   expect(compactOf('09:00 [T-1] rasa: /compact')).toBeUndefined() // to nobody
 })
 
-test('a subagent under the mark, at work past it, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {
+test('a subagent under the mark, at work past it, fallen or stopped mid-turn, of a size unknown, of no role, or whose successor is refused, is woken as before', async ($, on) => {
   const subs: Record<string, Sub> = {
     under: { context: '149999', events: ['09:00 [T-1] rasa → under: go'] },
     busy: { status: 'running', context: '200000', events: ['09:00 [T-2] rasa → busy: go'] },
     unknown: { events: ['09:00 [T-3] rasa → unknown: go'] },
     refused: { context: '200000', deny: true, events: ['09:00 [T-4] rasa → refused: go'] },
     plain: { type: 'general-purpose', context: '200000', events: ['09:00 [T-5] rasa → plain: go'] }, // no rules to find its journal by
+    limited: { status: 'failed', context: '200000', events: ['09:00 [T-6] rasa → limited: go'] }, // fell mid-turn: its journal lacks what it did
+    stopped: { status: 'killed', context: '200000', events: ['09:00 [T-7] rasa → stopped: go'] },
   }
   const { sent, spawned, submitted } = crowd(on, subs)
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   for (const name of Object.keys(subs)) await $.tool.call({ tool: 'mcp__crew__join', name })
-  await until(() => expect([...sent].sort()).toEqual(['ag-busy', 'ag-plain', 'ag-refused', 'ag-under', 'ag-unknown']))
+  await until(() => expect([...sent].sort()).toEqual(['ag-busy', 'ag-limited', 'ag-plain', 'ag-refused', 'ag-stopped', 'ag-under', 'ag-unknown']))
   expect(spawned.map(s => s.description)).toEqual(['refused']) // a running step is never cut
   expect(submitted).toEqual([])
+  const ends = async (name: string) => (await $.prompt.submit({ text: `<task-notification>\n<task-id>ag-${name}</task-id>\n<result>done as you asked: the three tests are green now</result>` })).drop
+  expect(await ends('limited')).toBeUndefined() // it fell on the orchestrator's task and finished it: the orchestrator hears
+  expect(await ends('stopped')).toStartWith('stopped закончил') // its task was over: what it did since is Crew's
 })
 
 test('an agent stopped for an urgent message goes on in its own context, its task still the orchestrator\'s, which hears nothing of the stop', async ($, on) => {
