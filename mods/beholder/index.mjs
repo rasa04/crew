@@ -179,6 +179,11 @@ export function apply(ctx, config = {}) {
 
   // forget: a name gone from here; back, it goes on from what crew knows handled.
   const forget = who => { names.delete(who); last.delete(who); pending.delete(who) }
+  // drop: names this app no longer speaks for, whichever agent joined them.
+  const drop = gone => {
+    for (const g of gone) forget(g)
+    for (const [id, g] of self) if (gone.includes(g)) self.delete(id)
+  }
 
   const deliver = () => {
     timer = null
@@ -229,7 +234,12 @@ export function apply(ctx, config = {}) {
       pending.get(who).push({ at, text })
       timer ??= setTimeout(deliver, GATHER_MS)
     })
-    createInterface({ input: w.stderr }).on('line', line => log(line))
+    createInterface({ input: w.stderr }).on('line', line => {
+      log(line)
+      // Another session's now: asked for again and again, it would come back here the moment that session restarts.
+      const taken = /(\S+) is taken by another session/.exec(line)?.[1]
+      if (taken && watch === w) drop([taken])
+    })
     w.on('error', e => log(`crew watch: ${e.message}`)) // it did not start; unheard, the error would end the app
     w.on('close', code => {
       if (watch !== w) return
@@ -256,8 +266,7 @@ export function apply(ctx, config = {}) {
     if (exec.name === 'mcp__crew__leave' && !result.isError) {
       const given = exec.arguments?.names
       const gone = Array.isArray(given) && given.length > 0 ? given : [...names.keys()]
-      for (const g of gone) forget(g)
-      for (const [id, g] of self) if (gone.includes(g)) self.delete(id)
+      drop(gone)
       keep.drop(gone)
       listen()
     }

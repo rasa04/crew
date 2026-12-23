@@ -208,6 +208,23 @@ kill -9 $$
   assert.equal(runs(), 2)
 })
 
+test('a name another session took is let go, not asked for every five seconds', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = watch ] || exit 0
+printf x >> "${tmp}/runs"
+echo 'crew: boss is taken by another session on this device' >&2
+exit 1
+`, { mode: 0o755 })
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => h.logged.some(l => l.includes('taken')))
+  const quiet = Date.now() + 500
+  await until(() => { t.mock.timers.tick(5_000); return Date.now() > quiet })
+  assert.equal(readFileSync(join(tmp, 'runs'), 'utf8'), 'x')
+})
+
 test('events a subagent could not take go to its owner', async t => {
   const bin = join(mkdtempSync(join(tmpdir(), 'crew-mod-')), 'crew')
   writeFileSync(bin, `#!/bin/sh
