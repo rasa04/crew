@@ -7,6 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
+
+	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/platform"
 )
 
 // home: a data directory of its own that no daemon serves yet, stopped after.
@@ -22,6 +26,32 @@ func home(t *testing.T) string {
 	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
 	t.Setenv("CREW_SHARE_ADDR", "127.0.0.1:0")
 	return dir
+}
+
+// A command right after crew stop: the daemon on its way out still holds the
+// folder, so the one started in its place quits, and is started again.
+func TestCommandWhileTheLastDaemonStillCloses(t *testing.T) {
+	dir := home(t)
+	held, err := platform.LockFile(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(500*time.Millisecond, func() { held.Close() })
+	if _, err := client.Dial(dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A daemon that cannot start says why at once, in the command's own error.
+func TestCommandSaysWhyTheDaemonDidNotStart(t *testing.T) {
+	dir := home(t)
+	os.MkdirAll(filepath.Join(dir, "keys"), 0o700)
+	os.WriteFile(filepath.Join(dir, "keys", "alice.json"), []byte("{"), 0o600)
+	at := time.Now()
+	expect(t, "restore it from a backup", "rooms")
+	if d := time.Since(at); d > 10*time.Second {
+		t.Fatalf("told after %v", d)
+	}
 }
 
 // crew stop with no daemon up starts none, whose loops would run.

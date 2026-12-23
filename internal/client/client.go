@@ -63,23 +63,50 @@ func (c *Client) up() error {
 	if c.Alive() {
 		return nil
 	}
-	hint, unmanaged := os.ReadFile(filepath.Join(c.Dir, "managed"))
-	if unmanaged != nil {
-		if err := spawnDaemon(c.Dir); err != nil {
+	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
+		for range ManagedWait / (50 * time.Millisecond) {
+			time.Sleep(50 * time.Millisecond)
+			if c.Alive() {
+				return nil
+			}
+		}
+		return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
+			strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
+	}
+	log := filepath.Join(c.Dir, "crew.log")
+	pause := 300 * time.Millisecond
+	for end := time.Now().Add(startWait); time.Now().Before(end); pause *= 2 {
+		ended, err := spawnDaemon(c.Dir, log)
+		if err != nil {
 			return err
 		}
-	}
-	for range ManagedWait / (50 * time.Millisecond) { // it reads its journal whole first: 1.5 s for 150000 entries on a fast disk
-		time.Sleep(50 * time.Millisecond)
-		if c.Alive() {
-			return nil
+		for again := end; time.Now().Before(again); {
+			time.Sleep(50 * time.Millisecond)
+			if c.Alive() {
+				return nil
+			}
+			select {
+			case err := <-ended:
+				if err != nil {
+					return fmt.Errorf("daemon did not start: %s (%s)", lastLine(log), log)
+				}
+				again = time.Now().Add(pause) // another holds the folder: up in a moment, or on its way out, and one is started again
+			default:
+			}
 		}
 	}
-	if unmanaged != nil {
-		return fmt.Errorf("daemon did not start, see %s", filepath.Join(c.Dir, "crew.log"))
-	}
-	return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
-		strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
+	return fmt.Errorf("the daemon did not answer in %s, see %s", startWait, log)
+}
+
+// startWait is how long a client waits for the daemon it started: a big
+// folder takes seconds to read, on a slow disk more.
+var startWait = 30 * time.Second
+
+// lastLine: what the daemon that just ended said of it.
+func lastLine(log string) string {
+	b, _ := os.ReadFile(log)
+	s := strings.TrimSpace(string(b))
+	return strings.TrimPrefix(s[strings.LastIndex(s, "\n")+1:], "crew: ")
 }
 
 func (c *Client) Alive() bool {
@@ -88,17 +115,17 @@ func (c *Client) Alive() bool {
 	return (&Client{hc: c.hc}).do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
 }
 
-func spawnDaemon(dir string) error {
+func spawnDaemon(dir, log string) (<-chan error, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return nil, err
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	logf, err := os.OpenFile(filepath.Join(dir, "crew.log"), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	logf, err := os.OpenFile(log, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer logf.Close()
 	return platform.StartDetached(exe, []string{"serve"}, dir, logf)

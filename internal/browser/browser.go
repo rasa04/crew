@@ -182,7 +182,7 @@ func Up(home, name, port string) (int, error) {
 	if log != nil {
 		defer log.Close()
 	}
-	if err := platform.StartDetached(exe, []string{"browser", "host", cmp(port, "0"), "--profile", name}, dir, log); err != nil {
+	if _, err := platform.StartDetached(exe, []string{"browser", "host", cmp(port, "0"), "--profile", name}, dir, log); err != nil {
 		return 0, err
 	}
 	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {

@@ -52,8 +52,9 @@ func LockWait(path string) (*os.File, error) {
 
 // StartDetached runs exe without a console and, where the caller's job allows
 // it, outside the job, so closing the caller (an ssh session, an agent) does
-// not kill it.
-func StartDetached(exe string, args []string, dir string, out *os.File) error {
+// not kill it; the channel tells how it ended, if it does so before the
+// caller.
+func StartDetached(exe string, args []string, dir string, out *os.File) (<-chan error, error) {
 	flags := uint32(syscall.CREATE_NEW_PROCESS_GROUP | detachedProcess)
 	var err error
 	for _, f := range []uint32{flags | createBreakawayFromJob, flags} {
@@ -61,10 +62,10 @@ func StartDetached(exe string, args []string, dir string, out *os.File) error {
 		cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, out
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: f, HideWindow: true}
 		if err = cmd.Start(); err == nil {
-			return cmd.Process.Release()
+			return started(cmd, nil)
 		}
 	}
-	return err
+	return nil, err
 }
 
 // Flush makes what was written to f durable.

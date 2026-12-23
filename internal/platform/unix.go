@@ -79,15 +79,13 @@ func LockWait(path string) (*os.File, error) {
 }
 
 // StartDetached runs exe in its own session, from dir, with output to out,
-// so it outlives the caller.
-func StartDetached(exe string, args []string, dir string, out *os.File) error {
+// so it outlives the caller; the channel tells how it ended, if it does so
+// before the caller.
+func StartDetached(exe string, args []string, dir string, out *os.File) (<-chan error, error) {
 	cmd := exec.Command(exe, args...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, out, out
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
+	return started(cmd, cmd.Start())
 }
 
 // Replace puts from in place of to.

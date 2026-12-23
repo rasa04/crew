@@ -2,6 +2,7 @@ package platform
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime/debug"
 )
@@ -27,4 +28,13 @@ func Home() string {
 		return ".crew"
 	}
 	return filepath.Join(h, ".crew")
+}
+
+func started(cmd *exec.Cmd, err error) (<-chan error, error) {
+	if err != nil {
+		return nil, err
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- cmd.Wait() }()
+	return ended, nil
 }
