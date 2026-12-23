@@ -1855,11 +1855,12 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 .task > .title { font-weight: 600; font-size: calc(13px * var(--fs, 1)); line-height: 1.35; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .task .bar { height: 3px; margin: 1px 0; }
 .task .bar i { border-radius: 2px; transition: width .6s cubic-bezier(.2, .8, .2, 1); }
-@media (prefers-reduced-motion: no-preference) {
-  .task.working .bar i { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent) no-repeat var(--green); background-size: 40% 100%; animation: barShine 1.8s linear infinite; }
+@media (prefers-reduced-motion: no-preference) { /* the shine is a band of its own, slid by transform: a background moved under the bar had the page count its styles anew sixty times a second for as long as a task was at work */
+  .task.working .bar i { position: relative; overflow: hidden; }
+  .task.working .bar i::after { content: ''; position: absolute; inset: 0 60% 0 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .35), transparent); animation: barShine 1.8s linear infinite; }
 }
 .task:not(:has(.row)) .note.clip { -webkit-line-clamp: 2; }
-@keyframes barShine { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+@keyframes barShine { from { transform: translateX(-90%); } to { transform: translateX(240%); } }
 .task .av.face, .field dd .av.face { border-radius: 6px; }
 .note { color: var(--muted); font-size: calc(12px * var(--fs, 1)); overflow-wrap: anywhere; }
 .note.clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -2037,8 +2038,8 @@ aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }
 /* A window in the background holds still: what moves only for the eye waits until the window is looked at again, and the
    page draws nothing meanwhile. Left open beside the work, it drew sixty frames a second all day and kept the fans going. */
-body.away :is(.av, .av *, .act *, .mood, .mood *, .dots i, .bar i, .loadHead i, .ctile i, #pins, #threadPins),
-body.away .node::after, body.away #doing .row::before { animation-play-state: paused !important; }
+body.away :is(.av, .av *, .act *, .mood, .mood *, .dots i, .loadHead i, .ctile i, #pins, #threadPins),
+body.away .bar i::after, body.away .node::after, body.away #doing .row::before { animation-play-state: paused !important; }
 </style>
 </head>
 <body class="noroom booting">

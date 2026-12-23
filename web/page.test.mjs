@@ -611,6 +611,21 @@ test('a long list of rooms stays where it was scrolled as an event draws it anew
   assert.equal(await at(), was);
 });
 
+// A task at work shone by a background moved under its bar: the page counted its styles anew sixty times a second for
+// as long as the task ran, in a window looked at. A band slid by transform is the screen's own work.
+test('the shine of a task at work is moved by the screen, not drawn anew by the page', async t => {
+  const {d, page} = await crew(t, {reducedMotion: 'no-preference'});
+  d.on['/api/room'] = () => ({name: 'one', members: d.members, card: {}, leases: [], asks: [], pinned: [], entries: d.rooms.one,
+    tasks: [{id: 't'.repeat(64), from: 'ann', state: 'working', title: 'a job', progress: '2/5', updated: Date.now()}]});
+  await page.reload();
+  await page.locator('.task.working .bar i').waitFor();
+  const moved = await page.evaluate(() => document.getAnimations().filter(a => a.effect.target.matches('.task.working .bar i') && a.effect.getComputedTiming().iterations === Infinity)
+    .map(a => Object.keys(a.effect.getKeyframes()[0]).filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)).join()));
+  assert.deepEqual(moved, ['transform']);
+  await page.evaluate(() => document.body.classList.add('away')); // a window in the background holds it still
+  assert.deepEqual(await page.evaluate(() => document.getAnimations().filter(a => a.effect.target.matches('.task.working .bar i')).map(a => getComputedStyle(a.effect.target, '::after').animationPlayState)), ['paused']);
+});
+
 // Its rows just drawn and not yet laid out, a folder slid open to a guess of its height and jumped to its own.
 test('a folder slides open to the height it then has', async t => {
   const {d, page} = await crew(t);
