@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -29,6 +30,7 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		if err := Run(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "crew:", err)
 			os.Exit(1)
 		}
 		os.Exit(0)

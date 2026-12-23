@@ -306,7 +306,7 @@ var commands = map[string]command{
 	"loops":  {run: func(x call) error { return loopsCmd(x.c, x.dir) }},
 	"share":  {args: 2, flags: []string{"hours"}, run: share},
 	"shares": {run: share},
-	"stop":   {run: func(x call) error { return x.c.Post("/api/stop", nil, nil) }},
+	"stop":   {local: true, run: func(x call) error { return stopCmd(x.dir) }},
 	"peer": {args: 3, run: func(x call) error {
 		// A peer gets every room and says who a participant is: like a share, the human's call.
 		if len(x.pos) > 0 && inAgent() {

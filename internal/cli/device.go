@@ -265,6 +265,23 @@ func peerCmd(c *client.Client, dir string, pos []string) error {
 	return restart(c, dir)
 }
 
+// stopCmd stops the daemon; with none up it starts none to stop, whose loops
+// would run.
+func stopCmd(dir string) error {
+	if f, err := platform.LockFile(filepath.Join(dir, "lock")); !errors.Is(err, platform.ErrLocked) {
+		if err == nil {
+			f.Close()
+		}
+		fmt.Println("no daemon runs")
+		return nil
+	}
+	c, err := client.Dial(dir)
+	if err != nil {
+		return err
+	}
+	return c.Post("/api/stop", nil, nil)
+}
+
 // restart stops the daemon and dials a new one, which reads peers.json.
 func restart(c *client.Client, dir string) error {
 	if err := c.Post("/api/stop", nil, nil); err != nil {

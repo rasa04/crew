@@ -18,6 +18,11 @@ import (
 func humanShell(t *testing.T, c *client.Client) {
 	t.Helper()
 	t.Setenv("CREW_HOME", c.Dir)
+	humanEnv(t)
+}
+
+func humanEnv(t *testing.T) {
+	t.Helper()
 	for _, k := range []string{"CLAUDECODE", "CREW_AGENT", "CREW_AS", "CREW_LOOP", "CREW_ROOM"} {
 		t.Setenv(k, "")
 	}
