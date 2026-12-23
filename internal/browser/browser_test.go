@@ -211,3 +211,25 @@ func TestXhrOnAgain(t *testing.T) {
 		}
 	}
 }
+
+// Help and a word that is no step start no browser: one asked for help stood half an hour on the profile human.
+func TestHelpStartsNoBrowser(t *testing.T) {
+	t.Setenv("PATH", "") // no Node: a start would say so
+	home := t.TempDir()
+	for _, a := range []string{"--help", "-h", "help"} {
+		if err := Cmd(home, []string{a}); err != nil {
+			t.Errorf("crew browser %s: %v", a, err)
+		}
+	}
+	if err := Cmd(home, []string{"clik", "text=Go"}); err == nil || !strings.Contains(err.Error(), `no "clik"`) {
+		t.Errorf("a word that is no step: %v", err)
+	}
+	if _, err := os.Stat(root(home)); err == nil {
+		t.Error("a profile was opened")
+	}
+	for _, a := range []string{"nav", "click", "fill", "wait", "gone", "text", "url", "eval", "shot", "key", "xhr", "cookies", "run"} {
+		if err := Cmd(home, []string{a}); err == nil || !strings.Contains(err.Error(), "Node.js") {
+			t.Errorf("%s does not reach the browser: %v", a, err)
+		}
+	}
+}

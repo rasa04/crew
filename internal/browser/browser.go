@@ -5,6 +5,7 @@
 package browser
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"errors"
@@ -73,6 +74,9 @@ func Cmd(home string, args []string) error {
 		return errors.New(Usage)
 	}
 	switch rest[0] {
+	case "help", "--help", "-h":
+		fmt.Println(Usage)
+		return nil
 	case "up":
 		if extra != nil {
 			if err := setArgs(home, name, extra); err != nil {
@@ -93,6 +97,9 @@ func Cmd(home string, args []string) error {
 			return errors.New("browser host PORT")
 		}
 		return host(home, name, rest[1])
+	}
+	if rest[0] != "run" && !bytes.Contains(runJS, []byte("case '"+rest[0]+"':")) { // a word that is no step starts no browser
+		return fmt.Errorf("crew browser has no %q; crew browser --help lists what it has", rest[0])
 	}
 	return Run(home, name, rest)
 }
