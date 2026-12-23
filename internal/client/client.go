@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,7 +19,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
@@ -27,9 +27,9 @@ import (
 
 // Client talks to the daemon over its unix socket, starting it if needed.
 type Client struct {
-	Dir     string
-	hc      *http.Client
-	Reached atomic.Int64 // requests the daemon answered: a call none of whose reached it did nothing
+	Dir   string
+	hc    *http.Client
+	waits bool // a request that finds the daemon gone, stopped or restarting, waits it out or starts it
 }
 
 // ManagedWait is how long a client waits for a managed daemon to come back;
@@ -46,52 +46,49 @@ func Socket(dir string) *Client {
 	}}}
 }
 
-// Dial talks to the daemon of dir: it starts one, or waits for a managed
-// one to come back.
+// Dial talks to the daemon of dir, starting one if there is none; so does each
+// request of its client later on: a daemon restarting is waited out.
 func Dial(dir string) (*Client, error) {
 	c := Socket(dir)
-	if c.Alive() {
-		return c, nil
+	c.waits = true
+	if err := c.up(); err != nil {
+		return nil, err
 	}
-	if hint, err := os.ReadFile(filepath.Join(dir, "managed")); err == nil {
+	return c, nil
+}
+
+// up returns once the daemon answers: it starts one, or waits for a managed
+// one to come back.
+func (c *Client) up() error {
+	if c.Alive() {
+		return nil
+	}
+	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
 		for range ManagedWait / (100 * time.Millisecond) {
 			time.Sleep(100 * time.Millisecond)
 			if c.Alive() {
-				return c, nil
+				return nil
 			}
 		}
-		return nil, fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
-			strings.TrimSpace(string(hint)), filepath.Join(dir, "managed"))
+		return fmt.Errorf("the daemon is down: %s (or delete %s to let crew start it)",
+			strings.TrimSpace(string(hint)), filepath.Join(c.Dir, "managed"))
 	}
-	if err := spawnDaemon(dir); err != nil {
-		return nil, err
+	if err := spawnDaemon(c.Dir); err != nil {
+		return err
 	}
 	for range 60 {
 		time.Sleep(50 * time.Millisecond)
 		if c.Alive() {
-			return c, nil
+			return nil
 		}
 	}
-	return nil, fmt.Errorf("daemon did not start, see %s", filepath.Join(dir, "crew.log"))
+	return fmt.Errorf("daemon did not start, see %s", filepath.Join(c.Dir, "crew.log"))
 }
 
 func (c *Client) Alive() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	return c.do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
-}
-
-// Redial is for a client whose call just failed: the daemon may be
-// restarting, so it waits a second and, if the daemon is down, dials again,
-// which starts it or waits for its service manager.
-func (c *Client) Redial() *Client {
-	time.Sleep(time.Second)
-	if !c.Alive() {
-		if nc, err := Dial(c.Dir); err == nil {
-			return nc
-		}
-	}
-	return c
+	return (&Client{hc: c.hc}).do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
 }
 
 func spawnDaemon(dir string) error {
@@ -113,23 +110,33 @@ func spawnDaemon(dir string) error {
 // open sends a request; a refusal comes back as an *APIError, anything else
 // as the response for the caller to read and close.
 func (c *Client) open(ctx context.Context, method, path string, in any) (*http.Response, error) {
-	var body io.Reader
+	var body []byte
 	if in != nil {
-		b, err := json.Marshal(in)
+		var err error
+		if body, err = json.Marshal(in); err != nil {
+			return nil, err
+		}
+	}
+	ask := func() (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, method, "http://crew"+path, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
-		body = bytes.NewReader(b)
+		return c.hc.Do(req)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, "http://crew"+path, body)
+	resp, err := ask()
+	if c.waits && undialed(err) { // it reached no daemon: nothing is done yet
+		if err := c.up(); err != nil {
+			return nil, err
+		}
+		resp, err = ask()
+	}
 	if err != nil {
+		if method == http.MethodPost && !undialed(err) {
+			return nil, fmt.Errorf("the daemon stopped in the middle of this call: it may have been done, look before you repeat it (%w)", err)
+		}
 		return nil, err
 	}
-	resp, err := c.hc.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	c.Reached.Add(1)
 	if resp.StatusCode >= 300 {
 		defer resp.Body.Close()
 		var e struct{ Error string }
@@ -137,6 +144,11 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 		return nil, &APIError{resp.StatusCode, cmp.Or(e.Error, resp.Status)}
 	}
 	return resp, nil
+}
+
+func undialed(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

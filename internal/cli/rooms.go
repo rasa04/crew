@@ -187,7 +187,7 @@ func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 		v, err := c.Write(as, room, "lease", b)
 		var busy *client.APIError
 		if err != nil && !errors.As(err, &busy) { // the daemon is restarting: wait it out too
-			c = c.Redial()
+			time.Sleep(time.Second)
 			continue
 		}
 		if busy == nil || busy.Code != http.StatusConflict {
@@ -205,7 +205,7 @@ func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 			return err
 		}
 		if err != nil { // a daemon restart: wait it out as watch does, `lease --wait && job` must not fail on it
-			c = c.Redial()
+			time.Sleep(time.Second)
 			continue
 		}
 		for _, v := range views {

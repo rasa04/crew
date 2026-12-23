@@ -119,6 +119,6 @@ func watchCmd(c *client.Client, f store.Filter, fn func(string)) error {
 		if errors.Is(err, context.Canceled) || errors.As(err, &refused) {
 			return err
 		}
-		c = c.Redial()
+		time.Sleep(time.Second)
 	}
 }

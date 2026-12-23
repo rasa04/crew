@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net"
 	"net/url"
 	"os"
 	"slices"
@@ -198,16 +197,7 @@ func (m *mcpServer) handle(b []byte) {
 			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
-		reached := m.c.Reached.Load()
 		text, err := m.call(p.Name, p.Arguments)
-		if op := (*net.OpError)(nil); errors.As(err, &op) && op.Op == "dial" && m.c.Reached.Load() == reached {
-			// The daemon is gone (stopped, restarting): waited out or started
-			// as the CLI's Dial does, then asked once more. Only a call none of
-			// whose requests reached it did nothing to repeat.
-			if _, derr := client.Dial(m.c.Dir); derr == nil {
-				text, err = m.call(p.Name, p.Arguments)
-			}
-		}
 		if err != nil {
 			text = err.Error()
 		}

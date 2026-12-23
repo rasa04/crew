@@ -2,6 +2,8 @@ package cli
 
 import (
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,6 +202,7 @@ func TestLeaseWaitTakesWhenFree(t *testing.T) {
 
 func TestLeaseWaitOutlivesARestart(t *testing.T) {
 	d, c := startTest(t)
+	os.WriteFile(filepath.Join(c.Dir, "managed"), []byte("test"), 0o600) // it waits for the daemon below, and starts none of its own before it
 	for _, n := range []string{"a1", "a2"} {
 		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
 			t.Fatal(err)
@@ -227,6 +230,58 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("lease --wait did not take the freed lease")
+	}
+}
+
+// A command past its dial finds the daemon gone for a restart: it reached nothing, so it waits and asks again.
+func TestAWriteWaitsOutARestart(t *testing.T) {
+	d, c := startTest(t)
+	os.WriteFile(filepath.Join(c.Dir, "managed"), []byte("test"), 0o600) // its service manager brings it back, as below
+	d.Close()
+	back := make(chan *api.Daemon, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		d2, err := api.Start(c.Dir)
+		if err != nil {
+			t.Error(err)
+		}
+		back <- d2
+	}()
+	_, err := c.Write("", "r", "msg", fold.MsgBody{Text: "hi"})
+	d2 := <-back
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d2.Close()
+	if rs := d2.Store.Rooms(); len(rs) != 1 || rs[0].Entries != 1 {
+		t.Fatalf("written %+v, want once", rs)
+	}
+}
+
+// A write cut off in the middle is not repeated: it may be in the room, and the error says so.
+func TestAWriteCutOffSaysItMayBeDone(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			panic(http.ErrAbortHandler)
+		}
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	c, err := client.Dial(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Write("", "r", "msg", fold.MsgBody{Text: "hi"}); err == nil || !strings.Contains(err.Error(), "may have been done") {
+		t.Fatalf("a write cut off: %v", err)
 	}
 }
 
