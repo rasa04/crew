@@ -253,6 +253,9 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	if len(lp.Cmd) == 0 {
 		return lp, errors.New("a loop needs a command")
 	}
+	if st, err := l.s.RoomState(lp.Room, 0); err == nil { // named by its title, as people see it: what is said there comes under its name
+		lp.Room = st.Name
+	}
 	if err := fold.CheckName(lp.Room); err != nil {
 		return lp, err
 	}

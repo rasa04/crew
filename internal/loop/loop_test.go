@@ -750,3 +750,24 @@ func TestLoopHearsWhileItRuns(t *testing.T) {
 		t.Fatalf("task %+v", task)
 	}
 }
+
+// A room known by its title alone takes a loop by that title, and the loop
+// hears what is said to it there.
+func TestLoopInARoomNamedByItsTitle(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	storetest.MustPost(t, s, "", "34b183eb4aa5", "card", fold.CardBody{Fields: map[string]string{"topic": "Моя комната"}})
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lp, err := l.Start(Loop{Name: "ci", Room: "Моя комната", Every: time.Hour, Cmd: []string{"true"}})
+	if err != nil || lp.Room != "34b183eb4aa5" {
+		t.Fatalf("%+v %v", lp, err)
+	}
+	storetest.MustPost(t, s, "", "Моя комната", "msg", fold.MsgBody{Text: "@ci stop"})
+	waitGone(t, l)
+}
