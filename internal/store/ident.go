@@ -94,17 +94,19 @@ func (s *Store) newIdent(name, kind string) (*fold.Ident, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(filepath.Join(s.dir, "keys", name+".json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	path := filepath.Join(s.dir, "keys", name+".json")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return nil, err
 	}
 	if _, err = f.Write(b); err == nil {
-		err = f.Sync()
+		err = s.fsync(f)
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
+		os.Remove(path) // left behind, it would refuse the name's next join until a restart set it aside
 		return nil, err
 	}
 	return s.addIdent(id, seed), nil

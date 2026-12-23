@@ -675,6 +675,22 @@ func TestBrokenAgentKeyIsSetAside(t *testing.T) {
 	}
 }
 
+// A key that did not reach the disk (it is full) leaves no file behind: the
+// name's next join, once there is room, found the file there and was refused
+// until the daemon restarted.
+func TestJoinAfterAKeyThatDidNotLand(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.fsync = func(*os.File) error { return errors.New("no space left on device") }
+	if _, err := s.Join("bot"); err == nil {
+		t.Fatal("joined with a key that is not on the disk")
+	}
+	s.fsync = (*os.File).Sync
+	if _, err := s.Join("bot"); err != nil {
+		t.Fatalf("the join after the disk had room: %v", err)
+	}
+	mustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "here"})
+}
+
 func TestRoomWithAnOlderIDKeepsItsName(t *testing.T) {
 	dir := t.TempDir()
 	s := openTest(t, dir)
