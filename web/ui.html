@@ -3472,9 +3472,11 @@ function askPin(v, on, toBox) {
   return el('div', 'pin' + (on ? ' on' : ''), ctl);
 }
 function renderPins(st) {
-  const box = $('#pins'), closed = closedAsks(st.entries);
+  const box = $('#pins'), closed = closedAsks(st.entries), read = new Set(st.entries.map(v => v.id));
+  // one asked before what the feed reads is still open: the room's state names it
+  const before = st.asks.filter(a => !read.has(a.id)).map(a => ({id: a.id, from: a.from, ts: a.ts, kind: 'ask', body: a}));
   // a question of the thread open beside stands over the thread's box alone: one question, one place to answer it
-  const open = st.name === room ? st.entries.filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || []) && !(threadOf && threadVs.some(t => t.id === v.id))) : [];
+  const open = st.name === room ? [...before, ...st.entries].filter(v => v.kind === 'ask' && !closed.has(v.id) && forMe(v.body.to || []) && !(threadOf && threadVs.some(t => t.id === v.id))) : [];
   if (answering && !open.some(v => v.id === answering.id)) { answering = null; placeholder(); } // answered elsewhere, another room, or now in the thread
   const key = open.map(v => v.id).join() + '|' + (answering?.id || '');
   if (box.dataset.key === key) return; // drawn as it is: its timer for «no longer relevant», the focus
@@ -3484,7 +3486,7 @@ function renderPins(st) {
     // Who asks, before the answers: the question is in the feed, where a click on the name takes the reader.
     const said = el('button', 'who', glyph('up'), shown(v.from));
     [said.type, said.ariaLabel] = ['button', T.toQuestion(shown(v.from))];
-    said.onclick = () => v.body.thread ? openThread(v.body.thread) : showEntry(v.id); // one asked in a thread is there
+    said.onclick = () => v.body.thread || !read.has(v.id) ? openThread(v.body.thread || v.id) : showEntry(v.id); // one asked in a thread is there, one the feed does not reach opens as its own
     pin.querySelector('.opts').prepend(said);
     return pin;
   }));
@@ -4082,7 +4084,7 @@ function renderPinbar(st) {
     };
     const li = log.querySelector(`li[data-id="${p.id}"]`);
     if (li) flash(li);
-    else if (p.thread) openThread(p.thread).then(() => flash($('#threadLog').querySelector(`li[data-id="${p.id}"]`))); // said in a thread: it opens there
+    else openThread(p.thread || p.id).then(() => flash($('#threadLog').querySelector(`li[data-id="${p.id}"]`))); // said in a thread, or before what the feed reads: it opens there
     pinAt++;
     renderPinbar(lastSt);
   };

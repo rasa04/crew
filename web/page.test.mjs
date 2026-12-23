@@ -20,20 +20,21 @@ const entry = (room, from, kind, body, min = 5) => ({pos: ++seq, id: String(seq)
 async function crew(t, {path = '/one', ...opt} = {}) {
   const d = {
     people: {ann: {gender: 'she'}, bob: {gender: 'he'}}, asks: [], ui: '1', sent: [], seen: [], on: {}, slow: {},
-    rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, watches: new Set(),
+    rooms: {one: [entry('one', 'ann', 'msg', {text: 'first words'}, 9)], two: [entry('two', 'bob', 'msg', {text: 'second words'}, 8)]}, cards: {}, pinned: {}, watches: new Set(),
   };
   const hold = {};
   d.hold = p => { hold[p] = []; };
   d.release = (p, lastFirst) => { const q = hold[p] || []; delete hold[p]; if (lastFirst) q.reverse(); q.forEach((f, i) => setTimeout(f, i * 60)); };
   d.say = (room, from, kind, body) => { const v = entry(room, from, kind, body, 0); (d.rooms[room] ??= []).push(v); d.event(v); return v; };
   d.event = v => { for (const w of d.watches) w.write(`data: ${JSON.stringify(v)}\n\n`); };
+  const open = es => es.filter(v => v.kind === 'ask' && !es.some(a => a.body.ask === v.id)).map(v => ({id: v.id, from: v.from, ts: v.ts, ...v.body}));
   const members = r => [{name: 'me', kind: 'human'}, {name: 'ann', kind: 'agent'}, {name: 'bob', kind: 'agent'}];
   const get = {
     '/api/whoami': () => ({name: 'me', names: ['me'], agents: ['ann', 'bob'], ui: d.ui}),
     '/api/rooms': () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1)?.ts || 0, topic: d.cards[name]?.topic, leases: 0, asks: 0, tasks: 0})),
     '/api/room': u => {
       const name = u.searchParams.get('name'), es = d.rooms[name], n = +u.searchParams.get('limit');
-      return es ? {name, members: members(name), card: d.cards[name] || {}, leases: [], asks: [], tasks: [], pinned: [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
+      return es ? {name, members: members(name), card: d.cards[name] || {}, leases: [], asks: open(es), tasks: [], pinned: d.pinned[name] || [], entries: es.slice(-n)} : [404, {error: 'no room ' + name}];
     },
     '/api/thread': u => { const es = d.rooms[u.searchParams.get('name')] || [], id = u.searchParams.get('id'); return es.some(v => v.id === id) ? es.filter(v => v.id === id || v.body.thread === id) : [404, {error: 'no entry'}]; },
     '/api/asks': () => d.asks, '/api/people': () => d.people, '/api/busy': () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null}),
@@ -287,4 +288,24 @@ test('a room not read for a moment is read again', async t => {
   delete d.on['/api/room'];
   d.say('two', 'bob', 'msg', {text: 'elsewhere'});
   await page.locator('#log').getByText('missed words').waitFor({timeout: 2000});
+});
+
+// The feed reads a room's newest 300: a question still open and a pin may stand further back.
+test('a question and a pin older than the feed are in reach', async t => {
+  const {d, page, until, posts, go} = await crew(t);
+  const talk = d.rooms.two, q = entry('two', 'ann', 'ask', {text: 'an old question?', to: ['me'], options: ['yes', 'no']}, 90);
+  talk.unshift(q, entry('two', 'bob', 'msg', {text: 'a pinned word'}, 89));
+  for (let i = 0; i < 310; i++) talk.push(entry('two', 'bob', 'msg', {text: 'talk ' + i}, 60));
+  d.pinned.two = [{id: talk[1].id, from: 'bob', kind: 'msg', ts: talk[1].ts, text: 'a pinned word'}];
+  await go('two', 'talk 309');
+  await page.locator('#pinbar').click();
+  await page.locator('#threadLog').getByText('a pinned word').waitFor();
+  await page.evaluate(() => closeThread());
+  await page.locator('#pins button.who').click();
+  await page.locator('#threadLog').getByText('an old question?').waitFor();
+  await page.evaluate(() => closeThread());
+  await page.locator('#pins').getByText('yes', {exact: true}).click();
+  await until(() => posts().length, 'answered');
+  assert.deepEqual(posts()[0], {room: 'two', kind: 'answer', body: {ask: q.id, text: 'yes'}});
+  await page.locator('#pins').waitFor({state: 'hidden'});
 });
