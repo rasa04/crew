@@ -1091,6 +1091,24 @@ func TestNextWatchPicksUpWhatCameWhileDeaf(t *testing.T) {
 	}
 }
 
+// A daemon killed with no warning loses what waits.json was not told yet: a name's cursor goes there as it joins, or its
+// watch, dead with the machine, started from now, past what came for it.
+func TestANameJustJoinedHearsWhatCameBeforeACrash(t *testing.T) {
+	dir, after := t.TempDir(), t.TempDir()
+	s := openTest(t, dir)
+	s.Join("a")
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "for you", To: []string{"a"}})
+	if err := os.CopyFS(after, os.DirFS(dir)); err != nil { // as the kill leaves it
+		t.Fatal(err)
+	}
+	s = openTest(t, after)
+	backlog, sb := s.Subscribe(Filter{For: "a"}, s.Resume("a"))
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 {
+		t.Fatalf("backlog %v", backlog)
+	}
+}
+
 // Words to all wake who was in the room as they came, live and in a backlog alike: an agent that heard nothing for days
 // and was let into a room got its old words to all at the next restart of its watch.
 func TestWordsToAllFromBeforeItCameAreNotReplayed(t *testing.T) {

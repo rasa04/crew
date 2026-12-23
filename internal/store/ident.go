@@ -137,8 +137,14 @@ func (s *Store) Join(name string) (string, error) {
 			delete(s.mailbox, name) // its turns came for the one that was removed
 			s.saveDropped()
 		}
+		_, had := s.heard[name]
 		s.mu.Unlock()
 		s.Heard(Filter{For: name}, s.Resume(name))
+		if !had { // its first cursor, not left to KeepWaits: lost with a daemon killed, its watch would start from now, past what came for it
+			if err := s.SaveWaits(); err != nil {
+				log.Printf("waits: %v", err)
+			}
+		}
 	}
 	return pub, err
 }
