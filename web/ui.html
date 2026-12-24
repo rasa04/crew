@@ -7783,9 +7783,10 @@ function mention(n) {
 }
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // handles: a mention by the name people see tags its handle, as Crew knows names by handles:
-// anyone this device knows, not only the open room's people (an answer on Home is in another room).
+// anyone this device knows, not only the open room's people (an answer on Home is in another room), in capitals or not,
+// as the suggestions find them: «@вера» stayed plain words, and the message went to someone else.
 const handles = v => [...new Set([...members.map(m => m.name), ...Object.keys(people)])].sort((a, b) => shown(b).length - shown(a).length).reduce((t, n) => shown(n) === n ? t
-  : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@${reEsc(shown(n))}(?![\\p{L}\\d_-])`, 'gu'), `$1@${n}`), v);
+  : t.replace(new RegExp(`(^|[^\\p{L}\\d_.-])@(${reEsc(shown(n))})(?![\\p{L}\\d_-])`, 'giu'), (m, before, w) => w !== shown(n) && people[w] ? m : `${before}@${n}`), v); // a handle, written as it is, is its owner's
 text.oninput = () => { edited(); if (!text.firstChild && parks.matches) text.blur(); };
 threadBox.text.oninput = () => edited(); // emptied: the box lets go, and a key typed anywhere takes it back; on a touch screen the keyboard stays
 // A letter, a digit, an @ or any sign typed, or a paste, with no field in focus goes to the box: it takes the focus, the caret at the end, and the key types there.

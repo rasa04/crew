@@ -527,6 +527,19 @@ test('a mention goes to the one named in full', async t => {
   assert.equal(posts()[0].body.text, '@bob look');
 });
 
+// A phone's keyboard writes the name after an @ small: suggested so, it tagged no one, and another read the message.
+test('a mention by name reaches its person in small letters too, a handle its own', async t => {
+  const {d, page, until, posts} = await crew(t);
+  Object.assign(d.people.ann, {display: 'Bob'}); // the name of one is the handle of another
+  Object.assign(d.people.bob, {display: 'Вера'});
+  await page.reload();
+  await page.locator('#log').getByText('first words').waitFor();
+  await page.locator('#text').pressSequentially('@вера, ask @bob and @Bob please');
+  await page.keyboard.press('Enter');
+  await until(() => posts().length, 'sent');
+  assert.equal(posts()[0].body.text, '@bob, ask @bob and @ann please');
+});
+
 test('a handle with a capital is suggested by its letters', async t => {
   const {d, page} = await crew(t);
   d.people.Zed = {gender: 'he', display: 'Boris'};
