@@ -3152,16 +3152,24 @@ function inPlace(box, kids) {
 // sameRows: a list drawn again keeps each row that is made as one standing in it was, the very node: a face in it goes
 // on moving where it was, and nothing of it is laid out anew. A row is known by its markup as made (a face's --born
 // and a context bar's --p apart: the page's time, and what showBusy keeps), and by what its buttons hold that does
-// not show (unseen). The page drew the panel's people and tasks anew on every event, their fifty faces and bars
-// starting over each second.
+// not show (unseen, its own first). The page drew the panel's people and tasks anew on every event, their fifty faces and bars
+// starting over each second. A row that is a block of rows itself (blockOf) is told by its key: it stays, scrolled as
+// it is, and its own rows are looked at.
 function sameRows(box, rows, unseen = '') {
   const olds = new Map([...box.children].filter(x => x.madeAs).map(x => [x.madeAs, x]));
+  const blocks = new Map([...box.children].filter(x => x.block).map(x => [x.block, x]));
   inPlace(box, rows.map(n => {
-    const as = unseen + '\n' + n.outerHTML.replace(/--(born|p):[^;"]*;?\s*/g, ''), o = olds.get(as);
+    if (n.block) {
+      const b = blocks.get(n.block) || n;
+      sameRows(b, [...n.children], unseen);
+      return b;
+    }
+    const as = (n.unseen || unseen) + '\n' + n.outerHTML.replace(/--(born|p):[^;"]*;?\s*/g, ''), o = olds.get(as);
     if (o) olds.delete(as); else n.madeAs = as;
     return o || n;
   }));
 }
+const blockOf = (key, n) => (n.block = key, n);
 const held = rs => [...rs].sort((a, b) => (shownAt.get(a.name) ?? 1e9) - (shownAt.get(b.name) ?? 1e9));
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
@@ -7390,7 +7398,7 @@ async function renderHome() {
     b.onclick = () => { homePick = homePick === k ? '' : k; renderHome(); };
     return b;
   };
-  const rail = el('div', 'stepRail', ...STEPS.map(stepBtn));
+  const rail = blockOf('rail' + STEPS.length, el('div', 'stepRail', ...STEPS.map(stepBtn)));
   rail.style.setProperty('--n', STEPS.length);
   T.steps.dropped = T.stepShort.dropped = T.dropped;
   const aside = at('dropped').length ? el('div', 'stepRail aside', stepBtn('dropped')) : null; // off the line: no step of the track
@@ -7401,9 +7409,9 @@ async function renderHome() {
     return w && w.text !== w.group ? (w.text.startsWith(w.group) ? w.text.slice(w.group.length).replace(/^[\s·]+/, '') : w.text) : '';
   };
   // full: a task standing alone says its whole status, not only its note.
-  const trow = (t, full) => { const {r} = t, n = full ? null : noteOf(t); return open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), full ? el('span', 'preview', asked.has(r.name) ? need(r) : chip(r)) : n ? el('span', 'tnote', n) : null),
+  const trow = (t, full) => { const {r} = t, n = full ? null : noteOf(t), li = open(el('li', 'trow', el('div', 'lbl', el('b', '', r.topic || r.name), full ? el('span', 'preview', asked.has(r.name) ? need(r) : chip(r)) : n ? el('span', 'tnote', n) : null),
     r.responsible ? ctxTip(ring(el('span', 'pres', avatar(r.responsible, kindOf(r.responsible)), mood(r.responsible, false, true)), r.responsible), r.responsible) : el('span'), // the face says who and how, its tooltip in words; idle, no zzz
-    el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name); };
+    el('span', 'time', r.responsible && isBusy(r.responsible) ? dots(r.responsible) : r.last ? when(r.last) : '')), r.name); li.unseen = full ? JSON.stringify([r.track, r.wait]) : ''; return li; }; // the status' tooltip tells them
   // A step's tasks stand by status, as the room list's: a status of two tasks or more is said once over them, with
   // each task's own note; a task alone in its status says it by its face, over the blocks. A status that only says
   // the step goes unsaid. Those asking the human come first.
@@ -7424,7 +7432,7 @@ async function renderHome() {
   const groups = steps.map(k => {
     const shut = (k === 'dropped' ? !homeDropped : homeShut.has(k)) && homePick !== k; // a step picked on the rail shows its tasks
     const h = el('h4', 'subH stepFold' + (shut ? ' shut' : ''), glyph(STEP_ICONS[k] || k), T.steps[k], el('span', 'count', String(at(k).length)));
-    const g = el('div', 'stepGroup', h, shut ? null : at(k).length ? el('ul', 'sheet', ...byStatus(k, at(k))) : el('p', 'hint', T.noneAtStep));
+    const g = blockOf(k, el('div', 'stepGroup', h, shut ? null : at(k).length ? blockOf('ul', el('ul', 'sheet', ...byStatus(k, at(k)))) : el('p', 'hint', T.noneAtStep)));
     g.dataset.k = k;
     h.tabIndex = 0;
     h.dataset.fk = 'fold ' + k;
@@ -7433,7 +7441,7 @@ async function renderHome() {
     h.onclick = () => { // its tasks slide out and away, as a folder's rooms
       if (k === 'dropped') homeDropped = shut;
       else { homeShut[shut ? 'delete' : 'add'](k); prefs.set('homeShut', [...homeShut]); }
-      if (!shut) return slide(g, false, renderHome);
+      if (!shut) return slide(h.parentNode, false, renderHome);
       renderHome().then(() => { const b = [...page.querySelectorAll('.stepGroup')].find(x => x.dataset.k === k); if (b) slide(b, true); });
     };
     h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.click(); } };
@@ -7468,7 +7476,7 @@ async function renderHome() {
   const byPost = Map.groupBy(agents, postKey);
   const postSecs = [...byPost.keys()].sort((a, b) => postRank(a) - postRank(b) || a.localeCompare(b)).map(k => {
     const ns = byPost.get(k), idle = ns.filter(free), title = T.rolesMany[k] || T.roles[k] || k;
-    return sec(title[0].toUpperCase() + title.slice(1), null, el('ul', 'sheet', ...ns.filter(n => !free(n)).map(agRow), idle.length ? el('li', 'agFree', el('span', 'faces', ...idle.map(freeFace))) : null));
+    return blockOf('post ' + k, sec(title[0].toUpperCase() + title.slice(1), null, blockOf('ul', el('ul', 'sheet', ...ns.filter(n => !free(n)).map(agRow), idle.length ? el('li', 'agFree', el('span', 'faces', ...idle.map(freeFace))) : null))));
   });
   // The loops, a tile each: its wheel turning and what it watches; what it
   // asks and when it asks next is in the tooltip; a click opens its room.
@@ -7477,7 +7485,7 @@ async function renderHome() {
     const url = /https?:\/\/\S+/.exec(lp.cmd.join(' ')), av = avatar(lp.name, 'loop');
     av.classList.add('live');
     const li = el('li', 'loopTile' + (lp.err ? ' err' : ''), av, el('b', '', url ? urlLabel(url[0]) : lp.name), lp.ran ? el('span', '', when(lp.ran)) : null);
-    [li.dataset.tip, li.tipOf] = ['1', () => loopTip(lp)];
+    [li.dataset.tip, li.tipOf] = ['1', () => loopTip(loopsSeen[lp.name] || lp)]; // the tile may stand for longer than this answer
     return open(li, lp.room);
   };
   const host = a => a.replace(/:\d+$/, '');
@@ -7496,16 +7504,17 @@ async function renderHome() {
     return b;
   }));
   const back = holdFocus(page);
-  page.replaceChildren(el('div', 'pageBody wide homeGrid', // no head: the name in the list above says where this is
-    el('div', 'homeMain',
-      sec(el('span', 'secHead', T.pipeline, spanPick()), null, el('div', 'railRow', rail, aside), el('div', 'homeTasks', ...(groups.length ? groups : [el('p', 'hint', T.noTasks)])))),
-    el('div', '',
+  // No head: the name in the list above says where this is. What scrolls and what reads the same stays as events come.
+  sameRows(page, [blockOf('grid', el('div', 'pageBody wide homeGrid',
+    blockOf('main', el('div', 'homeMain',
+      blockOf('pipe', sec(el('span', 'secHead', T.pipeline, spanPick()), null, blockOf('rail', el('div', 'railRow', rail, aside)), blockOf('tasks', el('div', 'homeTasks', ...(groups.length ? groups : [el('p', 'hint', T.noTasks)]))))))),
+    blockOf('side', el('div', '',
       sec(T.devices, null, el('ul', 'sheet', dev(T.thisDevice, 'on', ''),
         ...peers.filter(x => !x.room).map(x => dev(x.name || host(x.addr), x.connected ? x.error ? 'lag' : 'on' : 'off',
           x.connected ? x.last_sync ? T.synced(when(x.last_sync)) : T.online : x.last_sync ? T.seen(when(x.last_sync)) : T.devOff, // T.offline is this page's own daemon gone
           [host(x.addr), x.error].filter(Boolean).join(': '))))),
       ...postSecs,
-      loops && loops.length ? sec(T.watches, null, el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))) : null)));
+      loops && loops.length ? blockOf('loops', sec(T.watches, null, blockOf('ul', el('ul', 'loopGrid', ...[...loops].sort((a, b) => a.name.localeCompare(b.name)).map(loopTile))))) : null))))]);
   back();
 }
 // A page in place of a room: a section a card.

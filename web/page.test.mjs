@@ -1904,6 +1904,41 @@ test('a face in a row out of sight is not asked where it stands', async t => {
 
 // The panel is drawn on every event of its room: a person or a task that reads as it did keeps its row, the very node.
 // All of them made anew each second, their faces and bars started over and the panel was laid out again each time.
+// Crew's page was drawn whole on every event of any room: its lists, scrolled each on its own, went back to the top
+// under the reader, and a press begun on a row ended on none.
+test('Crew\'s page stays where it was scrolled as events come, and keeps the rows that read the same', async t => {
+  const {d, page, go, until} = await crew(t);
+  const more = Object.fromEntries(Array.from({length: 40}, (_, i) => ['r' + i, {responsible: 'ann', track: {ai: i % 2 ? 'run' : 'ok'}}]));
+  Object.keys(more).forEach((n, i) => { d.rooms[n] = [entry(n, 'bob', 'msg', {text: n}, 7 + i)]; }); // r0 the newest, on top already
+  d.on['/api/rooms'] = () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1).ts, leases: 0, asks: 0, tasks: 0, ...more[name]}));
+  d.on['/api/flow'] = () => ({track: [{step: 'ai', label: {en: 'Audit'}}, {step: 'qa', label: {en: 'Tests'}}], says: {}, together: [], pipeline: [], plugins: [], card: []});
+  await page.evaluate(() => loadFlow());
+  await go('');
+  const list = page.locator('.homeTasks'), row = n => page.locator(`.trow[data-fk="trow ${n}"]`);
+  await row('r5').waitFor();
+  await list.evaluate(x => { x.scrollTop = 200; for (const r of document.querySelectorAll('.trow')) r.was = true; });
+  const kept = () => page.evaluate(() => [...document.querySelectorAll('.trow')].filter(x => !x.was).map(x => x.dataset.fk));
+  more.r0.topic = 'renamed';
+  d.say('r0', 'bob', 'card', {topic: 'renamed'});
+  await row('r0').getByText('renamed').waitFor();
+  assert.deepEqual(await kept(), ['trow r0']);
+  assert.ok(Math.abs(await list.evaluate(x => x.scrollTop) - 200) < 40); // Safari's own anchoring is a row off, once after a scroll
+  more.r0.track = {qa: 'run'}; // a step of its own now: the others' count is another, their head a new one in the block that stands
+  d.say('r0', 'bob', 'card', {qa: 'run'});
+  await page.locator('.stepGroup[data-k=qa] .trow').waitFor();
+  const [now, anew] = await page.evaluate(async () => {
+    const bare = () => $('#homePage').innerHTML.replace(/ style="[^"]*"/g, ''), now = bare();
+    $('#homePage').replaceChildren();
+    await renderHome();
+    return [now, bare()];
+  });
+  assert.equal(now, anew);
+  await page.locator('.stepGroup[data-k=ai] .stepFold').click(); // folded and unfolded by its head
+  await until(async () => !await page.locator('.stepGroup[data-k=ai] .trow').count(), 'the step folded');
+  await page.locator('.stepGroup[data-k=ai] .stepFold').click();
+  await row('r5').waitFor();
+});
+
 test('the panel keeps the rows of people and tasks that read the same', async t => {
   const {d, page, until} = await crew(t);
   const tasks = [{id: 't1', from: 'ann', title: 'a job', state: 'working', progress: '1/5'}, {id: 't2', from: 'bob', title: 'a job done', state: 'completed'}];
