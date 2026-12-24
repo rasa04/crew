@@ -609,6 +609,21 @@ func TestMCPCancelledWaitLosesNoEvent(t *testing.T) {
 	}
 }
 
+// A subagent that left out its name, or misspelled it, is told to pass it: sent to join, it is refused and told to
+// carry on without Crew.
+func TestMCPTellsASubagentToNameItself(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	for args, want := range map[string]string{
+		`{"room":"r","text":"hi"}`:              "pass as with your Crew name",
+		`{"room":"r","text":"hi","as":"ghost"}`: "the name your orchestrator gave you",
+	} {
+		if _, err := m.call(t.Context(), "send", json.RawMessage(args)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", args, err)
+		}
+	}
+}
+
 // Refused halfway, remove tells whom it removed already: the orchestrator took it for none.
 func TestMCPRemoveHalfway(t *testing.T) {
 	d, c := startTest(t)

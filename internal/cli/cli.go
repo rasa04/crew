@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rasa04/crew/internal/agent"
 	"github.com/rasa04/crew/internal/api"
@@ -432,6 +433,15 @@ func kv(args []string, allowed ...string) (map[string]string, error) {
 // print a line break, so it is one again: text copied from them keeps its lines.
 func said(words []string) string {
 	return strings.NewReplacer(" ⏎ ", "\n", "⏎", "\n").Replace(strings.Join(words, " "))
+}
+
+// duration reads the flag k's time.
+func duration(k, v string) (time.Duration, error) {
+	d, err := time.ParseDuration(v)
+	if err != nil {
+		return 0, fmt.Errorf("--%s %s: a time with its unit, 90s, 30m or 2h", k, v)
+	}
+	return d, nil
 }
 
 func list(s string) []string {

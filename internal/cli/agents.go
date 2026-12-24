@@ -72,7 +72,7 @@ func removeCmd(c *client.Client, pos []string) error {
 	}
 	for _, n := range list(pos[0]) {
 		if err := c.Post("/api/drop", map[string]string{"name": n}, nil); err != nil {
-			return fmt.Errorf("%s: %w", n, err)
+			return err
 		}
 		fmt.Println(n, "removed")
 	}
@@ -283,7 +283,7 @@ func busyCmd(c *client.Client, pos []string, fl map[string]string) error {
 		d = 0
 	} else if fl["for"] != "" {
 		var err error
-		if d, err = time.ParseDuration(fl["for"]); err != nil {
+		if d, err = duration("for", fl["for"]); err != nil {
 			return err
 		}
 	}

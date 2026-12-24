@@ -150,7 +150,7 @@ func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]stri
 		b.Res = pos[1]
 	}
 	if t := fl["ttl"]; t != "" && cmd == "lease" {
-		d, err := time.ParseDuration(t)
+		d, err := duration("ttl", t)
 		if err != nil {
 			return err
 		}

@@ -88,7 +88,8 @@ func TestAgentCommands(t *testing.T) {
 		t.Fatalf("still busy after --off: %+v", after.Busy)
 	}
 	expect(t, "not an agent of this device", "busy", "nobody")
-	expect(t, "invalid duration", "busy", "eva", "--for", "soon")
+	expect(t, "--for soon: a time with its unit", "busy", "eva", "--for", "soon")
+	expect(t, "--ttl 5: a time with its unit", "lease", "r", "--ttl", "5")
 
 	id := shortID.FindStringSubmatch(expect(t, "ship?", "ask", "r", "ship?", "--to", "eva", "--options", "yes,no"))
 	if id == nil {
@@ -103,6 +104,7 @@ func TestAgentCommands(t *testing.T) {
 	expect(t, "eva removed", "remove", "eva")
 	expect(t, "was removed from Crew", "send", "r", "@eva are you there")
 	expect(t, "no agent of this device to remove", "remove", "alice")
+	expect(t, "the orchestrator is not removed", "remove", "orchestrator")
 	t.Setenv("CREW_AGENT", "1")
 	expect(t, "the human's or the orchestrator's", "remove", "eva")
 }
@@ -165,7 +167,7 @@ func TestLoopAndShareCommands(t *testing.T) {
 	expect(t, "loop tick now runs ", "loop", "tick", "--", "echo", "other")
 	expect(t, "echo other", "loops") // its command, before its first report
 	expect(t, "usage: crew loop ROOM NAME", "loop", "r")
-	expect(t, "--every: ", "loop", "r", "bad", "--every", "soon", "--", "echo", "hi")
+	expect(t, "--every soon: a time with its unit", "loop", "r", "bad", "--every", "soon", "--", "echo", "hi")
 	expect(t, "executable file not found", "loop", "r", "bad", "--", "no-such-command-of-crew")
 	expect(t, "a line of shell goes as: -- sh -c", "loop", "r", "bad", "--", "echo hi | cat") // one word of a whole line
 	expect(t, "stopped tick", "loop", "stop", "tick")

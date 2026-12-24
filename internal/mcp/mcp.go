@@ -349,11 +349,11 @@ func (m *mcpServer) who(as string) (string, *waiter, error) {
 			}
 			return as, m.listen(as, out.Pos), nil
 		}
-		return "", nil, fmt.Errorf("%q has not joined in this session; call join with that name first", as)
+		return "", nil, fmt.Errorf("%q is no agent of this device: check the name your orchestrator gave you; the orchestrator joins a new one with join", as)
 	}
 	switch len(m.names) {
 	case 0:
-		return "", nil, errors.New("call join first with your Crew name")
+		return "", nil, errors.New("who calls: pass as with your Crew name; the orchestrator's session joins first")
 	case 1:
 		for n, w := range m.names {
 			return n, w, nil
@@ -482,7 +482,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		}
 		for i, n := range a.Names {
 			if err := m.c.Post("/api/drop", map[string]any{"name": n, "session": os.Getppid()}, nil); err != nil {
-				if err = fmt.Errorf("%s: %w", n, err); i > 0 {
+				if i > 0 {
 					err = fmt.Errorf("%w; removed before it: %s", err, strings.Join(a.Names[:i], ", "))
 				}
 				return "", err

@@ -292,7 +292,10 @@ func (s *Store) Drop(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id := s.fold.Idents[name]
-	if id == nil || id.Kind != "agent" || name == Orchestrator {
+	if name == Orchestrator {
+		return errors.New("the orchestrator is not removed: its session leaves Crew, crew leave orchestrator")
+	}
+	if id == nil || id.Kind != "agent" {
 		return fmt.Errorf("%s is no agent of this device to remove", name)
 	}
 	now := s.now().UnixMilli()

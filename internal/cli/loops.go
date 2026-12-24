@@ -64,8 +64,8 @@ func loopCmd(c *client.Client, as string, pos []string, fl map[string]string, ta
 	var err error
 	for k, d := range map[string]*time.Duration{"every": &lp.Every, "max": &lp.Max, "slowest": &lp.Slowest, "timeout": &lp.Timeout} {
 		if v := fl[k]; v != "" {
-			if *d, err = time.ParseDuration(v); err != nil {
-				return fmt.Errorf("--%s: %w", k, err)
+			if *d, err = duration(k, v); err != nil {
+				return err
 			}
 		}
 	}
