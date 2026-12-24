@@ -591,3 +591,34 @@ func TestRulesPluginBehindALink(t *testing.T) {
 		t.Errorf("the plugin's boxes %q, want %q", got, want)
 	}
 }
+
+// The orchestrator's lines are what its harness reads in Crew's folder: Codex AGENTS.md alone, Beholder both files, and
+// neither Claude Code's settings nor its memory. In Codex it was drawn on CLAUDE.md, under Claude Code's settings.
+func TestRulesOrchestratorReads(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("CODEX_HOME", "")
+	for comm, want := range map[string][]string{
+		"claude":   {"~/.claude/CLAUDE.md", "~/crew/CLAUDE.md", ".claude/settings.json", "memory"},
+		"codex":    {"~/.codex/AGENTS.md", "~/crew/AGENTS.md"},
+		"Beholder": {"~/.agents/AGENTS.md", "~/crew/AGENTS.md", "~/crew/CLAUDE.md"},
+	} {
+		home := resolved(t.TempDir())
+		root := filepath.Join(home, "crew")
+		tree(t, home, map[string]string{"crew/AGENTS.md": "a", "crew/CLAUDE.md": "c", "crew/.claude/settings.json": "{}", ".claude/CLAUDE.md": "h", ".codex/AGENTS.md": "h", ".agents/AGENTS.md": "h",
+			".claude/projects/" + regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-") + "/memory/MEMORY.md": "m", ".crew/orchestrator.json": `{"session":7,"comm":"` + comm + `"}`})
+		s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(n string) bool { return n == "orchestrator" }})
+		var got []string
+		for _, e := range s.Edges {
+			if e.To == "agent:orchestrator" {
+				got = append(got, s.byID[e.From].Title)
+			} else if e.From == "agent:orchestrator" {
+				got = append(got, filepath.Base(e.To))
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("an orchestrator in %s has %q, want %q", comm, got, want)
+		}
+	}
+}

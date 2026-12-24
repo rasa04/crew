@@ -69,11 +69,9 @@ func rules(root string, projects []string, home string, l Live) Section {
 	if c := w.own[at.harness]; len(c) > 0 {
 		global = c[len(c)-1]
 	}
-	project := w.file(filepath.Join(root, "CLAUDE.md"), "file")
-	if a := w.file(filepath.Join(root, "AGENTS.md"), "file"); project == "" { // with no CLAUDE.md, Claude Code reads AGENTS.md
-		project = a
-	}
-	base := cmp.Or(project, global)
+	claudeMD, agentsMD := w.file(filepath.Join(root, "CLAUDE.md"), "file"), w.file(filepath.Join(root, "AGENTS.md"), "file")
+	project := []string{cmp.Or(claudeMD, agentsMD)} // with no CLAUDE.md, Claude Code reads AGENTS.md
+	base := cmp.Or(project[0], global)
 
 	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
 	seen := map[string]bool{}
@@ -91,13 +89,24 @@ func rules(root string, projects []string, home string, l Live) Section {
 		const o = "agent:orchestrator"
 		own := w.own[at.harness]
 		w.add(Node{ID: o, Title: "orchestrator", Type: "agent", Crew: []string{"orchestrator"}}) // its harness's own md stands apart, an instruction over it
-		w.link(base, o, "", "")
+		switch at.harness {
+		case "Codex": // whatever stands beside it
+			project = []string{agentsMD}
+		case "Beholder":
+			project = []string{agentsMD, claudeMD}
+		}
+		for _, p := range project {
+			w.link(p, o, "", "")
+		}
 		for _, c := range own {
 			w.link(c, o, "", "")
 		}
-		w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
-		w.dir(o, filepath.Join(claude, "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
-		if b, err := os.ReadFile(project); err == nil {
+		if at.harness == "Claude Code" { // no other harness reads its settings or its memory
+			w.link(w.file(filepath.Join(root, ".claude", "settings.json"), "config"), o, "enables", "") // the settings of its folder set its session up: rights, environment
+			w.dir(o, filepath.Join(claude, "projects", regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(root, "-"), "memory"), "")
+		}
+		for _, p := range project {
+			b, _ := os.ReadFile(p)
 			for _, n := range w.named(string(b)) {
 				if !taken[n] {
 					w.link(o, w.skill(n), "calls", "")
