@@ -277,14 +277,15 @@ test('/resume in place listens as the names of the conversation taken up, and no
   expect(files['/cfg/projects/-w-proj/s2/crew.json']).toBe(JSON.stringify({ self: 'eva', names: ['eva'] }))
 })
 
-test('the first call after a reload is held to the rights as any other', async ($, on) => {
+test('the first calls after a reload, at once, are held to the rights as any other', async ($, on) => {
   quick(on)
   const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['builder', 'boss'] }) }
   on('tool.call', { tool: 'Skill' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
   on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
   on('session.root', () => ({ value: '/w/proj' }))
   on('session.id', () => ({ value: 's1' }))
-  on('fs.read', (_$, e) => {
+  on('fs.read', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, 50))
     if (files[e.path] === undefined) throw new Error('no such file')
     return { value: files[e.path] }
   })
@@ -292,7 +293,8 @@ test('the first call after a reload is held to the rights as any other', async (
   on('process.spawn', spawnWatch(async function* () {
     await open()
   }))
-  expect(((await $.tool.call({ tool: 'Skill', skill: 'deploy' })) as { deny?: string }).deny).toContain('@builder')
+  const calls = await Promise.all([1, 2].map(() => $.tool.call({ tool: 'Skill', skill: 'deploy' })))
+  for (const c of calls) expect((c as { deny?: string }).deny).toContain('@builder')
 })
 
 test('a subagent at work through a reload shows at work again once the module listens', async ($, on) => {

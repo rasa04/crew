@@ -126,7 +126,7 @@ type Mod = {
   asked: Map<string, Answer> // the words of a crew command → what it printed last (ask)
   roles: Map<string, string> // name → the role it was started in, till the daemon has one for it (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
-  restored?: boolean // the names saved for this session were listened to again, once per load of the module
+  restored?: Promise<void> // listening again to the names saved for this session, once per load of the module (restore)
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
   warned: Set<string> // what the status line said the mod goes without (warn)
@@ -1035,11 +1035,13 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
   for (const n of names) stopListening($, m, n, said)
 }
 
-// restore listens again as the names this session joined, once per load of
-// the module.
-async function restore($: EngineInterface, m: Mod) {
-  if (m.restored) return
-  m.restored = true
+// restore listens again as the names this session joined, once per load of the module; calls made at once wait for the
+// same one: who may what is told by the names.
+function restore($: EngineInterface, m: Mod): Promise<void> {
+  return m.restored ??= takeUp($, m)
+}
+
+async function takeUp($: EngineInterface, m: Mod) {
   const saved = await sessionDir($).then(dir => $.fs.read(`${m.savedIn = dir}/crew.json`)).catch(() => undefined)
   if (saved === undefined) return // the session never joined
   try {
@@ -1070,7 +1072,7 @@ async function swapped($: EngineInterface, m: Mod) {
   if (own === undefined) return void (m.watching.length > 0 && saveNames($, m))
   for (const n of m.watching.filter(n => !own.names.includes(n))) stopListening($, m, n, 'its session was left for another')
   m.self = undefined
-  m.restored = false
+  m.restored = undefined
   await restore($, m)
 }
 
