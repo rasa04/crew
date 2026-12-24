@@ -148,6 +148,46 @@ func TestAWordTooManyIsRefused(t *testing.T) {
 	}
 }
 
+// The password other devices sign in to the page by: the human types it twice the same in a terminal of their own.
+// An agent's shell sets none: every session of the page would end, and the agent would hold the way in.
+func TestPasswordIsTheHumans(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	typed := func(lines string) {
+		t.Helper()
+		in, err := os.CreateTemp(t.TempDir(), "in")
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.WriteString(lines)
+		in.Seek(0, 0)
+		stdin := os.Stdin
+		os.Stdin = in
+		t.Cleanup(func() { os.Stdin = stdin; in.Close() })
+	}
+	user := func() string {
+		t.Helper()
+		var acct struct{ User string }
+		if err := c.Get("/api/account", &acct); err != nil {
+			t.Fatal(err)
+		}
+		return acct.User
+	}
+	typed("rasa\na word long enough\nanother word\n")
+	expect(t, "the two passwords differ", "password")
+	if got := user(); got != "" {
+		t.Fatalf("two passwords that differ set the account of %q", got)
+	}
+	typed("rasa\na word long enough\na word long enough\n")
+	expect(t, "set: sign in as rasa", "password")
+	t.Setenv("CREW_AGENT", "1")
+	typed("eve\nan agent's own word\nan agent's own word\n")
+	expect(t, "the password to Crew is the human's", "password")
+	if got := user(); got != "rasa" {
+		t.Fatalf("an agent's shell set the account: it is %q's now", got)
+	}
+}
+
 // A room's commands past the first test's: a room by its title, pins, putting away, the tree.
 func TestRoomCommands(t *testing.T) {
 	d, c := startTest(t)
