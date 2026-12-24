@@ -622,3 +622,34 @@ func TestRulesOrchestratorReads(t *testing.T) {
 		}
 	}
 }
+
+// Two Crew plugins may each bring a builder: two agents to Claude Code, one:… and two:…, each on its own md. One box
+// stood for both, on the first's md and with the second's drawn into it. The user's agent under the project's of its
+// name is read by nobody.
+func TestRulesRolesOfOneName(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	files := map[string]string{"crew/AGENTS.md": "a", "crew/.claude/agents/helper.md": "the project's", ".claude/agents/helper.md": "the user's"}
+	inst := map[string]any{}
+	for _, n := range []string{"one", "two"} {
+		files[n+"/agents/crew-agent-builder.md"] = "---\nname: crew-agent-builder\n---\nOf " + n + "."
+		inst[n+"@m"] = []any{map[string]string{"scope": "local", "projectPath": root, "installPath": filepath.Join(home, n)}}
+	}
+	b, _ := json.Marshal(map[string]any{"plugins": inst})
+	files[".claude/plugins/installed_plugins.json"] = string(b)
+	tree(t, home, files)
+	s := Build(root, home, Live{Dir: filepath.Join(home, ".crew")})
+	got := map[string]string{}
+	for _, sec := range s.Sections {
+		for _, n := range sec.Nodes {
+			if n.Type == "agent" || strings.HasSuffix(n.Title, ".md") {
+				got[n.Title] = n.File + " " + n.Role
+			}
+		}
+	}
+	want := map[string]string{"~/crew/AGENTS.md": " ", "helper": ".claude/agents/helper.md ", "builder": "one/agents/crew-agent-builder.md builder", "two:builder": "two/agents/crew-agent-builder.md builder"}
+	if !maps.Equal(got, want) {
+		t.Errorf("the agents and their md: %q, want %q", got, want)
+	}
+}

@@ -156,21 +156,27 @@ func (w *walk) file(p, typ string) string {
 // role: a role file under the rules it stacks on and its preloaded skills,
 // its agent under it, and what its texts send that agent to open.
 func (w *walk) role(p, base string, taken map[string]bool) {
+	plugin := w.plugins[filepath.Dir(p)]
+	role, crewRole := strings.CutPrefix(strings.TrimSuffix(filepath.Base(p), ".md"), "crew-agent-")
+	name := role
+	if had := w.byID["agent:"+role]; had != nil && plugin != "" {
+		name = plugin + ":" + role // another agent than the one of that name, as Claude Code tells them apart
+	} else if had != nil && filepath.Base(had.role) == filepath.Base(p) {
+		return // the user's, the project has its own: Claude Code reads that alone
+	}
 	b, err := os.ReadFile(p)
 	id := w.file(p, "file")
 	if err != nil || id == "" {
 		return
 	}
-	if plugin := w.plugins[filepath.Dir(p)]; plugin != "" { // a plugin's copy in Claude Code's cache: told by the plugin
+	if plugin != "" { // a plugin's copy in Claude Code's cache: told by the plugin
 		w.byID[id].Title = plugin + "/agents/" + filepath.Base(p)
 	}
 	preload, omit := front(string(b))
 	if omit { // omitClaudeMd: the role starts from its own text
 		base = ""
 	}
-	name := strings.TrimSuffix(filepath.Base(p), ".md")
-	role, crewRole := strings.CutPrefix(name, "crew-agent-")
-	a := Node{ID: "agent:" + role, Title: role, Type: "agent", role: id}
+	a := Node{ID: "agent:" + name, Title: name, Type: "agent", role: id}
 	if crewRole {
 		if a.Crew = w.fixed(role); a.Crew == nil {
 			a.Role = role
