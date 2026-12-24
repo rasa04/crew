@@ -624,6 +624,28 @@ func TestMCPTellsASubagentToNameItself(t *testing.T) {
 	}
 }
 
+// A tool that asks an orchestrator with agents which name calls has a field for it: remove had none, and its call by
+// the schema was refused.
+func TestMCPEveryToolThatNeedsAsHasIt(t *testing.T) {
+	_, c := startTest(t)
+	m := &mcpServer{c: c}
+	for _, n := range []string{"orchestrator", "a1"} {
+		if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"`+n+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range tools {
+		if x.Name == "leave" { // it takes both names away
+			continue
+		}
+		_, err := m.call(t.Context(), x.Name, json.RawMessage(`{}`))
+		schema, _ := json.Marshal(x.InputSchema)
+		if err != nil && strings.Contains(err.Error(), "pass as") && !strings.Contains(string(schema), `"as":`) {
+			t.Errorf("%s: %v, and its schema has no as", x.Name, err)
+		}
+	}
+}
+
 // Refused halfway, remove tells whom it removed already: the orchestrator took it for none.
 func TestMCPRemoveHalfway(t *testing.T) {
 	d, c := startTest(t)

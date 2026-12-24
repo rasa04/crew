@@ -67,13 +67,13 @@ func withAs(props map[string]any) map[string]any { props["as"] = asArg; return p
 const threadArg = "Id of a message or question to say this under, in its thread. Left out, words to a human who spoke to you go where theirs stand: their thread, under their question in the feed, the thread of the question they answered; a request in the feed (redo, sort) is answered in the feed — redo your message with edits, or say the result anew. Asked in several threads at once, name the one you answer (its «thread #id»): left out, it goes to the newest still waiting. \"-\" puts it in the feed: a matter of its own, an outcome others build on"
 
 var tools = []tool{
-	{"join", "Enter Crew. For now a session joins only as `orchestrator`, which one session on this device holds at a time: a join under another name, or as the orchestrator another session holds, is refused, and then this session works without Crew. The orchestrator also joins the name of each agent it starts (from `crew name`, a person's name spelled out) before starting it; a subagent does not join, it passes that name as `as`. Joining a name again resumes it.",
+	{"join", "Enter Crew. A session joins only as `orchestrator`, which one session on this device holds at a time: any other join is refused, and then the session works without Crew. The orchestrator also joins the name of each agent it starts (from `crew name`, a person's name spelled out) before starting it; a subagent does not join, it passes that name as `as`. Joining a name again resumes it.",
 		obj([]string{"name"}, map[string]any{"name": str("Your Crew name: letters, digits, . _ -"),
 			"rooms": strs("Rooms to become a member of, so their room-wide messages reach you; missing ones are created")})},
 	{"leave", "Leave Crew: the names this session joined stop listening, their events no longer reach it, and another session may take them; a join brings a name back. Only when your human asks you to leave.",
 		obj(nil, map[string]any{"names": strs("Names to leave as; every one this session joined when empty")})},
 	{"remove", "Orchestrator only, when your human asks: remove agents from Crew — out of every room, their listeners ended, what came for them forgotten, a tag of them refused; a join brings one back. An agent at work is refused: stop it first.",
-		obj([]string{"names"}, map[string]any{"names": strs("Names of the agents to remove")})},
+		obj([]string{"names"}, withAs(map[string]any{"names": strs("Names of the agents to remove")}))},
 	{"rooms", "List rooms with counts of open questions, active leases and running tasks. With tree, the rooms as their folders hold them: a task's room under its epic's, each with its topic, responsible and what it waits on — the way to find the rooms near yours and read them.",
 		obj(nil, map[string]any{"tree": str("A room's name: its branch — the rooms over it, then it and all under it; \"*\": the whole tree")})},
 	{"read", "Read a room: its card (branch, MR, environment, scope), active leases, open questions, tasks and recent entries. With thread, the thread alone: what it hangs from and all said in it.",
