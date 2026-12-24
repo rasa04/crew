@@ -80,7 +80,8 @@ async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what t
   const ctx = await browser.newContext({viewport: {width: 1300, height: 850}, locale: 'en-US', reducedMotion: 'reduce', ...opt}), page = await ctx.newPage();
   page.setDefaultTimeout(20000); // a machine at other work takes its time; one that is there is not waited for
   page.errors = [];
-  page.on('pageerror', e => { if (!e.message.startsWith('ResizeObserver loop')) page.errors.push(e.message); }); // no error: a size to be told of in the next frame; WebKit alone brings it here
+  // No errors, and WebKit alone brings them here: a size to be told of in the next frame, a request the page was left with.
+  page.on('pageerror', e => { if (!/^ResizeObserver loop|due to access control checks\.$/.test(e.message)) page.errors.push(e.message); });
   const asked = new Set();
   page.on('request', q => { if (!q.url().endsWith('/api/watch')) asked.add(q); });
   for (const e of ['requestfinished', 'requestfailed']) page.on(e, q => asked.delete(q));
