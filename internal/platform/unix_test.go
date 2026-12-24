@@ -36,6 +36,27 @@ func TestOnOrphanFiresWhenTheParentDies(t *testing.T) {
 	}
 }
 
+// What StartDetached starts leads a session of its own: left in the caller's, the daemon a command started would go
+// with that terminal, closed or at its Ctrl-C.
+func TestStartDetachedLeavesTheCallersSession(t *testing.T) {
+	out, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	ended, err := StartDetached("sh", []string{"-c", "ps -o pid=,pgid= -p $$"}, t.TempDir(), out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-ended; err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(out.Name())
+	if f := strings.Fields(string(b)); len(f) != 2 || f[0] != f[1] {
+		t.Errorf("its pid and its group's: %q", b)
+	}
+}
+
 func TestOnExitFiresWhenTheProcessEnds(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command("sleep", "0.1")
