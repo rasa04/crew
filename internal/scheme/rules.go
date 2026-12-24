@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"github.com/rasa04/crew/internal/flow"
+	"io/fs"
 	"maps"
 	"os"
 	"os/exec"
@@ -72,6 +73,9 @@ func rules(root string, projects []string, home string, l Live) Section {
 	claudeMD, agentsMD := w.file(filepath.Join(root, "CLAUDE.md"), "file"), w.file(filepath.Join(root, "AGENTS.md"), "file")
 	project := []string{cmp.Or(claudeMD, agentsMD)} // with no CLAUDE.md, Claude Code reads AGENTS.md
 	base := cmp.Or(project[0], global)
+	if at.harness == "Claude Code" {
+		w.beside(base)
+	}
 
 	taken := map[string]bool{} // the skills roles preload or name, by their files: the orchestrator hands those out
 	seen := map[string]bool{}
@@ -120,6 +124,48 @@ func rules(root string, projects []string, home string, l Live) Section {
 	w.crewOwn()
 	w.linkTargets()
 	return w.Section
+}
+
+// beside: what else Claude Code reads into every session under root, over base: the folders of rules, the project's
+// file in .claude, the local one, and all of these of the folders above.
+// ponytail: a rule for some paths alone (paths: in its frontmatter), read as they are opened, is left out.
+func (w *walk) beside(base string) {
+	had := map[string]bool{resolved(base): true}
+	for _, id := range w.own["Claude Code"] {
+		had[resolved(id)] = true
+	}
+	dirs, files := []string{filepath.Join(w.claude, "rules")}, []string{}
+	for d, up := "", w.root; d != up; up = filepath.Dir(d) {
+		d = up
+		dirs = append(dirs, filepath.Join(d, ".claude", "rules"))
+		files = append(files, filepath.Join(d, "CLAUDE.md"), filepath.Join(d, ".claude", "CLAUDE.md"), filepath.Join(d, "CLAUDE.local.md"))
+	}
+	for _, p := range files {
+		if !had[resolved(p)] {
+			had[resolved(p)] = true
+			w.link(w.file(p, "file"), base, "import", "")
+		}
+	}
+	for _, dir := range dirs {
+		if had[resolved(dir)] {
+			continue
+		}
+		had[resolved(dir)] = true
+		n, size := 0, int64(0)
+		filepath.WalkDir(resolved(dir), func(p string, e fs.DirEntry, err error) error {
+			if err != nil || filepath.Ext(p) != ".md" {
+				return nil
+			}
+			if b, err := os.ReadFile(p); err == nil && !pathsRe.Match(b) {
+				n, size = n+1, size+int64(len(b))
+			}
+			return nil
+		})
+		if n > 0 {
+			w.add(Node{ID: dir, Title: w.title(dir, true), Type: "file", Sub: join(plural(n, "файл", "файла", "файлов"), kb(size))})
+			w.link(dir, base, "import", "")
+		}
+	}
 }
 
 // file: a rule file's node, with the files it imports; "" if there is none.
@@ -381,8 +427,9 @@ func (w *walk) named(text string) []string {
 }
 
 var (
-	tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
-	codeRe = regexp.MustCompile("(?s)```.*?```|`[^`\n]*`") // markdown's code, a block or a word
+	tickRe  = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
+	pathsRe = regexp.MustCompile(`\A---\r?\n(?:[^-].*\n)*?paths:`)
+	codeRe  = regexp.MustCompile("(?s)```.*?```|`[^`\n]*`") // markdown's code, a block or a word
 )
 
 // orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps,

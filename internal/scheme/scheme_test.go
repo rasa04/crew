@@ -718,3 +718,37 @@ func TestRulesImports(t *testing.T) {
 		t.Errorf("AGENTS.md takes in %q, want %q", got, want)
 	}
 }
+
+// CLAUDE.md or AGENTS.md is not all Claude Code reads into a session: the folders of rules, the local file, the one in
+// .claude and those of the folders above come with it. The scheme had none of them.
+func TestRulesBesideTheProjects(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "lab", "crew")
+	files := map[string]string{
+		"lab/crew/AGENTS.md": "a", "lab/crew/CLAUDE.local.md": "l", "lab/crew/.claude/CLAUDE.md": "c", "lab/CLAUDE.md": "above",
+		"lab/crew/.claude/rules/go.md": "g", "lab/crew/.claude/rules/web/css.md": "w", "lab/crew/.claude/rules/some.md": "---\npaths: x\n---\nr", "lab/crew/.claude/rules/x.txt": "no",
+		".claude/rules/mine.md": "m", ".claude/CLAUDE.md": "->lab/own.md", "lab/own.md": "h",
+	}
+	tree(t, home, files)
+	known := func(n string) bool { return n == "orchestrator" }
+	into := func(l Live) []string {
+		s := rules(root, nil, home, l)
+		var got []string
+		for _, e := range s.Edges {
+			if e.To == filepath.Join(root, "AGENTS.md") {
+				got = append(got, strings.TrimSpace(s.byID[e.From].Title+" "+s.byID[e.From].Sub))
+			}
+		}
+		slices.Sort(got)
+		return got
+	}
+	want := []string{".claude/CLAUDE.md", ".claude/rules/ 2 файла · 0,0 КБ", "~/.claude/rules/ 1 файл · 0,0 КБ", "~/lab/CLAUDE.md", "~/lab/crew/CLAUDE.local.md"}
+	if got := into(Live{Dir: filepath.Join(home, ".crew"), Known: known}); !slices.Equal(got, want) {
+		t.Errorf("with AGENTS.md come %q, want %q", got, want)
+	}
+	tree(t, home, map[string]string{"codex/orchestrator.json": `{"session":7,"comm":"codex"}`})
+	if got := into(Live{Dir: filepath.Join(home, "codex"), Known: known}); got != nil {
+		t.Errorf("Codex reads none of them: %q", got)
+	}
+}
