@@ -174,7 +174,7 @@ func watchCmd(c *client.Client, f store.Filter, fn func(store.View)) error {
 	go func() {
 		defer close(told)
 		for pos := range tell {
-			if own && pos > said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
+			if own && pos != said && c.Post("/api/heard", map[string]uint64{f.For: pos}, nil) == nil {
 				said = pos
 			}
 		}

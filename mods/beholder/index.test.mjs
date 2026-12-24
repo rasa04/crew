@@ -280,6 +280,17 @@ test('events a subagent could not take go to its owner', async t => {
   assert.deepEqual(h.steered, ['Crew for eva:\n09:01 [r] kim → eva: go'])
 })
 
+test('events whose positions start over come to an agent that heard later ones: an older copy of ~/.crew was put back', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = watch ] && { printf '20\\t09:00 [r] kim → boss: before\\n8\\t09:01 [r] kim → boss: after\\n9\\t09:02 [r] kim → boss: and that\\n'; exec sleep 5; }
+`, { mode: 0o755 })
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => h.steered.length > 0)
+  assert.deepEqual(h.steered, ['Crew for boss:\n09:00 [r] kim → boss: before\n09:01 [r] kim → boss: after\n09:02 [r] kim → boss: and that'])
+})
+
 test('an event is told handled once its agent has it; a watch started again on a join brings the rest, nothing twice', async t => {
   const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
   const heard = () => existsSync(join(tmp, 'heard')) ? readFileSync(join(tmp, 'heard'), 'utf8') : ''

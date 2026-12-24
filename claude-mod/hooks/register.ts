@@ -108,7 +108,8 @@ type Mod = {
   pending: Map<string, Map<string, number[]>> // line → names it woke, each with the positions it came to it at
   // Name → the events its watch gave it: up to which position, and those not handled yet. What is handled the
   // daemon is told (heed): it keeps the rest for the name's next watch, should this module go with them on its hands.
-  events: Map<string, { last: number; open: Set<number> }>
+  // at: the last position the watch now up gave.
+  events: Map<string, { last: number; at: number; open: Set<number> }>
   heeded: Map<string, number> // name → up to where its events are handled, to tell the daemon
   heeding?: Promise<void> // the telling under way
   delivered: Map<string, { at: number; names: Set<string> }>
@@ -875,11 +876,16 @@ export function place(line: string): [number, string] {
 }
 
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
-  const got = m.events.get(name) ?? { last: 0, open: new Set<number>() }
+  const got = m.events.get(name) ?? { last: 0, at: 0, open: new Set<number>() }
   m.events.set(name, got)
   for (const l of lines) {
     const [at, line] = place(l)
     if (at > 0) {
+      if (at < got.at) { // within one watch: an older copy of ~/.crew was put back, and its numbers run on from there
+        got.last = 0
+        got.open.clear()
+      }
+      got.at = at
       if (at <= got.last) continue // a watch started again gives what is not handled yet once more
       got.last = at
       got.open.add(at)
@@ -1033,6 +1039,7 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
     const multi = names.length > 1 // its lines come after their name and a tab
     let tail = '', code: number | null = 0, left = false
     said = ''
+    for (const n of names) Object.assign(m.events.get(n) ?? {}, { at: 0 })
     // A name refused goes at once; the others stay in the watch.
     const refuse = (text: string) => {
       for (const l of text.split('\n')) {

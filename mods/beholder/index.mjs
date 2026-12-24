@@ -235,8 +235,11 @@ export function apply(ctx, config = {}) {
     let why = 'crew watch fails'
     const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CREW_ACKS: '1' } })
     watch = w
+    const run = new Map() // name → the last position this watch gave
     createInterface({ input: w.stdout }).on('line', line => {
       const [who, rest] = split(line, list), [at, text] = place(rest)
+      if (at > 0 && at < (run.get(who) ?? 0)) last.delete(who) // an older copy of ~/.crew was put back, and its numbers run on from there
+      if (at > 0) run.set(who, at)
       if (!names.has(who) || (at > 0 && at <= (last.get(who) ?? 0))) return
       failed = 0
       if (at > 0) last.set(who, at)

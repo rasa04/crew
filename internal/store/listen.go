@@ -78,7 +78,10 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var backlog []View
-	for _, r := range s.all[min(after, uint64(len(s.all))):] {
+	if after > uint64(len(s.all)) { // from before an older copy of ~/.crew was put back: whoever holds it has all the copy came with
+		after = s.began
+	}
+	for _, r := range s.all[after:] {
 		if s.match(f, r) {
 			backlog = append(backlog, s.view(r))
 		}
@@ -87,7 +90,7 @@ func (s *Store) Subscribe(f Filter, after uint64) ([]View, *Sub) {
 	// the cursor or the last entry handed out: a later date would move a
 	// cursor shared across rooms past entries it has not read.
 	if kept := s.mailbox[f.For][:0]; f.For != "" {
-		at := min(after, uint64(len(s.all)))
+		at := after
 		if len(backlog) > 0 {
 			at = backlog[len(backlog)-1].Pos
 		}

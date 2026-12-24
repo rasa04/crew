@@ -1762,6 +1762,31 @@ func TestCursorsStandWhenEntriesAreGone(t *testing.T) {
 	}
 }
 
+// A listener that outlived an older copy of ~/.crew put back holds a cursor past its end: what was said on the copy before
+// it asked again was skipped, and never came.
+func TestAListenerFromBeforeACopyHearsWhatIsSaidOnIt(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	s := openTest(t, dir)
+	s.Join("eva")
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva one", To: []string{"eva"}})
+	s.Close()
+	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	s = openTest(t, dir)
+	for range 5 {
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva two", To: []string{"eva"}})
+	}
+	at := s.Pos()
+	s = openTest(t, old)
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva after the copy", To: []string{"eva"}})
+	backlog, sb := s.Subscribe(Filter{For: "eva"}, at)
+	s.Unsubscribe(sb)
+	if len(backlog) != 1 || !strings.Contains(string(backlog[0].Body), "after the copy") {
+		t.Fatalf("eva hears %d entries, not the one said on the copy", len(backlog))
+	}
+}
+
 func TestLedRoomsAndMoved(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")

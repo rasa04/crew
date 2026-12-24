@@ -180,6 +180,27 @@ test('an event is told handled once its reader has it, and a watch started again
   expect(envs).toEqual([{ CREW_ACKS: '1' }, { CREW_ACKS: '1' }])
 })
 
+test('events whose positions start over come to a session that heard later ones: an older copy of ~/.crew was put back', async ($, on) => {
+  quick(on)
+  const entered: string[] = [], heard: string[][] = []
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'heard') heard.push(e.argv.slice(2))
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    yield { stream: 'stdout', text: '20\t09:00 [r] rasa → boss: before\n' }
+    await until(() => heard.length === 1)
+    yield { stream: 'stdout', text: '8\t09:01 [r] rasa → boss: after\n9\t09:02 [r] rasa → boss: and that\n' }
+    await until(() => heard.length === 2)
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', (_$, e) => { entered.push(e.text); return { text: e.text } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => expect(heard).toEqual([['boss', '20'], ['boss', '9']]))
+  expect(entered.join('\n')).toContain('rasa: after')
+})
+
 test('a module reloaded with no session start listens again at its first tool call, once', async ($, on) => {
   quick(on)
   const spawned: string[][] = []
