@@ -204,7 +204,7 @@ func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 	if err := c.Get("/api/whoami", &who); err != nil {
 		return err
 	}
-	me, after, res := cmp.Or(as, who.Name), who.Pos, cmp.Or(b.Res, room)
+	me, after, res, told := cmp.Or(as, who.Name), who.Pos, cmp.Or(b.Res, room), ""
 	for {
 		v, err := c.Write(as, room, "lease", b)
 		var busy *client.APIError
@@ -218,7 +218,10 @@ func leaseWait(c *client.Client, as, room string, b fold.LeaseBody) error {
 			}
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "crew: %v; waiting\n", err)
+		if now := err.Error(); now != told { // not at every try: an agent reads it all, a line for each 50 s of the wait
+			told = now
+			fmt.Fprintf(os.Stderr, "crew: %s; waiting\n", now)
+		}
 		// Try again after every poll: another listener of the same name (the
 		// mod's watch) may have taken the "free" notice.
 		views, err := c.Wait(context.Background(), store.Filter{For: me, Room: room}, after, 50)

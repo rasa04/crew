@@ -221,6 +221,13 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}); err != nil {
 		t.Fatal(err)
 	}
+	stderr := os.Stderr
+	said, err := os.Create(filepath.Join(c.Dir, "said"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = said
+	defer func() { os.Stderr = stderr }()
 	done := make(chan error, 1)
 	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
 	time.Sleep(200 * time.Millisecond)
@@ -230,6 +237,7 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(d2.Close)
+	time.Sleep(1500 * time.Millisecond) // it asks again, and is told the same
 	if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"}); err != nil {
 		t.Fatal(err)
 	}
@@ -240,6 +248,9 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("lease --wait did not take the freed lease")
+	}
+	if b, _ := os.ReadFile(said.Name()); strings.Count(string(b), "; waiting") != 1 {
+		t.Errorf("who holds it, and until when, is said again at every try:\n%s", b)
 	}
 }
 
