@@ -2902,6 +2902,7 @@ function roomRefs(s) {
   f.append(s.slice(last));
   return f;
 }
+const NUMBER = /^[0-9a-f]{12}$/; // the id of a room opened by its title alone, which the page never shows
 const roomWords = s => (s || '').replace(ROOM_KEY, (m, k) => (r => r ? '«' + r.topic + '»' : m)(topicRoom(k))); // a status line, as words
 function ticketLink(u, label) {
   const key = /\/browse\/([A-Z][A-Z0-9]*-\d+)\/?$/.exec(u)?.[1];
@@ -4895,7 +4896,7 @@ function renderNow() {
       now.className = 'acting ' + k;
       now.dataset.kind = k;
     }
-    [now.querySelector('.t').textContent, now.dataset.tip] = k === 'idle' ? [li.dataset.idle, ''] : a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
+    [now.querySelector('.t').textContent, now.dataset.tip] = k === 'idle' ? [li.dataset.idle, ''] : a ? [T.perm, T.permTip(shown(n), askHost(n), d.text)] : q ? [there ? T.waitsAnswerIn(NUMBER.test(there) && topicRoom(there) ? '«' + topicRoom(there).topic + '»' : there) : T.waitsAnswer, plain(q.text).split('\n')[0]] : w ? [T.waitsOn(w), T.waitsOn(w)] : [d ? d.text : T.thinking, d ? d.text : T.thinking];
     now.classList.toggle('there', k === 'q' && !!there);
     now.onclick = k === 'q' && there ? e => { e.stopPropagation(); go(there); } : null;
   }
@@ -5195,7 +5196,7 @@ function drawDocs(st) {
   const g = $('#docGraph'), W = g.clientWidth;
   if (roomView !== 'docs' || !W) return;
   const c = st.card || {}, val = k => (c[k] || '').trim(), info = n => allRooms.find(r => r.name === n);
-  const roomNode = (n, key) => ({id: 'room:' + n, kind: 'room', key, title: info(n)?.topic || n, sub: info(n)?.topic ? n : '', go: n}); // a room's node is the same node wherever it stands: its place changes, it moves
+  const roomNode = (n, key) => ({id: 'room:' + n, kind: 'room', key, title: info(n)?.topic || n, sub: info(n)?.topic && !NUMBER.test(n) ? n : '', go: n}); // a room's node is the same node wherever it stands: its place changes, it moves
   const lead = val('responsible');
   let left = lead ? [{id: 'agent:' + lead, kind: 'agent', key: fieldWord('responsible'), who: lead}] : [];
   let right = ['ticket', 'mr', 'branch', 'stand', 'contract'].filter(val).map(k => ({id: `tie:${st.name}:${k}`, kind: 'tie', key: fieldWord(k), value: val(k)}));
@@ -5203,7 +5204,7 @@ function drawDocs(st) {
   let under = (st.under || []).map(n => roomNode(n, ''));
   const big = Math.max(1, (prefs.get('fs') || FS) / FS); // larger letters, taller nodes: two lines fit
   const NH = Math.round(62 * big), CH = Math.round(70 * big), gap = 12, rowGap = 40, at = [], put = (n, x, y, w, h, d) => at.push({...n, x, y, w, h, d});
-  const me0 = {id: 'room:' + st.name, kind: 'me', title: c.topic || st.name, sub: c.topic ? st.name : ''};
+  const me0 = {id: 'room:' + st.name, kind: 'me', title: c.topic || st.name, sub: c.topic && !NUMBER.test(st.name) ? st.name : ''};
   let H;
   if (W < 640) { // narrow: a tree, the room on top and all it is tied to on one line down its left
     const y1 = up ? NH + 28 : 0, list = [...left, ...right, ...under], tx = 14, x = 34;
@@ -5341,7 +5342,7 @@ async function loadRoom() {
   // Another room's name stands till its state comes, the open one's stays as it is: read anew at every event, it blinked
   // with the room's id, and kept it while the daemon was down. An id is no name to read: its topic in the list is.
   if (lastSt?.name !== room) {
-    $('#title').textContent = /^[0-9a-f]{12}$/.test(room) && allRooms.find(r => r.name === room)?.topic || room;
+    $('#title').textContent = NUMBER.test(room) && allRooms.find(r => r.name === room)?.topic || room;
     quoteBtn.hidden = true;
   }
   headButtons();

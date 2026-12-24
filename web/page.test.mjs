@@ -575,6 +575,25 @@ test("an open room's name stays as events come, and while the daemon does not an
   assert.deepEqual([...new Set(await page.evaluate(() => names))], ['Landing page']);
 });
 
+test("the number of a room opened by its title is not shown, a ticket's key is", async t => {
+  const {d, page, until, go} = await crew(t), id = 'f7ed7c23591b', nodes = () => page.locator('#docGraph').innerText().then(x => x.split(/\n+/));
+  d.rooms[id] = [entry(id, 'ann', 'msg', {text: 'in the third'})];
+  d.cards[id] = {topic: 'Landing page'};
+  d.cards.two = {topic: 'The second'};
+  d.event({room: id});
+  await go(id, 'in the third');
+  await page.getByRole('tab', {name: 'Docs'}).click();
+  await until(async () => (await nodes()).includes('Landing page'), 'its scheme');
+  assert.deepEqual(await nodes(), ['Landing page']);
+  d.asks = [{id: 'a'.repeat(64), from: 'bob', room: id, ts: Date.now(), to: ['rasa'], text: 'Which one?'}];
+  d.event({room: 'two'});
+  await go('two', 'second words');
+  await page.getByRole('tab', {name: 'Docs'}).click();
+  await until(async () => (await nodes()).includes('The second'), "the ticket's");
+  assert.deepEqual(await nodes(), ['two', 'The second']);
+  await page.locator('#people').getByText('a question in «Landing page»').waitFor();
+});
+
 test('the button to reply to picked words stays as other words come', async t => {
   const {d, page, go} = await crew(t);
   for (let i = 0; i < 60; i++) d.rooms.one.push(entry('one', 'ann', 'msg', {text: 'line ' + i}));
