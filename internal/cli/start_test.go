@@ -7,8 +7,11 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -166,6 +169,42 @@ func TestUIWithItsPortTaken(t *testing.T) {
 	defer l.Close()
 	t.Setenv("CREW_UI_ADDR", l.Addr().String())
 	expect(t, "the page is off", "ui")
+}
+
+// On every interface Crew comes up beside a program that holds the port on localhost alone, and a browser at localhost
+// reaches that one: crew ui opened it with the token that signs in.
+func TestUIBesideAnotherProgramOnLocalhost(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("elsewhere the page is off then")
+	}
+	dir := home(t)
+	opened := filepath.Join(dir, "opened")
+	os.MkdirAll(filepath.Join(dir, "bin"), 0o700)
+	os.WriteFile(filepath.Join(dir, "bin", "open"), []byte("#!/bin/sh\necho \"$1\" >"+opened+"\n"), 0o700)
+	t.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
+	for _, at := range []string{"127.0.0.1", "::1"} {
+		other := httptest.NewUnstartedServer(http.NotFoundHandler())
+		l, err := net.Listen("tcp", net.JoinHostPort(at, "0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		other.Listener.Close()
+		other.Listener = l
+		other.Start()
+		_, port, _ := net.SplitHostPort(l.Addr().String())
+		t.Setenv("CREW_UI_ADDR", ":"+port)
+		expect(t, "another program answers at "+l.Addr().String(), "ui")
+		if b, err := os.ReadFile(opened); err == nil {
+			t.Fatalf("it got %s", b)
+		}
+		other.Close()
+		expect(t, "", "ui")
+		if _, err := os.Stat(opened); err != nil {
+			t.Fatal("the page is not opened once that program is gone")
+		}
+		os.Remove(opened)
+		run(t, "stop")
+	}
 }
 
 // crew peer said «listening» of an address it only wished to: a word that is

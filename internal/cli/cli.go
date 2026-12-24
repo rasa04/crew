@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -195,7 +197,11 @@ var commands = map[string]command{
 		if me.Off != "" { // another program answers there: it is not to get the token
 			return fmt.Errorf("the page is off: %s; free that address, or give the daemon another in CREW_UI_ADDR, then crew stop and crew ui", me.Off)
 		}
-		page, tokenFile := "http://"+cmp.Or(me.Page, api.UILocal())+"/?t=", filepath.Join(x.dir, "ui.token") // a daemon older than this command does not say where
+		at := cmp.Or(me.Page, api.UILocal()) // a daemon older than this command does not say where
+		if other := notCrew(at); other != "" {
+			return fmt.Errorf("another program answers at %s, where Crew's page is: free that address, or give the daemon another in CREW_UI_ADDR, then crew stop and crew ui", other)
+		}
+		page, tokenFile := "http://"+at+"/?t=", filepath.Join(x.dir, "ui.token")
 		token, err := os.ReadFile(tokenFile)
 		if err != nil {
 			return err
@@ -497,6 +503,33 @@ func Run(args []string) error {
 		return errors.New("this shell belongs to an agent session: pass --as <your session name> (after crew join); the human writes from a terminal or the page")
 	}
 	return cmd.run(x)
+}
+
+// notCrew: which of the addresses a browser opens the page at another program answers, "" when none: listening on every
+// interface, Crew comes up beside a program that holds this port on localhost alone, and that one is who localhost reaches.
+func notCrew(page string) string {
+	host, port, _ := net.SplitHostPort(page)
+	hosts := []string{host}
+	if host == "localhost" {
+		hosts = []string{"127.0.0.1", "::1"}
+	}
+	here := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{}} // by no proxy of the shell's
+	for _, h := range hosts {
+		at := net.JoinHostPort(h, port)
+		var login struct{ In *bool }
+		resp, err := here.Get("http://" + at + "/api/login")
+		if op := new(net.OpError); errors.As(err, &op) && op.Op == "dial" {
+			continue // nobody there
+		}
+		if err == nil {
+			err = json.NewDecoder(resp.Body).Decode(&login)
+			resp.Body.Close()
+		}
+		if err != nil || login.In == nil {
+			return at
+		}
+	}
+	return ""
 }
 
 // helpOf: what crew help says of one command.
