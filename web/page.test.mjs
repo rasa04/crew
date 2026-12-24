@@ -1284,6 +1284,21 @@ test('a row drawn anew lets the old one go', async t => {
   assert.equal(held, false);
 });
 
+// A room's readings share one signal while its reader stays in it, to be cut when they leave: each reading left a
+// listener on it, three hundred an hour in a busy room, for as long as the page stood open there.
+test('a reading of the room leaves nothing on the signal the room is left by', async t => {
+  const {d, page, until} = await crew(t);
+  await page.evaluate(() => {
+    window.onSignal = 0;
+    const {addEventListener: add, removeEventListener: rm} = AbortSignal.prototype;
+    AbortSignal.prototype.addEventListener = function (...a) { if (this === roomFetch?.signal) onSignal++; return add.apply(this, a); };
+    AbortSignal.prototype.removeEventListener = function (...a) { if (this === roomFetch?.signal) onSignal--; return rm.apply(this, a); };
+  });
+  for (let i = 0; i < 4; i++) { d.say('one', 'ann', 'msg', {text: 'word ' + i}); await page.locator('#log').getByText('word ' + i).waitFor(); } // each read by itself
+  await until(() => page.evaluate(() => !reading && !dueSince), 'the page at rest');
+  assert.equal(await page.evaluate(() => onSignal), 0);
+});
+
 // Agents answer in threads, and a reply is its root's count alone: the feed is not drawn anew for it, each message
 // stays the node it was. So is a reply whose root the page does not read: a message on the end. All of the feed made
 // again for each reply held a slow machine for most of a tenth of a second, once a second in a busy room.

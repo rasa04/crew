@@ -2977,21 +2977,23 @@ async function api(path, body, asked) {
   // An answer starts in seconds. With none in thirty its connection died without a word, the network changed or the
   // machine asleep, and would hold one of the browser's six for minutes: it is let go. Of what acts, only a message is,
   // which lands once however often it goes (post).
-  const cut = new AbortController(), signal = cut.signal, late = !body || path === '/api/post' ? setTimeout(() => cut.abort(), 30000) : 0;
-  if (asked?.aborted) cut.abort(); else asked?.addEventListener('abort', () => cut.abort());
-  // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
-  try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
-  catch (e) { throw asked?.aborted ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
-  finally { clearTimeout(late); }
-  // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
-  // answer of its own, a wrong password in the settings. What was typed waits in this tab for the one who signs in again.
-  if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) {
-    const typed = [mainBox, threadBox].map(b => b.text.value.trim()).filter(Boolean).join('\n\n');
-    try { if (typed) sessionStorage.setItem('crew.typed', typed); } catch {}
-    location.reload();
-  }
-  if (r.status === 404 && SHARED && path.startsWith('/api/busy')) document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
-  return json(r);
+  const cut = new AbortController(), signal = cut.signal, late = !body || path === '/api/post' ? setTimeout(() => cut.abort(), 30000) : 0, stop = () => cut.abort();
+  if (asked?.aborted) cut.abort(); else asked?.addEventListener('abort', stop);
+  try {
+    // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
+    try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
+    catch (e) { throw asked?.aborted ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
+    finally { clearTimeout(late); }
+    // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
+    // answer of its own, a wrong password in the settings. What was typed waits in this tab for the one who signs in again.
+    if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) {
+      const typed = [mainBox, threadBox].map(b => b.text.value.trim()).filter(Boolean).join('\n\n');
+      try { if (typed) sessionStorage.setItem('crew.typed', typed); } catch {}
+      location.reload();
+    }
+    if (r.status === 404 && SHARED && path.startsWith('/api/busy')) document.body.dataset.offline = T.linkOver; // a live link always has an answer to this
+    return await json(r);
+  } finally { asked?.removeEventListener('abort', stop); } // a room's readings share one signal while its reader stays: each left its listener there, three hundred an hour
 }
 // json reads a reply; one that is not JSON (the login guard, a dead link, a proxy) fails with its own text.
 async function json(r) {
