@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // kv: a CBOR map, its keys and values in turn and in this order.
@@ -284,5 +285,60 @@ func TestPasskeys(t *testing.T) {
 	}
 	if r := es.get(u, handle, "localhost", origin, login, nil); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a removed passkey: %d", r.StatusCode)
+	}
+}
+
+// What the browser signed is good for the one challenge it was given, once: most passkeys keep no counter (it is always
+// 0), and by one of those a login heard on its way would sign in again and again. So for a registration.
+func TestPasskeyAnswersItsChallengeOnce(t *testing.T) {
+	d, c := startTest(t)
+	_, port, _ := net.SplitHostPort(d.uiAddr)
+	u, origin := uiTest{t, "http://localhost:" + port}, "http://localhost:"+port
+	if err := c.Post("/api/account", map[string]string{"user": "alice", "password": "correct horse"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	s := u.login("alice", "correct horse")
+	a := newAuthenticator(t, -8)
+	if r := a.create(u, s, "localhost", origin, flagUP|flagAT); r.StatusCode != http.StatusOK {
+		t.Fatalf("register: %d %s", r.StatusCode, read(r))
+	}
+	say := func(challenge, kind string) *http.Response {
+		cd, ad := clientJSON(kind, challenge, origin), a.data("localhost", flagUP)
+		h := sha256.Sum256(cd)
+		return u.do("POST", "/api/login/passkey", map[string]any{"id": b64.EncodeToString(a.id), "response": map[string]string{
+			"clientDataJSON": b64.EncodeToString(cd), "authenticatorData": b64.EncodeToString(ad), "signature": b64.EncodeToString(a.sign(append(ad, h[:]...)))}}, nil)
+	}
+	ours := d.auth.challenge("get")
+	for _, x := range []struct {
+		what, challenge, kind string
+		code                  int
+	}{
+		{"none of ours", b64.EncodeToString(randBytes(32)), "get", 401},
+		{"none", "", "get", 401},
+		{"signed as a registration", d.auth.challenge("get"), "create", 401},
+		{"given for a registration", d.auth.challenge("create"), "get", 401},
+		{"ours", ours, "get", 200},
+		{"ours again", ours, "get", 401},
+	} {
+		if r := say(x.challenge, x.kind); r.StatusCode != x.code || (len(r.Cookies()) == 1) != (x.code == 200) {
+			t.Errorf("a login, its challenge %s: %d", x.what, r.StatusCode)
+		}
+	}
+	d.auth.mu.Lock()
+	clear(d.auth.fails)
+	d.auth.challenges["get:old"] = time.Now().Add(-challengeTTL - time.Second)
+	d.auth.mu.Unlock()
+	if r := say("old", "get"); r.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a login, its challenge run out: %d", r.StatusCode)
+	}
+	other := newAuthenticator(t, -8)
+	att := b64.EncodeToString(enc(kv{"fmt", "none", "attStmt", kv{}, "authData", other.data("localhost", flagUP|flagAT)}))
+	for _, x := range []struct {
+		what, challenge, kind string
+		code                  int
+	}{{"none of ours", "x", "create", 400}, {"signed as a login", d.auth.challenge("create"), "get", 400}, {"ours", d.auth.challenge("create"), "create", 200}} {
+		if r := u.do("POST", "/api/passkey", map[string]any{"id": "x", "response": map[string]string{"clientDataJSON": b64.EncodeToString(clientJSON(x.kind, x.challenge, origin)), "attestationObject": att}}, s); r.StatusCode != x.code {
+			t.Errorf("a registration, its challenge %s: %d %s", x.what, r.StatusCode, read(r))
+		}
 	}
 }
