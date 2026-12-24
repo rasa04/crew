@@ -83,7 +83,7 @@ func (r *Roster) SameHuman(a, b string) bool {
 
 // SamePerson: two keys, a device's or an agent's, of the same human.
 func (r *Roster) SamePerson(a, b string) bool {
-	return r.SameHuman(cmp.Or(r.OwnerOf[a], a), cmp.Or(r.OwnerOf[b], b))
+	return r.Mine(a) && r.Mine(b) || r.SameHuman(cmp.Or(r.OwnerOf[a], a), cmp.Or(r.OwnerOf[b], b))
 }
 
 // SameWriter: a's words are b's to edit: the person on any device of theirs, an agent by its name on any of its person's.

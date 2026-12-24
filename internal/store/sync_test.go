@@ -642,6 +642,22 @@ func TestAskIsThePersonsAcrossLoginNames(t *testing.T) {
 	}
 }
 
+// An agent moved to another device of its person edits what it said on the first one, be that the first thing it does
+// there: until it had been in some room, it was nobody's agent.
+func TestAgentMovedToAnotherDeviceEditsItsWordsAtOnce(t *testing.T) {
+	a := openTest(t, t.TempDir()) // alice on the Mac
+	b := pcOf(t, a)               // Abdurasul on the PC
+	a.Join("pa")
+	b.Join("pa")
+	said := mustPost(t, a, "pa", "r", "msg", fold.MsgBody{Text: "3 test failed"})
+	if _, err := b.Ingest(allLines(a), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tryPost(b, "pa", "r", "msg", fold.MsgBody{Text: "3 tests failed", Edits: said.ID}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // The person answers on both devices before they meet; the fold keeps the
 // first. The answer that lost does not reach the asker as if it counted.
 func TestLosingAnswerWakesNoOne(t *testing.T) {
