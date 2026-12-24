@@ -1546,6 +1546,7 @@ test('a room that has not changed keeps its row in the list', async t => {
 // What a drawing of the list named, its rows' buttons held, the rows of the drawing before among it: a row drawn anew
 // on every event held each row before it, and a page open for a day kept every row there had been, 28 MB an hour.
 test('a row drawn anew lets the old one go', async t => {
+  if (ENGINE !== 'chromium') return t.skip('garbage is collected by CDP, which is Chromium alone');
   const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
   const word = async () => { d.rooms.two.push(entry('two', 'bob', 'msg', {text: 'more'}, 0)); await page.evaluate(() => loadRooms()); };
   await word();
@@ -1560,6 +1561,7 @@ test('a row drawn anew lets the old one go', async t => {
 // there was, as it was read then. Two hundred rows kept, each from a drawing of its own, held a hundred such maps of
 // a thousand rooms: 4 MB, and more by the square of the rooms.
 test('a row kept does not hold the other rooms as they were read with it', async t => {
+  if (ENGINE !== 'chromium') return t.skip('garbage is collected by CDP, which is Chromium alone');
   const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
   await page.evaluate(() => { window.old = new WeakRef(allRooms.find(r => r.name === 'two')); $('nav li[data-room=one]').was = true; });
   for (let i = 0; i < 3; i++) { d.rooms.two.push(entry('two', 'bob', 'msg', {text: 'more'}, 0)); await page.evaluate(() => loadRooms()); }
