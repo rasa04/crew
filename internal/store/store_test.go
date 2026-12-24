@@ -1491,6 +1491,7 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
 	_, watch := s.Subscribe(Filter{For: "a2"}, s.Pos())
 	_, wait := s.Subscribe(Filter{For: "a2", Room: "r"}, s.Pos())
+	_, elsewhere := s.Subscribe(Filter{For: "a2", Room: "other"}, s.Pos())
 	tryPost(s, "a2", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take"})
 	mustPost(t, s, "a1", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
 	if v := <-wait.ch; v.Kind != "notice" {
@@ -1506,6 +1507,9 @@ func TestLeaseFreeGoesToTheRoomWait(t *testing.T) {
 	s.mu.Unlock()
 	if len(watch.ch) != 1 {
 		t.Fatal("the session watch did not hear its lease ran out")
+	}
+	if len(elsewhere.ch) != 0 {
+		t.Fatal("a wait in another room was ended by this one's lease")
 	}
 }
 
