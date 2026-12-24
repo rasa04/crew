@@ -445,6 +445,9 @@ func list(s string) []string {
 }
 
 func Run(args []string) error {
+	if err := platform.Homed(); err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		fmt.Println(usage)
 		return nil

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"github.com/rasa04/crew/internal/client"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/peer"
+	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -671,5 +673,22 @@ func TestWatchUnknownNameFails(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("watch of an unknown name listens to nothing")
+	}
+}
+
+// A script with no HOME (a service without one, env -i) has the person's Crew: a new one, of a new key, was begun in the
+// folder the script ran in.
+func TestNoHomeInTheEnvironment(t *testing.T) {
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" || runtime.GOOS == "windows" {
+		t.Skip("the system tells no home folder", err)
+	}
+	t.Setenv("CREW_HOME", "")
+	t.Setenv("HOME", "") // put back after the test
+	if err := Run([]string{"version"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := platform.Home(); got != filepath.Join(u.HomeDir, ".crew") {
+		t.Errorf("its folder is %s", got)
 	}
 }

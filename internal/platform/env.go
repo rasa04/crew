@@ -1,8 +1,10 @@
 package platform
 
 import (
+	"errors"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"runtime/debug"
 )
@@ -31,6 +33,21 @@ func Home() string {
 		return abs
 	}
 	return d
+}
+
+// Homed gives HOME to a program started without one, by a service manager or `env -i`, as the system knows it: Crew in
+// such a script began anew, with a key of its own, in the folder the script ran in.
+func Homed() error {
+	if _, err := os.UserHomeDir(); err == nil {
+		return nil
+	}
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		return os.Setenv("HOME", u.HomeDir)
+	}
+	if Getenv("HOME") == "" {
+		return errors.New("no home folder is known here: set HOME, or CREW_HOME to Crew's own")
+	}
+	return nil
 }
 
 func started(cmd *exec.Cmd, err error) (<-chan error, error) {
