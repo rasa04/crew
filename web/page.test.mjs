@@ -540,6 +540,24 @@ test('a mention by name reaches its person in small letters too, a handle its ow
   assert.equal(posts()[0].body.text, '@bob, ask @bob and @ann please');
 });
 
+// The room is read again at every event: its name gave way to the room's id each time, and stayed so with the daemon down.
+test("an open room's name stays as events come, and while the daemon does not answer", async t => {
+  const {d, page, until, go} = await crew(t);
+  const id = 'f7ed7c23591b';
+  d.rooms[id] = [entry(id, 'ann', 'msg', {text: 'in the third'})];
+  d.cards[id] = {topic: 'Landing page'};
+  d.event({room: id});
+  await page.locator('nav').getByText('Landing page').waitFor();
+  await page.evaluate(() => { window.names = []; new MutationObserver(() => names.push($('#title').innerText)).observe($('#title'), {childList: true}); });
+  await go(id, 'in the third');
+  d.say(id, 'ann', 'msg', {text: 'one more'});
+  await page.locator('#log').getByText('one more').waitFor();
+  d.on['/api/room'] = () => [500, {error: 'not now'}];
+  d.event({room: id});
+  await page.locator('#err').getByText('not now').waitFor();
+  assert.deepEqual([...new Set(await page.evaluate(() => names))], ['Landing page']);
+});
+
 test('a handle with a capital is suggested by its letters', async t => {
   const {d, page} = await crew(t);
   d.people.Zed = {gender: 'he', display: 'Boris'};
