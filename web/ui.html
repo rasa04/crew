@@ -3119,6 +3119,27 @@ let shownAt = new Map(); // room → its place as last drawn with the pointer aw
 // The list is drawn on every event, and of hundreds of rooms one has changed: a row, a folder or a status block drawn
 // from the same as last time is the node it was, and a list has moved only those out of place.
 let keptRows = new Map(); // its key → {r, sig, n}: the room and the rest it was drawn from, and the node
+// inPlace puts its rows in a list, moving only those out of place. What is gone from the list goes first: a row drawn
+// anew stands where the old one stood, and those after it stay.
+function inPlace(box, kids) {
+  const stay = new Set(kids);
+  for (const x of [...box.childNodes]) if (!stay.has(x)) x.remove();
+  let at = box.firstChild;
+  for (const k of kids) { if (k === at) at = at.nextSibling; else box.insertBefore(k, at); }
+}
+// sameRows: a list drawn again keeps each row that is made as one standing in it was, the very node: a face in it goes
+// on moving where it was, and nothing of it is laid out anew. A row is known by its markup as made (a face's --born
+// and a context bar's --p apart: the page's time, and what showBusy keeps), and by what its buttons hold that does
+// not show (unseen). The page drew the panel's people and tasks anew on every event, their fifty faces and bars
+// starting over each second.
+function sameRows(box, rows, unseen = '') {
+  const olds = new Map([...box.children].filter(x => x.madeAs).map(x => [x.madeAs, x]));
+  inPlace(box, rows.map(n => {
+    const as = unseen + '\n' + n.outerHTML.replace(/--(born|p):[^;"]*;?\s*/g, ''), o = olds.get(as);
+    if (o) olds.delete(as); else n.madeAs = as;
+    return o || n;
+  }));
+}
 const held = rs => [...rs].sort((a, b) => (shownAt.get(a.name) ?? 1e9) - (shownAt.get(b.name) ?? 1e9));
 // ordered: rooms by what a folder's order picked: by time, newest first; by
 // status, the earliest step of the track first; by name; up turns it round.
@@ -3438,12 +3459,7 @@ function renderRooms(rooms, picked = false) {
   }
   fill($('#folders'), parts);
   const old = new Map([...document.querySelectorAll('nav li[data-room]')].map(li => [li.dataset.room, li])), tall = made.map(li => old.get(li.dataset.room)?.getBoundingClientRect().height - 8); // but its padding
-  for (const [box, kids] of fills) { // what is gone from a list goes first: a row drawn anew stands where the old one stood, and those after it stay
-    const stay = new Set(kids);
-    for (const x of [...box.childNodes]) if (!stay.has(x)) x.remove();
-    let at = box.firstChild;
-    for (const k of kids) { if (k === at) at = at.nextSibling; else box.insertBefore(k, at); }
-  }
+  for (const [box, kids] of fills) inPlace(box, kids);
   made.forEach((li, i) => { if (tall[i] > 0) li.style.containIntrinsicBlockSize = `auto ${tall[i]}px`; }); // out of sight, as tall as it was: the list stays where it was scrolled
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
   // The switch: one drop under the side picked; it flows to the other, its front edge ahead of its back, and
@@ -4968,7 +4984,8 @@ function renderInfo(st) {
   });
   const off = folks.findIndex(away);
   if (off >= 0) rows.splice(off, 0, el('li', 'awayHead', T.deafHead, el('span', 'n', String(folks.length - off))));
-  $('#people').replaceChildren(...rows);
+  sameRows($('#people'), rows, lead); // the crown's question names who leads now
+  for (const f of document.querySelectorAll('#people .ctxbar')) ring(f, f.ringOf);
   renderNow();
   $('#peopleN').textContent = folks.length;
   // The card's ticket links the room's name (its key), its topic says beside it what the task is. A room with no
@@ -5046,10 +5063,10 @@ function renderInfo(st) {
   const active = tasks.filter(t => !isEnd(t.state)), finished = tasks.filter(t => isEnd(t.state));
   $('#tasksSec').hidden = !active.length; // what is done is in the feed: the section is for work at hand
   $('#tasksN').textContent = active.length || '';
-  $('#tasks').replaceChildren(...active.map(task));
+  sameRows($('#tasks'), active.map(task));
   $('#done').hidden = !finished.length;
   $('#done summary').textContent = T.done(finished.length);
-  $('#done ul').replaceChildren(...finished.map(task));
+  sameRows($('#done ul'), finished.map(task));
   for (const [s, y] of tops || []) {
     if (s.hidden) continue;
     const d = y === null ? 0 : y - s.getBoundingClientRect().top, ease = {duration: 280, easing: 'cubic-bezier(.2, .9, .25, 1)'};

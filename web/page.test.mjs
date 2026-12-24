@@ -1332,3 +1332,41 @@ test('a face in a row out of sight is not asked where it stands', async t => {
   assert.equal(await page.evaluate(() => asked.unseen), 0);
   assert.deepEqual(page.errors, []);
 });
+
+// The panel is drawn on every event of its room: a person or a task that reads as it did keeps its row, the very node.
+// All of them made anew each second, their faces and bars started over and the panel was laid out again each time.
+test('the panel keeps the rows of people and tasks that read the same', async t => {
+  const {d, page, until} = await crew(t);
+  const tasks = [{id: 't1', from: 'ann', title: 'a job', state: 'working', progress: '1/5'}, {id: 't2', from: 'bob', title: 'a job done', state: 'completed'}];
+  d.on['/api/room'] = u => ({name: 'one', members: d.members, card: d.cards.one || {}, leases: [], asks: [], tasks, pinned: [], entries: d.rooms.one.slice(-u.searchParams.get('limit'))});
+  const rows = '#people > li, #tasks > li, #done li';
+  const said = async text => { d.say('one', 'bob', 'msg', {text}); await page.locator('#log').getByText(text).waitFor(); };
+  const mark = () => page.evaluate(rows => { for (const x of document.querySelectorAll(rows)) x.was = true; }, rows);
+  const kept = () => page.evaluate(rows => Object.fromEntries([...document.querySelectorAll(rows)].map(x => [x.dataset.who || x.querySelector('.title')?.textContent || x.className, !!x.was])), rows);
+  // What stands is what a panel drawn from nothing would show.
+  const same = () => page.evaluate(() => {
+    const bare = () => ['#people', '#tasks', '#done ul'].map(q => $(q).innerHTML.replace(/ style="[^"]*"/g, '')).join('\n'), now = bare();
+    for (const q of ['#people', '#tasks', '#done ul']) $(q).replaceChildren();
+    renderInfo(lastSt);
+    return [now, bare()];
+  });
+  await said('the tasks are read');
+  await until(() => page.evaluate(() => document.querySelectorAll('#tasks > li').length === 1 && document.querySelectorAll('#done li').length === 1), 'the tasks in the panel');
+  await mark();
+  await said('a word');
+  assert.deepEqual(await kept(), {me: true, awayHead: true, ann: true, bob: true, 'a job': true, 'a job done': true}, 'a word in the room');
+  tasks[0].progress = '2/5';
+  await said('a step on');
+  await until(() => page.evaluate(() => $('#tasks .count').textContent === '2/5'), 'the task a step on');
+  assert.deepEqual(await kept(), {me: true, awayHead: true, ann: true, bob: true, 'a job': false, 'a job done': true}, 'a task a step on');
+  let [was, anew] = await same();
+  assert.equal(was, anew);
+  await mark();
+  d.cards.one = {responsible: 'ann'}; // the crown on bob asks «instead of ann?»: its row reads the same and is not the same
+  await said('a lead');
+  await until(() => page.evaluate(() => !!$('#people .lead.on')), 'the crown on the lead');
+  assert.deepEqual(await kept(), {me: false, awayHead: false, ann: false, bob: false, 'a job': true, 'a job done': true}, 'a lead named');
+  [was, anew] = await same();
+  assert.equal(was, anew);
+  assert.deepEqual(page.errors, []);
+});
