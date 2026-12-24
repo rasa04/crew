@@ -1137,6 +1137,33 @@ test('with the browser\'s storage, locks and channels all refused the page works
   }
 });
 
+// A phone's keyboard covers the window's foot and leaves the window as tall as it was. The room's box stood over the
+// keys; the thread's, fixed to the window, was under them, as was a field low in the settings, and the word of an error.
+test('what is typed in a thread or low in the settings stands over a phone\'s keyboard', async t => {
+  const {d, page, go} = await crew(t, {hasTouch: true, viewport: {width: 393, height: 659}});
+  if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) return t.skip('no touch screen in this engine');
+  const keys = h => page.evaluate(h => { Object.defineProperty(visualViewport, 'height', {configurable: true, get: () => innerHeight - h}); visualViewport.dispatchEvent(new Event('resize')); }, h);
+  const foot = () => page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().bottom));
+  for (let i = 1; i <= 12; i++) d.say('one', 'bob', 'msg', {text: 'answer ' + i, thread: d.rooms.one[0].id});
+  await page.locator('#log li.msg .thr').first().tap();
+  await page.locator('#threadLog').getByText('answer 12').waitFor();
+  await page.locator('#threadText').tap();
+  await keys(320);
+  assert.ok(await foot() <= 339, 'the thread: ' + await foot());
+  assert.ok(await page.evaluate(() => $('#threadLog li:last-child').getBoundingClientRect().bottom <= $('#threadForm').getBoundingClientRect().top), 'the last answer');
+  await page.evaluate(() => { $('#err').textContent = 'not sent'; });
+  assert.ok(await page.evaluate(() => $('#err').getBoundingClientRect().bottom) <= 339);
+  await page.evaluate(() => { $('#err').textContent = ''; closeThread(); });
+  await keys(0);
+  await go('-/settings');
+  await page.locator('.setTabs button[data-k=signin]').tap();
+  await page.locator('#settingsPage input').last().tap();
+  await keys(320);
+  assert.ok(await foot() <= 339, 'the settings: ' + await foot());
+  await keys(0);
+  assert.equal(await page.evaluate(() => document.body.offsetHeight), 659);
+});
+
 // Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
 test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
   const {d, page, go} = await crew(t);

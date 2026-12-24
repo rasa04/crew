@@ -926,7 +926,7 @@ body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 
 /* The way out of the thread is the first thing in its box, the cross at its left end; the pane has no head. */
 #threadClose { align-self: flex-end; margin-left: -8px; }
 #threadAttach { align-self: flex-end; margin-left: -6px; }
-@media (max-width: 1100px) { #threadPane { position: fixed; top: 0; right: 0; bottom: 0; width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
+@media (max-width: 1100px) { #threadPane { position: fixed; top: 0; right: 0; bottom: var(--keys, 0px); width: min(var(--thread-w, 440px), 92vw); z-index: 5; box-shadow: -8px 0 24px rgba(0, 0, 0, .25); } }
 /* A read-only link: one room, nothing to write with. */
 body.shared:not(.tree) { grid-template-columns: minmax(0, 1fr) var(--info-w); grid-template-areas: "feed info"; }
 body.shared:not(.tree) nav, body.shared #composer, body.shared #shareBtn, body.shared #inviteBtn, body.shared #searchBtn, body.shared #archiveBtn, body.shared #cardMore { display: none !important; }
@@ -1525,7 +1525,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 #down svg { width: 18px; height: 18px; transition: translate .25s var(--spring); }
 #down:hover svg { translate: 0 2px; }
 /* One place for errors on every page, Home and Settings too; a click puts it away. */
-#err { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
+#err { position: fixed; left: 50%; bottom: calc(96px + var(--keys, 0px)); transform: translateX(-50%); z-index: 20; max-width: min(560px, calc(100vw - 32px)); padding: 8px 12px; border-radius: 10px; background: var(--red-bg); color: var(--red); font-size: calc(13px * var(--fs, 1)); box-shadow: 0 6px 20px rgba(0, 0, 0, .18); cursor: pointer; }
 #err:empty { display: none; }
 /* The daemon gone: said on top, and nothing below pretends to work. */
 /* A page loading shows nothing half-drawn: a curtain of the page's own colour lies over it until the
@@ -4631,15 +4631,22 @@ function paneTo(target, {block = 'center', smooth = true} = {}) {
   if (!p || p === document.body) return;
   if (p === log) endAt = 0; // a jump is a scroll of the reader's own
   const t = target.getBoundingClientRect(), r = p.getBoundingClientRect();
-  const off = t.top - r.top, top = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height > r.height ? p.scrollTop + off + t.height - r.height : p.scrollTop)
+  const off = t.top - r.top, top = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height + 12 > r.height ? p.scrollTop + off + t.height + 12 - r.height : p.scrollTop)
     : p.scrollTop + off - (r.height - t.height) / 2;
   p.scrollTo({top: Math.max(0, top), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'});
 }
 if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
+  let was = 0;
   const vv = visualViewport, fit = () => {
-    const keys = vv.scale < 1.01 && innerHeight - vv.height > 80; // a keyboard, not a bar
+    const keys = vv.scale < 1.01 && innerHeight - vv.height > 80 // a keyboard, not a bar
+      && !document.body.classList.contains('signin'); // the login scrolls as any page does: the phone itself brings its field in sight
+    const list = $('#threadLog'), atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     document.body.style.height = keys ? vv.height + 'px' : '';
+    document.body.style.setProperty('--keys', keys ? innerHeight - vv.height + 'px' : '0px'); // for what is fixed to the window's foot
+    if (atEnd) list.scrollTop = list.scrollHeight; // as the room's talk does: the last answer stays over the box
     if (keys && scrollY) scrollTo(0, 0);
+    if (keys && vv.height !== was) paneTo(document.activeElement, {block: 'nearest', smooth: false}); // a field low in a page, its pane shorter now
+    was = keys ? vv.height : 0;
   };
   vv.addEventListener('resize', fit);
   vv.addEventListener('scroll', fit);
