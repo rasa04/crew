@@ -168,7 +168,7 @@ type Answer = { at?: number; ok?: boolean; got: object; asking?: Promise<object>
 async function ask<T extends object>($: EngineInterface, m: Mod, words: string[], fresh = CACHE_MS): Promise<Partial<T>> {
   const key = words.join(' '), a = m.asked.get(key) ?? { got: {} }
   m.asked.set(key, a)
-  if (age(a.at) <= (a.ok ? fresh : CACHE_MS)) return a.got
+  if (age(a.at) < (a.ok ? fresh : CACHE_MS)) return a.got
   a.asking ??= (async () => {
     a.ok = false
     try {
