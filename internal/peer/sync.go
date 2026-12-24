@@ -54,6 +54,9 @@ type peerClient struct {
 	big  *http.Client  // for bodies over bigBody
 	cut  atomic.Bool   // the last round ended on a file whose connection broke
 	lag  time.Duration // how long the last round with feeds left behind waited for another
+
+	mu   sync.Mutex
+	part map[string][]byte // the file cut off on its way here, as far as it came: the next try goes on from there
 }
 
 // A feed left behind gets another round soon, a full disk may have room by then, and ever later while it lags on.
@@ -82,6 +85,11 @@ func newPeerClient(s *store.Store, dir string, pd Dial) *peerClient {
 }
 
 func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
+	return p.doFrom(ctx, method, path, body, 0)
+}
+
+// doFrom asks for the answer without its first bytes, as many as from.
+func (p *peerClient) doFrom(ctx context.Context, method, path string, body []byte, from int) (*http.Response, error) {
 	at := "?"
 	if strings.Contains(path, "?") {
 		at = "&"
@@ -97,6 +105,9 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 	req.Header.Set("Crew-Time", ts)
 	req.Header.Set("Crew-Sig", hex.EncodeToString(sig))
 	req.Header.Set("Crew-Build", build)
+	if from > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", from))
+	}
 	hc := p.hc
 	if len(body) > bigBody {
 		hc = p.big
@@ -108,7 +119,7 @@ func (p *peerClient) do(ctx context.Context, method, path string, body []byte) (
 		}
 		return nil, err
 	}
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode != http.StatusOK && (from == 0 || resp.StatusCode != http.StatusPartialContent) {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		resp.Body.Close()
 		return nil, &answered{resp.StatusCode, fmt.Errorf("%s %s: %s %s", method, path, plain(resp.Status), plain(string(b)))}
@@ -702,17 +713,39 @@ func (p *peerClient) fetchFiles(ctx context.Context, files []string) (left error
 		if !blob.Re.MatchString(b) || blob.Has(dir, b) {
 			continue
 		}
-		resp, err := p.do(ctx, http.MethodGet, "/peer/blob/"+b, nil)
+		p.mu.Lock()
+		had := p.part[b]
+		delete(p.part, b)
+		p.mu.Unlock()
+		keep := func(data []byte) { // one file at a time, till it is whole: up to blob.MaxSize of memory
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if len(data) > 0 && len(p.part) == 0 {
+				p.part = map[string][]byte{b: data}
+			}
+		}
+		resp, err := p.doFrom(ctx, http.MethodGet, "/peer/blob/"+b, nil, len(had))
 		if errors.As(err, new(*url.Error)) {
+			keep(had)
 			return err // the connection is gone: each file of a long list would wait it out in turn
 		}
-		if no := (*answered)(nil); errors.As(err, &no) && no.code < http.StatusInternalServerError {
-			continue // the peer lacks it too; another may have it
-		}
+		var data []byte
 		if err == nil {
-			sha, ext, _ := strings.Cut(b, ".")
-			_, err = blob.Put(dir, "x."+ext, resp.Body, sha)
+			if resp.StatusCode == http.StatusPartialContent {
+				data = had
+			}
+			var more []byte
+			more, err = io.ReadAll(io.LimitReader(resp.Body, blob.MaxSize+1))
 			resp.Body.Close()
+			if data = append(data, more...); err != nil {
+				keep(data)
+			} else {
+				sha, ext, _ := strings.Cut(b, ".")
+				_, err = blob.Put(dir, "x."+ext, bytes.NewReader(data), sha)
+			}
+		}
+		if no := (*answered)(nil); had == nil && errors.As(err, &no) && no.code < http.StatusInternalServerError {
+			continue // the peer lacks it too; another may have it
 		}
 		switch {
 		case err == nil:

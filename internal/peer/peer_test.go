@@ -727,6 +727,73 @@ func TestJoinGoesOnPastAStrangersAddress(t *testing.T) {
 	}
 }
 
+// cutShort breaks the connection once an answer has carried left bytes.
+type cutShort struct {
+	http.ResponseWriter
+	left int
+	sent *atomic.Int64
+}
+
+func (c *cutShort) Write(b []byte) (int, error) {
+	if len(b) > c.left {
+		c.sent.Add(int64(c.left))
+		c.ResponseWriter.Write(b[:c.left])
+		http.NewResponseController(c.ResponseWriter).Flush()
+		panic(http.ErrAbortHandler)
+	}
+	c.left -= len(b)
+	c.sent.Add(int64(len(b)))
+	return c.ResponseWriter.Write(b)
+}
+
+// A file larger than the link carries between two breaks gets here all the same, piece after piece; and one whose
+// pieces do not make it up is asked for whole.
+func TestAFileCutOffGoesOnFromThere(t *testing.T) {
+	a, b, aDir, bDir := devices(t)
+	data := bytes.Repeat([]byte("0123456789abcdef!"), 1<<16)
+	copy(data[len(data)/2:], "the middle")
+	ref, err := blob.Put(aDir, "x.bin", bytes.NewReader(data), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	routes := peerAuth(New(a, aDir).routes(), func(k string) (*scope, bool) { return nil, k == b.OwnerKey() })
+	var sent atomic.Int64
+	limit, whole := 300<<10, false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if whole {
+			r.Header.Del("Range") // a proxy between them may not know it
+		}
+		routes.ServeHTTP(&cutShort{w, limit, &sent}, r)
+	}))
+	defer srv.Close()
+	file := blob.File(ref.Sha, ref.Name)
+	p := newPeerClient(b, bDir, Dial{Addr: srv.Listener.Addr().String(), Pub: a.OwnerKey()})
+	for i := 1; !blob.Has(bDir, file); i++ {
+		if err := p.fetchFiles(t.Context(), []string{file}); i > 4 {
+			t.Fatalf("not here after %d tries, %d bytes sent: %v", i, sent.Load(), err)
+		}
+	}
+	if got, err := os.ReadFile(blob.Path(bDir, file)); err != nil || !bytes.Equal(got, data) || sent.Load() != int64(len(data)) || len(p.part) != 0 {
+		t.Errorf("%d bytes of %d here, %d sent, %d kept on: %v", len(got), len(data), sent.Load(), len(p.part), err)
+	}
+	limit = 4 << 20
+	for name, start := range map[string][]byte{"another file's start": make([]byte, 300), "more than there is": make([]byte, 2<<20)} {
+		os.Remove(blob.Path(bDir, file))
+		p.part = map[string][]byte{file: start}
+		if p.fetchFiles(t.Context(), []string{file}); blob.Has(bDir, file) {
+			t.Errorf("%s: taken", name)
+		}
+		if err := p.fetchFiles(t.Context(), []string{file}); err != nil || !blob.Has(bDir, file) {
+			t.Errorf("%s: not asked for anew: %v", name, err)
+		}
+	}
+	os.Remove(blob.Path(bDir, file))
+	p.part, whole = map[string][]byte{file: data[:300]}, true
+	if err := p.fetchFiles(t.Context(), []string{file}); err != nil || !blob.Has(bDir, file) {
+		t.Errorf("answered whole to a part asked for: %v", err)
+	}
+}
+
 // A connection lost while files are fetched ends the round at once: each file
 // of a long list is not tried in turn against a peer that is gone.
 func TestLostConnectionIsNotTriedForEveryFile(t *testing.T) {
