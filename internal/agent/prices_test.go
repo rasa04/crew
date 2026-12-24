@@ -70,6 +70,18 @@ func TestPrices(t *testing.T) {
 	if got := usd(r, u); math.Abs(got-want) > 1e-9 {
 		t.Errorf("usd %v, want %v", got, want)
 	}
+	fast := u
+	fast.Fast, fast.Tools.Search = true, 3
+	if got := usd(r, fast); math.Abs(got-2*want-3*0.01) > 1e-9 {
+		t.Errorf("in fast mode, with three searches: %v, want %v", got, 2*want+3*0.01)
+	}
+	r.Times.Fast = 6
+	if got := usd(r, fast); math.Abs(got-6*want-3*0.01) > 1e-9 {
+		t.Errorf("fast mode at the table's six times: %v, want %v", got, 6*want+3*0.01)
+	}
+	if got := usd(Rate{In: 5e-6, Out: 25e-6}, u); math.Abs(got-want) > 1e-9 {
+		t.Errorf("a model whose cache prices the table has not: %v, want %v", got, want)
+	}
 	c, _ := rateOf(m, "gpt-5-codex")
 	if got := usd(c, tokenUsage{Write: 10, Creation: struct {
 		H1 int64 `json:"ephemeral_1h_input_tokens"`

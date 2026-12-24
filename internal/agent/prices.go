@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -32,6 +33,9 @@ type Rate struct {
 	Read    float64 `json:"cache_read_input_token_cost"`
 	Write   float64 `json:"cache_creation_input_token_cost"`
 	Write1h float64 `json:"cache_creation_input_token_cost_above_1hr"`
+	Times   struct {
+		Fast float64 `json:"fast"`
+	} `json:"provider_specific_entry"`
 }
 
 var prices struct {
@@ -66,7 +70,7 @@ func priceTable() map[string]Rate {
 				m := map[string]Rate{}
 				for k, v := range raw { // one model at a time: an entry of another shape (its sample_spec) spoils no other
 					var r Rate
-					if json.Unmarshal(v, &r) == nil {
+					if json.Unmarshal(v, &r); r.In > 0 || r.Out > 0 { // what fits, though a field besides the price does not
 						m[k] = r
 					}
 				}
@@ -124,13 +128,17 @@ func rateOf(m map[string]Rate, model string) (Rate, bool) {
 	return found, best != ""
 }
 
-// usd: what one reply cost; a cache write kept an hour costs more where the table says how much, else twice input.
+// searchUSD: what Anthropic takes for one web search, whatever the model.
+const searchUSD = 0.01
+
+// usd: what one reply cost. What the table does not say of a model is taken as Anthropic has it for the rest: a cache
+// read a tenth of input, a write 1.25 of it, one kept an hour twice, fast mode twice the price.
 func usd(r Rate, u tokenUsage) float64 {
 	w1h := u.Creation.H1
-	w5 := u.Write - w1h
-	r1h := r.Write1h
-	if r1h == 0 {
-		r1h = 2 * r.In
+	sum := float64(u.Input)*r.In + float64(u.Write-w1h)*cmp.Or(r.Write, 1.25*r.In) + float64(w1h)*cmp.Or(r.Write1h, 2*r.In) +
+		float64(u.Read)*cmp.Or(r.Read, r.In/10) + float64(u.Out)*r.Out
+	if u.Fast {
+		sum *= cmp.Or(r.Times.Fast, 2)
 	}
-	return float64(u.Input)*r.In + float64(w5)*r.Write + float64(w1h)*r1h + float64(u.Read)*r.Read + float64(u.Out)*r.Out
+	return sum + float64(u.Tools.Search)*searchUSD
 }

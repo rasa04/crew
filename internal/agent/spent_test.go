@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -153,5 +154,20 @@ func TestSpentTakesTheWholeOutput(t *testing.T) {
 		if err := sp.Save(); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// Fast mode and web searches cost more, as the transcript says of each reply.
+func TestSpentFastAndSearches(t *testing.T) {
+	testRates = map[string]Rate{"m": {In: 1e-6, Out: 5e-6}}
+	defer func() { testRates = nil }()
+	line := func(id, usage string) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"%s","message":{"id":"%s","model":"m","usage":{"input_tokens":1000000%s}}}`+"\n", time.Now().UTC().Format(time.RFC3339Nano), id, usage)
+	}
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	os.WriteFile(p, []byte(line("a", "")+line("b", `,"speed":"standard","server_tool_use":{"web_search_requests":0}`)+
+		line("c", `,"speed":"fast"`)+line("d", `,"speed":null,"server_tool_use":{"web_search_requests":50,"web_fetch_requests":2}`)), 0o600)
+	if v := spentIn([]spentFile{readSpent(p, spentFile{})}, 0, time.Now().UnixMilli()); math.Abs(v.USD-(1+1+2+1.5)) > 1e-9 {
+		t.Fatalf("$%v, want $5.5", v.USD)
 	}
 }

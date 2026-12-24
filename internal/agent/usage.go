@@ -103,6 +103,17 @@ type tokenUsage struct {
 	Creation struct {
 		H1 int64 `json:"ephemeral_1h_input_tokens"`
 	} `json:"cache_creation"`
+	Fast  fastSpeed `json:"speed"` // the reply came in fast mode, which costs more
+	Tools struct {
+		Search int64 `json:"web_search_requests"`
+	} `json:"server_tool_use"`
+}
+
+type fastSpeed bool
+
+func (f *fastSpeed) UnmarshalJSON(b []byte) error {
+	*f = string(b) == `"fast"`
+	return nil
 }
 
 // countFile reads path on from off and says how far it got: the last line,
