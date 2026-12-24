@@ -187,7 +187,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		Session int    // the joining session's process: a name another session listens for is refused
 		Config  string // its harness's config folder when not the default one (CLAUDE_CONFIG_DIR)
 	}) (any, error) {
-		if q.Session != 0 && s.HeldElsewhere(q.Name, q.Session) {
+		if q.Session != 0 && s.HeldElsewhere(q.Name, q.Session) || q.Session > 1 && q.Name == store.Orchestrator && s.OrchestratedElsewhere(q.Session) {
 			return nil, status{http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name)}
 		}
 		// For now a session joins only as the orchestrator; the names of its

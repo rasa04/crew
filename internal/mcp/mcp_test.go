@@ -697,6 +697,42 @@ func TestMCPWaitOfANameThatIsNoLongerHere(t *testing.T) {
 	d.Store.Unsubscribe(sb)
 }
 
+// An agent that hears by wait listens between two of them as well: at every step of its work the page said the
+// orchestrator was gone, whoever wrote to it was told it did not listen, and a second session joined under its name.
+func TestMCPListensBetweenWaits(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	other := func() error {
+		return c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getppid() + 1}, nil)
+	}
+	c.Write("orchestrator", "r", "msg", fold.MsgBody{Text: "at work"})
+	told := func(deaf bool) {
+		t.Helper()
+		v, err := c.Write("", "r", "msg", fold.MsgBody{Text: "deploy", To: []string{"orchestrator"}})
+		if err != nil || slices.Contains(v.Deaf, "orchestrator") != deaf || slices.Contains(d.Store.Listeners(), "orchestrator") == deaf {
+			t.Errorf("deaf %v, listeners %v, want deaf: %v (%v)", v.Deaf, d.Store.Listeners(), deaf, err)
+		}
+	}
+	told(true) // it has not listened yet
+	if got, err := m.call(t.Context(), "wait", json.RawMessage(`{"as":"orchestrator","timeout_seconds":1}`)); err != nil || !strings.Contains(got, "deploy") {
+		t.Fatalf("its wait: %q, %v", got, err)
+	}
+	told(false)
+	if err := other(); err == nil || !strings.Contains(err.Error(), "taken by another session") {
+		t.Errorf("another session took its name between two waits: %v", err)
+	}
+	if d.Store.HeldElsewhere("orchestrator", os.Getppid()+1) {
+		t.Error("a watch started next, whose shell tells another process for its session, is refused")
+	}
+	if _, err := m.call(t.Context(), "leave", json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	told(true)
+	if err := other(); err != nil {
+		t.Errorf("it left, and its name is still held: %v", err)
+	}
+}
+
 // A room called by its title heard nothing: the wait went by it for a name, and «nothing new» was all it said.
 func TestMCPWaitOnARoomByItsTitle(t *testing.T) {
 	_, c := startTest(t)

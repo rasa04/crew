@@ -48,8 +48,26 @@ type Sub struct {
 	ch chan View
 }
 
+// betweenWaits: an agent that has no watch and calls wait between its steps hears at the next one, so for so long after
+// a wait it listens still. Told as deaf at every step, it was written off by those who had something to say to it.
+const betweenWaits = 3 * time.Minute
+
+// Polled: a wait of name's over all rooms was answered, and its agent went on to its next step.
+func (s *Store) Polled(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.polled[name] = s.now().UnixMilli()
+}
+
+// between: name is between two waits.
+func (s *Store) between(name string) bool {
+	at, ok := s.polled[name]
+	return ok && s.now().Sub(time.UnixMilli(at)) < betweenWaits
+}
+
 // hangUp ends every listener for name.
 func (s *Store) hangUp(name string) {
+	delete(s.polled, name)
 	for sb := range s.subs {
 		if sb.f.For == name {
 			close(sb.ch)
@@ -67,6 +85,11 @@ func (s *Store) Listeners() []string {
 	for sb := range s.subs {
 		if sb.f.For != "" {
 			on[sb.f.For] = true
+		}
+	}
+	for n := range s.polled {
+		if s.between(n) {
+			on[n] = true
 		}
 	}
 	return append([]string{}, slices.Sorted(maps.Keys(on))...)
@@ -119,7 +142,7 @@ func (s *Store) listening(name, room string) bool {
 			return true
 		}
 	}
-	return false
+	return s.between(name)
 }
 
 // HeldElsewhere: another session here listens for name, so a second session
@@ -132,12 +155,23 @@ func (s *Store) HeldElsewhere(name string, session int) bool {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if name == Orchestrator && session == s.orch { // its own, whatever process its listener takes for its session
+		return false
+	}
 	for sb := range s.subs {
 		if sb.f.For == name && sb.f.Session > 1 && sb.f.Session != session {
 			return true
 		}
 	}
 	return false
+}
+
+// OrchestratedElsewhere: another session joined as the orchestrator, runs and listens, be it by a listener that tells no
+// session or by a wait now and then: a second one does not join.
+func (s *Store) OrchestratedElsewhere(session int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.orch > 1 && s.orch != session && s.listening(Orchestrator, "")
 }
 
 // Heard notes how far a listener for a name has read, so its next watch,

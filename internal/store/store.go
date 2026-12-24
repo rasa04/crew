@@ -54,6 +54,7 @@ type Store struct {
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
+	polled  map[string]int64  // name → when a wait of its was last answered: it listens on between two (betweenWaits)
 	left    map[string]bool   // names whose session left Crew: no listener until they join again
 	dropped map[string]bool   // names the human removed: no listener and no tag until one joins again; dropped.json
 	orch    int               // the session that joined as the orchestrator, till it leaves
@@ -103,6 +104,7 @@ func Open(dir string, t Trust) (*Store, error) {
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
 		heardAt: map[string]int64{},
+		polled:  map[string]int64{},
 		left:    map[string]bool{},
 		dropped: map[string]bool{},
 

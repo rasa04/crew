@@ -251,6 +251,7 @@ func (s *Store) untilExit(session int) {
 		defer s.mu.Unlock()
 		if s.orch == session {
 			s.orch = 0
+			delete(s.polled, Orchestrator)
 		}
 	})
 }

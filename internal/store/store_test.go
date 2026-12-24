@@ -1706,6 +1706,21 @@ func TestSessionOneIsNoSession(t *testing.T) {
 	}
 }
 
+// An agent that hears by wait is listened for till it has not waited for some minutes: its session may be over, or sit
+// idle for good.
+func TestListensBetweenWaitsForAWhile(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("eva")
+	s.Polled("eva")
+	if !slices.Contains(s.Listeners(), "eva") {
+		t.Fatal("between two waits, she does not listen")
+	}
+	s.now = func() time.Time { return time.Now().Add(betweenWaits + time.Second) }
+	if on := s.Listeners(); len(on) > 0 {
+		t.Fatalf("no wait of hers for minutes, and listening: %v", on)
+	}
+}
+
 // A cursor from a client past the log's end (stale, foreign, made up) is not
 // where the name resumes: what comes for it next would be skipped for good.
 func TestHeardStopsAtTheEnd(t *testing.T) {

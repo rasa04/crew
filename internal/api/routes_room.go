@@ -118,6 +118,8 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 		writeJSON(w, backlog)
 		if http.NewResponseController(w).Flush() != nil {
 			unsent = backlog
+		} else if f.For != "" && f.Room == "" && r.Context().Err() == nil && !s.Left(f.For) {
+			s.Polled(f.For)
 		}
 	})
 	// How far the listeners that say so themselves (Filter.Acks) have handled their events: name → the last one's position.
