@@ -558,6 +558,20 @@ test("an open room's name stays as events come, and while the daemon does not an
   assert.deepEqual([...new Set(await page.evaluate(() => names))], ['Landing page']);
 });
 
+test('the button to reply to picked words stays as other words come', async t => {
+  const {d, page, go} = await crew(t);
+  for (let i = 0; i < 60; i++) d.rooms.one.push(entry('one', 'ann', 'msg', {text: 'line ' + i}));
+  await go('two', 'second words');
+  await go('one', 'line 59');
+  await page.evaluate(() => { log.scrollTop = 0; }); // reading back: what comes moves nothing
+  await page.locator('#down').waitFor();
+  await page.locator('#log .text p').filter({hasText: 'line 3'}).first().dblclick({position: {x: 10, y: 8}});
+  await page.locator('#quoteBtn').waitFor();
+  d.say('one', 'ann', 'msg', {text: 'one more'});
+  await page.locator('#log').getByText('one more').waitFor({state: 'attached'});
+  assert.ok(await page.locator('#quoteBtn').isVisible());
+});
+
 test('a handle with a capital is suggested by its letters', async t => {
   const {d, page} = await crew(t);
   d.people.Zed = {gender: 'he', display: 'Boris'};

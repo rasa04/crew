@@ -5322,10 +5322,12 @@ async function loadRoom() {
   $('#settingsPage').hidden = true;
   document.body.classList.remove('noroom');
   $('main header').hidden = $('#composer').hidden = $('#feed').hidden = false;
-  quoteBtn.hidden = true;
   // Another room's name stands till its state comes, the open one's stays as it is: read anew at every event, it blinked
   // with the room's id, and kept it while the daemon was down. An id is no name to read: its topic in the list is.
-  if (lastSt?.name !== room) $('#title').textContent = /^[0-9a-f]{12}$/.test(room) && allRooms.find(r => r.name === room)?.topic || room;
+  if (lastSt?.name !== room) {
+    $('#title').textContent = /^[0-9a-f]{12}$/.test(room) && allRooms.find(r => r.name === room)?.topic || room;
+    quoteBtn.hidden = true;
+  }
   headButtons();
   if (!SHARED) for (const invite of [false, true]) showShare(false, invite).catch(() => {});
   const name = room;
