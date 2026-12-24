@@ -1,8 +1,11 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -520,5 +523,66 @@ func TestAHolderHearsOnceThatItsLeaseRanOut(t *testing.T) {
 		}
 		s.mu.Unlock()
 		at = time.UnixMilli(end + 1000)
+	}
+}
+
+// A write the disk refused is told so to its writer, is seen and heard by no one, and leaves nothing its retry or a
+// restart trips on: taken for written, a message, an answer or a lease was gone with the next restart.
+func TestAWriteThatDidNotLandIsSaid(t *testing.T) {
+	dir := t.TempDir()
+	s := openTest(t, dir)
+	for _, n := range []string{"holder", "waiter", "member"} {
+		s.Join(n)
+		mustPost(t, s, n, "r", "msg", fold.MsgBody{Text: n})
+	}
+	ask := mustPost(t, s, "member", "r", "ask", fold.AskBody{Text: "go?", To: []string{"alice"}})
+	mustPost(t, s, "holder", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	tryPost(s, "waiter", "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600})
+	key := func(c string) string { return strings.Repeat(c, 64) }
+	if err := s.Admit("r", "bob", key("b"), "bobbot", key("c")); err != nil {
+		t.Fatal(err)
+	}
+	was := verifyFeeds(t, dir)
+	_, sb := s.Subscribe(Filter{}, s.Pos())
+	defer s.Unsubscribe(sb)
+	sync := s.fsync
+	s.fsync = func(*os.File) error { return errors.New("no space left on device") }
+	post := func(as, kind string, body any) func() error {
+		return func() error { _, err := tryPost(s, as, "r", kind, body); return err }
+	}
+	acts := map[string]func() error{
+		"a message":    post("", "msg", fold.MsgBody{Text: "lost"}),
+		"an answer":    post("", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"}),
+		"a card":       post("member", "card", fold.CardBody{Fields: map[string]string{"work": "ok"}}),
+		"a release":    post("holder", "lease", fold.LeaseBody{Res: "m4", Op: "release"}),
+		"a lease":      post("member", "lease", fold.LeaseBody{Res: "m5", Op: "take", TTL: 600}),
+		"a new room":   func() error { _, err := tryPost(s, "", "new", "msg", fold.MsgBody{Text: "x"}); return err },
+		"an entry":     func() error { return s.Enter("member", []string{"r", "new"}) },
+		"leaving":      func() error { return s.Leave("r", "member") },
+		"a guest out":  func() error { return s.Leave("r", "bobbot") },
+		"an invite":    func() error { return s.Admit("r", "carl", key("d"), "carlbot", key("e")) },
+		"a removal":    func() error { return s.Drop("member") },
+		"its lease":    func() error { return s.Drop("holder") },
+		"its place":    func() error { return s.Drop("waiter") },
+		"a first join": func() error { _, err := s.Join("late"); return err },
+	}
+	for what, act := range acts {
+		if err := act(); err == nil || !strings.Contains(err.Error(), "no space") {
+			t.Errorf("%s on a full disk: %v", what, err)
+		}
+	}
+	if n := verifyFeeds(t, dir); n != was || len(sb.C) != 0 || s.Removed("member") {
+		t.Errorf("%d lines, %d before; %d heard; removed %v", n, was, len(sb.C), s.Removed("member"))
+	}
+	s.fsync = sync
+	for _, what := range []string{"a message", "an answer", "a card", "a lease", "a new room", "an entry", "an invite", "a first join", "a guest out", "a release", "its place", "its lease", "leaving", "a removal"} {
+		if err := acts[what](); err != nil {
+			t.Errorf("%s once there is room: %v", what, err)
+		}
+	}
+	n := verifyFeeds(t, dir)
+	st, _ := openTest(t, dir).RoomState("r", 100)
+	if n <= was || !slices.ContainsFunc(st.Entries, func(v View) bool { return strings.Contains(string(v.Body), "lost") }) {
+		t.Errorf("after a restart %d lines, %d before, and the message is not there", n, was)
 	}
 }
