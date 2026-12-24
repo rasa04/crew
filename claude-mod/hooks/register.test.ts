@@ -636,7 +636,7 @@ test('an event that names the session itself reaches it, though a subagent took 
   let came = false
   const both = '16:22 [T-1] rasa → boss, a-1: both of you'
   const all = '16:22 [T-1] rasa → all: check it'
-  const late = '16:23 [T-1] rasa → all: and this'
+  const late = '16:23 [T-1] rasa → all: and this', two = '16:24 [T-1] rasa → a-1, boss: and you both'
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
     sent.push((e as { to?: unknown }).to, (e as { message?: unknown }).message)
@@ -644,11 +644,11 @@ test('an event that names the session itself reaches it, though a subagent took 
   })
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
-    if (name === 'a-1') yield { stream: 'stdout', text: `7\t${both}\n8\t${all}\n9\t${late}\n` }
+    if (name === 'a-1') yield { stream: 'stdout', text: `7\t${both}\n8\t${all}\n9\t${late}\n10\t${two}\n` }
     else {
       yield { stream: 'stdout', text: `7\t${both}\n8\t${all}\n` }
       await until(() => sent.length > 0)
-      yield { stream: 'stdout', text: `9\t${late}\n` } // the session's own copy, after a-1 took the event
+      yield { stream: 'stdout', text: `9\t${late}\n10\t${two}\n` } // the session's own copies, after a-1 took the events
       came = true
     }
     await open()
@@ -660,12 +660,18 @@ test('an event that names the session itself reaches it, though a subagent took 
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'a-1' })
   await until(() => {
-    expect(sent).toEqual(['ag1', forSubagent([both, all, late], 'a-1')])
+    expect(sent).toEqual(['ag1', forSubagent([both, all, late, two], 'a-1')])
     expect(submitted).toEqual([frame([both], [], undefined, 'boss')])
   })
   await until(() => came)
-  await new Promise(resolve => setTimeout(resolve, 40)) // the late copy would prompt 10 ms on: none may
-  expect(submitted).toEqual([frame([both], [], undefined, 'boss')])
+  await new Promise(resolve => setTimeout(resolve, 40)) // the late copies prompt 10 ms on
+  expect(submitted).toEqual([frame([both], [], undefined, 'boss'), frame([two], [], undefined, 'boss')])
+})
+
+test('one to all comes to a session with no agents to leave it to', async ($, on) => {
+  const { submitted } = crowd(on, { boss: { events: ['7\t09:00 [T-1] rasa → all: check it'] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => expect(submitted).toEqual([frame(['09:00 [T-1] rasa → all: check it'], [], undefined, 'boss')]))
 })
 
 test('a subagent handed its events shows as working, and so does the session at its steps', async ($, on) => {
@@ -701,6 +707,68 @@ test('a subagent handed its events shows as working, and so does the session at 
   expect(at('sub-1').length).toBe(1) // a beat at most every 30 s
   await step(2)
   await until(() => expect(at('boss')).toEqual([['crew', 'busy', 'boss', '--for', '10m']]))
+})
+
+// marks: a session with these agents, and what `crew busy` was told of each name: at work or not, and whose transcript
+// ('s1' the session's own).
+function marks(on: On, list: (Partial<AgentInfo> & { id: string })[]) {
+  quick(on)
+  const told: string[] = []
+  for (const tool of ['mcp__crew__join', 'mcp__crew__leave']) on('tool.call', { tool }, () => ({ result: { content: [{ type: 'text', text: 'Done.' }] } }))
+  on('agent.list', () => ({ value: list.map(a => ({ description: '', type: 'crew-agent-task', status: 'idle', ...a })) as AgentInfo[] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 1, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('fs.exists', () => ({ value: true }))
+  on('turn.step', async function* (_$, e) {
+    yield { kind: 'stop', stopReason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } }
+    return { turnId: e.turnId, index: e.index, answer: '', toolUses: [] }
+  })
+  on('turn.complete', () => ({ text: '', reason: 'answer' }))
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'busy') told.push(`${e.argv[2]} ${e.argv[3] === '--for' ? 'on' : 'off'} ${/([^/]+)\.jsonl$/.exec(e.argv[e.argv.indexOf('--transcript') + 1])?.[1].replace('agent-', '')}`)
+    return { value: { exitCode: 0, stdout: '', stderr: '' } }
+  })
+  on('process.spawn', spawnWatch(async function* () { await open() }))
+  return told
+}
+
+test('a name\'s mark goes by who works under it, whatever the list of agents says yet or no more', async ($, on) => {
+  const list: Parameters<typeof marks>[1] = [
+    { id: 'help', description: 'Retro: rooms', status: 'running' }, // the session's own helper
+    { id: 'ag1', name: 'ann', description: 'task 5', status: 'pending' },
+    { id: 'ag2', description: 'bob', parentId: 'ag1' }, // under ann, and with a name of its own
+    { id: 'ag3', description: 'eva', status: 'waiting' }, // its background commands alone
+  ]
+  const told = marks(on, list)
+  const next = async (act: () => Promise<unknown>, ...marks: string[]) => {
+    told.length = 0
+    await act()
+    await new Promise(resolve => setTimeout(resolve, 60))
+    expect(told).toEqual(marks)
+  }
+  const step = (agentId: string) => async () => { for await (const c of $.turn.step({ turnId: 'u1', index: 1, model: 'm', effort: 'high', messageCount: 1, agentId })) void c }
+  const end = (agentId: string) => () => $.turn.complete({ answer: '', durationMs: 1, isAborted: false, turnId: 't1', agentId, reason: 'answer' })
+  const join = (name: string) => () => $.tool.call({ tool: 'mcp__crew__join', name })
+  await next(join('boss'), 'boss on s1') // at work by its helper, and still its own transcript
+  await next(join('ann'), 'ann on ag1')
+  await next(join('bob'))
+  await next(join('eva'), 'eva off ag3')
+  await next(step('ag2'), 'bob on ag2')
+  list[1].status = 'running'
+  await next(end('ag1'), 'ann off ag1') // its turn is over, the list not there yet
+  list[1].status = 'idle'
+  await next(end('ag2'), 'bob off ag2')
+  list.splice(1, 2, { id: 'ag4', description: 'audit', parentId: 'ag1', status: 'running' }) // ann's agent is dropped from the list, its helper is not
+  await next(step('ag1'), 'ann on ag1')
+  await next(end('ag1'))
+  list[1].status = 'completed'
+  await next(end('ag1'), 'ann off ag1')
+  await next(() => $.tool.call({ tool: 'mcp__crew__leave', names: ['eva'] }))
+  await next(step('ag3')) // of no name now
+  await next(join('eva'), 'eva off ag3') // told again: the daemon forgot it with its leaving
 })
 
 test('a subagent the mod woke stays at work while it runs, past its first mark, and its end takes it off', async ($, on) => {
