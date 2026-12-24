@@ -815,6 +815,20 @@ test('the room shows at once who asks in another room, and who began to listen',
   d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['ann', 'bob'], seen: {}, asking: null});
   await page.evaluate(() => showBusy());
   await until(async () => (await people()).join() === 'me,ann,bob', 'ann listening');
+  d.members[2].listening = false; // the room read as bob, told a word, was between two waits: who listens is the same before and after
+  d.event({room: 'one'});
+  await until(async () => (await people()).join() === 'me,ann,bob off', 'bob between two waits');
+  d.members[2].listening = true;
+  await page.evaluate(() => showBusy());
+  await until(async () => (await people()).join() === 'me,ann,bob', 'bob listening again');
+  d.members[2].listening = false; // and gone at one look, back at the next: the same name is wrong twice, each way once
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['ann'], seen: {}, asking: null});
+  await page.evaluate(() => showBusy());
+  await until(async () => (await people()).join() === 'me,ann,bob off', 'bob gone');
+  d.members[2].listening = true;
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['ann', 'bob'], seen: {}, asking: null});
+  await page.evaluate(() => showBusy());
+  await until(async () => (await people()).join() === 'me,ann,bob', 'bob back');
   const ask = entry('two', 'bob', 'ask', {text: 'which way?', to: ['me']}, 0);
   d.asks = [{id: ask.id, from: 'bob', room: 'two', ts: ask.ts, ...ask.body}];
   d.event(ask);

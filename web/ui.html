@@ -4722,6 +4722,7 @@ const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k)
 const isBusy = n => (busy[n] || 0) > clockNow() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
 // askHost: whose window shows an agent's prompt, unless its own.
 const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown(asking[n].host) : '';
+let earsWrong = '', earsRead = 0; // whose listening the room's state and /api/busy told apart, and at how many polls in a row
 let peopleRev = document.hidden ? 0 : null; // the people as last read, by /api/busy; null: its first answer is of when the page read them itself
 async function showBusy() {
   if (document.hidden) return;
@@ -4732,9 +4733,13 @@ async function showBusy() {
   doing = (b && b.doing) || {};
   if (b?.seen) [seenBy, seenAt] = [b.seen, b.seen_at ?? -1]; // left out while it is as this page has it
   asking = (b && b.asking) || {};
-  const ears = [...listening].join();
   listening = new Set(b?.listening || []);
-  if (busyKey && lastSt && [...listening].join() !== ears) refresh(); // who listens in the room its state says, and no event tells of it
+  // Who listens in the room its state says, and no event tells of it: read between an agent's two waits, or as the daemon
+  // had just started, it said «not listening» till the next word there. One listening in another room alone: read three times.
+  const wrong = b?.listening && lastSt?.name === room ? lastSt.members.filter(m => !!m.listening !== listening.has(m.name)).map(m => m.name).join() : '';
+  earsRead = wrong === earsWrong ? earsRead + 1 : 1;
+  earsWrong = wrong;
+  if (wrong && earsRead <= 3) refresh();
   const named = peopleRev !== null && b.people !== peopleRev; // an agent given its name, one renamed elsewhere: this page hears of no such thing otherwise
   peopleRev = b.people;
   if (named) loadPeople();
