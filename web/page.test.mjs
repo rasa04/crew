@@ -1271,6 +1271,19 @@ test('a room that has not changed keeps its row in the list', async t => {
   assert.deepEqual(page.errors, []);
 });
 
+// What a drawing of the list named, its rows' buttons held, the rows of the drawing before among it: a row drawn anew
+// on every event held each row before it, and a page open for a day kept every row there had been, 28 MB an hour.
+test('a row drawn anew lets the old one go', async t => {
+  const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
+  const word = async () => { d.rooms.two.push(entry('two', 'bob', 'msg', {text: 'more'}, 0)); await page.evaluate(() => loadRooms()); };
+  await word();
+  await page.evaluate(() => { window.old = new WeakRef($('nav li[data-room=two]')); });
+  for (let i = 0; i < 3; i++) await word();
+  let held = true; // asked for two seconds: a row just gone may be held for a moment by what moved it
+  for (let i = 0; held && i < 20; i++) { await cdp.send('HeapProfiler.collectGarbage'); held = await page.evaluate(() => !!old.deref()); if (held) await page.waitForTimeout(100); }
+  assert.equal(held, false);
+});
+
 // Agents answer in threads, and a reply is its root's count alone: the feed is not drawn anew for it, each message
 // stays the node it was. So is a reply whose root the page does not read: a message on the end. All of the feed made
 // again for each reply held a slow machine for most of a tenth of a second, once a second in a busy room.

@@ -3461,6 +3461,9 @@ function renderRooms(rooms, picked = false) {
   const old = new Map([...document.querySelectorAll('nav li[data-room]')].map(li => [li.dataset.room, li])), tall = made.map(li => old.get(li.dataset.room)?.getBoundingClientRect().height - 8); // but its padding
   for (const [box, kids] of fills) inPlace(box, kids);
   made.forEach((li, i) => { if (tall[i] > 0) li.style.containIntrinsicBlockSize = `auto ${tall[i]}px`; }); // out of sight, as tall as it was: the list stays where it was scrolled
+  // A row's buttons hold all that is named in this drawing, the rows of the one before among it, and those hold the
+  // one before them: a row drawn anew on every event (one asking its reader) kept every row there had ever been.
+  was.clear(); old.clear(); fills.length = made.length = 0;
   if (unfolding) { const b = [...$('#folders').querySelectorAll('[data-f], .stGroup')].find(x => (x.dataset.f ?? x.dataset.st) === unfolding); unfolding = ''; if (b) slide(b, true); }
   // The switch: one drop under the side picked; it flows to the other, its front edge ahead of its back, and
   // squashes a little as it lands.
