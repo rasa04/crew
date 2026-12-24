@@ -1185,6 +1185,26 @@ func TestLoopStartAndStopRefuse(t *testing.T) {
 	}
 }
 
+// A run that fails does not end the loop, whatever its error reads like: «not merged» has the word --until waits for.
+func TestLoopUntilIsNotMetByAFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	l, err := open(t, t.Context(), storetest.Open(t, dir), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "merged", Cmd: []string{"sh", "-c", "echo not merged >&2; exit 1"}}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the run that failed", func() bool { lp := l.List(); return len(lp) == 1 && lp[0].Idle == 1 })
+	time.Sleep(quiet)
+	if lp := l.List(); len(lp) != 1 {
+		t.Fatalf("the loop ended on a failure: %+v", loopTask(t, l.s))
+	}
+}
+
 // A loops.json that does not parse is kept beside it: the first loop started after would be written over it.
 func TestLoopsFileThatDoesNotParseIsKept(t *testing.T) {
 	dir := t.TempDir()
