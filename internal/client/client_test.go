@@ -50,6 +50,36 @@ func TestAReadCutIsAskedAgain(t *testing.T) {
 	}
 }
 
+// After go install and before crew stop the old daemon runs on: what only the new build knows came back as «404 Not Found».
+func TestAnOlderDaemonIsNamed(t *testing.T) {
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/room", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"error":"no room r"}`)
+	})
+	srv := &http.Server{Handler: mux}
+	go srv.Serve(ln)
+	defer srv.Close()
+	c := Socket(dir)
+	for _, path := range []string{"/api/heard", "/api/room"} { // a route it has not, a method it does not take
+		if err := c.Post(path, nil, nil); err == nil || !strings.Contains(err.Error(), "another build of Crew") || !strings.Contains(err.Error(), "crew stop") {
+			t.Errorf("POST %s: %v", path, err)
+		}
+	}
+	if _, err := c.Room("r", 1); err == nil || err.Error() != "no room r" {
+		t.Errorf("a refusal of its own: %v", err)
+	}
+}
+
 // A managed daemon that takes connections and answers none is waited for as long as one that is down, not a second more
 // for each time it was asked.
 func TestAHungDaemonIsWaitedForByTheClock(t *testing.T) {

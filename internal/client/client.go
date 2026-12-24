@@ -192,6 +192,9 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 		defer resp.Body.Close()
 		var e struct{ Error string }
 		json.NewDecoder(resp.Body).Decode(&e)
+		if e.Error == "" && (resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed) { // each refusal of its own has words
+			e.Error = "the daemon at work is another build of Crew, an older one most likely, and does not know this yet: crew stop, and the next command starts the new one"
+		}
 		return nil, &APIError{resp.StatusCode, cmp.Or(e.Error, resp.Status)}
 	}
 	return resp, nil
