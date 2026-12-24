@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -461,6 +462,23 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 		} else if time.Now().After(end) {
 			t.Fatalf("heard %q", b)
 		}
+	}
+	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
+	<-done
+}
+
+// crew on holds its name for the session it wakes: put in the background by a shell that exits, it told of none, and a
+// second session joined as the orchestrator of the first one's events.
+func TestOnHoldsTheNameForItsSession(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	done, me := make(chan error, 1), os.Getpid()
+	go func() {
+		done <- onCmd(client.Socket(d.Dir), map[string]string{"for": "eva", "pid": strconv.Itoa(me)}, []string{"true"})
+	}()
+	storetest.Eventually(t, "crew on", func() bool { return len(d.Store.Listeners()) > 0 })
+	if d.Store.HeldElsewhere("eva", me) || !d.Store.HeldElsewhere("eva", me+1) {
+		t.Errorf("held elsewhere for its own session: %v, for another: %v", d.Store.HeldElsewhere("eva", me), d.Store.HeldElsewhere("eva", me+1))
 	}
 	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
 	<-done

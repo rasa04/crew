@@ -129,10 +129,12 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 	if _, err := exec.LookPath(tail[0]); err != nil {
 		return err
 	}
-	if pid, _ := strconv.Atoi(fl["pid"]); pid > 0 {
+	pid, _ := strconv.Atoi(fl["pid"])
+	if pid > 0 {
 		platform.OnExit(pid, func() { os.Exit(0) }) // the session it wakes is gone: so is the reason to wake it
 	}
-	return watchCmd(c, store.Filter{For: fl["for"], Room: fl["room"]}, func(v store.View) {
+	// It listens for that session: the shell that put it in the background has exited, and its own parent tells of none.
+	return watchCmd(c, store.Filter{For: fl["for"], Room: fl["room"], Session: pid}, func(v store.View) {
 		line, argv := client.Line(v), make([]string, len(tail))
 		for i, a := range tail {
 			argv[i] = strings.ReplaceAll(a, "{}", line)
