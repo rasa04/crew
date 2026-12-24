@@ -38,6 +38,7 @@ type Busy struct {
 	seenAt int64                 // when seen last changed, ms: a page that has it as it is is not sent it again
 	paths  map[string]string     // name → its transcript, where what it does and has seen are read
 	reads  map[string]transcriptRead
+	limits map[string]int64     // name → when the usage limit it stands at resets, ms
 	asks   map[string]AskingNow // name → the call it waits to be let run, in its session's window
 	file   string               // busy.json, once Load named it
 	soon   *time.Timer          // the write the changes since the last one wait for
@@ -249,14 +250,15 @@ func (b *Busy) ReadTranscripts() {
 	b.mu.Lock()
 	now, paths := time.Now().UnixMilli(), map[string]string{}
 	for n, p := range b.paths {
-		if b.until[n] > now || len(b.sent[n]) > 0 {
+		if b.until[n] > now || len(b.sent[n]) > 0 || wroteSince(p, now-24*time.Hour.Milliseconds()) { // one the usage limit stopped is at rest
 			paths[n] = p
 		}
 	}
 	asks := maps.Clone(b.asks)
 	old := b.reads
 	b.mu.Unlock()
-	reads := map[string]transcriptRead{} // of the agents at work now, so the agents gone are forgotten
+	limits := map[string]int64{}
+	reads := map[string]transcriptRead{} // of the agents at work now or lately, so the agents gone are forgotten
 	read := func(p string) (transcriptRead, bool) {
 		if r, ok := reads[p]; ok {
 			return r, true
@@ -288,6 +290,9 @@ func (b *Busy) ReadTranscripts() {
 		if r.now.took > 0 {
 			b.saw(n, r.now.took)
 		}
+		if r.now.limit > now {
+			limits[n] = r.now.limit
+		}
 	}
 	// A prompt is answered once its call has a result, let run or refused. Its
 	// first seconds are its own: the hook may run before the call is written.
@@ -305,7 +310,48 @@ func (b *Busy) ReadTranscripts() {
 			b.changed()
 		}
 	}
-	b.reads = reads
+	b.reads, b.limits = reads, limits
+}
+
+func wroteSince(path string, ms int64) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.ModTime().UnixMilli() > ms
+}
+
+// Limits: the agents the usage limit stopped, with when it resets, as of the last ReadTranscripts.
+func (b *Busy) Limits() map[string]int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return maps.Clone(b.limits)
+}
+
+// limitRe: what Claude Code says in the model's place at the usage limit: «You've hit your 5-hour limit · resets
+// 6:40am (Asia/Tashkent)»; a week's names the day as well.
+var limitRe = regexp.MustCompile(`^You've hit your .*limit · resets (?:([A-Z][a-z]{2} \d{1,2})(?:,| at) )?(\d{1,2})(:\d\d)?([ap]m)(?: \(([\w/+-]+)\))?`)
+
+// limitEnd: when the limit a reply of the given time tells of resets, ms; 0: it tells of none.
+func limitEnd(text string, at time.Time) int64 {
+	m := limitRe.FindStringSubmatch(text)
+	if m == nil {
+		return 0
+	}
+	zone, err := time.LoadLocation(m[5])
+	if err != nil || m[5] == "" {
+		zone = time.Local
+	}
+	at = at.In(zone)
+	t, err := time.ParseInLocation("Jan 2 2006 3:04pm", cmp.Or(m[1], at.Format("Jan 2"))+at.Format(" 2006 ")+m[2]+cmp.Or(m[3], ":00")+m[4], zone)
+	if err != nil {
+		return 0
+	}
+	if t.Before(at) { // of an hour alone, tomorrow's; of a day, the next year's
+		if m[1] == "" {
+			t = t.AddDate(0, 0, 1)
+		} else {
+			t = t.AddDate(1, 0, 0)
+		}
+	}
+	return t.UnixMilli()
 }
 
 // transcriptNow: the tool call a transcript is in, the last with no result
@@ -314,6 +360,7 @@ type transcriptNow struct {
 	doing  DoingNow
 	took   int64    // ms
 	tokens int64    // the context its last reply answered over
+	limit  int64    // its last reply says the usage limit is hit: when that resets, ms
 	open   []string // the calls with no result yet, as PromptText tells them
 }
 
@@ -323,7 +370,7 @@ var handedRe = regexp.MustCompile(`(?m)^Crew(?:: ?| → )`)
 
 // readTranscript goes on from where old stopped, over the last 512 KB at most.
 func readTranscript(path string, old transcriptRead) transcriptRead {
-	out := transcriptRead{end: old.end, reply: old.reply, calls: slices.Clone(old.calls), now: transcriptNow{took: old.now.took, tokens: old.now.tokens}}
+	out := transcriptRead{end: old.end, reply: old.reply, calls: slices.Clone(old.calls), now: transcriptNow{took: old.now.took, tokens: old.now.tokens, limit: old.now.limit}}
 	data, at := tailFrom(path, 512<<10, old.end)
 	for line := range bytes.SplitAfterSeq(data, []byte{'\n'}) {
 		at += int64(len(line))
@@ -382,6 +429,12 @@ func readTranscript(path string, old transcriptRead) transcriptRead {
 				out.calls = slices.DeleteFunc(out.calls, func(c openCall) bool { return c.id == bl.ToolUseID })
 			case "text":
 				text += bl.Text
+			}
+		}
+		if r.Type == "assistant" {
+			out.now.limit = 0
+			if r.Message.Usage.context() == 0 { // Claude Code's own words, no model's
+				out.now.limit = limitEnd(text, r.Timestamp)
 			}
 		}
 		if r.Message.Role == "user" && handedRe.MatchString(text) {

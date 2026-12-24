@@ -131,7 +131,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 			at = -1 // a page from before it told: all of them
 		}
 		seen, at := d.busy.SeenSince(at)
-		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": seen, "seen_at": at, "asking": d.asking(),
+		writeJSON(w, map[string]any{"busy": d.busy.List(), "ctx": d.busy.Contexts(), "doing": d.busy.Doings(), "seen": seen, "seen_at": at, "asking": d.asking(), "limits": d.busy.Limits(),
 			"listening": s.Listeners(), "people": peopleRev(fold.LoadPeople(d.Dir))}) // a share link gets no doing: commands stay on this device; listening: whether an orchestrator is on
 	})
 	// A session is about to show a permission prompt (its PermissionRequest

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -404,4 +405,45 @@ func TestContextRingGoesByTheTranscript(t *testing.T) {
 	b.SetContext("a", ContextUse{20000, 250000})
 	step(`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":"go on"}}`+"\n", 20000)
 	step(reply("m4", 21000), 21002)
+}
+
+// An agent the usage limit stopped is at rest for its session, and only its transcript says why it does nothing and till
+// when. Its next reply, or the hour come, says it no more.
+func TestUsageLimitIsReadTillTheNextReply(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	now := time.Now().UTC().Truncate(time.Second)
+	line := func(at time.Time, said string, tokens int) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"%s","message":{"id":"m%d","role":"assistant","content":[{"type":"text","text":"%s"}],"usage":{"input_tokens":%d}}}`+"\n", at.Format(time.RFC3339), at.Unix(), said, tokens)
+	}
+	reset := now.Add(2 * time.Hour).Truncate(time.Hour)
+	hit := "You've hit your 5-hour limit · resets " + reset.Format("3pm") + " (UTC)"
+	var b Busy
+	b.SetTranscript("a", path)
+	step := func(text string, want map[string]int64) {
+		t.Helper()
+		os.WriteFile(path, []byte(text), 0o600)
+		b.ReadTranscripts()
+		if got := b.Limits(); !maps.Equal(got, want) {
+			t.Fatalf("%v, want %v", got, want)
+		}
+	}
+	step(line(now, "ok", 5), nil)
+	step(line(now, "ok", 5)+line(now, hit, 0), map[string]int64{"a": reset.UnixMilli()})
+	step(line(now, "ok", 5)+line(now, hit, 0)+line(now, "on it again", 5), nil)
+	step(line(now, hit, 5), nil) // an agent's own words of a limit
+	step(line(now.Add(-5*time.Hour), "You've hit your 5-hour limit · resets "+now.Add(-4*time.Hour).Format("3:04pm")+" (UTC)", 0), nil)
+	at := time.Date(2026, 12, 24, 0, 44, 0, 0, time.UTC)
+	for said, want := range map[string]string{
+		"You've hit your 5-hour limit · resets 6:40am (Asia/Tashkent)":       "2026-12-24T01:40:00Z",
+		"You've hit your 5-hour limit · resets 3am (Asia/Tashkent)":          "2026-12-24T22:00:00Z",
+		"You've hit your weekly limit · resets Dec 27 at 3pm (UTC)":          "2026-12-27T15:00:00Z",
+		"You've hit your Fable limit · resets Jan 2, 3:30pm (Asia/Tashkent)": "2027-01-02T10:30:00Z",
+	} {
+		if got := time.UnixMilli(limitEnd(said, at)).UTC().Format(time.RFC3339); got != want {
+			t.Errorf("%s: %s, want %s", said, got, want)
+		}
+	}
+	if limitEnd("You've hit your monthly spend limit", at) != 0 {
+		t.Error("an end made up")
+	}
 }

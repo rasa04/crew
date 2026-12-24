@@ -1002,6 +1002,19 @@ test('the words searched for are lit after a letter that grows in lower case', a
   assert.deepEqual(await page.evaluate(() => [...CSS.highlights.get('findOn')].map(String)), ['Go']);
 });
 
+// All the agents stopped at once at the usage limit, and the page showed them at rest.
+test('an agent the usage limit stopped says so and till when, until that hour', async t => {
+  const {d, page, until} = await crew(t);
+  const line = () => page.locator('#people .person[data-who=ann] .acting').innerText();
+  const till = Date.now() + 90, say = limits => { d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null, limits}); };
+  const rests = await line();
+  say({ann: till + 864e5});
+  await page.evaluate(() => showBusy());
+  assert.match(await line(), /limit until/);
+  say({ann: till});
+  await until(async () => (await page.evaluate(() => showBusy()), await line()) === rests, 'the hour past');
+});
+
 // At every poll the line under the pointer got its title back, and the browser's own tip came up over Crew's.
 test('what an agent does is said by one tip', async t => {
   const {d, page} = await crew(t);
