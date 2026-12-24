@@ -633,6 +633,9 @@ func TestLoopToolsAndRepoint(t *testing.T) {
 	if _, err := l.Repoint("nope", []string{"true"}, dir); err == nil {
 		t.Error("no such loop repointed")
 	}
+	if got, err := l.Repoint("ci", nil, dir); err == nil {
+		t.Errorf("repointed to no command, which its next run takes the daemon down on: %+v", got)
+	}
 }
 
 // A report with a NUL in it, from a command that prints bytes, does not end
