@@ -666,6 +666,7 @@ func TestWatchOnARoomSaysNothingOfItsName(t *testing.T) {
 	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
 	d.Store.Heard(store.Filter{For: "eva"}, d.Store.Resume("eva")) // she has a place to go on from
 	from := d.Store.Resume("eva")
+	c.Write("", "r", "msg", fold.MsgBody{Text: "before it", To: []string{"eva"}}) // not the room watch's: it starts from now, each time
 	got, done := make(chan store.View, 9), make(chan error, 1)
 	go func() { done <- watchCmd(c, store.Filter{For: "eva", Room: "r"}, func(v store.View) { got <- v }) }()
 	storetest.Eventually(t, "the watch", func() bool { return len(d.Store.Listeners()) > 0 })
@@ -674,7 +675,7 @@ func TestWatchOnARoomSaysNothingOfItsName(t *testing.T) {
 	select {
 	case v := <-got:
 		if !strings.Contains(string(v.Body), "here") {
-			t.Errorf("heard %s", v.Body)
+			t.Errorf("heard %s first: from where its name goes on, a place it never moves, so again at every start", v.Body)
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the room's watch heard nothing")
