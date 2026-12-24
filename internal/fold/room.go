@@ -138,6 +138,7 @@ type Fold struct {
 	Missing map[string]bool  // blob files entries name that are not on this device: a round asks for them
 	dir     string           // the store's: its blobs, rights.json and people.json
 	byName  map[string]*Room
+	Moved   map[string]string // an entry said again (the store's rejoin) → its new id
 	refold  map[*Room]bool    // rooms where a key became another person's after its entries there were folded
 	side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
 	judged  uint64            // settingsGen as rights and people were read (judging)

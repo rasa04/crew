@@ -472,22 +472,9 @@ func (s *Store) Thread(name, id string) ([]View, error) {
 	if room == nil {
 		return nil, fmt.Errorf("no room %q", name)
 	}
-	root := ""
-	for _, r := range room.Log {
-		if strings.HasPrefix(r.ID, strings.TrimPrefix(id, "#")) && len(id) >= 4 {
-			root = r.ID
-			var b struct{ Thread, Ask string }
-			json.Unmarshal(r.Body, &b)
-			if b.Thread != "" && (r.Kind == "msg" || r.Kind == "ask") {
-				root = b.Thread
-			} else if r.Kind == "answer" {
-				root = b.Ask
-			}
-			break
-		}
-	}
-	if root == "" {
-		return nil, fmt.Errorf("no entry #%s in %s", id, name)
+	root, err := s.fold.ThreadOf(room, id)
+	if err != nil {
+		return nil, err
 	}
 	out, in := []View{}, map[string]bool{} // in: the thread's entries so far; an answer to a question of it, or an edit of its words, is of it too
 	for _, r := range room.Log {

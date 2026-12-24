@@ -64,7 +64,6 @@ type Store struct {
 
 	began    uint64                     // how many entries it had when it was opened
 	met      map[string]bool            // peers whose heads were compared since (HeadsFor)
-	moved    map[string]string          // an entry said again (rejoin) → its new id
 	rejoined map[string]string          // a feed made one again → the peer whose way it took; none yet: the person's, once put off
 	again    struct{ until, by uint64 } // how rejoin moves the clock of what it says again: up to until, by so much
 	doubt    map[string]map[string]bool // a peer → this device's own feeds that part from its (HeadsFor)

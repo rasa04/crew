@@ -202,10 +202,9 @@ func (f *Fold) prepareMsg(w write) (any, error) {
 		b.Thread = ""
 	}
 	if b.Thread != "" { // a thread is flat: a reply to a reply goes to the one it all hangs from
-		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
+		if b.Thread, err = f.ThreadOf(w.room, b.Thread); err != nil {
 			return nil, err
 		}
-		b.Thread = f.threadRoot(w.room, b.Thread)
 	}
 	if w.id.Kind != "loop" { // a loop's output is not its words ('@types/node'); its command addresses with --to
 		tags, err := f.tagged(b.Text)
@@ -301,10 +300,9 @@ func (f *Fold) prepareAsk(w write) (any, error) {
 		b.Thread = f.replyThread(w.room, w.id.Pub, w.id.Name, b.To)
 	}
 	if b.Thread != "" {
-		if b.Thread, err = f.resolve(w.room, b.Thread); err != nil {
+		if b.Thread, err = f.ThreadOf(w.room, b.Thread); err != nil {
 			return nil, err
 		}
-		b.Thread = f.threadRoot(w.room, b.Thread)
 		if w.id.Kind == "agent" {
 			b.Thread = f.carried(w.room, w.id.Pub, w.id.Name, b.Thread, b.To)
 		}
@@ -679,6 +677,12 @@ func (f *Fold) CheckNames(to []string, room *Room) ([]string, error) {
 	return out, nil
 }
 
+// ThreadOf: the entry the thread of id hangs from; id may be any entry of it, or a prefix of one.
+func (f *Fold) ThreadOf(room *Room, id string) (string, error) {
+	id, err := f.resolve(room, id)
+	return f.threadRoot(room, id), err
+}
+
 // threadRoot: the entry a thread hangs from, for any entry of it: a reply's root, an answer's question, else id.
 func (f *Fold) threadRoot(room *Room, id string) string {
 	for _, r := range room.Log {
@@ -850,10 +854,23 @@ func (f *Fold) resolve(room *Room, prefix string) (string, error) {
 			found = r.ID
 		}
 	}
-	if found == "" {
-		return "", fmt.Errorf("no entry #%s in %s", prefix, room.Name)
+	if found != "" {
+		return found, nil
 	}
-	return found, nil
+	if id := f.again(prefix); id != "" {
+		return f.resolve(room, id)
+	}
+	return "", fmt.Errorf("no entry #%s in %s", prefix, room.Name)
+}
+
+// again: the id an entry was said again under (Moved): its old one is in an agent's context, or on an open page.
+func (f *Fold) again(prefix string) string {
+	for old, id := range f.Moved {
+		if strings.HasPrefix(old, prefix) {
+			return id
+		}
+	}
+	return ""
 }
 
 func (f *Fold) resolveTask(room *Room, prefix string) (string, error) {
@@ -893,8 +910,11 @@ func (f *Fold) findAsk(roomName, prefix string) (*Room, *Ask, error) {
 			}
 		}
 	}
-	if ask == nil {
-		return nil, nil, fmt.Errorf("no question #%s", prefix)
+	if ask != nil {
+		return room, ask, nil
 	}
-	return room, ask, nil
+	if id := f.again(prefix); id != "" {
+		return f.findAsk(roomName, id)
+	}
+	return nil, nil, fmt.Errorf("no question #%s", prefix)
 }

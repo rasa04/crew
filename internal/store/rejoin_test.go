@@ -252,3 +252,40 @@ func TestWhatWasSaidSinceTheCopyKeepsItsOrder(t *testing.T) {
 		})
 	}
 }
+
+// An entry said again is found by the id it had: an agent has it in its context, a page left open has it in its forms.
+func TestAnEntrySaidAgainAnswersToItsOldID(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
+	mac.Join("bot")
+	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "before"})
+	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "lost"})
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+
+	mac = openTest(t, old)
+	task := mustPost(t, mac, "bot", "r", "task", fold.TaskBody{State: "working", Text: "long"})
+	said := mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "new"})
+	ask := mustPost(t, mac, "bot", "r", "ask", fold.AskBody{Text: "yes?", To: []string{"alice"}})
+	if _, err := mac.Ingest(allLines(pc), "pc"); err == nil {
+		t.Fatal("the ways part, and nobody is told")
+	}
+	mustPost(t, mac, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "in the thread", Thread: said.ID})
+	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "edited", Edits: journal.Short(said.ID)})
+	mustPost(t, mac, "bot", "r", "task", fold.TaskBody{Task: task.ID, State: "completed"})
+	st, err := mac.RoomState("r", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Asks) > 0 || len(st.Tasks) != 1 || st.Tasks[0].State != "completed" {
+		t.Errorf("open questions %v, tasks %+v", st.Asks, st.Tasks)
+	}
+	if vs, err := mac.Thread("r", said.ID); len(vs) != 3 {
+		t.Errorf("the thread is %d entries, not the message, its reply and its edit: %v", len(vs), err)
+	}
+}

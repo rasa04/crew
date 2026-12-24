@@ -90,9 +90,12 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		again.until, again.by = lamport, lamport+1000-head.Recs[both].Lamport
 	}
 	lamport = max(lamport, again.until+again.by)
-	moved := maps.Clone(s.moved)
+	moved := maps.Clone(s.fold.Moved)
 	if moved == nil {
 		moved = map[string]string{}
+	}
+	for _, r := range recs {
+		delete(moved, r.ID) // it stands: said again once, and back under its own id
 	}
 	for _, r := range head.Recs[both:] {
 		if r.Raw == nil { // damaged on the disk: no words to say again
@@ -157,7 +160,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		}
 		return 1
 	})
-	s.lamport, s.again, s.moved = max(lamport, clock), again, moved
+	s.lamport, s.again, s.fold.Moved = max(lamport, clock), again, moved
 	s.rejoined[path] = via
 	log.Printf("feed %s: %s had %d entries this device lost, as one put back from an older copy does: they are back, and the %d said here since follow them", path, journal.Short(via), len(back), len(recs)-len(back))
 	return back, fmt.Errorf("feed %s/%s had gone two ways and is one again: another round brings the rest", f.room.ID, journal.Short(f.author))
