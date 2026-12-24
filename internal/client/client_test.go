@@ -2,6 +2,7 @@ package client
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/rasa04/crew/internal/store"
 )
 
 // A daemon stopped between taking a connection and reading it: a read is asked again, for a shared watch died of it and
@@ -123,6 +126,44 @@ func TestAWriteCutHalfSentIsNotRepeated(t *testing.T) {
 	err = c.Post("/api/post", map[string]string{"text": strings.Repeat("x", 1<<20)}, nil)
 	if err == nil || !strings.Contains(err.Error(), "may have been done") || writes.Load() != 0 {
 		t.Errorf("a write cut half sent: %v, sent again %d time(s)", err, writes.Load())
+	}
+}
+
+// An event whose line is longer than a scanner takes by default (a message near the 64 KB an entry may hold) is heard:
+// the watch ended on it, asked again from the same place and got the same line, deaf to all that came after.
+func TestWatchHearsALongEvent(t *testing.T) {
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`data: {"pos":2,"kind":"msg","body":{"text":"` + strings.Repeat("x", 100<<10) + "\"}}\n\n"))
+		http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	got, ended := make(chan store.View, 1), make(chan error, 1)
+	go func() {
+		_, err := Socket(dir).Watch(ctx, store.Filter{For: "eva", Session: 1}, 1, func(v store.View) { got <- v })
+		ended <- err
+	}()
+	select {
+	case v := <-got:
+		if v.Pos != 2 || len(v.Body) < 100<<10 {
+			t.Errorf("heard %d, %d bytes", v.Pos, len(v.Body))
+		}
+	case err := <-ended:
+		t.Fatalf("the watch ended on a long event: %v", err)
+	case <-time.After(20 * time.Second):
+		t.Fatal("a long event is not heard")
 	}
 }
 
