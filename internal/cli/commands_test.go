@@ -568,6 +568,32 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 	<-done
 }
 
+// crew on does not run again a command that ran and failed: it may have done its work, and would do it twice.
+func TestOnRunsOnceWhatRanAndFailed(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	defer func(was time.Duration) { onAgain = was }(onAgain)
+	onAgain = 5 * time.Millisecond
+	cmd, ran := filepath.Join(t.TempDir(), "wake"), filepath.Join(t.TempDir(), "ran")
+	os.WriteFile(cmd, []byte("#!/bin/sh\necho \"$1\" >> "+ran+"\nexit 1\n"), 0o755)
+	done := make(chan error, 1)
+	go func() { done <- onCmd(client.Socket(d.Dir), map[string]string{"for": "eva"}, []string{cmd, "{}"}) }()
+	storetest.Eventually(t, "crew on", func() bool { return len(d.Store.Listeners()) > 0 })
+	for _, text := range []string{"one", "two"} {
+		c.Write("", "r", "msg", fold.MsgBody{Text: text, To: []string{"eva"}})
+	}
+	var b []byte
+	storetest.Eventually(t, "both events", func() bool { // the second there, the first is done with
+		b, _ = os.ReadFile(ran)
+		return strings.Contains(string(b), "two")
+	})
+	if strings.Count(string(b), "\n") != 2 {
+		t.Errorf("a command that ran and failed is run again: %q", b)
+	}
+	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
+	<-done
+}
+
 // crew on holds its name for the session it wakes: put in the background by a shell that exits, it told of none, and a
 // second session joined as the orchestrator of the first one's events.
 func TestOnHoldsTheNameForItsSession(t *testing.T) {
