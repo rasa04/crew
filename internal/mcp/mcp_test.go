@@ -742,6 +742,19 @@ func TestMCPRemoveIsTheOrchestrators(t *testing.T) {
 	}
 }
 
+// The daemon tells the orchestrator's session from any other by the process a join names: the server names its
+// session's, or a join through it would be the human's own, which no rule refuses.
+func TestMCPJoinNamesItsSession(t *testing.T) {
+	_, c := startTest(t)
+	if err := c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getpid()}, nil); err != nil { // another session orchestrates now
+		t.Fatal(err)
+	}
+	m := &mcpServer{c: c}
+	if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"kay","rooms":["r"]}`)); err == nil || !strings.Contains(err.Error(), "only as orchestrator") {
+		t.Fatalf("a session that orchestrates nothing joined an agent's name: %v", err)
+	}
+}
+
 // Refused halfway, remove tells whom it removed already: the orchestrator took it for none.
 func TestMCPRemoveHalfway(t *testing.T) {
 	d, c := startTest(t)
