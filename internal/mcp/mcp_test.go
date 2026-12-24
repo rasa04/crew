@@ -727,6 +727,30 @@ func TestMCPEveryToolThatNeedsAsHasIt(t *testing.T) {
 	}
 }
 
+// A name the session left is no longer one of its own: the call that names nobody goes to the one that stayed, and
+// with none left there is nothing to leave.
+func TestMCPLeave(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	for _, n := range []string{"eva", "kay"} {
+		if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"`+n+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.call(t.Context(), "leave", json.RawMessage(`{"names":["eva"]}`)); err != nil || !d.Store.Left("eva") || d.Store.Left("kay") {
+		t.Fatalf("leave as eva: %v, eva left %v, kay left %v", err, d.Store.Left("eva"), d.Store.Left("kay"))
+	}
+	if out, err := m.call(t.Context(), "send", json.RawMessage(`{"room":"r","text":"mine"}`)); err != nil {
+		t.Fatalf("the one name that stayed: %q %v", out, err)
+	}
+	if _, err := m.call(t.Context(), "leave", json.RawMessage(`{}`)); err != nil || !d.Store.Left("kay") {
+		t.Fatalf("leave: %v, kay left %v", err, d.Store.Left("kay"))
+	}
+	if out, err := m.call(t.Context(), "leave", json.RawMessage(`{}`)); err == nil {
+		t.Fatalf("left as nobody: %q", out)
+	}
+}
+
 // The session is one for the orchestrator and the agents it started, so who may remove an agent the name alone tells:
 // an agent that passes its own removes no one.
 func TestMCPRemoveIsTheOrchestrators(t *testing.T) {
