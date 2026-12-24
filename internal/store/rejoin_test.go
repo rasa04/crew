@@ -13,27 +13,35 @@ import (
 	"github.com/rasa04/crew/internal/journal"
 )
 
+// putBack: a mac whose ~/.crew, at dir, is the copy made after before, and its other device, which has what was lost too.
+func putBack(t *testing.T, before, lost func(*Store)) (mac, pc *Store, dir string) {
+	at, dir := t.TempDir(), t.TempDir()
+	mac, pc = openTest(t, at), openTest(t, t.TempDir())
+	before(mac)
+	if err := os.CopyFS(dir, os.DirFS(at)); err != nil {
+		t.Fatal(err)
+	}
+	lost(mac)
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+	return openTest(t, dir), pc, dir
+}
+
 // ~/.crew put back from an older copy, and written to before it met the other device, which holds what the copy lacks:
 // both have it all in the end, what was said since the copy after it, an edit still its message's, and every entry
 // keeps its place over a restart.
 func TestAFeedOfAnOlderCopyIsOneAgain(t *testing.T) {
-	dir, old := t.TempDir(), t.TempDir()
-	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-	mac.Join("bot")
-	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
-	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot before"})
-	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{"lost 1", "lost 2", "lost 3"} {
-		mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: s})
-	}
-	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot lost"})
-	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-		t.Fatal(err)
-	}
-
-	mac = openTest(t, old)
+	mac, pc, old := putBack(t, func(s *Store) {
+		s.Join("bot")
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before"})
+		mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "bot before"})
+	}, func(s *Store) {
+		for _, text := range []string{"lost 1", "lost 2", "lost 3"} {
+			mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: text})
+		}
+		mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "bot lost"})
+	})
 	said := mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new"})
 	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new, edited", Edits: said.ID})
 	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot new"}) // as many as it lost: the numbers alone show nothing
@@ -128,22 +136,15 @@ func TestAFeedOfTwoWaysStaysWithOne(t *testing.T) {
 // What comes back is news here and what is said again is not: an agent that read on past the words said since the copy,
 // and one that listens, each hear what was lost once, and the words they had once.
 func TestRejoinedWordsAreHeardOnce(t *testing.T) {
-	dir, old := t.TempDir(), t.TempDir()
-	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-	mac.Join("away")
-	mac.Join("here")
-	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before", To: []string{"away", "here"}})
-	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{"lost 1", "lost 2"} {
-		mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: s, To: []string{"away", "here"}})
-	}
-	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-		t.Fatal(err)
-	}
-
-	mac = openTest(t, old)
+	mac, pc, old := putBack(t, func(s *Store) {
+		s.Join("away")
+		s.Join("here")
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before", To: []string{"away", "here"}})
+	}, func(s *Store) {
+		for _, text := range []string{"lost 1", "lost 2"} {
+			mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: text, To: []string{"away", "here"}})
+		}
+	})
 	_, live := mac.Subscribe(Filter{For: "here"}, mac.Pos())
 	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new", To: []string{"away", "here"}})
 	mac.Heard(Filter{For: "away"}, mac.Pos())
@@ -188,21 +189,14 @@ func TestRejoinedWordsAreHeardOnce(t *testing.T) {
 func TestWhatWasSaidSinceTheCopyKeepsItsOrder(t *testing.T) {
 	for _, first := range []string{"alice", "bot"} {
 		t.Run(first+" first", func(t *testing.T) {
-			dir, old := t.TempDir(), t.TempDir()
-			mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-			mac.Join("bot")
-			mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
-			mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot before"})
-			if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-				t.Fatal(err)
-			}
-			mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot lost"})
-			mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "lost"})
-			if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-				t.Fatal(err)
-			}
-
-			mac = openTest(t, old)
+			mac, pc, old := putBack(t, func(s *Store) {
+				s.Join("bot")
+				mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before"})
+				mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "bot before"})
+			}, func(s *Store) {
+				mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "bot lost"})
+				mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "lost"})
+			})
 			mac.fold.Devices["pc"] = true
 			said := mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot new"})
 			ask := mustPost(t, mac, "bot", "r", "ask", fold.AskBody{Text: "yes?", To: []string{"alice"}})
@@ -257,19 +251,12 @@ func TestWhatWasSaidSinceTheCopyKeepsItsOrder(t *testing.T) {
 
 // An entry said again is found by the id it had: an agent has it in its context, a page left open has it in its forms.
 func TestAnEntrySaidAgainAnswersToItsOldID(t *testing.T) {
-	dir, old := t.TempDir(), t.TempDir()
-	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-	mac.Join("bot")
-	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "before"})
-	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
-	}
-	mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "lost"})
-	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-		t.Fatal(err)
-	}
-
-	mac = openTest(t, old)
+	mac, pc, _ := putBack(t, func(s *Store) {
+		s.Join("bot")
+		mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "before"})
+	}, func(s *Store) {
+		mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "lost"})
+	})
 	task := mustPost(t, mac, "bot", "r", "task", fold.TaskBody{State: "working", Text: "long"})
 	said := mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "new"})
 	ask := mustPost(t, mac, "bot", "r", "ask", fold.AskBody{Text: "yes?", To: []string{"alice"}})
@@ -294,17 +281,11 @@ func TestAnEntrySaidAgainAnswersToItsOldID(t *testing.T) {
 
 // A feed that a full disk kept from being made one again is tried once more: as long as the peer's, its heads show nothing.
 func TestAFeedAFullDiskKeptApartIsTriedAgain(t *testing.T) {
-	dir, old := t.TempDir(), t.TempDir()
-	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
-	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
-	}
-	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "lost"})
-	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-		t.Fatal(err)
-	}
-	mac = openTest(t, old)
+	mac, pc, old := putBack(t, func(s *Store) {
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before"})
+	}, func(s *Store) {
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "lost"})
+	})
 	mac.fold.Devices["pc"] = true
 	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new"})
 	id, pub := journal.RoomID("r"), mac.fold.Owner.Pub
@@ -326,24 +307,16 @@ func TestAFeedAFullDiskKeptApartIsTriedAgain(t *testing.T) {
 
 // The agent came into the room after the copy was made: the entry that let it in is back last of all, and what was said to all meanwhile is still to it.
 func TestWordsToAllBeforeAMemberIsBackAreToIt(t *testing.T) {
-	dir, old := t.TempDir(), t.TempDir()
-	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
-	mac.Join("bot")
-	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
-	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
-		t.Fatal(err)
+	enter := func(s *Store) {
+		if err := s.Enter("bot", []string{"r"}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := mac.Enter("bot", []string{"r"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
-		t.Fatal(err)
-	}
-
-	mac = openTest(t, old)
-	if err := mac.Enter("bot", []string{"r"}); err != nil {
-		t.Fatal(err)
-	}
+	mac, pc, _ := putBack(t, func(s *Store) {
+		s.Join("bot")
+		mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "before"})
+	}, enter)
+	enter(mac)
 	at := mac.Pos()
 	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new", To: []string{"all"}})
 	if _, err := mac.Ingest(allLines(pc), "pc"); err == nil {
