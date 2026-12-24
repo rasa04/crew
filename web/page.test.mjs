@@ -1027,6 +1027,13 @@ test('a tile of a loop that waits for a host names it', async t => {
   assert.equal(await page.locator('#homePage .loopTile.err').count(), 0);
 });
 
+test('a room whose host took this person out of it says so', async t => {
+  const {d, page} = await crew(t);
+  d.say('one', 'bob', 'member', {pub: 'a'.repeat(64), name: 'me', kind: 'human', left: true});
+  await page.locator('#log .sys').getByText('You were taken out of the room').waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 test('a clock ten minutes off moves neither who is at work nor what is held', async t => {
   for (const off of [6e5, -6e5, 0]) for (const path of ['/one', '/s/token']) {
     const now = Date.now(), {d, page, until} = await crew(t, {now: now + off});

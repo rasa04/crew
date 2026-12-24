@@ -133,13 +133,32 @@ func (f *Fold) LetIn(room *Room, pub string) bool {
 // letIn: LetIn for a room joined by invite, and whether its host has said so.
 func (f *Fold) letIn(room *Room, pub string) (in, said bool) {
 	in = f.Kinds[pub] == "human"
+	var at, over uint64 // of the two, what came here later: the host, who has no entry of over, may date a new invite before it
 	for _, r := range room.Log {
 		var b MemberBody
 		if r.Kind == "member" && r.Author == f.Hosts[room.ID] && json.Unmarshal(r.Body, &b) == nil && b.Pub == pub {
-			in, said = !b.Left, true
+			in, said, at = !b.Left, true, r.Pos
+		} else if r.Author == f.Owner.Pub && f.TookOut(r) != "" {
+			over = r.Pos
 		}
 	}
+	if over > at {
+		return false, true
+	}
 	return in, said
+}
+
+// TookOut: whom of this device's a room joined by invite is over for, by its host's word or, off when that was given, by
+// this device's (Store.TakenOut).
+func (f *Fold) TookOut(r *Rec) (pub string) {
+	var b MemberBody
+	if r.Kind != "member" || !f.guestRoom(r.Room) || json.Unmarshal(r.Body, &b) != nil || !b.Left {
+		return ""
+	}
+	if r.Author == f.Hosts[r.Room.ID] && f.Local(b.Pub) != nil || r.Author == f.Owner.Pub && b.Pub == f.Owner.Pub {
+		return b.Pub
+	}
+	return ""
 }
 
 func (f *Fold) theirs(room *Room) error {

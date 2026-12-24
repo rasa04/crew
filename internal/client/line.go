@@ -22,6 +22,7 @@ type anyBody struct {
 	Fields                                                                               map[string]string
 	Files                                                                                []blob.FileRef
 	TTL                                                                                  int64
+	Left                                                                                 bool
 }
 
 // Wrote is what its writer is told of a write: its line, and a message's id,
@@ -144,7 +145,11 @@ func line(v store.View, at string) string {
 	case "room":
 		fmt.Fprintf(&s, "room created by %s", v.From)
 	case "member":
-		fmt.Fprintf(&s, "+ %s (%s)", b.Name, b.Kind)
+		if b.Left { // this device's person, in a room joined by invite (store.RoomState)
+			fmt.Fprintf(&s, "%s was taken out of the room: what is said here since does not reach it", b.Name)
+		} else {
+			fmt.Fprintf(&s, "+ %s (%s)", b.Name, b.Kind)
+		}
 	default:
 		fmt.Fprintf(&s, "%s %s", v.From, v.Kind)
 	}

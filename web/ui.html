@@ -2201,6 +2201,7 @@ const T = RU ? {
   revoke: 'Отозвать', lan: 'сеть', tailnet: 'tailnet',
   latest: 'К последним',
   reload: 'Crew обновился: страница перезагрузится, когда допишешь',
+  tookOut: 'Тебя вывели из комнаты: что сказано здесь после, туда не доходит',
   offline: 'Crew не отвечает, переподключаюсь…', linkOver: 'Ссылка больше не открыта: попроси новую', devOff: 'не на связи',
   noOrch: 'нет оркестратора', noOrchTitle: 'Ни одна сессия не вошла в Crew оркестратором: события агентов ждут, пока она не придёт',
   cache: n => `кеш-хит ${n}%`, cacheTitle: (n, r, w, f) => `Кеш-хит Claude Code сегодня: ${n}%\n${r} из кеша · ${w} в кеш · ${f} без кеша`,
@@ -2274,6 +2275,7 @@ const T = RU ? {
   revoke: 'Revoke', lan: 'network', tailnet: 'tailnet',
   latest: 'Jump to latest',
   reload: 'Crew was updated: the page reloads once you are done typing',
+  tookOut: 'You were taken out of the room: what is said here since does not reach it',
   offline: 'Crew is not answering, reconnecting…', linkOver: 'This link is over: ask for a new one', devOff: 'offline',
   noOrch: 'no orchestrator', noOrchTitle: 'No session joined Crew as the orchestrator: agents\' events wait till one does',
   cache: n => `cache hit ${n}%`, cacheTitle: (n, r, w, f) => `Claude Code cache hit today: ${n}%\n${r} from the cache · ${w} into it · ${f} uncached`,
@@ -3934,6 +3936,9 @@ function feedOf(st, pane = false) {
         } else node = sys('🔓', `${shown(v.from)} ${T.released(she)} ${b.res}`);
         break;
       }
+      case 'member': // the host of another person's room took this one out of it
+        node = sys('', T.tookOut);
+        break;
       case 'pin':
         node = sys('📌', `${shown(v.from)} ${(b.on ? T.pinnedBy : T.unpinnedBy)(she)}`);
         break;

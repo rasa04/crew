@@ -400,9 +400,13 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 		Pos     uint64
 		Heads   map[string]map[string]uint64
 		Missing []string // files the peer lacks; an older one never says
+		Out     []string // rooms it let this person out of, by id; nor this
 	}
 	if err := json.Unmarshal(body, &remote); err != nil {
 		return err
+	}
+	if p.conf.Room != "" && slices.Contains(remote.Out, journal.RoomID(p.conf.Room)) {
+		return cmp.Or(s.TakenOut(p.conf.Room), fmt.Errorf("taken out of %s: ask for a new invite", p.conf.Room))
 	}
 	// Files a broken-off round left behind get another try.
 	work.Go(func() {

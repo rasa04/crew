@@ -49,6 +49,7 @@ type peerKey struct{}
 type scope struct {
 	rooms   map[string]string // id -> name
 	authors map[string]bool
+	out     []string // store.LetOut
 }
 
 type scopeKey struct{}
@@ -123,6 +124,12 @@ func (n *Node) routes() http.Handler {
 			carried = func(id string) bool { return sc.rooms[id] != "" }
 		}
 		out := map[string]any{"pos": pos, "heads": heads}
+		if sc := scopeOf(r); sc != nil && len(sc.out) > 0 { // a crew from before this hears nothing of it
+			out["out"] = sc.out
+			n.mu.Lock()
+			n.told[peer] = n.now()
+			n.mu.Unlock()
+		}
 		if missing := s.MissingFiles(carried); len(missing) > 0 { // files a round failed to bring: the dialer puts those it has
 			out["missing"] = missing[:min(len(missing), peerBatch)]
 		}

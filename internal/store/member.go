@@ -4,11 +4,13 @@ package store
 // this person's devices, and the rights their writes are judged by.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -111,6 +113,62 @@ func (s *Store) Hosted(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.fold.Hosts[journal.RoomID(name)] != ""
+}
+
+// letOutFor: how long a guest let out while their device was off may still come for the word of it.
+const letOutFor = 30 * 24 * time.Hour
+
+// LetOut: the ids of the rooms here this person was let out of of late; of nobody named, of those whose last guest was.
+func (s *Store) LetOut(person string) (out []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if person != "" && !s.fold.Other[person] {
+		return nil
+	}
+	since := s.now().Add(-letOutFor).UnixMilli()
+	for id, room := range s.fold.Rooms {
+		if s.fold.Hosts[id] != "" {
+			continue
+		}
+		for _, r := range slices.Backward(room.Feeds[s.fold.Owner.Pub].Recs) {
+			var b fold.MemberBody
+			if r.TS < since {
+				break
+			}
+			if r.Kind == "member" && json.Unmarshal(r.Body, &b) == nil && b.Kind == "human" && s.fold.Other[b.Pub] && (person == "" || b.Pub == person) {
+				if b.Left {
+					out = append(out, id)
+				}
+				break
+			}
+		}
+	}
+	return out
+}
+
+// TakenOut keeps the word of a host that let this person out of their room while this device was off: their own entry of
+// it stays there, behind all they said till then. It is not for the host, whose word of a later invite outweighs it.
+func (s *Store) TakenOut(roomName string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	room, me := s.fold.Rooms[journal.RoomID(roomName)], s.fold.Owner
+	if room == nil || !s.fold.LetIn(room, me.Pub) {
+		return nil
+	}
+	if _, err := s.append(room, me, "member", fold.MemberBody{Pub: me.Pub, Name: me.Name, Kind: "human", Left: true}); err != nil {
+		return err
+	}
+	for pub := range room.Members {
+		s.tellOut(room, pub)
+	}
+	return nil
+}
+
+// tellOut tells an agent here that it is out of another person's room, and what it said last there may wait for no answer.
+func (s *Store) tellOut(room *fold.Room, pub string) {
+	if id := s.fold.Local(pub); id != nil && id.Kind == "agent" {
+		s.notice(room.Name, pub, "you were taken out of "+room.Name+", "+s.fold.Name(s.fold.Hosts[room.ID])+"'s room: what you said there while the two devices were apart did not reach it, and nothing more will", false)
+	}
 }
 
 // LetIn: whether a peer takes this author's entries in the room, by its id: a host's takes only whom it let in.

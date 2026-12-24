@@ -461,10 +461,12 @@ func (s *Store) RoomState(name string, limit int) (*RoomState, error) {
 		}
 		st.Pinned = append(st.Pinned, PinView{ID: id, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Text: b.Text, Thread: b.Thread})
 	}
-	// Service entries are bookkeeping; Members already shows who is here.
+	// Service entries are bookkeeping; Members already shows who is here. That this person is no more in another's room is not.
 	st.Entries = []View{}
+	me := s.fold.Owner.Pub
+	out := !s.fold.LetIn(room, me)
 	for i := len(room.Log) - 1; i >= 0 && len(st.Entries) < limit; i-- {
-		if r := room.Log[i]; !fold.Service(r.Kind) {
+		if r := room.Log[i]; !fold.Service(r.Kind) || out && s.fold.TookOut(r) == me {
 			st.Entries = append(st.Entries, s.view(r))
 		}
 	}

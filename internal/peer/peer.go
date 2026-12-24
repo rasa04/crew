@@ -69,13 +69,14 @@ type Node struct {
 	guests  []Guest              // other people let into a room by invite, served on the share listener
 	allow   []string             // the keys of this person's other devices the listener takes
 	invites map[string]time.Time // a device's invite token -> when it runs out; a restart drops them
+	told    map[string]time.Time // when a guest let out last came for the word of it
 	catches map[string]func()    // a key that dialed and brings its feeds now -> what ends that (store.CatchUp)
 	now     func() time.Time
 }
 
 // New gives the node of the store at dir; Start starts it.
 func New(s *store.Store, dir string) *Node {
-	return &Node{s: s, dir: dir, ctx: context.Background(), invites: map[string]time.Time{}, catches: map[string]func(){}, now: time.Now}
+	return &Node{s: s, dir: dir, ctx: context.Background(), invites: map[string]time.Time{}, catches: map[string]func(){}, told: map[string]time.Time{}, now: time.Now}
 }
 
 // Start opens the peer listener and keeps a connection to every dial peer
@@ -203,7 +204,16 @@ func (n *Node) guestScope(pub string) (*scope, bool) {
 }
 
 // GuestHandler serves guests their rooms' sync, on the share listener.
-func (n *Node) GuestHandler() http.Handler { return peerAuth(n.routes(), n.guestScope) }
+// One let out while their device was off gets the word of it with their next heads, and that alone; so once an hour.
+func (n *Node) GuestHandler() http.Handler {
+	return peerAuth(n.routes(), func(pub string) (*scope, bool) {
+		sc, in := n.guestScope(pub)
+		sc.out = slices.DeleteFunc(n.s.LetOut(pub), func(id string) bool { return sc.rooms[id] != "" })
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return sc, in || len(sc.out) > 0 && n.now().Sub(n.told[pub]) > time.Hour
+	})
+}
 
 // HasGuests: whether an invite let anyone in, so the share listener is needed.
 func (n *Node) HasGuests() bool {

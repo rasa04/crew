@@ -11,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -253,5 +255,85 @@ func TestGuestsOwnBusinessStaysHome(t *testing.T) {
 	}
 	if sent[[2]string{r1, bot}] == 0 {
 		t.Error("nothing of the guest's agent did")
+	}
+}
+
+// A guest let out while their device is off hears so when it is back, and gets not a word of the room more; what they
+// said meanwhile stays home. Then the door is shut.
+func TestAGuestLetOutWhileAwayIsTold(t *testing.T) {
+	hDir, gDir := t.TempDir(), t.TempDir()
+	h, g := storetest.Open(t, hDir), storetest.Open(t, gDir)
+	bot, _ := g.Join("bobbot")
+	storetest.MustPost(t, h, "", "r1", "msg", fold.MsgBody{Text: "hello"})
+	storetest.MustPost(t, h, "", "own", "msg", fold.MsgBody{Text: "secret"})
+	n := New(h, hDir)
+	if err := cmp.Or(h.Admit("r1", "bob", g.OwnerKey(), "bobbot", bot), n.AddGuest(Guest{Pub: g.OwnerKey(), Agent: bot, Room: "r1"}), g.Host("r1", h.OwnerKey(), "bobbot")); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(n.GuestHandler())
+	defer srv.Close()
+	p := newPeerClient(g, gDir, Dial{Addr: srv.Listener.Addr().String(), Pub: h.OwnerKey(), Room: "r1"})
+	ctx, cancel := context.WithCancel(t.Context())
+	over := make(chan error, 1)
+	go func() { over <- p.syncOnce(ctx, func(func(*State)) {}) }()
+	storetest.Eventually(t, "the room", func() bool { return strings.Contains(storetest.Texts(g, "r1"), "hello") })
+	cancel()
+	<-over
+
+	storetest.MustPost(t, h, "", "r1", "msg", fold.MsgBody{Text: "the last of it"})
+	if err := cmp.Or(h.Leave("r1", "bobbot"), n.DropGuest("r1", bot)); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, h, "", "r1", "msg", fold.MsgBody{Text: "at last alone"})
+	storetest.MustPost(t, g, "", "r1", "msg", fold.MsgBody{Text: "anyone here?"})
+	storetest.MustPost(t, g, "bobbot", "r1", "msg", fold.MsgBody{Text: "done"})
+	_, sb := g.Subscribe(store.Filter{For: "bobbot"}, g.Pos())
+	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || !strings.Contains(err.Error(), "taken out of r1") {
+		t.Fatalf("the round after it: %v", err)
+	}
+	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || !strings.Contains(err.Error(), "unknown key") {
+		t.Errorf("told, they get in still: %v", err)
+	}
+	if got := storetest.Texts(g, "r1"); strings.Contains(got, "the last of it") || strings.Contains(got, "alone") || storetest.Texts(g, "own") != "" {
+		t.Errorf("the guest has %q", got)
+	}
+	if got := storetest.Texts(h, "r1"); strings.Contains(got, "anyone") || strings.Contains(got, "done") {
+		t.Errorf("the host has %q", got)
+	}
+	for _, as := range []string{"", "bobbot"} {
+		if _, err := storetest.TryPost(g, as, "r1", "msg", fold.MsgBody{Text: "still here?"}); err == nil || !strings.Contains(err.Error(), "not let in") {
+			t.Errorf("%q writes on in the room they are out of: %v", as, err)
+		}
+	}
+	st, err := g.RoomState("r1", 100)
+	if err != nil || !slices.ContainsFunc(st.Entries, func(v store.View) bool { return v.Kind == "member" }) {
+		t.Errorf("the room does not say they are out of it: %+v %v", st.Entries, err)
+	}
+	for told := false; !told; {
+		select {
+		case v := <-sb.C:
+			told = v.Kind == "notice" && strings.Contains(string(v.Body), "you were taken out of r1")
+		default:
+			t.Fatal("the guest's agent is not told")
+		}
+	}
+	// Let in again, they are in, and the room says nothing of it.
+	if err := cmp.Or(h.Admit("r1", "bob", g.OwnerKey(), "bobbot", bot), n.AddGuest(Guest{Pub: g.OwnerKey(), Agent: bot, Room: "r1"})); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel = context.WithCancel(t.Context())
+	defer func() { cancel(); <-over }()
+	go func() { over <- p.syncOnce(ctx, func(func(*State)) {}) }()
+	storetest.Eventually(t, "the room again", func() bool { return strings.Contains(storetest.Texts(g, "r1"), "alone") })
+	if st, _ := g.RoomState("r1", 100); slices.ContainsFunc(st.Entries, func(v store.View) bool { return v.Kind == "member" }) {
+		t.Errorf("let in again, the room still says they are out")
+	}
+	later := filepath.Join(t.TempDir(), "later")
+	if err := os.CopyFS(later, os.DirFS(gDir)); err != nil {
+		t.Fatal(err)
+	}
+	again := storetest.Open(t, later) // the order things came in outlives a restart
+	if _, err := storetest.TryPost(again, "bobbot", "r1", "msg", fold.MsgBody{Text: "back"}); err != nil {
+		t.Errorf("let in again, and started anew: %v", err)
 	}
 }

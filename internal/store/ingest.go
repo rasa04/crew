@@ -176,6 +176,11 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 	for _, r := range fresh {
 		s.released(r)
 	}
+	for _, r := range fresh {
+		if pub := s.fold.TookOut(r); pub != "" {
+			s.tellOut(r.Room, pub)
+		}
+	}
 	s.lostLeases(held)
 	for room := range members {
 		if err := s.vouch(room); err != nil {

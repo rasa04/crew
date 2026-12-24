@@ -67,7 +67,7 @@ func (d *Daemon) loadShares() error {
 	for i := range d.shares { // one made by the room's title before links went by its name
 		d.shares[i].Room = roomOf(d.Store, d.shares[i].Room)
 	}
-	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() {
+	if len(d.liveShares(false)) > 0 || d.peers.HasGuests() || len(d.Store.LetOut("")) > 0 {
 		return d.listenShares()
 	}
 	return nil
