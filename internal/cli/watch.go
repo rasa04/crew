@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -144,17 +145,27 @@ func onCmd(c *client.Client, fl map[string]string, tail []string) error {
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 			cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
 			err := cmd.Run()
+			if ctx.Err() != nil {
+				err = errors.New("cut, still running after a minute")
+			}
 			cancel()
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "crew on:", err)
-			}
-			if err == nil || cmd.Process != nil || try == 10 {
+			missing := cmd.Process == nil && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist))
+			switch {
+			case err == nil:
 				return
+			case !missing && (cmd.Process != nil || try == 10): // it ran, and run again it might do its work twice
+				fmt.Fprintf(os.Stderr, "crew on: %s: %v; it was given: %s\n", tail[0], err, line)
+				return
+			case try == 1:
+				fmt.Fprintf(os.Stderr, "crew on: %v; trying again until it starts\n", err)
 			}
-			time.Sleep(time.Second) // it did not start, an update putting it in place: the event would be lost with it
+			time.Sleep(onAgain) // an update is putting it in place: the event is not heard until it has run
 		}
 	})
 }
+
+// onAgain: how soon crew on tries a command that did not start once more.
+var onAgain = time.Second
 
 // watchCmd hands each event to fn and reconnects from the last pos, so a
 // daemon restart loses nothing. An event counts as heard once fn is done with

@@ -433,6 +433,8 @@ func TestLoopsSayThatOneFails(t *testing.T) {
 func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 	d, c := startTest(t)
 	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	defer func(was time.Duration) { onAgain = was }(onAgain)
+	onAgain = 5 * time.Millisecond
 	cmd, heard := filepath.Join(t.TempDir(), "wake"), filepath.Join(t.TempDir(), "heard")
 	os.WriteFile(cmd, []byte("#!/bin/sh\necho \"$1\" >> "+heard+"\n"), 0o755)
 	done := make(chan error, 1)
@@ -452,9 +454,13 @@ func TestOnRunsAgainWhatCouldNotStart(t *testing.T) {
 	for len(d.Store.Listeners()) == 0 {
 		time.Sleep(10 * time.Millisecond)
 	}
+	from := d.Store.Resume("eva")
 	os.Rename(cmd, cmd+".new")
 	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy", To: []string{"eva"}})
-	time.Sleep(300 * time.Millisecond) // it has tried by now
+	time.Sleep(500 * time.Millisecond) // it has tried more than ten times by now
+	if at := d.Store.Resume("eva"); at != from {
+		t.Errorf("its command has not run, and the event is heard: from %d to %d", from, at)
+	}
 	os.Rename(cmd+".new", cmd)
 	for end := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 		if b, _ := os.ReadFile(heard); strings.Contains(string(b), "deploy") {
