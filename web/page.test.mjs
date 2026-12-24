@@ -1308,3 +1308,27 @@ test('a reply in a thread leaves the feed as it stands', async t => {
   assert.equal(was, anew);
   assert.deepEqual(page.errors, []);
 });
+
+// Now and then a face in sight blinks, and to pick one the page asked every face where it stands. A row out of sight is
+// not laid out, and asking its face laid it out: two hundred rows every second and a half, and the faces and dots of
+// agents at work in them then moved for nobody, on the page's own thread, each frame. The row itself says whether it
+// is in sight.
+test('a face in a row out of sight is not asked where it stands', async t => {
+  const {d, page, until} = await crew(t, {reducedMotion: 'no-preference'}); // no face blinks for one who asked for stillness
+  for (let i = 0; i < 80; i++) d.rooms['r' + i] = [entry('r' + i, 'bob', 'msg', {text: 'a word'}, 7)];
+  d.on['/api/rooms'] = () => Object.entries(d.rooms).map(([name, es]) => ({name, entries: es.length, last: es.at(-1).ts, leases: 0, asks: 0, tasks: 0, responsible: 'ann'}));
+  d.say('one', 'bob', 'msg', {text: 'more rooms'});
+  await until(() => page.evaluate(() => document.querySelectorAll('nav li[data-room] .av.face .blinky').length >= 80), 'the rooms with their faces');
+  await page.evaluate(() => {
+    const rect = Element.prototype.getBoundingClientRect;
+    window.asked = {seen: 0, unseen: 0};
+    Element.prototype.getBoundingClientRect = function () {
+      const row = this.closest('nav li[data-room]');
+      if (row && row !== this) { const r = rect.call(row); asked[r.bottom > 0 && r.top < innerHeight ? 'seen' : 'unseen']++; }
+      return rect.call(this);
+    };
+  });
+  await until(() => page.evaluate(() => asked.seen > 0), 'a face in sight asked');
+  assert.equal(await page.evaluate(() => asked.unseen), 0);
+  assert.deepEqual(page.errors, []);
+});

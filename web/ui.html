@@ -2792,7 +2792,10 @@ function avatar(name, kind, pic) {
 // while: a blink running for ever on every face kept a weak machine repainting them each frame, its scroll stuttering.
 setInterval(() => {
   if (document.hidden || !document.hasFocus() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const faces = [...document.querySelectorAll('.av.face :is(.blinky, .peek .shades)')].filter(g => { const r = g.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; });
+  // A row out of sight is asked first, not the face in it: a row not laid out was laid out to say where its face
+  // is, two hundred rows each time, and the faces and dots in them then moved for nobody, a frame's work each frame.
+  const seen = x => { const r = x.getBoundingClientRect(); return r.width && r.bottom > 0 && r.top < innerHeight; };
+  const faces = [...document.querySelectorAll('.av.face :is(.blinky, .peek .shades)')].filter(g => seen(g.closest('.rooms li[data-room], #log > li') || g) && seen(g));
   const g = faces[Math.floor(Math.random() * faces.length)];
   if (!g) return;
   if (g.classList.contains('shades')) g.animate([{transform: 'translateY(0)'}, {transform: 'translateY(2.6px)', offset: .3}, {transform: 'translateY(2.6px)', offset: .75}, {transform: 'translateY(0)'}], {duration: 1100, easing: 'ease-in-out'});
