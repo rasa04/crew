@@ -5440,6 +5440,10 @@ const typeOf = n => ({mod: 'package', command: 'package'})[n.type] || n.type; //
 // drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
 // zoom, fit and drag go over all of it. A section's own layout is drawSection's.
 const SECGAP = 140, LABEL = 30;
+// How long a drawn tree is made better, in what a try costs: a section laid again the square of its boxes, the links
+// wired again the square of theirs. Counted, not timed: the same layout every load. ponytail: past it a big tree
+// stays as it was first laid.
+const POLISH = 3e4;
 let secAt = [], legendAt = -1; // the sections' places in the plane; the one whose words the legend speaks
 function drawTree(fresh) {
   const box = $('#scheme'), s = schemeData;
@@ -5465,11 +5469,12 @@ function drawTree(fresh) {
   if (first.sc < sc) { plane.replaceChildren(...mine); ({parts, rel, pos, pull, sc} = first); }
   // Then each row's order against all the wires: two neighbours swapped, the section laid again where it stands; kept
   // when the wires come out shorter or cross less, and no wider: it stays clear of the sections beside it.
+  let spare = POLISH;
   for (let pass = 0, better = true; better && pass < 4; pass++) {
     better = false;
     for (let i = 0; i < parts.length; i++) {
       if (!links.some(x => x.f === i || x.t === i)) continue;
-      for (const r of parts[i].order) for (let k = 0; k + 1 < r.length; k++) {
+      for (const r of parts[i].order) for (let k = 0; k + 1 < r.length && (spare -= rel[i].length ** 2) > 0; k++) {
         const q = drawSection(s.sections[i], i, pull?.[i], [...parts[i].swaps, [r[k], r[k + 1]]]);
         if (q.w > parts[i].w + .5 || Math.abs(q.h - parts[i].h) > .5) { q.el.remove(); continue; }
         const R = rel.with(i, boxesOf(q)), P = pos.with(i, {...pos[i], x: pos[i].x + (parts[i].w - q.w) / 2, w: q.w, roots: q.roots, gaps: q.gaps}), c = score(P, R);
@@ -5499,6 +5504,7 @@ function drawTree(fresh) {
 // colEnds: who of a column of the lone stands at its foot, and who at its head — where a box's links may leave straight
 // out of the frame. Each box tried there, the rest stacked on in their order, wired and counted; the best stays.
 function colEnds(links, pos, rel) {
+  let spare = POLISH;
   const score = () => { const ws = wires(links, pos, rel); return crossings(ws, pos, rel) * CROSS + ws.reduce((a, w) => a + w.len, 0); };
   let best = score();
   for (const qs of rel) for (const side of ['l', 'r']) {
@@ -5508,6 +5514,7 @@ function colEnds(links, pos, rel) {
     let keep = col.map(q => q.t);
     const tries = col.flatMap(q => [[...col.filter(o => o !== q), q], [q, ...col.filter(o => o !== q)]]);
     for (const [k, order] of tries.entries()) {
+      if ((spare -= links.length ** 2) < 0) break;
       if (k % 2) order.reduce((y, q) => (q.t = y) + q.h + SG, top); // to the head: stacked down from the top
       else order.reduceRight((y, q) => (q.t = y - q.h) - SG, foot); // to the foot: stacked up from the bottom
       const sc = score();

@@ -1728,3 +1728,28 @@ test('the panel keeps the rows of people and tasks that read the same', async t 
   assert.equal(was, anew);
   assert.deepEqual(page.errors, []);
 });
+
+// Each try to make a scheme's drawing better lays a section out anew or wires all the links again, and there were two
+// for every box: a plugin of thirty roles with a skill each held the page for minutes, a hundred agent files for five
+// seconds, at every look.
+test('a scheme of many agents is drawn in a bounded number of tries', async t => {
+  const {page} = await crew(t);
+  const tries = (nodes, edges, links) => page.evaluate(([nodes, edges, links]) => {
+    schemeData = {sections: [{id: 'a', title: 'A', tier: 1, nodes: [{id: 'md', title: 'md', type: 'file'}], edges: []}, {id: 'b', title: 'B', tier: 2, nodes, edges}], links: links.map(id => ({from: {sec: 'a', id: 'md'}, to: {sec: 'b', id}}))};
+    $('#scheme').hidden = false;
+    const n = {drawn: 0, wired: 0}, was = [drawSection, wires];
+    drawSection = (...a) => { n.drawn++; return was[0](...a); };
+    wires = (...a) => { n.wired++; return was[1](...a); };
+    drawTree(true);
+    [drawSection, wires] = was;
+    return [document.querySelectorAll('.sBox').length, n.drawn, n.wired];
+  }, [nodes, edges, links]);
+  const some = (n, id, type) => [...Array(n).keys()].map(i => ({id: id + i, title: id + i, type}));
+  const [boxes, drawn] = await tries([...some(40, 's', 'skill'), ...some(40, 'r', 'agent')], some(40, 's').map((s, i) => ({from: s.id, to: 'r' + i})), some(40, 's').map(s => s.id));
+  assert.equal(boxes, 81);
+  assert.ok(drawn < 30, `the sections laid out ${drawn} times`);
+  const [lone, , wired] = await tries(some(100, 'r', 'agent'), [], some(100, 'r').map(r => r.id));
+  assert.equal(lone, 101);
+  assert.ok(wired < 40, `the links wired ${wired} times`);
+  assert.deepEqual(page.errors, []);
+});
