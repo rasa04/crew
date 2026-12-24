@@ -144,6 +144,7 @@ type Mod = {
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
   compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
+  savedIn?: string // the session folder the names were last saved in (saveNames)
   cut: Map<string, number[]> // agent id → when this mod stopped it for an urgent message (pinch): the notices of these stops are no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   untold: { text: string; told: () => void }[] // prompts the engine refused (tell), for the next that enters
@@ -950,6 +951,7 @@ const TRY_MS = 300
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
+  cleared($, m)
   // In the order they were said: each name's lines came by themselves, one name's later before another's earlier.
   let at = 0
   const lines = [...m.pending].map(l => ({ l, at: at = Math.max(...[...l[1].values()].flat()) || at })).sort((a, b) => a.at - b.at).map(x => x.l)
@@ -1121,7 +1123,7 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
 async function restore($: EngineInterface, m: Mod) {
   if (m.restored) return
   m.restored = true
-  const saved = await sessionDir($).then(dir => $.fs.read(`${dir}/crew.json`)).catch(() => undefined)
+  const saved = await sessionDir($).then(dir => $.fs.read(`${m.savedIn = dir}/crew.json`)).catch(() => undefined)
   if (saved === undefined) return // the session never joined
   try {
     const { self, names } = JSON.parse(String(saved)) as { self?: string; names: string[] }
@@ -1143,8 +1145,14 @@ async function restore($: EngineInterface, m: Mod) {
 
 // saveNames keeps the names this session listens for, for a resume or a reload to listen to again.
 function saveNames($: EngineInterface, m: Mod) {
-  void sessionDir($).then(dir => $.fs.write(`${dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching })))
+  void sessionDir($).then(dir => $.fs.write(`${m.savedIn = dir}/crew.json`, JSON.stringify({ self: m.self, names: m.watching })))
     .catch(e => warn($, m, 'names', `the names joined in Crew are not saved, join again after a reload or a resume: ${e}`))
+}
+
+// cleared: /clear goes on as another session and tells no one of it: with the names saved under the first alone, a
+// reload or a resume there found none, and no event reached anyone. Looked at as a prompt or an event comes.
+function cleared($: EngineInterface, m: Mod) {
+  if (m.watching.length > 0) void sessionDir($).then(dir => { if (dir !== m.savedIn) saveNames($, m) }, () => {})
 }
 
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
@@ -1162,6 +1170,7 @@ export const register: Register = on => {
   // one that ended its turn with more than a word or so, which no room got.
   on('prompt.submit', async ($, e, next) => {
     await restore($, m) // after /reload-plugins, which may start no session
+    cleared($, m)
     // A turn begins: copies registered before it are dispatched now, and the
     // page's windows are looked at again for the next.
     for (const c of m.copies.values()) c.ready = true
