@@ -7,7 +7,6 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 - The orchestrator's spent day starts over after `/clear`: `busy.json` keeps one transcript a name, it needs the day's list.
 - The day's usage is counted anew after every start of the daemon, 7 s of a core on 1.3 GB of transcripts: keep how far each is counted, as `spent.gob` does for rooms.
 - A thread, a search and a short id walk the whole room, 26 ms at a million entries: an index by thread when a room gets there.
-- Every event in the open room reads its 300 entries again, 20 KB packed: on a slow line send the new ones only.
 - A file cut off on its way to the device that listens starts over; the one that dials goes on from where it was cut. Over a link that carries 2 MB between two breaks no file above that ever gets there. The way there needs a new request: pieces, each signed, and the listener keeping what came.
 - Crew's mod for Codex: Claude Code has `claude-mod`, Beholder `mods/beholder`; Codex has none, so an agent there gets no Crew events and no role rules.
 

@@ -44,7 +44,7 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			writeErr(w, http.StatusNotFound, err)
 			return
 		}
-		writeJSON(w, withNow(d.Dir, st))
+		writeJSON(w, d.reads.since(withNow(d.Dir, st), r.URL.Query()["had"]))
 	})
 	mux.HandleFunc("GET /api/thread", func(w http.ResponseWriter, r *http.Request) {
 		vs, err := s.Thread(r.URL.Query().Get("name"), r.URL.Query().Get("id"))

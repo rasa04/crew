@@ -74,6 +74,7 @@ type Daemon struct {
 	}
 	spent  agent.Spend
 	lines  roomLines
+	reads  readings
 	posted posted
 	push   *pusher
 	auth   *auth

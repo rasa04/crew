@@ -360,7 +360,7 @@ func (d *Daemon) shareRoutes() http.Handler {
 			return
 		}
 		d.trimTo(sh, st)
-		writeJSON(w, withNow(d.Dir, st))
+		writeJSON(w, d.reads.since(withNow(d.Dir, st), r.URL.Query()["had"]))
 	}))
 	// A thread of the link's room, as much of it as the link shows: from its From on.
 	mux.HandleFunc("GET /s/{token}/api/thread", with(func(w http.ResponseWriter, r *http.Request, sh Share) {

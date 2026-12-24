@@ -5385,7 +5385,7 @@ async function loadRoom() {
   headButtons();
   if (!SHARED) for (const invite of [false, true]) showShare(false, invite).catch(() => {});
   const name = room;
-  const cached = seenStates.has(name) && lastSt?.name !== name ? seenStates.get(name) : null;
+  const was = seenStates.get(name), cached = lastSt?.name !== name && was;
   if (cached) show(cached); // a room looked at before shows at once, then comes fresh
   log.inert = $('aside').inert = lastSt?.name !== name; // the room left is in sight till this one comes: its × and pins would act on this one
   const url = `/api/room?limit=${roomLimit.get(name) || 300}&name=` + encodeURIComponent(name), n = ++roomAsked;
@@ -5393,12 +5393,13 @@ async function loadRoom() {
     roomFetch?.abort();
     roomFetch = Object.assign(new AbortController(), {url});
   }
-  const st = await api(url, null, roomFetch.signal).catch(e => {
+  const st = await api(url.replace('?', `?had=${was?.reading || ''}&`), null, roomFetch.signal).catch(e => {
     if (e.name === 'AbortError') return null;
     if (!e.message.startsWith('no room')) throw e;
     return {name, members: [], card: {}, leases: [], asks: [], tasks: [], entries: []}; // a room starts with its first message
   });
   if (!st || n < roomDrawn) return; // left for another room, or a later reading came first
+  st.entries = st.entries.flatMap(v => Array.isArray(v) ? was.entries.slice(v[0], v[0] + v[1]) : v); // a run of those this page has: only the new come whole
   roomDrawn = n;
   const same = cached && lastSt === cached && JSON.stringify(st) === JSON.stringify(cached); // nothing new since: not drawn twice, a hitch a second after the room came
   seenStates.delete(name); // the rooms looked at last, five of them
