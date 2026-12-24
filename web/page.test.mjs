@@ -1985,6 +1985,24 @@ test('a name in a message and in a thread is a mention as soon as its agent is i
   assert.deepEqual(page.errors, []);
 });
 
+// A ticket named in a message says its room's topic. A room opened and named after, or renamed, stood in what was said
+// before under its key, or its old name, till the feed was drawn anew.
+test('a ticket in a message says the topic its room is given meanwhile', async t => {
+  const {d, page, until} = await crew(t);
+  d.rooms['AI-7'] = [entry('AI-7', 'bob', 'msg', {text: 'here'})];
+  const root = d.say('one', 'ann', 'msg', {text: 'AI-7 is open'});
+  d.say('one', 'ann', 'msg', {text: 'see AI-7', thread: root.id});
+  await page.locator('#log').getByText('AI-7 is open').waitFor();
+  await page.evaluate(id => openThread(id), root.id);
+  await page.locator('#threadLog').getByText('see AI-7').waitFor();
+  for (const topic of ['Copilot', 'Copilot build']) {
+    d.cards['AI-7'] = {topic};
+    d.say('AI-7', 'bob', 'card', {fields: {topic}});
+    for (const [s, n] of [['#log', 1], ['#threadLog', 2]]) await until(async () => await page.locator(`${s} .roomRef[title="${topic}"]`).count() === n, `${topic} in ${s}`);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
 test('the panel keeps the rows of people and tasks that read the same', async t => {
   const {d, page, until} = await crew(t);
   const tasks = [{id: 't1', from: 'ann', title: 'a job', state: 'working', progress: '1/5'}, {id: 't2', from: 'bob', title: 'a job done', state: 'completed'}];

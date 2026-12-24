@@ -3671,8 +3671,10 @@ function renderPins(st) {
 // feed: what the feed was last drawn from, and its drawing, to draw only
 // what came after when nothing new touches what is drawn.
 let feed = null;
-// feedSig: what a drawing leans on besides the entries: who is here, as what, and the loops at work.
-const feedSig = st => st.members.map(m => m.name + ':' + m.kind).sort().join() + '|' + st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from).join();
+// feedSig: what a drawing leans on besides the entries: who is here, as what, the loops at work, and the topics of the
+// rooms a message may name by their ticket (topicRoom).
+const feedSig = st => [st.members.map(m => m.name + ':' + m.kind).sort(), st.tasks.filter(t => LOOP.test(t.title) && !isEnd(t.state)).map(t => t.from),
+  allRooms.filter(r => r.topic && !r.step && r.name.match(ROOM_KEY)).map(r => r.name + ' ' + r.topic).sort()].join('|');
 function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
   // The highest pos, not the last: an entry synced from a peer may land mid-log.
@@ -6353,6 +6355,7 @@ async function loadRooms() {
   const waits = JSON.stringify([asks.map(a => a.from), rooms.map(r => r.wait)]);
   if (waits !== waitsKey && lastSt && lastSt.name === room) renderInfo(lastSt); // who asks and who waits stand first among the room's people
   waitsKey = waits;
+  if (feed?.room === room && lastSt?.name === room && !feedDue && feed.sig !== feedSig(lastSt)) show(lastSt); // a ticket's room given its topic: the messages naming it say so
   for (const b of document.querySelectorAll('.sBox[data-users]')) { b.querySelector('.many').textContent = '×' + usersN(b.dataset.users); } // a shared leaf's users, live
   for (const b of document.querySelectorAll('.sBox[data-agents]')) { // a scheme's role nodes, live
     const names = roleNames(b.dataset.agents);
