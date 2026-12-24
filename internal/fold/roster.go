@@ -32,6 +32,7 @@ type Roster struct {
 	Hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
 	Other   map[string]bool   // keys of other people: guests let into a room, and a host's side
 	Side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
+	Guests  map[string]bool   // keys let into a room here: whose they are is not for the host of another to say
 }
 
 func NewRoster() Roster {
@@ -44,6 +45,7 @@ func NewRoster() Roster {
 		Hosts:   map[string]string{},
 		Other:   map[string]bool{},
 		Side:    map[string]string{},
+		Guests:  map[string]bool{},
 	}
 }
 
@@ -69,8 +71,14 @@ func (r *Roster) Name(pub string) string {
 func (r *Roster) SameHuman(a, b string) bool {
 	mine := func(k string) bool { return k == r.Owner.Pub || r.Devices[k] }
 	human := func(k string) bool { return r.Kinds[k] == "human" }
+	side := func(k string) string {
+		if r.Guests[k] {
+			return k
+		}
+		return cmp.Or(r.Side[k], k)
+	}
 	return a == b || (b != "" && human(a) && r.Names[a] == r.Names[b] && !r.Other[a] && !r.Other[b]) || mine(a) && mine(b) ||
-		human(a) && human(b) && cmp.Or(r.Side[a], a) == cmp.Or(r.Side[b], b)
+		human(a) && human(b) && side(a) == side(b)
 }
 
 // SamePerson: two keys, a device's or an agent's, of the same human.

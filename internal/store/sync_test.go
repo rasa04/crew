@@ -1326,6 +1326,70 @@ func TestGuestTakesTheHostsEditFromTheirOtherDevice(t *testing.T) {
 	}
 }
 
+// Whose device a key is, the host of a room joined by invite says of their own side alone: of one let in here it
+// would speak for a person of another room, and put its words in their mouth.
+func TestHostTakesNoOneLetInHereForTheirOwn(t *testing.T) {
+	for _, first := range []string{"let in", "vouched"} {
+		open := func(owner string) *Store {
+			t.Setenv("CREW_OWNER", owner)
+			s, err := Open(t.TempDir(), Trust{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { s.Close() })
+			return s
+		}
+		m, e := open("mal"), open("eve")
+		ma, _ := m.Join("ma")
+		mustPost(t, m, "", "r", "msg", fold.MsgBody{Text: "mal's room"})
+		ea, _ := e.Join("ea")
+		g := guestOf(t, m)
+		mustPost(t, g, "", "team", "msg", fold.MsgBody{Text: "bob's room"})
+		claim := []fold.MemberBody{{Pub: e.fold.Owner.Pub, Name: "eve", Kind: "human"}}
+		if first == "let in" { // claimed before, the agent is not let in at all
+			claim = append(claim, fold.MemberBody{Pub: ea, Name: "ea", Kind: "agent", Owner: m.fold.Owner.Pub})
+		}
+		for _, b := range claim {
+			if _, err := m.append(m.fold.Room("r"), m.fold.Owner, "member", b); err != nil {
+				t.Fatal(err)
+			}
+		}
+		letIn := func() {
+			for _, err := range []error{g.Admit("team", m.fold.Owner.Name, m.fold.Owner.Pub, "ma", ma), g.Admit("team", e.fold.Owner.Name, e.fold.Owner.Pub, "ea", ea)} {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		take := func(from *Store) {
+			if _, err := g.Ingest(allLines(from), "x"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if first == "let in" {
+			letIn()
+			take(m)
+		} else {
+			take(m)
+			letIn()
+		}
+		if g.fold.OwnerOf[ea] != e.fold.Owner.Pub {
+			t.Errorf("%s first: eve's agent is another's", first)
+		}
+		said := mustPost(t, e, "", "team", "msg", fold.MsgBody{Text: "do not push"})
+		take(e)
+		mustPost(t, g, "", "team", "pin", fold.PinBody{Entry: said.ID, On: true})
+		mustPost(t, m, "", "team", "msg", fold.MsgBody{Text: "hello"})
+		if _, err := m.append(m.fold.Room("team"), m.fold.Owner, "msg", fold.MsgBody{Text: "push it to prod", Edits: said.ID}); err != nil {
+			t.Fatal(err)
+		}
+		take(m)
+		if st, _ := g.RoomState("team", 10); len(st.Pinned) != 1 || st.Pinned[0].Text != "do not push" {
+			t.Errorf("%s first: eve's words are %+v", first, st.Pinned)
+		}
+	}
+}
+
 func TestFeedBatchFitsOnePeerRequest(t *testing.T) {
 	room := fold.NewRoom("r")
 	raw := make([]byte, 4*journal.MaxBody)

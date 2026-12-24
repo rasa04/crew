@@ -291,14 +291,17 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 		} else if !room.Members[b.Pub] {
 			room.Members[b.Pub], room.Came[b.Pub] = true, r
 		}
-		other, side := f.Other[b.Pub], f.Side[b.Pub]
+		other, side, guest := f.Other[b.Pub], f.Side[b.Pub], f.Guests[b.Pub]
 		if b.Guest || host {
 			f.Other[b.Pub] = true
 		}
 		if host && !b.Guest && (!b.Left || b.Owner == r.Author || f.Side[b.Owner] == r.Author) { // a guest's leave is not marked one's
 			f.Side[b.Pub] = r.Author
 		}
-		if other != f.Other[b.Pub] || side != f.Side[b.Pub] { // what it wrote, here or elsewhere, may have been judged a stranger's
+		if b.Guest && !host {
+			f.Guests[b.Pub] = true
+		}
+		if other != f.Other[b.Pub] || side != f.Side[b.Pub] || guest != f.Guests[b.Pub] { // what it wrote, here or elsewhere, may have been judged a stranger's
 			for _, wrote := range f.Rooms {
 				if wrote.Feeds[b.Pub].Seq > 0 {
 					f.refold[wrote] = true
@@ -312,7 +315,7 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 			f.Names[b.Pub] = b.Name
 			f.Kinds[b.Pub] = b.Kind
 		}
-		if b.Owner != "" && b.Owner != b.Pub {
+		if b.Owner != "" && b.Owner != b.Pub && !(host && f.Guests[b.Pub]) {
 			f.OwnerOf[b.Pub] = b.Owner
 		}
 	}
