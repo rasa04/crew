@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -423,5 +424,101 @@ func TestPeopleComeInAsAnAgentIsNamed(t *testing.T) {
 	})
 	if err := <-merged; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A guest is in a room by their agents: with the last of them taken out they go too, and hear nothing more of it; with
+// one still in, they stay.
+func TestAGuestLeavesWithTheirLastAgent(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	key := func(c string) string { return strings.Repeat(c, 64) }
+	for i, bot := range []string{"bobbot", "bobbot2"} {
+		if err := s.Admit("r", "bob", key("b"), bot, key([]string{"c", "d"}[i])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := func() (names string) {
+		for _, k := range []string{"b", "c", "d"} {
+			if s.fold.Room("r").Members[key(k)] {
+				names += k
+			}
+		}
+		return names
+	}
+	for _, c := range []struct {
+		room, name string
+		ok         bool
+		left       string
+	}{{"no-room", "bobbot", false, "bcd"}, {"r", "bob", false, "bcd"}, {"r", "bobbot", true, "bd"}, {"r", "bobbot", false, "bd"}, {"r", "nobody", false, "bd"}, {"r", "bobbot2", true, ""}} {
+		if err := s.Leave(c.room, c.name); (err == nil) != c.ok || in() != c.left {
+			t.Errorf("%s taken out of %s: %v, still in: %q, want %q", c.name, c.room, err, in(), c.left)
+		}
+	}
+	if err := s.Admit("no-room", "bob", key("b"), "bobbot", key("c")); err == nil {
+		t.Error("let into a room there is not")
+	}
+	old := fold.NewRoom(strings.Repeat("1", 32)) // from before a room's id came of its name
+	old.Name, s.fold.Rooms[old.ID] = "legacy", old
+	if err := s.Admit("legacy", "bob", key("b"), "bobbot", key("c")); err == nil {
+		t.Error("let into a room their Crew cannot find by its name")
+	}
+}
+
+// A folder link's reader hears what is said in the folder's rooms, as it is said and on coming back, and in no other.
+func TestAFoldersListenerHearsItsRooms(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	say := func(room string) { mustPost(t, s, "", room, "msg", fold.MsgBody{Text: room}) }
+	for _, r := range []string{"epic", "sub", "deep", "payroll"} {
+		say(r)
+	}
+	for room, head := range map[string]string{"sub": "epic", "deep": "epic/old"} {
+		mustPost(t, s, "", room, "card", fold.CardBody{Fields: map[string]string{"folder": head}})
+	}
+	backlog, sb := s.Subscribe(Filter{Folder: "epic", Guest: true}, 0)
+	defer s.Unsubscribe(sb)
+	for _, r := range []string{"payroll", "deep", "epic"} {
+		say(r)
+	}
+	heard := map[string]int{}
+	for _, v := range backlog {
+		if v.Kind == "msg" {
+			heard[v.Room]++
+		}
+	}
+	for len(sb.C) > 0 {
+		heard[(<-sb.C).Room]++
+	}
+	if want := map[string]int{"epic": 2, "sub": 1, "deep": 2}; !maps.Equal(heard, want) {
+		t.Errorf("heard %v, want %v", heard, want)
+	}
+}
+
+// A holder whose lease ran out on a line hears it once, however many turns come after.
+func TestAHolderHearsOnceThatItsLeaseRanOut(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	at := time.Now()
+	s.now = func() time.Time { return at }
+	for _, n := range []string{"bot", "next", "third"} {
+		s.Join(n)
+		tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "m4", Op: "take", TTL: 60})
+	}
+	told := func(name string) (n int) {
+		for _, v := range s.mailbox[name] {
+			if strings.Contains(string(v.Body), "m4") {
+				n++
+			}
+		}
+		return n
+	}
+	for i, want := range [][3]int{{0, 0, 0}, {1, 1, 0}, {1, 1, 1}} {
+		s.mu.Lock()
+		s.settle("m4")
+		end := s.fold.TurnOf("m4", at.UnixMilli()).End
+		if got := [3]int{told("bot"), told("next"), told("third")}; got != want {
+			t.Errorf("step %d: told %v, want %v", i, got, want)
+		}
+		s.mu.Unlock()
+		at = time.UnixMilli(end + 1000)
 	}
 }
