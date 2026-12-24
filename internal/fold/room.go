@@ -19,10 +19,11 @@ import (
 // order, its room and whom it is to.
 type Rec struct {
 	journal.Line
-	Pos  uint64
-	Room *Room
-	To   []string
-	Via  string // peer that delivered it; empty when written here
+	Pos   uint64
+	Room  *Room
+	To    []string
+	Via   string // peer that delivered it; empty when written here
+	Plain bool   // its body is as its kind has it (Legible): a page reads the same entries over and over
 }
 
 // FeedHead is where an author's feed in a room stands, with its entries.

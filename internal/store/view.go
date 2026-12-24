@@ -155,7 +155,14 @@ func (s *Store) Card(room, k string) string {
 }
 
 func (s *Store) view(r *fold.Rec) View {
-	v := View{Pos: r.Pos, ID: r.ID, Room: r.Room.Name, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Body: fold.Legible(r.Kind, r.Body), Raw: r.Raw, via: r.Via}
+	v := View{Pos: r.Pos, ID: r.ID, Room: r.Room.Name, From: s.fold.Name(r.Author), Kind: r.Kind, TS: r.TS, Body: r.Body, Raw: r.Raw, via: r.Via}
+	if !r.Plain {
+		if body := fold.Legible(r.Kind, r.Body); bytes.Equal(body, r.Body) {
+			r.Plain = true // the line's own bytes, not a copy of them
+		} else {
+			v.Body = body
+		}
+	}
 	var b fold.AnswerBody
 	if r.Kind == "answer" && json.Unmarshal(r.Body, &b) == nil {
 		if a := r.Room.Asks[b.Ask]; a != nil {

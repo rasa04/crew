@@ -7,7 +7,6 @@
 package fold
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -148,9 +147,6 @@ func Legible(kind string, raw json.RawMessage) json.RawMessage {
 		}
 	}
 	out, _ := json.Marshal(b)
-	if bytes.Equal(out, raw) {
-		return raw // the line's own bytes, not a copy of them
-	}
 	return out
 }
 
