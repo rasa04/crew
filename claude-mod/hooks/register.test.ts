@@ -914,13 +914,25 @@ test('what the daemon did not take of the harness is told again with the next na
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('config.list', () => ({ value: [{ key: 'model', label: 'Model', value: 'opus', type: 'enum', options: ['default', 'opus'], source: 'claude-code' }] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { tokens: 0, window: 1000000, percent: 0 }, rateLimits: {}, cost: { usd: 0 } } }))
-  on('process.run', (_$, e) => ({ value: { exitCode: e.argv[1] === 'harness' && e.argv.length > 2 && ++told === 1 ? 1 : 0, stdout: '', stderr: '' } }))
+  on('tool.list', () => ({ value: [] }))
+  on('tool.offer', () => ({ isOffered: true }))
+  on('tool.call', { tool: 'Read' }, () => ({ result: {} }))
+  on('process.run', (_$, e) => {
+    if (e.argv[1] === 'harness' && e.argv.length > 2 && ++told === 3) throw new Error('timed out') // a daemon that is silent
+    return { value: { exitCode: told === 1 ? 1 : 0, stdout: '', stderr: '' } }
+  })
   on('process.spawn', spawnWatch(async function* () { await open() }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await until(() => told === 1)
   await new Promise(resolve => setTimeout(resolve, 50))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'eva' })
   await until(() => told === 2)
+  for (const tool of ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Skill', 'WebFetch']) await $.tool.offer({ tool, provider: { plugin: 'engine', tier: 'core' }, agentId: 'ag1', subagentType: 'crew-agent-tester' })
+  await $.tool.call({ tool: 'Read', file_path: '/x', agentId: 'ag1' })
+  await until(() => told === 3)
+  await new Promise(resolve => setTimeout(resolve, 50))
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'ira' })
+  await until(() => told === 4)
 })
 
 test('a crew subagent the session does not hear gets its kind as its role and is heard from then on; a helper is not', async ($, on) => {

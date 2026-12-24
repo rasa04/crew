@@ -98,7 +98,6 @@ type Mod = {
   watching: string[]
   self?: string // the session's own name: the first the main loop joined as
   told?: boolean // the daemon has heard what this harness offers agents
-  telling?: Promise<void> // the telling under way, the next goes after it
   // Agent id → the tools the engine offered its loop so far, under its role; 'done' once it made a call: what it is
   // asked about after is the tool of each call, not its pool.
   offered: Map<string, { role: string; tools: Set<string> } | 'done'>
@@ -125,7 +124,6 @@ type Mod = {
   // once ready: a type registered is dispatched from the next turn on.
   copies: Map<string, { agent: string; window: number; ready: boolean }>
   beats: Map<string, { on: boolean; at: number; of?: string }> // name → what the daemon was last told of its work, and by whose transcript, once it heard
-  reports: Map<string, Promise<unknown>> // agent id ('' the session's own loop), and «name …» → its last busy report, the next goes after it (working)
   asked: Map<string, Answer> // the words of a crew command → what it printed last (ask)
   roles: Map<string, string> // name → the role it was started in, till the daemon has one for it (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
@@ -140,8 +138,7 @@ type Mod = {
   cut: Map<string, number[]> // agent id → when this mod stopped it for an urgent message (pinch): the notices of these stops are no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   untold: { text: string; told: () => void }[] // prompts the engine refused (tell), for the next that enters
-  flushed: Promise<void> // the last flush, the next goes after it
-  turns: Map<string, Promise<unknown>> // name → the last thing done to its subagent (inTurn)
+  turns: Map<string, Promise<void>> // what goes one after another, by key → the last of it under way (inTurn)
 }
 
 // warn says in the status line, once a load of the module, what the mod goes
@@ -278,10 +275,10 @@ async function ownerOf($: EngineInterface, m: Mod, agentId: string | undefined):
 // end came, and so do one name's, its helpers' among them: an end overtaking
 // a slow step's report left it at work for ten minutes after its turn.
 function working($: EngineInterface, m: Mod, step: string | undefined, on: boolean): Promise<void> {
-  return inTurn(m.reports, step ?? '', async () => {
+  return inTurn(m, `step ${step ?? ''}`, async () => {
     const agentId = await ownerOf($, m, step)
     const name = await nameOf($, m, agentId)
-    if (name !== undefined && m.watching.includes(name)) await inTurn(m.reports, `name ${name}`, () => report($, m, name, agentId, step, on))
+    if (name !== undefined && m.watching.includes(name)) await inTurn(m, `busy ${name}`, () => report($, m, name, agentId, step, on))
   }).catch(() => {})
 }
 
@@ -535,11 +532,12 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
   }
 }
 
-// inTurn: what is done to name's subagent goes one after another, as two at once would start two successors; the
-// other names' go on meanwhile: one gone from the list is waited for seconds (woke), and held up every agent's events.
-function inTurn<T>(turns: Map<string, Promise<unknown>>, name: string, act: () => Promise<T>): Promise<T> {
-  const turn = (turns.get(name) ?? Promise.resolve()).then(act)
-  turns.set(name, turn.catch(() => {}))
+// inTurn: what goes under one key goes one after another: what is done to a name's subagent («hand …»: two at once would
+// start two successors), while the other names' goes on — one gone from the list is waited for seconds (woke).
+function inTurn<T>(m: Mod, key: string, act: () => Promise<T>): Promise<T> {
+  const turn = (m.turns.get(key) ?? Promise.resolve()).then(act)
+  const last: Promise<void> = turn.then(() => {}, () => {}).then(() => { if (m.turns.get(key) === last) m.turns.delete(key) })
+  m.turns.set(key, last)
   return turn
 }
 
@@ -561,7 +559,7 @@ async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (s === undefined) throw new Error('no agent runs under that name here')
   for (let done = false; !done;) {
     while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
-    done = await inTurn(m.turns, name, async () => {
+    done = await inTurn(m, `hand ${name}`, async () => {
       const list = await $.agent.list()
       if (atWork(list, s.id)) return false
       if (!m.retired.has(s.id) && !await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')) throw new Error('no successor of it would start')
@@ -699,7 +697,6 @@ const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] // TurnStepInput.effor
 const AGENT_WINDOW = [100_000, 1_000_000] // what an agent spec's autoCompactWindow takes
 async function tellHarness($: EngineInterface, m: Mod) {
   if (m.told) return
-  m.told = true
   const models = ((await $.config.list()).find(r => r.key === 'model')?.options ?? []).filter(o => o !== 'default')
   const window = await $.session.usage().then(u => Math.min(AGENT_WINDOW[1], u.context.window || AGENT_WINDOW[1]), () => AGENT_WINDOW[1])
   // Its tools, for the page to switch off by role, each with what it does in its own first words: on stdin, too many for arguments.
@@ -719,7 +716,7 @@ async function tellHarness($: EngineInterface, m: Mod) {
     if (found || got.length > 0) roles[role] = { ...(found ? { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) } : {}), ...(got.length > 0 ? { got } : {}) }
   }
   const { exitCode } = models.length === 0 ? { exitCode: 0 } : await $.process.run(['crew', 'harness', 'claude-code', `models=${models.join(',')}`, `efforts=${EFFORTS.join(',')}`, `min=${AGENT_WINDOW[0]}`, `max=${window}`, ...(some ? ['tools=-'] : [])], some ? { stdin: JSON.stringify({ about, roles }) } : undefined)
-  m.told = exitCode === 0 // else the next name joined tells it
+  m.told = exitCode === 0 // else, or failing on the way, the next name joined tells it
 }
 
 // FULL: the fewest tools a loop is asked about as it starts — a Crew agent has Crew's own and a few more. Fewer
@@ -742,8 +739,7 @@ async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: S
   const got = [...[...o.tools].filter(t => !PLUMBING.has(t) && !whole.includes(SERVER.exec(t)?.[0] ?? '')), ...whole.map(s => `${s}*`)].sort()
   if (got.join() === m.got.get(o.role)?.join()) return
   m.got.set(o.role, got)
-  m.telling = (m.telling ?? Promise.resolve()).then(() => { m.told = false; return tellHarness($, m) }).catch(() => {})
-  await m.telling
+  await inTurn(m, 'harness', () => { m.told = false; return tellHarness($, m) })
 }
 
 // Prefs: what the page set for subagents under Crew names (crew agents): the model and effort, a role's own in place
@@ -866,7 +862,7 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
     m.pending.set(line, names.set(name, [...(names.get(name) ?? []), at]))
   }
   m.gathering ??= $.clock.after(GATHER_MS, () => {
-    m.flushed = m.flushed.then(() => flush($, m)).catch(() => {})
+    void inTurn(m, 'flush', () => flush($, m)).catch(() => {})
   })
 }
 
@@ -922,7 +918,7 @@ async function flush($: EngineInterface, m: Mod) {
     lines.splice(i, 1)
   }
   const taken = new Set<string>(), tried = new Set<string>() // agents whose subagent took their events; those that had their try
-  const hands = [...perAgent].map(([agent, got]) => inTurn(m.turns, agent, async () => {
+  const hands = [...perAgent].map(([agent, got]) => inTurn(m, `hand ${agent}`, async () => {
     const cut = got.some(l => urgent(l, boss)) && await pinch($, m, agent)
     if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) {
       taken.add(agent)
@@ -984,7 +980,7 @@ const BATCH_MS = 50
 function listen($: EngineInterface, m: Mod, name: string) {
   if (m.watching.includes(name)) return
   m.watching.push(name)
-  void tellHarness($, m).catch(() => { m.told = false })
+  if (!m.turns.has('harness')) void inTurn(m, 'harness', () => tellHarness($, m)).catch(() => {})
   void knownContext($, m, name).catch(() => {})
   void personOf($, m, name)
   m.batch.push(name)
@@ -1116,7 +1112,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
