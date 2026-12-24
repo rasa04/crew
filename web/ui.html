@@ -3076,6 +3076,20 @@ function renderInbox() {
   const badge = `<circle cx='45' cy='19' r='19' fill='#e5484d' stroke='#1f1c28' stroke-width='4'/><text x='45' y='${n > 9 ? 27 : 29}' font-family='system-ui,sans-serif' font-size='${n > 9 ? 21 : 28}' font-weight='700' fill='#fff' text-anchor='middle'>${n > 9 ? '9+' : n}</text>`;
   const href = n ? ICON.replace(/%3C\/svg%3E$/, encodeURIComponent(badge) + '%3C/svg%3E') : ICON;
   if (favicon.getAttribute('href') !== href) favicon.setAttribute('href', href);
+  takeNotices().catch(() => {});
+}
+// takeNotices: what was answered elsewhere waits no more: its notification goes from this device, once a page is open here.
+let noticesKey = '';
+async function takeNotices() {
+  if (SHARED || !roomsDrawn || !busyKey) return; // the questions and the prompts, both read
+  const waits = new Set(inbox.map(a => 'ask:' + a.id)), key = [...waits, ...Object.keys(asking)].join();
+  if (key === noticesKey) return;
+  noticesKey = key;
+  const reg = await navigator.serviceWorker?.getRegistration('/');
+  for (const n of await reg?.getNotifications() || []) {
+    const [kind, who] = n.tag.split(':');
+    if (kind === 'ask' && !waits.has(n.tag) || kind === 'perm' && !asking[who]) n.close();
+  }
 }
 
 // View preferences of this browser: the order rooms were dragged into and

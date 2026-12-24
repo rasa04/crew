@@ -2135,7 +2135,7 @@ async function phone(c, {key = '', may = 'granted'} = {}) {
         sessionStorage.sub = k;
         return sub();
       },
-    }, reg = {pushManager};
+    }, shown = () => JSON.parse(sessionStorage.shown || '[]'), reg = {pushManager, getNotifications: async () => shown().map(tag => ({tag, close() { sessionStorage.shown = JSON.stringify(shown().filter(x => x !== tag)); }}))};
     Object.defineProperty(navigator, 'serviceWorker', {value: {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg), addEventListener() {}}});
     Object.defineProperty(window, 'PushManager', {value: function () {}, configurable: true});
     Object.defineProperty(window, 'Notification', {value: {get permission() { return sessionStorage.may; }, requestPermission: async () => sessionStorage.may}});
@@ -2214,4 +2214,22 @@ test('a notification opens its very message: in the page that is open, what is t
   await page.goto(d.url + '/two?at=' + reply.id);
   await page.locator('#threadLog').getByText('said in the thread').waitFor();
   assert.deepEqual([await page.evaluate(() => location.search), page.errors], ['', []]);
+});
+
+test('what was answered elsewhere is gone from this device\'s notifications once Crew is open here', async t => {
+  const c = await crew(t), {d, page, until} = c;
+  await phone(c);
+  const ask = d.say('two', 'bob', 'ask', {text: 'go?', to: ['me']});
+  d.asks = [{id: ask.id, room: 'two', from: 'bob', to: ['me'], text: 'go?', ts: ask.ts}];
+  const busy = asking => { d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking}); }, shown = () => page.evaluate(() => JSON.parse(sessionStorage.shown));
+  busy({ann: {text: '$ make', at: 1}});
+  await page.evaluate(id => { sessionStorage.shown = JSON.stringify(['ask:' + id, 'ask:gone', 'perm:ann:1', 'perm:bob:1', 'msg:1', 'on']); }, ask.id);
+  await page.reload();
+  await until(async () => (await shown()).length < 5, 'the answered ones gone');
+  assert.deepEqual(await shown(), ['ask:' + ask.id, 'perm:ann:1', 'msg:1', 'on']);
+  d.asks = [];
+  busy({});
+  d.say('two', 'me', 'answer', {ask: ask.id, text: 'yes'}); // answered on another device while this page stands
+  await until(async () => (await shown()).length < 3, 'the rest');
+  assert.deepEqual(await shown(), ['msg:1', 'on']);
 });
