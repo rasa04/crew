@@ -589,6 +589,25 @@ test('the button to reply to picked words stays as other words come', async t =>
   assert.ok(await page.locator('#quoteBtn').isVisible());
 });
 
+// The box of the thread took the keys, and Enter, which goes to the next find, went nowhere from there on.
+for (const width of [1300, 390]) test('the search goes on through a thread, its words lit there, ' + width + ' wide', async t => {
+  const {d, page, until, go} = await crew(t, {viewport: {width, height: 850}});
+  const [root] = d.rooms.one, said = [];
+  for (let i = 0; i < 40; i++) said.push(entry('one', 'ann', 'msg', {text: i === 5 ? 'a needle in the thread' : 'line ' + i, thread: root.id}));
+  d.rooms.one.push(entry('one', 'bob', 'msg', {text: 'a needle in the feed'}), ...said);
+  d.on['/api/search'] = () => [said[5], d.rooms.one[1]].map(({id}) => ({id, at: id, depth: 1}));
+  await go('two', 'second words');
+  await go('one', 'first words');
+  await page.locator('#searchBtn').click();
+  await page.keyboard.type('needle');
+  const lit = () => page.evaluate(() => { const r = [...CSS.highlights?.get('findOn') || []][0], b = r?.getBoundingClientRect(), p = r?.startContainer.parentElement.closest('ol, ul')?.getBoundingClientRect(); return r ? [r.startContainer.data, b.top >= p.top && b.bottom <= p.bottom] : []; });
+  await until(async () => (await lit())[1], 'the thread open at the find');
+  assert.deepEqual(await lit(), ['a needle in the thread', true]);
+  await page.keyboard.press('Enter');
+  await until(async () => (await lit())[0] === 'a needle in the feed', 'on to the feed');
+  assert.equal(await page.locator('#threadPane').isVisible(), width > 1100); // on a phone it would lie over the find
+});
+
 // A message out of sight stands as a guess at its height: the way to a find ran by the guesses and ended off the screen.
 test('a jump to a find lands on it', async t => {
   const {d, page, until, go} = await crew(t, {reducedMotion: 'no-preference'});

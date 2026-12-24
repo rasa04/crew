@@ -8340,7 +8340,7 @@ $('#archiveBtn').onclick = async () => {
 };
 // Search: the room's whole history, asked of the daemon; the newest find first, Enter goes further back, and the
 // feed reads back as far as a find stands. Every place the words stand in the feed is lit, the one gone to more.
-let finds = [], findAt = -1, findQ = '', findTimer;
+let finds = [], findAt = -1, findQ = '', findTimer, findThread = ''; // the thread a find opened
 $('#searchBtn').onclick = () => {
   if (headMode === 'search') return unmode();
   const q = el('input', 'findQ'), n = el('span', 'findN hint'), step = (k, d, label) => {
@@ -8372,6 +8372,7 @@ function findCount() {
   const n = $('#headMode .findN');
   if (n) n.textContent = !findQ ? '' : finds.length ? `${findAt + 1} / ${finds.length}` : T.notFound;
 }
+const findIn = (box, f) => box.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || box.querySelector(`li[data-id="${CSS.escape(f.id)}"]`);
 async function goFind(i) {
   if (!finds.length) return;
   findAt = Math.max(0, Math.min(finds.length - 1, i));
@@ -8382,22 +8383,28 @@ async function goFind(i) {
     await loadRoom();
     if (f !== finds[findAt]) return; // on to another find, or out of the search
   }
-  const li = log.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || log.querySelector(`li[data-id="${CSS.escape(f.id)}"]`);
-  lightFinds();
-  if (!li) return openThread(f.id); // said in a thread: there
+  let li = findIn(log, f);
+  if (li) {
+    if (findThread && threadOf === findThread && matchMedia('(max-width: 1100px)').matches) closeThread(); // it lies over the feed there
+  } else { // said in a thread: there, the keys left in the search, whose Enter goes on
+    await openThread(f.id, false);
+    if (f !== finds[findAt]) return;
+    findThread = threadOf;
+    li = findIn($('#threadLog'), f);
+    if (!li) return lightFinds();
+  }
   const cut = li.querySelector('.text.cut:not(.open)'); // the words may stand past its fold
   if (cut) [cut.classList.add('open'), cut.nextElementSibling.textContent = T.quoteLess, cutsOpen.add(cutKey(cut))];
   lightFinds();
   paneTo(CSS.highlights?.get('findOn')?.values().next().value?.startContainer.parentElement || li, {smooth: !still()});
 }
-// lightFinds marks the words searched for wherever they stand in the feed, those in the find gone to apart.
+// lightFinds marks the words searched for wherever they stand in the feed and in the thread open, those in the find gone to apart.
 function lightFinds() {
   if (!CSS.highlights) return;
   if (!findQ || headMode !== 'search') { CSS.highlights.delete('find'); CSS.highlights.delete('findOn'); return; }
   const want = new RegExp(reEsc(findQ), 'giu'), all = [], on = [], f = finds[findAt]; // on the text as it stands: a lower-cased «İ» is two letters, and the places after it were past the text's end
-  const cur = f && (log.querySelector(`li[data-id="${CSS.escape(f.at)}"]`) || log.querySelector(`li[data-id="${CSS.escape(f.id)}"]`));
-  const walk = document.createTreeWalker(log, NodeFilter.SHOW_TEXT);
-  for (let n; (n = walk.nextNode());) {
+  const cur = f && (findIn(log, f) || findIn($('#threadLog'), f));
+  for (const box of [log, $('#threadLog')]) for (let n, walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); (n = walk.nextNode());) {
     for (const m of n.data.matchAll(want)) {
       const r = new Range();
       r.setStart(n, m.index);
@@ -8412,7 +8419,7 @@ function endSearch() {
   clearTimeout(findTimer);
   finds = [];
   findAt = -1;
-  findQ = '';
+  findQ = findThread = '';
   CSS.highlights?.delete('find');
   CSS.highlights?.delete('findOn');
 }
@@ -8424,7 +8431,7 @@ let threadFeed = null; // its drawing, to add what comes after: {sig, ids, draw}
 let threadAnswering = null; // {id, from}: the thread's question its box answers, picked there as over the room's box
 let threadBack = null; // opened by a key from the feed: gives the keyboard back to where it was
 // openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
-async function openThread(id) {
+async function openThread(id, keys = true) { // keys: its box takes the keyboard
   if (!id) return;
   const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
@@ -8447,7 +8454,7 @@ async function openThread(id) {
   await drawThread(true);
   if (other && !still()) $('#threadLog').animate([{opacity: 0, transform: 'translateY(10px)'}, {opacity: 1, transform: 'none'}], how);
   use(threadBox); // its folded box shows only once its side is in hand: nothing hidden takes the focus
-  threadBox.text.focus({preventScroll: true});
+  if (keys) threadBox.text.focus({preventScroll: true});
 }
 { // the thread's edge: dragged, its width follows the pointer and is kept; a double click puts it back
   const grip = $('#threadGrip'), set = w => w ? document.body.style.setProperty('--thread-w', w + 'px') : document.body.style.removeProperty('--thread-w');
