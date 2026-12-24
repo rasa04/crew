@@ -361,6 +361,15 @@ func (d *Daemon) dropAgent(name string) (map[string]fold.Person, error) {
 	if err := d.Store.Drop(name); err != nil {
 		return nil, err
 	}
+	var mute []string
+	for _, lp := range d.loops.List() {
+		if slices.Contains(lp.To, name) && !slices.ContainsFunc(lp.To, func(n string) bool { return !d.Store.Removed(n) }) {
+			mute = append(mute, lp.Name+" ("+lp.Room+")")
+		}
+	}
+	if slices.Sort(mute); len(mute) > 0 {
+		tellOrchestrator(d.Store, name+" удалён, а лупы говорят только ему, и их отчёты больше никого не будят: "+strings.Join(mute, ", ")+". Останови (crew loop stop) или заведи заново с --to другому.")
+	}
 	empty := ""
 	return fold.SetPerson(d.Dir, name, &empty, &empty, &empty, &empty)
 }

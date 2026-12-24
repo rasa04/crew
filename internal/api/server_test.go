@@ -1023,6 +1023,28 @@ func TestDropByOrchestratorOrHuman(t *testing.T) {
 	}
 }
 
+// A loop that reports to a removed agent alone goes on for days and wakes nobody: the orchestrator hears of it.
+func TestDropTellsOfLoopsLeftWithNobodyToTell(t *testing.T) {
+	d, c := startTest(t)
+	for _, n := range []string{"orchestrator", "eva", "ivan"} {
+		if _, err := d.Store.Join(n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storetest.MustPost(t, d.Store, "", "ops", "card", fold.CardBody{Fields: map[string]string{"responsible": "orchestrator"}})
+	for name, to := range map[string][]string{"ci": {"eva"}, "both": {"eva", "ivan"}, "other": {"ivan"}} {
+		if err := c.Post("/api/loop", loop.Loop{Name: name, Room: "r", To: to, Every: time.Hour, Cmd: []string{"git", "--version"}}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Post("/api/drop", map[string]any{"name": "eva"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if text := storetest.Texts(d.Store, "ops"); !strings.Contains(text, "ci (r)") || strings.Contains(text, "both") || strings.Contains(text, "other") {
+		t.Fatalf("told: %s", text)
+	}
+}
+
 // goneConn: a connection whose other end is gone: a short write still fits the buffer, sending it fails.
 type goneConn struct{ *httptest.ResponseRecorder }
 
