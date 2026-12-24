@@ -8,6 +8,7 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/gob"
 	"encoding/json"
@@ -148,25 +149,15 @@ func (sp *Spend) save() error {
 	if sp.file == "" || !sp.dirty {
 		return nil
 	}
-	tmp := sp.file + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
+	var b bytes.Buffer
+	if err := gob.NewEncoder(&b).Encode(spentSaved{spentVersion, sp.files}); err != nil {
 		return err
 	}
-	w := bufio.NewWriter(f)
-	err = gob.NewEncoder(w).Encode(spentSaved{spentVersion, sp.files})
-	if err == nil {
-		err = w.Flush()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(tmp)
+	if err := platform.WriteFile(sp.file, b.Bytes()); err != nil {
 		return err
 	}
 	sp.dirty, sp.saved = false, time.Now()
-	return platform.Replace(tmp, sp.file)
+	return nil
 }
 
 // leads: what Spent reads of the store, the rooms its agents lead and who

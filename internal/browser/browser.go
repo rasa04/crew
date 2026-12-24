@@ -6,6 +6,7 @@ package browser
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	_ "embed"
 	"errors"
@@ -67,7 +68,7 @@ func Cmd(home string, args []string) error {
 			rest = append(rest, args[i])
 		}
 	}
-	name = cmp(name, platform.Getenv("AS"), "human")
+	name = cmp.Or(name, platform.Getenv("AS"), "human")
 	if !nameRe.MatchString(name) {
 		return fmt.Errorf("browser profile %q: letters, digits, - and _, no - first", name)
 	}
@@ -116,15 +117,6 @@ const Usage = `crew browser — a headless browser of Playwright's for agents, o
   crew browser cookies JAR          a curl cookie jar into the browser
   crew browser run [--dry] 'nav URL; click text=Save until .done; shot a.png'   steps in one call, stops at the first that fails
 T: a CSS selector or text=Words. Any Playwright script reaches the browser at http://127.0.0.1:PORT (connectOverCDP).`
-
-func cmp(s ...string) string {
-	for _, x := range s {
-		if x != "" {
-			return x
-		}
-	}
-	return ""
-}
 
 // alive: the port of the profile's browser if it answers: that very browser, by the id it wrote after its port. A port
 // left in the file by a machine switched off may be another profile's browser by now, with another agent's logins.
@@ -197,7 +189,7 @@ func Up(home, name, port string) (int, error) {
 	if log != nil {
 		defer log.Close()
 	}
-	if _, err := platform.StartDetached(exe, []string{"browser", "host", cmp(port, "0"), "--profile", name}, dir, log); err != nil {
+	if _, err := platform.StartDetached(exe, []string{"browser", "host", cmp.Or(port, "0"), "--profile", name}, dir, log); err != nil {
 		return 0, err
 	}
 	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {

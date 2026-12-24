@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -190,7 +189,7 @@ func modelsIn(dirs []string, now time.Time) (map[string]string, []string) {
 			if _, ok := recent(p); !ok {
 				continue
 			}
-			for _, m := range modelID.FindAllSubmatch(tail(p, 64<<10), -1) {
+			for _, m := range modelID.FindAllSubmatch(tailOf(p, 64<<10), -1) {
 				ids[string(m[1])] = true
 			}
 		}
@@ -205,25 +204,11 @@ func modelsIn(dirs []string, now time.Time) (map[string]string, []string) {
 	return resolved, slices.Sorted(maps.Keys(ids))
 }
 
-// tail: the last n bytes of a file.
-func tail(path string, n int64) []byte {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
-	if fi, err := f.Stat(); err == nil && fi.Size() > n {
-		f.Seek(-n, io.SeekEnd)
-	}
-	b, _ := io.ReadAll(io.LimitReader(f, n))
-	return b
-}
-
 // lastModel: the model of a transcript's last reply, not its first: an agent resumed after a harness update answers
 // on the new one. "" when it has none yet (an error's reply names no model).
 func lastModel(path string) string {
 	id := ""
-	for line := range bytes.Lines(tail(path, 1<<20)) {
+	for line := range bytes.Lines(tailOf(path, 1<<20)) {
 		var rec struct {
 			Message struct {
 				Model string `json:"model"`

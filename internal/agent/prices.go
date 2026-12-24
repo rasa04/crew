@@ -128,10 +128,7 @@ func fetchPrices() {
 	if err != nil || resp.StatusCode != http.StatusOK || len(parsePrices(b)) == 0 {
 		return
 	}
-	tmp := pricesPath() + ".tmp"
-	if os.WriteFile(tmp, b, 0o644) == nil {
-		platform.Replace(tmp, pricesPath())
-	}
+	platform.WriteFile(pricesPath(), b)
 }
 
 var dated = regexp.MustCompile(`-\d{8}$`)
