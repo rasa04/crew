@@ -35,8 +35,8 @@ var entryID = regexp.MustCompile(`[0-9a-f]{64}`)
 // always an error: the peer needs another round, for what is said again. lines are the peer's from f's on.
 // In the arrival order what is said again keeps its place, for a cursor past it has read it, and what came back is new
 // here and goes last: the other way round an agent that was away never heard it, and heard the rest twice.
-// ponytail: said again, an entry has another id, which later ones of its feed follow; an answer or a thread's reply to
-// it in another feed, said before this, does not.
+// ponytail: said again, an entry has another id, which later ones of its feed follow, and the person's words that name
+// an agent's; an agent's reply in a thread of the person's, or of another agent's, may not.
 func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, error) {
 	path, head, key := s.feedPath(f.room.ID, f.author), f.room.Feeds[f.author], s.keys[f.author]
 	if s.closed {
@@ -44,7 +44,18 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 	}
 	// Two peers that hold two ways would have it go from one to the other for good: the first one's stands, a device of
 	// this person's over a guest, who may be behind.
-	if by, ok := s.rejoined[path]; ok && by != via && (s.fold.Devices[by] || !s.fold.Devices[via]) {
+	by, met := s.rejoined[path]
+	if by != "" && by != via && (s.fold.Devices[by] || !s.fold.Devices[via]) {
+		return nil, f
+	}
+	if s.rejoined == nil {
+		s.rejoined = map[string]string{}
+	}
+	// The person's answers and threads name what their agents said: the agents' feeds go first, and this one the next
+	// round, for its words to name theirs as they are said again.
+	if !met && f.author == s.fold.Owner.Pub && slices.ContainsFunc(slices.Collect(maps.Keys(f.room.Feeds)), func(a string) bool { return a != f.author && s.keys[a] != nil }) {
+		s.rejoined[path] = ""
+		s.doubtLocked(via, path)
 		return nil, f
 	}
 	both := f.seq - 1 // the entries on both ways
@@ -53,7 +64,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		last.ID = head.Recs[both-1].ID
 	}
 	var recs []*fold.Rec
-	lamport := s.lamport
+	lamport, clock := s.lamport, uint64(0) // the clock here, and of the last entry of the feed
 	theirs := map[string][]*fold.Rec{}
 	same := func(e journal.Entry) string { return fmt.Sprintf("%d %s %s", e.TS, e.Kind, e.Body) }
 	for _, b := range lines {
@@ -66,12 +77,19 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		l.Share()
 		r := &fold.Rec{Line: l, Room: f.room, Via: via}
 		recs, theirs[same(l.Entry)] = append(recs, r), append(theirs[same(l.Entry)], r)
-		lamport, last = max(lamport, l.Lamport), journal.Head{Seq: l.Seq, ID: l.ID}
+		lamport, clock, last = max(lamport, l.Lamport), l.Lamport, journal.Head{Seq: l.Seq, ID: l.ID}
 	}
 	if len(recs) == 0 { // they parted before this entry: the peer is to bring the whole feed (HeadsFor)
 		s.doubtLocked(via, path)
 		return nil, f
 	}
+	// All that is said again, in every feed, moves on by one number: a question still comes before its answer, and of two
+	// that wrote a card's field the last one's stands. A thousand, for what others said just before this feed's first.
+	again := s.again
+	if again.until == 0 {
+		again.until, again.by = lamport, lamport+1000-head.Recs[both].Lamport
+	}
+	lamport = max(lamport, again.until+again.by)
 	moved := maps.Clone(s.moved)
 	if moved == nil {
 		moved = map[string]string{}
@@ -85,14 +103,18 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 			theirs[k] = theirs[k][1:]
 			continue
 		}
-		lamport++
+		at := r.Lamport
+		if at <= again.until {
+			at += again.by
+		}
+		clock = max(at, clock+1)
 		body := entryID.ReplaceAllFunc(r.Body, func(id []byte) []byte {
 			if to := moved[string(id)]; to != "" {
 				return []byte(to)
 			}
 			return id
 		})
-		l, err := signed(journal.Entry{V: 1, Room: f.room.ID, Author: f.author, Seq: last.Seq + 1, Prev: last.ID, Lamport: lamport, TS: r.TS, Kind: r.Kind, Body: body}, key)
+		l, err := signed(journal.Entry{V: 1, Room: f.room.ID, Author: f.author, Seq: last.Seq + 1, Prev: last.ID, Lamport: clock, TS: r.TS, Kind: r.Kind, Body: body}, key)
 		if err != nil {
 			return nil, err
 		}
@@ -135,10 +157,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		}
 		return 1
 	})
-	s.lamport, s.moved = lamport, moved
-	if s.rejoined == nil {
-		s.rejoined = map[string]string{}
-	}
+	s.lamport, s.again, s.moved = max(lamport, clock), again, moved
 	s.rejoined[path] = via
 	log.Printf("feed %s: %s had %d entries this device lost, as one put back from an older copy does: they are back, and the %d said here since follow them", path, journal.Short(via), len(back), len(recs)-len(back))
 	return back, fmt.Errorf("feed %s/%s had gone two ways and is one again: another round brings the rest", f.room.ID, journal.Short(f.author))

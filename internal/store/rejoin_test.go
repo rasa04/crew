@@ -180,3 +180,75 @@ func TestRejoinedWordsAreHeardOnce(t *testing.T) {
 		}
 	}
 }
+
+// What two said since the copy goes on as it went: a question answered stays answered, a reply is in its thread, and a
+// card's field holds what was written last, whichever feed is made one again first.
+func TestWhatWasSaidSinceTheCopyKeepsItsOrder(t *testing.T) {
+	for _, first := range []string{"alice", "bot"} {
+		t.Run(first+" first", func(t *testing.T) {
+			dir, old := t.TempDir(), t.TempDir()
+			mac, pc := openTest(t, dir), openTest(t, t.TempDir())
+			mac.Join("bot")
+			mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
+			mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot before"})
+			if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+				t.Fatal(err)
+			}
+			mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot lost"})
+			mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "lost"})
+			if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+				t.Fatal(err)
+			}
+
+			mac = openTest(t, old)
+			mac.fold.Devices["pc"] = true
+			said := mustPost(t, mac, "bot", "r", "msg", fold.MsgBody{Text: "bot new"})
+			ask := mustPost(t, mac, "bot", "r", "ask", fold.AskBody{Text: "yes?", To: []string{"alice"}})
+			mustPost(t, mac, "", "r", "card", fold.CardBody{Fields: map[string]string{"note": "1", "todo": "2"}})
+			mustPost(t, mac, "bot", "r", "card", fold.CardBody{Fields: map[string]string{"note": "2"}})
+			mustPost(t, mac, "", "r", "answer", fold.AnswerBody{Ask: ask.ID, Text: "yes"})
+			mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "in the thread", Thread: said.ID})
+			mustPost(t, mac, "", "r", "card", fold.CardBody{Fields: map[string]string{"topic": "since"}})
+			heads := pc.Heads()[journal.RoomID("r")]
+			for round := 0; ; round++ { // as the peer brings them, feed by feed
+				if round > 3 {
+					t.Fatal("the feeds do not come to one")
+				}
+				told, _ := mac.HeadsFor("pc")
+				failed := false
+				for _, a := range []string{first, map[string]string{"alice": "bot", "bot": "alice"}[first]} {
+					pub := mac.fold.PubOf(a)
+					if told := told[journal.RoomID("r")][pub]; told < heads[pub] {
+						_, err := mac.Ingest(pc.FeedAfter(journal.RoomID("r"), pub, told, 1000), "pc")
+						failed = failed || err != nil
+					}
+				}
+				if !failed {
+					break
+				}
+			}
+			if got := texts(mac, "r"); !strings.Contains(got, ":lost") || !strings.Contains(got, "bot lost") {
+				t.Fatalf("what was lost is not back: %s", got)
+			}
+			if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+				t.Fatal(err)
+			}
+			for name, s := range map[string]*Store{"the mac": mac, "the other device": pc, "the mac after a restart": openTest(t, old)} {
+				st, err := s.RoomState("r", 100)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(st.Asks) > 0 {
+					t.Errorf("%s: the question answered is open again", name)
+				}
+				if st.Card["note"] != "2" {
+					t.Errorf("%s: the card's note is %q, not the last written", name, st.Card["note"])
+				}
+				id := st.Entries[slices.IndexFunc(st.Entries, func(v View) bool { return strings.Contains(string(v.Body), "bot new") })].ID
+				if vs, _ := s.Thread("r", id); len(vs) != 2 {
+					t.Errorf("%s: the thread has %d entries, not the message and its reply", name, len(vs))
+				}
+			}
+		})
+	}
+}
