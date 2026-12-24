@@ -158,7 +158,7 @@ esac
   live.set('c3', pam)
   const bare = await hooks['agent/pre-step']({ agent: pam }, async () => ({ kind: 'enter', messages: [message('task')] }))
   assert.match(bare.messages[0].content[0].text, /^Your role in Crew is analyst, and no file of its rules is installed here: /)
-  for (let i = 0; i < 1000 && !existsSync(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
+  for (let i = 0; i < 1000 && !wrote(join(tmp, 'busy')); i++) await new Promise(r => setTimeout(r, 20))
   assert.match(readFileSync(join(tmp, 'busy'), 'utf8'), /^busy eva --for 10m$/m)
 
   hooks['agent/status']({ agent: eva, status: 'idle' }) // however its turn ended
@@ -206,6 +206,8 @@ case "$1" in watch) cat "${tmp}/lines"; exec sleep 5 ;; person) echo '{}' ;; esa
 const watches = c => c.ran().filter(l => l.startsWith('watch'))
 
 // until: ok() within two seconds of real time, the timers under test being mocked.
+// wrote: a whole line stands in the file: the shell makes the file first, and echo writes in it a moment later.
+const wrote = f => existsSync(f) && readFileSync(f, 'utf8').endsWith('\n')
 async function until(ok) {
   for (const end = Date.now() + 2000; !ok() && Date.now() < end;) await new Promise(r => setImmediate(r))
   assert.ok(ok())
@@ -318,7 +320,7 @@ test('a name joined by a second session of the app is its own from then on, and 
   assert.deepEqual([got, h.steered], [['Crew for boss:\n09:01 [r] kim → boss: go'], []])
   assert.deepEqual(await h.step(), ['Crew: another session of this app joined as boss: you are not boss any more, its events no longer come here. Carry on without that name.'])
   assert.deepEqual(await h.step(second), [])
-  await until(() => existsSync(join(tmp, 'busy')))
+  await until(() => wrote(join(tmp, 'busy')))
   assert.equal(readFileSync(join(tmp, 'busy'), 'utf8'), 'busy boss --for 10m\n') // the second's alone
   const kept = saved(join(process.env.DSH_HOME, 'storages', 'crew.json')) // and after a restart it is still one session's
   assert.deepEqual([kept.of('boss'), kept.of('second')], [[], ['boss']])
