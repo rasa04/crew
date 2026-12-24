@@ -91,7 +91,6 @@ const toAll = (line: string) => line.includes(' → all: ')
 // for a moment and prompts once. A tenth of a second covers both. It and
 // BATCH_MS run on $.clock, which a test moves (mock.clock) instead of waiting.
 const GATHER_MS = 100
-const LATE_MS = 60_000 // a copy this late from another watch (a reconnect) is still the same event
 
 // What one session's mod keeps: the names it watches, events gathering for a
 // moment, and the subagents it handed events to.
@@ -111,7 +110,6 @@ type Mod = {
   events: Map<string, { last: number; open: Set<number>; given: Map<number, string> }>
   heeded: Map<string, number> // name → up to where its events are handled, to tell the daemon
   heeding?: Promise<void> // the telling under way
-  delivered: Map<string, { at: number; names: Set<string> }>
   gathering?: Timer
   // Subagents this mod handed events to, by agent id: their hand-backs and
   // notifications are dropped until the orchestrator itself writes to them.
@@ -858,10 +856,9 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
       got.given.set(at, line)
       if (got.given.size > GIVEN_KEPT) for (const p of got.given.keys()) if (!got.open.has(p)) { got.given.delete(p); break }
     }
-    const d = m.delivered.get(line)
-    // A late copy for a name that never got the event is its own, except the
-    // session's own copy of an event to all, which it left to its agents.
-    if (d !== undefined && age(d.at) < LATE_MS && !d.names.has(name) && name === m.self && toAll(line)) {
+    // A late copy (another watch's, a reconnect's) is its name's own, except the session's of an event to all, which it
+    // left to its agents: a position is one event, whoever hears it.
+    if (name === m.self && toAll(line) && [...m.events].some(([n, e]) => n !== name && e.given.get(at) === line)) {
       heed($, m, name, [at])
       continue
     }
@@ -909,12 +906,8 @@ async function flush($: EngineInterface, m: Mod) {
   const lines = [...m.pending].map(l => ({ l, at: at = Math.max(...[...l[1].values()].flat()) || at })).sort((a, b) => a.at - b.at).map(x => x.l)
   const perAgent = new Map<string, string[]>()
   m.pending.clear()
-  for (const [line, names] of lines) {
-    m.delivered.set(line, { at: Date.now(), names: new Set(names.keys()) })
-    // The session's own name in a room with its agents leaves an event to all to them.
-    for (const a of names.keys()) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
-  }
-  for (const [line, d] of m.delivered) if (age(d.at) >= LATE_MS) m.delivered.delete(line)
+  // The session's own name in a room with its agents leaves an event to all to them.
+  for (const [line, names] of lines) for (const a of names.keys()) if (a !== m.self) perAgent.set(a, [...(perAgent.get(a) ?? []), line])
   // `/compact` from the human to a name compacts it, as the page's button asks: no event to anyone.
   const boss = lines.length > 0 ? (await human($, m)).name : undefined
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -1123,7 +1116,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

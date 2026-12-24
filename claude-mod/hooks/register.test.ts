@@ -595,11 +595,11 @@ test('an event that names the session itself reaches it, though a subagent took 
   })
   on('agent.list', () => ({ value: [{ id: 'ag1', description: 'a-1', type: 'crew-agent-task', status: 'idle' }] }))
   on('process.spawn', spawnWatch(async function* (name) {
-    if (name === 'a-1') yield { stream: 'stdout', text: `${both}\n${all}\n${late}\n` }
+    if (name === 'a-1') yield { stream: 'stdout', text: `7\t${both}\n8\t${all}\n9\t${late}\n` }
     else {
-      yield { stream: 'stdout', text: `${both}\n${all}\n` }
+      yield { stream: 'stdout', text: `7\t${both}\n8\t${all}\n` }
       await until(() => sent.length > 0)
-      yield { stream: 'stdout', text: late + '\n' } // the session's own copy, after a-1 took the event
+      yield { stream: 'stdout', text: `9\t${late}\n` } // the session's own copy, after a-1 took the event
       came = true
     }
     await open()
