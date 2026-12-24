@@ -129,6 +129,25 @@ func TestAnAgentsShellWritesAsNoHuman(t *testing.T) {
 	}
 }
 
+// A word more than a command takes is refused, not dropped: a name of two words without quotes would do the first
+// word's work and say nothing of the second.
+func TestAWordTooManyIsRefused(t *testing.T) {
+	_, c := startTest(t) // the refusal comes before a daemon is dialed; one that fails here must not start its own
+	humanShell(t, c)
+	for line, most := range map[string]string{
+		"join a b": "1", "leave a b": "1", "remove a b": "1", "read a b": "1", "busy a b": "1", "name a b": "1", "context a b": "1", "tree a b": "1",
+		"mute a b": "1", "unmute a b": "1", "archive a b": "1", "unarchive a b": "1",
+		"lease a b c": "2", "release a b c": "2", "pin a b c": "2", "unpin a b c": "2", "share a b c": "2", "loop a b c": "2", "peer a b c d": "3",
+		"rooms a": "0", "loops a": "0", "leases a": "0", "shares a": "0", "on a": "0", "gc a": "0", "ui a": "0", "password a": "0",
+		"rights a": "0", "rules a": "0", "scheme a": "0",
+	} {
+		args := strings.Fields(line)
+		if err := Run(args); err == nil || !strings.Contains(err.Error(), "crew "+args[0]+" takes "+most+" argument(s) at most") {
+			t.Errorf("crew %s: %v", line, err)
+		}
+	}
+}
+
 // A room's commands past the first test's: a room by its title, pins, putting away, the tree.
 func TestRoomCommands(t *testing.T) {
 	d, c := startTest(t)
