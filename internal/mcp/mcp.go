@@ -126,6 +126,11 @@ type mcpServer struct {
 type waiter struct {
 	Cursor  uint64            // a wait over all rooms
 	Cursors map[string]uint64 // a wait on one room, if further
+	// The last wait answered: its request, the cursors before it, and its notices, which the daemon has no more. One given
+	// up as its answer was on the way was read by no one: the cursors go back, Was goes, and the next wait has it all.
+	Answered string       `json:",omitempty"`
+	Was      *waiter      `json:",omitempty"`
+	Notices  []store.View `json:",omitempty"`
 }
 
 func Run(dir string) error {
@@ -150,12 +155,14 @@ func Run(dir string) error {
 			m.renew(b)
 		}
 		if len(bytes.TrimSpace(b)) > 0 {
-			busy.Add(1)
-			// wait blocks for up to 50 s; other calls must not queue behind it.
-			wg.Go(func() {
-				defer busy.Add(-1)
-				m.handle(b)
-			})
+			if run := m.begin(b); run != nil {
+				busy.Add(1)
+				// wait blocks for up to 50 s; other calls must not queue behind it.
+				wg.Go(func() {
+					defer busy.Add(-1)
+					run()
+				})
+			}
 		}
 		if err != nil {
 			wg.Wait()
@@ -208,32 +215,59 @@ type rpcErr struct {
 	Message string `json:"message"`
 }
 
-func (m *mcpServer) handle(b []byte) {
-	var q struct {
-		ID     json.RawMessage `json:"id"`
-		Method string          `json:"method"`
-		Params json.RawMessage `json:"params"`
-	}
+type request struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params"`
+}
+
+type requestKey struct{} // in a call's context: its request's id
+
+// begin takes a message in its order, so that a cancel finds the call before it and is done before the one after; what
+// is left to run, if anything, may take long.
+func (m *mcpServer) begin(b []byte) func() {
+	var q request
 	if !json.Valid(b) {
 		m.reply(nil, nil, &rpcErr{-32700, "parse error"})
-		return
+		return nil
 	}
 	if err := json.Unmarshal(b, &q); err != nil || string(q.ID) == "null" { // a batch, a bare value, an id MCP forbids
 		m.reply(nil, nil, &rpcErr{-32600, "invalid request"})
-		return
+		return nil
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if q.Method == "notifications/cancelled" { // the human stopped the agent in the middle of a call
 		var p struct{ RequestID json.RawMessage }
 		json.Unmarshal(q.Params, &p)
-		m.mu.Lock()
-		if cancel := m.under[string(p.RequestID)]; cancel != nil {
+		id := string(p.RequestID)
+		if cancel := m.under[id]; cancel != nil {
 			cancel()
 		}
-		m.mu.Unlock()
+		for _, w := range m.names {
+			if w.Was != nil && w.Answered == id {
+				w.Cursor, w.Cursors, w.Was = w.Was.Cursor, w.Was.Cursors, nil
+			}
+		}
 	}
 	if len(q.ID) == 0 {
-		return // notification
+		return nil // notification
 	}
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), requestKey{}, string(q.ID)))
+	if m.under == nil {
+		m.under = map[string]context.CancelFunc{}
+	}
+	m.under[string(q.ID)] = cancel
+	return func() {
+		m.run(ctx, q)
+		cancel()
+		m.mu.Lock()
+		delete(m.under, string(q.ID))
+		m.mu.Unlock()
+	}
+}
+
+func (m *mcpServer) run(ctx context.Context, q request) {
 	switch q.Method {
 	case "initialize":
 		var p struct{ ProtocolVersion string }
@@ -265,18 +299,7 @@ func (m *mcpServer) handle(b []byte) {
 			m.reply(q.ID, nil, &rpcErr{-32602, "unknown tool: " + p.Name})
 			return
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		m.mu.Lock()
-		if m.under == nil {
-			m.under = map[string]context.CancelFunc{}
-		}
-		m.under[string(q.ID)] = cancel
-		m.mu.Unlock()
 		text, err := m.call(ctx, p.Name, p.Arguments)
-		m.mu.Lock()
-		delete(m.under, string(q.ID))
-		m.mu.Unlock()
 		if ctx.Err() != nil {
 			return // no one reads its reply
 		}
@@ -602,37 +625,46 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		if timeout <= 0 {
 			timeout = 30
 		}
+		var kept []store.View
 		m.mu.Lock()
 		after := max(w.Cursor, w.Cursors[a.Room])
+		if w.Was == nil && len(w.Notices) > 0 {
+			kept, timeout = w.Notices, 0
+		}
 		m.mu.Unlock()
 		vs, err := m.c.Wait(ctx, store.Filter{For: me, Room: a.Room, Session: os.Getppid()}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
 			return "", err
 		}
-		if len(vs) == 0 {
-			return "nothing new", nil
-		}
 		// Only entries move a cursor (a notice's position says nothing about
 		// what was read), and a wait on one room moves only that room's:
 		// a shared one would skip other rooms' unread entries.
-		read := after
+		read, notices := after, slices.Clone(kept)
 		for _, v := range vs {
 			if v.Kind != "notice" {
 				read = max(read, v.Pos)
+			} else {
+				notices = append(notices, v)
 			}
 		}
 		m.mu.Lock()
+		defer m.mu.Unlock()
+		if w.Was, w.Notices = nil, notices; ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		w.Was = &waiter{Cursor: w.Cursor, Cursors: maps.Clone(w.Cursors)}
+		w.Answered, _ = ctx.Value(requestKey{}).(string)
 		if a.Room == "" {
 			w.Cursor = max(w.Cursor, read)
 			// What a wait on its room handed over already is not handed again.
 			vs = slices.DeleteFunc(vs, func(v store.View) bool { return v.Kind != "notice" && v.Pos <= w.Cursors[v.Room] })
 		} else {
-			for _, r := range []string{a.Room, vs[0].Room} { // named by its title, it is read under its name too
-				w.Cursors[r] = max(w.Cursors[r], read)
+			w.Cursors[a.Room] = max(w.Cursors[a.Room], read)
+			for _, v := range vs { // named by its title, it is read under its name too
+				w.Cursors[v.Room] = max(w.Cursors[v.Room], read)
 			}
 		}
-		m.mu.Unlock()
-		if len(vs) == 0 {
+		if vs = append(kept, vs...); len(vs) == 0 {
 			return "nothing new", nil
 		}
 		var s strings.Builder

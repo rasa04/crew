@@ -79,6 +79,13 @@ func startTest(t *testing.T) (*api.Daemon, *client.Client) {
 	return d, c
 }
 
+// handle takes a message to its end, as a session that sends one at a time sees it.
+func (m *mcpServer) handle(b []byte) {
+	if run := m.begin(b); run != nil {
+		run()
+	}
+}
+
 // A session's server lives for days, and an update of crew never reached it: it goes over to the new build at a
 // request, in the same process on the same pipes, with its names and what they have read. Not to one that does not
 // run, or knows nothing of this, or was not the one tried, and not while a call is under way.
@@ -687,6 +694,54 @@ func TestMCPCancelledWaitLosesNoEvent(t *testing.T) {
 	m.handle([]byte(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"wait","arguments":{"timeout_seconds":1}}}`))
 	if !strings.Contains(out.String(), "deploy now") {
 		t.Fatalf("the next wait: %s", out.String())
+	}
+}
+
+// Given up as its answer was on the way, a wait was read by no one: the next one hands its events over, once. Its
+// notices too, which are no entries: the daemon had given them out.
+func TestMCPAWaitGivenUpAsItWasAnsweredLosesNoEvent(t *testing.T) {
+	_, c := startTest(t)
+	var out bytes.Buffer
+	m := &mcpServer{c: c, out: &out}
+	n := 0
+	ask := func(tool, args string) string {
+		n++
+		out.Reset()
+		m.handle(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, n, tool, args))
+		return out.String()
+	}
+	giveUp := func() {
+		m.handle(fmt.Appendf(nil, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":%d}}`, n))
+	}
+	ask("join", `{"name":"a1"}`)
+	ask("join", `{"name":"b1"}`)
+	ask("lease", `{"room":"r","as":"b1"}`)
+	ask("lease", `{"room":"r","as":"a1"}`) // busy: a1 is in line
+	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy now", To: []string{"a1"}})
+	ask("release", `{"room":"r","as":"b1"}`)
+	for _, where := range []string{``, `"room":"r",`, ``} { // over all rooms, on one, and given up twice in a row
+		if got := ask("wait", `{`+where+`"as":"a1","timeout_seconds":1}`); !strings.Contains(got, "deploy now") || !strings.Contains(got, "your turn") {
+			t.Fatalf("the wait to be given up: %s", got)
+		}
+		giveUp()
+	}
+	if got := ask("wait", `{"as":"a1","timeout_seconds":1}`); strings.Count(got, "deploy now") != 1 || strings.Count(got, "your turn") != 1 {
+		t.Fatalf("the next wait: %s", got)
+	}
+	if got := ask("wait", `{"as":"a1","timeout_seconds":1}`); !strings.Contains(got, "nothing new") {
+		t.Fatalf("and the one after: %s", got)
+	}
+	// Given up before it had begun: a call and its cancel came in one breath.
+	c.Write("", "r", "msg", fold.MsgBody{Text: "stop", To: []string{"a1"}})
+	n++
+	run := m.begin(fmt.Appendf(nil, `{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":"wait","arguments":{"as":"a1"}}}`, n))
+	giveUp()
+	out.Reset()
+	if run(); out.Len() > 0 {
+		t.Errorf("a call given up before it began answered: %s", out.String())
+	}
+	if got := ask("wait", `{"as":"a1","timeout_seconds":1}`); !strings.Contains(got, "stop") {
+		t.Fatalf("after it: %s", got)
 	}
 }
 
