@@ -632,6 +632,33 @@ func TestWatchReaderSaysWhatIsHandled(t *testing.T) {
 	}
 }
 
+// Under CREW_ACKS=1 a notice goes out with no position, as the mod reads it: it is dated at the journal's end, and a
+// reader that says it is handled would move its name past the events still on its hands.
+func TestWatchReaderGetsANoticeWithNoPosition(t *testing.T) {
+	d, c := startTest(t)
+	t.Setenv("CREW_HOME", c.Dir)
+	t.Setenv("CREW_ACKS", "1")
+	for _, n := range []string{"eva", "bob"} {
+		c.Post("/api/join", map[string]any{"name": n}, nil)
+	}
+	out, err := stdout(t, func() error {
+		go func() {
+			for len(d.Store.Listeners()) < 1 {
+				time.Sleep(10 * time.Millisecond)
+			}
+			c.Write("bob", "r", "lease", fold.LeaseBody{Res: "stand", Op: "take"})
+			c.Write("eva", "r", "lease", fold.LeaseBody{Res: "stand", Op: "take"}) // refused: she is next in line
+			c.Write("bob", "r", "lease", fold.LeaseBody{Res: "stand", Op: "release"})
+			time.Sleep(100 * time.Millisecond) // printed by now
+			leaveCmd(c, []string{"eva"})       // ends the watch
+		}()
+		return watchFor(c, "", map[string]string{"for": "eva"})
+	})
+	if i := strings.Index(out, "stand is free"); err != nil || i < 0 || !strings.HasPrefix(out[strings.LastIndex(out[:i], "\n")+1:], "0\t") {
+		t.Fatalf("%v, printed %q", err, out)
+	}
+}
+
 // A watch on one room hears for that room alone: saying how far it got would move its name's own listener past what
 // came in the other rooms meanwhile, and that was handed to no one.
 func TestWatchOnARoomSaysNothingOfItsName(t *testing.T) {
