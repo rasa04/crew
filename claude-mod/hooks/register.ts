@@ -120,15 +120,14 @@ type Mod = {
   names: Map<string, string> // agent id → its description, the Crew name it works as
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
   turn?: boolean // the session's own loop is in a turn
-  helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
-  followed: Set<string> // agent ids the mod woke, looked at each beat while they run (follow)
+  followed: Set<string> // agent ids shown at work ('' the session's own loop), a look due (follow)
   scan?: { at: number; read: Promise<boolean> } // the last reading of the session's subagent files
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
   // A role's type (crew-editor) → the copy of its agent file registered with
   // the page's window for it, which a spawn of the role starts in its place
   // once ready: a type registered is dispatched from the next turn on.
   copies: Map<string, { agent: string; window: number; ready: boolean }>
-  beats: Map<string, number> // name → when the daemon last heard it works
+  beats: Map<string, { on: boolean; at: number; of?: string }> // name → what the daemon was last told of its work, and by whose transcript, once it heard
   reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
@@ -207,7 +206,8 @@ async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, st
   return m.skills.rules
 }
 
-const BEAT_MS = 30_000 // the context ring's pace; `crew busy` lasts 10 minutes, as a long command takes no steps
+const BEAT_MS = 30_000 // how often a loop at work is looked at (follow)
+const MARK_MS = 4 * 60_000 // how often a mark that stands is renewed: `crew busy` lasts 10 minutes
 
 // nameOf: the Crew name a loop of this session works as: the session's own
 // for the main loop, a subagent the one it was started under.
@@ -264,11 +264,11 @@ async function ownerOf($: EngineInterface, m: Mod, agentId: string | undefined):
 
 // working tells the daemon whether a Crew name of this session is at work:
 // the main loop is the session's own name, a subagent the name it was
-// started under. The page shows it, and what the name does and has seen the
-// daemon reads from the transcript it is told of; a beat goes at most every
-// BEAT_MS. One agent's reports go one after another, in the order its steps
-// and its end came: an end overtaking a slow step's report left it at work
-// for ten minutes after its turn.
+// started under. The page shows it, and what the name does, has seen and how
+// full its context is the daemon reads from the transcript it is told of.
+// One agent's reports go one after another, in the order its steps and its
+// end came: an end overtaking a slow step's report left it at work for ten
+// minutes after its turn.
 function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean): Promise<void> {
   const key = agentId ?? ''
   const run = (m.reports.get(key) ?? Promise.resolve()).then(() => report($, m, agentId, on)).catch(() => {})
@@ -276,26 +276,18 @@ function working($: EngineInterface, m: Mod, agentId: string | undefined, on: bo
   return run
 }
 
-// follow shows an agent this mod woke at work while it runs. It runs as the
-// mod's own call, whose steps the mod never sees: its one mark of ten
-// minutes went dark on a longer turn and stayed on a shorter one. A look at
-// the list each beat renews the mark, and its end takes it off; an agent
-// gone from the list keeps the mark it has.
-function follow($: EngineInterface, m: Mod, id: string) {
-  void working($, m, id, true).catch(() => {})
-  if (m.followed.has(id)) return
-  m.followed.add(id)
+// follow looks each beat at a loop shown at work, till the daemon heard it rests: one the mod woke shows it no steps,
+// one in a long command takes none, one that ended its turn on its helpers rests with the last of them, and a report
+// a daemon restarting did not hear is said again. An agent gone from the list keeps the mark it has.
+function follow($: EngineInterface, m: Mod, id: string | undefined) {
+  const key = id ?? ''
+  if (m.followed.has(key)) return
+  m.followed.add(key)
   const look = () => $.clock.after(BEAT_MS, () => {
-    void $.agent.list().then(list => {
-      const status = list.find(x => x.id === id)?.status
-      if (atWork(list, id)) {
-        void working($, m, id, true).catch(() => {})
-        look()
-        return
-      }
-      m.followed.delete(id)
-      if (status !== undefined) void working($, m, id, false).catch(() => {})
-    }).catch(() => m.followed.delete(id))
+    void $.agent.list().then(async list => {
+      m.followed.delete(key)
+      if (id === undefined || list.some(x => x.id === id)) await working($, m, id, id === undefined ? m.turn === true : atWork(list, id))
+    }).catch(() => m.followed.delete(key))
   })
   look()
 }
@@ -311,24 +303,18 @@ async function report($: EngineInterface, m: Mod, step: string | undefined, on: 
     const list = await $.agent.list()
     if (list.some(x => (x.id === agentId ? step !== agentId : x.parentId === undefined && (m.names.get(x.id) ?? x.description) === name) && atWork(list, x.id))) return
   }
-  // A turn that ends on helpers still at work (an audit, a search it started
-  // in the background) leaves it at work till they finish: a loop the mod
-  // woke shows the mod neither its steps nor theirs, so it looks again.
-  if (!on && await helped($, m, agentId)) {
-    on = true
-    const key = agentId ?? ''
-    if (!m.helping.has(key)) {
-      m.helping.add(key)
-      setTimeout(() => {
-        m.helping.delete(key)
-        void working($, m, agentId, false).catch(() => {})
-      }, BEAT_MS)
-    }
-  }
-  if (on && age(m.beats.get(name)) < BEAT_MS) return
-  m.beats.set(name, on ? Date.now() : 0)
+  // A turn that ends on helpers still at work (an audit, a search it started in the background) leaves it at work till
+  // they finish.
+  on ||= await helped($, m, agentId)
+  const had = m.beats.get(name), key = agentId ?? ''
+  if (on) follow($, m, agentId)
+  if (had !== undefined && had.on === on && age(had.at) < (had.of !== key ? BEAT_MS : on ? MARK_MS : Infinity)) return
+  const beat = { on, at: Date.now(), of: undefined as string | undefined }
+  m.beats.set(name, beat)
   const ctx = await contextArgs($, m, agentId).catch(() => [])
-  await $.process.run(['crew', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx])
+  const told = await $.process.run(['crew', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx]).then(r => r.exitCode === 0, () => false)
+  if (told && (!on || ctx.includes('--transcript'))) beat.of = key
+  else if (!told) follow($, m, agentId)
 }
 
 // knownContext reports a name's context as it joins, before it next works:
@@ -536,7 +522,7 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
     if (refused) return false
     if (!busy) m.handed.set(s.id, { name, to: s.to })
     m.names.set(s.id, name)
-    follow($, m, s.id)
+    void working($, m, s.id, true)
     return true
   } catch {
     return false
@@ -692,7 +678,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     m.names.set(id, name)
     m.handed.set(id, { name, to: id })
     $.ui.toast(why === 'dead' ? `${name} starts afresh from its journal: its predecessor did not wake` : `${name} starts afresh from its journal: its context was ${Math.round(tokens / 1000)}k${why === 'asked' ? ', compacted at your word' : ''}`)
-    follow($, m, id)
+    void working($, m, id, true)
     return true
   } catch {
     return false
@@ -1135,7 +1121,7 @@ async function restore($: EngineInterface, m: Mod) {
     for (const a of await $.agent.list()) {
       if (a.parentId === undefined && a.status === 'running' && a.description !== undefined && names.includes(a.description)) {
         m.names.set(a.id, a.description)
-        follow($, m, a.id)
+        void working($, m, a.id, true)
       }
     }
   } catch {
@@ -1171,7 +1157,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), helping: new Set(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that

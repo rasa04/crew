@@ -37,3 +37,13 @@ test('a session cleared, then its plugins reloaded, still hears its events', asy
   expect(await faults(1, [1, { do: 'clear' }], [2, say('rasa', 'boss', 'ок')], [5, { do: 'reload' }], [6, say('rasa', 'a1', 'смотри MR')])).toEqual([])
   expect(await faults(1, [1, { do: 'clear' }], [5, { do: 'reload' }], [6, say('rasa', 'boss', 'ок')])).toEqual([])
 })
+
+test('a name at work is shown so again once a daemon that was down is up, in the middle of a long command too', async () => {
+  expect(await faults(1, [1, { do: 'assign', who: 'a1', n: 30 }], [4, { do: 'down', ms: 11 * 60_000 }], [5, { do: 'long', who: 'a1', ms: 10 * 60_000 }])).toEqual([])
+})
+
+test('three hours of work cost the daemon a word every few minutes, not every half a minute', async () => {
+  const { faults, runs } = await live({ seed: 1, names: 1, hours: 1, acts: [{ at: 60_000, do: 'assign', who: 'a1', n: 200 }] }, register)
+  expect(faults).toEqual([])
+  expect(runs.busy).toBeLessThan(60)
+})

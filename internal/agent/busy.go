@@ -282,6 +282,9 @@ func (b *Busy) ReadTranscripts() {
 			continue
 		}
 		b.setDoing(n, r.now.doing)
+		if r.now.tokens != old[p].now.tokens { // a reply since the last look; its report says the window, and the count over one read already
+			b.SetContext(n, ContextUse{r.now.tokens, b.Contexts()[n].Window})
+		}
 		if r.now.took > 0 {
 			b.saw(n, r.now.took)
 		}
@@ -308,9 +311,10 @@ func (b *Busy) ReadTranscripts() {
 // transcriptNow: the tool call a transcript is in, the last with no result
 // after it, and when it last took in events its mod handed over.
 type transcriptNow struct {
-	doing DoingNow
-	took  int64    // ms
-	open  []string // the calls with no result yet, as PromptText tells them
+	doing  DoingNow
+	took   int64    // ms
+	tokens int64    // the context its last reply answered over
+	open   []string // the calls with no result yet, as PromptText tells them
 }
 
 // handedRe: how the mod's events open, for the session itself (frame) and for
@@ -319,7 +323,7 @@ var handedRe = regexp.MustCompile(`(?m)^Crew(?:: ?| → )`)
 
 // readTranscript goes on from where old stopped, over the last 512 KB at most.
 func readTranscript(path string, old transcriptRead) transcriptRead {
-	out := transcriptRead{end: old.end, reply: old.reply, calls: slices.Clone(old.calls), now: transcriptNow{took: old.now.took}}
+	out := transcriptRead{end: old.end, reply: old.reply, calls: slices.Clone(old.calls), now: transcriptNow{took: old.now.took, tokens: old.now.tokens}}
 	data, at := tailFrom(path, 512<<10, old.end)
 	for line := range bytes.SplitAfterSeq(data, []byte{'\n'}) {
 		at += int64(len(line))
@@ -330,6 +334,7 @@ func readTranscript(path string, old transcriptRead) transcriptRead {
 				ID      string          `json:"id"`
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
+				Usage   tokenUsage      `json:"usage"`
 			} `json:"message"`
 			Attachment struct {
 				Type   string          `json:"type"`
@@ -354,6 +359,7 @@ func readTranscript(path string, old transcriptRead) transcriptRead {
 		if r.Type == "assistant" && r.Message.ID != out.reply { // it answers over every call before it: one with no result was cut
 			out.reply, out.calls = r.Message.ID, nil
 		}
+		out.now.tokens = cmp.Or(r.Message.Usage.context(), out.now.tokens) // one Claude Code wrote itself (a limit hit) counts none
 		ms := r.Timestamp.UnixMilli()
 		var text string
 		var blocks []struct {
@@ -520,8 +526,8 @@ func LastContext(path string) int64 {
 			} `json:"message"`
 		}
 		if json.Unmarshal(lines[i], &r) == nil && r.Message.Usage != nil {
-			if u := r.Message.Usage; u.Input+u.Write+u.Read > 0 {
-				return u.Input + u.Write + u.Read
+			if n := r.Message.Usage.context(); n > 0 {
+				return n
 			}
 		}
 	}

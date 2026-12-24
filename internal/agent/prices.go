@@ -161,7 +161,7 @@ const searchUSD = 0.01
 // usd: what one reply cost. What the table does not say of a model is taken as Anthropic has it for the rest: a cache
 // read a tenth of input, a write 1.25 of it, one kept an hour twice, fast mode twice the price.
 func usd(r Rate, u tokenUsage) float64 {
-	if r.long != nil && u.Input+u.Write+u.Read > r.over {
+	if r.long != nil && u.context() > r.over {
 		r = *r.long
 	}
 	w1h := u.Creation.H1

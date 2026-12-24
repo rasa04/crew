@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -374,4 +375,33 @@ func TestAskingLastsUntilTheCallHasAResult(t *testing.T) {
 	if len(b.Asking()) != 0 {
 		t.Fatal("a turn over leaves no prompt")
 	}
+}
+
+// The ring goes by the transcript, reply by reply: the agent's session reports it every few minutes alone. What the
+// session says of itself meanwhile (compacted) stands till the next reply, and a limit's own line counts nothing.
+func TestContextRingGoesByTheTranscript(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.jsonl")
+	reply := func(id string, tokens int) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"2026-10-19T09:00:03Z","message":{"id":"%s","role":"assistant","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":2,"cache_creation_input_tokens":0,"cache_read_input_tokens":%d}}}`+"\n", id, tokens)
+	}
+	var b Busy
+	b.Set("a", time.Minute)
+	b.SetTranscript("a", path)
+	b.SetContext("a", ContextUse{1000, 250000})
+	text := ""
+	step := func(more string, want int64) {
+		t.Helper()
+		text += more
+		os.WriteFile(path, []byte(text), 0o600)
+		b.ReadTranscripts()
+		if got := b.Contexts()["a"]; got != (ContextUse{want, 250000}) {
+			t.Fatalf("%+v, want %d", got, want)
+		}
+	}
+	step(reply("m1", 2000), 2002)
+	step(reply("m2", 90000), 90002)
+	step(reply("m3", -2), 90002)
+	b.SetContext("a", ContextUse{20000, 250000})
+	step(`{"type":"user","timestamp":"2026-10-19T09:00:04Z","message":{"role":"user","content":"go on"}}`+"\n", 20000)
+	step(reply("m4", 21000), 21002)
 }

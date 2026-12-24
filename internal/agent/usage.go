@@ -109,6 +109,9 @@ type tokenUsage struct {
 	} `json:"server_tool_use"`
 }
 
+// context: the tokens a reply answered over, cached or not.
+func (u tokenUsage) context() int64 { return u.Input + u.Write + u.Read }
+
 type fastSpeed bool
 
 func (f *fastSpeed) UnmarshalJSON(b []byte) error {
