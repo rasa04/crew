@@ -594,6 +594,19 @@ test("the number of a room opened by its title is not shown, a ticket's key is",
   await page.locator('#people').getByText('a question in «Landing page»').waitFor();
 });
 
+// It was put away and stood in the list as before, with no word why.
+test('a room with a question to its human says it is put away once answered', async t => {
+  const {d, page, until} = await crew(t), hint = page.locator('#headMode .hint');
+  await page.locator('#archiveBtn').click();
+  await hint.getByText('It leaves the list on all your devices').waitFor();
+  await page.keyboard.press('Escape');
+  d.asks = [{id: 'a'.repeat(64), from: 'bob', room: 'one', ts: Date.now(), to: ['rasa'], text: 'Which one?'}];
+  d.event({room: 'one'});
+  await until(() => page.evaluate(() => inbox.length === 1), 'the question');
+  await page.locator('#archiveBtn').click();
+  await hint.getByText('it leaves the list once you answer').waitFor();
+});
+
 test('the button to reply to picked words stays as other words come', async t => {
   const {d, page, go} = await crew(t);
   for (let i = 0; i < 60; i++) d.rooms.one.push(entry('one', 'ann', 'msg', {text: 'line ' + i}));

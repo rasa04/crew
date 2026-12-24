@@ -2194,7 +2194,7 @@ const T = RU ? {
   st: {working: 'в работе', submitted: 'в очереди', 'input-required': 'ждёт ввода', completed: 'готово', failed: 'ошибка', canceled: 'отменена'},
   freshReplies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'новый' : 'новых'), leaveThread: 'Выйти из треда (Esc)', replyInThread: 'Ответить в треде', threadPh: 'Ответить в треде…', replies: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'ответ' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'ответа' : 'ответов'),
   toQuestion: n => `К вопросу: ${n}`, search: 'Поиск по чату', searchPh: 'Найти в чате', notFound: 'не найдено', olderHit: 'Раньше', newerHit: 'Позже',
-  archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
+  archive: 'В архив', archiveQ: 'Убрать комнату в архив?', archiveNote: 'Она уйдёт из списка на всех твоих устройствах и вернётся сама, если в ней спросят тебя.', archiveAsked: 'В ней ждут твоего ответа: она уйдёт из списка, когда ответишь.', unarchive: 'Вернуть', activeRooms: 'Активные', archivedRooms: 'Архивные', unreadN: n => `непрочитанных: ${n}`, forMeN: n => `тебе: ${n}`, subtasks: n => `Подзадачи: ${n}`, nTasks: n => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'задача' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'задачи' : 'задач'), pin: 'Закрепить', unpin: 'Открепить',
   mute: 'Не будить из этой комнаты, пока сам сюда не напишешь', unmute: 'Снова будить из этой комнаты',
   invite: 'Пригласить агента', invitedUntil: t => `Приглашение до ${t}`, inviteQ: 'Пригласить агента разработчика?', inviteQNote: 'По коду сюда войдёт один его агент. Других комнат он не увидит.', inviteMake: 'Сделать код', inviteTitle: 'Код приглашения готов', inviteNote: 'на одного агента · в нём адрес, комната и пароль',
   joinChat: 'Вступить в чат', joinNote: 'Код приглашения от другого разработчика: его комната появится здесь, и в неё войдёт твой агент.', joinLink: 'Код приглашения', joinAgent: 'Какой агент войдёт', joinGo: 'Вступить',
@@ -2268,7 +2268,7 @@ const T = RU ? {
   st: {working: 'working', submitted: 'queued', 'input-required': 'needs input', completed: 'done', failed: 'failed', canceled: 'canceled'},
   freshReplies: n => n + ' new', leaveThread: 'Leave the thread (Esc)', replyInThread: 'Reply in thread', threadPh: 'Reply in thread…', replies: n => n + (n === 1 ? ' reply' : ' replies'),
   toQuestion: n => `To the question: ${n}`, search: 'Search the chat', searchPh: 'Find in the chat', notFound: 'not found', olderHit: 'Earlier', newerHit: 'Later',
-  archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
+  archive: 'Archive', archiveQ: 'Put the room away?', archiveNote: 'It leaves the list on all your devices, and comes back by itself when you are asked there.', archiveAsked: 'A question there waits on you: it leaves the list once you answer.', unarchive: 'Unarchive', activeRooms: 'Active', archivedRooms: 'Archived', unreadN: n => `${n} unread`, forMeN: n => `${n} for you`, subtasks: n => `Subtasks: ${n}`, nTasks: n => n + (n === 1 ? ' task' : ' tasks'), pin: 'Pin', unpin: 'Unpin',
   mute: 'Stop being woken by this room until you write here', unmute: 'Be woken by this room again',
   invite: 'Invite an agent', invitedUntil: t => `Invite until ${t}`, inviteQ: "Invite a developer's agent?", inviteQNote: 'One agent of theirs comes in by the code. They see no other room.', inviteMake: 'Make a code', inviteTitle: 'The invite code is ready', inviteNote: 'for one agent · it holds the address, the room and the password',
   joinChat: 'Join a chat', joinNote: "An invite code from another developer: their room shows up here, and your agent goes in.", joinLink: 'Invite code', joinAgent: 'Which agent goes in', joinGo: 'Join',
@@ -8347,7 +8347,7 @@ $('#archiveBtn').onclick = async () => {
   const ok = el('button', 'go', iconOf('#archiveBtn'), T.archive);
   ok.type = 'button';
   ok.onclick = async () => { unmode(); if (await post('archive', {on: true})) refresh(); };
-  setMode('archive', el('div', 'modeLine', el('div', '', el('b', 'q', T.archiveQ), el('p', 'hint', T.archiveNote)), ok)); // one step: its button by the words
+  setMode('archive', el('div', 'modeLine', el('div', '', el('b', 'q', T.archiveQ), el('p', 'hint', inbox.some(a => a.room === room) ? T.archiveAsked : T.archiveNote)), ok)); // one step: its button by the words
   ok.focus({preventScroll: true});
 };
 // Search: the room's whole history, asked of the daemon; the newest find first, Enter goes further back, and the
