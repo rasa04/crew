@@ -320,13 +320,14 @@ func (s *Store) forMe(r *fold.Room) int {
 	return now.Count
 }
 
-// Led is a room an agent of this device leads: the agent, and when the room began.
+// Led is a room an agent of this device leads: the agent, and since when.
 type Led struct {
 	Agent string
-	From  int64 // ms: the room's first entry
+	From  int64 // ms: when the card first named it responsible
 }
 
-// LedRooms: the rooms an agent of this device leads, each with when it began.
+// LedRooms: the rooms an agent of this device leads, each with since when. A room may be older than that, of another
+// agent's or no one's till then, while this one was at other work.
 func (s *Store) LedRooms() map[string]Led {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -336,9 +337,13 @@ func (s *Store) LedRooms() map[string]Led {
 		if id := s.fold.Idents[n]; r.Name == "" || id == nil || id.Kind != "agent" || len(r.Log) == 0 {
 			continue
 		}
-		l := Led{n, r.Log[0].TS}
+		l := Led{n, r.Card["responsible"].Since}
 		for _, e := range r.Log {
-			l.From = min(l.From, e.TS)
+			var b fold.CardBody
+			if e.Kind == "card" && json.Unmarshal(e.Body, &b) == nil && b.Fields["responsible"] == n {
+				l.From = min(l.From, e.TS)
+				break
+			}
 		}
 		out[r.Name] = l
 	}

@@ -1839,6 +1839,27 @@ func TestLedRoomsAndMoved(t *testing.T) {
 	}
 }
 
+// An agent given a room that stood before it, another's or no one's, leads it since then, not since the room began: what
+// it did before was for other rooms. Named again, or after another had the room for a while, it leads it since the first.
+func TestLedRoomsCountFromWhoTookThemOver(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	s.Join("eva")
+	s.Join("bob")
+	name := func(room, who string) int64 {
+		time.Sleep(2 * time.Millisecond) // each its own ms
+		return mustPost(t, s, "", room, "card", fold.CardBody{Fields: map[string]string{"responsible": who}}).TS
+	}
+	mustPost(t, s, "", "ABC-1", "msg", fold.MsgBody{Text: "for later"})
+	name("ABC-2", "bob")
+	took, second := name("ABC-1", "eva"), name("ABC-2", "eva")
+	name("ABC-2", "eva")
+	name("ABC-1", "bob")
+	name("ABC-1", "eva")
+	if l := s.LedRooms(); l["ABC-1"].From != took || l["ABC-2"].From != second {
+		t.Fatalf("led since %+v, want %d and %d", l, took, second)
+	}
+}
+
 // A message pinned shows at the room's top whatever the feed reads, as its last edit says it; an edit pins the message
 // it edits, a pin again moves it to the newest, unpinned it goes; a card is no message to pin.
 func TestPinsKeepTheRoomsTop(t *testing.T) {

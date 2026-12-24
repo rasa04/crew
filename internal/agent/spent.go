@@ -1,7 +1,7 @@
 package agent
 
 // What a task costs: how long the agent that leads its room has been at
-// work since the room began, and the tokens its model took meanwhile, read
+// work since it was given it, and the tokens its model took meanwhile, read
 // from that agent's Claude Code transcripts on this machine. Counted for the
 // page alone: nothing is synced, and what is written is what was read of the
 // transcripts, so a restart does not read them all again.
@@ -50,7 +50,7 @@ type SpentView struct {
 }
 
 type SpentAll struct {
-	Rooms  map[string]SpentView `json:"rooms"`  // a room an agent here leads: that agent, since the room began
+	Rooms  map[string]SpentView `json:"rooms"`  // a room an agent here leads: that agent, since it leads it
 	Agents map[string]SpentView `json:"agents"` // each agent here, today
 	At     int64                `json:"at"`
 	Priced bool                 `json:"priced"` // the price table is in: a dollar figure missing is a model it has not
@@ -207,7 +207,7 @@ func (sp *Spend) count(dirs []string, rooms map[string]store.Led, known func(str
 }
 
 // countSpent: each known agent's day so far, and each led room's agent since
-// the room began, from the transcripts under dirs; old is what was read of
+// it leads it, from the transcripts under dirs; old is what was read of
 // them before, and the files it gives back are what is read now.
 func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bool, b *Busy, old map[string]spentFile, now time.Time) (SpentAll, map[string]spentFile) {
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
@@ -231,7 +231,7 @@ func countSpent(dirs []string, rooms map[string]store.Led, known func(string) bo
 		}
 	}
 	// An agent leading several rooms, an epic's and then its subtask's, spends each moment in one: a room's count
-	// ends where the next room it leads began.
+	// ends where it was given the next.
 	// shortcut: two rooms led side by side give the newer all after its start; split by the agent's own entries if that happens.
 	for room, l := range rooms {
 		to := all.At
