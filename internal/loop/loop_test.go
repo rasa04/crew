@@ -19,6 +19,7 @@ import (
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
 	"github.com/rasa04/crew/internal/journal"
+	"github.com/rasa04/crew/internal/platform"
 	"github.com/rasa04/crew/internal/store"
 	"github.com/rasa04/crew/internal/store/storetest"
 )
@@ -1200,6 +1201,27 @@ func TestLoopsFileThatDoesNotParseIsKept(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"w"`) || strings.Contains(string(b), `"ci"`) {
 		t.Fatalf("the file after a start: %q", b)
+	}
+}
+
+// A loop that loops.json holds with no command (the file edited by hand) is dropped, and said to be: run, it took the
+// daemon down with it at every start.
+func TestLoopWithNoCommandInTheFileIsDropped(t *testing.T) {
+	dir := t.TempDir()
+	ends := time.Now().Add(time.Hour).UnixMilli()
+	b, _ := json.Marshal([]Loop{{Name: "none", Room: "r", Every: time.Hour, Ends: ends}, {Name: "w", Room: "r", Every: time.Hour, Ends: ends, Cmd: []string{"true"}}})
+	if err := os.WriteFile(filepath.Join(dir, "loops.json"), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := open(t, t.Context(), storetest.Open(t, dir), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lp := l.List(); len(lp) != 1 || lp[0].Name != "w" {
+		t.Fatalf("the loops: %+v", lp)
+	}
+	if told := strings.Join(platform.Alarms(), "\n"); !strings.Contains(told, "loop none is dropped") {
+		t.Fatalf("told: %q", told)
 	}
 }
 

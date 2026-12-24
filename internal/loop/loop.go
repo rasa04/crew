@@ -276,6 +276,9 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 			lp.Timeout = runTimeout
 		}
 		re, err := compileUntil(lp.Until)
+		if err == nil && len(lp.Cmd) == 0 { // run, it would take the daemon down at every start
+			err = errors.New("a loop needs a command")
+		}
 		if err != nil {
 			platform.Alarm("loop %s is dropped: %v", lp.Name, err)
 			continue
