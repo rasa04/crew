@@ -478,3 +478,35 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 		}
 	}
 }
+
+// One device's notifications turned off, or its session ended, leave the others' on.
+func TestPushOffIsOneDevices(t *testing.T) {
+	p, f := testPusher(t)
+	phone, tablet := f.sub(), f.sub()
+	phone.Endpoint, phone.Session = f.srv.URL+"/push/phone", "s1"
+	tablet.Endpoint, tablet.Session = f.srv.URL+"/push/tablet", "s2"
+	for _, s := range []pushSub{phone, tablet} {
+		if err := p.add(s, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	on := func() (got [3]bool) {
+		q := newPusher(p.dir, p.store) // as the next daemon reads them
+		for i, s := range []pushSub{f.sub(), phone, tablet} {
+			got[i] = p.has(s)
+			if q.has(s) != got[i] {
+				t.Errorf("%s: %v here, not on the disk", s.Endpoint, got[i])
+			}
+		}
+		return got
+	}
+	if got := on(); got != [3]bool{true, true, true} {
+		t.Fatalf("on: %v", got)
+	}
+	if p.sessionEnded("s1"); on() != [3]bool{true, false, true} {
+		t.Errorf("the phone signed out: %v", on())
+	}
+	if err := p.drop(tablet.Endpoint); err != nil || on() != [3]bool{true, false, false} {
+		t.Errorf("the tablet's turned off: %v %v", on(), err)
+	}
+}
