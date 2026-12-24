@@ -421,6 +421,10 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 			t.Fatalf("%s: the watch of names that left still listens", names)
 		}
 	}
+	// A name that never was has not left: that watch failed, and whatever runs it is told so.
+	if err := watchFor(c, "", map[string]string{"for": "eva,nobody"}); err == nil || !strings.Contains(err.Error(), "not listening for any of eva,nobody") {
+		t.Fatalf("a watch refused for a name ends done: %v", err)
+	}
 }
 
 // A shell between a session and its watch (a pipe, a list of commands) outlives the session killed: the watch went on
