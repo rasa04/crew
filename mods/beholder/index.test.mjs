@@ -186,8 +186,8 @@ function harness(t, bin, subagents = {}) {
   }, { crewBin: bin })
   t.after(() => dispose())
   const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
-  const join_ = name => hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name }, agent: boss }, { isError: false }, async () => ({ kind: 'accept' }))
-  const step = async () => (await hooks['agent/pre-step']({ agent: boss }, async () => ({ kind: 'enter', messages: [] }))).messages.map(m => m.content[0].text) // what the next step starts with
+  const join_ = (name, agent = boss) => hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name }, agent }, { isError: false }, async () => ({ kind: 'accept' }))
+  const step = async (agent = boss) => (await hooks['agent/pre-step']({ agent }, async () => ({ kind: 'enter', messages: [] }))).messages.map(m => m.content[0].text) // what the next step starts with
   return { join: join_, step, steered, logged, dispose: () => dispose() }
 }
 
@@ -236,6 +236,26 @@ exit 1
   // The agent, told at its join that events come here, is told they no longer do: once, and with no wake of its own.
   assert.deepEqual(await h.step(), ['Crew: boss is taken by another session on this device: its events no longer come here. If it is yours, join as boss again.'])
   assert.deepEqual([await h.step(), h.steered], [[], []])
+})
+
+test('a name joined by a second session of the app is its own from then on, and the first is told', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  writeFileSync(bin, `#!/bin/sh
+[ "$1" = busy ] && echo "$@" >> "${tmp}/busy"
+[ "$1" = watch ] && [ -e "${tmp}/second" ] && { printf '7\\t09:01 [r] kim → boss: go\\n'; exec sleep 5; }
+`, { mode: 0o755 })
+  const h = harness(t, bin), got = [], second = { id: 'second', steer: m => got.push(m.content[0].text) }
+  await h.join('boss')
+  writeFileSync(join(tmp, 'second'), '')
+  await h.join('boss', second)
+  await until(() => got.length > 0)
+  assert.deepEqual([got, h.steered], [['Crew for boss:\n09:01 [r] kim → boss: go'], []])
+  assert.deepEqual(await h.step(), ['Crew: another session of this app joined as boss: you are not boss any more, its events no longer come here. Carry on without that name.'])
+  assert.deepEqual(await h.step(second), [])
+  await until(() => existsSync(join(tmp, 'busy')))
+  assert.equal(readFileSync(join(tmp, 'busy'), 'utf8'), 'busy boss --for 10m\n') // the second's alone
+  const kept = saved(join(process.env.DSH_HOME, 'storages', 'crew.json')) // and after a restart it is still one session's
+  assert.deepEqual([kept.of('boss'), kept.of('second')], [[], ['boss']])
 })
 
 test('a watch that keeps failing is told its agents at their next step', async t => {

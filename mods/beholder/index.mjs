@@ -279,6 +279,12 @@ export function apply(ctx, config = {}) {
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const n = exec.arguments?.name
     if (exec.name === 'mcp__crew__join' && !result.isError && exec.agent && typeof n === 'string') {
+      const was = names.get(n)
+      if (was && was.id !== exec.agent.id) { // to the daemon this app is one session: it refuses none of its agents the other's name
+        drop([n])
+        keep.drop([n])
+        if (exec.agent.session?.header?.parentSession !== was.id) notes.set(was.id, `Crew: another session of this app joined as ${n}: you are not ${n} any more, its events no longer come here. Carry on without that name.`)
+      }
       own(exec.agent, n)
       const unsaved = keep.add(exec.agent.id, n)
       listen()
