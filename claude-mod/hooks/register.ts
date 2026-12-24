@@ -144,7 +144,7 @@ type Mod = {
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
   compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
-  cut: Map<string, number> // agent id → when this mod stopped it for an urgent message (pinch): its notice of the stop is no news
+  cut: Map<string, number[]> // agent id → when this mod stopped it for an urgent message (pinch): the notices of these stops are no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
   untold: { text: string; told: () => void }[] // prompts the engine refused (tell), for the next that enters
   flushed: Promise<void> // the last flush, the next goes after it
@@ -614,6 +614,9 @@ export function urgent(line: string, human?: string): boolean {
 // CUT: what the agent stopped for an urgent message reads first.
 export const CUT = 'You were stopped mid-command for the urgent message below: before anything else, see what the cut command left half done.'
 
+// cuts: when id was stopped by pinch, for the stops whose notice has not come: two urgent messages in a row are two.
+const cuts = (m: Mod, id: string) => (m.cut.get(id) ?? []).filter(t => age(t) < 10 * 60_000)
+
 // pinch stops the subagent at work as name, mid-command: handed over by SendMessage, an urgent message waited for its
 // command to end, a test run or a build minutes long. The events go to it next and wake it where it stood, its
 // context whole. False when it was not at work or could not be stopped: the events go as any.
@@ -623,10 +626,10 @@ async function pinch($: EngineInterface, m: Mod, name: string): Promise<boolean>
     if (s === undefined) return false
     const busy = async () => ['running', 'waiting'].includes(String((await $.agent.list()).find(x => x.id === s.id)?.status))
     if (!await busy()) return false
-    m.cut.set(s.id, Date.now()) // before the stop: its notice may come first
+    m.cut.set(s.id, [...cuts(m, s.id), Date.now()]) // before the stop: its notice may come first
     const r = await $.tool.call({ tool: 'TaskStop', task_id: s.id })
     if (r.deny !== undefined || r.isError === true) {
-      m.cut.delete(s.id)
+      m.cut.get(s.id)?.pop()
       $.ui.status(`${name} not stopped for an urgent message: TaskStop refused`)
       return false
     }
@@ -1166,8 +1169,8 @@ export const register: Register = on => {
     const id = handBack(e.text)
     // An agent the mod stopped for an urgent message has it already and goes on: told it was stopped, the
     // orchestrator, whose context is the largest, woke for nothing and might start it a second time.
-    if (id !== undefined && /<status>killed</.test(e.text) && age(m.cut.get(id)) < 10 * 60_000) {
-      m.cut.delete(id)
+    if (id !== undefined && /<status>killed</.test(e.text) && cuts(m, id).length > 0) {
+      m.cut.set(id, cuts(m, id).slice(1))
       const name = m.names.get(id) ?? '', p = m.people.get(name)
       return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }
     }

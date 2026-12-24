@@ -26,3 +26,8 @@ test('what its reader took while the daemon was down is told handled once it is 
   expect(await faults(1, [1, { do: 'long', who: 'boss', ms: 8 * 60_000 }], [1.1, { do: 'human' }], [3, say('rasa', 'boss', 'ок')],
     [5, { do: 'down', ms: 10 * 60_000 }], [50, { do: 'reload' }])).toEqual([])
 })
+
+test('the session hears of neither stop when two urgent messages follow at once', async () => {
+  expect(await faults(1, [1, { do: 'assign', who: 'a1', n: 3 }], [1.5, { do: 'long', who: 'a1', ms: 9 * 60_000 }],
+    [3, say('rasa', 'a1', 'стоп, не туда', true)], [3.003, say('rasa', 'a1', 'срочно: прод лежит', true)])).toEqual([])
+})

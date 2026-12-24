@@ -175,6 +175,8 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
 
   // read: a model has read this text as name. One event for one name is read once, and in the order it was said.
   const lastRead = new RealMap<string, number>()
+  // again: a module gone before it could tell the daemon leaves the event to the next to say again: no one knew it had.
+  const again = (e: Event) => loadedAt > e.given && loadedAt - Math.max(e.given, upSince) < MIN
   function read(name: string, by: string, text: string) {
     for (const [, n] of text.matchAll(/ e(\d+)\./g)) {
       const e = byN.get(n)
@@ -182,8 +184,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       if (name === SELF) e.told = true
       if (!e.to.includes(name) || (name === SELF && e.all)) continue // one to all the session's own name leaves to its agents
       if (e.read.has(name)) {
-        // A module gone before it could tell the daemon leaves it to the next to say again: no one knew it had.
-        if (loadedAt > e.given && loadedAt - Math.max(e.given, upSince) < MIN) continue
+        if (again(e)) continue
         fault('twice', `${name} read e${n} again, first ${((now - e.read.get(name)!) / MIN).toFixed(1)} min ago`)
         continue
       }
@@ -366,7 +367,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
             const a = agents.find(x => x.id === e.task_id)
             if (a === undefined || !atWork(a)) return { isError: true }
             say(`mod stops ${a.name} ${a.id}`)
-            if (!log0.some(ev => ev.urgent && ev.to.includes(a.name) && !ev.read.has(a.name))) fault('stop', `${a.name} was stopped with nothing urgent said to it`)
+            if (!log0.some(ev => ev.urgent && ev.to.includes(a.name) && (!ev.read.has(a.name) || again(ev)))) fault('stop', `${a.name} was stopped with nothing urgent said to it`)
             ended(a, 'killed', 'stopped')
             return { result: {} }
           }
