@@ -43,6 +43,9 @@ func loopsCmd(c *client.Client, dir string) error {
 		} else if lp.Ran > 0 {
 			ran += ", next in " + next.String()
 		}
+		if lp.ErrAt > 0 && lp.Err == "" { // the room hears it once it lasts
+			ran += ", fails since " + time.UnixMilli(lp.ErrAt).Format("15:04")
+		}
 		now, _ := os.ReadFile(loop.NowPath(dir, lp.Name)) // a watcher's: where things stand, as the page shows it
 		fmt.Printf("%s in %s → %s, %s; ran %s, ends %s\n  %s\n",
 			lp.Name, lp.Room, strings.Join(lp.To, ","), loop.Describe(lp), ran, stamp(lp.Ends), loop.FirstLine(cmp.Or(lp.Err, string(now), lp.Last))) // failing now: its error, not the last good report

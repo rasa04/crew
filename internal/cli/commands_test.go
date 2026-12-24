@@ -12,6 +12,7 @@ import (
 	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/loop"
+	"github.com/rasa04/crew/internal/store/storetest"
 )
 
 // humanShell: the environment of the human's own terminal against c's daemon, whatever shell the tests run in.
@@ -403,6 +404,20 @@ func TestLoopsSayWhyOneIsLate(t *testing.T) {
 		}
 	}
 	expect(t, ", waits for 127.0.0.1:1 to answer, ends", "loops")
+}
+
+// A loop brought to another computer, its command's folder left behind, looked well in crew loops for the half an hour
+// before the room heard that it fails.
+func TestLoopsSayThatOneFails(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, ": hi", "send", "r", "hi")
+	expect(t, "loop bad in r", "loop", "r", "bad", "--", "sh", "-c", "exit 1")
+	storetest.Eventually(t, "it to have run", func() bool {
+		var all []loop.Loop
+		return c.Get("/api/loops", &all) == nil && len(all) == 1 && all[0].Ran > 0
+	})
+	expect(t, ", fails since ", "loops")
 }
 
 // crew on: its command missing for a moment, as an update puts a new one in place, runs once it is there: the event was
