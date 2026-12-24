@@ -1,5 +1,7 @@
 // The page itself in a headless browser, its daemon played by the test: what it answers, and when, is the test's to
 // say. Playwright is the one crew browser puts in place; TestPage (web_test.go) runs this file where it is there.
+// PW_ENGINE=webkit or firefox runs it in Safari's engine or Firefox's, where Playwright has them: PW_DIR=~/.crew/browser/pw
+// PW_ENGINE=webkit node --test page.test.mjs.
 import {suite, test as run, after, before} from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -7,8 +9,9 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 
 const PAGE = new URL('./ui.html', import.meta.url);
+const ENGINE = process.env.PW_ENGINE || 'chromium';
 let browser;
-before(async () => { browser = await createRequire(process.env.PW_DIR + '/')('playwright-core').chromium.launch(); });
+before(async () => { browser = await createRequire(process.env.PW_DIR + '/')('playwright-core')[ENGINE].launch(); });
 after(() => browser?.close());
 
 // Eight at a time: each test has a page and a daemon of its own, and one after another they took a minute. The file is
@@ -76,7 +79,7 @@ async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what t
   const ctx = await browser.newContext({viewport: {width: 1300, height: 850}, locale: 'en-US', reducedMotion: 'reduce', ...opt}), page = await ctx.newPage();
   page.setDefaultTimeout(20000); // a machine at other work takes its time; one that is there is not waited for
   page.errors = [];
-  page.on('pageerror', e => page.errors.push(e.message));
+  page.on('pageerror', e => { if (!e.message.startsWith('ResizeObserver loop')) page.errors.push(e.message); }); // no error: a size to be told of in the next frame; WebKit alone brings it here
   const asked = new Set();
   page.on('request', q => { if (!q.url().endsWith('/api/watch')) asked.add(q); });
   for (const e of ['requestfinished', 'requestfailed']) page.on(e, q => asked.delete(q));
@@ -835,6 +838,7 @@ test('on a phone with large letters the switch of a link stands clear of its hou
 });
 
 test('on a phone on its side a thread and the panel keep clear of the notch', async t => {
+  if (ENGINE !== 'chromium') return t.skip('a notch is made by CDP, which is Chromium alone');
   const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {left: 47, right: 47, top: 0, bottom: 21}});
   await page.setViewportSize({width: 844, height: 390});
