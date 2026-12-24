@@ -4770,7 +4770,7 @@ function renderSeen() {
 // How full an agent's context is: its last response's input over the
 // window it compacts at, as its session reported.
 const ctxPct = c => Math.round(100 * c.tokens / c.window);
-const kTok = n => n >= 1e9 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e8 ? Math.round(n / 1e6) + 'M' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 500 ? Math.round(n / 1e3) + 'k' : String(n); // 1.3B, not 1295.1M
+const kTok = n => n >= 999.5e6 ? (n / 1e9).toFixed(1) + 'B' : n >= 1e8 ? Math.round(n / 1e6) + 'M' : n >= 999.5e3 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n); // 1.3B, not 1295.1M, and 1.0M, not 1000k
 function ctxTip(node, name) {
   if (name) [node.dataset.tip, node.tipOf] = ['1', () => agentTip(name)];
   return node;
@@ -8379,8 +8379,8 @@ function span(ms) {
   const m = Math.max(0, Math.round(ms / 6e4));
   return m < 60 ? `${m} ${T.min}` : m < 1440 ? `${Math.floor(m / 60)} ${T.h} ${m % 60} ${T.min}` : `${Math.floor(m / 1440)} ${T.d} ${Math.floor(m % 1440 / 60)} ${T.h}`;
 }
-// What a task cost: its responsible agent's time at work and tokens since the
-// room began, from its transcripts (the daemon reads them, spent.go).
+// What a task cost: its responsible agent's time at work and tokens since it
+// leads the room, from its transcripts (the daemon reads them, spent.go).
 let spent = {rooms: {}, agents: {}};
 let spentAgain;
 async function loadSpent() {
@@ -8414,7 +8414,7 @@ function spentTree(top) {
   return sum;
 }
 // tok1: a count of tokens to a tenth, as the costs block writes all its figures.
-const tok1 = n => { const [d, u] = n >= 1e9 ? [1e9, 'B'] : n >= 1e6 ? [1e6, 'M'] : n >= 1e3 ? [1e3, 'k'] : [1, '']; return u ? (n / d).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + u : String(n); };
+const tok1 = n => { const [d, u] = n >= 999.95e6 ? [1e9, 'B'] : n >= 999.95e3 ? [1e6, 'M'] : n >= 1e3 ? [1e3, 'k'] : [1, '']; return u ? (n / d).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) + u : String(n); };
 function renderSpent() {
   const r = allRooms.find(x => x.name === room), own = spent.rooms[room], lead = lastSt?.card.responsible;
   if (!r || r.step) { sideTabs(false); return; }
@@ -8423,7 +8423,7 @@ function renderSpent() {
   // long the task is on its step.
   const tree = spentTree(room), base = tree || own, has = x => x && (x.work || x.cost);
   const toks = x => x ? (x.in || 0) + (x.write || 0) + (x.read || 0) + (x.out || 0) : 0;
-  const usd = x => x?.usd ? '$' + x.usd.toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '—';
+  const usd = x => x?.usd ? x.usd < .05 ? RU ? '<$0,1' : '<$0.1' : '$' + x.usd.toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1, maximumFractionDigits: 1}) : '—';
   const pair = (a, b, cls = '') => tree ? el('span', 'pair ' + cls, el('b', '', has(own) ? a : '—'), el('span', 'sl', ' / '), el('span', 'all', b)) : el('b', cls, a);
   const share = (c, of) => { if (!of) return '—'; const p = c / of * 100; return p >= .05 || !c ? (Math.round(p * 10) / 10).toLocaleString(RU ? 'ru' : 'en', {minimumFractionDigits: 1}) + '%' : RU ? '<0,1%' : '<0.1%'; }; // to a tenth
   const head = tree ? el('div', 'subsHead', T.roomVsTree(tree.rooms, tree.agents)) : null;

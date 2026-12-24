@@ -1207,3 +1207,16 @@ test('a picture of another Crew asks for a file alone, whatever stands in place 
   await page.locator('#log').getByText('x.png: ').waitFor(); // the picture did not come
   assert.deepEqual(asked, []);
 });
+
+test('what a room cost is rounded neither to nothing nor to a thousand thousands', async t => {
+  const {d, page} = await crew(t);
+  const costs = async (usd, read) => {
+    d.on['/api/spent'] = () => ({rooms: {one: {work: 6e4, cost: 1, in: 0, write: 0, read, out: 0, usd}}, agents: {}, priced: true});
+    await page.evaluate(() => loadSpent());
+    return page.evaluate(() => [...document.querySelectorAll('#spent .cRow b')].map(b => b.textContent).slice(1).join(' '));
+  };
+  assert.equal(await costs(.03, 999940), '<$0.1 999.9k');
+  assert.equal(await costs(1.25, 999960), '$1.3 1.0M');
+  assert.equal(await costs(1.25, 999960000), '$1.3 1.0B');
+  assert.deepEqual(await page.evaluate(() => [700, 1499, 999400, 999600, 999600000].map(kTok)), ['700', '1k', '999k', '1.0M', '1.0B']);
+});
