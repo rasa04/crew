@@ -930,7 +930,10 @@ function heed($: EngineInterface, m: Mod, name: string, at: number[]) {
     while (m.heeded.size > 0) {
       const told = [...m.heeded].flatMap(([n, p]) => [n, String(p)])
       m.heeded.clear()
-      await $.process.run(['crew', 'heard', ...told]).catch(() => {}) // untold, they come once more after a reload
+      if (await $.process.run(['crew', 'heard', ...told]).then(r => r.exitCode === 0, () => false)) continue
+      // Untold (the daemon down or silent), all since would come once more after a reload or a resume, however late.
+      for (let i = 0; i < told.length; i += 2) if (!m.heeded.has(told[i])) m.heeded.set(told[i], Number(told[i + 1]))
+      if (!await $.clock.sleep(5_000).then(() => true, () => false)) break // the module reloaded
     }
     m.heeding = undefined
   })

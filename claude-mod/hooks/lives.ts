@@ -599,7 +599,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
         return void at(5 * SEC, () => { void dispatch('session.start', { source: 'resume' }, () => ({})) })
       case 'join': return void joinTool(a.who!)
       case 'leave': return void dispatch('tool.call', { tool: 'mcp__crew__leave', names: [a.who!] }, async () => {
-        if (!await asked(30 * SEC)) return { isError: true }
+        if (!await asked(30 * SEC).catch(() => false)) return { isError: true }
         for (const e of log0) if (!e.read.has(a.who!)) e.left.add(a.who!)
         known.delete(a.who!)
         for (const c of [...conns]) if (c.name === a.who) c.closed('left')

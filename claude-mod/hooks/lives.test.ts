@@ -21,3 +21,8 @@ test('what waits for its reader comes once when the watch connects again and giv
   expect(await faults(1, [1, { do: 'long', who: 'boss', ms: 8 * 60_000 }], [1.1, { do: 'human' }], [2, say('rasa', 'boss', 'ок')], [2.5, say('rasa', 'boss', 'смотри MR')],
     [4, { do: 'down', ms: 20_000 }])).toEqual([])
 })
+
+test('what its reader took while the daemon was down is told handled once it is up: a reload an hour later brings none of it again', async () => {
+  expect(await faults(1, [1, { do: 'long', who: 'boss', ms: 8 * 60_000 }], [1.1, { do: 'human' }], [3, say('rasa', 'boss', 'ок')],
+    [5, { do: 'down', ms: 10 * 60_000 }], [50, { do: 'reload' }])).toEqual([])
+})
