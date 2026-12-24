@@ -129,6 +129,16 @@ func TestLeaseLostInSyncIsTold(t *testing.T) {
 	if st, _ := a.RoomState("r", 1); len(st.Leases) != 1 || st.Leases[0].Holder != "pb" {
 		t.Fatalf("leases %+v", st.Leases)
 	}
+	// pb lets go, by its device's slower clock before pa's take: pa, told to stop, holds it no more either.
+	mustPost(t, b, "pb", "r", "lease", fold.LeaseBody{Res: "m4", Op: "release"})
+	for _, way := range [][2]*Store{{b, a}, {a, b}} {
+		if _, err := way[1].Ingest(allLines(way[0]), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		if l, _ := way[1].fold.ActiveLease("m4", way[1].now().UnixMilli()); l != nil {
+			t.Fatalf("m4, released, is held by %s", way[1].fold.Name(l.Holder))
+		}
+	}
 }
 
 // A take that sorts after another device's, which was released or ran out

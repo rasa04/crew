@@ -25,9 +25,10 @@ import (
 // or another, and the local holder that already went ahead (held: the own
 // leases before a sync) has to hear it. A take the winner's lease outlived in
 // the fold never held at all, though the winner has let go since: its holder
-// hears that, and those waiting for it that it is free. Either way a lease
-// left in its room is released: renewed, it would keep its lost place; s.mu
-// is held.
+// hears that, and those waiting for it that it is free. Either way it is
+// released: left in its room and renewed, it would keep its lost place, and
+// the winner's release, if it sorts before the take, would bring it back to
+// one told to stop; s.mu is held.
 func (s *Store) lostLeases(held map[*fold.Room]map[string]*fold.Lease) {
 	now := s.now().UnixMilli()
 	for room, own := range held {
@@ -43,10 +44,8 @@ func (s *Store) lostLeases(held map[*fold.Room]map[string]*fold.Lease) {
 			default:
 				s.notice(room.Name, pub, fmt.Sprintf("you lost %s to %s: their lease came first from another device; stop using it", res, s.fold.Name(l.Holder)), false)
 			}
-			if mine := fold.LeaseIn(room, res, now); mine != nil && mine.Holder == pub {
-				if _, err := s.append(room, s.fold.Local(pub), "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
-					log.Printf("releasing the lost lease on %s: %v", res, err)
-				}
+			if _, err := s.append(room, s.fold.Local(pub), "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
+				log.Printf("releasing the lost lease on %s: %v", res, err)
 			}
 		}
 	}
