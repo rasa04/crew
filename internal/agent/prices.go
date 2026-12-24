@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +37,8 @@ type Rate struct {
 	Times   struct {
 		Fast float64 `json:"fast"`
 	} `json:"provider_specific_entry"`
+	over int64 // a prompt of more tokens than this goes at long, 0: none does
+	long *Rate
 }
 
 var prices struct {
@@ -87,12 +90,31 @@ func parsePrices(b []byte) map[string]Rate {
 	m := map[string]Rate{}
 	for k, v := range raw {
 		var r Rate
-		if json.Unmarshal(v, &r); r.In > 0 || r.Out > 0 {
-			m[k] = r
+		if json.Unmarshal(v, &r); r.In == 0 && r.Out == 0 {
+			continue
 		}
+		var fields map[string]json.RawMessage
+		json.Unmarshal(v, &fields)
+		for f, x := range fields {
+			if at := longPrompt.FindStringSubmatch(f); at != nil {
+				fields[at[1]] = x
+				kilo, _ := strconv.ParseInt(at[2], 10, 64)
+				r.over = kilo * 1000
+			}
+		}
+		if r.over > 0 {
+			long := r
+			b, _ := json.Marshal(fields)
+			json.Unmarshal(b, &long)
+			r.long = &long
+		}
+		m[k] = r
 	}
 	return m
 }
+
+// longPrompt: a price's name for a prompt past so many tokens.
+var longPrompt = regexp.MustCompile(`^(.+)_above_(\d+)k_tokens$`)
 
 func fetchPrices() {
 	defer func() { prices.Lock(); prices.fetching = false; prices.Unlock() }()
@@ -142,6 +164,9 @@ const searchUSD = 0.01
 // usd: what one reply cost. What the table does not say of a model is taken as Anthropic has it for the rest: a cache
 // read a tenth of input, a write 1.25 of it, one kept an hour twice, fast mode twice the price.
 func usd(r Rate, u tokenUsage) float64 {
+	if r.long != nil && u.Input+u.Write+u.Read > r.over {
+		r = *r.long
+	}
 	w1h := u.Creation.H1
 	sum := float64(u.Input)*r.In + float64(u.Write-w1h)*cmp.Or(r.Write, 1.25*r.In) + float64(w1h)*cmp.Or(r.Write1h, 2*r.In) +
 		float64(u.Read)*cmp.Or(r.Read, r.In/10) + float64(u.Out)*r.Out

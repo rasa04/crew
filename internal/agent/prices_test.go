@@ -90,6 +90,26 @@ func TestPricesKeepTheTableOverGarbage(t *testing.T) {
 	}
 }
 
+// Past the prompt a model's table entry names, all of a reply goes at the higher price; the entry's fields stand in no
+// order.
+func TestPricesOfALongPrompt(t *testing.T) {
+	m := parsePrices([]byte(`{"haiku":{"output_cost_per_token_above_100k_tokens":2.5e-6,"input_cost_per_token":1e-7,"output_cost_per_token":5e-7,
+		"input_cost_per_token_above_100k_tokens":5e-7,"cache_creation_input_token_cost_above_1hr_above_100k_tokens":1e-6,"cache_creation_input_token_cost_above_1hr":2e-7,
+		"cache_read_input_token_cost":1e-8,"cache_read_input_token_cost_above_100k_tokens":5e-8,"max_tokens":"LEGACY"},"opus":{"input_cost_per_token":1}}`))
+	var u tokenUsage
+	u.Input, u.Write, u.Creation.H1, u.Read, u.Out = 10_000, 20_000, 20_000, 70_000, 100_000
+	if got, want := usd(m["haiku"], u), 10_000*1e-7+20_000*2e-7+70_000*1e-8+100_000*5e-7; math.Abs(got-want) > 1e-9 {
+		t.Errorf("a prompt of 100k: %v, want %v", got, want)
+	}
+	u.Read++
+	if got, want := usd(m["haiku"], u), 10_000*5e-7+20_000*1e-6+70_001*5e-8+100_000*2.5e-6; math.Abs(got-want) > 1e-9 {
+		t.Errorf("a prompt past 100k: %v, want %v", got, want)
+	}
+	if got := usd(m["opus"], tokenUsage{Input: 200_000}); got != 200_000 {
+		t.Errorf("a model of one price: %v", got)
+	}
+}
+
 // A model is found by its name, without its date, or with its provider before it; a cache write kept an hour has
 // its own price, else twice input.
 func TestPrices(t *testing.T) {
