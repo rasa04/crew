@@ -107,7 +107,7 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		r, err := s.ingestLine(line, via)
 		if f := (*forked)(nil); errors.As(err, &f) && s.keys[f.author] != nil {
 			var back []*fold.Rec
-			if back, err = s.rejoin(f, lines[i:], via); len(back) > 0 {
+			if back, err = s.rejoin(f, lines[i:], via); back != nil {
 				hold()
 				fresh = append(fresh, back...)
 				dirty[f.room] = true

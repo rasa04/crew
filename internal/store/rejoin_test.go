@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/journal"
@@ -352,5 +353,30 @@ func TestWordsToAllBeforeAMemberIsBackAreToIt(t *testing.T) {
 	mac.Unsubscribe(sb)
 	if len(backlog) != 1 {
 		t.Errorf("the agent hears %v, not the words said to all", backlog)
+	}
+}
+
+// The other way holds the very same entries, said again by a twin: nothing is taken back, but their ids are others, and the room's questions go by them.
+func TestTwinsOfAFeedAreFoldedAnew(t *testing.T) {
+	dir, twin := t.TempDir(), t.TempDir()
+	s := openTest(t, dir)
+	s.Join("bot")
+	mustPost(t, s, "bot", "r", "msg", fold.MsgBody{Text: "before"})
+	s.Close()
+	if err := os.CopyFS(twin, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	a, b, at := openTest(t, dir), openTest(t, twin), time.Now()
+	a.now, b.now = func() time.Time { return at }, func() time.Time { return at }
+	mustPost(t, b, "", "other", "msg", fold.MsgBody{Text: "its clock is ahead"})
+	ask := fold.AskBody{Text: "yes?", To: []string{"alice"}}
+	mustPost(t, a, "bot", "r", "ask", ask)
+	theirs := mustPost(t, b, "bot", "r", "ask", ask)
+	if _, err := a.Ingest(allLines(b), "pc"); err == nil {
+		t.Fatal("the ways part, and nobody is told")
+	}
+	st, err := a.RoomState("r", 100)
+	if err != nil || len(st.Asks) != 1 || st.Asks[0].ID != theirs.ID {
+		t.Errorf("open questions %+v, not the one #%s the feed holds: %v", st.Asks, theirs.ID, err)
 	}
 }

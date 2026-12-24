@@ -31,8 +31,8 @@ func (e *forked) Error() string { return e.msg }
 var entryID = regexp.MustCompile(`[0-9a-f]{64}`)
 
 // rejoin makes f's feed one again. Only this device writes it, and others hold the peer's entries already, so those
-// stand; what was said here instead is said again after them, dated as it was. It returns the entries taken back, and
-// always an error: the peer needs another round, for what is said again. lines are the peer's from f's on.
+// stand; what was said here instead is said again after them, dated as it was. It returns the entries taken back,
+// nil when it changed nothing, and always an error: the peer needs another round, for what is said again. lines are the peer's from f's on.
 // In the arrival order what is said again keeps its place, for a cursor past it has read it, and what came back is new
 // here and goes last: the other way round an agent that was away never heard it, and heard the rest twice.
 // ponytail: said again, an entry has another id, which later ones of its feed follow, and the person's words that name
@@ -134,7 +134,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		s.doubtLocked(via, path)
 		return nil, err
 	}
-	var back []*fold.Rec
+	back := []*fold.Rec{}      // not nil: the room's log is another
 	from := uint64(len(s.all)) // the entries before it stand in the order file as they did
 	for _, r := range recs {
 		if r.Pos > 0 {
