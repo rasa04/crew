@@ -263,6 +263,9 @@ func TestLoopAndShareCommands(t *testing.T) {
 	expect(t, "a line of shell goes as: -- sh -c", "loop", "r", "bad", "--", "echo hi | cat") // one word of a whole line
 	expect(t, "stopped tick", "loop", "stop", "tick")
 	expect(t, "error: ", "loop", "stop", "tick") // gone: nothing to stop
+	// With no --to, whoever started it hears it.
+	expect(t, "loop mine in r → eva, ", "loop", "r", "mine", "--as", "eva", "--", "echo", "hi")
+	expect(t, "stopped mine", "loop", "stop", "mine")
 
 	link := expect(t, "read-only link to r until ", "share", "r", "--hours", "1")
 	if !strings.Contains(link, "http://") {
