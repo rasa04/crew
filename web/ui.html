@@ -4629,6 +4629,7 @@ function paneTo(target, {block = 'center', smooth = true} = {}) {
   let p = target.parentElement;
   while (p && p !== document.body && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
   if (!p || p === document.body) return;
+  if (p === log) endAt = 0; // a jump is a scroll of the reader's own
   const t = target.getBoundingClientRect(), r = p.getBoundingClientRect();
   const off = t.top - r.top, top = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height > r.height ? p.scrollTop + off + t.height - r.height : p.scrollTop)
     : p.scrollTop + off - (r.height - t.height) / 2;
@@ -7978,13 +7979,16 @@ let scrolledAt = 0, feedLater; // when the reader last scrolled: the feed is not
 // endNow: the page puts the feed at its newest, and where it then stands is where the reader's next scroll is
 // measured from. A feed drawn anew is shorter until its pictures load: it stood lower than at the last scroll heard,
 // which read as the reader going back, and the pictures then grew with nothing keeping them at the end.
-function endNow() { log.scrollTop = log.scrollHeight; lastTop = log.scrollTop; }
+let endAt = 0, endH = 0; // when that was, and how tall the feed stood then
+function endNow() { log.scrollTop = log.scrollHeight; [lastTop, endH, endAt] = [log.scrollTop, log.scrollHeight, performance.now()]; }
 log.onscroll = () => {
   scrolledAt = performance.now();
   if (logKept) { logKept = false; lastTop = log.scrollTop; return; } // the page kept the talk's newest in place: no reader's scroll
   // Scrolled back at all, nothing pulls the reader down. Only back: a picture
-  // growing under a reader at the end, before it says it loaded, is no scroll of theirs.
-  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && log.scrollTop >= lastTop - 1;
+  // growing under a reader at the end, before it says it loaded, is no scroll of theirs. Nor is the step back Safari
+  // makes right after the page put the feed at its end: it lays the entries in sight out a frame later, some shorter
+  // than their guess and some taller, and a room stood open short of its end, new messages coming in unseen.
+  stick = log.scrollHeight - log.scrollTop - log.clientHeight < 8 || stick && (log.scrollTop >= lastTop - 1 || log.scrollHeight !== endH && performance.now() - endAt < 300);
   log.classList.toggle('back', !stick);
   lastTop = log.scrollTop;
   if (log.scrollTop < 40) older().catch(e => { $('#err').textContent = e.message; });

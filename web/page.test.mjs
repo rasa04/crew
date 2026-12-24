@@ -1101,6 +1101,22 @@ test('the arrows step through every picture, and Esc closes the viewer alone', a
   assert.deepEqual(await page.evaluate(() => [document.querySelector('#viewer').open, document.querySelector('#threadPane').hidden]), [false, false]);
 });
 
+// Safari alone: it lays out the entries that came into sight a frame after the others do, and the feed, shorter than it
+// was guessed and then a line taller, stood a little over its end, read as the reader's own step back.
+test('a room opens at its newest words and stays there, however its entries were guessed', async t => {
+  const {d, page, until} = await crew(t);
+  const msg = n => entry('two', 'bob', 'msg', {text: 'some words of it '.repeat(n)}), q = entry('two', 'ann', 'ask', {text: 'Build it?', to: ['me'], options: ['yes', 'no']});
+  d.rooms.two = [...Array.from({length: 30}, () => msg(26)), msg(3), entry('two', 'me', 'card', {fields: {note: 'x'}}), q, entry('two', 'ann', 'task', {state: 'working', text: 'run'}),
+    entry('two', 'ann', 'lease', {res: 'stand', op: 'take', ttl: 2400}), entry('two', 'me', 'answer', {ask: q.id, text: 'yes'})];
+  const atEnd = () => page.evaluate(() => log.childElementCount > 30 && log.scrollHeight - log.scrollTop - log.clientHeight < 1 && $('#down').hidden);
+  await page.setViewportSize({width: 734, height: 290});
+  await page.goto(d.url + '/two');
+  await until(atEnd, 'the end in sight');
+  d.say('two', 'bob', 'msg', {text: 'the newest'});
+  await page.locator('#log').getByText('the newest').waitFor();
+  await until(atEnd, 'the newest in sight');
+});
+
 // Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
 test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
   const {d, page, go} = await crew(t);
