@@ -685,7 +685,10 @@ func (f *Fold) CheckNames(to []string, room *Room) ([]string, error) {
 // ThreadOf: the entry the thread of id hangs from; id may be any entry of it, or a prefix of one.
 func (f *Fold) ThreadOf(room *Room, id string) (string, error) {
 	id, err := f.resolve(room, id)
-	return f.threadRoot(room, id), err
+	if err != nil { // the room itself may not be there yet
+		return "", err
+	}
+	return f.threadRoot(room, id), nil
 }
 
 // threadRoot: the entry a thread hangs from, for any entry of it: a reply's root, an answer's question, else id.

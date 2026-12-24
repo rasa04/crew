@@ -184,7 +184,7 @@ func TestAnIDThatFitsTwo(t *testing.T) {
 			t.Errorf("entry %s: %q, %v; want %q", id, got, err, want)
 		}
 	}
-	if _, err := f.resolve(nil, "abcd1"); err == nil {
+	if _, err := f.ThreadOf(nil, "abcd1"); err == nil {
 		t.Error("an entry of a room not there")
 	}
 	for id, want := range map[string]string{"abcd": "ambiguous", "abc": "at least 4", "#abcd1": "", "eeee1": "no question", "ffff9": "no question"} {
