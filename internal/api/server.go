@@ -426,6 +426,8 @@ func (d *Daemon) sweepNightly(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-tick.C:
+			platform.Zone()
+			now = now.Local()
 			alarmsSaid(d.Store)
 			if day := now.Format(time.DateOnly); now.Hour() >= sweepHour && day != done {
 				done = day

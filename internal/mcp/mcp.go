@@ -146,6 +146,7 @@ func Run(dir string) error {
 	for {
 		b, err := r.ReadBytes('\n')
 		if err == nil && busy.Load() == 0 && r.Buffered() == 0 {
+			platform.Zone()
 			m.renew(b)
 		}
 		if len(bytes.TrimSpace(b)) > 0 {

@@ -4,7 +4,6 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 
 ## To do
 
-- The daemon learns the time zone once, at its start: after a move its times and the day of what was spent stay in the old one till a restart.
 - The orchestrator's spent day starts over after `/clear`: `busy.json` keeps one transcript a name, it needs the day's list.
 - The day's usage is counted anew after every start of the daemon, 7 s of a core on 1.3 GB of transcripts: keep how far each is counted, as `spent.gob` does for rooms.
 - A thread, a search and a short id walk the whole room, 26 ms at a million entries: an index by thread when a room gets there.

@@ -51,6 +51,30 @@ func StartedAt(pid int) (time.Time, bool) {
 	return at, err == nil
 }
 
+var zoneFile = "/etc/localtime"
+
+// Zone takes up the time zone the machine moved to: Go reads it once, at the start of a process that may outlive a
+// journey. TZ set, the zone is what its owner said. Who reads the time meanwhile gets the old zone or the new one, whole:
+// time.Local is one word, and what it points at is never written again.
+func Zone() {
+	if _, said := os.LookupEnv("TZ"); said {
+		return
+	}
+	data, err := os.ReadFile(zoneFile)
+	if err != nil {
+		return
+	}
+	loc, err := time.LoadLocationFromTZData("Local", data)
+	if err != nil {
+		return
+	}
+	now := time.Now()
+	_, was := now.Zone()
+	if _, is := now.In(loc).Zone(); is != was {
+		time.Local = loc
+	}
+}
+
 // OnExit calls fn once process pid is gone.
 func OnExit(pid int, fn func()) {
 	go func() {

@@ -105,3 +105,32 @@ func TestParentOf(t *testing.T) {
 		t.Fatalf("ParentOf of a command under a space: %q %v", name, ok)
 	}
 }
+
+// A machine that moved to another time zone: the process goes on in the new one.
+func TestZoneFollowsTheMachine(t *testing.T) {
+	was, file := time.Local, zoneFile
+	t.Cleanup(func() { time.Local, zoneFile = was, file })
+	t.Setenv("TZ", "") // put back after the test
+	os.Unsetenv("TZ")
+	time.Local = time.UTC
+	zoneFile = filepath.Join(t.TempDir(), "localtime")
+	Zone() // no such file: the zone it had
+	for _, to := range []struct{ zone, noon string }{{"Asia/Tashkent", "17:00"}, {"Asia/Tokyo", "21:00"}} {
+		data, err := os.ReadFile("/usr/share/zoneinfo/" + to.zone)
+		if err != nil {
+			t.Skip(err)
+		}
+		if err := os.WriteFile(zoneFile, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		Zone()
+		if got := time.UnixMilli(1766577600000).Format("15:04"); got != to.noon {
+			t.Errorf("noon in Greenwich is %s in %s, want %s", got, to.zone, to.noon)
+		}
+	}
+	t.Setenv("TZ", "UTC")
+	time.Local = time.UTC
+	if Zone(); time.Local != time.UTC {
+		t.Error("TZ says the zone, and the machine's was taken")
+	}
+}

@@ -153,3 +153,6 @@ func noWindow() *syscall.SysProcAttr {
 // ParentOf: on Windows the watch takes its parent as the session; Git Bash
 // gives $PPID as 1 anyway (heldElsewhere).
 func ParentOf(int) (int, string, bool) { return 0, "", false }
+
+// Zone: Go asks Windows for the zone in a way of its own, once; a move is seen at the next start.
+func Zone() {}
