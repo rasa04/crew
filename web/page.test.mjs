@@ -326,14 +326,14 @@ test('a room whose answer is slower than its events is still drawn', async t => 
 // it has, and gets those entries as runs of it, [from, how many].
 test('a room read again brings what is new, and the page puts it together', async t => {
   const {d, page, until, go} = await crew(t);
-  const given = {}, whole = [], es = () => d.rooms.one;
-  let readings = 0;
+  const given = {}, whole = new Set(), es = () => d.rooms.one;
+  let readings = 0; // whole: what came whole, once or twice: two readings may be under way from one had
   d.on['/api/room'] = u => {
     const name = u.searchParams.get('name'), all = d.rooms[name].slice(-+u.searchParams.get('limit')), had = given[u.searchParams.get('had')] || [];
     const entries = [];
     for (const v of all.map(v => JSON.stringify(v))) {
       const i = had.indexOf(v), run = entries.at(-1);
-      if (i < 0) { entries.push(JSON.parse(v)); whole.push(JSON.parse(v).body.text); } else if (Array.isArray(run) && run[0] + run[1] === i) run[1]++; else entries.push([i, 1]);
+      if (i < 0) { entries.push(JSON.parse(v)); whole.add(JSON.parse(v).body.text); } else if (Array.isArray(run) && run[0] + run[1] === i) run[1]++; else entries.push([i, 1]);
     }
     const reading = 'r' + ++readings;
     given[reading] = all.map(v => JSON.stringify(v));
@@ -342,20 +342,20 @@ test('a room read again brings what is new, and the page puts it together', asyn
   const shown = () => until(() => page.evaluate(es => JSON.stringify(lastSt.entries) === es, JSON.stringify(es())), 'the feed as the daemon has it');
   for (let i = 0; i < 5; i++) d.say('one', 'ann', 'msg', {text: 'word ' + i});
   await shown();
-  whole.length = 0;
+  whole.clear();
   d.say('one', 'bob', 'msg', {text: 'new here'});
   await page.locator('#log').getByText('new here').waitFor();
   await shown();
-  assert.deepEqual(whole, ['new here']);
+  assert.deepEqual([...whole], ['new here']);
   es()[2] = {...es()[2], from: 'bob'}; // an old one reads otherwise now
   d.say('one', 'ann', 'msg', {text: 'newer'});
   await shown();
-  assert.deepEqual(whole, ['new here', 'word 1', 'newer']);
+  assert.deepEqual([...whole], ['new here', 'word 1', 'newer']);
   await go('two', 'second words'); // left and looked at again, it still has its reading
   d.say('one', 'ann', 'msg', {text: 'meanwhile'});
   await go('one', 'meanwhile');
   await shown();
-  assert.deepEqual(whole.slice(3), ['second words', 'meanwhile']);
+  assert.deepEqual([...whole].slice(3), ['second words', 'meanwhile']);
   for (const k in given) delete given[k]; // a daemon started again knows none of them
   d.say('one', 'ann', 'msg', {text: 'after it'});
   await shown();
