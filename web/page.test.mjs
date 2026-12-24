@@ -1307,6 +1307,30 @@ test('a menu and a mode opened by the pointer leave no ring behind them', async 
   assert.equal(await page.evaluate(() => !!document.querySelector('main > header button:focus-visible')), false);
 });
 
+test('with reduced motion asked nothing goes on moving: a loop, an agent at work, a link being made', async t => {
+  const {d, page, go} = await crew(t, {reducedMotion: 'reduce'});
+  const endless = () => page.evaluate(() => document.getAnimations().filter(a => a.effect.getComputedTiming().iterations === Infinity).map(a => a.animationName));
+  d.people.ann.role = 'tester';
+  d.on['/api/busy'] = () => ({busy: {ann: Date.now() + 60000}, doing: {ann: {k: 'bash', t: 'go test', at: Date.now()}}, ctx: {}, listening: ['ann'], seen: {}, asking: null});
+  d.on['/api/loops'] = () => [{name: 'ann', room: 'one', cmd: ['look', 'https://x.test/a'], every: '5m'}];
+  await go('');
+  await page.locator('.loopTile .av.loop.live').waitFor();
+  assert.deepEqual(await endless(), []);
+  await go('one');
+  d.say('one', 'bob', 'ask', {text: 'go on?', to: ['me'], options: ['yes', 'no']});
+  await page.locator('#pins').getByText('yes', {exact: true}).waitFor();
+  assert.deepEqual(await endless(), []);
+  d.slow['/api/share'] = 5000;
+  await page.evaluate(() => { linksKnown[linkKey(false)] = null; $('#shareBtn').click(); });
+  await page.locator('#headMode .go').click();
+  await page.locator('#headMode .go.busy').waitFor();
+  assert.deepEqual(await endless(), []);
+  await go('-/settings');
+  await page.locator('.setTabs button[data-k=roster]').click();
+  await page.locator('.loadHead.work').waitFor();
+  assert.deepEqual(await endless(), []);
+});
+
 // One failed reading of the plugins' flow left the page without the track, the pipeline and the plugins' settings till it was opened anew.
 test('the flow that did not come is asked again', async t => {
   const {d, page, until} = await crew(t);
