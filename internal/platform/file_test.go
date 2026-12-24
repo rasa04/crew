@@ -28,3 +28,16 @@ func TestReadJSONRefusesWhatItCannotRead(t *testing.T) {
 		t.Errorf("a missing file: %v", err)
 	}
 }
+
+// A write that failed leaves no temp file behind: on a full disk every save would add one more.
+func TestWriteFileThatFailsLeavesNoTemp(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "settings.json")
+	os.MkdirAll(filepath.Join(p, "in"), 0o700) // a folder that is not empty stands where the file goes: nothing replaces it
+	if err := WriteFile(p, []byte("{}")); err == nil {
+		t.Fatal("written over a folder")
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+}
