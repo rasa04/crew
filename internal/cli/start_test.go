@@ -214,6 +214,8 @@ func TestPeerSaysItDoesNotListen(t *testing.T) {
 	humanEnv(t)
 	expect(t, "an address is IP:port", "peer", "listen", "nonsense")
 	expect(t, "an address is IP:port", "peer", "dial", "100.64.0.5", strings.Repeat("a", 64))
+	expect(t, "a key is 64 hex characters", "peer", "allow", "not-a-key") // saved, it lets no one in, and the answer is "saved"
+	expect(t, "a key is 64 hex characters", "peer", "dial", "100.64.0.5:7879", strings.Repeat("a", 63))
 	taken, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
