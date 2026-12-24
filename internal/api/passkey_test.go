@@ -249,6 +249,15 @@ func TestPasskeys(t *testing.T) {
 			t.Errorf("%s: %d", name, r.StatusCode)
 		}
 	}
+	for alg, a := range keys { // each by its own algorithm
+		d.auth.mu.Lock()
+		clear(d.auth.fails)
+		d.auth.mu.Unlock()
+		a.count += 10
+		if r := a.get(u, handle, "localhost", origin, login, func(cd, ad, sig []byte) ([]byte, []byte, []byte) { sig[len(sig)-1] ^= 1; return cd, ad, sig }); r.StatusCode != http.StatusUnauthorized || len(r.Cookies()) != 0 {
+			t.Errorf("a spoilt signature of %d: %d", alg, r.StatusCode)
+		}
+	}
 	es.count += 10
 	if r := es.get(u, "", "localhost", origin, login, nil); r.StatusCode != http.StatusOK {
 		t.Fatalf("a counter moved on, no user handle: %d %s", r.StatusCode, read(r))
@@ -285,6 +294,9 @@ func TestPasskeys(t *testing.T) {
 	}
 	if r := es.get(u, handle, "localhost", origin, login, nil); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("a removed passkey: %d", r.StatusCode)
+	}
+	if r := keys[-8].get(u, handle, "localhost", origin, login, nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("a passkey after another was removed: %d", r.StatusCode)
 	}
 }
 
