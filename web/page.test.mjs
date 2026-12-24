@@ -1117,6 +1117,26 @@ test('a room opens at its newest words and stays there, however its entries were
   await until(atEnd, 'the newest in sight');
 });
 
+// Firefox told to block every cookie: a room's link needs none, but its page stopped at the first refusal and never
+// heard a word said after it.
+test('with the browser\'s storage, locks and channels all refused the page works and hears what is said', async t => {
+  for (const kinds of [['storage', 'channel', 'locks'], ['locks']]) {
+    const {d, page} = await crew(t);
+    await page.addInitScript(kinds => {
+      const no = () => { throw new DOMException('The operation is insecure.', 'SecurityError'); };
+      if (kinds.includes('storage')) for (const k of ['localStorage', 'sessionStorage', 'indexedDB', 'caches']) Object.defineProperty(window, k, {get: no});
+      if (kinds.includes('channel')) window.BroadcastChannel = no;
+      navigator.locks.request = async () => no();
+    }, kinds);
+    await page.reload();
+    await page.getByText('first words').waitFor();
+    await page.waitForTimeout(300);
+    d.say('one', 'ann', 'msg', {text: 'said after'});
+    await page.getByText('said after').waitFor();
+    assert.deepEqual([await page.locator('#err').textContent(), d.watches.size, page.errors], ['', 1, []], kinds.join());
+  }
+});
+
 // Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
 test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
   const {d, page, go} = await crew(t);

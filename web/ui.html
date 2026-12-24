@@ -8619,9 +8619,10 @@ api('/api/whoami').then(w => {
   document.body.dataset.offline = T.offline;
   // A browser keeps six connections to an address, all its tabs together, and a stream takes one for good: past six tabs
   // of Crew no more opened, and none could send. One tab holds the stream and tells the others what it hears: the last
-  // one looked at, for a tab out of sight may be put to sleep. Where a page has no locks (plain http on the network),
-  // each tab holds its own.
-  const tabs = navigator.locks && window.BroadcastChannel ? new BroadcastChannel('crew' + BASE) : null;
+  // one looked at, for a tab out of sight may be put to sleep. Where a page has no locks (plain http on the network), or
+  // the browser keeps them from it with all it could store, each tab holds its own.
+  let tabs = null;
+  try { if (navigator.locks && window.BroadcastChannel) tabs = new BroadcastChannel('crew' + BASE); } catch {}
   let es, again, mine = false, turn = 0, alive = 0; // alive: when the stream last said anything, its ping every 25 s too
   const heard = {
     event: data => {
@@ -8664,7 +8665,8 @@ api('/api/whoami').then(w => {
     let n;
     navigator.locks.request('crew' + BASE, {steal}, () => { n = ++turn; mine = true; stop(); watch(); return new Promise(() => {}); }).catch(e => {
       if (n === turn) { mine = false; stop(); }
-      if (!steal && e.name === 'AbortError') hold(false);
+      if (e.name !== 'AbortError') { mine = true; if (!es) watch(); } // no locks for this page
+      else if (!steal) hold(false);
     });
   };
   if (tabs) {
