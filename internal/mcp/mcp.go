@@ -184,8 +184,7 @@ func (h handedOver) env() []string {
 // or it is not one that takes a request over (it does not run, or is older than this).
 func (m *mcpServer) renew(b []byte) {
 	now, err := os.Stat(m.exe)
-	if err != nil || m.build == nil || os.SameFile(now, m.build) && now.ModTime().Equal(m.build.ModTime()) ||
-		len(b) > 64<<10 { // more than an environment may hold: the next request goes over
+	if err != nil || m.build == nil || same(now, m.build) || len(b) > 64<<10 { // more than an environment may hold: the next request goes over
 		return
 	}
 	m.build = now
@@ -193,10 +192,16 @@ func (m *mcpServer) renew(b []byte) {
 	defer cancel()
 	try := exec.CommandContext(ctx, m.exe, os.Args[1:]...)
 	try.Env = handedOver{Request: []byte(`{"jsonrpc":"2.0","id":1,"method":"ping"}` + "\n")}.env()
-	if out, err := try.Output(); err == nil && bytes.Contains(out, []byte(`"result"`)) {
+	out, err := try.Output()
+	if err != nil || !bytes.Contains(out, []byte(`"result"`)) {
+		return
+	}
+	if at, err := os.Stat(m.exe); err == nil && same(at, now) { // another put there meanwhile is not the one tried: the next request tries it
 		syscall.Exec(m.exe, os.Args, handedOver{m.names, b}.env()) // back only when it failed (Windows has none): this one goes on
 	}
 }
+
+func same(a, b os.FileInfo) bool { return os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) }
 
 type rpcErr struct {
 	Code    int    `json:"code"`

@@ -77,7 +77,7 @@ func startTest(t *testing.T) (*api.Daemon, *client.Client) {
 
 // A session's server lives for days, and an update of crew never reached it: it goes over to the new build at a
 // request, in the same process on the same pipes, with its names and what they have read. Not to one that does not
-// run, or knows nothing of this, and not while a call is under way.
+// run, or knows nothing of this, or was not the one tried, and not while a call is under way.
 func TestMCPGoesOverToANewBuild(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no exec in place")
@@ -87,19 +87,22 @@ func TestMCPGoesOverToANewBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	exe, ran := filepath.Join(dir, "crew"), filepath.Join(dir, "ran")
-	if err := os.Link(self, exe); err != nil {
+	bin, err := os.ReadFile(self)
+	if err != nil {
 		t.Fatal(err)
 	}
-	build := func(script string) { // put in place as an update puts it
-		if err := os.WriteFile(exe+".new", []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+	dir := t.TempDir()
+	exe, ran := filepath.Join(dir, "crew"), filepath.Join(dir, "ran")
+	put := func(b []byte) { // in place as an update puts it
+		if err := os.WriteFile(exe+".new", b, 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Rename(exe+".new", exe); err != nil {
 			t.Fatal(err)
 		}
 	}
+	put(bin) // not a link to it: macOS kills a file's start now and then while another link of the file goes
+	build := func(script string) { put([]byte("#!/bin/sh\n" + script)) }
 	c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getpid()}, nil) // the server's session is this process
 	mcp := exec.Command(exe, "mcp")
 	mcp.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
@@ -120,8 +123,11 @@ func TestMCPGoesOverToANewBuild(t *testing.T) {
 	}
 	reply := func(tool string) string {
 		t.Helper()
-		if !replies.Scan() || !strings.Contains(replies.Text(), fmt.Sprintf(`"id":%q`, tool)) {
-			t.Fatalf("%s: %q %v", tool, replies.Text(), replies.Err())
+		if !replies.Scan() {
+			t.Fatalf("%s: the server ended: %v", tool, mcp.Wait())
+		}
+		if !strings.Contains(replies.Text(), fmt.Sprintf(`"id":%q`, tool)) {
+			t.Fatalf("%s: %q", tool, replies.Text())
 		}
 		return replies.Text()
 	}
@@ -138,6 +144,9 @@ func TestMCPGoesOverToANewBuild(t *testing.T) {
 	send("rooms", `{}`)
 	reply("rooms")
 	build("cat >/dev/null") // starts and serves, but does not say it took the request
+	send("rooms", `{}`)
+	reply("rooms")
+	build(fmt.Sprintf("echo '#!/usr/bin/false' >%[1]q; chmod +x %[1]q; mv %[1]q %[2]q\nexec %[3]q \"$@\"", exe+".new", exe, self)) // good, and another in its place before it is gone over to
 	send("rooms", `{}`)
 	reply("rooms")
 
