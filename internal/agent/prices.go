@@ -65,24 +65,33 @@ func priceTable() map[string]Rate {
 	fi, err := os.Stat(pricesPath())
 	if err == nil && !fi.ModTime().Equal(prices.read) {
 		if b, err := os.ReadFile(pricesPath()); err == nil {
-			var raw map[string]json.RawMessage
-			if json.Unmarshal(b, &raw) == nil {
-				m := map[string]Rate{}
-				for k, v := range raw { // one model at a time: an entry of another shape (its sample_spec) spoils no other
-					var r Rate
-					if json.Unmarshal(v, &r); r.In > 0 || r.Out > 0 { // what fits, though a field besides the price does not
-						m[k] = r
-					}
-				}
+			if m := parsePrices(b); m != nil {
 				prices.rates, prices.read = m, fi.ModTime()
 			}
 		}
 	}
-	if (err != nil || time.Since(fi.ModTime()) > pricesEvery) && !prices.fetching && time.Since(prices.tried) > pricesRetry {
+	if (err != nil || prices.rates == nil || time.Since(fi.ModTime()) > pricesEvery) && !prices.fetching && time.Since(prices.tried) > pricesRetry {
 		prices.fetching, prices.tried = true, time.Now()
 		go fetchPrices()
 	}
 	return prices.rates
+}
+
+// parsePrices: the models of a table that have a price, nil for what is no table. One model at a time: an entry of
+// another shape (its sample_spec) spoils no other, nor a field of another shape the model's price.
+func parsePrices(b []byte) map[string]Rate {
+	var raw map[string]json.RawMessage
+	if json.Unmarshal(b, &raw) != nil || raw == nil {
+		return nil
+	}
+	m := map[string]Rate{}
+	for k, v := range raw {
+		var r Rate
+		if json.Unmarshal(v, &r); r.In > 0 || r.Out > 0 {
+			m[k] = r
+		}
+	}
+	return m
 }
 
 func fetchPrices() {
@@ -94,8 +103,7 @@ func fetchPrices() {
 	}
 	defer resp.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	var m map[string]json.RawMessage
-	if err != nil || resp.StatusCode != http.StatusOK || json.Unmarshal(b, &m) != nil || len(m) == 0 {
+	if err != nil || resp.StatusCode != http.StatusOK || len(parsePrices(b)) == 0 {
 		return
 	}
 	tmp := pricesPath() + ".tmp"
@@ -114,14 +122,14 @@ func rateOf(m map[string]Rate, model string) (Rate, bool) {
 	}
 	for _, n := range []string{model, dated.ReplaceAllString(model, "")} {
 		for _, k := range []string{n, "anthropic/" + n, "openai/" + n} {
-			if r, ok := m[k]; ok && (r.In > 0 || r.Out > 0) {
+			if r, ok := m[k]; ok {
 				return r, true
 			}
 		}
 	}
 	best, found := "", Rate{}
 	for k, r := range m { // a name the table writes with its date, not another version's: the first such, the same each time
-		if strings.HasPrefix(k, model) && dated.ReplaceAllString(k, "") == model && (r.In > 0 || r.Out > 0) && (best == "" || k < best) {
+		if strings.HasPrefix(k, model) && dated.ReplaceAllString(k, "") == model && (best == "" || k < best) {
 			best, found = k, r
 		}
 	}

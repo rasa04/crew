@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -19,28 +20,72 @@ func TestPricesFetchFailedWaits(t *testing.T) {
 		http.Error(w, "no", http.StatusServiceUnavailable)
 	}))
 	defer srv.Close()
-	was := pricesURL
-	pricesURL = srv.URL
-	defer func() { pricesURL = was }()
+	pricesAt(t, srv.URL)
 	for _, have := range []bool{false, true} {
 		t.Setenv("CREW_HOME", t.TempDir())
 		if have {
-			old := time.Now().Add(-72 * time.Hour)
-			os.WriteFile(pricesPath(), []byte(`{"m":{"input_cost_per_token":1}}`), 0o600)
-			os.Chtimes(pricesPath(), old, old)
+			tableOf(`{"m":{"input_cost_per_token":1}}`, 72*time.Hour)
 		}
 		asked.Store(0)
 		prices.tried, prices.read, prices.rates = time.Time{}, time.Time{}, nil
 		for range 5 {
-			priceTable()
-			for busy := true; busy; time.Sleep(time.Millisecond) {
-				prices.Lock()
-				busy = prices.fetching
-				prices.Unlock()
-			}
+			fetchedPrices()
 		}
 		if n := asked.Load(); n != 1 {
 			t.Errorf("with a table %v: fetched %d times, want once", have, n)
+		}
+	}
+}
+
+// pricesAt fetches the table from url for a test.
+func pricesAt(t *testing.T, url string) {
+	was := pricesURL
+	pricesURL = url
+	t.Cleanup(func() { pricesURL = was })
+}
+
+// tableOf puts a table in the Crew home, so long ago.
+func tableOf(text string, ago time.Duration) {
+	at := time.Now().Add(-ago)
+	os.WriteFile(pricesPath(), []byte(text), 0o600)
+	os.Chtimes(pricesPath(), at, at)
+}
+
+// fetchedPrices: the table once the fetch it starts, if any, is over.
+func fetchedPrices() map[string]Rate {
+	priceTable()
+	for {
+		prices.Lock()
+		busy := prices.fetching
+		prices.Unlock()
+		if !busy {
+			return priceTable()
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// What the site answers in place of the table leaves the table it had; a table damaged on the disk is fetched again
+// at once, not a day later.
+func TestPricesKeepTheTableOverGarbage(t *testing.T) {
+	answer := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, answer) }))
+	defer srv.Close()
+	pricesAt(t, srv.URL)
+	const good = `{"sample_spec":{"input_cost_per_token":"text"},"m":{"input_cost_per_token":1,"provider_specific_entry":"text"}}`
+	for _, c := range []struct {
+		had    string
+		ago    time.Duration
+		answer string
+	}{
+		{good, 72 * time.Hour, `{"message":"try later"}`}, {good, 72 * time.Hour, `<html>`}, {good, 72 * time.Hour, `{}`},
+		{good, 72 * time.Hour, `{"m":{"input_cost_per_token":"free"}}`}, {good, 72 * time.Hour, good[:40]}, {good[:40], 0, good},
+	} {
+		t.Setenv("CREW_HOME", t.TempDir())
+		tableOf(c.had, c.ago)
+		prices.tried, prices.read, prices.rates, answer = time.Time{}, time.Time{}, nil, c.answer
+		if m := fetchedPrices(); len(m) != 1 || m["m"].In != 1 {
+			t.Errorf("had %s, the site said %s: %v", c.had, c.answer, m)
 		}
 	}
 }
