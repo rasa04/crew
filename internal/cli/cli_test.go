@@ -482,6 +482,38 @@ func endsWithItsSession(t *testing.T, args ...string) {
 	}
 }
 
+// A watch ends with the process that started it: what it printed to is gone, nothing reads it any more, and left to
+// listen it holds its name.
+func TestAWatchEndsWithWhatStartedIt(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sh to start it and go")
+	}
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	// A shell starts it and waits for a line; its session, this test, lives on.
+	sh := exec.Command("sh", "-c", `"$0" watch --for eva --session "$1" >/dev/null 2>&1 & echo $!; read line`, os.Args[0], strconv.Itoa(os.Getpid()))
+	sh.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
+	in, _ := sh.StdinPipe()
+	out, _ := sh.StdoutPipe()
+	if err := sh.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var pid int
+	if fmt.Fscan(out, &pid); pid <= 1 {
+		t.Fatalf("the shell named no watch: %d", pid)
+	}
+	watch, _ := os.FindProcess(pid)
+	defer watch.Kill()
+	storetest.Eventually(t, "the watch", func() bool { return len(d.Store.Listeners()) > 0 })
+	in.Close() // the shell goes
+	sh.Wait()
+	storetest.Eventually(t, "the watch to end with the shell that started it", func() bool {
+		time.Sleep(200 * time.Millisecond) // a ps each
+		_, _, alive := platform.ParentOf(pid)
+		return !alive
+	})
+}
+
 // An event is heard once it is handled, not as it leaves the daemon: a watch killed in between, or a crew on whose
 // session ended with a queue waiting, took the rest with it.
 func TestAnEventIsHeardOnceHandled(t *testing.T) {
