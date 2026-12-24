@@ -1172,12 +1172,12 @@ test('names saved for the session that do not read are said, and so are names no
   await until(() => expect(statuses[1]).toStartWith('the names joined in Crew are not saved'))
 })
 
-test('a daemon that does not answer switches no tool on: the last word holds', async ($, on) => {
+for (const [how, bad] of [['does not answer', { exitCode: 1, stdout: '' }], ['prints no settings', { exitCode: 0, stdout: 'null' }]] as const) test(`a daemon that ${how} switches no tool on: the last word holds`, async ($, on) => {
   quick(on)
   let down = false
   on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
   on('tool.call', { tool: 'WebSearch' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
-  on('process.run', (_$, e) => down ? { value: { exitCode: 1, stdout: '', stderr: 'crew: the daemon is down' } }
+  on('process.run', (_$, e) => down ? { value: { ...bad, stderr: '' } }
     : { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? '{"off":{"tester":["WebSearch"]}}' : e.argv[1] === 'person' ? '{"role":"tester"}' : '', stderr: '' } })
   on('process.spawn', spawnWatch(async function* () { await open() }))
   await $.tool.call({ tool: 'mcp__crew__join', name: 'tester-2' })

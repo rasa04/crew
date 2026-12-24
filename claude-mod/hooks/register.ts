@@ -57,9 +57,8 @@ export function tight(line: string, reader?: string): string {
   return l
 }
 
-// Person: an agent as the daemon last gave it (personOf), its face's gender and its
-// name on the page, and the role it was started in.
-type Person = { gender?: string; display?: string; role?: string; at?: number }
+// Person: an agent or the human as the daemon gives them, their face's gender and name on the page; an agent's role.
+type Person = { name?: string; gender?: string; display?: string; role?: string }
 
 // speaks: an agent's name on the page, and how an agent drawn a she or a he there speaks of itself.
 export function speaks(p?: Person): string {
@@ -129,13 +128,10 @@ type Mod = {
   copies: Map<string, { agent: string; window: number; ready: boolean }>
   beats: Map<string, { on: boolean; at: number; of?: string }> // name → what the daemon was last told of its work, and by whose transcript, once it heard
   reports: Map<string, Promise<unknown>> // agent id ('' the session's own loop), and «name …» → its last busy report, the next goes after it (working)
-  people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them (personOf)
+  asked: Map<string, Answer> // the words of a crew command → what it printed last (ask)
+  roles: Map<string, string> // name → the role it was started in, till the daemon has one for it (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
   restored?: boolean // the names saved for this session were listened to again, once per load of the module
-  skills?: { at: number; rules: Record<string, string[]> } // who may run a skill, as the page set it
-  prefs?: { at: number; got: Prefs; ok: boolean } // what subagents under Crew names run on, and the tools off by role; ok: the daemon answered
-  asking?: Promise<Prefs> // the asking for them under way
-  human?: { at: number; got: { name?: string; display?: string; gender?: string } } // who the agents' human is, and she or he
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
   warned: Set<string> // what the status line said the mod goes without (warn)
@@ -163,6 +159,32 @@ function warn($: EngineInterface, m: Mod, key: string, text: string) {
 // costs a tool call that much once in CACHE_MS, not every call its 20 s wait.
 const ASK_MS = 2_000, CACHE_MS = 30_000
 
+// Answer: what a crew command printed: when it was last asked, whether it answered then, and the asking under way.
+type Answer = { at?: number; ok?: boolean; got: object; asking?: Promise<object> }
+
+// ask: what `crew words…` prints as JSON, no older than fresh. No answer (the daemon down or slow, a line that is no
+// JSON) leaves the last one, so that a tool switched off stays off through a restart, and is asked again only in
+// CACHE_MS; calls at once share one asking.
+async function ask<T extends object>($: EngineInterface, m: Mod, words: string[], fresh = CACHE_MS): Promise<Partial<T>> {
+  const key = words.join(' '), a = m.asked.get(key) ?? { got: {} }
+  m.asked.set(key, a)
+  if (age(a.at) <= (a.ok ? fresh : CACHE_MS)) return a.got
+  a.asking ??= (async () => {
+    a.ok = false
+    try {
+      const { exitCode, stdout } = await $.process.run(['crew', ...words], { timeoutMs: ASK_MS })
+      const got: unknown = exitCode === 0 ? JSON.parse(stdout) : undefined
+      if (typeof got === 'object' && got !== null) [a.got, a.ok] = [got, true]
+    } catch {
+      // down, slow, or no JSON
+    }
+    a.at = Date.now()
+    a.asking = undefined
+    return a.got
+  })()
+  return a.asking
+}
+
 // age: how long ago at was, ms. A clock set back leaves it ahead of now: as old as that is far, not new until the clock
 // is there again, with a tool the page switched off running all that time.
 export const age = (at = -Infinity) => Math.abs(Date.now() - at)
@@ -170,9 +192,12 @@ export const age = (at = -Infinity) => Math.abs(Date.now() - at)
 // glob: a rule's name pattern as the daemon reads it (Go's path.Match): * and ? within a name, [...] a class, [^...] all but it.
 const glob = (w: string) => new RegExp('^' + w.replace(/(?<!\[)\^|[.+${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$')
 
+// Rules: a skill → who may run it, as the page set it.
+type Rules = Record<string, string[]>
+
 // mayRun: whether a Crew name, an agent doing role, may run a skill under
 // rules like builder (a role or a name) or tester* (no rule or an empty one, anyone).
-export function mayRun(rules: Record<string, string[]>, skill: string, name: string | undefined, role?: string): string[] | undefined {
+export function mayRun(rules: Rules, skill: string, name: string | undefined, role?: string): string[] | undefined {
   const who = rules[skill]
   if (!who?.length) return undefined
   const match = (w: string) => (name !== undefined && glob(w).test(name)) || role === w
@@ -181,29 +206,15 @@ export function mayRun(rules: Record<string, string[]>, skill: string, name: str
 
 // skillDeny: why a call that runs a skill is refused, or undefined. A session
 // that never joined Crew is the human's own and runs anything.
-async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined, skillOf: (rules: Record<string, string[]>) => string | undefined): Promise<string | undefined> {
+async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined, skillOf: (rules: Rules) => string | undefined): Promise<string | undefined> {
   await restore($, m) // the first call after a reload may be this one
   if (m.watching.length === 0) return undefined
-  const rules = await skillRules($, m).catch(() => ({}) as Record<string, string[]>)
+  const { skill: rules = {} } = await ask<{ skill: Rules }>($, m, ['rights'])
   const skill = skillOf(rules)
   if (skill === undefined) return undefined
   const name = agentId === undefined ? m.self : m.names.get(agentId)
   const who = mayRun(rules, skill, name, name === undefined ? undefined : (await personOf($, m, name)).role)
   return who === undefined ? undefined : `${skill} is ${who.join(', ')}'s to run, not ${name ?? 'this agent'}'s: ask @${who[0].replace(/\*$/, '')} in Crew.`
-}
-
-async function skillRules($: EngineInterface, m: Mod): Promise<Record<string, string[]>> {
-  if (m.skills === undefined || age(m.skills.at) > CACHE_MS) {
-    let rules = m.skills?.rules ?? {} // no answer: the last known, until the next look
-    try {
-      const r = await $.process.run(['crew', 'rights'], { timeoutMs: ASK_MS })
-      if (r.exitCode === 0) rules = (JSON.parse(r.stdout) as { skill?: Record<string, string[]> }).skill ?? {}
-    } catch {
-      // the daemon is down or slow
-    }
-    m.skills = { at: Date.now(), rules }
-  }
-  return m.skills.rules
 }
 
 const BEAT_MS = 30_000 // how often a loop at work is looked at (follow)
@@ -665,7 +676,7 @@ async function afresh($: EngineInterface, m: Mod, name: string, old: string, typ
     const prompt = `You take over as ${name}: your predecessor under this name ${said}. Read your journal first (your rules say where), then your room with \`read\` and its card${after}${speaks(await personOf($, m, name, 0))}${await aboutHuman($, m)}`
     const under = async () => (await $.agent.list()).filter(x => x.description === name).map(x => x.id)
     const had = await under()
-    const p = await agentPrefs($, m), r = m.people.get(name)?.role
+    const p = await agentPrefs($, m), r = person(m, name).role
     const model = p.named?.[name] ?? (r === undefined ? undefined : p.models?.[r]) ?? p.model // the mod's own spawn skips its agent.spawn hook: said here
     const started = await $.agent.spawn({ description: name, prompt, subagentType: type, ...(model === undefined ? {} : { model }) })
     // An answer that names no agent (a hook's own, which started none; a test's engine): the one that appeared under name, if any.
@@ -710,14 +721,8 @@ async function tellHarness($: EngineInterface, m: Mod) {
   const roles: Record<string, { tools?: string[]; no?: string[]; got?: string[] }> = {}
   const named = (v: unknown) => Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string' && /^[\w.-]{1,128}\*?$/.test(t)) : []
   const p = some ? await agentPrefs($, m) : {}
-  let was: typeof roles = {}
-  try {
-    const { exitCode, stdout } = some ? await $.process.run(['crew', 'harness'], { timeoutMs: ASK_MS }) : { exitCode: 1, stdout: '' }
-    if (exitCode === 0) was = (JSON.parse(stdout) as { roles?: typeof roles }).roles ?? {}
-  } catch {
-    // the daemon is down, or said nothing to read
-  }
-  for (const role of new Set(['default', ...Object.keys({ ...p.models, ...p.efforts, ...p.context, ...was }), ...m.got.keys(), ...[...m.people.values()].flatMap(q => q.role ?? [])])) {
+  const { roles: was = {} } = some ? await ask<{ roles: typeof roles }>($, m, ['harness'], 0) : {}
+  for (const role of new Set(['default', ...Object.keys({ ...p.models, ...p.efforts, ...p.context, ...was }), ...m.got.keys(), ...m.watching.flatMap(n => person(m, n).role ?? [])])) {
     const found = await specOf($, m, role).catch(() => undefined), got = named(m.got.get(role) ?? was[role]?.got)
     if (found || got.length > 0) roles[role] = { ...(found ? { tools: named(found.spec.tools), no: named(found.spec.disallowedTools) } : {}), ...(got.length > 0 ? { got } : {}) }
   }
@@ -749,68 +754,37 @@ async function roleTools($: EngineInterface, m: Mod, o: { role: string; tools: S
   await m.telling
 }
 
-// agentPrefs: the model and effort the page set for subagents under Crew
-// names (crew agents), a role's own in place of them; a failure leaves the
-// last known, until the next look.
+// Prefs: what the page set for subagents under Crew names (crew agents): the model and effort, a role's own in place
+// of them, a name's own over both; the tools off by role.
 type Prefs = { model?: string; effort?: string; explore?: string; context?: Record<string, number>; models?: Record<string, string>; efforts?: Record<string, string>; named?: Record<string, string>; namedEfforts?: Record<string, string>; off?: Record<string, string[]> }
 
 // aboutHuman: how a subagent speaks of its human and to them — she or he, as the human set it on the page (crew
 // person); nothing set, nothing said. Without it an agent guesses from the words it reads, and guesses wrong.
-export function humanLine(h: { name?: string; display?: string; gender?: string }): string {
+export function humanLine(h: Person): string {
+  if (!h.name) return '' // an older crew says nothing of them
   const who = h.display || h.name
-  if (!who) return ''
   if (h.gender === 'he') return ` Your human ${who} is a he: in Russian, of him and to him in the masculine (он сказал, ты сделал).`
   if (h.gender === 'she') return ` Your human ${who} is a she: in Russian, of her and to her in the feminine (она сказала, ты сделала).`
   return ''
 }
 
-// personOf: name's record, no older than fresh: its human flips its gender or gives it another role while it works.
-async function personOf($: EngineInterface, m: Mod, name: string, fresh = CACHE_MS): Promise<Person> {
-  const had = m.people.get(name)
-  if (had?.at !== undefined && age(had.at) < fresh) return had
-  let got: Person = had ?? {} // the daemon is down or slow
-  try {
-    const { gender, display, role } = JSON.parse((await $.process.run(['crew', 'person', name], { timeoutMs: ASK_MS })).stdout) as Person
-    got = { gender, display, role }
-  } catch {}
-  got = { ...got, role: got.role ?? m.people.get(name)?.role, at: Date.now() } // one it takes as it starts may be on its way there
-  m.people.set(name, got)
-  return got
+// person: name's record as last known; the role it was started in, till the daemon has one for it.
+function person(m: Mod, name: string): Person {
+  const got: Person = m.asked.get(`person ${name}`)?.got ?? {}
+  return { ...got, role: got.role ?? m.roles.get(name) }
 }
 
-async function aboutHuman($: EngineInterface, m: Mod): Promise<string> {
-  if (m.human === undefined || age(m.human.at) > CACHE_MS) {
-    let got = {}
-    try {
-      const { exitCode, stdout } = await $.process.run(['crew', 'person'], { timeoutMs: ASK_MS })
-      const h = exitCode === 0 ? JSON.parse(stdout) : {}
-      if (typeof h.name === 'string' && h.name !== '') got = h // the human's record names them: an older crew prints none
-    } catch {
-      // the daemon is down or slow
-    }
-    m.human = { at: Date.now(), got }
-  }
-  return humanLine(m.human.got)
+// personOf: the same, no older than fresh: its human flips its gender or gives it another role while it works.
+async function personOf($: EngineInterface, m: Mod, name: string, fresh?: number): Promise<Person> {
+  await ask($, m, ['person', name], fresh)
+  return person(m, name)
 }
 
-// fresh: how old they may be; a daemon that gave no answer is asked again only in CACHE_MS, and calls at
-// once share one asking.
-async function agentPrefs($: EngineInterface, m: Mod, fresh = CACHE_MS): Promise<Prefs> {
-  if (m.prefs !== undefined && age(m.prefs.at) <= (m.prefs.ok ? fresh : CACHE_MS)) return m.prefs.got
-  m.asking ??= (async () => {
-    let got = m.prefs?.got ?? {}, ok = false // a tool switched off stays off while the daemon restarts
-    try {
-      const { exitCode, stdout } = await $.process.run(['crew', 'agents'], { timeoutMs: ASK_MS })
-      if (exitCode === 0) [got, ok] = [JSON.parse(stdout), true]
-    } catch {
-      // the daemon is down or slow
-    }
-    m.prefs = { at: Date.now(), got, ok }
-    m.asking = undefined
-    return got
-  })()
-  return m.asking
-}
+// human: whose agents these are, with their she or he.
+const human = ($: EngineInterface, m: Mod) => ask<Person>($, m, ['person'])
+const aboutHuman = async ($: EngineInterface, m: Mod) => humanLine(await human($, m))
+
+const agentPrefs = ($: EngineInterface, m: Mod, fresh?: number): Promise<Prefs> => ask<Prefs>($, m, ['agents'], fresh)
 
 // OFF_MS: how old the page's word on a role's tools may be at a call: a tool switched off or on there holds
 // from an agent's next call, with no restart of it.
@@ -948,10 +922,10 @@ async function flush($: EngineInterface, m: Mod) {
   }
   for (const [line, d] of m.delivered) if (age(d.at) >= LATE_MS) m.delivered.delete(line)
   // `/compact` from the human to a name compacts it, as the page's button asks: no event to anyone.
-  const human = lines.length > 0 ? (await aboutHuman($, m), m.human?.got.name) : undefined
+  const boss = lines.length > 0 ? (await human($, m)).name : undefined
   for (let i = lines.length - 1; i >= 0; i--) {
     const [line, names] = lines[i]
-    if (human === undefined || compactOf(line) !== human) continue
+    if (boss === undefined || compactOf(line) !== boss) continue
     for (const [n, at] of names) {
       void compactAgent($, m, n).catch(e => tell($, m, `Crew: your human asked to compact ${n}, and it was not done: ${e instanceof Error ? e.message : e}. Tell them in Crew.`))
       perAgent.set(n, (perAgent.get(n) ?? []).filter(l => l !== line))
@@ -962,7 +936,7 @@ async function flush($: EngineInterface, m: Mod) {
   }
   const taken = new Set<string>(), tried = new Set<string>() // agents whose subagent took their events; those that had their try
   const hands = [...perAgent].map(([agent, got]) => inTurn(m.turns, agent, async () => {
-    const cut = got.some(l => urgent(l, human)) && await pinch($, m, agent)
+    const cut = got.some(l => urgent(l, boss)) && await pinch($, m, agent)
     if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) {
       taken.add(agent)
       for (const [, names] of lines) heed($, m, agent, names.get(agent) ?? [])
@@ -980,7 +954,7 @@ async function flush($: EngineInterface, m: Mod) {
     }
     for (const [key, got] of prompts) {
       $.ui.toast(got.length === 1 ? got[0][0].slice(0, 120) : `${got.length} Crew events`)
-      const self = key === '' && !m.introduced && m.self !== undefined ? m.people.get(m.self) : undefined
+      const self = key === '' && !m.introduced && m.self !== undefined && m.asked.get(`person ${m.self}`)?.ok ? person(m, m.self) : undefined
       if (self !== undefined) m.introduced = true
       const whose = key === '' ? [] : key.split(',')
       void tell($, m, frame(got.map(([line]) => line), whose, self, key === '' ? m.self : undefined)).then(() => {
@@ -1155,7 +1129,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), people: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
@@ -1173,8 +1147,8 @@ export const register: Register = on => {
     // orchestrator, whose context is the largest, woke for nothing and might start it a second time.
     if (id !== undefined && /<status>killed</.test(e.text) && cuts(m, id).length > 0) {
       m.cut.set(id, cuts(m, id).slice(1))
-      const name = m.names.get(id) ?? '', p = m.people.get(name)
-      return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }
+      const name = m.names.get(id) ?? '', p = person(m, name)
+      return { drop: `${p.display || name} ${p.gender === 'she' ? 'остановлена' : 'остановлен'} ради срочного сообщения` }
     }
     if (id === undefined || /<status>(failed|killed)</.test(e.text)) return retell($, m, await next(e))
     const words = said(e.text), short = words.split(/\s+/).filter(Boolean).length <= WORDS
@@ -1183,8 +1157,8 @@ export const register: Register = on => {
     const name = m.handed.get(id)?.name ?? (short ? m.names.get(id) ?? (await $.agent.list().catch(() => [])).find(x => x.id === id)?.description : undefined)
     if (name === undefined || !m.watching.includes(name)) return retell($, m, await next(e))
     // The reason is all the human sees of a drop, under the app's own «A hook blocked your prompt».
-    const p = m.people.get(name), said1 = words.replace(/\s+/g, ' ')
-    return { drop: `${p?.display || name} ${p?.gender === 'she' ? 'закончила' : 'закончил'}: ${short ? 'ответ уже в комнате Crew' : said1.length > 300 ? said1.slice(0, 299) + '…' : said1}` }
+    const p = person(m, name), said1 = words.replace(/\s+/g, ' ')
+    return { drop: `${p.display || name} ${p.gender === 'she' ? 'закончила' : 'закончил'}: ${short ? 'ответ уже в комнате Crew' : said1.length > 300 ? said1.slice(0, 299) + '…' : said1}` }
   })
 
   // Once the orchestrator itself writes to a subagent, it waits for the answer;
@@ -1243,10 +1217,10 @@ export const register: Register = on => {
       // Taken at once, as the spawn goes on; given back if the daemon refuses
       // it (an agent at work, a role set on the page). A daemon restarting is
       // waited out, not taken for a refusal.
-      const name = call.description, was = m.people.get(name)?.role
-      m.people.set(name, { ...m.people.get(name), role })
+      const name = call.description
+      m.roles.set(name, role)
       void $.process.run(['crew', 'person', name, `role=${role}`]).then(r => {
-        if (r.exitCode !== 0 && m.people.get(name)?.role === role) m.people.set(name, { ...m.people.get(name), role: was })
+        if (r.exitCode !== 0 && m.roles.get(name) === role) m.roles.delete(name)
       }).catch(() => {})
     }
     // A Crew agent started under a name this session does not hear (its watch dropped at a restart, or the name
@@ -1260,7 +1234,7 @@ export const register: Register = on => {
     // Said once: a call sent again with the words already in it, on a line of their own too, goes as it is, so auto mode's review of it holds.
     const add = speaks(await personOf($, m, call.description, 0)) + await aboutHuman($, m)
     const prompt = typeof call.prompt === 'string' && !call.prompt.includes(add.trim()) ? call.prompt + add : call.prompt
-    const r = role ?? m.people.get(call.description)?.role
+    const r = role ?? person(m, call.description).role
     const ran = await next({ ...e, effort: call.effort ?? p.namedEfforts?.[call.description] ?? (r === undefined ? undefined : p.efforts?.[r]) ?? p.effort, prompt }) // the agent's own over its role's
     const id = (ran.result as { agentId?: unknown } | undefined)?.agentId
     if (typeof id === 'string') m.names.set(id, call.description)
@@ -1278,7 +1252,7 @@ export const register: Register = on => {
       return next(explore === 'inherit' ? e : { ...e, model: explore })
     }
     if (e.model !== undefined || !m.watching.includes(e.description)) return next(e)
-    const p = await agentPrefs($, m), r = m.people.get(e.description)?.role
+    const p = await agentPrefs($, m), r = person(m, e.description).role
     const model = p.named?.[e.description] ?? (r === undefined ? undefined : p.models?.[r]) ?? p.model // the agent's own over its role's
     return next(model === undefined ? e : { ...e, model })
   })
