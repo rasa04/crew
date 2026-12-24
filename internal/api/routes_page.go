@@ -23,11 +23,7 @@ func (d *Daemon) pageRoutes(mux *http.ServeMux) {
 	// Notifications on a device: the page subscribes with the daemon's VAPID key.
 	mux.HandleFunc("GET /api/push", func(w http.ResponseWriter, r *http.Request) {
 		k, err := d.push.publicKey()
-		if err != nil {
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, map[string]any{"key": k, "failed": d.push.failed()})
+		answer(w, http.StatusInternalServerError, map[string]any{"key": k, "failed": d.push.failed()}, err)
 	})
 	mux.HandleFunc("POST /api/push", takes(func(r *http.Request, q struct {
 		pushSub

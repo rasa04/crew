@@ -33,57 +33,40 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/people", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, fold.LoadPeople(d.Dir))
 	})
-	mux.HandleFunc("POST /api/people", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Name    string  `json:"name"`
-			Avatar  *string `json:"avatar"`
-			Display *string `json:"display"`
-			Gender  *string `json:"gender"`
-			Role    *string `json:"role"`
-			Human   string  `json:"human"` // from the human's own terminal, as crew person tells: it refuses in an agent's shell
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/people", takes(func(r *http.Request, q struct {
+		Name    string  `json:"name"`
+		Avatar  *string `json:"avatar"`
+		Display *string `json:"display"`
+		Gender  *string `json:"gender"`
+		Role    *string `json:"role"`
+		Human   string  `json:"human"` // from the human's own terminal, as crew person tells: it refuses in an agent's shell
+	}) (any, error) {
 		// A local tool may be an agent: it cannot dress up as the human, nor give
 		// itself a role, which rights go by; the mod sets one as an agent starts.
 		// The human's own terminal sets a role as the page does.
 		if !fromUI(r) {
 			if q.Name == s.Owner() {
-				writeErr(w, http.StatusForbidden, errors.New("the human's own look changes on the page"))
-				return
+				return nil, status{http.StatusForbidden, errors.New("the human's own look changes on the page")}
 			}
 			// A first role goes as the agent starts (the mod sets it), not once it is at work.
 			if cur := fold.LoadPeople(d.Dir)[q.Name].Role; q.Human == "" && q.Role != nil && cur != *q.Role && (cur != "" || s.Wrote(q.Name)) {
-				writeErr(w, http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name))
-				return
+				return nil, status{http.StatusForbidden, fmt.Errorf("%s's role changes on the page", q.Name)}
 			}
 		}
 		if q.Display != nil { // SetPerson knows the names shown, not who else is in the rooms
 			shown := strings.TrimSpace(*q.Display)
 			who := s.NamedLike(shown)
-			var err error
 			switch human := slices.Contains(s.PersonNames(), who); {
 			case fold.Reserved(shown):
-				err = fmt.Errorf("%q is Crew's own word", shown)
+				return nil, fmt.Errorf("%q is Crew's own word", shown)
 			case human && q.Name != s.Owner():
-				err = fmt.Errorf("%q is the human's name", shown)
+				return nil, fmt.Errorf("%q is the human's name", shown)
 			case !human && who != "" && who != q.Name:
-				err = fmt.Errorf("%q is %s's name", shown, who)
-			}
-			if err != nil {
-				writeErr(w, http.StatusBadRequest, err)
-				return
+				return nil, fmt.Errorf("%q is %s's name", shown, who)
 			}
 		}
-		m, err := fold.SetPerson(d.Dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, m)
-	})
+		return fold.SetPerson(d.Dir, q.Name, q.Avatar, q.Display, q.Gender, q.Role)
+	}))
 	// The human removes an agent — on the page, in a terminal of theirs — or the orchestrator does, its session
 	// telling: no other agent removes one.
 	mux.HandleFunc("POST /api/drop", takes(func(r *http.Request, q struct {
@@ -110,11 +93,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /api/agents", func(w http.ResponseWriter, r *http.Request) {
 		p, err := agent.LoadPrefs(d.Dir)
-		if err != nil { // a session's mod keeps what it knew: a tool switched off stays off
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, withStarts(p))
+		answer(w, http.StatusInternalServerError, withStarts(p), err) // a session's mod keeps what it knew: a tool switched off stays off
 	})
 	mux.HandleFunc("POST /api/agents", takes(func(r *http.Request, q agent.Prefs) (any, error) {
 		old, err := agent.LoadPrefs(d.Dir)
@@ -182,21 +161,15 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]bool{"ok": true})
 	}))
-	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Name       string
-			For        int64  // seconds; 0 ends it
-			Tokens     int64  // its context now, when the session knows it
-			Transcript string // its transcript: what it does and has seen, and its context if not given
-			Window     int64  // what the context is measured against
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+	mux.HandleFunc("POST /api/busy", local("an agent's session reports it", takes(func(r *http.Request, q struct {
+		Name       string
+		For        int64  // seconds; 0 ends it
+		Tokens     int64  // its context now, when the session knows it
+		Transcript string // its transcript: what it does and has seen, and its context if not given
+		Window     int64  // what the context is measured against
+	}) (any, error) {
 		if !s.LocalAgent(q.Name) {
-			writeErr(w, http.StatusBadRequest, fmt.Errorf("%q is not an agent of this device", q.Name))
-			return
+			return nil, fmt.Errorf("%q is not an agent of this device", q.Name)
 		}
 		d.busy.Set(q.Name, time.Duration(q.For)*time.Second)
 		if strings.HasSuffix(q.Transcript, ".jsonl") {
@@ -206,37 +179,29 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 			}
 		}
 		d.busy.SetContext(q.Name, agent.ContextUse{Tokens: q.Tokens, Window: q.Window})
-		writeJSON(w, map[string]bool{"ok": true})
-	}))
-	mux.HandleFunc("POST /api/join", local("agents join over the local socket", func(w http.ResponseWriter, r *http.Request) {
-		var q struct {
-			Name    string
-			Rooms   []string
-			Session int    // the joining session's process: a name another session listens for is refused
-			Config  string // its harness's config folder when not the default one (CLAUDE_CONFIG_DIR)
-		}
-		if err := readJSON(r, &q); err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
+		return map[string]bool{"ok": true}, nil
+	})))
+	mux.HandleFunc("POST /api/join", local("agents join over the local socket", takes(func(r *http.Request, q struct {
+		Name    string
+		Rooms   []string
+		Session int    // the joining session's process: a name another session listens for is refused
+		Config  string // its harness's config folder when not the default one (CLAUDE_CONFIG_DIR)
+	}) (any, error) {
 		if q.Session != 0 && s.HeldElsewhere(q.Name, q.Session) {
-			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name))
-			return
+			return nil, status{http.StatusConflict, fmt.Errorf("%s is taken by another session on this device: this session is not %s; do not join it, carry on without that name", q.Name, q.Name)}
 		}
 		// For now a session joins only as the orchestrator; the names of its
 		// agents it joins itself. A join that tells no session (a terminal's
 		// crew join) is the human's.
 		if q.Session > 1 && q.Name != store.Orchestrator && !s.Orchestrates(q.Session) {
-			writeErr(w, http.StatusForbidden, fmt.Errorf("%s: for now a session joins Crew only as %s, and the orchestrator joins the names of the agents it starts; do not join, carry on without Crew", q.Name, store.Orchestrator))
-			return
+			return nil, status{http.StatusForbidden, fmt.Errorf("%s: for now a session joins Crew only as %s, and the orchestrator joins the names of the agents it starts; do not join, carry on without Crew", q.Name, store.Orchestrator)}
 		}
 		pub, err := s.Join(q.Name)
 		if err == nil {
 			err = s.Enter(q.Name, q.Rooms)
 		}
 		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
+			return nil, err
 		}
 		if q.Name == store.Orchestrator && q.Session > 1 {
 			s.Orchestrate(q.Session, q.Config)
@@ -245,8 +210,8 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 		if err != nil {
 			log.Printf("%s: %v", q.Name, err) // a face drawn without it is no reason to refuse the join
 		}
-		writeJSON(w, map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display})
-	}))
+		return map[string]any{"name": q.Name, "pub": pub, "pos": s.Resume(q.Name), "gender": p.Gender, "display": p.Display}, nil
+	})))
 	// A session leaves Crew: the names it joined stop listening here.
 	mux.HandleFunc("POST /api/unlisten", local("agents leave over the local socket", takes(func(r *http.Request, q struct{ Names []string }) (any, error) {
 		for _, n := range q.Names {
@@ -285,11 +250,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 			}
 		}
 		h, p, err := agent.NewAgent(d.Dir, s.Known)
-		if err != nil {
-			writeErr(w, http.StatusConflict, err)
-			return
-		}
-		writeJSON(w, map[string]string{"name": h, "display": p.Display, "gender": p.Gender})
+		answer(w, http.StatusConflict, map[string]string{"name": h, "display": p.Display, "gender": p.Gender}, err)
 	}))
 }
 

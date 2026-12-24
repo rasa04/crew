@@ -21,11 +21,7 @@ func (d *Daemon) pluginRoutes(mux *http.ServeMux) {
 	// Rights: anyone reads them; only the page changes them, so an agent cannot widen its own.
 	mux.HandleFunc("GET /api/rights", func(w http.ResponseWriter, r *http.Request) {
 		q, err := fold.LoadRights(d.Dir)
-		if err != nil { // shown as none, one click on the page would save it so
-			writeErr(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeJSON(w, q)
+		answer(w, http.StatusInternalServerError, q, err) // shown as none, one click on the page would save it so
 	})
 	mux.HandleFunc("POST /api/rights", takes(func(r *http.Request, q fold.Rights) (any, error) {
 		if !fromUI(r) {

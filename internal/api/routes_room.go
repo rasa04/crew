@@ -48,28 +48,16 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("GET /api/thread", func(w http.ResponseWriter, r *http.Request) {
 		vs, err := s.Thread(r.URL.Query().Get("name"), r.URL.Query().Get("id"))
-		if err != nil {
-			writeErr(w, http.StatusNotFound, err)
-			return
-		}
-		writeJSON(w, vs)
+		answer(w, http.StatusNotFound, vs, err)
 	})
 	mux.HandleFunc("GET /api/search", func(w http.ResponseWriter, r *http.Request) {
 		hits, err := s.Search(r.URL.Query().Get("name"), r.URL.Query().Get("q"), 500)
-		if err != nil {
-			writeErr(w, http.StatusNotFound, err)
-			return
-		}
-		writeJSON(w, hits)
+		answer(w, http.StatusNotFound, hits, err)
 	})
 	// Files for messages: the page uploads one, then names it in a message.
 	mux.HandleFunc("POST /api/blob", func(w http.ResponseWriter, r *http.Request) {
 		ref, err := blob.Put(d.Dir, r.URL.Query().Get("name"), r.Body, "")
-		if err != nil {
-			writeErr(w, http.StatusBadRequest, err)
-			return
-		}
-		writeJSON(w, ref)
+		answer(w, http.StatusBadRequest, ref, err)
 	})
 	mux.HandleFunc("GET /api/blob/{file}", func(w http.ResponseWriter, r *http.Request) { blob.Serve(w, r, d.Dir) })
 	// A room's card scheme=auto:DIR: the page draws what is found under DIR now.

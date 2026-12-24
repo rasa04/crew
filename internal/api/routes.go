@@ -50,15 +50,20 @@ func takes[Q any](f func(r *http.Request, q Q) (any, error)) http.HandlerFunc {
 			return
 		}
 		v, err := f(r, q)
-		var st status
-		switch {
-		case errors.As(err, &st):
-			writeErr(w, st.code, st.error)
-		case err != nil:
-			writeErr(w, http.StatusBadRequest, err)
-		default:
-			writeJSON(w, v)
-		}
+		answer(w, http.StatusBadRequest, v, err)
+	}
+}
+
+// answer writes v as JSON, or err with code, or with the code a status carries.
+func answer(w http.ResponseWriter, code int, v any, err error) {
+	var st status
+	switch {
+	case errors.As(err, &st):
+		writeErr(w, st.code, st.error)
+	case err != nil:
+		writeErr(w, code, err)
+	default:
+		writeJSON(w, v)
 	}
 }
 

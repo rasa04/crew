@@ -36,11 +36,7 @@ func (d *Daemon) deviceRoutes(mux *http.ServeMux) {
 	// call, from a terminal (the CLI refuses agent shells).
 	mux.HandleFunc("POST /api/peer/invite", local("a device is invited from a terminal", func(w http.ResponseWriter, r *http.Request) {
 		code, err := d.peers.InviteDevice()
-		if err != nil {
-			writeErr(w, http.StatusConflict, err)
-			return
-		}
-		writeJSON(w, map[string]string{"code": code})
+		answer(w, http.StatusConflict, map[string]string{"code": code}, err)
 	}))
 	mux.HandleFunc("POST /api/peer/join", local("a device joins from a terminal", takes(func(r *http.Request, q struct{ Code string }) (any, error) {
 		return d.peers.JoinDevice(q.Code)
