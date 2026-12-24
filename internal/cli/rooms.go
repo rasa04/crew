@@ -32,15 +32,20 @@ func stamp(ms int64) string {
 	return time.UnixMilli(ms).Format("01-02 15:04")
 }
 
-func roomsCmd(c *client.Client) error {
+// roomsCmd lists the rooms in use. Those put away are counted, not named: every call brought their names, a year's
+// eight hundred of them 8 KB to each agent that asked, and nothing reads a room by a name from that line. --archived
+// lists them, as the others are listed.
+func roomsCmd(c *client.Client, away bool) error {
 	var rooms []store.RoomInfo
 	if err := c.Get("/api/rooms", &rooms); err != nil {
 		return err
 	}
-	var archived []string
+	archived := 0
 	for _, r := range rooms {
-		if r.Archived {
-			archived = append(archived, r.Name)
+		if r.Archived != away {
+			if r.Archived {
+				archived++
+			}
 			continue
 		}
 		// Its title: a room opened by it has for a name an id no one knows.
@@ -51,8 +56,8 @@ func roomsCmd(c *client.Client) error {
 			fmt.Printf("%-24s responsible %s is not listening\n", "", r.Responsible)
 		}
 	}
-	if len(archived) > 0 {
-		fmt.Printf("archived: %s\n", strings.Join(archived, ", "))
+	if archived > 0 {
+		fmt.Printf("archived: %d, crew rooms --archived lists them\n", archived)
 	}
 	return nil
 }

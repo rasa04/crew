@@ -15,7 +15,7 @@ noisy                        1 entries  last 2000-01-01 00:30  questions 0  leas
 e2e                          1 entries  last 2000-01-01 00:11  questions 0  leases 0  tasks 0
 main4                        8 entries  last 2000-01-01 00:10  questions 0  leases 0  tasks 0 — Stand builds
                          responsible builder is not listening
-archived: old
+archived: 1, crew rooms --archived lists them
 $ crew peer
 this device: alice 5989dd97c81a5c5b10d6a0534123d05d0ae1d5693cb9bd571282a3eaaf06dc77
 listening on 127.0.0.1:0 for 1 key(s)

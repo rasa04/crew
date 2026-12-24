@@ -34,7 +34,7 @@ const usage = `crew — a chat where people, agents and loops work together.
 Usage (crew COMMAND --help: that command's alone):
   crew ui                                   open the web page
   crew password                             set the username and password other devices sign in to the page by
-  crew rooms                                rooms with open questions, leases, tasks
+  crew rooms [--archived]                   rooms with open questions, leases, tasks; those put away are counted, --archived lists them
   crew tree [ROOM]                          rooms as their folders hold them; a room: its branch, the rooms over it and under it
   crew read ROOM [--n 30] [--thread ID]     card, leases, questions, tasks and recent entries; a thread whole
   crew send ROOM TEXT [--to a,b] [--thread ID] [--file a.png,b.pdf] [--edits ID]
@@ -207,7 +207,7 @@ var commands = map[string]command{
 	"join":   {min: 1, args: 1, run: func(x call) error { return joinCmd(x.c, x.pos) }},
 	"leave":  {min: 1, args: 1, run: func(x call) error { return leaveCmd(x.c, x.pos) }},
 	"remove": {min: 1, args: 1, run: func(x call) error { return removeCmd(x.c, x.pos) }},
-	"rooms":  {run: func(x call) error { return roomsCmd(x.c) }},
+	"rooms":  {flags: []string{"archived"}, run: func(x call) error { return roomsCmd(x.c, x.fl["archived"] != "") }},
 	"tree": {args: 1, run: func(x call) error {
 		var rooms []store.RoomInfo
 		if err := x.c.Get("/api/rooms", &rooms); err != nil {
@@ -350,7 +350,7 @@ func share(x call) error { return shareCmd(x.c, x.name, x.pos, x.fl) }
 var listFlags = []string{"file", "for", "options", "to"}
 
 // noValue: the flags that say all by being there.
-var noValue = []string{"env", "help", "off", "wait", "yes"}
+var noValue = []string{"archived", "env", "help", "off", "wait", "yes"}
 
 // guessed: a flag by the name an agent gives it, the tool's among them (read's count is its limit), each the one meant.
 var guessed = map[string]map[string]string{"read": {"limit": "n", "last": "n"}}

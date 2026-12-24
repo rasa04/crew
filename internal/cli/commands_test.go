@@ -146,6 +146,11 @@ func TestRoomCommands(t *testing.T) {
 	if rs := d.Store.Rooms(); len(rs) != 1 || !rs[0].Archived {
 		t.Fatalf("not put away: %+v", rs)
 	}
+	// Put away, it is counted in the list, not named: a year's names came with every call. Named when asked.
+	if got := expect(t, "archived: 1, crew rooms --archived lists them", "rooms"); strings.Contains(got, room) {
+		t.Fatalf("crew rooms names a room put away: %q", got)
+	}
+	expect(t, "tasks 0 — Release notes", "rooms", "--archived")
 	expect(t, "unarchived "+room, "unarchive", room)
 	expect(t, "muted "+room, "mute", room)
 	expect(t, "unmuted "+room, "unmute", room)
