@@ -727,6 +727,21 @@ func TestMCPEveryToolThatNeedsAsHasIt(t *testing.T) {
 	}
 }
 
+// The session is one for the orchestrator and the agents it started, so who may remove an agent the name alone tells:
+// an agent that passes its own removes no one.
+func TestMCPRemoveIsTheOrchestrators(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	for _, n := range []string{"eva", "kay"} {
+		if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"`+n+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := m.call(t.Context(), "remove", json.RawMessage(`{"names":["eva"],"as":"kay"}`)); err == nil || d.Store.Left("eva") {
+		t.Fatalf("an agent removed another: %v", err)
+	}
+}
+
 // Refused halfway, remove tells whom it removed already: the orchestrator took it for none.
 func TestMCPRemoveHalfway(t *testing.T) {
 	d, c := startTest(t)
