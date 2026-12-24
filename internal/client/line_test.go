@@ -20,6 +20,9 @@ import (
 func TestMain(m *testing.M) {
 	time.Local = time.UTC
 	if len(os.Args) > 1 && os.Args[1] == "serve" { // a daemon a test asked for: run here, the tests would start themselves without end
+		if os.Getenv("CLIENT_TEST_HELD") != "" { // another daemon holds the folder: a second one leaves in peace
+			os.Exit(0)
+		}
 		os.Exit(1)
 	}
 	os.Exit(m.Run())

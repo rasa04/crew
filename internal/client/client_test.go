@@ -104,6 +104,23 @@ func TestAHungDaemonIsWaitedForByTheClock(t *testing.T) {
 	}
 }
 
+// A daemon that holds the folder and does not answer is waited for as long as the refusal says, not a pause between
+// two starts more: with 30 s to wait it was 51.
+func TestADaemonThatHoldsTheFolderIsWaitedForByTheClock(t *testing.T) {
+	defer func(w time.Duration) { startWait = w }(startWait)
+	startWait = 2600 * time.Millisecond // a start at 2.25 s, whose pause is 2.4 s
+	t.Setenv("CLIENT_TEST_HELD", "1")
+	dir, err := os.MkdirTemp("", "crew")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	start := time.Now()
+	if _, err := Dial(dir); err == nil || !strings.Contains(err.Error(), "did not answer in 2.6s") || time.Since(start) > 3600*time.Millisecond {
+		t.Fatalf("%v after %s", err, time.Since(start))
+	}
+}
+
 // A watch from a Monitor runs under shells: its session is the process past them.
 func TestSessionPIDSkipsShells(t *testing.T) {
 	tree := map[int]struct {

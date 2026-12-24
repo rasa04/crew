@@ -106,7 +106,10 @@ func (c *Client) up() error {
 				if err != nil {
 					return fmt.Errorf("daemon did not start: %s (%s)", lastLine(log), log)
 				}
-				again = time.Now().Add(pause) // another holds the folder: up in a moment, or on its way out, and one is started again
+				// Another holds the folder: up in a moment, or on its way out, and one is started again, by the clock too.
+				if again = time.Now().Add(pause); again.After(end) {
+					again = end
+				}
 			default:
 			}
 		}
