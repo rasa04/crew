@@ -1142,6 +1142,45 @@ func TestLoopIsNotStoppedByAGuest(t *testing.T) {
 	})
 }
 
+// What Start refuses: no command, a pace that would spin, a recipient nobody is, a name that runs already (two would
+// run under it, and a stop end one). A daemon on its way down starts and stops none: the file it leaves is what the
+// next one runs, whatever was answered.
+func TestLoopStartAndStopRefuse(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	ctx, down := context.WithCancel(t.Context())
+	l, err := open(t, ctx, storetest.Open(t, dir), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ok := Loop{Name: "w", Room: "r", Every: time.Hour, Cmd: []string{"true"}}
+	if _, err := l.Start(ok); err != nil {
+		t.Fatal(err)
+	}
+	for why, lp := range map[string]Loop{
+		"a loop needs a command": {Name: "a", Room: "r", Every: time.Hour},
+		"every is 10s at least":  {Name: "b", Room: "r", Every: time.Second, Cmd: []string{"true"}},
+		"nobody":                 {Name: "c", Room: "r", Every: time.Hour, Cmd: []string{"true"}, To: []string{"nobody"}},
+		"crew loop stop w first": ok,
+	} {
+		if _, err := l.Start(lp); err == nil || !strings.Contains(err.Error(), why) {
+			t.Errorf("%s: %v", why, err)
+		}
+	}
+	if lp := l.List(); len(lp) != 1 || lp[0].Name != "w" {
+		t.Fatalf("the loops: %+v", lp)
+	}
+	down()
+	if err := l.Stop("w", "alice"); err != errStopping {
+		t.Errorf("a stop as the daemon goes down: %v", err)
+	}
+	if _, err := l.Start(Loop{Name: "late", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != errStopping {
+		t.Errorf("a start as the daemon goes down: %v", err)
+	}
+}
+
 // A look asked for that the daemon's going down cut short is taken as it
 // comes back, as one asked for: a watcher then asks what it otherwise asks
 // less often.
