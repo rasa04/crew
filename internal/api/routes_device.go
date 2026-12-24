@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/rasa04/crew/internal/peer"
@@ -12,7 +13,11 @@ import (
 func (d *Daemon) deviceRoutes(mux *http.ServeMux) {
 	s := d.Store
 	mux.HandleFunc("POST /api/stop", local("stop from a terminal", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]bool{"stopping": true})
+		on := s.Listeners() // the sessions': a loop listens too, and ends with the daemon
+		for _, lp := range d.loops.List() {
+			on = slices.DeleteFunc(on, func(n string) bool { return n == lp.Name })
+		}
+		writeJSON(w, map[string]any{"stopping": true, "managed": managed(), "listening": on})
 		d.stopOnce.Do(func() { close(d.done) })
 	}))
 	mux.HandleFunc("GET /api/peers", func(w http.ResponseWriter, r *http.Request) {

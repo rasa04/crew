@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rasa04/crew/internal/platform"
@@ -29,7 +30,8 @@ import (
 type Client struct {
 	Dir   string
 	hc    *http.Client
-	waits bool // a request that finds the daemon gone, stopped or restarting, waits it out or starts it
+	waits bool        // a request that finds the daemon gone, stopped or restarting, waits it out or starts it
+	met   atomic.Bool // a daemon answered it
 }
 
 // ManagedWait is how long a client waits for a managed daemon to come back: launchd gives the one it stops 5 s to go,
@@ -68,6 +70,9 @@ func Later(dir string) *Client {
 func (c *Client) up() error {
 	if c.Alive() {
 		return nil
+	}
+	if _, err := os.Stat(c.Dir); c.met.Load() && errors.Is(err, os.ErrNotExist) { // a session outlives it: an empty Crew, of a new key, would stand where the person is about to put a copy back
+		return fmt.Errorf("%s is gone, moved away or removed; no new one is started for a session that knew it", c.Dir)
 	}
 	log := filepath.Join(c.Dir, "crew.log")
 	if hint, err := os.ReadFile(filepath.Join(c.Dir, "managed")); err == nil {
@@ -169,6 +174,7 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 		}
 		return nil, err
 	}
+	c.met.Store(true)
 	if resp.StatusCode >= 300 {
 		defer resp.Body.Close()
 		var e struct{ Error string }

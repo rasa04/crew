@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/client"
+	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/platform"
+	"github.com/rasa04/crew/internal/store"
 )
 
 // home: a data directory of its own that no daemon serves yet, stopped after.
@@ -98,6 +100,53 @@ func TestStopStartsNoDaemon(t *testing.T) {
 	expect(t, "no daemon runs", "stop")
 	if _, err := os.Stat(filepath.Join(dir, "keys")); err == nil {
 		t.Fatal("a daemon was started to be stopped")
+	}
+}
+
+// crew stop, then the folder moved to put a copy in its place, as one pasted block: the daemon still wrote its last into
+// the folder, and a session that listened started an empty Crew of a new key where the copy was to go.
+func TestAStoppedFolderIsFreeToMove(t *testing.T) {
+	dir := home(t)
+	c, err := client.Dial(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Post("/api/join", map[string]string{"name": "eva"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	listens := make(chan struct{})
+	go func() {
+		client.Socket(dir).Watch(t.Context(), store.Filter{For: "eva"}, 0, func(store.View) {})
+		close(listens)
+	}()
+	if err := c.Post("/api/loop", loop.Loop{Room: "r", Name: "beat", Every: time.Minute, Max: time.Hour, Timeout: time.Minute, Cmd: []string{"true"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for on := []string(nil); len(on) < 2; time.Sleep(10 * time.Millisecond) {
+		var st struct{ Listening []string }
+		if err := c.Get("/api/busy", &st); err != nil {
+			t.Fatal(err)
+		}
+		on = st.Listening
+	}
+	if out, err := stdout(t, func() error { return stopCmd(dir) }); err != nil || !strings.Contains(out, "listens for eva and") {
+		t.Errorf("crew stop said %q, %v", out, err)
+	}
+	l, err := platform.LockFile(filepath.Join(dir, "lock"))
+	if err != nil {
+		t.Fatalf("the daemon still holds the folder: %v", err)
+	}
+	l.Close()
+	<-listens
+	if err := os.Rename(dir, dir+".old"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir + ".old")
+	if err := c.Get("/api/rooms", nil); err == nil || !strings.Contains(err.Error(), "is gone") {
+		t.Errorf("a session that knew it: %v", err)
+	}
+	if _, err := os.Stat(dir); err == nil {
+		t.Error("another folder was made in its place")
 	}
 }
 

@@ -310,29 +310,50 @@ func stopCmd(dir string) error {
 	if err != nil {
 		return err
 	}
-	return c.Post("/api/stop", nil, nil)
-}
-
-// restart stops the daemon and dials a new one, which reads peers.json.
-func restart(c *client.Client, dir string) error {
-	sock := filepath.Join(dir, "crew.sock")
-	was, _ := os.Stat(sock)
-	if err := c.Post("/api/stop", nil, nil); err != nil {
+	back, err := stop(c, dir)
+	if err != nil {
 		return err
 	}
+	// It is back in a second, and whoever stopped it to move its folder would not know.
+	switch {
+	case back.Managed:
+		fmt.Println("stopped; the service manager that runs crew serve starts it again: to keep it down, stop it there")
+	case len(back.Listening) > 0:
+		fmt.Printf("stopped; a session here listens for %s and starts it again: to keep it down, end that session first\n", strings.Join(back.Listening, ", "))
+	}
+	return nil
+}
+
+// stop asks the daemon to stop and returns once it let go of the folder, with who brings it back.
+func stop(c *client.Client, dir string) (back struct {
+	Managed   bool
+	Listening []string
+}, err error) {
+	sock := filepath.Join(dir, "crew.sock")
+	was, _ := os.Stat(sock)
+	if err := c.Post("/api/stop", nil, &back); err != nil {
+		return back, err
+	}
 	// The old daemon lets go of its lock last; a new one started before that
-	// finds it taken and quits. A managed daemon is brought back by its
-	// service manager, and Dial waits for that.
+	// finds it taken and quits.
 	for range 100 {
 		if f, err := platform.LockFile(filepath.Join(dir, "lock")); err == nil {
 			f.Close()
 			break
 		}
 		if now, err := os.Stat(sock); err == nil && was != nil && !(os.SameFile(was, now) && was.ModTime().Equal(now.ModTime())) {
-			break // the managed one is back, and holds the lock already
+			break // a managed one is back, and holds the lock already
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	_, err := client.Dial(dir)
+	return back, nil
+}
+
+// restart stops the daemon and dials a new one, which reads peers.json.
+func restart(c *client.Client, dir string) error {
+	if _, err := stop(c, dir); err != nil {
+		return err
+	}
+	_, err := client.Dial(dir) // a managed one is brought back by its service manager: waited for
 	return err
 }
