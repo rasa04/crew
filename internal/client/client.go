@@ -162,14 +162,14 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 	}
 	resp, err := ask()
 	// It reached no daemon, so nothing is done yet; a read cut in the middle has nothing to do twice.
-	if c.waits && err != nil && ctx.Err() == nil && (undialed(err) || method == http.MethodGet) {
+	if c.waits && err != nil && ctx.Err() == nil && (unsent(err) || method == http.MethodGet) {
 		if err := c.up(); err != nil {
 			return nil, err
 		}
 		resp, err = ask()
 	}
 	if err != nil {
-		if method == http.MethodPost && !undialed(err) {
+		if method == http.MethodPost && !unsent(err) {
 			return nil, fmt.Errorf("the daemon stopped in the middle of this call: it may have been done, look before you repeat it (%w)", err)
 		}
 		return nil, err
@@ -184,9 +184,11 @@ func (c *Client) open(ctx context.Context, method, path string, in any) (*http.R
 	return resp, nil
 }
 
-func undialed(err error) bool {
+// unsent: no daemon had the request: none was there to dial, or the last one closed the connection kept for the next
+// call before this one was on it, which net/http tells by these words alone.
+func unsent(err error) bool {
 	var op *net.OpError
-	return errors.As(err, &op) && op.Op == "dial"
+	return errors.As(err, &op) && op.Op == "dial" || strings.HasSuffix(err.Error(), "http: server closed idle connection")
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

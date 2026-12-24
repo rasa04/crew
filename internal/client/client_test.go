@@ -1,13 +1,17 @@
 package client
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -85,4 +89,47 @@ func TestSessionPIDSkipsShells(t *testing.T) {
 	if got := SessionPID(99, parent); got != 99 {
 		t.Fatalf("session %d, want 99: an unknown parent stays as given", got)
 	}
+}
+
+// A daemon that restarts closes the connection a client keeps for its next call. A write that takes it up at that moment
+// never left: it goes to the daemon that is back, once, and nobody is told it may have been done.
+func TestAWriteNotSentGoesAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, writes := Later(t.TempDir()), 0
+		var daemon net.Conn // its end of the last connection
+		c.hc = &http.Client{Transport: &http.Transport{Dial: func(string, string) (net.Conn, error) {
+			here, there := net.Pipe()
+			daemon = there
+			go func() {
+				for in := bufio.NewReader(there); ; {
+					r, err := http.ReadRequest(in)
+					if err != nil {
+						return
+					}
+					io.Copy(io.Discard, r.Body)
+					if r.Method == http.MethodPost {
+						writes++
+					}
+					io.WriteString(there, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+				}
+			}()
+			return here, nil
+		}}}
+		defer c.hc.CloseIdleConnections()
+		if !c.Alive() {
+			t.Fatal("no daemon")
+		}
+		synctest.Wait() // the connection is kept
+		closed := false
+		ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{GotConn: func(i httptrace.GotConnInfo) {
+			if i.Reused && !closed {
+				closed = true
+				daemon.Close()
+				synctest.Wait()
+			}
+		}})
+		if err := c.do(ctx, http.MethodPost, "/api/write", struct{}{}, nil); err != nil || !closed || writes != 1 {
+			t.Errorf("closed under it: %v, written %d times: %v", closed, writes, err)
+		}
+	})
 }
