@@ -17,6 +17,7 @@ func (d *Daemon) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", page)
 	mux.HandleFunc("GET /{room}", page) // a room's address: the page reads which from the path
 	mux.HandleFunc("GET /-/settings", page)
+	mux.HandleFunc("GET /-/crew", page) // Crew's own page on a phone, where / is the list of rooms
 	mux.HandleFunc("GET /fonts/{file}", web.ServeFont)
 	mux.HandleFunc("GET /sw.js", serveStatic("text/javascript; charset=utf-8", web.SW))
 	mux.HandleFunc("GET /icon.png", serveStatic("image/png", web.Icon))
