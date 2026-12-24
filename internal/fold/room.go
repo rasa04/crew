@@ -281,16 +281,19 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 	if json.Unmarshal(r.Body, &b) != nil {
 		return
 	}
-	host := r.Author == f.Hosts[room.ID] && !f.Mine(b.Pub) && !f.Mine(b.Owner)
-	if b.Vouch && !host {
+	hosted, ours := r.Author == f.Hosts[room.ID], f.Mine(b.Pub) || f.Mine(b.Owner)
+	host := hosted && !ours
+	if b.Vouch && !hosted {
 		return // the host's devices have the entry it repeats: that one counts
 	}
-	if r.Author == f.Owner.Pub || f.Devices[r.Author] || host {
+	if hosted || r.Author == f.Owner.Pub || f.Devices[r.Author] { // who is in the room its host says of either side
 		if b.Left { // what it said here stays: whose it is, and on which side, may be news to a guest let in since
 			delete(room.Members, b.Pub)
-		} else if !room.Members[b.Pub] {
+		} else if !room.Members[b.Pub] && (!hosted || host || room.Came[b.Pub] != nil) { // an agent here that was not brought in from here is not theirs to wake
 			room.Members[b.Pub], room.Came[b.Pub] = true, r
 		}
+	}
+	if r.Author == f.Owner.Pub || f.Devices[r.Author] || host {
 		other, side, guest := f.Other[b.Pub], f.Side[b.Pub], f.Guests[b.Pub]
 		if b.Guest || host {
 			f.Other[b.Pub] = true

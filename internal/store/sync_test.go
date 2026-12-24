@@ -1513,6 +1513,55 @@ func guestOf(t *testing.T, h *Store) *Store {
 	return g
 }
 
+// An agent the host took out of their room is out of it on the guest's device too: it stood among the members there, and
+// once another of the guest's agents was let in, the room's words to all woke both.
+func TestAgentTakenOutByTheHostHearsTheRoomNoMore(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "start"})
+	g := guestOf(t, h)
+	let := func(agent string) {
+		t.Helper()
+		pub, _ := g.Join(agent)
+		if err := h.Admit("r", "bob", g.fold.Owner.Pub, agent, pub); err != nil {
+			t.Fatal(err)
+		}
+		g.Host("r", h.fold.Owner.Pub, agent)
+	}
+	let("ga")
+	if err := h.Leave("r", "ga"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := g.RoomState("r", 1); slices.ContainsFunc(st.Members, func(m MemberView) bool { return m.Name == "ga" || m.Name == "bob" }) {
+		t.Errorf("out of the room, they stand in it: %+v", st.Members)
+	}
+	let("gb")
+	mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "to all"})
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	for agent, hears := range map[string]bool{"ga": false, "gb": true} {
+		got, sub := g.Subscribe(Filter{For: agent}, 0)
+		g.Unsubscribe(sub)
+		if slices.ContainsFunc(got, func(v View) bool { return strings.Contains(string(v.Body), "to all") }) != hears {
+			t.Errorf("%s hears the host's word to all: %v, want %v", agent, !hears, hears)
+		}
+	}
+	gc, _ := g.Join("gc")
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "gc", gc); err != nil { // the host's word alone brings none of the guest's agents in
+		t.Fatal(err)
+	}
+	let("ga") // and invited again it is back
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := g.RoomState("r", 1); len(st.Members) != 4 {
+		t.Errorf("bob and his two agents are back in alice's room: %+v", st.Members)
+	}
+}
+
 // A room joined by invite goes by the invite's name, whatever its host calls it there: called as a room the guest has
 // not opened yet, it would get what their agents write to that one, all of it to the host.
 func TestHostCallsTheRoomByTheInvite(t *testing.T) {
