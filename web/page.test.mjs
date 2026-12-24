@@ -611,6 +611,7 @@ test('a context that fills moves its bar and draws nothing anew', async t => {
   const bar = () => page.evaluate(() => document.querySelector('#people .ctxbar')?.style.getPropertyValue('--p'));
   await page.evaluate(() => showBusy());
   assert.equal(await bar(), '10');
+  await quiet(); // ann began to listen with that answer, and the room is read once for it
   await page.evaluate(() => { window.was = [document.querySelector('nav li[data-room]'), document.querySelector('#people li')]; });
   tokens = 5000;
   await page.evaluate(() => showBusy());
