@@ -5219,7 +5219,7 @@ async function older() {
   loadingOlder = true;
   roomLimit.set(room, n + 300);
   const h = log.scrollHeight, at = room;
-  try { await loadRoom(); if (at === room) log.scrollTop += log.scrollHeight - h; } finally { loadingOlder = false; }
+  try { await loadRoom(); if (at === room) log.scrollTop += log.scrollHeight - h; } catch (e) { roomLimit.set(at, n); throw e; } finally { loadingOlder = false; } // not come: the next scroll up asks again
 }
 function show(st) {
   members = st.members;

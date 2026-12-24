@@ -624,12 +624,24 @@ test('a room read back and left is read from its newest 300 again', async t => {
   d.rooms.one = Array.from({length: 700}, (_, i) => entry('one', 'ann', 'msg', {text: 'line ' + i + ' of one'}, 900 - i));
   await page.reload();
   await page.getByText('line 699 of one').waitFor();
-  await page.evaluate(() => { log.scrollTop = 0; });
-  await until(() => page.evaluate(() => lastSt.entries.length === 600), 'read further back');
+  await until(() => page.evaluate(() => { if (!loadingOlder && lastSt.entries.length < 600) log.scrollTop = 0; return lastSt.entries.length === 600; }), 'read further back'); // a feed still settling at its newest takes the reader back there once
   await go('two', 'second words');
   await go('one', 'line 699 of one');
   await until(() => page.evaluate(() => lastSt.name === 'one' && lastSt.entries.length === 300), 'read anew');
   assert.match(d.seen.filter(x => x.includes('name=one')).at(-1), /limit=300&/);
+});
+
+// The page took the limit it had asked with for what it had, and asked no further back until something was said.
+test('older entries that did not come are asked for at the next scroll up', async t => {
+  const {d, page, until} = await crew(t);
+  d.rooms.one = Array.from({length: 700}, (_, i) => entry('one', 'ann', 'msg', {text: 'line ' + i + ' of one'}, 900 - i));
+  await page.reload();
+  await page.getByText('line 699 of one').waitFor();
+  d.on['/api/room'] = () => [500, {error: 'the disk is slow'}];
+  const up = () => page.evaluate(() => { log.scrollTop = log.scrollTop < 40 ? 200 : 0; });
+  await until(async () => { await up(); return (await page.locator('#err').textContent()).includes('the disk is slow'); }, 'told of');
+  delete d.on['/api/room'];
+  await until(async () => { await up(); return page.evaluate(() => lastSt.entries.length > 300); }, 'read further back');
 });
 
 // On a slow network each event sent for the list and the room anew beside the readings still on their way.
