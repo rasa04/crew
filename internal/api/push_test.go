@@ -408,6 +408,27 @@ func TestPushSaysNothingOfBeforeTheUpdate(t *testing.T) {
 	f.none()
 }
 
+// A question of another device's agent that came hours late, the laptop asleep meanwhile, still waits: the phone is
+// told. A message that old, and a question of days ago, are not news.
+func TestPushOnAQuestionSyncedLate(t *testing.T) {
+	p, f := testPusher(t)
+	p.store.Join("bot")
+	ask := storetest.MustPost(t, p.store, "bot", "r1", "ask", fold.AskBody{Text: "one?", To: []string{"alice"}})
+	msg := storetest.MustPost(t, p.store, "bot", "r1", "msg", fold.MsgBody{Text: "@alice look"})
+	hours := (3 * time.Hour).Milliseconds()
+	ask.TS, msg.TS = ask.TS-hours, msg.TS-hours
+	p.entry(msg)
+	f.none()
+	p.entry(ask)
+	if n, ok := f.next(); !ok || n.Tag != "ask:"+ask.ID {
+		t.Errorf("three hours late: %+v %v", n, ok)
+	}
+	old := storetest.MustPost(t, p.store, "bot", "r1", "ask", fold.AskBody{Text: "two?", To: []string{"alice"}})
+	old.TS -= 25 * time.Hour.Milliseconds()
+	p.entry(old)
+	f.none()
+}
+
 // A line down for ten minutes, or a service that refuses for as long, does not cost the human the question: it goes
 // again for an hour, and meanwhile the page says why the phone is silent.
 func TestPushGoesOnTryingForAnHour(t *testing.T) {

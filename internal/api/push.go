@@ -88,6 +88,9 @@ type pushBad struct {
 	Why string `json:"why"`
 }
 
+// newsFor: how long an open question is news to the phone.
+const newsFor = 24 * time.Hour
+
 // presence: a page polls every 2–5 s while in sight; a minute without one is nobody looking.
 const presence = time.Minute
 
@@ -267,7 +270,7 @@ func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 	if _, went := p.sent[item]; went || p.hand[item] {
 		return
 	}
-	maps.DeleteFunc(p.sent, func(_ string, at int64) bool { return now-at > (24*time.Hour).Milliseconds() })
+	maps.DeleteFunc(p.sent, func(_ string, at int64) bool { return now-at > newsFor.Milliseconds() })
 	if len(p.subs) == 0 {
 		p.sent[item] = now
 		return
@@ -460,10 +463,10 @@ func vapidJWT(key *ecdsa.PrivateKey, aud, sub string, exp time.Time) (string, er
 
 // watch pushes what the store's entries start waiting on the human: a
 // question the page counts as theirs (OpenAsks), a message naming them of an
-// agent or of another person; not in a room they muted. An entry older than ten
-// minutes — another device's, synced late — is old news. The last entries of
-// before go through it again: a daemon stopped before it told of them left them
-// to this one.
+// agent or of another person; not in a room they muted. A message older than ten
+// minutes — another device's, synced late — is old news; a question is not, for
+// a day, while it is open. The last entries of before go through it again: a
+// daemon stopped before it told of them left them to this one.
 func (p *pusher) watch(ctx context.Context) {
 	s := p.store
 	pos := max(1000, s.Pos()) - 1000
@@ -491,7 +494,8 @@ func (p *pusher) watch(ctx context.Context) {
 }
 
 func (p *pusher) entry(v store.View) {
-	if v.Kind != "ask" && v.Kind != "msg" || time.Since(time.UnixMilli(v.TS)) > 10*time.Minute {
+	age := time.Since(time.UnixMilli(v.TS))
+	if v.Kind != "ask" && v.Kind != "msg" || v.Kind == "msg" && age > 10*time.Minute || age > newsFor {
 		return
 	}
 	s := p.store
