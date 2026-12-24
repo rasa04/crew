@@ -180,6 +180,27 @@ test('an event is told handled once its reader has it, and a watch started again
   expect(envs).toEqual([{ CREW_ACKS: '1' }, { CREW_ACKS: '1' }])
 })
 
+test('a subagent reads its events in the order they were said, whichever name of the session got the later one first', async ($, on) => {
+  quick(on)
+  const sent: Record<string, string[]> = {}
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'SendMessage' }, (_$, e) => {
+    const { to, message } = e as unknown as { to: string; message: string }
+    sent[to] = message.split('\n').slice(1)
+    return { result: { content: [{ type: 'text', text: 'sent' }] } }
+  })
+  on('agent.list', () => ({ value: ['ann', 'bob'].map(n => ({ id: `ag-${n}`, description: n, type: 'crew-agent-task', status: 'idle' })) }))
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  on('process.spawn', async function* () {
+    yield { stream: 'stdout', text: 'ann\t9\t09:01 [r] rasa → all: stop\nbob\t8\t09:00 [r] rasa → bob: go\nbob\t9\t09:01 [r] rasa → all: stop\n' }
+    await open()
+    return { value: { code: 0, signal: null } }
+  })
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  for (const name of ['boss', 'ann', 'bob']) await $.tool.call({ tool: 'mcp__crew__join', name })
+  await until(() => expect(sent).toEqual({ 'ag-ann': ['09:01 [r] rasa → all: stop'], 'ag-bob': ['09:00 [r] rasa: go', '09:01 [r] rasa → all: stop'] }))
+})
+
 test('events whose positions start over come to a session that heard later ones: an older copy of ~/.crew was put back', async ($, on) => {
   quick(on)
   const entered: string[] = [], heard: string[][] = []

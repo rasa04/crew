@@ -947,7 +947,10 @@ const TRY_MS = 300
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
-  const lines = [...m.pending], perAgent = new Map<string, string[]>()
+  // In the order they were said: each name's lines came by themselves, one name's later before another's earlier.
+  let at = 0
+  const lines = [...m.pending].map(l => ({ l, at: at = Math.max(...[...l[1].values()].flat()) || at })).sort((a, b) => a.at - b.at).map(x => x.l)
+  const perAgent = new Map<string, string[]>()
   m.pending.clear()
   for (const [line, names] of lines) {
     m.delivered.set(line, { at: Date.now(), names: new Set(names.keys()) })
