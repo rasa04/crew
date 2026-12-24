@@ -29,7 +29,8 @@ type Roster struct {
 	Kinds   map[string]string // pub -> human | agent | loop
 	OwnerOf map[string]string // agent pub -> its human's pub
 	Devices map[string]bool   // this person's other devices (peers.json): they vouch for members
-	Hosts   map[string]string // room id -> the key of the person whose room this device joined by invite
+	Hosts   map[string]string // room id -> the key of the person whose room this device joined by invite, or another of this person's did
+	Away    map[string]bool   // of those rooms, the ones another device joined: nothing said on this one reaches their host
 	Other   map[string]bool   // keys of other people: guests let into a room, and a host's side
 	Side    map[string]string // a key the host of a room joined by invite vouched for as their own -> that host
 	Guests  map[string]bool   // keys let into a room here: whose they are is not for the host of another to say
@@ -43,6 +44,7 @@ func NewRoster() Roster {
 		OwnerOf: map[string]string{},
 		Devices: map[string]bool{},
 		Hosts:   map[string]string{},
+		Away:    map[string]bool{},
 		Other:   map[string]bool{},
 		Side:    map[string]string{},
 		Guests:  map[string]bool{},

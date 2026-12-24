@@ -36,6 +36,9 @@ func (s *Store) Leave(roomName, name string) error {
 	if h := s.fold.Hosts[room.ID]; h != "" && !s.fold.Mine(pub) { // said here, it would hold on this device alone
 		return fmt.Errorf("%s is %s's room: only they take %s out of it", roomName, s.fold.Name(h), name)
 	}
+	if s.fold.Away[room.ID] && s.fold.Local(pub) == nil { // nor would the host hear of it
+		return s.fold.AsGuest(room, s.fold.Owner, "member")
+	}
 	if _, err := s.append(room, s.fold.Owner, "member", fold.MemberBody{Pub: pub, Name: name, Kind: s.fold.Kinds[pub], Owner: s.fold.OwnerOf[pub], Left: true}); err != nil {
 		return err
 	}
@@ -199,11 +202,33 @@ func (s *Store) Hostable(roomName, pub string) error {
 func (s *Store) Host(roomName, pub, agent string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.fold.Hosts[journal.RoomID(roomName)] = pub
-	if room := s.fold.Rooms[journal.RoomID(roomName)]; room != nil {
+	id := journal.RoomID(roomName)
+	s.fold.Hosts[id] = pub
+	delete(s.fold.Away, id)
+	if room := s.fold.Rooms[id]; room != nil {
 		s.fold.Rebuild(room)
 	}
 	return s.enter(agent, []string{roomName}, true)
+}
+
+// SayHost tells this person's other devices, once, that a room is another person's, joined here by their invite: it
+// comes to them from this one, and looked their person's own.
+func (s *Store) SayHost(roomName string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id, me := journal.RoomID(roomName), s.fold.Owner
+	room, host := s.fold.Rooms[id], s.fold.Hosts[id]
+	if room == nil || host == "" || !s.fold.LetIn(room, me.Pub) {
+		return nil
+	}
+	for _, r := range room.Feeds[me.Pub].Recs {
+		var b fold.MemberBody
+		if r.Kind == "member" && json.Unmarshal(r.Body, &b) == nil && b.Host == host {
+			return nil
+		}
+	}
+	_, err := s.append(room, me, "member", fold.MemberBody{Pub: me.Pub, Name: me.Name, Kind: me.Kind, Owner: me.Pub, Host: host})
+	return err
 }
 
 // AddDevice counts a key as another device of this person's from now on, as

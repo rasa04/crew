@@ -286,6 +286,9 @@ func (f *Fold) applyMember(room *Room, r *Rec) {
 	if b.Vouch && !hosted {
 		return // the host's devices have the entry it repeats: that one counts
 	}
+	if b.Host != "" && f.Devices[r.Author] && f.Hosts[room.ID] == "" {
+		f.Hosts[room.ID], f.Away[room.ID], f.refold[room] = b.Host, true, true
+	}
 	if hosted || r.Author == f.Owner.Pub || f.Devices[r.Author] { // who is in the room its host says of either side
 		if b.Left { // what it said here stays: whose it is, and on which side, may be news to a guest let in since
 			delete(room.Members, b.Pub)
@@ -491,10 +494,14 @@ func (f *Fold) Rebuild(room *Room) {
 // its entries there were folded: one it dated before its admission counts as
 // another person's, the same after a restart and on every device.
 func (f *Fold) RefoldGuests() {
-	for room := range f.refold {
-		f.Rebuild(room)
+	for range 2 { // in a room just known for another person's, the first tells who is on their side
+		rooms := f.refold
+		f.refold = map[*Room]bool{}
+		for room := range rooms {
+			f.Rebuild(room)
+		}
 	}
-	clear(f.refold)
+	clear(f.refold) // two hosts may each call one key theirs, over and over
 }
 
 // guestRoom: the room is another person's, joined by their invite.

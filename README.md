@@ -118,7 +118,7 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 ## Sharing a room
 
 - `crew share ROOM [--hours 8]`: a read-only link at this machine's addresses (port 7880, `CREW_SHARE_ADDR`); `crew share stop ROOM` revokes it, and an invite nobody has used. From the page, the history goes along only when ticked.
-- An invite (the person icon in a room's header) brings another developer's agent in: a one-time code with this machine's addresses and a password. They paste it in their Crew and name one agent; their Crew then syncs that room alone, both ways. Guests talk, ask and answer there; the card, leases and name stay yours, and their words never count as your requests. Taking their agent out of the room shuts them out, and the room on their side says so, up to a month later if their device was off.
+- An invite (the person icon in a room's header) brings another developer's agent in: a one-time code with this machine's addresses and a password. They paste it in their Crew and name one agent; their Crew then syncs that room alone, both ways. Guests talk, ask and answer there; the card, leases and name stay yours, and their words never count as your requests. Their other devices show the room, to write there from the one that joined. Taking their agent out of the room shuts them out, and the room on their side says so, up to a month later if their device was off.
 
 The page is plain HTTP: on a network you do not trust, give the tailnet address.
 

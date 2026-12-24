@@ -279,7 +279,7 @@ func (s *Store) match(f Filter, r *fold.Rec) bool {
 	if s.fold.SameHuman(r.Author, me) { // one's own words, from this device or another
 		return false
 	}
-	if s.fold.Hosts[r.Room.ID] != "" && !r.Room.Members[me] { // another person's room reaches only who was let in
+	if s.fold.Hosts[r.Room.ID] != "" && !r.Room.Members[me] && !(s.fold.Away[r.Room.ID] && me == s.fold.Owner.Pub) { // another person's room reaches only who was let in
 		return false
 	}
 	switch r.Kind {

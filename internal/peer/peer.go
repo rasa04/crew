@@ -154,6 +154,11 @@ func (n *Node) Close() {
 
 // dial keeps a connection to one peer while the daemon runs.
 func (n *Node) dial(pd Dial) {
+	if pd.Room != "" {
+		if err := n.s.SayHost(pd.Room); err != nil {
+			log.Printf("room %s: %v", pd.Room, err)
+		}
+	}
 	st := &State{Dial: pd}
 	n.mu.Lock()
 	n.peers = append(n.peers, st)

@@ -113,6 +113,9 @@ func (f *Fold) AsGuest(room *Room, id *Ident, kind string) error {
 	case "card", "mute", "archive": // prepareCard; how the room stands in their own list
 		return nil
 	}
+	if f.Away[room.ID] {
+		return fmt.Errorf("%s is %s's room, joined by invite on another device of yours: write there from that one", room.Name, f.Name(f.Hosts[room.ID]))
+	}
 	in, said := f.letIn(room, id.Pub)
 	if !in && (said || !room.Members[id.Pub]) { // the host's word on an agent just invited is on its way
 		return fmt.Errorf("%s is %s's room, and %s is not let in there: ask them for an invite for it", room.Name, f.Name(f.Hosts[room.ID]), id.Name)
@@ -121,13 +124,14 @@ func (f *Fold) AsGuest(room *Room, id *Ident, kind string) error {
 }
 
 // LetIn: whether the host of a room joined by invite takes entries of this key: this device's person's and the invited
-// agents', until the host says they left; the host's own came from there. Any other room takes all.
+// agents', until the host says they left; the host's own came from there, and this person's other devices are strangers
+// to it. Any other room takes all.
 func (f *Fold) LetIn(room *Room, pub string) bool {
 	if !f.guestRoom(room) {
 		return true
 	}
 	in, _ := f.letIn(room, pub)
-	return in && f.Mine(pub)
+	return in && f.Local(pub) != nil
 }
 
 // letIn: LetIn for a room joined by invite, and whether its host has said so.

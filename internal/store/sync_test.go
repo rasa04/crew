@@ -1513,6 +1513,81 @@ func guestOf(t *testing.T, h *Store) *Store {
 	return g
 }
 
+// A room joined by invite comes to the guest's other device too, and is its host's there: it looked the guest's own, with
+// keys for its people's names, what was said there reached no one, and from then on the first device's link to the host
+// stood in an error, for the host refuses that device's entries.
+func TestGuestsOtherDeviceKnowsWhoseTheRoomIs(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	h.Join("ha")
+	mustPost(t, h, "ha", "r", "msg", fold.MsgBody{Text: "start", To: []string{"all"}})
+	hpc := pcOf(t, h)
+	hpc.Join("ha2")
+	if _, err := hpc.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, hpc, "ha2", "r", "card", fold.CardBody{Fields: map[string]string{"topic": "by the host's PC"}})
+	if _, err := h.Ingest(allLines(hpc), "hpc"); err != nil {
+		t.Fatal(err)
+	}
+	g := guestOf(t, h)
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", g.PubOf("ga")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // at every start of theirs
+		if err := g.SayHost("r"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := bytes.Count(bytes.Join(allLines(g), nil), []byte(`"host":"`)); n != 1 {
+		t.Errorf("whose the room is, said %d times", n)
+	}
+	pc := pcOf(t, g) // Abdurasul on the PC
+	pc.Join("pa")
+	look := func(pc *Store, when string) {
+		t.Helper()
+		st, err := pc.RoomState("r", 10)
+		if err != nil || len(st.Entries) == 0 || st.Entries[0].From != "ha" || st.Card["topic"] != "by the host's PC" || pc.Rooms()[0].Host != "alice" || !pc.Hosted("r") {
+			t.Errorf("%s: %+v, %v", when, st, err)
+		}
+		for as, body := range map[string]any{"": fold.MsgBody{Text: "from the PC"}, "pa": fold.MsgBody{Text: "me too"}} {
+			if _, err := tryPost(pc, as, "r", "msg", body); err == nil || !strings.Contains(err.Error(), "alice's room") {
+				t.Errorf("%s: words of %q for no one: %v", when, as, err)
+			}
+		}
+	}
+	if _, err := pc.Ingest(allLines(g), "g"); err != nil {
+		t.Fatal(err)
+	}
+	look(pc, "on the PC")
+	if err := pc.Leave("r", "ga"); err == nil || !strings.Contains(err.Error(), "alice's room") {
+		t.Errorf("an agent of the other device is taken out here, and the host is not told: %v", err)
+	}
+	mustPost(t, h, "ha", "r", "msg", fold.MsgBody{Text: "bob, look", To: []string{"bob"}})
+	if _, err := pc.Ingest(allLines(h), "g"); err != nil {
+		t.Fatal(err)
+	}
+	if n := pc.Rooms()[0].ForMe; n != 1 {
+		t.Errorf("a word to bob counts %d for him on the PC", n)
+	}
+	mustPost(t, pc, "", "r", "archive", fold.MuteBody{On: true}) // how it stands in their own list is theirs, from any device
+	if _, err := g.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	if !g.Rooms()[0].Archived || g.LetIn(journal.RoomID("r"), pc.OwnerKey()) || !g.LetIn(journal.RoomID("r"), g.OwnerKey()) {
+		t.Errorf("put away on the PC: here %v, and it goes to the host: %v", g.Rooms()[0].Archived, g.LetIn(journal.RoomID("r"), pc.OwnerKey()))
+	}
+	pc.Close()
+	again, err := Open(pc.dir, Trust{Devices: []string{g.OwnerKey()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.Close()
+	look(again, "on the PC after a restart")
+}
+
 // An agent the host took out of their room is out of it on the guest's device too: it stood among the members there, and
 // once another of the guest's agents was let in, the room's words to all woke both.
 func TestAgentTakenOutByTheHostHearsTheRoomNoMore(t *testing.T) {

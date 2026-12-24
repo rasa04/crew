@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -298,6 +299,9 @@ func TestInviteLetsAnotherPersonsAgentIntoOneRoom(t *testing.T) {
 		t.Fatalf("join: %q %v", room, err)
 	}
 	storetest.Eventually(t, "the room on bob's", func() bool { return strings.Contains(storetest.Texts(b.Store, "r1"), "hello bob") })
+	if !bytes.Contains(bytes.Join(storetest.Lines(b.Store), nil), []byte(`"host":"`+a.Store.OwnerKey())) {
+		t.Error("bob's other devices are not told whose the room is")
+	}
 	storetest.MustPost(t, b.Store, "bobbot", "r1", "msg", fold.MsgBody{Text: "hi from bobbot"})
 	storetest.Eventually(t, "bobbot's words on alice's", func() bool { return strings.Contains(storetest.Texts(a.Store, "r1"), "hi from bobbot") })
 	// What would reach no one is refused as it is written: alice's card and leases, and an agent of bob's she let in not.
