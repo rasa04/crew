@@ -461,6 +461,7 @@ func TestFlagWithoutItsValue(t *testing.T) {
 	expect(t, `--as "": names no one`, "send", "r", "hi", "--as", "")         // the human said it
 	expect(t, `--to "": names no one`, "send", "r", "hi", "--to=")
 	expect(t, `--pid "": a process's number`, "on", "--for", "eva", "--pid", "", "--", "no-such-command-of-crew")
+	expect(t, "usage: crew on --for NAME", "on", "--", "no-such-command-of-crew") // for no one, it would listen as no one
 }
 
 // An argument past those a command takes was dropped in silence: crew remove eva bob removed eva alone, crew watch eva
