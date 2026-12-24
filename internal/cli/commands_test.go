@@ -348,6 +348,8 @@ func TestAgentsCommand(t *testing.T) {
 	expect(t, "context=tester:lots: a role and its tokens", "agents", "context=tester:lots")
 	expect(t, "error: ", "agents", "colour=red")
 	expect(t, `"tester":250000`, "agents", "context=tester:250000")
+	expect(t, `"model":"sonnet"`, "agents", "model=sonnet")
+	expect(t, "model=sonnet", "agents", "tester")
 
 	t.Setenv("CREW_AGENT", "1")
 	expect(t, "what agents start on is the human's", "agents", "named=eva:sonnet")
@@ -357,6 +359,10 @@ func TestAgentsCommand(t *testing.T) {
 	expect(t, `"eva":"sonnet"`, "agents") // reading is anyone's
 	if got := run(t, "agents", "named=eva:none", "--as", "orchestrator"); !strings.HasPrefix(got, "{") || strings.Contains(got, `"eva":"sonnet"`) {
 		t.Errorf("named=eva:none: %s", got)
+	}
+	run(t, "harness", "codex", "models=gpt-5") // the session is another harness's now, and it has no model of that name
+	if got := run(t, "agents", "tester"); strings.Contains(got, "model=") {
+		t.Errorf("a model the harness does not know goes into its spawn call: %q", got)
 	}
 }
 
