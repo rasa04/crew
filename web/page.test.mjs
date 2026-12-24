@@ -1027,6 +1027,19 @@ test('a tile of a loop that waits for a host names it', async t => {
   assert.equal(await page.locator('#homePage .loopTile.err').count(), 0);
 });
 
+test('a clock ten minutes off moves neither who is at work nor what is held', async t => {
+  for (const off of [6e5, -6e5, 0]) for (const path of ['/one', '/s/token']) {
+    const now = Date.now(), {d, page, until} = await crew(t, {now: now + off});
+    d.on['/api/busy'] = () => ({busy: {ann: now + 9e4}, doing: {ann: {kind: 'cmd', text: 'make', at: now - 2e4}}, ctx: {}, listening: ['ann'], seen: {}, asking: null});
+    d.on['/api/room'] = () => ({name: 'one', members: d.members, card: {}, leases: [{res: 'main4', holder: 'ann', until: now + 3e5}, {res: 'main9', holder: 'bob', until: now - 6e4}], asks: [], tasks: [], pinned: [], entries: d.rooms.one});
+    if (path !== '/one') d.on['/api/whoami'] = () => ({name: 'me', room: 'one', shared: true, ui: '1'});
+    await page.goto(d.url + path);
+    await until(() => page.locator('.av.face.live[data-who=ann]').count(), `ann at work, the clock ${off / 6e4} min off, at ${path}`);
+    await page.locator('.row .ago').getByText(/^(1[89]|2\d) s$/).first().waitFor();
+    assert.deepEqual(await page.locator('#leases .lease .title, #leases .lease .right').allTextContents(), ['main4', '5 min'], `${off} ${path}`);
+  }
+});
+
 test('on a phone the line under a room\'s name that does not fit ends in dots, not in half a word', async t => {
   const {page} = await crew(t, {viewport: {width: 320, height: 844}}), sub = page.locator('#sub > span');
   await sub.waitFor();

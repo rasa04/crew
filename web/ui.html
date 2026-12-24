@@ -2328,8 +2328,17 @@ function dayLabel(ms) {
 // far: half a year off, where a day and a month alone read as this year's: such a date says its year.
 const far = ms => Math.abs(Date.now() - ms) > 183 * 864e5;
 const when = ms => dayOf(ms) === new Date().toDateString() ? hhmm(ms) : new Date(ms).toLocaleDateString(RU ? 'ru' : 'en', far(ms) ? {day: '2-digit', month: '2-digit', year: '2-digit'} : {day: 'numeric', month: 'short'});
+// clockNow: the daemon's time, which leases, turns and loops are told in. By the clock of a phone ten minutes fast nobody
+// is at work and every lease is over. An answer's Date is of a moment between its asking and its coming: hearClock keeps
+// what this clock is off by within that.
+let clockOff = 0;
+const clockNow = () => Date.now() + clockOff;
+function hearClock(r, asked) {
+  const at = Date.parse(r.headers.get('date')); // in whole seconds
+  if (at) clockOff = Math.max(at - Date.now(), Math.min(clockOff, at + 1000 - asked));
+}
 function left(until) {
-  const m = Math.max(0, Math.round((until - Date.now()) / 6e4));
+  const m = Math.max(0, Math.round((until - clockNow()) / 6e4));
   return m < 60 ? `${m} ${T.min}` : `${Math.floor(m / 60)} ${T.h} ${m % 60} ${T.min}`;
 }
 // FNV-1a: names that differ in one character still land far apart on the wheel.
@@ -2726,7 +2735,7 @@ function showTrack(card) {
 // runTimer: how long since a moment, as a clock that runs — 7:05, 1:02:03; one tick a second moves every one in sight.
 const runClock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, sec = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`; };
 function runTimer(since) {
-  const t = el('span', 'timer', runClock(Date.now() - since));
+  const t = el('span', 'timer', runClock(clockNow() - since));
   t.dataset.since = since;
   return t;
 }
@@ -2738,9 +2747,9 @@ function soonTimer(loop) {
 }
 function tickTimers() {
   if (document.hidden) return;
-  for (const t of document.querySelectorAll('.timer[data-since]')) t.textContent = runClock(Date.now() - +t.dataset.since);
+  for (const t of document.querySelectorAll('.timer[data-since]')) t.textContent = runClock(clockNow() - +t.dataset.since);
   let overdue = false;
-  for (const t of document.querySelectorAll('.timer[data-until]')) { const left = +t.dataset.until - Date.now(); t.textContent = left > 1000 ? T.inTime(runClock(left)) : T.soon; overdue ||= left < -5000; }
+  for (const t of document.querySelectorAll('.timer[data-until]')) { const left = +t.dataset.until - clockNow(); t.textContent = left > 1000 ? T.inTime(runClock(left)) : T.soon; overdue ||= left < -5000; }
   if (overdue && !loopsAsked && !SHARED) { // a run that changed nothing redraws nothing: its next look is asked for
     loopsAsked = true;
     api('/api/loops').then(ls => { loopsSeen = Object.fromEntries(ls.map(lp => [lp.name, lp])); for (const t of document.querySelectorAll('#watches .timer[data-loop]')) { const at = loopsSeen[t.dataset.loop]?.next; if (at) t.dataset.until = at; } }, () => {}).finally(() => setTimeout(() => { loopsAsked = false; }, 5000));
@@ -2982,11 +2991,13 @@ async function api(path, body, asked) {
   // which lands once however often it goes (post).
   const cut = new AbortController(), signal = cut.signal, late = !body || path === '/api/post' ? setTimeout(() => cut.abort(), 30000) : 0, stop = () => cut.abort();
   if (asked?.aborted) cut.abort(); else asked?.addEventListener('abort', stop);
+  const began = Date.now();
   try {
     // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
     try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
     catch (e) { throw asked?.aborted ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
     finally { clearTimeout(late); }
+    hearClock(r, began);
     // Its session ended while it was open: the page anew is its login. The guard says so in plain words; a 401 in JSON is an
     // answer of its own, a wrong password in the settings. What was typed waits in this tab for the one who signs in again.
     if (r.status === 401 && me && !/json/.test(r.headers.get('content-type'))) {
@@ -3027,7 +3038,7 @@ function answerControls(a, field = true) {
   // at once, so a question just read is not dismissed by a slip.
   const stale = el('button', 'stale', T.stale);
   [stale.type, stale.onclick] = ['button', () => answer(T.stale)];
-  const left = (a.ts || 0) + 6e4 - Date.now();
+  const left = (a.ts || 0) + 6e4 - clockNow();
   if (left > 0) { stale.hidden = true; setTimeout(() => { stale.hidden = false; }, left); }
   box.append(el('div', 'opts', ...(a.options || []).map(o => {
     const b = el('button', '', o);
@@ -3974,7 +3985,7 @@ let pending = [];
 function showPending(body) {
   if (!feed || feed.room !== room || lastSt?.name !== room) return null;
   const ref = log.lastElementChild, y = ref?.getBoundingClientRect().top;
-  const nodes = feed.draw({id: 'local', pos: 0, kind: 'msg', from: me, ts: Date.now(), body}, lastSt.entries, true);
+  const nodes = feed.draw({id: 'local', pos: 0, kind: 'msg', from: me, ts: clockNow(), body}, lastSt.entries, true);
   if (!nodes.some(n => n.matches('li.msg'))) return null;
   const p = {room, text: body.text, top: lastSt.entries.reduce((n, v) => Math.max(n, v.pos), 0), nodes, ref, y}, atEnd = stick;
   pending.push(p);
@@ -4661,7 +4672,7 @@ let loopsSeen = {}; // the daemon's loops by name, as last fetched
 // urlKind: what a watched URL is, said before its label (urlLabel): a ticket or an MR.
 const urlKind = u => /\/browse\//.test(u) ? 'Jira ' : /merge_requests/.test(u) ? 'MR ' : '';
 const checkOf = c => el('span', 'st', el('b', '', urlKind(c.url) + urlLabel(c.url)),
-  '· ' + (c.next - Date.now() < 3e4 ? T.soon : T.inTime(left(c.next))));
+  '· ' + (c.next - clockNow() < 3e4 ? T.soon : T.inTime(left(c.next))));
 const loopTip = lp => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, lp.offline ? el('span', 'st', T.awaitsHost(lp.offline)) : null, ...(lp.checks || []).map(checkOf));
 // A loop's title said short: its pace and its command, without the binary's path.
 const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=crew\b)/, '')}` : t; };
@@ -4673,7 +4684,7 @@ const headed = k => ['responsible', 'ticket', 'topic', 'step', 'wait'].includes(
 const fieldWord = k => T.steps[k] || T.fields[k] || k; // a step's word is its plugin's
 const cardRank = k => (i => i < 0 ? CARD_FIRST.length : i)(CARD_FIRST.indexOf(k));
 // Who works right now, from the daemon: agents' sessions report their turns.
-const isBusy = n => (busy[n] || 0) > Date.now() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
+const isBusy = n => (busy[n] || 0) > clockNow() || !!asking[n]; // waiting on a prompt, it is mid-turn however long
 // askHost: whose window shows an agent's prompt, unless its own.
 const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown(asking[n].host) : '';
 let peopleRev = document.hidden ? 0 : null; // the people as last read, by /api/busy; null: its first answer is of when the page read them itself
@@ -4763,7 +4774,7 @@ function renderDoing() {
     }
     r.className = 'row ' + k + (r.classList.contains('open') ? ' open' : '') + (r.classList.contains('held') ? ' held' : '');
     placeFree(r);
-    const s = d ? Math.max(0, Math.round((Date.now() - d.at) / 1000)) : 0, ago = s < 300 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
+    const s = d ? Math.max(0, Math.round((clockNow() - d.at) / 1000)) : 0, ago = s < 300 ? `${s} ${T.sec}` : `${Math.floor(s / 60)} ${T.min}`;
     if (r.dataset.text !== k + (d ? d.text : '')) { // what it says changed: the row gets there as a drop would
       const w0 = r.isConnected ? r.offsetWidth : 0;
       r.querySelector('.what').replaceChildren(...a ? [el('span', 'asks', T.permIn(askHost(n))), el('code', '', d.text), el('span', 'ago', ago)] : d ? [el('code', '', d.text), el('span', 'ago', ago)] : [el('span', 'think', T.thinking)]);
@@ -5041,7 +5052,7 @@ function renderInfo(st) {
 
   showTrack(st.card);
   renderSpent();
-  const leases = st.leases.filter(l => l.until > Date.now()); // one run out goes without asking the daemon
+  const leases = st.leases.filter(l => l.until > clockNow()); // one run out goes without asking the daemon
   $('#leasesSec').hidden = !leases.length;
   $('#leases').replaceChildren(...leases.map(l => el('li', 'lease',
     el('div', 'row', el('span', 'ic', icon('lock')), el('span', 'title', l.res), el('span', 'right state working', left(l.until))),
@@ -7310,7 +7321,7 @@ async function renderHome() {
   const [p, loops] = homeExtra;
   const asked = new Set(inbox.flatMap(asksIn));
   // Every task with a status, archived too: an accepted one is counted at its step. One no longer the human's stands apart.
-  const tasks = allRooms.filter(r => !r.step && Date.now() - r.last < SPANS[homeSpan]).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
+  const tasks = allRooms.filter(r => !r.step && clockNow() - r.last < SPANS[homeSpan]).map(r => ({r, w: where(r.track)})).filter(t => t.w || t.r.dropped).sort((a, b) => b.r.last - a.r.last);
   const stage = ({r, w}) => r.dropped ? 'dropped' : w.steps.includes(w.k) && w.steps.find(k => SLOW.has(k)) || w.k; // a step beside a slow one counts as it: shipped and settling is settling's
   const at = k => tasks.filter(t => stage(t) === k);
   const open = (node, name) => {
@@ -8206,7 +8217,7 @@ function askLink(invite) {
   Object.assign(hours, {type: 'range', min: 1, max: 24, value: 8});
   hours.setAttribute('aria-label', T.shareTtl);
   const tell = () => {
-    left.replaceChildren(el('b', '', hours.value + ' ' + T.h), ` · ${T.until} ${hhmm(Date.now() + hours.value * 3600e3)}`);
+    left.replaceChildren(el('b', '', hours.value + ' ' + T.h), ` · ${T.until} ${hhmm(clockNow() + hours.value * 3600e3)}`);
     hours.style.setProperty('--fill', (hours.value - 1) / 23 * 100 + '%'); // the track fills up to the thumb
   };
   hours.oninput = () => { tell(); left.animate({opacity: [.35, 1], translate: ['0 3px', '0 0']}, {duration: 160, easing: 'ease-out'}); };

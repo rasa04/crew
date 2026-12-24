@@ -4,7 +4,6 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 
 ## To do
 
-- The page takes the daemon's time for its own clock's: a phone ten minutes fast sees no agent at work and leases near their end. Send `now` with `/api/busy` and count from it.
 - The daemon learns the time zone once, at its start: after a move its times and the day of what was spent stay in the old one till a restart.
 - The orchestrator's spent day starts over after `/clear`: `busy.json` keeps one transcript a name, it needs the day's list.
 - The day's usage is counted anew after every start of the daemon, 7 s of a core on 1.3 GB of transcripts: keep how far each is counted, as `spent.gob` does for rooms.
