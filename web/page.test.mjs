@@ -2111,3 +2111,49 @@ test('the tab of a read-only link is called by its room', async t => {
   await until(() => d.seen.some(x => x.includes('/s/token/api/busy')), 'who works, read');
   await until(async () => await page.title() === 'Landing · Crew', 'the room in the title');
 });
+
+// phone: a browser that takes notifications, played: its one subscription (key: the daemon's it is made for), the
+// permission it was given. No push service is asked, and nothing is shown on this machine's screen.
+async function phone(c, {key = '', may = 'granted'} = {}) {
+  await c.page.addInitScript(({key, may}) => {
+    if (!sessionStorage.phone) Object.assign(sessionStorage, {phone: 1, sub: key, may, n: 1});
+    const bytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)).buffer;
+    const text = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const sub = () => sessionStorage.sub ? {
+      endpoint: 'https://push.test/' + sessionStorage.n, options: {applicationServerKey: bytes(sessionStorage.sub)},
+      toJSON() { return {endpoint: this.endpoint, keys: {p256dh: 'p', auth: 'a'}}; },
+      async unsubscribe() { sessionStorage.sub = ''; return true; },
+    } : null;
+    const pushManager = {
+      getSubscription: async () => sub(),
+      subscribe: async ({applicationServerKey: k}) => {
+        k = typeof k === 'string' ? k : text(k);
+        if (sessionStorage.may !== 'granted') throw new Error('no permission');
+        if (sessionStorage.sub && sessionStorage.sub !== k) throw new Error('subscribed with another key');
+        if (!sessionStorage.sub) sessionStorage.n = +sessionStorage.n + 1;
+        sessionStorage.sub = k;
+        return sub();
+      },
+    }, reg = {pushManager};
+    Object.defineProperty(navigator, 'serviceWorker', {value: {getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg), addEventListener() {}}});
+    Object.defineProperty(window, 'PushManager', {value: function () {}, configurable: true});
+    Object.defineProperty(window, 'Notification', {value: {get permission() { return sessionStorage.may; }, requestPermission: async () => sessionStorage.may}});
+  }, {key, may});
+  c.d.key = 'BOne_Key';
+  c.d.on['/api/push'] = q => !q.endpoint ? {key: c.d.key, failed: {}} : c.d.no ? [502, {error: 'the push service said no'}] : {ok: true};
+  return {told: () => c.d.sent.filter(x => x.path === '/api/push').map(x => x.body), sub: () => c.page.evaluate(() => sessionStorage.sub), bell: c.page.getByRole('switch', {name: 'Notifications on this device'}),
+    settings: async () => { await c.page.goto(c.d.url + '/-/settings'); await c.page.getByRole('switch', {name: 'Notifications on this device'}).waitFor(); }};
+}
+
+test('notifications that did not turn on are off, and stay off as the page opens again', async t => {
+  const c = await crew(t), {d, page, until, quiet} = c, ph = await phone(c);
+  d.no = true;
+  await ph.settings();
+  await ph.bell.click();
+  await page.getByText('the push service said no').waitFor();
+  assert.equal(await ph.sub(), '', 'the browser keeps no subscription');
+  d.sent.length = 0;
+  await ph.settings();
+  await quiet();
+  assert.deepEqual([await ph.bell.getAttribute('aria-checked'), ph.told()], ['false', []]);
+});

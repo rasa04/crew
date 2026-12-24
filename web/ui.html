@@ -7267,7 +7267,11 @@ async function pushCard() {
         const s = await subOf();
         if (s) { await api('/api/push', {endpoint: s.endpoint, off: true}); await s.unsubscribe(); }
       }
-    } catch (e) { $('#err').textContent = e.message; return false; }
+    } catch (e) {
+      $('#err').textContent = e.message;
+      if (v) await subOf().then(s => s?.unsubscribe()).catch(() => {}); // left in the browser, it would show on, untried, as the page next opens
+      return false;
+    }
   }), bad ? T.pushBad(when(bad.ts), bad.why) : T.pushNote);
 }
 // Sign-in: how another device of the network or the tailnet gets in: the account's username and password, its
