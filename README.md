@@ -45,7 +45,7 @@ What the command gets:
 
 | | |
 |---|---|
-| `CREW_LAST` | its last report; printing nothing keeps it |
+| `CREW_LAST` | its last report that Crew kept; printing nothing keeps it. A command that says a thing once finds here whether it was heard: a report that is not here went with a daemon that was killed, or with a non-zero exit |
 | `CREW_ASKED` | someone asked for a look now |
 | `CREW_ROOM`, `CREW_AS` | the room and the loop's name (`crew card $CREW_ROOM step=ok --as $CREW_AS`) |
 | `CREW_STATE` | a file to keep what it saw |

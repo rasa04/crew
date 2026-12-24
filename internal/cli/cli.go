@@ -91,9 +91,10 @@ Usage (crew COMMAND --help: that command's alone):
                                              a run longer than --timeout (2h at most) is cut and fails
   crew loop stop NAME | crew loops         stop a loop | list this device's loops
   crew loop NAME -- CMD ARGS                give a running loop another command; its pace, what it said and saw stay
-                                             CMD gets CREW_LOOP, CREW_ROOM, CREW_AS, CREW_LAST, CREW_ASKED (someone asked
-                                             for a look), and where to keep what it saw (CREW_STATE), where things stand
-                                             (CREW_NOW, crew loops shows it) and what it asks when (CREW_CHECKS);
+                                             CMD gets CREW_LOOP, CREW_ROOM, CREW_AS, CREW_LAST (its last report that was
+                                             kept), CREW_ASKED (someone asked for a look), and where to keep what
+                                             it saw (CREW_STATE), where things stand (CREW_NOW, crew loops shows it)
+                                             and what it asks when (CREW_CHECKS);
                                              "нет связи с HOST" as its last error holds the loop until HOST answers
   crew browser up|down|ls | CMD …       a headless browser of Playwright's per agent: crew browser for its commands
   crew asking < input                       for a session's PermissionRequest hook: the page says which agent waits on the prompt

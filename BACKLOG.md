@@ -10,7 +10,6 @@ What Crew does not do yet, easiest first. A ceiling in the code is marked `ponyt
 - The day's usage is counted anew after every start of the daemon, 7 s of a core on 1.3 GB of transcripts: keep how far each is counted, as `spent.gob` does for rooms.
 - A thread, a search and a short id walk the whole room, 26 ms at a million entries: an index by thread when a room gets there.
 - Every event in the open room reads its 300 entries again, 20 KB packed: on a slow line send the new ones only.
-- A daemon killed between the end of a loop's run and the save of its report loses the report of a command that keeps what it saw: the command needs a word that it was heard.
 - Catching up, a device takes feeds one at a time, so one waiting for a lease may hear "your turn" before another's take comes, and is refused: settle leases when the round ends.
 - A guest let go while offline is not told: their device gets `unknown key` and goes on writing to itself.
 - A file cut off on its way to another device starts over: sync has no resume.

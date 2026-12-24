@@ -160,6 +160,54 @@ func TestLoopWaitsForTheRunADeadDaemonLeft(t *testing.T) {
 	soon(ran, "never ran once the run it waited for ended")
 }
 
+// CREW_LAST is what a command that says a thing once goes by: a daemon killed with its report leaves it out, and the
+// command says it again; one killed once the room had it does not, though loops.json lacks it.
+func TestLoopTellsItsCommandWhetherItWasHeard(t *testing.T) {
+	watcher := `said=$(cat "$CREW_STATE" 2>/dev/null)
+[ -n "$said" ] && [ "$said" = "$CREW_LAST" ] && exit 0
+echo 'Конвейер упал' | tee "$CREW_STATE"`
+	for heard, want := range map[bool]int{false: 1, true: 1} {
+		dir := t.TempDir()
+		s := storetest.Open(t, dir)
+		if _, err := s.JoinLoop("w"); err != nil {
+			t.Fatal(err)
+		}
+		storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "hi"})
+		if heard {
+			storetest.MustPost(t, s, "w", "r", "msg", fold.MsgBody{Text: "Конвейер упал"})
+		}
+		// As the killed daemon left it: the run on record, the command's own word that it said it.
+		b, _ := json.Marshal([]Loop{{Name: "w", Room: "r", Every: time.Hour, Timeout: time.Hour, Last: "Конвейер идёт", Cmd: []string{"sh", "-c", watcher},
+			Ends: time.Now().Add(time.Hour).UnixMilli(), Pid: 1, PidAt: 1}})
+		if err := os.WriteFile(filepath.Join(dir, "loops.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		os.MkdirAll(filepath.Join(dir, "watch"), 0o700)
+		if err := os.WriteFile(StatePath(dir, "w"), []byte("Конвейер упал\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		l, err := open(t, t.Context(), s, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range 2 {
+			was := l.List()[0].Ran
+			storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@w look"})
+			storetest.Eventually(t, "a look", func() bool { return l.List()[0].Ran > was })
+		}
+		st, _ := s.RoomState("r", 100)
+		n := 0
+		for _, e := range st.Entries {
+			if e.From == "w" && strings.Contains(string(e.Body), "Конвейер упал") {
+				n++
+			}
+		}
+		if n != want {
+			t.Errorf("heard before the daemon was killed: %v; said %d times in all, want %d", heard, n, want)
+		}
+	}
+}
+
 // What a loop runs is on record while it runs: the next daemon looks for it there.
 func TestLoopKeepsItsRunOnRecord(t *testing.T) {
 	dir := t.TempDir()
