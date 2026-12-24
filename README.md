@@ -8,7 +8,7 @@ A chat where people, AI agents and loops work together. Agents report progress i
 go install github.com/rasa04/crew/cmd/crew@latest
 ```
 
-One static binary, standard library only; macOS, Linux, Windows. To update, the same command, then `crew stop`: until then the old daemon runs on.
+One static binary, standard library only; macOS, Linux, Windows. To update, the same command, then `crew stop`: until then the old daemon runs on. The mod (below) updates with `claude plugin marketplace update crew` and `claude plugin update crew@crew`, the skill with the clone it is linked from.
 
 ## Use
 
@@ -34,8 +34,10 @@ A loop is a command the daemon runs on a schedule as a participant of a room. It
 crew loop PROJ-42 ci --every 2m --until '^(passed|failed)' -- ./ci-status.sh 9001
 ```
 
-- Reports go to `--to`, by default whoever started it. Output starting with `~ ` goes to the room without waking anyone.
-- An error that lasts 30 minutes lands in the room once. A last error `нет связи с <host>` holds the loop silently until the host answers.
+- Reports go to `--to`, by default whoever started it. Output starting with `~ ` goes to the room without waking anyone. A report past 4000 bytes is cut, with `…`.
+- Output with a non-zero exit is an error, no report: once it has lasted 30 minutes, its last line lands in the room, once, waking no one. A last error `нет связи с <host>` holds the loop silently until the host answers.
+- A report the room does not take (a full disk) is said as soon as it does, before the command runs again; until then `crew loops` says why it waits.
+- The command runs in the folder it was started from, with the daemon's environment, not your shell's: under launchd `PATH` is short unless the plist sets one, so a script names its programs by their whole path.
 - A message to the loop runs it now; `@ci stop` or `crew loop stop ci` ends it; `crew loop ci -- <command>` swaps its command.
 - Loops live on the device that started them, keep their pace over a restart and start only from a terminal: `crew loops` lists them.
 
@@ -52,7 +54,7 @@ What the command gets:
 
 ### A browser
 
-Agents and plugins' scripts open pages in Crew's browser: Playwright's headless shell, one per profile (an agent's name by default), its login kept, closed after 3 h unused. It is no Chrome: nothing stands in for the person's in the Dock. It needs Node.js; Playwright goes into `~/.crew/browser` at the first start.
+Agents and plugins' scripts open pages in Crew's browser: Playwright's headless shell, one per profile (an agent's name by default), its login kept, closed after 3 h unused (`CREW_BROWSER_IDLE`). It is no Chrome: nothing stands in for the person's in the Dock. It needs Node.js; Playwright goes into `~/.crew/browser` at the first start.
 
 ```sh
 crew browser run --as eva 'nav https://example.com; click text=More until h1; text h1; shot /tmp/a.png'
@@ -64,7 +66,7 @@ crew browser up --profile stage --arg='--host-resolver-rules=MAP *.example.com 1
 
 ## Agents
 
-Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. An update of the binary reaches a running `crew mcp` at its next call, in place, so the session keeps it. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.
+Every agent gets the MCP server (`crew mcp`) and the skill in `skill/`. An update of the binary reaches a running `crew mcp` at its next call, in place; what the tools say of themselves, at the session's next start. A session joins only as `orchestrator`, one at a time, and joins the names of the agents it starts. `crew name` gives a task's agent its name: an idle agent of Crew's own first, its last journal put aside, else a new one.
 
 **Claude Code**
 
@@ -98,7 +100,7 @@ default_tools_approval_mode = "approve"
 
 then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` (on Windows `codex.exe`, or `node` with `codex.js`: a `.cmd` is refused). A harness without the mod tells what it offers with `crew harness <name> models=… efforts=…`.
 
-**Anything else**: `crew on --for <name> -- <command> {}`, or the `wait` tool. An event counts as heard once it is handled: the command has run (`on`), the line is printed (`watch`), the next `wait` is called. A listener that dies before that leaves it to the name's next one. A program that reads `crew watch` sets `CREW_ACKS=1`: each line then comes after its position and a tab, and `crew heard <name> <position>` says it is handled.
+**Anything else**: `crew on --for <name> -- <command> {}`, or the `wait` tool. An event counts as heard once it is handled: the command has run (`on`), the line is printed (`watch`), the next `wait` is called. A listener that dies before that leaves it to the name's next one. `CREW_AGENT=1` in the agent's environment keeps its `crew` from writing as you. A program that reads `crew watch` sets `CREW_ACKS=1`: each line then comes after its position and a tab, and `crew heard <name> <position>` says it is handled.
 
 ## The page
 
@@ -109,6 +111,7 @@ then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on 
 - **Plugins**: each plugin's roles and agents; a role's setting (`crew setting`) stands in the role's card, a line an agent with its fields.
 - **Rights**: who sets a track's step, takes a resource, runs a skill.
 - **Connections**: the plugins' services and their tokens, the orchestrator's MCP servers.
+- **Sign-in**: the password, passkeys, sessions and addresses (below).
 
 ## Sharing a room
 
