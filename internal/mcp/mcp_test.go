@@ -423,6 +423,31 @@ func TestMCPAnswersBeforeTheDaemonIsUp(t *testing.T) {
 	}
 }
 
+// A session killed as it waited kept its name for the rest of the wait, up to 50 s: the one started in its place was
+// refused it, and worked without Crew. What it was given and nobody read comes to that one.
+func TestMCPWaitEndsWithItsSession(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "a1"}, nil)
+	inR, in, _ := os.Pipe()
+	stdin := os.Stdin
+	os.Stdin = inR
+	ended := make(chan error, 1)
+	go func() { ended <- Run(d.Dir) }()
+	defer func() { os.Stdin = stdin }()
+	fmt.Fprintln(in, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait","arguments":{"as":"a1","timeout_seconds":50}}}`)
+	storetest.Eventually(t, "the wait", func() bool { return d.Store.HeldElsewhere("a1", os.Getppid()+1) })
+	in.Close()
+	select {
+	case <-ended:
+	case <-time.After(20 * time.Second):
+		t.Fatal("its session is gone, and it waits on")
+	}
+	storetest.Eventually(t, "the next session let in", func() bool { // the daemon hears of the closed call a moment later
+		err := c.Post("/api/join", map[string]any{"name": "a1", "session": os.Getppid() + 1}, nil)
+		return err == nil || !strings.Contains(err.Error(), "taken by")
+	})
+}
+
 // Numbers are JSON numbers, as the tools' schema says: 10.0 is ten.
 func TestMCPNumbersAreNumbers(t *testing.T) {
 	_, c := startTest(t)

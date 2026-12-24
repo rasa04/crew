@@ -115,8 +115,8 @@ type mcpServer struct {
 	wmu sync.Mutex // serializes responses
 
 	mu    sync.Mutex
-	names map[string]*waiter            // who joined in this session
-	under map[string]context.CancelFunc // the calls under way, by their request's id
+	names map[string]*waiter                 // who joined in this session
+	under map[string]context.CancelCauseFunc // the calls under way, by their request's id
 
 	exe   string // the binary this server runs, and as it was when it started
 	build os.FileInfo
@@ -165,12 +165,26 @@ func Run(dir string) error {
 			}
 		}
 		if err != nil {
+			time.AfterFunc(goneFor, m.hangUp)
 			wg.Wait()
 			if err == io.EOF {
 				return nil
 			}
 			return err
 		}
+	}
+}
+
+// goneFor: how long a call goes on once the session has closed the pipe: what is there for a wait it gets at once.
+const goneFor = time.Second
+
+// hangUp ends the waits of a session that is gone. Each held its name for the rest of its 50 s, and the next session of
+// a harness started anew was refused it and worked without Crew.
+func (m *mcpServer) hangUp() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, cancel := range m.under {
+		cancel(io.EOF)
 	}
 }
 
@@ -242,7 +256,7 @@ func (m *mcpServer) begin(b []byte) func() {
 		json.Unmarshal(q.Params, &p)
 		id := string(p.RequestID)
 		if cancel := m.under[id]; cancel != nil {
-			cancel()
+			cancel(nil)
 		}
 		for _, w := range m.names {
 			if w.Was != nil && w.Answered == id {
@@ -253,14 +267,14 @@ func (m *mcpServer) begin(b []byte) func() {
 	if len(q.ID) == 0 {
 		return nil // notification
 	}
-	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), requestKey{}, string(q.ID)))
+	ctx, cancel := context.WithCancelCause(context.WithValue(context.Background(), requestKey{}, string(q.ID)))
 	if m.under == nil {
-		m.under = map[string]context.CancelFunc{}
+		m.under = map[string]context.CancelCauseFunc{}
 	}
 	m.under[string(q.ID)] = cancel
 	return func() {
 		m.run(ctx, q)
-		cancel()
+		cancel(nil)
 		m.mu.Lock()
 		delete(m.under, string(q.ID))
 		m.mu.Unlock()
@@ -300,7 +314,7 @@ func (m *mcpServer) run(ctx context.Context, q request) {
 			return
 		}
 		text, err := m.call(ctx, p.Name, p.Arguments)
-		if ctx.Err() != nil {
+		if context.Cause(ctx) == context.Canceled {
 			return // no one reads its reply
 		}
 		if err != nil {
