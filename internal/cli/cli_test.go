@@ -254,6 +254,48 @@ func TestLeaseWaitOutlivesARestart(t *testing.T) {
 	}
 }
 
+// What lease --wait is told while it waits, besides that its resource is free, it says: a notice is delivered once,
+// and this listener took it from the name's others.
+func TestLeaseWaitSaysWhatElseItIsTold(t *testing.T) {
+	_, c := startTest(t)
+	for _, n := range []string{"a1", "a2"} {
+		if err := c.Post("/api/join", map[string]string{"name": n}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, res := range []string{"m4", "stand"} {
+		if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: res, Op: "take", TTL: 600}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c.Write("a2", "r", "lease", fold.LeaseBody{Res: "stand", Op: "take", TTL: 600}) // refused: in line for it
+	said, err := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(was *os.File) { os.Stderr = was }(os.Stderr)
+	os.Stderr = said
+	done := make(chan error, 1)
+	go func() { done <- leaseWait(c, "a2", "r", fold.LeaseBody{Res: "m4", Op: "take", TTL: 600}) }()
+	for _, res := range []string{"stand", "m4"} {
+		time.Sleep(200 * time.Millisecond)
+		if _, err := c.Write("a1", "r", "lease", fold.LeaseBody{Res: res, Op: "release"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("lease --wait did not take the freed lease")
+	}
+	if b, _ := os.ReadFile(said.Name()); !strings.Contains(string(b), "stand is free") {
+		t.Errorf("told that stand is free while it waited for m4, it said: %q", b)
+	}
+}
+
 // A command past its dial finds the daemon gone for a restart: it reached nothing, so it waits and asks again.
 func TestAWriteWaitsOutARestart(t *testing.T) {
 	d, c := startTest(t)
