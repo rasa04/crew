@@ -1129,3 +1129,61 @@ func TestWhatAnOlderCopyLostComesBack(t *testing.T) {
 		})
 	}
 }
+
+// A guest let in while this person's other device was away: once it dials, there too the guest's words come under a
+// name, after the host's entry that lets them in.
+func TestAGuestsWordsComeAfterTheirName(t *testing.T) {
+	dir, otherDir := t.TempDir(), t.TempDir()
+	host, other, guest := storetest.Open(t, dir), storetest.Open(t, otherDir), storetest.Open(t, t.TempDir())
+	storetest.MustPost(t, host, "", "r1", "msg", fold.MsgBody{Text: "before"})
+	for _, s := range []*store.Store{other, guest} {
+		if _, err := s.Ingest(storetest.Lines(host), host.OwnerKey()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	host.Close()
+	other.Close()
+	host, err := store.Open(dir, store.Trust{Devices: []string{other.OwnerKey()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer host.Close()
+	other, err = store.Open(otherDir, store.Trust{Devices: []string{host.OwnerKey()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	ga, err := guest.Join("ga")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.Admit("r1", "gus", guest.OwnerKey(), "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, guest, "", "r1", "msg", fold.MsgBody{Text: "hi"})
+	if _, err := host.Ingest(storetest.Lines(guest), guest.OwnerKey()); err != nil {
+		t.Fatal(err)
+	}
+	_, heard := other.Subscribe(store.Filter{Room: "r1"}, other.Pos())
+
+	srv := httptest.NewServer(peerAuth(New(host, dir).routes(), func(k string) (*scope, bool) { return nil, k == other.OwnerKey() }))
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	p := newPeerClient(other, otherDir, Dial{Addr: srv.Listener.Addr().String(), Pub: host.OwnerKey()})
+	go func() { p.syncOnce(ctx, func(func(*State)) {}); close(done) }()
+	for {
+		select {
+		case v := <-heard.C:
+			if v.Kind == "msg" && strings.Contains(string(v.Body), `"hi"`) {
+				if v.From != "gus" {
+					t.Errorf("the guest is called %s", v.From)
+				}
+				return
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the guest's words did not come")
+		}
+	}
+}

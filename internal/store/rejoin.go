@@ -186,10 +186,10 @@ func (s *Store) doubtLocked(peer, path string) {
 
 // HeadsFor is Heads as a round with peer compares them, and the position the peer's stream goes on from.
 //
-// Two ways of a feed that are as long look the same. So the first time a device of this person's is met, a feed of this
-// one's own is told as it was when the daemon started: what the peer holds past that comes, and shows whether they
-// part; what was said here since goes by the stream. A guest is told all at once: what they bring goes by who the
-// host's entries let in.
+// Two ways of a feed that are as long look the same. So the first time a device of this person's is met, the feeds are
+// told as they were when the daemon started: what the peer holds past that comes, and shows whether they part; what
+// came here since goes by the stream, in the order it came: a guest's words after the entry that names them. A guest is
+// told all at once: what they bring goes by who the host's entries let in.
 //
 // After an entry that parts from a feed of this device's own, that feed is told as empty, once, for the peer's to come
 // whole, and the others of this device's own one entry short.
@@ -206,7 +206,7 @@ func (s *Store) HeadsFor(peer string) (map[string]map[string]uint64, uint64) {
 		pos = uint64(len(s.all))
 	} else {
 		for _, r := range slices.Backward(since) {
-			if s.keys[r.Author] != nil {
+			if s.keys[r.Author] != nil || r.Via != peer { // the stream brings the peer none of its own
 				out[r.Room.ID][r.Author] = r.Seq - 1
 			}
 		}
