@@ -1535,7 +1535,7 @@ test('leaving drops the names saved for the session, every one when none is name
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' }) // known: saved again as they are
   await until(() => expect(saves.length).toBe(3))
   expect(saved()).toEqual({ self: 'boss', names: ['boss', 'sub-1'] })
-  await $.tool.call({ tool: 'mcp__crew__leave', names: ['sub-1'] })
+  await $.tool.call({ tool: 'mcp__crew__leave', names: '["sub-1"]' }) // a list sent as a string, which crew reads too
   await until(() => expect(saved()).toEqual({ self: 'boss', names: ['boss'] }))
   await $.tool.call({ tool: 'mcp__crew__leave', names: [] }) // none named: all
   await until(() => expect(saved()).toEqual({ names: [] }))

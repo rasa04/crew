@@ -1279,8 +1279,8 @@ export const register: Register = on => {
   on('tool.call', { tool: 'mcp__crew__leave' }, async ($, e, next) => {
     const ran = await next(e)
     if (ran.deny !== undefined || ran.isError === true) return ran
-    const given = (e as { names?: unknown }).names
-    const names = Array.isArray(given) && given.length > 0 ? given.filter(n => typeof n === 'string') : [...m.watching]
+    const given = String((e as { names?: unknown }).names ?? '').split(/[\s,"[\]]+/).filter(Boolean) // a list, or as crew takes it too: "eva", '["eva"]'
+    const names = given.length > 0 ? given : [...m.watching]
     for (const n of names) stopListening($, m, n, 'left Crew')
     if (m.self !== undefined && names.includes(m.self)) m.self = undefined
     saveNames($, m)
