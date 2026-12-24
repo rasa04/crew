@@ -652,7 +652,7 @@ test('a name given while the page is open shows in its feed', async t => {
   const {d, page, until} = await crew(t);
   let people = 1;
   d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking: null, people});
-  await page.evaluate(() => showBusy());
+  await page.evaluate(async () => { await showBusy(); await loadPeople(); }); // the read the first answer may ask for is in too: Firefox sends it a moment later
   const reads = () => d.seen.filter(x => x === 'GET /api/people').length, was = reads();
   await page.evaluate(() => showBusy());
   assert.equal(reads(), was); // nothing changed, nothing asked
