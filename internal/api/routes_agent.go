@@ -122,7 +122,7 @@ func (d *Daemon) agentRoutes(mux *http.ServeMux) {
 	})))
 	// Who works right now, for the page; a session's mod reports its agents.
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) {
-		if fromUI(r) { // a page asks only while in sight: the human is looking
+		if fromUI(r) && r.URL.Query().Get("away") == "" { // a page in sight: the human is looking
 			d.push.look()
 		}
 		d.busy.ReadTranscripts()

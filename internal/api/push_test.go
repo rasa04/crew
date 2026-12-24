@@ -652,6 +652,29 @@ func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	}
 }
 
+// A tab out of sight asks who waits too, for its title: that is nobody looking, and the phone rings.
+func TestATabOutOfSightIsNoLook(t *testing.T) {
+	d, _ := startTest(t)
+	token, _ := uiToken(d.Dir)
+	looks := func(path string) int64 {
+		was := d.push.looks.Load()
+		req, _ := http.NewRequest("GET", "http://"+d.uiAddr+path, nil)
+		req.AddCookie(&http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return d.push.looks.Load() - was
+	}
+	if n := looks("/api/busy?seen=-1"); n != 1 {
+		t.Errorf("a page in sight: %d looks", n)
+	}
+	if n := looks("/api/busy?seen=-1&away=1"); n != 0 {
+		t.Errorf("a tab out of sight: %d looks", n)
+	}
+}
+
 // One device's notifications turned off, or its session ended, leave the others' on.
 func TestPushOffIsOneDevices(t *testing.T) {
 	p, f := testPusher(t)

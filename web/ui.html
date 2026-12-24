@@ -4726,10 +4726,16 @@ const isBusy = n => (busy[n] || 0) > clockNow() || !!asking[n]; // waiting on a 
 const askHost = n => asking[n] && asking[n].host && asking[n].host !== n ? shown(asking[n].host) : '';
 let earsWrong = '', earsRead = 0; // whose listening the room's state and /api/busy told apart, and at how many polls in a row
 let peopleRev = document.hidden ? 0 : null; // the people as last read, by /api/busy; null: its first answer is of when the page read them itself
+let awayRead = 0; // when a tab out of sight last asked
 async function showBusy() {
-  if (document.hidden) return;
+  // Out of sight a tab keeps its title's count and its icon's badge: an agent's prompt comes and goes with no event.
+  // The daemon is told so, or it takes the asking for the human's look and leaves their phone silent.
+  const away = document.hidden;
+  if (away && (SHARED || Date.now() - awayRead < 15000)) return;
+  if (away) awayRead = Date.now();
   let b;
-  try { b = await api('/api/busy?seen=' + seenAt); } catch { return; }
+  try { b = await api('/api/busy?seen=' + seenAt + (away ? '&away=1' : '')); } catch { return; }
+  if (away) { asking = (b && b.asking) || {}; return renderInbox(); }
   busy = (b && b.busy) || {};
   ctxs = (b && b.ctx) || {};
   doing = (b && b.doing) || {};
@@ -4754,9 +4760,9 @@ async function showBusy() {
   for (const f of document.querySelectorAll('.ctxbar')) ring(f, f.ringOf);
   const k = [Object.keys(busy), Object.keys(ctxs), Object.keys(asking), [...listening]].map(ns => ns.sort().join()).join('|');
   if (room === SETTINGS) setRedraw(); // the agents' load, kept up as it moves
+  renderInbox();
   if (k === busyKey) return;
   busyKey = k;
-  renderInbox();
   if (allRooms.length && !dragged) renderRooms(allRooms); // not under a room being carried
   if (lastSt && lastSt.name === room) renderInfo(lastSt);
   if (room === HOME || room === CREW) renderHome();

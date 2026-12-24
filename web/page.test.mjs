@@ -2077,3 +2077,26 @@ test('a file another takes in is drawn as in the context, not as a symlink', asy
   assert.equal(kinds.length, 2);
   assert.ok(kinds.every(k => k.includes('e-loads')), kinds.join(' | '));
 });
+
+// A tab out of sight: hide(page, true) and back.
+const hide = (page, yes) => page.evaluate(yes => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => yes}); document.dispatchEvent(new Event('visibilitychange')); }, yes);
+
+test('a tab out of sight counts a permission prompt that comes, and one answered, and is not taken for a look', async t => {
+  const {d, page, until, quiet} = await crew(t, {from: Date.now()});
+  const asks = [];
+  let asking = {};
+  d.on['/api/busy'] = u => { asks.push(u.search); return {busy: {}, doing: {}, ctx: {}, listening: [], seen: {}, asking}; };
+  await hide(page, true);
+  await quiet();
+  asks.length = 0;
+  asking = {ann: {text: '$ make', at: Date.now()}};
+  await page.clock.fastForward(20000);
+  await until(async () => await page.title() === 'Crew (1)', 'the prompt in the title');
+  assert.ok(asks.length && asks.every(q => q.includes('away=1')), 'the daemon is told nobody looks: ' + asks);
+  assert.ok(decodeURIComponent(await page.locator('link[rel=icon]').getAttribute('href')).includes('>1<'), 'on the icon too');
+  asking = {};
+  await page.clock.fastForward(20000);
+  await until(async () => await page.title() === 'Crew', 'the prompt answered elsewhere');
+  await hide(page, false);
+  await until(() => asks.some(q => !q.includes('away')), 'looked at, it says so');
+});
