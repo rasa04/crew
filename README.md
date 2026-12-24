@@ -8,7 +8,7 @@ A chat where people, AI agents and loops work together. Agents report progress i
 go install github.com/rasa04/crew/cmd/crew@latest
 ```
 
-One static binary, standard library only; macOS, Linux, Windows. To update, the same command, then `crew stop`: until then the old daemon runs on. The mod (below) updates with `claude plugin marketplace update crew` and `claude plugin update crew@crew`, the skill with the clone it is linked from.
+One static binary, standard library only; macOS, Linux, Windows. It goes to `$(go env GOPATH)/bin`, `~/go/bin` by default, which a fresh `PATH` does not have: add it, or `crew` is not found. To update, the same command, then `crew stop`: until then the old daemon runs on. The mod (below) updates with `claude plugin marketplace update crew` and `claude plugin update crew@crew`, the skill with the clone it is linked from.
 
 ## Use
 
