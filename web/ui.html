@@ -888,13 +888,21 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
 .rooms li.subf { display: block; padding: 0; cursor: auto; background: none; box-shadow: none; }
 #folders .folder .folder { margin: 0; }
 /* A thread: under its message, how many replies and who; its pane on the right, in the panel's place. */
-.threadLink { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 8px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--accent-text); font: inherit; font-size: calc(12px * var(--fs, 1)); white-space: nowrap; cursor: pointer; } /* a whole line of its own or beside the time: never squeezed into what the time leaves */
-.threadLink:hover { background: var(--hover); }
-.threadLink .faces { display: flex; }
-.threadLink .faces .av { width: 18px; height: 18px; border-radius: 6px; font-size: calc(8px * var(--fs, 1)); }
-.threadLink .faces .av + .av { margin-left: -5px; }
-.threadLink .at { color: var(--muted); }
-.threadLink.new { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: var(--accent-bg); } /* replies this human has not read */
+.threadLink { --side: 10px; clear: both; display: flex; align-items: center; gap: 7px; width: calc(100% + 2 * var(--side)); margin: 7px calc(-1 * var(--side)) -6px; padding: 6px 8px 6px 10px; border: 0; border-top: 1px solid color-mix(in srgb, var(--fg) 10%, transparent); border-radius: 0; border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; background: none; color: var(--accent-text); font: inherit; font-size: calc(12.5px * var(--fs, 1)); line-height: 20px; white-space: nowrap; cursor: pointer; } /* the bubble's own foot, edge to edge under a line, its corners the bubble's */
+.withPic > .threadLink { --side: 4px; margin-bottom: -4px; }
+.threadLink:focus-visible { outline-offset: -2px; }
+/* Where there is no room for all of it, the time goes, then a face after a face, each whole: what wraps onto a second line is not shown. */
+.threadLink > :is(.faces, .at) { display: flex; flex-wrap: wrap; min-width: 0; height: 20px; overflow: hidden; }
+.threadLink > :is(b, .fresh, svg) { flex: none; }
+.threadLink .faces .av { width: 20px; height: 20px; border-radius: 50%; font-size: calc(8px * var(--fs, 1)); box-shadow: 0 0 0 2px var(--under, var(--bubble)); }
+.threadLink .faces .av + .av { margin-left: -6px; }
+.msg.mine .threadLink { --under: var(--mine); }
+.ask.need .threadLink { --under: var(--amber-bg); }
+.threadLink .at { flex: 1; margin-left: -7px; justify-content: flex-end; font-size: calc(11px * var(--fs, 1)); color: var(--muted); font-variant-numeric: tabular-nums; }
+.threadLink .at::before { content: ''; width: 8px; height: 20px; } /* the line's first, so the time can wrap off it; with it goes the room before the time */
+.threadLink > svg { width: 14px; height: 14px; margin-left: -4px; color: var(--muted); transform: rotate(-90deg); }
+.bubble .threadLink.new { --under: var(--accent-bg); background-color: var(--under); } /* replies this human has not read */
+.threadLink:hover { background-image: linear-gradient(color-mix(in srgb, var(--fg) 6%, transparent) 0 0); }
 .threadLink .fresh { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: calc(11.5px * var(--fs, 1)); font-weight: 600; line-height: 18px; }
 /* The thread stands as wide as the room's details it takes the place of, so the feed keeps its width as it opens; its edge drags it wider, a double click puts it back. */
 @media (min-width: 1101px) { body.threaded:not(.noroom) { grid-template-columns: var(--nav-w, 270px) minmax(0, 1fr) min(var(--thread-w, var(--info-w)), max(320px, 100vw - var(--nav-w, 270px) - 420px)); } } /* the feed keeps 420px */
@@ -1385,7 +1393,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .msg > .av.tag:hover { transform: scale(1.06); }
 /* The time sits at the end of the last line when it fits, else under it. */
 .meta { float: right; margin: 6px -2px -5px 12px; font-size: calc(11px * var(--fs, 1)); line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; }
-.bubble.replied .text .meta { margin-bottom: 3px; } /* the replies' button may stand right under it */
+.bubble.replied .text .meta { margin-bottom: 2px; } /* the replies' foot stands right under it */
 .bubble > .meta { float: none; display: block; text-align: right; margin: 2px -2px -2px 0; }
 .bubble .text { min-width: 0; }
 /* Message text is Markdown: paragraphs, lists, quotes, code, tables, links. */
@@ -1594,7 +1602,7 @@ body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.
 .clk .vis { display: inline-flex; }
 .clk .sec { max-width: 0; overflow: hidden; opacity: 0; transform: translateX(4px); transition: max-width .63s cubic-bezier(.2, .8, .3, 1), opacity .5s, transform .63s cubic-bezier(.2, .8, .3, 1); }
 :is(#log, #threadLog) li:hover .clk .sec, :is(#log, #threadLog) li:focus-within .clk .sec { max-width: 3ch; opacity: 1; transform: none; transition-delay: 5s; } /* seconds for one who stays on a message, not for a pointer passing over the feed; they leave at once */
-.meta .seen { display: inline-flex; vertical-align: -4px; margin-right: 6px; }
+.meta .seen { display: inline-flex; align-self: center; margin: -2px 5px -2px 0; }
 .meta .seen .av { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--mine); }
 .meta .seen .av + .av { margin-left: -4px; }
 #doing { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: var(--gut); right: var(--gut); z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0 6px; pointer-events: none; } /* under the header's island, over the feed, taking no room: a row coming or going moves nothing */
@@ -3793,7 +3801,7 @@ function feedOf(st, pane = false) {
     if (!node || !rs || pane) return;
     const faces = [...new Set(rs.map(r => r.from))].slice(0, 3).map(n => avatar(n, kindOf[n]));
     const fresh = rs.filter(r => !isMe(r.from) && r.ts > threadRead(v.id)).length; // said since this human last read it
-    const b = el('button', 'threadLink' + (fresh ? ' new' : ''), el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), fresh ? el('span', 'fresh', T.freshReplies(fresh)) : null, el('span', 'at', when(rs.at(-1).ts)));
+    const b = el('button', 'threadLink' + (fresh ? ' new' : ''), el('span', 'faces', ...faces), el('b', '', T.replies(rs.length)), fresh ? el('span', 'fresh', T.freshReplies(fresh)) : null, el('span', 'at', when(rs.at(-1).ts)), glyph('down'));
     b.type = 'button';
     b.onclick = () => openThread(v.id);
     const bubble = node.querySelector('.bubble');
@@ -4948,11 +4956,13 @@ function renderSeen() {
     const was = meta && meta.querySelector('.seen');
     if (!meta || (was ? was.dataset.k : '') === names.join()) continue;
     was?.remove();
+    const full = meta.querySelector('.clk .full');
+    full.style.paddingLeft = names.length ? 12 * names.length + 9 + 'px' : ''; // the faces' room (16px, each over the last by 4, and 5 to the time), kept as the seconds' is: they stand at the time and step aside as the seconds come
     if (!names.length) continue;
     const s = el('span', 'seen', ...names.map(n => avatar(n, kinds.get(n) || 'agent')));
     s.dataset.k = names.join();
     s.title = T.seenBy(names.map(shown).join(', '));
-    meta.prepend(s);
+    meta.querySelector('.clk .vis').prepend(s);
   }
 }
 // How full an agent's context is: its last response's input over the

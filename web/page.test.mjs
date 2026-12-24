@@ -1374,8 +1374,9 @@ test('a link stopped while it is read says so, not that Crew is gone', async t =
 });
 
 // A narrow bubble (a picture's, a phone's): the time stands under its full last line, and the button beside the time
-// had what was left of the row, its words broken by the letter.
-test('the replies under a message stand in one line, whatever is left beside its time', async t => {
+// had what was left of the row, its words broken by the letter. The replies are the bubble's foot now, edge to edge under
+// the message; who has read it stands right at its time, and the seconds coming in widen nothing.
+test('the replies are the foot of their message, in one line, and its readers stand at its time', async t => {
   const {d, page} = await crew(t);
   const sha = 'a'.repeat(64), svg = '<svg xmlns="http://www.w3.org/2000/svg" width="210" height="280"/>';
   await page.route(/\/api\/blob\//, r => r.fulfill({contentType: 'image/svg+xml', body: svg}));
@@ -1388,9 +1389,21 @@ test('the replies under a message stand in one line, whatever is left beside its
   await page.waitForFunction(() => document.querySelector('.withPic img')?.naturalWidth);
   for (const viewport of [{width: 1300, height: 850}, {width: 390, height: 844}, {width: 320, height: 640}]) {
     await page.setViewportSize(viewport);
-    const [lines, inside] = await button.evaluate(b => [[...b.querySelectorAll('b, .fresh, .at')].map(x => { const r = document.createRange(); r.selectNodeContents(x); return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }),
-      b.getBoundingClientRect().right <= b.closest('.bubble').getBoundingClientRect().right && b.getBoundingClientRect().top >= b.closest('.bubble').querySelector('.seen').getBoundingClientRect().bottom]);
-    assert.deepEqual([lines, inside], [[1, 1, 1], true], viewport.width + ' px');
+    const got = await button.evaluate(b => {
+      const box = x => x.getBoundingClientRect(), bubble = b.closest('.bubble'), f = box(b), o = box(bubble), seen = bubble.querySelector('.seen'), meta = bubble.querySelector('.meta'), sec = meta.querySelector('.sec');
+      const words = document.createRange(), wide = box(meta).width;
+      words.selectNodeContents(meta.querySelector('.vis')); words.setStartAfter(seen); words.setEndBefore(sec);
+      const gap = box(words).left - box(seen).right;
+      sec.style.cssText = 'transition: none; max-width: 3ch';
+      const grown = box(meta).width - wide;
+      sec.style.cssText = '';
+      return {
+        lines: [...b.querySelectorAll('b, .fresh')].map(x => { const r = document.createRange(); r.selectNodeContents(x); return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size; }),
+        edges: [f.left - o.left, o.right - f.right, o.bottom - f.bottom].map(Math.round), under: f.top >= box(seen).bottom,
+        out: [...b.children].filter(x => box(x).right > f.right || box(x).left < f.left).length, gap: gap >= 3 && gap <= 7, grown,
+      };
+    });
+    assert.deepEqual(got, {lines: [1, 1], edges: [0, 0, 0], under: true, out: 0, gap: true, grown: 0}, viewport.width + ' px');
   }
 });
 
