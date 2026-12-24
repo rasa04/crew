@@ -489,6 +489,8 @@ func (w *walk) tools(id, name, home string) {
 		for _, rel := range f.Agent {
 			if b, err := os.ReadFile(filepath.Join(home, rel)); err == nil {
 				rels, text, size = append(rels, filepath.ToSlash(rel)), text+"\n"+string(b), size+int64(len(b))
+			} else { // crew rules names it to the agent all the same
+				warn(n, "нет файла "+filepath.ToSlash(rel))
 			}
 		}
 		if len(rels) > 0 && w.byID["agent:default"] != nil {
