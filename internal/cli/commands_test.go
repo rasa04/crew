@@ -250,6 +250,8 @@ func TestLoopAndShareCommands(t *testing.T) {
 	expect(t, "tick in r → eva, ", "loops")
 	expect(t, "loop tick now runs ", "loop", "tick", "--", "echo", "other")
 	expect(t, "echo other", "loops") // its command, before its first report
+	// Its new command is looked up by this shell's PATH too: the daemon has its own.
+	expect(t, "executable file not found", "loop", "tick", "--", "no-such-command-of-crew")
 	expect(t, "usage: crew loop ROOM NAME", "loop", "r")
 	expect(t, "usage: crew loop ROOM NAME", "loop", "tick", "--every", "1m", "--", "echo", "third") // a new command takes no new pace: said, not dropped
 	expect(t, "echo other", "loops")
