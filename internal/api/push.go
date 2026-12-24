@@ -29,6 +29,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -223,6 +224,9 @@ type notice struct {
 	Tag   string `json:"tag"`
 }
 
+// roomNumber: the hidden name of a room opened by its title alone (crew new), which no page shows either.
+var roomNumber = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
 func (p *pusher) noticeFor(lang, what, who, room string) notice {
 	words := pushWords[lang]
 	if words == nil {
@@ -236,7 +240,9 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 		n.URL, n.Body = "/"+url.PathEscape(room), room
 		for _, r := range p.store.Rooms() {
 			if r.Name == room && r.Topic != "" {
-				n.Body += " · " + r.Topic
+				if n.Body = r.Topic; !roomNumber.MatchString(room) {
+					n.Body = room + " · " + r.Topic
+				}
 			}
 		}
 	}

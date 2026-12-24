@@ -421,6 +421,11 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" {
 		t.Fatalf("unmuted: %+v, %v", n, ok)
 	}
+	storetest.MustPost(t, s, "", "ae6d99562ec3", "card", fold.CardBody{Fields: map[string]string{"topic": "Landing"}}) // opened by its title
+	storetest.MustPost(t, s, "bot", "ae6d99562ec3", "msg", fold.MsgBody{Text: "@alice look"})
+	if n, ok := f.next(); !ok || n.Body != "Landing" || n.URL != "/ae6d99562ec3" {
+		t.Fatalf("a room opened by its title: %+v, %v", n, ok)
+	}
 	guest := storetest.Open(t, t.TempDir()) // another person, let into the room by an invite
 	bobbot, err := guest.Join("bobbot")
 	if err != nil {
