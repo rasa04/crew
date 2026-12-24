@@ -421,6 +421,24 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" {
 		t.Fatalf("unmuted: %+v, %v", n, ok)
 	}
+	guest := storetest.Open(t, t.TempDir()) // another person, let into the room by an invite
+	bobbot, err := guest.Join("bobbot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Admit("r1", "bob", guest.OwnerKey(), "bobbot", bobbot); err != nil {
+		t.Fatal(err)
+	}
+	if err := guest.Host("r1", s.OwnerKey(), "bobbot"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, guest, "", "r1", "msg", fold.MsgBody{Text: "have a look", To: []string{"alice"}})
+	if _, err := s.Ingest(storetest.Lines(guest), guest.OwnerKey()); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := f.next(); !ok || n.Title != "bob пишет тебе" || n.URL != "/r1" {
+		t.Fatalf("a colleague's mention: %+v, %v", n, ok)
+	}
 	p.asking("bot", 42, still)
 	if n, ok := f.next(); !ok || n.Title != "bot ждёт разрешения" || n.URL != "/" {
 		t.Fatalf("permission push %+v, %v", n, ok)

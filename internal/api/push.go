@@ -1,8 +1,8 @@
 package api
 
 // Notifications on the human's phone when something starts waiting on them:
-// a question to them, an agent's permission prompt, an agent's message that
-// names them. Standard Web Push: the page subscribes in its settings, and the
+// a question to them, an agent's permission prompt, a message that names
+// them. Standard Web Push: the page subscribes in its settings, and the
 // daemon sends to the browser's push service, the payload sealed for that
 // device (RFC 8291) and signed with this daemon's VAPID key (RFC 8292). Each
 // item goes once, and not while a page of the human's is in sight.
@@ -441,9 +441,9 @@ func vapidJWT(key *ecdsa.PrivateKey, aud, sub string, exp time.Time) (string, er
 }
 
 // watch pushes what the store's entries start waiting on the human: a
-// question the page counts as theirs (OpenAsks), an agent's message naming
-// them; not in a room they muted. An entry older than ten minutes — another
-// device's, synced late — is old news.
+// question the page counts as theirs (OpenAsks), a message naming them of an
+// agent or of another person; not in a room they muted. An entry older than ten
+// minutes — another device's, synced late — is old news.
 func (p *pusher) watch(ctx context.Context) {
 	s := p.store
 	pos := s.Pos()
@@ -492,7 +492,7 @@ func (p *pusher) entry(v store.View) {
 		}
 	case "msg":
 		var b fold.MsgBody
-		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.KindOf(v.From) == "agent" && !muted() {
+		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && slices.Contains([]string{"agent", "human"}, s.KindOf(v.From)) && !muted() {
 			p.notify("msg:"+v.ID, "msg", v.From, v.Room, func() bool { return !muted() })
 		}
 	}
