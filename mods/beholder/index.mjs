@@ -137,7 +137,7 @@ export function apply(ctx, config = {}) {
   const beats = new Map() // a name → when it last said it was at work
   const said = new Map() // a name → its last busy report: the next goes after it, so an --off never overtakes
   const pending = new Map() // a name → its events of this moment
-  const last = new Map() // a name → the position of the last event its watch gave: a watch started again gives what is not handled once more
+  const given = new Map() // a name → position → the event its watch gave there, the last hundred: a watch started again, or its daemon, gives what is not handled once more
   const hands = new Map() // a name → the handing over under way, the next goes after it
   const notes = new Map() // an agent's id → the trouble it is told of at its next step: it wakes nobody
   let watch = null, timer = null, again = null, failed = 0
@@ -185,7 +185,7 @@ export function apply(ctx, config = {}) {
   }
 
   // forget: a name gone from here; back, it goes on from what crew knows handled.
-  const forget = who => { names.delete(who); last.delete(who); pending.delete(who) }
+  const forget = who => { names.delete(who); given.delete(who); pending.delete(who) }
   // drop: names this app no longer speaks for, whichever agent joined them.
   const drop = gone => {
     for (const g of gone) forget(g)
@@ -222,8 +222,12 @@ export function apply(ctx, config = {}) {
       return
     }
     const at = Math.max(...events.map(e => e.at))
-    if (at > 0) execFile(crew, ['heard', who, String(at)], { timeout: 10_000 }, () => {})
+    if (at > 0) tellHeard(who, at)
   }
+  // Untold, the daemon down or silent, what the agent has read would come to it again after a restart of the app.
+  const tellHeard = (who, at) => execFile(crew, ['heard', who, String(at)], { timeout: 10_000 }, e => {
+    if (e) setTimeout(tellHeard, 5_000, who, at).unref()
+  })
 
   const listen = () => {
     watch?.kill()
@@ -235,14 +239,17 @@ export function apply(ctx, config = {}) {
     let why = 'crew watch fails'
     const w = spawn(crew, ['watch', '--for', list.join(','), '--session', String(process.pid)], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CREW_ACKS: '1' } })
     watch = w
-    const run = new Map() // name → the last position this watch gave
     createInterface({ input: w.stdout }).on('line', line => {
       const [who, rest] = split(line, list), [at, text] = place(rest)
-      if (at > 0 && at < (run.get(who) ?? 0)) last.delete(who) // an older copy of ~/.crew was put back, and its numbers run on from there
-      if (at > 0) run.set(who, at)
-      if (!names.has(who) || (at > 0 && at <= (last.get(who) ?? 0))) return
+      if (!names.has(who)) return
+      if (!given.has(who)) given.set(who, new Map())
+      const got = given.get(who)
+      if (at > 0 && got.get(at) === text) return
       failed = 0
-      if (at > 0) last.set(who, at)
+      if (at > 0) {
+        if (at <= Math.max(...got.keys())) got.clear() // never given, behind the last: an older copy of ~/.crew was put back, and its numbers run on from there
+        if (got.set(at, text).size > 100) got.delete(got.keys().next().value)
+      }
       if (!pending.has(who)) pending.set(who, [])
       pending.get(who).push({ at, text })
       timer ??= setTimeout(deliver, GATHER_MS)

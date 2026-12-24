@@ -308,3 +308,32 @@ esac
   await until(() => heard() === 'boss 15\nboss 16\n')
   assert.deepEqual(h.steered, ['Crew for boss:\n09:00 [r] kim → boss: one', 'Crew for boss:\n09:01 [r] kim → boss: two\n09:01 [r] crew: free'])
 })
+
+test('what is not handled yet, given again by a watch whose daemon started anew, comes once', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  writeFileSync(bin, `#!/bin/sh
+two() { printf '20\\t09:00 [r] kim → boss: one\\n21\\t09:01 [r] kim → boss: two\\n'; }
+[ "$1" = watch ] && { two; sleep 0.6; two; printf '22\\t09:02 [r] kim → boss: three\\n'; exec sleep 5; }
+`, { mode: 0o755 })
+  const h = harness(t, bin)
+  await h.join('boss')
+  await until(() => h.steered.length > 1)
+  assert.deepEqual(h.steered, ['Crew for boss:\n09:00 [r] kim → boss: one\n09:01 [r] kim → boss: two', 'Crew for boss:\n09:02 [r] kim → boss: three'])
+})
+
+test('what its agent has is told handled again, till the daemon hears it', async t => {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew'), wait = globalThis.setTimeout
+  t.after(() => { globalThis.setTimeout = wait })
+  globalThis.setTimeout = (f, ms, ...a) => wait(f, ms === 5_000 ? 50 : ms, ...a)
+  writeFileSync(bin, `#!/bin/sh
+case "$1" in
+  watch) printf '5\\t09:00 [r] kim → boss: one\\n'; exec sleep 5 ;;
+  heard) echo "$2 $3" >> "${tmp}/heard"; [ $(wc -l < "${tmp}/heard") -gt 2 ] ;;
+esac
+`, { mode: 0o755 })
+  const h = harness(t, bin), heard = () => existsSync(join(tmp, 'heard')) ? readFileSync(join(tmp, 'heard'), 'utf8') : ''
+  await h.join('boss')
+  await until(() => heard() === 'boss 5\nboss 5\nboss 5\n')
+  await new Promise(resolve => wait(resolve, 200))
+  assert.equal(heard(), 'boss 5\nboss 5\nboss 5\n')
+})
