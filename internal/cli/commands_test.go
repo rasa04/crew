@@ -110,6 +110,25 @@ func TestAgentCommands(t *testing.T) {
 	expect(t, "the human's or the orchestrator's", "remove", "eva")
 }
 
+// A command that writes as the human is refused in an agent's shell that names nobody, each of them: what it wrote
+// would read as the human's word. Reading a card is anyone's.
+func TestAnAgentsShellWritesAsNoHuman(t *testing.T) {
+	_, c := startTest(t)
+	humanShell(t, c)
+	expect(t, "hi", "send", "r", "hi")
+	t.Setenv("CREW_AGENT", "1")
+	for _, args := range [][]string{
+		{"send", "r", "x"}, {"ask", "r", "x"}, {"answer", "00000000", "x"}, {"card", "r", "mr=1"}, {"task", "r", "x"},
+		{"lease", "stand"}, {"release", "stand"}, {"mute", "r"}, {"unmute", "r"}, {"archive", "r"}, {"unarchive", "r"},
+		{"room", "new", "a room"}, {"pin", "r", "00000000"}, {"unpin", "r", "00000000"}, {"loop", "r", "ci", "--", "true"},
+	} {
+		expect(t, "pass --as", args...)
+	}
+	if got := run(t, "card", "r"); strings.Contains(got, "error:") {
+		t.Fatalf("an agent's shell reads no card: %q", got)
+	}
+}
+
 // A room's commands past the first test's: a room by its title, pins, putting away, the tree.
 func TestRoomCommands(t *testing.T) {
 	d, c := startTest(t)
