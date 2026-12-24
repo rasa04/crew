@@ -2044,6 +2044,47 @@ test('a ticket in a message says the topic its room is given meanwhile', async t
   assert.deepEqual(page.errors, []);
 });
 
+// Any ticket's room given a topic drew the open feed and thread anew, named there or not: the words picked in them, the
+// keyboard and what was unfolded went.
+test('a ticket\'s room given its topic leaves a feed that does not name it as it stands, and words picked in one that does', async t => {
+  const {d, page, until, quiet} = await crew(t);
+  for (const k of ['AI-7', 'AI-71']) d.rooms[k] = [entry(k, 'bob', 'msg', {text: 'here'})];
+  const root = d.say('one', 'ann', 'msg', {text: 'AI-71 is open'});
+  d.say('one', 'ann', 'msg', {text: 'see AI-71', thread: root.id});
+  await page.locator('#log').getByText('AI-71 is open').waitFor();
+  await page.evaluate(id => openThread(id), root.id);
+  await page.locator('#threadLog').getByText('see AI-71').waitFor();
+  await quiet();
+  const pick = s => page.evaluate(s => { const n = document.querySelector(s); n.drawnOnce = true; getSelection().selectAllChildren(n.querySelector('.text')); }, s);
+  const picked = s => page.evaluate(s => [document.querySelector(s).drawnOnce || false, String(getSelection())], s);
+  const topic = async (k, topic) => {
+    d.cards[k] = {topic};
+    d.say(k, 'bob', 'card', {fields: {topic}});
+    await until(() => page.evaluate(t => allRooms.some(r => r.topic === t), topic), 'the topic read');
+    await quiet();
+  };
+  const said = {'#log > li.msg': 'first words', '#threadLog > li.msg:last-child': 'see AI-71'};
+  for (const [s, words] of Object.entries(said)) {
+    await pick(s);
+    await topic('AI-7', 'Other ' + s);
+    assert.deepEqual(await picked(s), [true, words], s);
+  }
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await topic('AI-7', 'Another'); // named nowhere here: with nothing picked too, both stand as they were drawn
+  for (const s of Object.keys(said)) assert.equal((await picked(s))[0], true, s);
+  await pick('#log > li.msg');
+  await topic('AI-71', 'Copilot');
+  assert.deepEqual(await picked('#log > li.msg'), [true, 'first words']);
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await page.locator('#log > li.msg').first().evaluate(li => { li.tabIndex = 0; li.focus(); });
+  await page.evaluate(() => refresh());
+  await quiet();
+  assert.equal(await page.evaluate(() => document.activeElement.matches('#log > li.msg')), true, 'the keyboard stays');
+  await page.evaluate(() => { document.activeElement.blur(); refresh(); });
+  for (const s of ['#log', '#threadLog']) await page.locator(`${s} .roomRef[title="Copilot"]`).first().waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 test('the panel keeps the rows of people and tasks that read the same', async t => {
   const {d, page, until} = await crew(t);
   const tasks = [{id: 't1', from: 'ann', title: 'a job', state: 'working', progress: '1/5'}, {id: 't2', from: 'bob', title: 'a job done', state: 'completed'}];
