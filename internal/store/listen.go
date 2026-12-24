@@ -148,8 +148,7 @@ func (s *Store) Heard(f Filter, pos uint64) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	end := uint64(len(s.all)) // a cursor past the end, given or kept, would skip what comes next
-	s.heard[f.For] = max(min(s.heard[f.For], end), min(pos, end))
+	s.heard[f.For] = max(s.heard[f.For], min(pos, uint64(len(s.all)))) // past the end, it would skip what comes next
 	s.heardAt[f.For] = s.now().UnixMilli()
 }
 
@@ -181,7 +180,7 @@ func (s *Store) Resume(name string) uint64 {
 		}
 	}
 	if p, ok := s.heard[name]; ok {
-		return min(p, uint64(len(s.all))) // one kept past the end (waits.json from before Heard stopped there)
+		return p
 	}
 	return uint64(len(s.all))
 }

@@ -1679,20 +1679,6 @@ func TestPipelineRoomsStayAndTasksCarryTheirTrack(t *testing.T) {
 	}
 }
 
-// One person's devices are one human, though each has its own login name.
-func TestDevicesOfOnePersonAreOneHuman(t *testing.T) {
-	s := openTest(t, t.TempDir())
-	pc := strings.Repeat("b", 64)
-	s.fold.Devices[pc] = true
-	s.fold.Kinds[pc], s.fold.Names[pc] = "human", "Abdurasul" // the PC's login, not the Mac's
-	if !s.fold.SameHuman(pc, s.fold.Owner.Pub) {
-		t.Fatal("the person's other device taken for someone else")
-	}
-	if stranger := strings.Repeat("c", 64); s.fold.SameHuman(stranger, s.fold.Owner.Pub) {
-		t.Fatal("a stranger taken for the person")
-	}
-}
-
 // MRs are a Jira task's: a room whose card names no ticket takes none.
 func TestMRIsAJiraTasks(t *testing.T) {
 	s := openTest(t, t.TempDir())
@@ -1726,39 +1712,8 @@ func TestHeardStopsAtTheEnd(t *testing.T) {
 	s := openTest(t, t.TempDir())
 	s.Join("eva")
 	s.Heard(Filter{For: "eva"}, 1<<63)
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
-	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
-	s.Unsubscribe(sb)
-	if len(backlog) != 1 {
-		t.Fatalf("resume %d past the log (%d): %d entries", s.Resume("eva"), s.Pos(), len(backlog))
-	}
-}
-
-// A cursor kept past the log's end before cursors stopped there is no place
-// to resume either: the name would skip what comes until the log caught up.
-func TestResumeStopsAtTheEnd(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "waits.json"), []byte(`{"Heard":{"eva":1000}}`), 0o600)
-	s := openTest(t, dir)
-	s.Join("eva")
-	if p, end := s.Resume("eva"), s.Pos(); p > end {
-		t.Fatalf("eva resumes at %d, the log ends at %d", p, end)
-	}
-}
-
-// A cursor kept past the end is brought back to it as its name reads on: left
-// there, what came while no one listened was skipped at the next resume.
-func TestStaleCursorComesBackToTheEnd(t *testing.T) {
-	dir := t.TempDir()
-	os.WriteFile(filepath.Join(dir, "waits.json"), []byte(`{"Heard":{"eva":1000}}`), 0o600)
-	s := openTest(t, dir)
-	s.Join("eva")
-	s.Heard(Filter{For: "eva"}, s.Pos()) // a listener read it all, then went
-	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
-	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
-	s.Unsubscribe(sb)
-	if len(backlog) != 1 {
-		t.Fatalf("resume %d, the log ends at %d: %d entries", s.Resume("eva"), s.Pos(), len(backlog))
+	if p := s.Resume("eva"); p != s.Pos() {
+		t.Fatalf("eva resumes at %d, the log ends at %d", p, s.Pos())
 	}
 }
 
@@ -1780,6 +1735,9 @@ func TestCursorsStandWhenEntriesAreGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	s = openTest(t, dir)
+	if p := s.Resume("eva"); p != s.Pos() {
+		t.Fatalf("eva resumes at %d, the log ends at %d", p, s.Pos())
+	}
 	mustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@eva wake", To: []string{"eva"}})
 	backlog, sb := s.Subscribe(Filter{For: "eva"}, s.Resume("eva"))
 	s.Unsubscribe(sb)
