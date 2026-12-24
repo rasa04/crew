@@ -3677,7 +3677,7 @@ function renderFeed(st) {
   // Nothing new here: keep the selection and the focus. The day is in the key for "Today" and "Yesterday".
   // The highest pos, not the last: an entry synced from a peer may land mid-log.
   const key = [room, st.entries.reduce((n, v) => Math.max(n, v.pos), 0), st.entries.length, new Date().toDateString()].join(' '); // its length: read further back
-  if (log.dataset.key === key) return;
+  if (log.dataset.key === key && feed?.sig === feedSig(st)) return; // one come into the room: their name in what was said before is a mention now
   const dayKey = log.dataset.key?.split(' ').slice(3).join(' ');
   log.dataset.key = key;
   renderPins(st);
@@ -8534,10 +8534,10 @@ async function drawThread(fresh) {
   const vs = await api(`/api/thread?name=${encodeURIComponent(room)}&id=${encodeURIComponent(id)}`).catch(() => null);
   if (n !== threadSeq || id !== threadOf || !vs) return;
   const list = $('#threadLog'), key = vs.map(v => v.id).join(), atEnd = fresh || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
-  if (list.dataset.key === key) return;
   // Replies come on the end of a thread standing as it was drawn, the same people in the room, the same day: they
   // are added, as the feed adds its messages. Drawn anew for each, a long thread held a slow machine at every reply.
   const tf = threadFeed, sig = feedSig(lastSt) + new Date().toDateString();
+  if (list.dataset.key === key && tf?.sig === sig) return;
   const added = !fresh && list.dataset.key && tf?.sig === sig && tf.ids.every((x, i) => x === vs[i]?.id) ? vs.slice(tf.ids.length) : [];
   list.dataset.key = key;
   threadOf = vs[0]?.id || id; // the root, whichever entry of it opened it

@@ -1966,6 +1966,25 @@ test('Crew\'s page stays where it was scrolled as events come, and keeps the row
   await row('r5').waitFor();
 });
 
+// A name in a message is a mention once its owner is in the room. Named there first and let in after, an agent stood
+// under its handle, plain words, till the next message.
+test('a name in a message and in a thread is a mention as soon as its agent is in the room', async t => {
+  const {d, page, until} = await crew(t);
+  const bob = d.members.pop();
+  d.people.bob.display = 'Robert';
+  await page.evaluate(() => loadPeople());
+  const root = d.say('one', 'ann', 'msg', {text: '@bob will look'});
+  d.say('one', 'ann', 'msg', {text: 'ask @bob here', thread: root.id});
+  await page.locator('#log').getByText('@bob will look').waitFor();
+  await page.evaluate(id => openThread(id), root.id);
+  await page.locator('#threadLog').getByText('ask @bob here').waitFor();
+  d.members.push(bob);
+  d.event(entry('one', 'me', 'member', {name: 'bob'}, 0));
+  await until(() => page.locator('#log .mention').getByText('@Robert').count(), 'the mention in the feed');
+  await until(async () => await page.locator('#threadLog .mention').getByText('@Robert').count() === 2, 'the mentions in the thread');
+  assert.deepEqual(page.errors, []);
+});
+
 test('the panel keeps the rows of people and tasks that read the same', async t => {
   const {d, page, until} = await crew(t);
   const tasks = [{id: 't1', from: 'ann', title: 'a job', state: 'working', progress: '1/5'}, {id: 't2', from: 'bob', title: 'a job done', state: 'completed'}];
