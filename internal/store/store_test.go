@@ -1162,8 +1162,11 @@ func TestNothingIsWrittenOnceClosed(t *testing.T) {
 // What a removed agent held goes to the next in line at once, and its own place in a line holds nobody up.
 func TestDropFreesTheLine(t *testing.T) {
 	s := openTest(t, t.TempDir())
-	for _, n := range []string{"bot", "next", "gone", "third"} {
+	for _, n := range []string{"bot", "next", "gone", "third", "keeper", "hopes"} {
 		s.Join(n)
+	}
+	for _, n := range []string{"keeper", "hopes"} {
+		tryPost(s, n, "r", "lease", fold.LeaseBody{Res: "db", Op: "take", TTL: fold.MaxTTL})
 	}
 	turns := func(name string) (n int) {
 		for _, v := range s.mailbox[name] {
@@ -1188,6 +1191,10 @@ func TestDropFreesTheLine(t *testing.T) {
 	}
 	if _, err := tryPost(s, "third", "r", "lease", fold.LeaseBody{Res: "stand", Op: "take"}); err != nil {
 		t.Fatalf("third takes what nobody holds: %v", err)
+	}
+	// What others hold and wait for is theirs, whoever goes.
+	if _, err := tryPost(s, "third", "r", "lease", fold.LeaseBody{Res: "db", Op: "take"}); err == nil || turns("hopes") != 0 {
+		t.Fatalf("keeper's lease after the others went: %v, hopes was told %d times", err, turns("hopes"))
 	}
 }
 

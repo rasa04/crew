@@ -379,6 +379,11 @@ func TestASessionJoinsOnlyAsOrchestrator(t *testing.T) {
 	if err := join("bot", 0); err != nil {
 		t.Fatalf("a terminal's join: %v", err)
 	}
+	_, sb := d.Store.Subscribe(store.Filter{For: "bot", Session: me + 1}, 0)
+	defer d.Store.Unsubscribe(sb)
+	if err := join("tim", me+1); err == nil {
+		t.Fatal("a session that listens for an agent joined as another")
+	}
 	if err := d.Store.Unlisten("orchestrator"); err != nil {
 		t.Fatal(err)
 	}
@@ -423,6 +428,19 @@ func TestOrchestratorOutlivesARestart(t *testing.T) {
 	t.Cleanup(d3.Close)
 	if err := join("tim", gone.Process.Pid); err == nil {
 		t.Fatal("a session gone before the restart joined an agent")
+	}
+	// Its number may be another program's by now.
+	d3.Close()
+	if err := platform.SaveJSON(filepath.Join(d.Dir, "orchestrator.json"), map[string]any{"session": os.Getppid(), "comm": "another program"}); err != nil {
+		t.Fatal(err)
+	}
+	d4, err := Start(d.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(d4.Close)
+	if err := join("tim", os.Getppid()); err == nil {
+		t.Fatal("a program under the number of a session gone joined an agent")
 	}
 }
 
