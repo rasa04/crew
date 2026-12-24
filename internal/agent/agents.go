@@ -131,19 +131,7 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 			return p, fmt.Errorf("context %s=%d: an agents' role and %d to %d tokens, 0 to drop it", role, n, lo, hi)
 		}
 	}
-	if len(q.Context) > 0 {
-		p.Context = maps.Clone(p.Context)
-		if p.Context == nil {
-			p.Context = map[string]int{}
-		}
-		for role, n := range q.Context { // 0: the role's own again, its file's or its session's
-			if n == 0 {
-				delete(p.Context, role)
-			} else {
-				p.Context[role] = n
-			}
-		}
-	}
+	p.Context = merged(p.Context, q.Context) // 0: the role's own again, its file's or its session's
 	for _, x := range []struct {
 		got   map[string]string
 		to    *map[string]string
@@ -154,19 +142,7 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 				return p, fmt.Errorf("%s=%s: an agent or a role and one of %v, or none for what it had", role, v, x.kinds)
 			}
 		}
-		if len(x.got) > 0 {
-			*x.to = maps.Clone(*x.to)
-			if *x.to == nil {
-				*x.to = map[string]string{}
-			}
-			for role, v := range x.got { // none: the role's own again, its file's or the one for all
-				if v == "" {
-					delete(*x.to, role)
-				} else {
-					(*x.to)[role] = v
-				}
-			}
-		}
+		*x.to = merged(*x.to, x.got) // none: the role's own again, its file's or the one for all
 	}
 	for role, ts := range q.Off {
 		if !settable(role) || len(ts) > maxTools || slices.ContainsFunc(ts, func(t string) bool { return !toolName.MatchString(t) }) {
@@ -175,14 +151,11 @@ func SavePrefs(dir string, q Prefs) (Prefs, error) {
 	}
 	if len(q.Off) > 0 {
 		p.Off = maps.Clone(p.Off)
-		if p.Off == nil {
-			p.Off = map[string][]string{}
-		}
 		for role, ts := range q.Off { // none: every tool again
 			if len(ts) == 0 {
 				delete(p.Off, role)
 			} else {
-				p.Off[role] = slices.Compact(slices.Sorted(slices.Values(ts)))
+				put(&p.Off, role, slices.Compact(slices.Sorted(slices.Values(ts))))
 			}
 		}
 	}
@@ -200,25 +173,42 @@ func WithStarts(p Prefs, plugins []flow.Plugin, h Harness) Prefs {
 	for _, pl := range plugins {
 		for r, s := range pl.Starts {
 			if m := alias(s.Model); slices.Contains(h.ModelNames(), m) {
-				p.Models = fill(p.Models, r, m)
+				fill(&p.Models, r, m)
 			}
 			if slices.Contains(h.EffortNames(), s.Effort) {
-				p.Efforts = fill(p.Efforts, r, s.Effort)
+				fill(&p.Efforts, r, s.Effort)
 			}
 			if lo, hi := h.Window(); s.Context >= lo && s.Context <= hi {
-				p.Context = fill(p.Context, r, s.Context)
+				fill(&p.Context, r, s.Context)
 			}
 		}
 	}
 	return p
 }
 
-func fill[V any](m map[string]V, k string, v V) map[string]V {
-	if m == nil {
-		m = map[string]V{}
+func fill[V any](m *map[string]V, k string, v V) {
+	if _, ok := (*m)[k]; !ok {
+		put(m, k, v)
 	}
-	if _, ok := m[k]; !ok {
-		m[k] = v
+}
+
+// put sets m[k], the map made at its first key.
+func put[V any](m *map[string]V, k string, v V) {
+	if *m == nil {
+		*m = map[string]V{}
+	}
+	(*m)[k] = v
+}
+
+// merged: a copy of m with got's values in it, a zero one taking its key off.
+func merged[V comparable](m, got map[string]V) map[string]V {
+	m = maps.Clone(m)
+	for k, v := range got {
+		if v == *new(V) {
+			delete(m, k)
+		} else {
+			put(&m, k, v)
+		}
 	}
 	return m
 }

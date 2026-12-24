@@ -124,10 +124,7 @@ func (b *Busy) AskerOf(main, agentID string, known func(string) bool) string {
 func (b *Busy) SetAsking(name string, a AskingNow) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.asks == nil {
-		b.asks = map[string]AskingNow{}
-	}
-	b.asks[name] = a
+	put(&b.asks, name, a)
 	b.changed()
 }
 
@@ -167,10 +164,7 @@ type handout struct {
 func (b *Busy) Handed(name, id string, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.sent == nil {
-		b.sent = map[string][]handout{}
-	}
-	b.sent[name] = append(b.sent[name], handout{id, at})
+	put(&b.sent, name, append(b.sent[name], handout{id, at}))
 	if n := len(b.sent[name]); n > 500 {
 		b.sent[name] = b.sent[name][n-500:]
 	}
@@ -183,9 +177,6 @@ func (b *Busy) saw(name string, before int64) {
 	if len(b.sent[name]) == 0 { // nothing handed since the daemon started
 		return
 	}
-	if b.seen == nil {
-		b.seen = map[string][]string{}
-	}
 	var rest []handout
 	for _, h := range b.sent[name] {
 		if h.At > before {
@@ -196,7 +187,8 @@ func (b *Busy) saw(name string, before int64) {
 			b.order = append(b.order, h.ID)
 		}
 		if !slices.Contains(b.seen[h.ID], name) {
-			b.seen[h.ID], b.seenAt = append(b.seen[h.ID], name), max(time.Now().UnixMilli(), b.seenAt+1)
+			put(&b.seen, h.ID, append(b.seen[h.ID], name))
+			b.seenAt = max(time.Now().UnixMilli(), b.seenAt+1)
 		}
 	}
 	b.sent[name] = rest
@@ -232,25 +224,19 @@ type DoingNow struct {
 func (b *Busy) setDoing(name string, d DoingNow) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.doing == nil {
-		b.doing = map[string]DoingNow{}
-	}
 	if d.Text == "" {
 		delete(b.doing, name)
 		return
 	}
-	b.doing[name] = d
+	put(&b.doing, name, d)
 }
 
 // SetTranscript: where name's session writes what it does.
 func (b *Busy) SetTranscript(name, path string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.paths == nil {
-		b.paths = map[string]string{}
-	}
 	if b.paths[name] != path {
-		b.paths[name] = path
+		put(&b.paths, name, path)
 		b.changed()
 	}
 }
@@ -505,10 +491,7 @@ func (b *Busy) SetContext(name string, c ContextUse) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.ctx == nil {
-		b.ctx = map[string]ContextUse{}
-	}
-	b.ctx[name] = c
+	put(&b.ctx, name, c)
 	b.changed()
 }
 
@@ -600,9 +583,6 @@ func (b *Busy) Load(path string) {
 func (b *Busy) Set(name string, d time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.until == nil {
-		b.until = map[string]int64{}
-	}
 	defer b.changed()
 	if d <= 0 { // its turn is over: no call of it waits
 		delete(b.until, name)
@@ -610,7 +590,7 @@ func (b *Busy) Set(name string, d time.Duration) {
 		delete(b.asks, name)
 		return
 	}
-	b.until[name] = time.Now().Add(d).UnixMilli()
+	put(&b.until, name, time.Now().Add(d).UnixMilli())
 }
 
 // List: the names busy now, with until when.
