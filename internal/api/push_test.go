@@ -336,6 +336,34 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	f.none()
 }
 
+// A line down for ten minutes, or a service that refuses for as long, does not cost the human the question: it goes
+// again for an hour, and meanwhile the page says why the phone is silent.
+func TestPushGoesOnTryingForAnHour(t *testing.T) {
+	p, f := testPusher(t)
+	var all time.Duration
+	for i, w := range p.again {
+		if all += w; i > 0 && w > 5*time.Minute || w < p.again[max(0, i-1)] {
+			t.Errorf("wait %d is %v", i, w)
+		}
+	}
+	if all < 55*time.Minute || all > 65*time.Minute {
+		t.Errorf("tried for %v", all)
+	}
+	p.again = slices.Repeat([]time.Duration{20 * time.Millisecond}, len(p.again))
+	f.status.Store(http.StatusTooManyRequests)
+	p.notify("ask:1", "ask", "naina", "r1", still)
+	for range 5 {
+		if _, ok := f.next(); !ok {
+			t.Fatal("given up")
+		}
+	}
+	if b := p.failed()[f.sub().Endpoint]; !strings.Contains(b.Why, "429") {
+		t.Errorf("still trying, and the page says nothing: %+v", b)
+	}
+	f.status.Store(http.StatusCreated)
+	storetest.Eventually(t, "it got there", func() bool { return len(p.failed()) == 0 })
+}
+
 // A laptop that slept or switched its VPN holds a dead connection to the push service: nothing comes back on it, and
 // nothing says so. The next push does not go there.
 func TestPushAfterItsConnectionDied(t *testing.T) {

@@ -67,7 +67,7 @@ type pusher struct {
 	dir    string
 	path   string
 	store  *store.Store
-	again  []time.Duration // when a notice the network or the service did not take goes again: a laptop just awake, a VPN switched
+	again  []time.Duration // when a notice the network or the service did not take goes again
 	glance time.Duration   // how long an item that came with a page in sight waits for the page to ask again: it was left just before if it does not
 	looked atomic.Int64    // ms: a page of the human last asked who works, which it does only in sight
 	looks  atomic.Int64    // how many times one did
@@ -88,10 +88,14 @@ type pushBad struct {
 // presence: a page polls every 2–5 s while in sight; a minute without one is nobody looking.
 const presence = time.Minute
 
+// anew: a laptop just awake or a VPN switched is back in seconds, a line that is down in minutes. For an hour, as the
+// service keeps one for a phone that is off (TTL): what is not taken by then is old news.
+var anew = append([]time.Duration{10 * time.Second, time.Minute, 2 * time.Minute}, slices.Repeat([]time.Duration{5 * time.Minute}, 11)...)
+
 func newPusher(dir string, s *store.Store) *pusher {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // one kept open is dead after a sleep or a VPN switch, and over HTTP/2 each next push would wait it out in vain
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, glance: 15 * time.Second, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: anew, glance: 15 * time.Second, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
@@ -275,26 +279,32 @@ func (p *pusher) push(subs []pushSub, item, what, who, room string, seen, waits 
 		n := p.noticeFor(s.Lang, what, who, room)
 		n.Tag = item
 		go func() {
-			err := p.send(s, n)
+			err := p.try(s, n)
 			for _, wait := range p.again {
 				if st := (status{}); err == nil || errors.As(err, &st) && st.code < 500 && st.code != http.StatusTooManyRequests {
-					break
+					return
 				}
 				time.Sleep(wait)
 				if seen() || !p.has(s) || !waits() {
 					return
 				}
-				err = p.send(s, n)
-			}
-			p.mu.Lock()
-			defer p.mu.Unlock()
-			delete(p.bad, s.Endpoint)
-			if err != nil {
-				p.bad[s.Endpoint] = pushBad{time.Now().UnixMilli(), err.Error()} // the page tells: the switch on it still says on
-				log.Printf("push: %v", err)
+				err = p.try(s, n)
 			}
 		}()
 	}
+}
+
+// try sends a notice, and notes one that did not go: the page tells, for the switch on it still says on.
+func (p *pusher) try(s pushSub, n notice) error {
+	err := p.send(s, n)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.bad, s.Endpoint)
+	if err != nil {
+		p.bad[s.Endpoint] = pushBad{time.Now().UnixMilli(), err.Error()}
+		log.Printf("push: %v", err)
+	}
+	return err
 }
 
 // send delivers one notice to one device; a subscription its service no
