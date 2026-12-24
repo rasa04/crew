@@ -297,6 +297,35 @@ test('the first calls after a reload, at once, are held to the rights as any oth
   for (const c of calls) expect((c as { deny?: string }).deny).toContain('@builder')
 })
 
+test('the session is told its own name and gender once in a conversation, and again in the one a /clear starts', async ($, on) => {
+  quick(on)
+  const entered: string[] = [], told = () => entered.filter(t => t.includes('of yourself in the masculine')).length
+  let id = 's1', said = 0
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: id }))
+  on('fs.read', () => { throw new Error('no such file') })
+  on('fs.write', () => ({ value: undefined }))
+  on('process.run', (_$, e) => ({ value: { exitCode: 0, stdout: e.argv[1] === 'person' && e.argv.length === 3 ? '{"gender":"he"}' : '', stderr: '' } }))
+  on('process.spawn', spawnWatch(async function* () {
+    for (const n of [1, 2, 3]) {
+      await until(() => said >= n, Infinity)
+      yield { stream: 'stdout', text: `${n}\t09:0${n} [r] rasa → boss: go ${n}\n` }
+    }
+    await open()
+  }))
+  on('prompt.submit', (_$, e) => { entered.push(e.text); return { text: e.text } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await new Promise(resolve => setTimeout(resolve, 100)) // who it is has been asked
+  for (const [n, times] of [[1, 1], [2, 1], [3, 2]]) {
+    if (n === 3) id = 's2' // the kit answers no session.load: the event after it sees the same
+    said = n
+    await until(() => expect(entered.at(-1)).toContain(`go ${n}`))
+    expect(told()).toBe(times)
+  }
+})
+
 test('a subagent at work through a reload shows at work again once the module listens', async ($, on) => {
   quick(on)
   const busy: string[][] = []

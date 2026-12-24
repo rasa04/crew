@@ -125,7 +125,7 @@ type Mod = {
   looking?: Timer // the next look at the names at work (look)
   asked: Map<string, Answer> // the words of a crew command → what it printed last (ask)
   roles: Map<string, string> // name → the role it was started in, till the daemon has one for it (personOf)
-  introduced?: boolean // the session's own name and gender went in a prompt already
+  introduced?: boolean // the session's own name and gender went in a prompt of this conversation already
   restored?: Promise<void> // listening again to the names saved for this session, once per load of the module (restore)
   batch: string[] // names joined a moment ago, to watch in one process
   batching?: Timer
@@ -872,7 +872,7 @@ const TRY_MS = 300
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
-  void swapped($, m)
+  await swapped($, m)
   // In the order they were said: each name's lines came by themselves, one name's later before another's earlier.
   let at = 0
   const lines = [...m.pending].map(l => ({ l, at: at = Math.max(...[...l[1].values()].flat()) || at })).sort((a, b) => a.at - b.at).map(x => x.l)
@@ -1068,6 +1068,7 @@ async function swapped($: EngineInterface, m: Mod) {
   const dir = await sessionDir($).catch(() => undefined)
   if (dir === undefined || m.savedIn === undefined || dir === m.savedIn) return
   m.savedIn = dir
+  m.introduced = false
   const own = await $.fs.read(`${dir}/crew.json`).then(f => JSON.parse(String(f)) as { self?: string; names: string[] }).catch(() => undefined)
   if (own === undefined) return void (m.watching.length > 0 && saveNames($, m))
   for (const n of m.watching.filter(n => !own.names.includes(n))) stopListening($, m, n, 'its session was left for another')
