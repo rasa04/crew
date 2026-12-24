@@ -137,7 +137,16 @@ func (s *Store) commit(room *fold.Room, e journal.Entry, id string, line []byte,
 			return s.fsync(f)
 		}
 	}
-	if err := journal.AppendLine(s.feedPath(room.ID, e.Author), line, sync); err != nil {
+	var last []byte
+	if recs := room.Feeds[e.Author].Recs; len(recs) > 0 {
+		last = recs[len(recs)-1].Raw
+	}
+	if err := journal.AppendLine(s.feedPath(room.ID, e.Author), last, line, sync); err != nil {
+		if errors.Is(err, journal.ErrReplaced) { // a line of what is remembered here would break the copy's chain
+			s.closed = true
+			close(s.replaced)
+			err = fmt.Errorf("%s was replaced while Crew ran: it starts anew to read what is there; this was not written, say it again", s.dir)
+		}
 		return nil, err
 	}
 	r := &fold.Rec{Line: journal.Line{Entry: e, ID: id, Raw: line[:len(line)-1]}, Pos: uint64(len(s.all)) + 1, Room: room, Via: via}

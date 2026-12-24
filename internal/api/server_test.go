@@ -26,6 +26,7 @@ import (
 	"github.com/rasa04/crew/internal/flow"
 	"github.com/rasa04/crew/internal/fold"
 	"github.com/rasa04/crew/internal/golden"
+	"github.com/rasa04/crew/internal/journal"
 	"github.com/rasa04/crew/internal/loop"
 	"github.com/rasa04/crew/internal/peer"
 	"github.com/rasa04/crew/internal/platform"
@@ -130,6 +131,89 @@ func TestLostKeysAreTold(t *testing.T) {
 			if text := storetest.Texts(d.Store, "ops"); strings.Count(text, c.want(human)) != 1 || strings.Contains(text, pc.OwnerKey()) {
 				t.Fatalf("told: %s", text)
 			}
+		})
+	}
+}
+
+// A copy of ~/.crew put back while Crew runs, by someone who does not know it does: the daemon went on with what it
+// remembered, among the copy's files, and the next start found the feed broken.
+func TestAFolderPutBackUnderCrewIsReadAnew(t *testing.T) {
+	for _, how := range []string{"in place of the old", "over it"} {
+		t.Run(how, func(t *testing.T) {
+			dir, err := os.MkdirTemp("", "vc")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer os.RemoveAll(dir)
+			defer os.RemoveAll(dir + ".old")
+			t.Setenv("CREW_OWNER", "alice")
+			t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+			c, err := client.Dial(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { c.Post("/api/stop", nil, nil) }()
+			say := func(text string) error {
+				return c.Post("/api/post", store.PostReq{Room: "ops", Kind: "msg", Body: json.RawMessage(`{"text":"` + text + `"}`)}, nil)
+			}
+			if err := say("before"); err != nil {
+				t.Fatal(err)
+			}
+			back := t.TempDir()
+			parts := []string{"keys", "rooms"}
+			for _, n := range parts {
+				if err := os.CopyFS(filepath.Join(back, n), os.DirFS(filepath.Join(dir, n))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, text := range []string{"lost", "lost too"} {
+				if err := say(text); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if how == "over it" {
+				feeds, _ := filepath.Glob(filepath.Join(back, "rooms", "*", "*.jsonl"))
+				for _, f := range feeds {
+					b, _ := os.ReadFile(f)
+					rel, _ := filepath.Rel(back, f)
+					if err := os.WriteFile(filepath.Join(dir, rel), b, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			} else {
+				if err := os.Rename(dir, dir+".old"); err != nil {
+					t.Fatal(err)
+				}
+				for _, n := range parts {
+					if err := os.CopyFS(filepath.Join(dir, n), os.DirFS(filepath.Join(back, n))); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if err = say("after"); err != nil { // the old daemon's last word
+				if !strings.Contains(err.Error(), "replaced while Crew ran") {
+					t.Fatal(err)
+				}
+				storetest.Eventually(t, "a new daemon", func() bool { return say("after") == nil })
+			}
+			feeds, _ := filepath.Glob(filepath.Join(dir, "rooms", "*", "*.jsonl"))
+			lines, _, err := journal.ReadFeed(feeds[0], journal.RoomID("ops"))
+			var said []string
+			for _, l := range lines {
+				if l.Kind == "msg" {
+					said = append(said, string(l.Body))
+				}
+			}
+			if got := strings.Join(said, " "); err != nil || got != `{"text":"before","to":["all"]} {"text":"after","to":["all"]}` {
+				t.Fatalf("%v: %s", err, got)
+			}
+			storetest.Eventually(t, "the old daemon to end", func() bool {
+				l, err := platform.LockFile(filepath.Join(dir+".old", "lock"))
+				if err == nil {
+					l.Close()
+				}
+				return err == nil || errors.Is(err, os.ErrNotExist)
+			})
 		})
 	}
 }

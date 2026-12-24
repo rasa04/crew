@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"syscall"
@@ -49,6 +50,7 @@ type Daemon struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	stopOnce sync.Once
+	replaced chan struct{} // closed once the folder is another than the one read at the start
 
 	peers *peer.Node
 
@@ -134,7 +136,7 @@ func Start(dir string) (*Daemon, error) {
 		fields = append(fields, c.Field)
 	}
 	st.SetFlow(track, fields)
-	d := &Daemon{Store: st, Dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{}), peers: peer.New(st, dir)}
+	d := &Daemon{Store: st, Dir: dir, lock: lock, sock: filepath.Join(dir, "crew.sock"), done: make(chan struct{}), replaced: make(chan struct{}), peers: peer.New(st, dir)}
 	d.busy.Load(filepath.Join(dir, "busy.json"))
 	d.spent.Keep(filepath.Join(dir, "spent.gob"))
 	os.Remove(d.sock) // stale after a crash; the flock says nobody else owns it
@@ -154,6 +156,7 @@ func Start(dir string) (*Daemon, error) {
 	}
 	go st.KeepWaits(ctx, 10*time.Second)
 	go d.sweepNightly(ctx)
+	go d.watchFolder(ctx)
 	setUpPipeline(st, fl)
 	d.push = newPusher(dir, st)
 	go d.push.watch(ctx)
@@ -260,6 +263,37 @@ func (d *Daemon) Close() {
 	d.lock.Close()
 }
 
+// watchFolder: whether ~/.crew was moved away or a copy put back over it while the daemon runs. It would go on as if
+// nothing happened, and write what it remembers among the copy's files.
+func (d *Daemon) watchFolder(ctx context.Context) {
+	lock, err := d.lock.Stat()
+	key := filepath.Join(d.Dir, "keys", d.Store.Owner()+".json") // written once, as it is made
+	was, kerr := os.Stat(key)
+	moved := func() bool {
+		if runtime.GOOS == "windows" || err != nil || kerr != nil { // Windows lets no one move a folder with an open file
+			return false
+		}
+		if now, err := os.Stat(filepath.Join(d.Dir, "lock")); errors.Is(err, os.ErrNotExist) || err == nil && !os.SameFile(lock, now) {
+			return true
+		}
+		now, err := os.Stat(key)
+		return err == nil && !(os.SameFile(was, now) && was.ModTime().Equal(now.ModTime()))
+	}
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for !moved() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-d.Store.Replaced():
+			close(d.replaced)
+			return
+		case <-t.C:
+		}
+	}
+	close(d.replaced)
+}
+
 // Done is closed once a stop is asked (crew stop, a peer edit): Serve then
 // closes the daemon.
 func (d *Daemon) Done() <-chan struct{} { return d.done }
@@ -317,6 +351,8 @@ func Serve(dir string) error {
 	case <-ctx.Done():
 	case <-d.done:
 		stopped = managed()
+	case <-d.replaced: // at once: a close would save what is remembered here into the folder put back
+		return fmt.Errorf("%s was moved or replaced while Crew ran; the next start reads what is there now", dir)
 	}
 	d.Close()
 	if stopped { // a failure to the service manager, so it brings the daemon back

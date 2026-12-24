@@ -56,10 +56,11 @@ type Store struct {
 	dropped map[string]bool   // names the human removed: no listener and no tag until one joins again; dropped.json
 	orch    int               // the session that joined as the orchestrator, till it leaves
 
-	order  *os.File // arrival order of entries, so positions survive a restart
-	owed   []byte   // what a full disk kept out of it, a line's rest among it: goes with the next
-	fsync  func(*os.File) error
-	closed bool // its files may be the next daemon's already: nothing is written
+	order    *os.File // arrival order of entries, so positions survive a restart
+	owed     []byte   // what a full disk kept out of it, a line's rest among it: goes with the next
+	fsync    func(*os.File) error
+	closed   bool          // its files may be the next daemon's already: nothing is written
+	replaced chan struct{} // closed once a feed is found not to be the one written here
 
 	began    uint64                     // how many entries it had when it was opened
 	met      map[string]bool            // peers whose heads were compared since (HeadsFor)
@@ -101,6 +102,8 @@ func Open(dir string, t Trust) (*Store, error) {
 		heardAt: map[string]int64{},
 		left:    map[string]bool{},
 		dropped: map[string]bool{},
+
+		replaced: make(chan struct{}),
 	}
 	platform.LoadJSON(filepath.Join(dir, "dropped.json"), &s.dropped)
 	if err := s.loadKeys(); err != nil {
@@ -147,6 +150,9 @@ func (s *Store) Close() error {
 	s.closed = true
 	return s.order.Close()
 }
+
+// Replaced is closed once a copy of ~/.crew is found to have been put over the one read at the start.
+func (s *Store) Replaced() <-chan struct{} { return s.replaced }
 
 func (s *Store) Pos() uint64 {
 	s.mu.Lock()

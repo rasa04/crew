@@ -211,20 +211,42 @@ func keepBad(path string) error {
 	return platform.WriteFile(path+".bad", b)
 }
 
+// ErrReplaced: a feed does not end as its writer left it: a copy was put over it.
+var ErrReplaced = errors.New("the file was changed by another program")
+
 // AppendLine writes a whole line or nothing: a failed write is cut back so the
-// feed never holds garbage in the middle. sync makes it durable; nil leaves
-// that to SyncPath.
-func AppendLine(path string, line []byte, sync func(*os.File) error) error {
+// feed never holds garbage in the middle. last is the line the feed ends with,
+// nil when it has none yet. sync makes it durable; nil leaves that to SyncPath.
+func AppendLine(path string, last, line []byte, sync func(*os.File) error) error {
 	// Not O_APPEND: on Windows such a handle cannot truncate. One daemon
 	// writes, so seeking to the end is as good.
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
+	flag := os.O_RDWR
+	if last == nil {
+		flag |= os.O_CREATE
+	}
+	f, err := os.OpenFile(path, flag, 0o600)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && last != nil {
+			return ErrReplaced
+		}
 		return err
 	}
 	defer f.Close()
 	end, err := f.Seek(0, io.SeekEnd)
 	if err != nil {
 		return err
+	}
+	if last == nil && end > 0 {
+		return ErrReplaced
+	}
+	if last != nil {
+		is := make([]byte, len(last)+1)
+		if _, err := f.ReadAt(is, max(0, end-int64(len(is)))); err != nil && err != io.EOF {
+			return err
+		}
+		if !bytes.Equal(is[:len(last)], last) || is[len(last)] != '\n' {
+			return ErrReplaced
+		}
 	}
 	if _, err = f.Write(line); err == nil && sync != nil {
 		err = sync(f)

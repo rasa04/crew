@@ -31,6 +31,7 @@
 			"busy.json",
 			"crew.log",
 			"crew.sock",
+			"keys",
 			"lock",
 			"managed",
 			"peers.json",
