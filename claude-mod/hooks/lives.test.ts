@@ -1,6 +1,6 @@
 import { expect, test as kit } from 'claude-code/testing'
 
-import { type Act, live } from './lives'
+import { type Act, born, live } from './lives'
 import { register } from './register'
 
 // A short life of a session (lives.ts), told act by act at its minute: what the judge finds wrong in it.
@@ -46,4 +46,11 @@ test('three hours of work cost the daemon a word every few minutes, not every ha
   const { faults, runs } = await live({ seed: 1, names: 1, hours: 1, acts: [{ at: 60_000, do: 'assign', who: 'a1', n: 200 }] }, register)
   expect(faults).toEqual([])
   expect(runs.busy).toBeLessThan(60)
+})
+
+// Every trouble at once, a day of them in an hour; many longer days: lives.mjs.
+const ALL = 'down,mute,watchdie,lag,reload,compact,clear,resume,join,leave,sleep,clock,role,off,esc,fall,second,helper,long,limit'.split(',')
+test('random hours of a session: each event read once and in order, a stop where it was said, rights held, the page true', async () => {
+  for (let seed = 1; seed <= 24; seed++) expect([seed, ...(await live(born(seed, ALL, 1), register)).faults]).toEqual([seed])
+  expect((await live(born(765), register)).faults).toEqual([]) // a helper's end and a look at its agent, told at once
 })

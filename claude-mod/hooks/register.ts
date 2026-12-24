@@ -128,7 +128,7 @@ type Mod = {
   // once ready: a type registered is dispatched from the next turn on.
   copies: Map<string, { agent: string; window: number; ready: boolean }>
   beats: Map<string, { on: boolean; at: number; of?: string }> // name → what the daemon was last told of its work, and by whose transcript, once it heard
-  reports: Map<string, Promise<void>> // agent id ('' the session's own loop) → its last busy report, the next goes after it
+  reports: Map<string, Promise<unknown>> // agent id ('' the session's own loop), and «name …» → its last busy report, the next goes after it (working)
   people: Map<string, Person> // name → its gender and name on the page, as the daemon gave them (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
   restored?: boolean // the names saved for this session were listened to again, once per load of the module
@@ -266,19 +266,20 @@ async function ownerOf($: EngineInterface, m: Mod, agentId: string | undefined):
 // the main loop is the session's own name, a subagent the name it was
 // started under. The page shows it, and what the name does, has seen and how
 // full its context is the daemon reads from the transcript it is told of.
-// One agent's reports go one after another, in the order its steps and its
-// end came: an end overtaking a slow step's report left it at work for ten
-// minutes after its turn.
-function working($: EngineInterface, m: Mod, agentId: string | undefined, on: boolean): Promise<void> {
-  const key = agentId ?? ''
-  const run = (m.reports.get(key) ?? Promise.resolve()).then(() => report($, m, agentId, on)).catch(() => {})
-  m.reports.set(key, run)
-  return run
+// One loop's reports go one after another, in the order its steps and its
+// end came, and so do one name's, its helpers' among them: an end overtaking
+// a slow step's report left it at work for ten minutes after its turn.
+function working($: EngineInterface, m: Mod, step: string | undefined, on: boolean): Promise<void> {
+  return inTurn(m.reports, step ?? '', async () => {
+    const agentId = await ownerOf($, m, step)
+    const name = await nameOf($, m, agentId)
+    if (name !== undefined && m.watching.includes(name)) await inTurn(m.reports, `name ${name}`, () => report($, m, name, agentId, step, on))
+  }).catch(() => {})
 }
 
 // follow looks each beat at a loop shown at work, till the daemon heard it rests: one the mod woke shows it no steps,
 // one in a long command takes none, one that ended its turn on its helpers rests with the last of them, and a report
-// a daemon restarting did not hear is said again. An agent gone from the list keeps the mark it has.
+// a daemon restarting did not hear is said again.
 function follow($: EngineInterface, m: Mod, id: string | undefined) {
   const key = id ?? ''
   if (m.followed.has(key)) return
@@ -286,16 +287,13 @@ function follow($: EngineInterface, m: Mod, id: string | undefined) {
   const look = () => $.clock.after(BEAT_MS, () => {
     void $.agent.list().then(async list => {
       m.followed.delete(key)
-      if (id === undefined || list.some(x => x.id === id)) await working($, m, id, id === undefined ? m.turn === true : atWork(list, id))
+      await working($, m, id, id === undefined ? m.turn === true : atWork(list, id))
     }).catch(() => m.followed.delete(key))
   })
   look()
 }
 
-async function report($: EngineInterface, m: Mod, step: string | undefined, on: boolean) {
-  const agentId = await ownerOf($, m, step)
-  const name = await nameOf($, m, agentId)
-  if (name === undefined || !m.watching.includes(name)) return
+async function report($: EngineInterface, m: Mod, name: string, agentId: string | undefined, step: string | undefined, on: boolean) {
   // A name rests once nobody works under it: not at a helper's end, its agent ten minutes into a command of its own, nor
   // at the end of one of two agents under it.
   if (!on && step !== agentId && agentId === undefined && m.turn) return
@@ -531,9 +529,9 @@ async function toSubagent($: EngineInterface, m: Mod, name: string, lines: strin
 
 // inTurn: what is done to name's subagent goes one after another, as two at once would start two successors; the
 // other names' go on meanwhile: one gone from the list is waited for seconds (woke), and held up every agent's events.
-function inTurn<T>(m: Mod, name: string, act: () => Promise<T>): Promise<T> {
-  const turn = (m.turns.get(name) ?? Promise.resolve()).then(act)
-  m.turns.set(name, turn.catch(() => {}))
+function inTurn<T>(turns: Map<string, Promise<unknown>>, name: string, act: () => Promise<T>): Promise<T> {
+  const turn = (turns.get(name) ?? Promise.resolve()).then(act)
+  turns.set(name, turn.catch(() => {}))
   return turn
 }
 
@@ -557,7 +555,7 @@ async function compactAgent($: EngineInterface, m: Mod, name: string) {
   try {
     for (let done = false; !done;) {
       while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
-      done = await inTurn(m, name, async () => {
+      done = await inTurn(m.turns, name, async () => {
         const list = await $.agent.list()
         if (atWork(list, s.id)) return false
         if (!m.retired.has(s.id) && !await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')) throw new Error('no successor of it would start')
@@ -963,7 +961,7 @@ async function flush($: EngineInterface, m: Mod) {
     lines.splice(i, 1)
   }
   const taken = new Set<string>(), tried = new Set<string>() // agents whose subagent took their events; those that had their try
-  const hands = [...perAgent].map(([agent, got]) => inTurn(m, agent, async () => {
+  const hands = [...perAgent].map(([agent, got]) => inTurn(m.turns, agent, async () => {
     const cut = got.some(l => urgent(l, human)) && await pinch($, m, agent)
     if (await toSubagent($, m, agent, cut ? [CUT, ...got] : got, cut)) {
       taken.add(agent)
