@@ -162,6 +162,35 @@ func TestAlarmsOutliveAFullDisk(t *testing.T) {
 	}
 }
 
+// The daemon whose folder was replaced answers what it was asked and goes: the socket there is the next one's.
+func TestADaemonOfAReplacedFolderLeavesTheNextOneItsSocket(t *testing.T) {
+	dir, err := os.MkdirTemp("", "vc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir + ".old")
+	t.Setenv("CREW_OWNER", "alice")
+	t.Setenv("CREW_UI_ADDR", "127.0.0.1:0")
+	was, err := Start(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer was.cancel()
+	if err := os.Rename(dir, dir+".old"); err != nil {
+		t.Fatal(err)
+	}
+	next, err := Start(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	was.answerAll()
+	if err := client.Socket(dir).Get("/api/rooms", nil); err != nil {
+		t.Errorf("the next daemon is not reached: %v", err)
+	}
+}
+
 // A copy of ~/.crew put back while Crew runs, by someone who does not know it does: the daemon went on with what it
 // remembered, among the copy's files, and the next start found the feed broken.
 func TestAFolderPutBackUnderCrewIsReadAnew(t *testing.T) {

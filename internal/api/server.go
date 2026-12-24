@@ -148,6 +148,7 @@ func Start(dir string) (*Daemon, error) {
 		}
 		return nil, err
 	}
+	ln.(*net.UnixListener).SetUnlinkOnClose(false) // Close removes it: in a folder put back it may be the next daemon's by then
 	os.Chmod(d.sock, 0o600)
 	ctx, cancel := context.WithCancel(context.Background())
 	d.cancel = cancel
@@ -225,6 +226,19 @@ func hearsStop(s *http.Server) *http.Server {
 	return s
 }
 
+// answerAll stops the servers. What was asked is answered first: a write cut off is written, and its writer, told it
+// failed, writes it again. A second is many writes' time, and a connection opened and not used yet holds Shutdown for all of it.
+func (d *Daemon) answerAll() {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	for _, s := range []*http.Server{d.api, d.ui} {
+		if s != nil {
+			s.Shutdown(ctx)
+			s.Close()
+		}
+	}
+}
+
 func (d *Daemon) Close() {
 	if d.cancel != nil {
 		d.cancel()
@@ -240,16 +254,7 @@ func (d *Daemon) Close() {
 		d.shareSrv.Close()
 	}
 	d.shareMu.Unlock()
-	// What was asked is answered first: a write cut off is written, and its writer, told it failed, writes it again. A
-	// second is many writes' time, and a connection opened and not used yet holds Shutdown for all of it.
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	for _, s := range []*http.Server{d.api, d.ui} {
-		if s != nil {
-			s.Shutdown(ctx)
-			s.Close()
-		}
-	}
+	d.answerAll()
 	if err := d.Store.SaveWaits(); err != nil {
 		log.Printf("waits: %v", err)
 	}
@@ -352,7 +357,8 @@ func Serve(dir string) error {
 	case <-ctx.Done():
 	case <-d.done:
 		stopped = managed()
-	case <-d.replaced: // at once: a close would save what is remembered here into the folder put back
+	case <-d.replaced: // no Close: it would save what is remembered here into the folder put back
+		d.answerAll() // the call that found it out hears that its words were not written
 		return fmt.Errorf("%s was moved or replaced while Crew ran; the next start reads what is there now", dir)
 	}
 	d.Close()
