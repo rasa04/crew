@@ -51,19 +51,22 @@ func Cmd(home string, args []string) error {
 	var name, port string
 	var rest, extra []string
 	for i := 0; i < len(args); i++ {
-		switch args[i] {
+		flag, val, joined := strings.Cut(args[i], "=") // --arg=A as well as --arg A
+		switch flag {
 		case "--profile", "--as", "--port", "--arg":
-			if i+1 == len(args) {
-				return fmt.Errorf("%s needs a value", args[i])
+			if !joined {
+				if i++; i == len(args) {
+					return fmt.Errorf("%s needs a value", flag)
+				}
+				val = args[i]
 			}
-			if args[i] == "--port" {
-				port = args[i+1]
-			} else if args[i] == "--arg" {
-				extra = append(extra, args[i+1])
-			} else if name == "" || args[i] == "--profile" {
-				name = args[i+1]
+			if flag == "--port" {
+				port = val
+			} else if flag == "--arg" {
+				extra = append(extra, val)
+			} else if name == "" || flag == "--profile" {
+				name = val
 			}
-			i++
 		default:
 			rest = append(rest, args[i])
 		}
@@ -80,6 +83,9 @@ func Cmd(home string, args []string) error {
 		fmt.Println(Usage)
 		return nil
 	case "up":
+		if len(rest) > 1 { // dropped without a word, a flag of the browser's own opened another host than asked
+			return fmt.Errorf("crew browser up has no %q (crew browser --help); the browser's own flags go as --arg='--flag=value'", rest[1])
+		}
 		if extra != nil {
 			if err := setArgs(home, name, extra); err != nil {
 				return err

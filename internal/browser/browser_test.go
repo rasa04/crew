@@ -64,7 +64,10 @@ func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, er
 // Skipped where Playwright's shell or Node is not installed.
 func TestUpRunIdle(t *testing.T) {
 	crew, home := sandbox(t)
-	if out, err := crew("up", "--arg", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "browser on ") {
+	if out, err := crew("up", "--host-resolver-rules=MAP crew.test 127.0.0.1"); err == nil || !strings.Contains(out, "--arg=") {
+		t.Fatalf("a flag up does not know went without a word: %v %s", err, out)
+	}
+	if out, err := crew("up", "--arg=--host-resolver-rules=MAP crew.test 127.0.0.1"); err != nil || !strings.HasPrefix(out, "browser on ") {
 		t.Fatalf("up: %v %s", err, out)
 	}
 	if out, err := crew("up", "--arg", "--lang=fr"); err == nil || !strings.Contains(out, "down --profile t first") {
