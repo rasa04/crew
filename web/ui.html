@@ -7244,12 +7244,23 @@ function schTitle(t) {
 // when something waits on the human and no page of theirs is in sight. A
 // phone needs Crew over https, and an iPhone needs it on the home screen.
 const subOf = async () => { const r = await navigator.serviceWorker.getRegistration('/'); return r && r.pushManager.getSubscription(); };
+// subscribed: the subscription under the daemon's key. One made under another, the daemon's push.json gone since, gets nothing.
+async function subscribed(reg) {
+  const {key} = await api('/api/push'), was = await reg.pushManager.getSubscription(), its = was?.options?.applicationServerKey;
+  if (was && (!its || b64of(its) === key)) return was;
+  await was?.unsubscribe();
+  return reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: unb64(key)});
+}
 // As the page opens, this device's subscription goes to the daemon again, in
 // place of what it has: a renewal the worker was not told of. One the daemon
-// has already changes nothing.
+// has already changes nothing. Turned on here and gone from the browser, it is
+// made anew.
 async function pushCheck() {
-  const s = 'serviceWorker' in navigator && await subOf();
-  if (s) await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en', old: s.endpoint});
+  const reg = 'serviceWorker' in navigator && await navigator.serviceWorker.getRegistration('/'), was = reg && await reg.pushManager?.getSubscription();
+  if (!was && !(reg && prefs.get('push') && Notification.permission === 'granted')) return;
+  const s = await subscribed(reg);
+  prefs.set('push', true);
+  await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en', old: was?.endpoint || s.endpoint});
 }
 async function pushCard() {
   const card = (sw, note) => el('section', 'scard slim', el('div', 'sline', el('span', 'lic', icon('bell')), el('div', 'ltx', el('b', '', T.pushHere), el('small', '', note)), sw));
@@ -7259,14 +7270,15 @@ async function pushCard() {
     try {
       if (v) {
         if (await Notification.requestPermission() !== 'granted') throw new Error(T.pushDenied); // asked first, on the click itself
-        const {key} = await api('/api/push'), reg = await navigator.serviceWorker.register('/sw.js');
+        const reg = await navigator.serviceWorker.register('/sw.js');
         await navigator.serviceWorker.ready;
-        const s = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))});
+        const s = await subscribed(reg);
         await api('/api/push', {...s.toJSON(), lang: RU ? 'ru' : 'en'});
       } else {
         const s = await subOf();
         if (s) { await api('/api/push', {endpoint: s.endpoint, off: true}); await s.unsubscribe(); }
       }
+      prefs.set('push', v); // what this browser was told
     } catch (e) {
       $('#err').textContent = e.message;
       if (v) await subOf().then(s => s?.unsubscribe()).catch(() => {}); // left in the browser, it would show on, untried, as the page next opens

@@ -2157,3 +2157,29 @@ test('notifications that did not turn on are off, and stay off as the page opens
   await quiet();
   assert.deepEqual([await ph.bell.getAttribute('aria-checked'), ph.told()], ['false', []]);
 });
+
+test('a subscription the daemon can no longer use, or the browser lost, is made anew as the page opens', async t => {
+  const c = await crew(t), {d, page, until} = c, ph = await phone(c, {key: 'BOld_Key'});
+  const again = async () => { d.sent.length = 0; await page.reload(); await page.getByText('first words').waitFor(); };
+  await again(); // the daemon's push.json is new, its key too: what it signs now this subscription refuses
+  await until(() => ph.told().length, 'the new one told');
+  assert.deepEqual([await ph.sub(), ph.told().map(b => [b.endpoint, b.old])], ['BOne_Key', [['https://push.test/2', 'https://push.test/1']]]);
+  await again();
+  await until(() => ph.told().length, 'as it opens');
+  assert.deepEqual(ph.told().map(b => [b.endpoint, b.old]), [['https://push.test/2', 'https://push.test/2']], 'one that stands is left alone');
+  await page.evaluate(() => { sessionStorage.sub = ''; }); // the browser dropped it and told nobody
+  await again();
+  await until(() => ph.told().length, 'made anew');
+  assert.deepEqual([await ph.sub(), ph.told()[0].endpoint], ['BOne_Key', 'https://push.test/3']);
+  await ph.settings();
+  await ph.bell.click(); // off is off
+  await until(async () => await ph.sub() === '', 'off');
+  await page.goto(d.url + '/one');
+  await again();
+  await page.waitForTimeout(300);
+  assert.deepEqual(ph.told(), []);
+  await page.evaluate(() => { localStorage.setItem('crew.push', 'true'); sessionStorage.may = 'denied'; }); // the permission taken back in the browser
+  await again();
+  await page.waitForTimeout(300);
+  assert.deepEqual([ph.told(), await page.locator('#err').textContent(), page.errors], [[], '', []]);
+});
