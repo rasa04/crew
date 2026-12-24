@@ -73,7 +73,7 @@ func rules(root string, projects []string, home string, l Live) Section {
 	project := []string{cmp.Or(claudeMD, agentsMD)} // with no CLAUDE.md, Claude Code reads AGENTS.md
 	base := cmp.Or(project[0], global)
 
-	taken := map[string]bool{} // the skills roles preload or name: the orchestrator hands those out
+	taken := map[string]bool{} // the skills roles preload or name, by their files: the orchestrator hands those out
 	seen := map[string]bool{}
 	for _, dir := range append([]string{filepath.Join(root, ".claude", "agents"), filepath.Join(claude, "agents")}, slices.Sorted(maps.Keys(w.plugins))...) {
 		ents, _ := os.ReadDir(dir)
@@ -108,8 +108,10 @@ func rules(root string, projects []string, home string, l Live) Section {
 		for _, p := range project {
 			b, _ := os.ReadFile(p)
 			for _, n := range w.named(string(b)) {
-				if !taken[n] {
-					w.link(o, w.skill(n), "calls", "")
+				for _, plugin := range append([]string{""}, slices.Sorted(maps.Values(w.plugins))...) { // each Crew plugin brings a crew-context, and the orchestrator loads every one
+					if k := w.ofPlugin(plugin, n); !taken[w.skills[k].path] {
+						w.link(o, w.skill(k), "calls", "")
+					}
 				}
 			}
 		}
@@ -186,9 +188,11 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 	w.link(id, a.ID, "", "")
 	text := string(b)
 	under := base
-	for _, sk := range preload {
-		taken[sk] = true
+	for i, sk := range preload {
+		sk = w.ofPlugin(plugin, sk)
+		preload[i] = sk
 		s, ok := w.skills[sk]
+		taken[s.path] = true
 		if !ok {
 			warn(w.byID[id], "скилл "+sk+" не найден")
 			continue
@@ -201,15 +205,23 @@ func (w *walk) role(p, base string, taken map[string]bool) {
 		text += "\n" + string(sb)
 	}
 	w.link(under, id, "", "")
-	w.opens(a.ID, text, func(n string) bool { return slices.Contains(preload, n) }, taken)
+	w.opens(a.ID, text, plugin, func(n string) bool { return slices.Contains(preload, n) }, taken)
+}
+
+// ofPlugin: the name a skill goes by for an agent of that plugin: its plugin's own, before another's of the same name.
+func (w *walk) ofPlugin(plugin, name string) string {
+	if q := plugin + ":" + name; w.skills[name].sub != "" && w.skills[q].path != "" {
+		return q
+	}
+	return name
 }
 
 // opens: what an agent's text sends it to — the skills it names but has
-// preloaded (taken: named by a role), and the notes it opens.
-func (w *walk) opens(a, text string, preloaded func(string) bool, taken map[string]bool) {
+// preloaded (taken: named by a role), and the notes it opens; plugin: whose text it is.
+func (w *walk) opens(a, text, plugin string, preloaded func(string) bool, taken map[string]bool) {
 	for _, n := range w.named(text) {
-		if !preloaded(n) {
-			taken[n] = true
+		if n = w.ofPlugin(plugin, n); !preloaded(n) {
+			taken[w.skills[n].path] = true
 			w.link(a, w.skill(n), "calls", "")
 		}
 	}
@@ -309,8 +321,8 @@ func (w *walk) skill(name string) string {
 		return ""
 	}
 	id := w.file(s.path, "skill")
-	if n := w.byID[id]; n != nil && n.Title != name {
-		n.Title, n.Sub = name, s.sub
+	if n := w.byID[id]; n != nil {
+		n.Title, n.Sub = name[strings.LastIndex(name, ":")+1:], s.sub
 	}
 	return id
 }
@@ -497,7 +509,7 @@ func (w *walk) tools(id, name, home string) {
 			w.add(Node{ID: at, Title: title + strings.Join(names, ", "), Type: "file", Sub: join(plural(len(rels), "файл", "файла", "файлов"), kb(size))})
 			w.link(p, at, "", "")
 			w.link(p, "agent:default", "", "")
-			w.opens("agent:default", text, func(n string) bool { // into its role
+			w.opens("agent:default", text, name, func(n string) bool { // into its role
 				return slices.ContainsFunc(w.Edges, func(e *Edge) bool {
 					return e.From == w.skill(n) && slices.ContainsFunc(w.Edges, func(r *Edge) bool { return r.From == e.To && r.To == "agent:default" && r.Kind == "" })
 				})
@@ -623,8 +635,8 @@ func pluginAgents(root, claude string) map[string]string {
 }
 
 // installed: the skills a session under root finds: the project's, the
-// user's, and the plugins' Claude Code installed, the first of a name winning;
-// claude: that Claude Code's config folder.
+// user's, and the plugins' Claude Code installed, the first of a name winning,
+// a plugin's by <plugin>:<name> as well; claude: that Claude Code's config folder.
 func installed(root, claude string) map[string]skill {
 	out := map[string]skill{}
 	put := func(name, path, sub string) {
@@ -649,9 +661,12 @@ func installed(root, claude string) map[string]skill {
 		for _, i := range inst.Plugins[key] {
 			at := resolved(i.InstallPath) // a cache: where it is linked from says nothing
 			put(plugin, filepath.Join(at, "SKILL.md"), market)
+			put(plugin+":"+plugin, filepath.Join(at, "SKILL.md"), market)
 			subs, _ := filepath.Glob(filepath.Join(at, "skills", "*", "SKILL.md"))
 			for _, s := range subs {
-				put(filepath.Base(filepath.Dir(s)), s, market)
+				name := filepath.Base(filepath.Dir(s))
+				put(name, s, market)
+				put(plugin+":"+name, s, market)
 			}
 		}
 	}

@@ -653,3 +653,47 @@ func TestRulesRolesOfOneName(t *testing.T) {
 		t.Errorf("the agents and their md: %q, want %q", got, want)
 	}
 }
+
+// Skills of two Crew plugins by one name are two skills, <plugin>:<name>: a role has its own plugin's, the orchestrator
+// loads every plugin's crew-context. All of them were the first plugin's, and a name with its plugin before it was
+// «не найден» though Claude Code finds it.
+func TestRulesSkillsOfOneName(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	files, inst := map[string]string{"crew/AGENTS.md": "Load the skill `crew-context`."}, map[string]any{}
+	for _, n := range []string{"one", "two"} {
+		files[n+"/agents/crew-agent-"+n+".md"] = "---\nname: crew-agent-" + n + "\nskills: [base, " + n + ":own]\n---\nThe skill `run`, and the skill `" + n + ":tell`."
+		for _, s := range []string{"base", "own", "run", "tell", "crew-context"} {
+			files[n+"/skills/"+s+"/SKILL.md"] = s + " of " + n
+		}
+		inst[n+"@m"] = []any{map[string]string{"scope": "local", "projectPath": root, "installPath": filepath.Join(home, n)}}
+	}
+	b, _ := json.Marshal(map[string]any{"plugins": inst})
+	files[".claude/plugins/installed_plugins.json"] = string(b)
+	tree(t, home, files)
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew"), Known: func(n string) bool { return n == "orchestrator" }})
+	var got []string
+	short := func(id string) string {
+		id = strings.TrimPrefix(filepath.ToSlash(id), filepath.ToSlash(home)+"/")
+		return strings.TrimSuffix(strings.Replace(id, "/skills/", ":", 1), "/SKILL.md")
+	}
+	for _, e := range s.Edges {
+		if to := s.byID[e.To]; to.Type == "skill" && e.Kind == "calls" || s.byID[e.From].Type == "skill" {
+			got = append(got, short(e.From)+" → "+short(e.To))
+		}
+	}
+	slices.Sort(got)
+	want := []string{
+		"agent:one → one:run", "agent:one → one:tell", "agent:orchestrator → one:crew-context", "agent:orchestrator → two:crew-context", "agent:two → two:run", "agent:two → two:tell",
+		"one:base → one/agents/crew-agent-one.md", "one:own → one/agents/crew-agent-one.md", "two:base → two/agents/crew-agent-two.md", "two:own → two/agents/crew-agent-two.md",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the skills go\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, n := range s.Nodes {
+		if n.Warn != "" || n.Type == "skill" && strings.Contains(n.Title, ":") {
+			t.Errorf("%s %q: %s", n.ID, n.Title, n.Warn)
+		}
+	}
+}
