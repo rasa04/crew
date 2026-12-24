@@ -62,6 +62,8 @@ func TestCommandSaysWhyTheDaemonDidNotStart(t *testing.T) {
 	client.ManagedWait = 100 * time.Millisecond
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("launchctl …"), 0o600) // so does the one a service manager runs
 	expect(t, "restore it from a backup", "rooms")
+	os.WriteFile(filepath.Join(dir, "crew.log"), []byte("crew: serving\npanic: assignment to entry in nil map\n\ngoroutine 1 [running]:\nmain.main()\n\tmain.go:16 +0x74\n"), 0o600)
+	expect(t, "ends: panic: assignment to entry in nil map", "rooms") // not of a trace's last line
 	long := filepath.Join(dir, strings.Repeat("x", 100))
 	t.Setenv("CREW_HOME", long)
 	expect(t, "set CREW_HOME to a shorter folder", "rooms")

@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -117,11 +118,17 @@ func (c *Client) up() error {
 // folder takes seconds to read, on a slow disk more.
 var startWait = 30 * time.Second
 
+// spokenRe: a line the daemon said of itself, or what the Go runtime says it fell of: not one of the trace after it.
+var spokenRe = regexp.MustCompile(`(?m)^(crew|panic|fatal error|SIG[A-Z]+|\d{4}/\d\d/\d\d [\d:]{8}).*$`)
+
 // lastLine: what the daemon that just ended said of it.
 func lastLine(log string) string {
 	b, _ := os.ReadFile(log)
-	s := strings.TrimSpace(string(b))
-	return strings.TrimPrefix(s[strings.LastIndex(s, "\n")+1:], "crew: ")
+	said := spokenRe.FindAll(b, -1)
+	if len(said) == 0 {
+		said = [][]byte{bytes.TrimSpace(b)}
+	}
+	return strings.TrimPrefix(string(said[len(said)-1]), "crew: ")
 }
 
 func (c *Client) Alive() bool { return c.ping() == nil }
