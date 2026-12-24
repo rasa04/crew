@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	if err := storetest.Install(cfg); err != nil {
 		panic(err)
 	}
-	if len(os.Args) == 2 && os.Args[1] == "serve" || len(os.Args) > 1 && os.Args[1] == "watch" {
+	if len(os.Args) == 2 && os.Args[1] == "serve" || len(os.Args) > 1 && (os.Args[1] == "watch" || os.Args[1] == "on") {
 		if err := Run(os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "crew:", err)
 			os.Exit(1)
@@ -430,6 +430,16 @@ func TestWatchOfANameThatLeftEndsDone(t *testing.T) {
 // A shell between a session and its watch (a pipe, a list of commands) outlives the session killed: the watch went on
 // under it, and the name was refused to the next session.
 func TestAWatchEndsWithItsSession(t *testing.T) {
+	endsWithItsSession(t, "watch", "--for", "eva", "--session", "PID")
+}
+
+// crew on too: the shell that put it in the background has exited, and nothing else would end it.
+func TestOnEndsWithItsSession(t *testing.T) {
+	endsWithItsSession(t, "on", "--for", "eva", "--pid", "PID", "--", "true")
+}
+
+// endsWithItsSession: this binary run as crew with args, PID among them the session's, ends once that session is killed.
+func endsWithItsSession(t *testing.T, args ...string) {
 	if runtime.GOOS == "windows" {
 		t.Skip("no sleep to stand for the session")
 	}
@@ -441,7 +451,12 @@ func TestAWatchEndsWithItsSession(t *testing.T) {
 	}
 	go session.Wait() // reaped as it dies, as a session is
 	defer session.Process.Kill()
-	watch := exec.Command(os.Args[0], "watch", "--for", "eva", "--session", strconv.Itoa(session.Process.Pid)) // its parent, this test, lives on
+	for i, a := range args {
+		if a == "PID" {
+			args[i] = strconv.Itoa(session.Process.Pid)
+		}
+	}
+	watch := exec.Command(os.Args[0], args...) // its parent, this test, lives on
 	watch.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
 	if err := watch.Start(); err != nil {
 		t.Fatal(err)
