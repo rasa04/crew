@@ -31,11 +31,18 @@ const entrySkew = 10 * time.Minute // how far ahead an entry from another device
 // MaxPeerBody: the most a peer's request carries; a file of the largest size fits one.
 const MaxPeerBody = blob.MaxSize + 1<<20
 
-// Person: whether the key is a person's, as far as this device knows: such a feed says who the agents are.
-func (s *Store) Person(pub string) bool {
+// Names: who a key's feed can name, as far as this device knows, the most first: 2 for this person's own, on any device,
+// that says who the guests are too, 1 for another person's, that says who their agents are, 0 for an agent's.
+func (s *Store) Names(pub string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.fold.Kinds[pub] == "human"
+	switch {
+	case s.fold.Kinds[pub] != "human":
+		return 0
+	case s.fold.Mine(pub):
+		return 2
+	}
+	return 1
 }
 
 // Heads is room id -> author -> last seq.

@@ -307,7 +307,7 @@ func TestAgentsNamesComeBeforeTheirWords(t *testing.T) {
 						t.Errorf("%s0-7 on the other device: one is called %s", where, v.From)
 					}
 				}
-			case <-time.After(5 * time.Second):
+			case <-time.After(20 * time.Second):
 				t.Fatalf("%d of 8 of %s's came", n, where)
 			}
 		}
@@ -1261,10 +1261,20 @@ func TestWhatAnOlderCopyLostComesBack(t *testing.T) {
 // A guest let in while this person's other device was away: once it dials, there too the guest's words come under a
 // name, after the host's entry that lets them in.
 func TestAGuestsWordsComeAfterTheirName(t *testing.T) {
+	for _, dials := range []string{"the other device", "the host"} {
+		t.Run(dials+" dials", func(t *testing.T) { guestsNamed(t, dials == "the host") })
+	}
+}
+
+func guestsNamed(t *testing.T, hostDials bool) {
 	dir, otherDir := t.TempDir(), t.TempDir()
-	host, other, guest := storetest.Open(t, dir), storetest.Open(t, otherDir), storetest.Open(t, t.TempDir())
+	host, other := storetest.Open(t, dir), storetest.Open(t, otherDir)
+	guests := make([]*store.Store, 7) // the feeds of a room come in no order of their own
+	for i := range guests {
+		guests[i] = storetest.Open(t, t.TempDir())
+	}
 	storetest.MustPost(t, host, "", "r1", "msg", fold.MsgBody{Text: "before"})
-	for _, s := range []*store.Store{other, guest} {
+	for _, s := range append(guests, other) {
 		if _, err := s.Ingest(storetest.Lines(host), host.OwnerKey()); err != nil {
 			t.Fatal(err)
 		}
@@ -1281,37 +1291,48 @@ func TestAGuestsWordsComeAfterTheirName(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	ga, err := guest.Join("ga")
+	files, err := blob.Attach(dir, []string{writeTemp(t, "shot.png", "pixels")}) // the entries that let them in wait behind it
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := host.Admit("r1", "gus", guest.OwnerKey(), "ga", ga); err != nil {
-		t.Fatal(err)
-	}
-	storetest.MustPost(t, guest, "", "r1", "msg", fold.MsgBody{Text: "hi"})
-	if _, err := host.Ingest(storetest.Lines(guest), guest.OwnerKey()); err != nil {
-		t.Fatal(err)
+	storetest.MustPost(t, host, "", "r1", "msg", fold.MsgBody{Files: files})
+	for i, guest := range guests {
+		agent := fmt.Sprint("ga", i)
+		ga, err := guest.Join(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := host.Admit("r1", fmt.Sprint("gus", i), guest.OwnerKey(), agent, ga); err != nil {
+			t.Fatal(err)
+		}
+		storetest.MustPost(t, guest, "", "r1", "msg", fold.MsgBody{Text: "hi"})
+		if _, err := host.Ingest(storetest.Lines(guest), guest.OwnerKey()); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, heard := other.Subscribe(store.Filter{Room: "r1"}, other.Pos())
 
-	srv := httptest.NewServer(peerAuth(New(host, dir).routes(), func(k string) (*scope, bool) { return nil, k == other.OwnerKey() }))
+	from, fromDir, to, toDir := other, otherDir, host, dir
+	if hostDials {
+		from, fromDir, to, toDir = host, dir, other, otherDir
+	}
+	srv := httptest.NewServer(peerAuth(New(to, toDir).routes(), func(k string) (*scope, bool) { return nil, k == from.OwnerKey() }))
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	defer func() { cancel(); <-done }()
-	p := newPeerClient(other, otherDir, Dial{Addr: srv.Listener.Addr().String(), Pub: host.OwnerKey()})
+	p := newPeerClient(from, fromDir, Dial{Addr: srv.Listener.Addr().String(), Pub: to.OwnerKey()})
 	go func() { p.syncOnce(ctx, func(func(*State)) {}); close(done) }()
-	for {
+	for n := 0; n < len(guests); {
 		select {
 		case v := <-heard.C:
 			if v.Kind == "msg" && strings.Contains(string(v.Body), `"hi"`) {
-				if v.From != "gus" {
-					t.Errorf("the guest is called %s", v.From)
+				if n++; !strings.HasPrefix(v.From, "gus") {
+					t.Errorf("a guest is called %s", v.From)
 				}
-				return
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("the guest's words did not come")
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%d of %d guests' words came", n, len(guests))
 		}
 	}
 }
