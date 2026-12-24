@@ -1068,6 +1068,24 @@ test('a pinch in Safari zooms the opened picture, and one the other way fits it 
   assert.equal(await pinch(.5), .67); // no smaller than it opened
 });
 
+// The arrow took the picture's link away, and the keys with it: the second arrow did nothing, and Esc went past the
+// viewer to the thread under it. In Safari the link stood ringed from the start, its address told over the picture.
+test('the arrows step through every picture, and Esc closes the viewer alone', async t => {
+  const {d, page} = await crew(t);
+  await page.route(/\/api\/blob\//, r => r.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"/>'}));
+  d.say('one', 'ann', 'msg', {text: 'look', files: [1, 2, 3].map(n => ({sha: String(n).repeat(64), name: `x${n}.png`, size: 9, type: 'image/png'}))});
+  await page.locator('#log li.msg', {hasText: 'look'}).locator('.thr').click();
+  await page.locator('#threadLog a.pic').first().waitFor();
+  await page.locator('#log a.pic').first().click();
+  const shown = () => page.evaluate(() => [document.querySelector('#viewer .name').textContent, document.activeElement.id]);
+  assert.deepEqual(await shown(), ['x1.png', 'viewer']);
+  for (const name of ['x2.png', 'x3.png']) { await page.keyboard.press('ArrowRight'); assert.deepEqual(await shown(), [name, 'viewer']); }
+  await page.keyboard.press('ArrowLeft');
+  assert.deepEqual(await shown(), ['x2.png', 'viewer']);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('#viewer').open, document.querySelector('#threadPane').hidden]), [false, false]);
+});
+
 // Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
 test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
   const {d, page, go} = await crew(t);

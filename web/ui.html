@@ -4068,6 +4068,7 @@ function fileIcon() {
 // or the screen zooms it, ← → step through the pictures on the page, Esc or a click beside it closes.
 const viewer = el('dialog', '');
 viewer.id = 'viewer';
+viewer.tabIndex = -1;
 document.body.append(viewer);
 function viewPic(a) {
   const img = el('img');
@@ -4079,9 +4080,10 @@ function viewPic(a) {
   viewer.replaceChildren(img, el('div', 'vbar', el('span', 'name', img.alt), link(a.href, T.openOriginal), x));
   viewer.at = a;
   if (!viewer.open) viewer.showModal();
+  viewer.focus(); // the last picture's link had the keys and went with it: the next arrow was heard by nobody
 }
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
-viewer.addEventListener('close', () => viewer.at?.blur()); // the dialog gives the focus back to the picture's link, and its ring stood round it in the feed
+viewer.addEventListener('close', () => document.activeElement.closest('a.pic')?.blur()); // the dialog gives the focus back to the link of the picture it opened at, and its ring stood round it in the feed
 // Two fingers zoom the picture about their middle, scrolling once it outgrows the window; back under the size it
 // opened at it fits again. On a touch screen as they move; on a trackpad a pinch comes as the wheel with ctrlKey,
 // in Safari as gestures.
