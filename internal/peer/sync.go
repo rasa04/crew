@@ -709,6 +709,9 @@ func (p *peerClient) sendFiles(ctx context.Context, files []string) error {
 // peer may have it.
 func (p *peerClient) fetchFiles(ctx context.Context, files []string) (left error) {
 	dir := p.dir
+	p.mu.Lock()
+	maps.DeleteFunc(p.part, func(b string, _ []byte) bool { return blob.Has(dir, b) }) // whole from another device since
+	p.mu.Unlock()
 	for _, b := range files {
 		if !blob.Re.MatchString(b) || blob.Has(dir, b) {
 			continue

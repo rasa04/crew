@@ -138,7 +138,9 @@ func (n *Node) routes() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		n.caught(peer, s.CatchUp())
+		if scopeOf(r) == nil { // a guest leases nothing here
+			n.caught(peer, s.CatchUp())
+		}
 		n.answer(w, r, b)
 	})
 	mux.HandleFunc("GET /peer/feed", func(w http.ResponseWriter, r *http.Request) {

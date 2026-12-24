@@ -792,6 +792,10 @@ func TestAFileCutOffGoesOnFromThere(t *testing.T) {
 	if err := p.fetchFiles(t.Context(), []string{file}); err != nil || !blob.Has(bDir, file) {
 		t.Errorf("answered whole to a part asked for: %v", err)
 	}
+	p.part = map[string][]byte{file: data[:300]} // and meanwhile it came from another device
+	if p.fetchFiles(t.Context(), nil); len(p.part) != 0 {
+		t.Error("the start of a file that is here is kept, and no other's is")
+	}
 }
 
 // A connection lost while files are fetched ends the round at once: each file

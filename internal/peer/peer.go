@@ -206,7 +206,14 @@ func (n *Node) guestScope(pub string) (*scope, bool) {
 // GuestHandler serves guests their rooms' sync, on the share listener.
 // One let out while their device was off gets the word of it with their next heads, and that alone; so once an hour.
 func (n *Node) GuestHandler() http.Handler {
-	return peerAuth(n.routes(), func(pub string) (*scope, bool) {
+	routes := n.routes()
+	return peerAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if len(scopeOf(r).rooms) == 0 && r.URL.Path != "/peer/heads" { // else they might leave files here till they ask
+			http.Error(w, "unknown key", http.StatusForbidden)
+			return
+		}
+		routes.ServeHTTP(w, r)
+	}), func(pub string) (*scope, bool) {
 		sc, in := n.guestScope(pub)
 		sc.out = slices.DeleteFunc(n.s.LetOut(pub), func(id string) bool { return sc.rooms[id] != "" })
 		n.mu.Lock()

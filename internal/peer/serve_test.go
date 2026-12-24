@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -288,6 +289,12 @@ func TestAGuestLetOutWhileAwayIsTold(t *testing.T) {
 	storetest.MustPost(t, g, "", "r1", "msg", fold.MsgBody{Text: "anyone here?"})
 	storetest.MustPost(t, g, "bobbot", "r1", "msg", fold.MsgBody{Text: "done"})
 	_, sb := g.Subscribe(store.Filter{For: "bobbot"}, g.Pos())
+	left := []byte("left behind")
+	sha := sha256.Sum256(left)
+	file := hex.EncodeToString(sha[:]) + ".txt"
+	if _, err := p.do(t.Context(), http.MethodPut, "/peer/blob/"+file, left); err == nil || blob.Has(hDir, file) {
+		t.Errorf("one who was let out leaves a file here: %v", err)
+	}
 	if err := p.syncOnce(t.Context(), func(func(*State)) {}); err == nil || !strings.Contains(err.Error(), "taken out of r1") {
 		t.Fatalf("the round after it: %v", err)
 	}
