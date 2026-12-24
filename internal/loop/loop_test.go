@@ -982,6 +982,30 @@ func TestLoopSaysWhatItsWatcherWillNotSayAgain(t *testing.T) {
 	}
 }
 
+// A loop's report that names an agent the human removed is said all the same: it is output, not a tag.
+func TestLoopSaysTheNameOfARemovedAgent(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	s.Join("eva")
+	_, room := s.Subscribe(store.Filter{Room: "r"}, 0)
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Drop("eva"); err != nil {
+		t.Fatal(err)
+	}
+	// echo of git's own: any platform's command that prints its argument
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", To: []string{"eva", "alice"}, Every: time.Hour, Cmd: []string{"git", "check-ref-format", "--branch", "@eva/look"}}); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if got := nextText(t, room); got == "@eva/look" {
+			return
+		}
+	}
+}
+
 // "~ " with nothing after it (a command within it said nothing) is no news.
 func TestLoopQuietAndEmptyIsNothing(t *testing.T) {
 	dir := t.TempDir()

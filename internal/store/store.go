@@ -185,13 +185,13 @@ func (s *Store) Post(q PostReq) (View, error) {
 		return View{}, err
 	}
 	// A removed agent gets nothing: a tag of it is refused, so no one counts on it; one the page addressed by itself
-	// (a thread it spoke in) is left out, and the words go to the rest.
+	// (a thread it spoke in) is left out, and the words go to the rest. A loop's output is not its words: no tag in it.
 	keep := func(to []string, text string) ([]string, error) {
 		out := to[:0:0]
 		for _, n := range to {
 			if !s.dropped[n] {
 				out = append(out, n)
-			} else if slices.Contains(fold.Mentions(text), n) { // "@bot-2" and "a@bot.example" are no tag of bot
+			} else if id.Kind != "loop" && slices.Contains(fold.Mentions(text), n) { // "@bot-2" and "a@bot.example" are no tag of bot
 				return nil, fmt.Errorf("%s was removed from Crew: it gets nothing; tag someone else", n)
 			}
 		}
