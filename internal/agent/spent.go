@@ -62,7 +62,7 @@ type spentFile struct {
 	Off   int64      // bytes read, whole lines
 	Spans [][2]int64 // ms: runs of entries no more than spentGap apart
 	Took  []spentReply
-	seen  map[uint64]bool // the replies taken: one is written once per content block, with the same usage
+	seen  map[uint64]int // reply → its place in Took: one is written once per content block, its output whole in the last
 }
 
 type spentReply struct {
@@ -105,7 +105,7 @@ type spentSaved struct {
 	Files map[string]spentFile
 }
 
-const spentVersion = 1
+const spentVersion = 2
 
 // Keep names the file: what Save left there is taken up at the first count,
 // not at the daemon's start, and the next ones are written there.
@@ -127,9 +127,9 @@ func (sp *Spend) load() {
 		return
 	}
 	for p, sf := range was.Files {
-		sf.seen = make(map[uint64]bool, len(sf.Took))
+		sf.seen = make(map[uint64]int, len(sf.Took))
 		for i, r := range sf.Took {
-			sf.seen[r.Key] = true
+			sf.seen[r.Key] = i
 			sf.Took[i].Model = unique.Make(r.Model).Value() // one string per model, not per reply
 		}
 		was.Files[p] = sf
@@ -298,7 +298,7 @@ func readSpent(path string, out spentFile) spentFile {
 	}
 	defer f.Close()
 	if fi.Size() < out.Off || out.seen == nil {
-		out = spentFile{seen: map[uint64]bool{}}
+		out = spentFile{seen: map[uint64]int{}}
 	}
 	f.Seek(out.Off, io.SeekStart)
 	gap := spentGap.Milliseconds()
@@ -329,9 +329,14 @@ func readSpent(path string, out spentFile) spentFile {
 		} else {
 			out.Spans[n-1][1] = max(out.Spans[n-1][1], at)
 		}
-		if key := replyKey(rec.Message.ID, rec.RequestID); rec.Message.Usage != nil && !out.seen[key] {
-			out.seen[key] = true
-			out.Took = append(out.Took, spentReply{at, *rec.Message.Usage, unique.Make(rec.Message.Model).Value(), key})
+		if u := rec.Message.Usage; u != nil {
+			key := replyKey(rec.Message.ID, rec.RequestID)
+			if i, ok := out.seen[key]; ok {
+				out.Took[i].U.Out = max(out.Took[i].U.Out, u.Out)
+				continue
+			}
+			out.seen[key] = len(out.Took)
+			out.Took = append(out.Took, spentReply{at, *u, unique.Make(rec.Message.Model).Value(), key})
 		}
 	}
 }

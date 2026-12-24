@@ -128,3 +128,30 @@ func TestSpentResumedCountsOnce(t *testing.T) {
 		t.Fatalf("input %d, want 15", v.In)
 	}
 }
+
+// A reply is written block by block, its first lines with the output as it began: what it took is on its last, also
+// when that comes after a count, or after a restart.
+func TestSpentTakesTheWholeOutput(t *testing.T) {
+	at := time.Now().UTC().Format(time.RFC3339Nano)
+	line := func(out int) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":"%s","requestId":"r","message":{"id":"x","usage":{"input_tokens":10,"output_tokens":%d}}}`+"\n", at, out)
+	}
+	dir, kept := t.TempDir(), filepath.Join(t.TempDir(), "spent.gob")
+	p := filepath.Join(dir, "p", "s", "subagents", "agent-a.jsonl")
+	os.MkdirAll(filepath.Dir(p), 0o700)
+	os.WriteFile(strings.TrimSuffix(p, ".jsonl")+".meta.json", []byte(`{"description":"eva"}`), 0o600)
+	text := ""
+	for _, c := range []struct{ line, want int }{{3, 3}, {3, 3}, {700, 700}, {900, 900}} {
+		text += line(c.line)
+		os.WriteFile(p, []byte(text), 0o600)
+		var sp Spend // each time a daemon started anew
+		sp.Keep(kept)
+		got := sp.count([]string{dir}, nil, func(n string) bool { return n == "eva" }, &Busy{}, time.Now()).Agents["eva"]
+		if got.Out != int64(c.want) || got.In != 10 {
+			t.Fatalf("out %d in %d, want %d and 10", got.Out, got.In, c.want)
+		}
+		if err := sp.Save(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
