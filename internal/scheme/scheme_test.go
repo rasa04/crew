@@ -698,3 +698,23 @@ func TestRulesSkillsOfOneName(t *testing.T) {
 		}
 	}
 }
+
+// Claude Code takes a file named by @ in from anywhere in a line, and none named in code. The scheme saw only one a
+// line began with, and what «See @docs/style.md» brings into every session was not on it.
+func TestRulesImports(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	tree(t, home, map[string]string{"crew/AGENTS.md": "@first.md\nSee @docs/style.md and @~/own.md first, @gone.md, mail a@first.md.\nNot `see @tick.md` nor\n```\n@block.md\n```\n",
+		"crew/first.md": "f", "crew/docs/style.md": "s", "own.md": "o", "crew/tick.md": "t", "crew/block.md": "b"})
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew")})
+	var got []string
+	for _, e := range s.Edges {
+		if e.Kind == "import" && e.To == filepath.Join(root, "AGENTS.md") {
+			got = append(got, s.byID[e.From].Title)
+		}
+	}
+	if want := []string{"~/crew/first.md", "docs/style.md", "~/own.md"}; !slices.Equal(got, want) {
+		t.Errorf("AGENTS.md takes in %q, want %q", got, want)
+	}
+}

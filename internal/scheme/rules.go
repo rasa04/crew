@@ -141,13 +141,12 @@ func (w *walk) file(p, typ string) string {
 		return p
 	}
 	b, _ := os.ReadFile(p)
-	for line := range strings.Lines(string(b)) { // @path lines: Claude Code reads that file in with this one
-		f := strings.Fields(line)
-		if len(f) == 0 || len(f[0]) < 2 || f[0][0] != '@' {
+	for _, f := range strings.Fields(codeRe.ReplaceAllString(string(b), " ` ")) { // @path outside code: Claude Code reads that file in with this one
+		imp, ok := strings.CutPrefix(f, "@")
+		if !ok || imp == "" {
 			continue
 		}
-		imp := w.expand(f[0][1:])
-		if !filepath.IsAbs(imp) {
+		if imp = w.expand(imp); !filepath.IsAbs(imp) {
 			imp = filepath.Join(filepath.Dir(p), imp)
 		}
 		w.link(w.file(imp, "file"), p, "import", "")
@@ -381,7 +380,10 @@ func (w *walk) named(text string) []string {
 	return out
 }
 
-var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
+var (
+	tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
+	codeRe = regexp.MustCompile("(?s)```.*?```|`[^`\n]*`") // markdown's code, a block or a word
+)
 
 // orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps,
 // Claude Code when nothing says; and that session's config folder, "" for the default one.
