@@ -69,7 +69,8 @@ failed() {
 step go build -o "$bin.new" ./cmd/crew
 # crew.old is the last build whose daemon answered: after a ship that failed, the binary in place is not it.
 if [[ -e $bin ]] && { [[ ! -e $bin.old ]] || curl -sf -m 2 --unix-socket "$sock" http://crew/api/whoami >/dev/null; }; then
-  step cp "$bin" "$bin.old"
+  step cp -c "$bin" "$bin.old.new" # cut short, it leaves crew.old whole; a clone, it needs no room on a full disk
+  step mv "$bin.old.new" "$bin.old"
 fi
 step mv "$bin.new" "$bin"
 was=$(bound)

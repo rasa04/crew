@@ -126,3 +126,19 @@ func TestShipKeepsTheLastBuildThatWorked(t *testing.T) {
 		t.Fatalf("crew is not build 4 or crew.old not build 2:\n%.30s\n%.30s", bin, old)
 	}
 }
+
+// A ship cut short as it keeps the build in place, by a full disk or a kill, leaves crew.old as it was: a half of a
+// binary is no way back.
+func TestShipCutShortLeavesTheWayBack(t *testing.T) {
+	w := newWorld(t)
+	w.ship()
+	w.ship()
+	was := w.read(".local/bin/crew.old")
+	cp := filepath.Join(w.home, "../bin/cp")
+	if err := os.WriteFile(cp, []byte("#!/bin/bash\nhead -c 9 \"${@: -2:1}\" > \"${@: -1}\"; kill -9 $PPID\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, failed := w.ship(); !failed || was == "" || w.read(".local/bin/crew.old") != was {
+		t.Fatalf("failed %v, crew.old was %d bytes and is %d", failed, len(was), len(w.read(".local/bin/crew.old")))
+	}
+}
