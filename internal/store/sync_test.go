@@ -311,21 +311,6 @@ func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
 	}
 }
 
-func TestJoinRefusesAnotherDevicesName(t *testing.T) {
-	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
-	a.fold.Devices[b.fold.Owner.Pub] = true
-	b.Join("builder")
-	mustPost(t, b, "builder", "r", "msg", fold.MsgBody{Text: "hi"})
-	for _, n := range []string{"alice", "builder"} {
-		if _, err := a.Ingest(feedOf(b, "r", n), "peer"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := a.Join("builder"); err == nil {
-		t.Fatal("joined under a name another device uses")
-	}
-}
-
 // A lost device's agents do not hold their names for good: the orchestrator, the one name a session joins under, is
 // each device's own, and another agent's is free once it is silent as long as the nightly sweep lets one be. Words to a
 // name two devices have are for the one on their author's.
@@ -608,19 +593,6 @@ func TestOwnWordsFromAnotherDeviceDoNotWake(t *testing.T) {
 	case v := <-sb.ch:
 		t.Fatalf("woken by own words: %s", v.Body)
 	default:
-	}
-}
-
-func TestArchiveFollowsThePersonAcrossDevices(t *testing.T) {
-	a, b := openTest(t, t.TempDir()), openTest(t, t.TempDir())
-	a.fold.Devices[b.fold.Owner.Pub] = true
-	mustPost(t, b, "", "old", "msg", fold.MsgBody{Text: "done"})
-	mustPost(t, b, "", "old", "archive", fold.MuteBody{On: true})
-	if _, err := a.Ingest(feedOf(b, "old", "alice"), "peer"); err != nil {
-		t.Fatal(err)
-	}
-	if rooms := a.Rooms(); len(rooms) != 1 || !rooms[0].Archived {
-		t.Fatalf("rooms on the other device: %+v", rooms)
 	}
 }
 

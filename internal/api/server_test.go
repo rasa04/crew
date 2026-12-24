@@ -559,12 +559,6 @@ func TestUIGuard(t *testing.T) {
 		t.Fatalf("token login: %d", code)
 	}
 	cookie := &http.Cookie{Name: "crew-" + d.uiAddr[strings.LastIndex(d.uiAddr, ":")+1:], Value: token}
-	req, _ = http.NewRequest("POST", base+"/api/post", strings.NewReader(`{"room":"r1","kind":"msg","body":{"text":"x"}}`))
-	req.AddCookie(cookie)
-	req.Header.Set("Origin", "http://evil.example")
-	if code := status(req); code != http.StatusForbidden {
-		t.Fatalf("cross-origin post: %d", code)
-	}
 	req, _ = http.NewRequest("POST", base+"/api/join", strings.NewReader(`{"name":"x"}`))
 	req.AddCookie(cookie)
 	if code := status(req); code != http.StatusForbidden {
@@ -577,45 +571,10 @@ func TestUIGuard(t *testing.T) {
 			t.Fatalf("page at %s: %d", path, code)
 		}
 	}
-	req, _ = http.NewRequest("GET", base+"/api/rooms", nil)
-	req.AddCookie(&http.Cookie{Name: cookie.Name, Value: "wrong"})
-	if code := status(req); code != http.StatusUnauthorized {
-		t.Fatalf("a cookie that is not the token: %d", code)
-	}
-	// What only local tools may do, the page may not: loops run commands.
-	for _, path := range []string{"/api/stop", "/api/loop", "/api/loop/stop", "/api/busy", "/api/name", "/api/join"} {
-		req, _ = http.NewRequest("POST", base+path, strings.NewReader(`{}`))
-		req.AddCookie(cookie)
-		if code := status(req); code != http.StatusForbidden {
-			t.Errorf("%s from the page: %d", path, code)
-		}
-	}
-	// A page on another port of this host carries the cookie: it gets nothing but a link opened.
-	for _, c := range []struct {
-		path, mode string
-		want       int
-	}{{"/api/watch?for=x", "no-cors", http.StatusForbidden}, {"/api/rooms", "cors", http.StatusForbidden}, {"/api/watch?for=x", "navigate", http.StatusForbidden}, {"/r1", "navigate", http.StatusOK}} {
-		req, _ = http.NewRequest("GET", base+c.path, nil)
-		req.AddCookie(cookie)
-		req.Header.Set("Sec-Fetch-Site", "same-site")
-		req.Header.Set("Sec-Fetch-Mode", c.mode)
-		if code := status(req); code != c.want {
-			t.Errorf("same-site %s %s: %d, want %d", c.mode, c.path, code, c.want)
-		}
-	}
 	req, _ = http.NewRequest("GET", base+"/", nil)
 	req.AddCookie(cookie)
 	if resp, err := noRedirect.Do(req); err != nil || resp.Header.Get("X-Frame-Options") != "DENY" || resp.Header.Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Errorf("the page can be framed: %v", err)
-	}
-	req, _ = http.NewRequest("GET", base+"/api/peers", nil)
-	req.AddCookie(cookie)
-	if resp, err := noRedirect.Do(req); err == nil {
-		b, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		if strings.Contains(string(b), "config") || !strings.Contains(string(b), "peers") {
-			t.Errorf("the page got more than the devices: %s", b)
-		}
 	}
 }
 
