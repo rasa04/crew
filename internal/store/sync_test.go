@@ -311,6 +311,26 @@ func TestRoomStartedBySyncKeepsItsEntries(t *testing.T) {
 	}
 }
 
+// The names of a guest and of their agent stay theirs however long they are silent: only this person's own lost devices
+// give theirs up.
+func TestASilentGuestsNamesStayTheirs(t *testing.T) {
+	h, g := openTest(t, t.TempDir()), openTest(t, t.TempDir())
+	ga, err := g.Join("ga")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "hi"})
+	if err := h.Admit("r", "gus", g.OwnerKey(), "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	h.now = func() time.Time { return time.Now().Add(10 * StaleAge) }
+	for _, n := range []string{"ga", "gus"} {
+		if _, err := h.Join(n); err == nil || !strings.Contains(err.Error(), "taken by a participant") {
+			t.Errorf("the host's agent joins as %s: %v", n, err)
+		}
+	}
+}
+
 // A lost device's agents do not hold their names for good: the orchestrator, the one name a session joins under, is
 // each device's own, and another agent's is free once it is silent as long as the nightly sweep lets one be. Words to a
 // name two devices have are for the one on their author's.
