@@ -19,6 +19,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -236,6 +237,7 @@ func testPusher(t *testing.T) (*pusher, *fakePush) {
 	dir := t.TempDir()
 	s := storetest.Open(t, dir)
 	p, f := newPusher(dir, s), newFakePush(t)
+	t.Cleanup(p.mu.Lock) // what is still on its way writes no more in a folder being removed
 	p.hc = f.srv.Client()
 	if _, err := p.publicKey(); err != nil {
 		t.Fatal(err)
@@ -333,6 +335,76 @@ func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	p.notify("ask:5", "ask", "naina", "r1", still)
 	f.next()
 	p.drop(f.sub().Endpoint)
+	f.none()
+}
+
+// The daemon restarts with every build. A question its last one had not got through with, or was not told of, is the
+// next one's; what went, or was seen on the page, does not ring again.
+func TestPushLeftByAStoppedDaemonGoesFromTheNext(t *testing.T) {
+	p, f := testPusher(t)
+	s := p.store
+	s.Join("bot")
+	ask := func(text string) string {
+		return storetest.MustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: text, To: []string{"alice"}}).ID
+	}
+	run := func(p *pusher) context.CancelFunc {
+		ctx, stop := context.WithCancel(context.Background())
+		go p.watch(ctx)
+		return stop
+	}
+	p.glance = time.Hour
+	stop := run(p)
+	went := ask("one?")
+	if n, ok := f.next(); !ok || n.Tag != "ask:"+went {
+		t.Fatalf("%+v %v", n, ok)
+	}
+	storetest.Eventually(t, "it is written down", func() bool {
+		b, _ := os.ReadFile(p.path)
+		return bytes.Contains(b, []byte(went))
+	})
+	p.look() // the page is there, or was a moment ago: the question waits to see, and the daemon stops
+	held := ask("two?")
+	storetest.Eventually(t, "it is in hand", func() bool {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return p.hand["ask:"+held]
+	})
+	stop()
+	time.Sleep(20 * time.Millisecond)
+	late := ask("three?") // while it stops
+	answered := ask("four?")
+	storetest.MustPost(t, s, "", "r1", "answer", fold.AnswerBody{Ask: answered, Text: "yes"})
+
+	q := newPusher(p.dir, s)
+	t.Cleanup(q.mu.Lock)
+	q.hc = p.hc
+	defer run(q)()
+	got := map[string]bool{}
+	for range 2 {
+		n, _ := f.next()
+		got[n.Tag] = true
+	}
+	if !got["ask:"+held] || !got["ask:"+late] {
+		t.Errorf("rang for %v, want two and three", got)
+	}
+	f.none()
+}
+
+// push.json of a Crew that did not keep what went: its open questions do not all ring at the update.
+func TestPushSaysNothingOfBeforeTheUpdate(t *testing.T) {
+	p, f := testPusher(t)
+	p.store.Join("bot")
+	storetest.MustPost(t, p.store, "bot", "r1", "ask", fold.AskBody{Text: "one?", To: []string{"alice"}})
+	b, _ := json.Marshal(map[string]any{"key": func() string { raw, _ := p.key.Bytes(); return b64.EncodeToString(raw) }(), "subs": p.subs})
+	if err := os.WriteFile(p.path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	q := newPusher(p.dir, p.store)
+	t.Cleanup(q.mu.Lock)
+	q.hc = p.hc
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	go q.watch(ctx)
 	f.none()
 }
 
@@ -498,6 +570,9 @@ func TestUIGuardHTTPSHost(t *testing.T) {
 
 func TestPushSubscribeFromThePageOnly(t *testing.T) {
 	d, c := startTest(t)
+	if !d.push.inSight() {
+		t.Error("a page open through the restart is not thought of: the phone rings under its human's eyes")
+	}
 	f := newFakePush(t)
 	d.push.mu.Lock()
 	d.push.hc = f.srv.Client()

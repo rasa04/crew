@@ -159,6 +159,7 @@ func Start(dir string) (*Daemon, error) {
 	go d.watchFolder(ctx)
 	setUpPipeline(st, fl)
 	d.push = newPusher(dir, st)
+	d.push.look() // a page open through the restart asks again in seconds
 	go d.push.watch(ctx)
 	d.auth = loadAuth(dir)
 	d.auth.ended = d.push.sessionEnded

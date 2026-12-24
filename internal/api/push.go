@@ -58,10 +58,11 @@ type pushSub struct {
 	Session string `json:"session,omitempty"`
 }
 
-// push.json, 0600: the VAPID private key, made at the first subscription, and the subscriptions.
+// push.json, 0600: the VAPID private key, made at the first subscription, the subscriptions, and what they were told.
 type pushFile struct {
-	Key  string    `json:"key,omitempty"`
-	Subs []pushSub `json:"subs,omitempty"`
+	Key  string           `json:"key,omitempty"`
+	Subs []pushSub        `json:"subs,omitempty"`
+	Sent map[string]int64 `json:"sent,omitzero"` // pusher.sent, {} too: none is a file of a Crew that did not keep it
 }
 
 type pusher struct {
@@ -77,7 +78,8 @@ type pusher struct {
 	hc   *http.Client
 	key  *ecdsa.PrivateKey
 	subs []pushSub
-	sent map[string]int64   // item → when: each goes once
+	sent map[string]int64   // item → when it went, or was seen: each goes once, a day kept
+	hand map[string]bool    // items on their way: a daemon stopped meanwhile leaves them to the next
 	bad  map[string]pushBad // endpoint → why the last notice did not get there, until one does
 }
 
@@ -96,10 +98,16 @@ var anew = append([]time.Duration{10 * time.Second, time.Minute, 2 * time.Minute
 func newPusher(dir string, s *store.Store) *pusher {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // one kept open is dead after a sleep or a VPN switch, and over HTTP/2 each next push would wait it out in vain
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: anew, glance: 15 * time.Second, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: anew, glance: 15 * time.Second, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, hand: map[string]bool{}, bad: map[string]pushBad{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
-	p.subs = f.Subs
+	p.subs, p.sent = f.Subs, f.Sent
+	if p.sent == nil { // the questions of before are not known to have gone, and are no news to the update
+		p.sent = map[string]int64{}
+		for _, a := range s.OpenAsks(s.Owner()) {
+			p.sent["ask:"+a.ID] = time.Now().UnixMilli()
+		}
+	}
 	if raw, err := b64.DecodeString(f.Key); err == nil && len(raw) > 0 {
 		if p.key, err = ecdsa.ParseRawPrivateKey(elliptic.P256(), raw); err != nil {
 			log.Printf("push: %v", err)
@@ -115,7 +123,7 @@ func (p *pusher) save() error {
 		raw, _ := p.key.Bytes()
 		f.Key = b64.EncodeToString(raw)
 	}
-	f.Subs = p.subs
+	f.Subs, f.Sent = p.subs, p.sent
 	return platform.SaveJSON(p.path, f)
 }
 
@@ -255,48 +263,52 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 	now := time.Now().UnixMilli()
 	p.mu.Lock()
-	if _, done := p.sent[item]; done || len(p.subs) == 0 {
-		p.mu.Unlock()
+	defer p.mu.Unlock()
+	if _, went := p.sent[item]; went || p.hand[item] {
 		return
 	}
-	for k, at := range p.sent {
-		if now-at > int64(24*time.Hour/time.Millisecond) {
-			delete(p.sent, k)
-		}
+	maps.DeleteFunc(p.sent, func(_ string, at int64) bool { return now-at > (24*time.Hour).Milliseconds() })
+	if len(p.subs) == 0 {
+		p.sent[item] = now
+		return
 	}
-	p.sent[item] = now
-	subs := slices.Clone(p.subs)
-	was := p.looks.Load()
-	p.mu.Unlock()
+	p.hand[item] = true
+	subs, was, there := slices.Clone(p.subs), p.looks.Load(), p.inSight()
 	seen := func() bool { return p.looks.Load() != was }
-	if p.inSight() {
-		go func() {
-			if time.Sleep(p.glance); !seen() && waits() {
-				p.push(subs, item, what, who, room, seen, waits)
+	go func() {
+		if there {
+			time.Sleep(p.glance)
+		}
+		if !there || !seen() && waits() {
+			var all sync.WaitGroup
+			for _, s := range subs {
+				all.Go(func() { p.deliver(s, item, what, who, room, func() bool { return !seen() && p.has(s) && waits() }) })
 			}
-		}()
-		return
-	}
-	p.push(subs, item, what, who, room, seen, waits)
+			all.Wait()
+		}
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		delete(p.hand, item)
+		p.sent[item] = now
+		if err := p.save(); err != nil {
+			log.Printf("push: %v", err)
+		}
+	}()
 }
 
-func (p *pusher) push(subs []pushSub, item, what, who, room string, seen, waits func() bool) {
-	for _, s := range subs {
-		n := p.noticeFor(s.Lang, what, who, room)
-		n.Tag = item
-		go func() {
-			err := p.try(s, n)
-			for _, wait := range p.again {
-				if st := (status{}); err == nil || errors.As(err, &st) && st.code < 500 && st.code != http.StatusTooManyRequests {
-					return
-				}
-				time.Sleep(wait)
-				if seen() || !p.has(s) || !waits() {
-					return
-				}
-				err = p.try(s, n)
-			}
-		}()
+// deliver sends item's notice to a device, again and again while it does not get there and still is news.
+func (p *pusher) deliver(s pushSub, item, what, who, room string, still func() bool) {
+	n := p.noticeFor(s.Lang, what, who, room)
+	n.Tag = item
+	err := p.try(s, n)
+	for _, wait := range p.again {
+		if st := (status{}); err == nil || errors.As(err, &st) && st.code < 500 && st.code != http.StatusTooManyRequests {
+			return
+		}
+		if time.Sleep(wait); !still() {
+			return
+		}
+		err = p.try(s, n)
 	}
 }
 
@@ -449,10 +461,12 @@ func vapidJWT(key *ecdsa.PrivateKey, aud, sub string, exp time.Time) (string, er
 // watch pushes what the store's entries start waiting on the human: a
 // question the page counts as theirs (OpenAsks), a message naming them of an
 // agent or of another person; not in a room they muted. An entry older than ten
-// minutes — another device's, synced late — is old news.
+// minutes — another device's, synced late — is old news. The last entries of
+// before go through it again: a daemon stopped before it told of them left them
+// to this one.
 func (p *pusher) watch(ctx context.Context) {
 	s := p.store
-	pos := s.Pos()
+	pos := max(1000, s.Pos()) - 1000
 	for ctx.Err() == nil {
 		backlog, sb := s.Subscribe(store.Filter{}, pos) // no name: nobody's mailbox or presence is touched
 		for _, v := range backlog {
@@ -477,7 +491,7 @@ func (p *pusher) watch(ctx context.Context) {
 }
 
 func (p *pusher) entry(v store.View) {
-	if v.Kind != "ask" && v.Kind != "msg" || time.Now().UnixMilli()-v.TS > (10*time.Minute).Milliseconds() {
+	if v.Kind != "ask" && v.Kind != "msg" || time.Since(time.UnixMilli(v.TS)) > 10*time.Minute {
 		return
 	}
 	s := p.store
