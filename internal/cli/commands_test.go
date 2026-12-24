@@ -127,6 +127,9 @@ func TestAnAgentsShellWritesAsNoHuman(t *testing.T) {
 	if got := run(t, "card", "r"); strings.Contains(got, "error:") {
 		t.Fatalf("an agent's shell reads no card: %q", got)
 	}
+	t.Setenv("CREW_AGENT", "")
+	t.Setenv("CODEX_SANDBOX", "seatbelt") // a Codex shell says it is one by variables of its own alone
+	expect(t, "pass --as", "send", "r", "x")
 }
 
 // A word more than a command takes is refused, not dropped: a name of two words without quotes would do the first
