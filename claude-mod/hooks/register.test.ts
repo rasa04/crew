@@ -907,6 +907,27 @@ test('a tool the page switched off for a role is refused its agents at once, and
   expect(ran).toContain('WebSearch')
 })
 
+test('of two calls made at once after a tool was switched off, the second waits for the same answer', async ($, on) => {
+  quick(on)
+  let off = '{}'
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('tool.call', { tool: 'WebSearch' }, () => ({ result: { content: [{ type: 'text', text: 'ok' }] } }))
+  on('process.run', async (_$, e) => {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    return { value: { exitCode: 0, stdout: e.argv[1] === 'agents' ? off : e.argv[1] === 'person' ? '{"role":"tester"}' : '', stderr: '' } }
+  })
+  on('process.spawn', async function* () {
+    await open()
+    return { value: { code: 0, signal: null } }
+  })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'tester-2' })
+  const search = async () => ((await $.tool.call({ tool: 'WebSearch', query: 'x' })) as { deny?: string }).deny
+  expect(await search()).toBeUndefined()
+  off = '{"off":{"tester":["WebSearch"]}}'
+  await new Promise(resolve => setTimeout(resolve, 2_100)) // past OFF_MS: the next call asks
+  for (const deny of await Promise.all([search(), search()])) expect(deny).toContain('switched off for tester')
+})
+
 test('an agent whose gender or role the human changes on the page hears of it and is held by it with no restart', async ($, on) => {
   quick(on)
   const sent: string[] = []

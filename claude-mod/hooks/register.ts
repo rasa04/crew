@@ -163,16 +163,15 @@ async function ask<T extends object>($: EngineInterface, m: Mod, words: string[]
   m.asked.set(key, a)
   if (age(a.at) < (a.ok ? fresh : CACHE_MS)) return a.got
   a.asking ??= (async () => {
-    a.ok = false
+    let ok = false // told once it is known: till then a call at the same time waits for this asking
     try {
       const { exitCode, stdout } = await $.process.run(['crew', ...words], { timeoutMs: ASK_MS })
       const got: unknown = exitCode === 0 ? JSON.parse(stdout) : undefined
-      if (typeof got === 'object' && got !== null) [a.got, a.ok] = [got, true]
+      if (typeof got === 'object' && got !== null) [a.got, ok] = [got, true]
     } catch {
       // down, slow, or no JSON
     }
-    a.at = Date.now()
-    a.asking = undefined
+    Object.assign(a, { ok, at: Date.now(), asking: undefined })
     return a.got
   })()
   return a.asking
