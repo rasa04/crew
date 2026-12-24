@@ -1191,6 +1191,41 @@ func TestHostVouchesForItsOtherDevices(t *testing.T) {
 	}
 }
 
+// The host's other device, back on the air, tells at once that someone new is in the room and what they said: to a
+// guest listening all the while the words came first, from a piece of a key.
+func TestGuestHearsTheHostsOtherDeviceByName(t *testing.T) {
+	h := openTest(t, t.TempDir())
+	mustPost(t, h, "", "r", "msg", fold.MsgBody{Text: "start"})
+	pc, g := pcOf(t, h), guestOf(t, h)
+	if err := h.Admit("r", "bob", g.fold.Owner.Pub, "ga", g.PubOf("ga")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Ingest(allLines(h), "h"); err != nil {
+		t.Fatal(err)
+	}
+	pc.Join("pcbot")
+	mustPost(t, pc, "", "r", "msg", fold.MsgBody{Text: "from the pc", To: []string{"all"}})
+	mustPost(t, pc, "pcbot", "r", "msg", fold.MsgBody{Text: "me too", To: []string{"all"}})
+	_, wire := h.Subscribe(Filter{Skip: g.OwnerKey()}, h.Pos()) // as the guest's Crew listens
+	_, ga := g.Subscribe(Filter{For: "ga"}, g.Pos())
+	if _, err := h.Ingest(allLines(pc), "pc"); err != nil {
+		t.Fatal(err)
+	}
+	var from []string
+	for len(wire.C) > 0 {
+		if _, err := g.Ingest([][]byte{(<-wire.C).Raw}, "h"); err != nil {
+			t.Fatal(err)
+		}
+		for len(ga.C) > 0 {
+			from = append(from, (<-ga.C).From)
+		}
+	}
+	slices.Sort(from) // the feeds of a batch come in any order
+	if !slices.Equal(from, []string{"Abdurasul", "pcbot"}) {
+		t.Errorf("the guest's agent heard it from %q", from)
+	}
+}
+
 // An agent of the host's other device that left before a guest was let in: the guest hears of it as gone alone, and
 // still has its words under its name and its writes in the card. An agent of another guest taken out is no one of the
 // host's by it.

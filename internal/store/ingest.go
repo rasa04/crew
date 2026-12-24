@@ -165,6 +165,12 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		s.fold.Rebuild(room)
 	}
 	s.fold.RefoldGuests()
+	// Who is who goes ahead of what they said: a guest listening takes this device's word alone on its side's names.
+	for room := range members {
+		if err := s.vouch(room); err != nil {
+			log.Printf("room %s: %v", room.Name, err)
+		}
+	}
 	// Entries first: a notice carries the position of the last of them, and a
 	// cursor moved past it must not skip the rest of the batch.
 	for _, r := range fresh {
@@ -182,11 +188,6 @@ func (s *Store) Ingest(lines [][]byte, via string) (int, error) {
 		}
 	}
 	s.lostLeases(held)
-	for room := range members {
-		if err := s.vouch(room); err != nil {
-			log.Printf("room %s: %v", room.Name, err)
-		}
-	}
 	return len(fresh), firstErr
 }
 
