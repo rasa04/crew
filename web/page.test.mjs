@@ -1753,3 +1753,17 @@ test('a scheme of many agents is drawn in a bounded number of tries', async t =>
   assert.ok(wired < 40, `the links wired ${wired} times`);
   assert.deepEqual(page.errors, []);
 });
+
+// The legend has four kinds of line, and a file named by @ in another is read with it: drawn as a link, the scheme said
+// CLAUDE.md is a symlink to the AGENTS.md it takes in.
+test('a file another takes in is drawn as in the context, not as a symlink', async t => {
+  const {page} = await crew(t);
+  const kinds = await page.evaluate(() => {
+    schemeData = {sections: [{id: 'a', title: 'A', legend: {loads: 'read', link: 'symlink'}, nodes: ['AGENTS.md', 'CLAUDE.md', 'agent'].map(id => ({id, title: id, type: 'file'})), edges: [{from: 'AGENTS.md', to: 'CLAUDE.md', kind: 'import'}, {from: 'CLAUDE.md', to: 'agent'}]}]};
+    $('#scheme').hidden = false;
+    drawTree(true);
+    return [...document.querySelectorAll('.schPlane .e')].map(e => e.getAttribute('class'));
+  });
+  assert.equal(kinds.length, 2);
+  assert.ok(kinds.every(k => k.includes('e-loads')), kinds.join(' | '));
+});

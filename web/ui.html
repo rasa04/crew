@@ -5434,7 +5434,7 @@ async function renderScheme(st) {
   drawTree(fresh);
 }
 const secTitle = s => s.title || s.id;
-const edgeKind = e => ({symlink: 'link', import: 'link', reads: 'use', calls: 'use', provides: 'part', enables: 'part'})[e.kind] || 'loads'; // four kinds: an agent that is another with more loads it too, settings bring what they switch on // how an edge is drawn
+const edgeKind = e => ({symlink: 'link', reads: 'use', calls: 'use', provides: 'part', enables: 'part'})[e.kind] || 'loads'; // four kinds: an agent that is another with more loads it too, settings bring what they switch on // how an edge is drawn
 const TYPES = {agent: 'tAgent', file: 'tFile', config: 'tConfig', skill: 'tSkill', package: 'tPackage', data: 'tData', plugin: 'tPlugin'}; // a node's type → its glyph
 const typeOf = n => ({mod: 'package', command: 'package'})[n.type] || n.type; // a harness's mod and a command are code, as a package is
 // drawTree lays every section out in one space, side by side, their tops in a line, each under its title;
