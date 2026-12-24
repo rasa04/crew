@@ -122,10 +122,11 @@ Data lives in $CREW_HOME or ~/.crew.`
 // dial it first, and a write among them is refused in an agent's shell
 // that does not name itself. flags are those it takes, --as besides:
 // another command's flag would be taken for nothing (crew lease --for 2h
-// leases for 30m). args is how many positionals it takes, words any number of
-// them: one too many is refused, or crew remove eva bob removes eva alone and
-// crew stop ci, meant for the loop ci, stops the daemon.
+// leases for 30m). min is how many positionals it needs, args how many it
+// takes, words any number of them: one too many is refused, or crew remove eva
+// bob removes eva alone and crew stop ci, meant for the loop ci, stops the daemon.
 type command struct {
+	min   int
 	args  int
 	flags []string
 	local bool
@@ -177,10 +178,7 @@ var commands = map[string]command{
 		return nil
 	}},
 	// The mod asks before it wakes an idle subagent: one past its fresh-start mark starts anew from its journal.
-	"context": {args: 1, local: true, run: func(x call) error {
-		if err := need(x.name, x.pos, 1); err != nil {
-			return err
-		}
+	"context": {min: 1, args: 1, local: true, run: func(x call) error {
 		fmt.Println(agent.LastContext(x.pos[0]))
 		return nil
 	}},
@@ -206,9 +204,9 @@ var commands = map[string]command{
 		}
 		return nil
 	}},
-	"join":   {args: 1, run: func(x call) error { return joinCmd(x.c, x.pos) }},
-	"leave":  {args: 1, run: func(x call) error { return leaveCmd(x.c, x.pos) }},
-	"remove": {args: 1, run: func(x call) error { return removeCmd(x.c, x.pos) }},
+	"join":   {min: 1, args: 1, run: func(x call) error { return joinCmd(x.c, x.pos) }},
+	"leave":  {min: 1, args: 1, run: func(x call) error { return leaveCmd(x.c, x.pos) }},
+	"remove": {min: 1, args: 1, run: func(x call) error { return removeCmd(x.c, x.pos) }},
 	"rooms":  {run: func(x call) error { return roomsCmd(x.c) }},
 	"tree": {args: 1, run: func(x call) error {
 		var rooms []store.RoomInfo
@@ -223,29 +221,20 @@ var commands = map[string]command{
 		fmt.Print(s)
 		return err
 	}},
-	"read": {args: 1, flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
-	"send": {args: words, flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
-	"ask": {args: words, flags: []string{"options", "replaces", "to", "thread"}, write: true, run: func(x call) error {
-		if err := need(x.name, x.pos, 2); err != nil {
-			return err
-		}
+	"read": {min: 1, args: 1, flags: []string{"n", "thread"}, run: func(x call) error { return readCmd(x.c, x.pos, x.fl) }},
+	"send": {min: 2, args: words, flags: []string{"file", "to", "thread", "edits"}, write: true, run: func(x call) error { return sendCmd(x.c, x.as, x.pos, x.fl) }},
+	"ask": {min: 2, args: words, flags: []string{"options", "replaces", "to", "thread"}, write: true, run: func(x call) error {
 		return wrote(x.c.Write(x.as, x.pos[0], "ask", fold.AskBody{Text: said(x.pos[1:]), To: list(x.fl["to"]), Options: list(x.fl["options"]), Replaces: x.fl["replaces"], Thread: x.fl["thread"]}))
 	}},
-	"answer": {args: words, write: true, run: func(x call) error {
-		if err := need(x.name, x.pos, 2); err != nil {
-			return err
-		}
+	"answer": {min: 2, args: words, write: true, run: func(x call) error {
 		return wrote(x.c.Write(x.as, "", "answer", fold.AnswerBody{Ask: x.pos[0], Text: said(x.pos[1:])}))
 	}},
-	"card": {args: words, write: true, run: func(x call) error { return cardCmd(x.c, x.as, x.pos) }},
-	"task": {args: words, flags: []string{"id", "progress"}, write: true, run: func(x call) error {
-		if err := need(x.name, x.pos, 2); err != nil {
-			return err
-		}
+	"card": {min: 1, args: words, write: true, run: func(x call) error { return cardCmd(x.c, x.as, x.pos) }},
+	"task": {min: 2, args: words, flags: []string{"id", "progress"}, write: true, run: func(x call) error {
 		return wrote(x.c.Write(x.as, x.pos[0], "task", fold.TaskBody{Task: x.fl["id"], State: x.pos[1], Progress: x.fl["progress"], Text: said(x.pos[2:])}))
 	}},
-	"lease":   {args: 2, flags: []string{"note", "ttl", "wait"}, write: true, run: lease},
-	"release": {args: 2, write: true, run: lease},
+	"lease":   {min: 1, args: 2, flags: []string{"note", "ttl", "wait"}, write: true, run: lease},
+	"release": {min: 1, args: 2, write: true, run: lease},
 	"leases":  {run: func(x call) error { return leasesCmd(x.c) }},
 	"name":    {args: 1, run: func(x call) error { return nameCmd(x.c, x.pos) }},
 	"person":  {args: words, run: func(x call) error { return personCmd(x.c, x.pos) }},
@@ -305,14 +294,14 @@ var commands = map[string]command{
 		return nil
 	}},
 	"agents":    {args: words, run: func(x call) error { return agentsCmd(x.c, x.as, x.pos) }},
-	"busy":      {args: 1, flags: []string{"for", "off", "tokens", "transcript", "window"}, run: func(x call) error { return busyCmd(x.c, x.pos, x.fl) }},
-	"mute":      {args: 1, write: true, run: mute},
-	"unmute":    {args: 1, write: true, run: mute},
-	"archive":   {args: 1, write: true, run: mute},
-	"unarchive": {args: 1, write: true, run: mute},
+	"busy":      {min: 1, args: 1, flags: []string{"for", "off", "tokens", "transcript", "window"}, run: func(x call) error { return busyCmd(x.c, x.pos, x.fl) }},
+	"mute":      {min: 1, args: 1, write: true, run: mute},
+	"unmute":    {min: 1, args: 1, write: true, run: mute},
+	"archive":   {min: 1, args: 1, write: true, run: mute},
+	"unarchive": {min: 1, args: 1, write: true, run: mute},
 	"room":      {args: words, write: true, run: func(x call) error { return roomCmd(x.c, x.as, x.pos) }},
-	"pin":       {args: 2, write: true, run: pin},
-	"unpin":     {args: 2, write: true, run: pin},
+	"pin":       {min: 2, args: 2, write: true, run: pin},
+	"unpin":     {min: 2, args: 2, write: true, run: pin},
 	"watch":     {flags: []string{"for", "room", "session"}, run: func(x call) error { return watchFor(x.c, x.as, x.fl) }},
 	"heard":     {args: words, run: func(x call) error { return heardCmd(x.c, x.pos) }},
 	"on":        {flags: []string{"for", "pid", "room"}, run: func(x call) error { return onCmd(x.c, x.fl, x.tail) }},
@@ -326,7 +315,7 @@ var commands = map[string]command{
 		return loopCmd(x.c, x.as, x.pos, x.fl, x.tail)
 	}},
 	"loops":  {run: func(x call) error { return loopsCmd(x.c, x.dir) }},
-	"share":  {args: 2, flags: []string{"hours"}, run: share},
+	"share":  {min: 1, args: 2, flags: []string{"hours"}, run: share},
 	"shares": {run: share},
 	"stop":   {local: true, run: func(x call) error { return stopCmd(x.dir) }},
 	"peer": {args: 3, run: func(x call) error {
@@ -484,6 +473,9 @@ func Run(args []string) error {
 	if cmd.args != words && len(x.pos) > cmd.args {
 		return fmt.Errorf("crew %s takes %d argument(s) at most, %q is one too many; a name of several words goes in quotes; %s", x.name, cmd.args, x.pos[cmd.args], helpOf(x.name))
 	}
+	if len(x.pos) < cmd.min {
+		return fmt.Errorf("%s needs %d argument(s); %s", x.name, cmd.min, helpOf(x.name))
+	}
 	x.dir = platform.Home()
 	if cmd.local {
 		return cmd.run(x)
@@ -517,14 +509,6 @@ func helpOf(name string) string {
 		}
 	}
 	return "usage:\n" + strings.TrimRight(s.String(), "\n")
-}
-
-// need: the error when a command has fewer than n arguments.
-func need(cmd string, pos []string, n int) error {
-	if len(pos) < n {
-		return fmt.Errorf("%s needs %d argument(s); %s", cmd, n, helpOf(cmd))
-	}
-	return nil
 }
 
 // wrote prints a write as watch would show it.

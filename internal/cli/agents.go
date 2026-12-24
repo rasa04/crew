@@ -41,9 +41,6 @@ func askingCmd(dir string) error {
 }
 
 func joinCmd(c *client.Client, pos []string) error {
-	if err := need("join", pos, 1); err != nil {
-		return err
-	}
 	var out struct{ Pub, Gender, Display string }
 	if err := c.Post("/api/join", map[string]string{"name": pos[0]}, &out); err != nil {
 		return err
@@ -56,17 +53,11 @@ func joinCmd(c *client.Client, pos []string) error {
 }
 
 func leaveCmd(c *client.Client, pos []string) error {
-	if err := need("leave", pos, 1); err != nil {
-		return err
-	}
 	return c.Post("/api/unlisten", map[string][]string{"names": list(pos[0])}, nil)
 }
 
 // removeCmd: the human removes agents from Crew, as the page does.
 func removeCmd(c *client.Client, pos []string) error {
-	if err := need("remove", pos, 1); err != nil {
-		return err
-	}
 	if inAgent() {
 		return errors.New("removing an agent is the human's or the orchestrator's (its tool remove): run crew remove in a terminal of your own")
 	}
@@ -275,9 +266,6 @@ func agentsCmd(c *client.Client, as string, pos []string) error {
 }
 
 func busyCmd(c *client.Client, pos []string, fl map[string]string) error {
-	if err := need("busy", pos, 1); err != nil {
-		return err
-	}
 	d := 3 * time.Minute
 	if fl["off"] != "" {
 		d = 0

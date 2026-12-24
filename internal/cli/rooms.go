@@ -58,9 +58,6 @@ func roomsCmd(c *client.Client) error {
 }
 
 func readCmd(c *client.Client, pos []string, fl map[string]string) error {
-	if err := need("read", pos, 1); err != nil {
-		return err
-	}
 	if fl["thread"] != "" {
 		vs, err := c.Thread(pos[0], fl["thread"])
 		if err != nil {
@@ -81,9 +78,6 @@ func readCmd(c *client.Client, pos []string, fl map[string]string) error {
 }
 
 func sendCmd(c *client.Client, as string, pos []string, fl map[string]string) error {
-	if err := need("send", pos, 2); err != nil {
-		return err
-	}
 	text := said(pos[1:])
 	paths := blob.Pictured(text, list(fl["file"]))
 	files, err := blob.Attach(c.Dir, paths)
@@ -96,9 +90,6 @@ func sendCmd(c *client.Client, as string, pos []string, fl map[string]string) er
 
 // cardCmd shows a room's card, or sets fields given as key=value.
 func cardCmd(c *client.Client, as string, pos []string) error {
-	if err := need("card", pos, 1); err != nil {
-		return err
-	}
 	if len(pos) == 1 {
 		st, err := c.Room(pos[0], 1)
 		if err != nil {
@@ -139,9 +130,6 @@ func roomCmd(c *client.Client, as string, pos []string) error {
 
 // leaseCmd: crew lease or crew release, as cmd says.
 func leaseCmd(c *client.Client, cmd, as string, pos []string, fl map[string]string) error {
-	if err := need(cmd, pos, 1); err != nil {
-		return err
-	}
 	b := fold.LeaseBody{Op: "take", Note: fl["note"]}
 	if cmd == "release" {
 		b.Op = "release"
@@ -184,9 +172,6 @@ func leasesCmd(c *client.Client) error {
 
 // muteCmd: mute, unmute, archive or unarchive, as cmd says.
 func muteCmd(c *client.Client, cmd, as string, pos []string) error {
-	if err := need(cmd, pos, 1); err != nil {
-		return err
-	}
 	kind := strings.TrimPrefix(cmd, "un")
 	if _, err := c.Write(as, pos[0], kind, fold.MuteBody{On: kind == cmd}); err != nil {
 		return err
@@ -197,9 +182,6 @@ func muteCmd(c *client.Client, cmd, as string, pos []string) error {
 
 // pinCmd is crew pin ROOM ID and crew unpin ROOM ID.
 func pinCmd(c *client.Client, cmd, as string, pos []string) error {
-	if err := need(cmd, pos, 2); err != nil {
-		return err
-	}
 	if _, err := c.Write(as, pos[0], "pin", fold.PinBody{Entry: pos[1], On: cmd == "pin"}); err != nil {
 		return err
 	}

@@ -106,9 +106,6 @@ func shareCmd(c *client.Client, cmd string, pos []string, fl map[string]string) 
 		}
 		return nil
 	}
-	if err := need(cmd, pos, 1); err != nil {
-		return err
-	}
 	if len(pos) == 2 && pos[0] != "stop" {
 		return errors.New("usage: crew share ROOM [--hours 8] | crew share stop ROOM; a room's title of several words goes in quotes")
 	}
