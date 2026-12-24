@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The stand-ins. The daemon is the file $HOME/.crew/daemon, which names the build that answers; a sleep is a second
@@ -26,7 +27,8 @@ for ((i = 0; i < 20; i++)); do # as a command waits 20 s for a managed daemon
 done
 exit 1
 EOF
-chmod +x "$3"`,
+chmod +x "$3"
+/bin/sleep ${SLOW:-0}`,
 	"launchctl": `[[ -z ${NOKICK:-} ]] || { echo "Could not find service" >&2; exit 113; }
 echo 0 > "$W/ticks"; echo "${DIES:-0} ${UP:-1} $(sed -n 's/^# build //p' "$HOME/.local/bin/crew")" > "$W/plan"
 [[ ${DIES:-0} != 0 ]] || rm -f "$HOME/.crew/daemon" "$HOME/.crew/crew.sock"`,
@@ -124,6 +126,31 @@ func TestShipKeepsTheLastBuildThatWorked(t *testing.T) {
 	}
 	if bin, old := w.read(".local/bin/crew"), w.read(".local/bin/crew.old"); !strings.Contains(bin, "# build 4\n") || !strings.Contains(old, "# build 2\n") {
 		t.Fatalf("crew is not build 4 or crew.old not build 2:\n%.30s\n%.30s", bin, old)
+	}
+}
+
+// Two people's sessions ship at once: they built one crew.new, one of them landed the other's build as its own, and the
+// other stopped at a file that was gone.
+func TestShipOneAtATime(t *testing.T) {
+	w := newWorld(t)
+	w.ship()
+	first := make(chan string, 1)
+	go func() {
+		out, failed := w.ship("SLOW=0.5")
+		if failed {
+			out = "failed: " + out
+		}
+		first <- out
+	}()
+	for w.read("../builds") != "2\n" {
+		time.Sleep(10 * time.Millisecond)
+	}
+	out, failed := w.ship()
+	if one := <-first; failed || strings.HasPrefix(one, "failed") {
+		t.Fatalf("the first: %s\nthe second, failed %v: %s", one, failed, out)
+	}
+	if bin, old := w.read(".local/bin/crew"), w.read(".local/bin/crew.old"); !strings.Contains(bin, "# build 3\n") || !strings.Contains(old, "# build 2\n") {
+		t.Fatalf("crew is not build 3 or crew.old not build 2:\n%.30s\n%.30s", bin, old)
 	}
 }
 

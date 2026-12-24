@@ -66,6 +66,12 @@ failed() {
   exit 1
 }
 
+# One ship at a time: two at once build one crew.new, so the first lands the second's build as its own, and the second
+# keeps that one, not tried yet, as crew.old. The lock goes with the script, however it ends.
+if ((!dry)); then
+  exec 9<"${bin%/*}"
+  lockf -s -t 0 9 || { echo "another ship is under way; waiting for it"; lockf 9; }
+fi
 step go build -o "$bin.new" ./cmd/crew
 # crew.old is the last build whose daemon answered: after a ship that failed, the binary in place is not it.
 if [[ -e $bin ]] && { [[ ! -e $bin.old ]] || curl -sf -m 2 --unix-socket "$sock" http://crew/api/whoami >/dev/null; }; then
@@ -84,7 +90,7 @@ if ((!dry)); then
     [[ -z $now || $now == "$was" ]] || break
     sleep 1
   done
-  if ((i == 30)) || ! "$bin" rooms >/dev/null; then
+  if ((i == 30)) || ! "$bin" rooms >/dev/null 9<&-; then
     grep -E '^(panic|fatal error|SIG[A-Z]+|crew|[0-9/]{10} [0-9:]{8})' "${sock%/*}/crew.log" | tail -n 1 >&2 || true # why: not the end of a trace
     failed "the new daemon does not answer"
   fi
