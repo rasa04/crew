@@ -281,6 +281,23 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	})
 }
 
+// A page closed, or another window put over it, just before the question came: by its last asking it is in sight for a
+// minute more, and nobody looks. One that is there asks again in seconds, and the question is seen on it.
+func TestPushWhenThePageWasLeftJustBefore(t *testing.T) {
+	p, f := testPusher(t)
+	p.glance = 100 * time.Millisecond
+	p.look()
+	p.notify("ask:1", "ask", "naina", "r1", still)
+	if n, ok := f.next(); !ok || n.Tag != "ask:1" {
+		t.Fatalf("the page was left, and the phone is silent: %+v %v", n, ok)
+	}
+	p.notify("ask:2", "ask", "naina", "r1", still)
+	p.look() // it is there
+	f.none()
+	p.notify("ask:3", "ask", "naina", "r1", func() bool { return false }) // answered meanwhile
+	f.none()
+}
+
 // A notice the network or the service did not take goes again; one it refused does not, nor one the human has looked since.
 func TestPushGoesAgainAfterAFailure(t *testing.T) {
 	p, f := testPusher(t)

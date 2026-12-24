@@ -68,7 +68,9 @@ type pusher struct {
 	path   string
 	store  *store.Store
 	again  []time.Duration // when a notice the network or the service did not take goes again: a laptop just awake, a VPN switched
+	glance time.Duration   // how long an item that came with a page in sight waits for the page to ask again: it was left just before if it does not
 	looked atomic.Int64    // ms: a page of the human last asked who works, which it does only in sight
+	looks  atomic.Int64    // how many times one did
 
 	mu   sync.Mutex
 	hc   *http.Client
@@ -89,7 +91,7 @@ const presence = time.Minute
 func newPusher(dir string, s *store.Store) *pusher {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.DisableKeepAlives = true // one kept open is dead after a sleep or a VPN switch, and over HTTP/2 each next push would wait it out in vain
-	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
+	p := &pusher{dir: dir, path: filepath.Join(dir, "push.json"), store: s, again: []time.Duration{10 * time.Second, time.Minute}, glance: 15 * time.Second, hc: &http.Client{Timeout: 15 * time.Second, Transport: tr}, sent: map[string]int64{}, bad: map[string]pushBad{}}
 	var f pushFile
 	platform.LoadJSON(p.path, &f)
 	p.subs = f.Subs
@@ -194,7 +196,10 @@ func (p *pusher) has(s pushSub) bool {
 }
 
 // look: a page of the human is in sight now.
-func (p *pusher) look() { p.looked.Store(time.Now().UnixMilli()) }
+func (p *pusher) look() {
+	p.looked.Store(time.Now().UnixMilli())
+	p.looks.Add(1)
+}
 
 // Abs: a clock set back leaves the last look hours ahead, and nobody looking for that long.
 func (p *pusher) inSight() bool {
@@ -235,8 +240,8 @@ func (p *pusher) noticeFor(lang, what, who, room string) notice {
 }
 
 // notify pushes item to each subscribed device: what (ask, perm, msg) of who
-// in room. Once per item, and not while the human looks at a page. A push that
-// goes again asks waits first: the human may have answered elsewhere since.
+// in room. Once per item, and not when a page was in sight after it came. A push
+// that goes later asks waits first: the human may have answered elsewhere since.
 func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 	now := time.Now().UnixMilli()
 	p.mu.Lock()
@@ -251,10 +256,21 @@ func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 	}
 	p.sent[item] = now
 	subs := slices.Clone(p.subs)
+	was := p.looks.Load()
 	p.mu.Unlock()
+	seen := func() bool { return p.looks.Load() != was }
 	if p.inSight() {
+		go func() {
+			if time.Sleep(p.glance); !seen() && waits() {
+				p.push(subs, item, what, who, room, seen, waits)
+			}
+		}()
 		return
 	}
+	p.push(subs, item, what, who, room, seen, waits)
+}
+
+func (p *pusher) push(subs []pushSub, item, what, who, room string, seen, waits func() bool) {
 	for _, s := range subs {
 		n := p.noticeFor(s.Lang, what, who, room)
 		n.Tag = item
@@ -265,7 +281,7 @@ func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 					break
 				}
 				time.Sleep(wait)
-				if p.inSight() || !p.has(s) || !waits() {
+				if seen() || !p.has(s) || !waits() {
 					return
 				}
 				err = p.send(s, n)
