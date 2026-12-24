@@ -1117,6 +1117,7 @@ func TestDropRemovesAnAgentUntilItJoins(t *testing.T) {
 			t.Fatalf("%q in a thread a removed agent spoke in: %v %s", text, err, v.Body)
 		}
 	}
+	s.Join(Orchestrator) // unknown here, it would be refused as anyone unknown is
 	if err := s.Drop(Orchestrator); err == nil {
 		t.Fatal("the orchestrator was removed")
 	}
