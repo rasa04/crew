@@ -18,6 +18,13 @@ import (
 	"github.com/rasa04/crew/internal/platform"
 )
 
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "browser" { // a keeper Up asked for: run here, the tests would start themselves without end
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+
 // sandbox: crew browser --profile t … of this code in a home of its own, a browser closed after a minute unused; env on top of this one's.
 // Its Playwright is a copy of this machine's: npm asked the registry at every run, and one without a network failed.
 func sandbox(t *testing.T, env ...string) (crew func(args ...string) (string, error), home string) {
