@@ -1785,6 +1785,7 @@ aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity:
 #tip .agent { display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
 #tip .agent b { font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; line-height: 16px; }
 #tip .agent .st { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+#tip .agent .st .next { flex: none; }
 #tip .agent .st svg { width: 12px; height: 12px; flex: none; }
 #tip .agent .load { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); }
 #tip .agent .load i { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; flex: none; background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
@@ -2172,7 +2173,7 @@ const T = RU ? {
       dayTip: (t, c) => `сегодня ${t} в работе · ${c} ток.`,
   devices: 'Устройства', thisDevice: 'Это устройство', online: 'в сети', synced: t => `в сети · синк ${t}`, seen: t => `не в сети · был ${t}`, noTasks: 'Задач на дорожке пока нет',
   noScheme: 'Схема не найдена', unspot: 'Не спрашивать об этом', nobody: 'никто', shared: (n, agents) => `общий для ${n}${agents ? n % 10 === 1 && n % 100 !== 11 ? ' агента' : ' агентов' : ''}: копия у каждого`, schemeFitW: 'Вписать по ширине', schemeKey: 'Что значат линии', schemeFull: 'В натуральную величину', zoomIn: 'Крупнее', zoomOut: 'Мельче', legend: ['в контексте с начала', 'симлинк', 'открывает по ходу', 'приносит'], types: {plugin: 'плагин Crew', agent: 'агент', file: 'инструкция', config: 'настройки', skill: 'скилл', package: 'код', data: 'данные'},
-  pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', awaitsHost: h => 'ждёт связи с ' + h, soon: 'сейчас', inTime: t => 'через ' + t,
+  pipeline: 'Пайплайн', spans: {week: 'Неделя', month: 'Месяц', '': 'Всё время'}, pipe: 'пайплайн', track: 'Дорожка', waits: 'ждёт', inWork: 'В работе', watches: 'Лупы', awaitsHost: h => 'ждёт связи с ' + h, failsSince: t => 'не работает с ' + t, soon: 'сейчас', inTime: t => 'через ' + t,
   states: {wait: 'ждёт', run: 'идёт', ok: 'готово', fail: 'есть проблемы', part: 'не всё', skip: 'не нужно', past: 'пройден до дорожки, записи нет'},
   mic: 'Сказать голосом', micStop: 'Остановить диктовку', micErr: {'not-allowed': 'Браузер не дал микрофон: разреши его странице', 'service-not-allowed': 'Распознавание речи выключено в браузере или системе', 'audio-capture': 'Микрофон не найден', network: 'Распознаванию речи нужна сеть'},
   send: 'Отправить', add: 'Добавить', details: 'Детали', key: 'поле', value: 'значение',
@@ -2246,7 +2247,7 @@ const T = RU ? {
       dayTip: (t, c) => `today ${t} at work · ${c} tokens`,
   devices: 'Devices', thisDevice: 'This device', online: 'online', synced: t => `online · synced ${t}`, seen: t => `offline · last seen ${t}`, noTasks: 'No tasks on a track yet',
   noScheme: 'Scheme not found', unspot: 'Not about this', nobody: 'nobody', shared: (n, agents) => `shared by ${n}${agents ? n === 1 ? ' agent' : ' agents' : ''}: a copy under each`, schemeFitW: 'Fit to width', schemeKey: 'What the lines mean', schemeFull: 'Actual size', zoomIn: 'Zoom in', zoomOut: 'Zoom out', legend: ['in context from the start', 'symlink', 'opens as it works', 'brings'], types: {plugin: 'Crew plugin', agent: 'agent', file: 'instruction', config: 'settings', skill: 'skill', package: 'code', data: 'data'},
-  pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', awaitsHost: h => `waits for ${h} to answer`, soon: 'now', inTime: t => 'in ' + t,
+  pipeline: 'Pipeline', spans: {week: 'Week', month: 'Month', '': 'All time'}, pipe: 'pipeline', track: 'Track', waits: 'waits on', inWork: 'At work', watches: 'Loops', awaitsHost: h => `waits for ${h} to answer`, failsSince: t => 'fails since ' + t, soon: 'now', inTime: t => 'in ' + t,
   states: {wait: 'waiting', run: 'running', ok: 'done', fail: 'problems', part: 'partial', skip: 'not needed', past: 'passed before the track, no record'},
   mic: 'Dictate', micStop: 'Stop dictation', micErr: {'not-allowed': 'The browser gave no microphone: allow it for this page', 'service-not-allowed': 'Speech recognition is off in the browser or the system', 'audio-capture': 'No microphone found', network: 'Speech recognition needs the network'},
   send: 'Send', add: 'Add', details: 'Details', key: 'field', value: 'value',
@@ -4693,13 +4694,13 @@ if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
 const kindOf = name => (members.find(m => m.name === name) || {kind: 'agent'}).kind;
 // describe() in loop.go titles a loop's task "↻ every 3m0s until re: command".
 const LOOP = /^↻ every (\S+?)(?:, at least every \S+)?(?:, a run up to \S+)?(?: until (.+?))?: ([\s\S]+)$/;
-// A loop's tooltip: what it asks and when it asks next, its error first, or the host it waits for.
+// A loop's tooltip: what it asks and when it asks next, its error first (the room hears it once it lasts), or the host it waits for.
 let loopsSeen = {}; // the daemon's loops by name, as last fetched
 // urlKind: what a watched URL is, said before its label (urlLabel): a ticket or an MR.
 const urlKind = u => /\/browse\//.test(u) ? 'Jira ' : /merge_requests/.test(u) ? 'MR ' : '';
 const checkOf = c => el('span', 'st', el('b', '', urlKind(c.url) + urlLabel(c.url)),
-  '· ' + (c.next - clockNow() < 3e4 ? T.soon : T.inTime(left(c.next))));
-const loopTip = lp => el('div', 'agent', lp.err ? el('span', 'st fail', lp.err) : null, lp.offline ? el('span', 'st', T.awaitsHost(lp.offline)) : null, ...(lp.checks || []).map(checkOf));
+  el('span', 'next', '· ' + (c.next - clockNow() < 3e4 ? T.soon : T.inTime(left(c.next)))));
+const loopTip = lp => el('div', 'agent', lp.err || lp.err_at ? el('span', 'st fail', lp.err || T.failsSince(when(lp.err_at))) : null, lp.offline ? el('span', 'st', T.awaitsHost(lp.offline)) : null, ...(lp.checks || []).map(checkOf));
 // A loop's title said short: its pace and its command, without the binary's path.
 const taskTitle = t => { const m = LOOP.exec(t); return m ? `↻ ${m[1].replace(/(\D)0s$/, '$1')} · ${m[3].replace(/^\S*\/(?=crew\b)/, '')}` : t; };
 // 3m0s → 3 мин, 1h30m0s → 1 ч 30 мин

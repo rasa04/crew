@@ -1248,6 +1248,16 @@ test('a clock ten minutes off moves neither who is at work nor what is held', as
   }
 });
 
+// The room hears of a failure once it lasts, and until then nothing here told of it; a long command left the time a letter a line.
+test('the tip of a loop that fails says since when, and when it looks next in one line', async t => {
+  const {d, page, go} = await crew(t);
+  d.on['/api/loops'] = () => [{name: 'ann', room: 'one', cmd: ['bash'], every: '5m', err_at: Date.now(), checks: [{url: 'bash -c cat ' + '/a/long/path'.repeat(12), next: Date.now() + 24e4}]}];
+  await go('');
+  await page.locator('#homePage .loopTile').hover();
+  await page.locator('#tip').getByText('fails since').waitFor();
+  assert.ok(await page.locator('#tip .st').last().evaluate(x => { const r = new Range(); r.selectNodeContents(x.lastChild); return r.getBoundingClientRect().height; }) < 24);
+});
+
 test('on a phone the line under a room\'s name that does not fit ends in dots, not in half a word', async t => {
   const {page} = await crew(t, {viewport: {width: 320, height: 844}}), sub = page.locator('#sub > span');
   await sub.waitFor();
