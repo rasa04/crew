@@ -752,3 +752,21 @@ func TestRulesBesideTheProjects(t *testing.T) {
 		t.Errorf("Codex reads none of them: %q", got)
 	}
 }
+
+// A plugin installed for another folder brings nothing here: a role that preloads its skill starts without it, and the
+// scheme drew the skill in the role's context.
+func TestRulesPluginOfAnotherFolder(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root := filepath.Join(home, "crew")
+	tree(t, home, map[string]string{"crew/AGENTS.md": "a", "crew/.claude/agents/helper.md": "---\nskills: [mine, theirs]\n---\n", "mine/skills/mine/SKILL.md": "m", "theirs/skills/theirs/SKILL.md": "t"})
+	b, _ := json.Marshal(map[string]any{"plugins": map[string]any{
+		"mine@m":   []any{map[string]string{"scope": "user", "installPath": filepath.Join(home, "mine")}},
+		"theirs@m": []any{map[string]string{"scope": "local", "projectPath": filepath.Join(home, "work"), "installPath": filepath.Join(home, "theirs")}},
+	}})
+	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": string(b)})
+	s := rules(root, nil, home, Live{Dir: filepath.Join(home, ".crew")})
+	if n := s.byID[filepath.Join(root, ".claude", "agents", "helper.md")]; n == nil || n.Warn != "скилл theirs не найден" {
+		t.Errorf("a role with a skill of another folder's plugin: %+v", n)
+	}
+}

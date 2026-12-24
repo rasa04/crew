@@ -705,11 +705,14 @@ func installed(root, claude string) map[string]skill {
 		}
 	}
 	inst := parsed[struct {
-		Plugins map[string][]struct{ InstallPath string }
+		Plugins map[string][]struct{ ProjectPath, InstallPath string }
 	}](filepath.Join(claude, "plugins", "installed_plugins.json"))
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		plugin, market, _ := strings.Cut(key, "@")
 		for _, i := range inst.Plugins[key] {
+			if i.ProjectPath != "" && resolved(i.ProjectPath) != root { // another folder's
+				continue
+			}
 			at := resolved(i.InstallPath) // a cache: where it is linked from says nothing
 			put(plugin, filepath.Join(at, "SKILL.md"), market)
 			put(plugin+":"+plugin, filepath.Join(at, "SKILL.md"), market)
