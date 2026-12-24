@@ -608,6 +608,30 @@ for (const width of [1300, 390]) test('the search goes on through a thread, its 
   assert.equal(await page.locator('#threadPane').isVisible(), width > 1100); // on a phone it would lie over the find
 });
 
+// The page's own copy of the rights kept what was refused, and the next click on any other rule sent it along.
+test('a right the daemon refused does not go with the next one', async t => {
+  const {d, page, until, go} = await crew(t), got = {card: {}, lease: {stand: ['builder']}, skill: {}}, asked = () => d.sent.filter(x => x.path === '/api/rights').map(x => x.body);
+  d.on['/api/flow'] = () => ({track: [{step: 'ai', label: {en: 'Audit'}}], pipeline: [], plugins: [{name: 'p', roles: ['auditor'], words: [], resources: [], skills: [], settings: []}], card: []});
+  d.on['/api/rights'] = () => got;
+  await page.reload();
+  await page.getByText('first words').waitFor();
+  await go('-/settings');
+  await page.locator('.setTabs button[data-k=rights]').click();
+  const add = page.locator('#settingsPage .rrow').filter({has: page.getByPlaceholder('resource')});
+  await add.getByPlaceholder('resource').fill('printer');
+  await add.locator('.rchip').first().click();
+  d.on['/api/rights'] = () => [500, {error: 'disk is full'}];
+  await add.locator('.addBtn').click();
+  await until(() => page.evaluate(() => $('#err').textContent === 'disk is full'), 'refused');
+  await page.locator('#settingsPage .sdrop:not(.none)').first().click();
+  await page.locator('button.go').getByText('Remove').click();
+  await until(() => asked().length === 2, 'the drop asked');
+  d.on['/api/rights'] = () => got;
+  await page.locator('#settingsPage .rchip').first().click();
+  await until(() => asked().length === 3, 'the next right');
+  assert.deepEqual(asked()[2], {card: {ai: ['auditor']}, lease: {stand: ['builder']}, skill: {}});
+});
+
 // A message out of sight stands as a guess at its height: the way to a find ran by the guesses and ended off the screen.
 test('a jump to a find lands on it', async t => {
   const {d, page, until, go} = await crew(t, {reducedMotion: 'no-preference'});

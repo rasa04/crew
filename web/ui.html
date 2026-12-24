@@ -7167,18 +7167,22 @@ function rightsCards(got, of) {
   };
   const free = (map, title, ph) => {
     const key = el('input'), draft = new Set(), add = el('button', 'addBtn', icon('plus'), el('span', '', T.rightAdd));
+    const set = async (k, who) => { // refused, it is not left to go with the next click on another rule
+      const was = map[k];
+      map[k] = who;
+      if (await save()) redraw(); else map[k] = was;
+    };
     key.placeholder = ph;
     key.setAttribute('aria-label', ph);
     add.type = 'button';
     add.onclick = async () => {
       const k = key.value.trim();
       if (!k || !draft.size) return key.focus();
-      map[k] = roles.filter(w => draft.has(w));
-      if (await save()) redraw();
+      set(k, roles.filter(w => draft.has(w)));
     };
     key.onkeydown = e => { if (e.key === 'Enter') add.click(); };
     return el('section', 'scard', el('div', 'shead', el('h3', '', title)), ...Object.keys(map).filter(k => !claimed.has(k)).sort().map(k => {
-      const drop = btn('sdrop', '×', `${T.dropRec}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropRec, async () => { delete map[k]; if (await save()) redraw(); }));
+      const drop = btn('sdrop', '×', `${T.dropRec}: ${k}`, () => sure(drop, T.dropQ(k), null, T.dropRec, () => set(k)));
       return row(map, k, el('code', '', k), drop);
     }), el('div', 'rrow', el('div', 'rname', key), el('div', 'chips', ...roles.map(w => chip(w, false, c => { const on = !draft.has(w); on ? draft.add(w) : draft.delete(w); mark(c, on); }))), add));
   };
