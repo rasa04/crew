@@ -2013,6 +2013,8 @@ body { padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 nav { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
 #composer { padding-bottom: max(18px, env(safe-area-inset-bottom)); }
 aside { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+#viewer .vbar { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); }
+#toolsBox { width: min(920px, 100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
 @media (max-width: 1100px) { /* over the page's own padding: a phone on its side */
   aside { padding-right: max(14px, env(safe-area-inset-right)); }
   #threadPane { padding-right: env(safe-area-inset-right); } #threadForm { right: calc(12px + env(safe-area-inset-right)); }

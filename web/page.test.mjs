@@ -855,6 +855,21 @@ test('on a phone on its side a thread and the panel keep clear of the notch', as
   assert.ok(await page.evaluate(() => Math.max($('#threadForm').getBoundingClientRect().right, $('#threadLog').getBoundingClientRect().right)) <= 844 - 47);
 });
 
+test('on a phone on its side the opened picture and the tools of a role keep their crosses clear of the notch', async t => {
+  if (ENGINE !== 'chromium') return t.skip('a notch is made by CDP, which is Chromium alone');
+  const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', {insets: {left: 47, right: 47, top: 0, bottom: 21}});
+  await page.setViewportSize({width: 844, height: 390});
+  const sides = s => page.evaluate(s => { const r = $(s).getBoundingClientRect(); return r.left >= 47 && r.right <= innerWidth - 47; }, s);
+  await page.evaluate(() => toolsBox.showPopover());
+  assert.ok(await sides('#toolsBox'));
+  await page.evaluate(() => toolsBox.hidePopover());
+  d.say('one', 'ann', 'msg', {text: 'look', files: [{sha: 'a'.repeat(64), name: 'x.png', size: 9, type: 'image/png'}]});
+  await page.route(/\/api\/blob\//, r => r.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="60"/>'}));
+  await page.locator('#log a.pic').click();
+  assert.ok(await sides('#viewer .vbar'));
+});
+
 // A search the network cut read «nothing found».
 test('a search that failed says why, not that nothing is found', async t => {
   const {d, page, until} = await crew(t);
