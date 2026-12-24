@@ -3072,7 +3072,7 @@ function answerControls(a, field = true) {
 const favicon = $('link[rel=icon]'), ICON = favicon.getAttribute('href');
 function renderInbox() {
   const n = inbox.length + Object.keys(asking).length; // a prompt in a session's window waits on this human too
-  document.title = n ? `Crew (${n})` : 'Crew';
+  if (!SHARED) document.title = n ? `Crew (${n})` : 'Crew'; // a link's is its room's (renderInfo)
   const badge = `<circle cx='45' cy='19' r='19' fill='#e5484d' stroke='#1f1c28' stroke-width='4'/><text x='45' y='${n > 9 ? 27 : 29}' font-family='system-ui,sans-serif' font-size='${n > 9 ? 21 : 28}' font-weight='700' fill='#fff' text-anchor='middle'>${n > 9 ? '9+' : n}</text>`;
   const href = n ? ICON.replace(/%3C\/svg%3E$/, encodeURIComponent(badge) + '%3C/svg%3E') : ICON;
   if (favicon.getAttribute('href') !== href) favicon.setAttribute('href', href);
@@ -5089,6 +5089,7 @@ function renderInfo(st) {
   const t = topic ? el('span', 'htopic', topic) : null;
   if (a) $('#title').replaceChildren(a, t || '');
   else $('#title').replaceChildren(topic || room);
+  if (SHARED) document.title = (NUMBER.test(room) && topic || room) + ' · Crew';
   // The human's own bridge listens everywhere: only agents and loops count.
   const counted = st.card.step ? folks : st.members; // a pipeline room counts the people it shows
   $('#sub').replaceChildren(el('span', '', T.people_n(counted.length, counted.filter(m => m.listening && m.kind !== 'human').length)));
@@ -8753,7 +8754,6 @@ api('/api/whoami').then(w => {
     room = TREE && pathRoom() || w.room; // a folder link opens where its reader last was
     document.body.classList.add('shared');
     document.body.classList.toggle('tree', TREE);
-    document.title = w.room + ' · Crew';
   } else {
     [me, myNames, myAgents] = [w.name, w.names || [], w.agents || []];
     try { const typed = sessionStorage.getItem('crew.typed'); if (typed) { mainBox.text.value = typed; ready(mainBox); sessionStorage.removeItem('crew.typed'); } } catch {}

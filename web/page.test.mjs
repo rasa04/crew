@@ -2100,3 +2100,14 @@ test('a tab out of sight counts a permission prompt that comes, and one answered
   await hide(page, false);
   await until(() => asks.some(q => !q.includes('away')), 'looked at, it says so');
 });
+
+test('the tab of a read-only link is called by its room', async t => {
+  const {d, page, until} = await crew(t);
+  d.on['/api/whoami'] = () => ({name: 'me', room: 'ae6d99562ec3', shared: true, ui: '1'});
+  d.rooms = {ae6d99562ec3: d.rooms.one};
+  d.cards = {ae6d99562ec3: {topic: 'Landing'}};
+  await page.goto(d.url + '/s/token');
+  await page.locator('#log').getByText('first words').waitFor();
+  await until(() => d.seen.some(x => x.includes('/s/token/api/busy')), 'who works, read');
+  await until(async () => await page.title() === 'Landing · Crew', 'the room in the title');
+});
