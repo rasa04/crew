@@ -53,6 +53,33 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 			t.Errorf("%s got in", what)
 		}
 	}
+	// An author's entries run on one from another: one left out, or put in another's place, is not taken for the next.
+	prev := ""
+	put := func(seq uint64, prev, text string) (string, error) {
+		line, id, err := journal.Sign(journal.Entry{V: 1, Room: roomA.ID, Author: hex.EncodeToString(pub), Seq: seq, Prev: prev, Lamport: seq, TS: time.Now().UnixMilli(), Kind: "msg", Body: json.RawMessage(`{"text":"` + text + `"}`)}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = b.Ingest([][]byte{bytes.TrimSpace(line)}, "peer")
+		return id, err
+	}
+	for _, x := range []struct {
+		what, prev string
+		seq        uint64
+		ok         bool
+	}{{"the first", "", 1, true}, {"one with the second left out", "=", 3, false}, {"a second after another first", strings.Repeat("0", 64), 2, false},
+		{"a second after none", "", 2, false}, {"the second", "=", 2, true}, {"another second", "=", 2, false}} {
+		if x.prev == "=" {
+			x.prev = prev
+		}
+		id, err := put(x.seq, x.prev, x.what)
+		if (err == nil) != x.ok {
+			t.Errorf("%s: %v", x.what, err)
+		}
+		if x.ok && x.seq == 1 {
+			prev = id
+		}
+	}
 	if d, _ := os.ReadDir(filepath.Join(b.dir, "rooms")); len(d) > 1 || len(d) == 1 && d[0].Name() != roomA.ID {
 		t.Errorf("what was refused left folders: %v", d)
 	}
@@ -67,7 +94,7 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 		t.Fatalf("ingested %d, then %d duplicates", n, again)
 	}
 	st, err := b.RoomState("r1", 10)
-	if err != nil || len(st.Entries) != 2 {
+	if err != nil || len(st.Entries) != 4 { // the two of a's and the two that ran on
 		t.Fatalf("b sees %v, %v", st, err)
 	}
 	if a.fold.Room("r1").ID != b.fold.Room("r1").ID || a.fold.Room("r1").ID != journal.RoomID("r1") {
@@ -1177,8 +1204,19 @@ func TestGuestLooksLikeNoOneHere(t *testing.T) {
 			t.Errorf("a guest let in as %s", n)
 		}
 	}
+	h.Join("karpbot")
+	for what, k := range map[string][4]string{"a name that is none": {"b ob", key("b"), "bobbot", key("c")}, "an agent's": {"bob", key("b"), "bob\nbot", key("c")},
+		"a key cut short": {"bob", key("b")[:62], "bobbot", key("c")}, "a key that is a path": {"bob", key("b"), "bobbot", "../" + key("c")[3:]}, "one key for both": {"bob", key("b"), "bobbot", key("b")},
+		"this person's own key and name": {h.fold.Owner.Name, h.fold.Owner.Pub, "bobbot", key("c")}, "an own agent's key": {"bob", key("b"), "karpbot", h.fold.Idents["karpbot"].Pub}} {
+		if err := h.Admit("r", k[0], k[1], k[2], k[3]); err == nil {
+			t.Errorf("let in with %s", what)
+		}
+	}
 	if err := h.Admit("r", "bob", key("b"), "bobbot", key("c")); err != nil {
 		t.Fatal(err)
+	}
+	if err := h.Admit("r", "rob", key("b"), "robot", key("d")); err == nil {
+		t.Error("a guest came again under another name")
 	}
 	if err := h.Admit("r", "carol", key("d"), "bobbot", key("c")); err == nil {
 		t.Error("another guest took bob's agent for theirs")

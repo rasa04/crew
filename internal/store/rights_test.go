@@ -271,6 +271,11 @@ func TestRightsArrivingLaterJudgeFromTheirDate(t *testing.T) {
 	if _, err := tryPost(a, "settings-1", "T-1", "card", fold.CardBody{Fields: map[string]string{"ai": "now"}}); err == nil || !strings.Contains(err.Error(), "@auditor") {
 		t.Errorf("a write after them: %v", err)
 	}
+	// Rights of a device whose clock runs ahead are not in force here until then, and are not kept as the newest.
+	late := fold.RightsVersion{Rights: fold.Rights{}, At: time.Now().Add(2 * entrySkew).UnixMilli()}
+	if err := a.MergeRights([]fold.RightsVersion{late}); err != nil || len(fold.RightsVersions(a.dir)) != 1 {
+		t.Errorf("rights dated ahead of this clock: %v, %d versions kept", err, len(fold.RightsVersions(a.dir)))
+	}
 }
 
 // A room's card holds a few fields of its own beyond those Crew and the flows know; changing or clearing one is free.
