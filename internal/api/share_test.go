@@ -82,9 +82,11 @@ func TestShareLinkShowsItsRoomsPeople(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, name := blob.File(pic[0].Sha, pic[0].Name), "Внутри"
+	file, name, other := blob.File(pic[0].Sha, pic[0].Name), "Внутри", "Снаружи"
 	fold.SetPerson(c.Dir, "inside", &file, &name, nil, nil)
-	fold.SetPerson(c.Dir, "outside", nil, &name, nil, nil)
+	if _, err := fold.SetPerson(c.Dir, "outside", nil, &other, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	base := shareLink(t, d, c, "open")
 	get := func(path string) (int, string) { return httpGet(t, base+path) }
 	if _, body := get("/api/busy"); !strings.Contains(body, `"inside"`) || strings.Contains(body, "outside") {
@@ -211,6 +213,9 @@ func TestShareLinkWithoutHistory(t *testing.T) {
 	}
 	d.Store.Join("asker")
 	ask, _ := c.Write("asker", "open", "ask", fold.AskBody{Text: "asked before?"})
+	if _, err := c.Write("asker", "open", "ask", fold.AskBody{Text: "open since before?"}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(5 * time.Millisecond) // the link starts a millisecond after what came before it
 	var out struct{ Urls []string }
 	if err := c.Post("/api/share", map[string]any{"room": "open", "noHistory": true}, &out); err != nil || len(out.Urls) == 0 {
