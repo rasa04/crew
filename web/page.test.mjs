@@ -831,6 +831,23 @@ test('what Tab reaches in the feed is in sight, not under the questions', async 
   assert.deepEqual(covered, []);
 });
 
+test('what Tab reaches at the feed\'s side is not under the folded box, nor under the arrow to the newest', async t => {
+  const {d, page} = await crew(t);
+  for (let i = 0; i < 30; i++) d.say('one', i % 2 ? 'ann' : 'bob', 'msg', {text: `words ${i} ` + 'and more of them '.repeat(12)});
+  await page.locator('#log').getByText('words 29').waitFor();
+  await page.evaluate(() => { document.activeElement.blur(); log.scrollTop = 0; log.querySelector('li.msg .copy').focus({preventScroll: true}); });
+  const covered = [];
+  let seen = 0;
+  for (let i = 0; i < 60; i++) {
+    await page.keyboard.press(ENGINE === 'webkit' ? 'Alt+Tab' : 'Tab'); // Safari's own Tab stops at fields alone
+    const [on, under] = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [log.contains(e), log.contains(e) && t && !log.contains(t) && (t.closest('[id]').id + ' over ' + e.closest('li').innerText.slice(0, 20))]; });
+    seen += on;
+    if (under) covered.push(under);
+  }
+  assert.deepEqual(covered, []);
+  assert.ok(seen > 50, 'in the feed ' + seen);
+});
+
 test('on a phone with large letters the switch of a link stands clear of its hours', async t => {
   const {d, page} = await crew(t);
   await page.setViewportSize({width: 360, height: 700});
