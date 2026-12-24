@@ -2159,6 +2159,38 @@ func TestStaleAgents(t *testing.T) {
 	}
 }
 
+// The daemon removes by itself the agents idle for days: never the orchestrator, a loop, one a room is led by, or one
+// that was let into a room or read its mail since. A room put away is led by no one.
+func TestStaleSparesWhoIsAtWork(t *testing.T) {
+	s := openTest(t, t.TempDir())
+	idle := []string{Orchestrator, "archived", "invited", "leads", "reads", "removed"}
+	for _, n := range idle {
+		s.Join(n)
+		mustPost(t, s, n, "r", "msg", fold.MsgBody{Text: "hi"})
+	}
+	s.join("lp", "loop")
+	mustPost(t, s, "lp", "r", "msg", fold.MsgBody{Text: "report"})
+	for room, n := range map[string]string{"done": "archived", "open": "leads"} {
+		mustPost(t, s, "", room, "card", fold.CardBody{Fields: map[string]string{"responsible": n}})
+	}
+	mustPost(t, s, "", "done", "archive", fold.MuteBody{On: true})
+	at := time.Now().Add(4 * 24 * time.Hour)
+	s.now = func() time.Time { return at }
+	if err := s.Drop("removed"); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, s, "", "new", "msg", fold.MsgBody{Text: "a room of its own"})
+	s.mu.Lock()
+	if _, err := s.append(s.fold.Room("new"), s.fold.Owner, "member", fold.MemberBody{Pub: s.fold.Idents["invited"].Pub, Name: "invited", Kind: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Unlock()
+	s.Heard(Filter{For: "reads"}, s.Pos())
+	if got := s.Stale(72 * time.Hour); !slices.Equal(got, []string{"archived"}) {
+		t.Fatalf("stale: %v", got)
+	}
+}
+
 // A room opened by its title alone has a hidden id for a name: words and reads by the title reach it.
 func TestRoomByTitle(t *testing.T) {
 	s := openTest(t, t.TempDir())
