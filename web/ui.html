@@ -3079,7 +3079,7 @@ function renderInbox() {
   takeNotices().catch(() => {});
 }
 // takeNotices: what was answered elsewhere waits no more: its notification goes from this device, once a page is open here.
-let noticesKey = '';
+let noticesKey = null; // what waited when they were last looked over; '': nothing did
 async function takeNotices() {
   if (SHARED || !roomsDrawn || !busyKey) return; // the questions and the prompts, both read
   const waits = new Set(inbox.map(a => 'ask:' + a.id)), key = [...waits, ...Object.keys(asking)].join();

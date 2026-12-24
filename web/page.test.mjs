@@ -2232,4 +2232,8 @@ test('what was answered elsewhere is gone from this device\'s notifications once
   d.say('two', 'me', 'answer', {ask: ask.id, text: 'yes'}); // answered on another device while this page stands
   await until(async () => (await shown()).length < 3, 'the rest');
   assert.deepEqual(await shown(), ['msg:1', 'on']);
+  await page.evaluate(() => { sessionStorage.shown = JSON.stringify(['ask:last', 'msg:1']); });
+  await page.reload(); // nothing at all waits by the time the page opens
+  await until(async () => (await shown()).length < 2, 'the last one answered');
+  assert.deepEqual(await shown(), ['msg:1']);
 });
