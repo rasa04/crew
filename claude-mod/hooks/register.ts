@@ -138,7 +138,6 @@ type Mod = {
   // Subagents a fresh one took over from (afresh): never handed events again.
   // Kept in memory: after a reload the newest under the name is the successor anyway.
   retired: Set<string>
-  compacting: Set<string> // agent ids whose human asked them compacted, till their successor is up
   savedIn?: string // the session folder the names were last saved in (saveNames)
   cut: Map<string, number[]> // agent id → when this mod stopped it for an urgent message (pinch): the notices of these stops are no news
   freshAt: Map<string, number> // name -> when a successor last took over under it (FRESH_GAP_MS)
@@ -550,9 +549,9 @@ function inTurn<T>(turns: Map<string, Promise<unknown>>, name: string, act: () =
 export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+: \/compact\s*(?:\(thread #\w+\)\s*)?$/.exec(line)?.[1]
 
 // compactAgent: the session's own name compacts its conversation, as /compact does; a subagent's successor starts
-// from its journal once its turn is over, however long, as when its context runs full. One successor for one agent: a
-// second ask while the first waits adds nothing, and the check and the start go in the name's turn, after its events,
-// which may have woken the agent again or started its successor meanwhile.
+// from its journal once its turn is over, however long, as when its context runs full. One successor for one agent,
+// however often asked: the check and the start go in the name's turn, after its events, which may have woken the agent
+// again or started its successor meanwhile.
 // What did not come of it is thrown: the page that asked shows nothing.
 async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (name === m.self) {
@@ -562,20 +561,14 @@ async function compactAgent($: EngineInterface, m: Mod, name: string) {
   }
   const s = await subagent($, m, name)
   if (s === undefined) throw new Error('no agent runs under that name here')
-  if (m.compacting.has(s.id)) return
-  m.compacting.add(s.id)
-  try {
-    for (let done = false; !done;) {
-      while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
-      done = await inTurn(m.turns, name, async () => {
-        const list = await $.agent.list()
-        if (atWork(list, s.id)) return false
-        if (!m.retired.has(s.id) && !await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')) throw new Error('no successor of it would start')
-        return true
-      })
-    }
-  } finally {
-    m.compacting.delete(s.id)
+  for (let done = false; !done;) {
+    while (atWork(await $.agent.list(), s.id)) await $.clock.sleep(5_000)
+    done = await inTurn(m.turns, name, async () => {
+      const list = await $.agent.list()
+      if (atWork(list, s.id)) return false
+      if (!m.retired.has(s.id) && !await afresh($, m, name, s.id, list.find(x => x.id === s.id)?.type, [], 'asked')) throw new Error('no successor of it would start')
+      return true
+    })
   }
 }
 
@@ -1130,7 +1123,7 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), compacting: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), delivered: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), reports: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], flushed: Promise.resolve(), turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
