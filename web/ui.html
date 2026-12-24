@@ -8455,6 +8455,7 @@ document.addEventListener('keydown', e => {
 });
 function route() {
   if (SHARED && !TREE) return;
+  for (const ta of document.querySelectorAll('#card textarea')) ta.onblur(); // a card field open is saved: Safari and Firefox take it out of the page with no word to it
   closeThread();
   for (const b of document.querySelectorAll(':popover-open')) b.hidePopover(); // a question or a menu of the room left acts on the one open
   const left = room;

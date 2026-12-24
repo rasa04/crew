@@ -111,6 +111,8 @@ test('the page opens a room', async t => {
 // The room's card edited in the docs, then another room picked: what was typed is the first room's.
 test('a card field left for another room is written into its own', async t => {
   const {d, page, until, posts, go} = await crew(t);
+  await go('two', 'second words'); // looked at before, it takes the first one's place at once
+  await go('one', 'first words');
   d.cards.one = {note: 'old'};
   d.event({room: 'one'});
   await page.evaluate(() => setView('docs'));
@@ -122,7 +124,7 @@ test('a card field left for another room is written into its own', async t => {
 });
 
 test('a card field the daemon refused stays typed', async t => {
-  const {d, page, until} = await crew(t);
+  const {d, page, until, posts, go} = await crew(t);
   d.cards.one = {note: 'old'};
   d.event({room: 'one'});
   await page.evaluate(() => setView('docs'));
@@ -134,6 +136,9 @@ test('a card field the daemon refused stays typed', async t => {
   d.event({room: 'one'}); // nor does the next event wipe it
   await until(() => d.seen.filter(x => x.includes('/api/room?')).length > 2, 'the room read again');
   assert.equal(await page.locator('#card textarea').inputValue(), 'a long note');
+  delete d.on['/api/post'];
+  await go('two', 'second words'); // the field is not the one in hand, so leaving its room says nothing to it: the page does
+  await until(() => posts().filter(p => p.room === 'one' && p.body.fields.note === 'a long note').length === 2, 'saved on the way out');
 });
 
 const file = {name: 'log.txt', mimeType: 'text/plain', buffer: Buffer.from('abc')};
