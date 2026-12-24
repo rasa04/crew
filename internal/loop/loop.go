@@ -64,6 +64,8 @@ type Loop struct {
 	ErrAt   int64         `json:"err_at,omitempty"` // failing since, unix ms
 	Ran     int64         `json:"ran,omitempty"`    // unix ms; its minus while a run a restart cut is owed: due at once, and what was said since is heard
 	Idle    int           `json:"idle,omitempty"`   // runs in a row that changed nothing
+	// Unsaid: its word the room did not take (a full disk), as a command prints it, "~ " when it wakes nobody.
+	Unsaid string `json:"unsaid,omitempty"`
 	// Offline: the host it holds for, unreachable now: in a listing, never
 	// kept. Its next run is when the host answers, not at its pace.
 	Offline string `json:"offline,omitempty"`
@@ -98,6 +100,11 @@ func (lp Loop) Pace() time.Duration {
 	return d
 }
 
+// due: how long until its next run, or its end.
+func (lp Loop) due() time.Duration {
+	return min(time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())), lp.Pace(), time.Until(time.UnixMilli(lp.Ends)))
+}
+
 // leftRunning: a daemon that died left the loop's run at work. Another process
 // may have its number by now, but started at another time. Past its timeout,
 // nobody cuts it: the loop waits no longer.
@@ -116,6 +123,7 @@ type loopRun struct {
 	stop    context.CancelCauseFunc
 	gone    chan struct{} // closed once it no longer runs
 	offline string        // the host its command last found unreachable; written under Loops.mu, List reads it
+	refused string        // why the room did not take its word, while it does not; as offline
 	answers string        // the host that came back, till its command runs well
 	owed    bool          // a look asked for as the daemon went down, not taken by then
 	began   int64         // when it was launched here, unix ms
@@ -272,7 +280,7 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 		}
 		// A daemon started again keeps the loop's pace: what is not due yet waits
 		// its turn, what is overdue runs now, one after another.
-		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran <= 0, wait: min(time.Until(time.UnixMilli(lp.Ran).Add(lp.Pace())), lp.Pace(), time.Until(time.UnixMilli(lp.Ends)))}
+		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran <= 0, wait: lp.due()}
 		if lr.wait <= 0 {
 			lr.wait, late = late, late+apart
 		}
@@ -344,7 +352,7 @@ func (l *Loops) Start(lp Loop) (Loop, error) {
 	// the same report is not news. The rest of its state starts afresh,
 	// whatever the request held.
 	lp.Task, lp.Ends, lp.Max, lp.Last = v.ID, time.Now().Add(lp.Max).UnixMilli(), 0, l.s.LastSaid(lp.Room, lp.Name, report)
-	lp.Err, lp.ErrAt, lp.Ran, lp.Idle, lp.Offline, lp.Pid = "", 0, 0, 0, "", 0
+	lp.Err, lp.ErrAt, lp.Ran, lp.Idle, lp.Unsaid, lp.Offline, lp.Pid = "", 0, 0, 0, "", "", 0
 	l.launch(&loopRun{Loop: lp, until: re})
 	l.save()
 	return lp, nil
@@ -397,6 +405,9 @@ func (l *Loops) List() []Loop {
 	for _, lr := range l.m {
 		lp := lr.Loop
 		lp.Ran, lp.Offline, lp.Pid, lp.PidAt = max(lp.Ran, -lp.Ran), lr.offline, 0, 0
+		if lr.refused != "" { // nobody hears it from the loop itself
+			lp.Err = "Комната не берёт отчёт: " + lr.refused
+		}
 		out = append(out, lp)
 	}
 	return out
@@ -462,8 +473,36 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		hear(v, true)
 	}
 	wait := lr.wait
-	if asked || stopped != nil {
+	if asked || stopped != nil || lr.Unsaid != "" {
 		wait = 0
+	}
+	next := func() time.Duration {
+		l.mu.Lock() // Repoint may write it meanwhile
+		defer l.mu.Unlock()
+		return lr.due()
+	}
+	say := func() bool {
+		l.mu.Lock()
+		lp := lr.Loop
+		l.mu.Unlock()
+		text, quiet := strings.CutPrefix(lp.Unsaid, "~ ")
+		if quiet {
+			lp.To = nil
+		}
+		_, err := l.post(lp, "msg", fold.MsgBody{Text: text, To: lp.To})
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		switch {
+		case err == nil:
+			lr.Unsaid, lr.refused = "", ""
+		case err.Error() == lr.refused: // logged
+			return false
+		default:
+			lr.refused = err.Error()
+			log.Printf("loop %s: %v", lr.Name, err)
+		}
+		l.save()
+		return err == nil
 	}
 	for {
 		// A timer's clock stands still while the machine sleeps, the wall's goes
@@ -506,6 +545,21 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 				l.mu.Unlock()
 			}
 			return
+		}
+		// What the room did not take is said before the command runs again: one
+		// that keeps what it saw would not say it twice.
+		if said := strings.TrimPrefix(lr.Unsaid, "~ "); said != "" {
+			if !say() {
+				if time.Since(time.UnixMilli(lr.Ends)) < 24*time.Hour {
+					wait = l.hold
+					continue
+				}
+			} else if report(said) && lr.until != nil && lr.until.MatchString(said) {
+				l.finish(lr, "completed", FirstLine(said))
+				return
+			} else if wait = next(); wait > 0 && !asked {
+				continue
+			}
 		}
 		if time.Now().UnixMilli() >= lr.Ends {
 			why := "time is up"
@@ -587,7 +641,7 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 		out = strings.TrimSpace(out)
 		said := "" // what the room hears
 		l.mu.Lock()
-		was, back := lr.Loop, !failed && lr.Err != ""
+		back := !failed && lr.Err != ""
 		switch {
 		case failed: // Last (CREW_LAST) stays the last report
 			// A blip — a restart, a slow answer — is nobody's news: an error is
@@ -622,28 +676,23 @@ func (l *Loops) run(ctx context.Context, lr *loopRun, sb *store.Sub, missed []st
 			lr.Idle++
 		}
 		lr.Ran = time.Now().UnixMilli()
-		next := lr.Pace()
-		cur = lr.Loop // under the lock: Repoint writes it meanwhile
+		if said == "" {
+			l.save()
+		} else if lr.Unsaid = said; to == nil {
+			lr.Unsaid = "~ " + said
+		}
 		l.mu.Unlock()
 		// Said first, kept as said after: cut between the two, the daemon says
-		// it once more, not never. What the room did not take is said next time.
-		var unsaid error
-		if said != "" {
-			if _, unsaid = l.post(cur, "msg", fold.MsgBody{Text: said, To: to}); unsaid != nil {
-				log.Printf("loop %s: %v", lr.Name, unsaid)
-			}
+		// it once more, not never.
+		if said != "" && !say() {
+			wait = l.hold
+			continue
 		}
-		l.mu.Lock()
-		if unsaid != nil {
-			lr.Last, lr.Err, lr.ErrAt = was.Last, was.Err, cmp.Or(was.ErrAt, lr.ErrAt)
-		}
-		l.save()
-		l.mu.Unlock()
-		if !failed && unsaid == nil && lr.until != nil && lr.until.MatchString(out) {
+		if !failed && lr.until != nil && lr.until.MatchString(out) {
 			l.finish(lr, "completed", FirstLine(out))
 			return
 		}
-		wait = min(next, time.Until(time.UnixMilli(cur.Ends))) // a backoff pause ends with --max
+		wait = next() // a backoff pause ends with --max
 		if asked {
 			wait = 0
 		}

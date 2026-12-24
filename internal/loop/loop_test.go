@@ -924,6 +924,64 @@ func TestLoopSaysWhatTheRoomDidNotTake(t *testing.T) {
 	waitGone(t, l)
 }
 
+// A watcher keeps what it saw and says it once: its report, not taken by the room, is the loop's to say, over a
+// restart of the daemon too, to whom it was, and the loop ends on it.
+func TestLoopSaysWhatItsWatcherWillNotSayAgain(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, 0)
+	ctx, down := context.WithCancel(t.Context())
+	l, err := open(t, ctx, s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.hold = 20 * time.Millisecond
+	news := filepath.Join(t.TempDir(), "news")
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Until: "^Тикет закрыт", Cmd: []string{"sh", "-c", "[ -e " + news + " ] || exit 0; cat " + news + "; rm " + news}}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the first run", func() bool { return l.List()[0].Ran > 0 })
+	feed := filepath.Join(dir, "rooms", journal.RoomID("r"), s.PubOf("ci")+".jsonl")
+	look := func(says string) { // while the room takes nothing of the loop's
+		t.Helper()
+		if err := os.Chmod(feed, 0o400); err != nil {
+			t.Fatal(err)
+		}
+		was := l.List()[0].Ran
+		os.WriteFile(news, []byte(says), 0o600)
+		storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+		storetest.Eventually(t, "a run, and what came of it", func() bool {
+			lp := l.List()[0]
+			return lp.Ran > was && strings.HasPrefix(lp.Err, "Комната не берёт отчёт: ")
+		})
+	}
+	look("Конвейер упал\n")
+	os.Chmod(feed, 0o600)
+	if got := nextText(t, sb); got != "Конвейер упал" { // no look asked for, no turn of the loop's come
+		t.Fatalf("said %q", got)
+	}
+	storetest.Eventually(t, "the loop to be well again", func() bool { return l.List()[0].Err == "" })
+	look("Тикет закрыт\n")
+	down()
+	l.Wait(5 * time.Second)
+	if l, err = open(t, t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond) // tried again, and refused again
+	os.Chmod(feed, 0o600)
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "Тикет закрыт" {
+		t.Fatalf("after a restart said %q", got)
+	}
+	waitGone(t, l)
+	if task := loopTask(t, s); task.State != "completed" || task.Text != "Тикет закрыт" {
+		t.Fatalf("task %+v", task)
+	}
+}
+
 // "~ " with nothing after it (a command within it said nothing) is no news.
 func TestLoopQuietAndEmptyIsNothing(t *testing.T) {
 	dir := t.TempDir()
