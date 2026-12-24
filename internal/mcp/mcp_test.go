@@ -39,6 +39,10 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		if f, err := os.OpenFile(os.Getenv("MCP_TEST_STARTS"), os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o600); err == nil { // each build its process has been
+			fmt.Fprintln(f, os.Getpid())
+			f.Close()
+		}
 		if err := Run(platform.Home()); err != nil {
 			os.Exit(1)
 		}
@@ -172,6 +176,75 @@ func TestMCPGoesOverToANewBuild(t *testing.T) {
 	}
 	if !over() {
 		t.Fatal("it is the old build still")
+	}
+}
+
+// Two updates of crew in a row, as on a day of fixes: the second build takes over what the server holds now. What the
+// first take-over brought stays in the process's environment, and the build after it would begin from there: the request
+// answered then done again, a message sent twice, and the one at hand never answered.
+func TestMCPGoesOverToTheNextBuildToo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no exec in place")
+	}
+	d, c := startTest(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	exe, starts := filepath.Join(dir, "crew"), filepath.Join(dir, "starts")
+	build := func() { // this binary once more, put in place as an update puts it
+		if err := os.WriteFile(exe+".new", bin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(exe+".new", exe); err != nil {
+			t.Fatal(err)
+		}
+	}
+	build()
+	c.Post("/api/join", map[string]any{"name": "orchestrator", "session": os.Getpid()}, nil) // the server's session is this process
+	mcp := exec.Command(exe, "mcp")
+	mcp.Env = append(os.Environ(), "CREW_HOME="+d.Dir, "MCP_TEST_STARTS="+starts)
+	in, _ := mcp.StdinPipe()
+	out, _ := mcp.StdoutPipe()
+	if err := mcp.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer mcp.Wait()
+	defer in.Close()
+	builds := func() int { // how many the server's process has been
+		b, _ := os.ReadFile(starts)
+		return strings.Count("\n"+string(b), "\n"+strconv.Itoa(mcp.Process.Pid)+"\n")
+	}
+	replies := bufio.NewScanner(out)
+	call := func(tool, args string) {
+		t.Helper()
+		fmt.Fprintf(in, `{"jsonrpc":"2.0","id":%q,"method":"tools/call","params":{"name":%[1]q,"arguments":%s}}`+"\n", tool, args)
+		if !replies.Scan() || !strings.Contains(replies.Text(), fmt.Sprintf(`"id":%q`, tool)) {
+			t.Fatalf("%s: %q %v", tool, replies.Text(), replies.Err())
+		}
+	}
+	call("join", `{"name":"kay","rooms":["r"]}`)
+	build()
+	call("send", `{"room":"r","text":"once"}`)
+	if n := builds(); n != 2 {
+		t.Fatalf("after one update the server has been %d builds", n)
+	}
+	build()
+	call("rooms", `{}`)
+	if n := builds(); n != 3 {
+		t.Fatalf("after two updates the server has been %d builds", n)
+	}
+	st, err := d.Store.RoomState("r", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(slices.DeleteFunc(st.Entries, func(v store.View) bool { return v.Kind != "msg" })); n != 1 {
+		t.Fatalf("one send, and the room has it %d times", n)
 	}
 }
 
