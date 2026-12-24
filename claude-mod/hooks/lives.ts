@@ -22,7 +22,7 @@ function random(seed: number) {
 }
 
 // What people and agents write, and whether it must stop the agent it is addressed to: marked by hand.
-const HUMAN: [string, boolean][] = [['посмотри, когда будет время', false], ['стоп, не туда', true], ['срочно глянь лог', true], ['не срочно, можно завтра', false], ['я отменил ту сборку', false], ['останови сборку', true],
+const HUMAN: [string, boolean][] = [['посмотри, когда будет время', false], ['стоп, не туда', true], ['глянь лог срочно', true], ['не срочно, можно завтра', false], ['я отменил ту сборку', false], ['останови сборку', true],
   ['stop-host.sh падает', false], ['хватит, дальше сам', true], ['это на стопроцентно готово?', false], ['ок', false], ['как дела с задачей?', false], ['сделай ещё тест', false]]
 const AGENT: [string, boolean][] = [['стоп, стенд занят', true], ['e2e 310 останови: стенд чужой', true], ['прогнал всё, на сборку времени уже не хватит, завтра', false], ['отчёт: фича «отмена» готова, 12 тестов прошли, хватит ли этого, решать тебе', false],
   ['срочно: прод лежит', true], ['готово, смотри MR', false], ['стенд свободен', false], ['нашёл две ошибки, строки ниже', false]]
@@ -70,6 +70,9 @@ type Hook = { event: string; tool?: string; fn: (...a: any[]) => any; rescue?: (
 
 const said429 = (at: string) => `You've hit your 5-hour limit · resets ${at} (Asia/Tashkent)`
 
+// loaded: a load of the module, till over: what it had under way then is answered no more.
+const loaded = () => { let end!: () => void; const over = new Promise<void>(done => { end = done }); return { gone: false, over, end } }
+
 export async function live(life: Life, register: (on: any) => void, log?: (line: string) => void): Promise<Verdict> {
   const r = random(life.seed ^ 0x5eed)
   const RealDate = globalThis.Date, realTimeout = globalThis.setTimeout, RealMap = globalThis.Map, RealSet = globalThis.Set
@@ -115,6 +118,12 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     v.events++
     say(`say ${line}`)
     for (const c of [...conns]) if (names.includes(c.name)) c.push(e)
+    if (urgent) for (const n of names) if (n !== SELF) at(90 * SEC, () => judgeStop(e, n))
+  }
+  // The judge of stops: an urgent message reaches an agent at work at once, whatever command it is in.
+  function judgeStop(e: Event, name: string) {
+    if (e.read.has(name) || e.left.has(name) || !known.has(name) || !up || Math.max(upSince, loadedAt, limitTill, lagTill) > e.at) return
+    if (under(name).some(a => a.status === 'running' && a.born < e.at)) fault('stop', `${name}, at work, has not read the urgent e${e.n} in a minute and a half`)
   }
   const untold = (name: string) => log0.filter(e => e.to.includes(name) && e.pos > (known.get(name)?.heard ?? 0) && e.at >= (known.get(name)?.since ?? 0))
   function setUp(on: boolean) {
@@ -140,7 +149,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
 
   // Claude Code: the agents, the session's own loop, and the module's hooks.
   const agents: Agent[] = []
-  let sid = 'S1', files = new RealMap<string, string>(), limitTill = -1, load = 0, dead = { gone: false }, hooks: Hook[] = [], sizes: { size: number }[] = [], loadedAt = 0
+  let sid = 'S1', files = new RealMap<string, string>(), limitTill = -1, load = 0, dead = loaded(), hooks: Hook[] = [], sizes: { size: number }[] = [], loadedAt = 0
   const watches = new RealSet<{ kill: (code: number | null) => void }>()
   const stood = new RealMap<string, number>() // name → since when it works or rests, for the page's judge
   let starts = 0 // till when the process started again takes no command
@@ -151,7 +160,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     return wait
   }
   const longs = new RealMap<string, number>() // name → the length of its next command, when told
-  const main = { queue: [] as { text: string; in?: () => void }[], unread: [] as string[], busy: false, stopped: false, run: 0 }
+  const main = { queue: [] as { text: string; in?: () => void }[], unread: [] as string[], doing: [] as string[], busy: false, stopped: false, run: 0 }
   const limited = () => now < limitTill
   const resets = () => { const d = clockOf(START + limitTill + skew + 5 * HOUR), h = Number(d.slice(0, 2)); return `${h % 12 || 12}:${d.slice(3)}${h < 12 ? 'am' : 'pm'}` }
   const atWork = (a: Agent): boolean => a.status === 'running' || a.status === 'pending' || agents.some(x => x.parentId === a.id && atWork(x))
@@ -159,17 +168,19 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   const under = (name: string) => agents.filter(a => a.parentId === undefined && a.name === name)
 
   const dispatch = async (event: string, e: any, core: (e: any) => any): Promise<any> => {
-    const mine = hooks.filter(h => h.event === event && (h.tool === undefined || h.tool === e.tool)), $ = dead.gone ? undefined : api
+    const mine = hooks.filter(h => h.event === event && (h.tool === undefined || h.tool === e.tool)), $ = dead.gone ? undefined : api, me = dead
     const run = async (i: number, e: any): Promise<any> => {
       if (i === mine.length) return core(e)
-      let passed: Promise<any> | undefined
+      let passed: Promise<any> | undefined, done = false
       const next = (e2: any) => passed ??= run(i + 1, e2)
       try {
-        return await mine[i].fn($, e, next)
+        return await Promise.race([mine[i].fn($, e, next), me.over.then(() => done ? undefined : passed ?? next(e))]) // a hook gone with its module holds nothing up
       } catch (err) {
         if (mine[i].rescue !== undefined) return mine[i].rescue!($, e, next)
         say(`hook ${event} threw ${err}`)
         return passed ?? next(e) // the engine skips a hook that throws
+      } finally {
+        done = true
       }
     }
     return run(0, e)
@@ -303,7 +314,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       v.turns++
       const texts = main.unread.splice(0)
       for (const t of texts) read(SELF, 'main', t)
-      for (const t of texts) { await act(t); if (!mine()) return }
+      for (main.doing = texts; texts.length > 0; texts.shift()) { await act(texts[0]); if (!mine()) return }
       const long = longs.get(SELF) ?? 0
       longs.delete(SELF)
       if (long > 0) await wait(long)
@@ -358,7 +369,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       if (me.gone) return new Promise<T>(() => {})
       const got = await f(...a)
       ops++
-      return got
+      return me.gone ? new Promise<T>(() => {}) : got
     }
     const count = (verb: string) => { v.runs[verb] = (v.runs[verb] ?? 0) + 1 }
     return {
@@ -398,6 +409,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       prompt: {
         submit: (e: { text: string }) => {
           ops++
+          if (me.gone) return new Promise(() => {})
           if (main.stopped) return Promise.resolve({ drop: 'stopped' })
           say(`mod → session: ${e.text.replace(/\n/g, ' ⏎ ').slice(0, 240)}`)
           v.toMain += e.text.length
@@ -425,6 +437,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       process: {
         run: async (argv: string[], o: { timeoutMs?: number } = {}) => {
           ops++
+          if (me.gone) return new Promise<never>(() => {})
           count(argv[1])
           const out = await crew(argv.slice(1), o.timeoutMs ?? 30 * SEC).finally(() => { ops++ })
           return me.gone ? new Promise<never>(() => {}) : { exitCode: out === undefined ? 1 : 0, stdout: out ?? '', stderr: '' }
@@ -470,8 +483,8 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     }
     throw new Error(`crew ${verb}: the model does not know it`)
   }
-  // holds: name's reader has the event, read or before it, or the session has it to hand over.
-  const holds = (e: Event, name: string) => e.read.has(name) || e.told || [...main.unread, ...main.queue.map(q => q.text)].some(t => t.includes(` e${e.n}.`)) ||
+  // holds: name's reader has the event, read or before it, or left with its conversation; or the session has it to hand over.
+  const holds = (e: Event, name: string) => e.read.has(name) || e.left.has(name) || e.told || [...main.unread, ...main.queue.map(q => q.text)].some(t => t.includes(` e${e.n}.`)) ||
     agents.some(a => a.name === name && [...a.inbox, ...a.unread].some(t => t.includes(` e${e.n}.`))) || (e.all && name === SELF)
 
   // watch: `crew watch`: a line an event, after its position; what is not heard comes again on every new connection.
@@ -540,7 +553,8 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   // plug loads the module afresh, as a start of the session and /reload-plugins do.
   function plug() {
     dead.gone = true
-    dead = { gone: false }
+    dead.end()
+    dead = loaded()
     for (const w of [...watches]) w.kill(null)
     hooks = []
     sizes = []
@@ -577,9 +591,9 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   function judgePage() {
     for (const name of known.keys()) {
       const work = name === SELF ? main.busy || agents.some(a => a.parentId === undefined && a.type === 'Explore' && atWork(a)) : under(name).some(atWork)
+      if (name === SELF && agents.some(a => a.parentId === undefined && a.type !== 'Explore' && !known.has(a.name) && atWork(a))) { moved(SELF); continue } // one whose name left Crew: the session's or nobody's
       const since = Math.max(stood.get(name) ?? 0, upSince, loadedAt, known.get(name)!.since)
       if (now - since < 2 * MIN || !up || limited() || lagTill > now) continue
-      if (name === SELF && agents.some(a => a.parentId === undefined && a.type !== 'Explore' && !known.has(a.name) && atWork(a))) continue // one whose name left Crew: the session's or nobody's
       const on = (shown.get(name)?.until ?? 0) > now
       if (on !== work && !judged.has(name + work)) { judged.add(name + work); fault('page', `${name} ${work ? 'works' : 'rests'} for ${((now - since) / MIN).toFixed(0)} min and the page shows it ${on ? 'at work' : 'at rest'}`) }
     }
@@ -595,7 +609,9 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       case 'assign': main.stopped = false; return void enter(`put ${a.who} to work for ${a.n}`)
       case 'human': main.stopped = false; return void enter('how is it going?')
       case 'second': return void (known.has(a.who!) && !limited() && !main.stopped && spawn(a.who!, 'your task', a.n ?? 3))
-      case 'esc': main.stopped = true; main.run++; main.busy = false; return void dispatch('turn.complete', { reason: 'aborted' }, () => ({ text: '' }))
+      case 'esc': main.stopped = true; main.run++; main.busy = false
+        for (const t of main.doing.splice(0)) spill(t, SELF) // the person cut it as it was handing these over
+        return void dispatch('turn.complete', { reason: 'aborted' }, () => ({ text: '' }))
       case 'down': case 'mute': if (!up) return; mute = a.do === 'mute'; setUp(false); return void at(a.ms!, () => { setUp(true); mute = false })
       case 'watchdie': { const w = [...watches]; return w[r.int(w.length)]?.kill(1) }
       case 'lag': lagTill = now + a.ms!; return
@@ -645,7 +661,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     plug()
     void dispatch('session.start', { source: 'startup' }, () => ({}))
     at(SEC, () => { void (async () => { for (const n of [SELF, ...Array.from({ length: life.names }, (_, i) => `a${i + 1}`)]) await joinTool(n) })() })
-    for (const a of life.acts) at(5 * SEC + a.at, () => { void perform(a) })
+    for (const a of life.acts) if (5 * SEC + a.at < end) at(5 * SEC + a.at, () => { void perform(a) })
     at(MIN, judgePage)
     // The day over, all is well again and nothing more is said: what is still unread in two hours is lost.
     at(end, () => { say('-- the day is over'); setUp(true); lagTill = 0; if (main.stopped) { main.stopped = false; void enter('how is it going?') } })
