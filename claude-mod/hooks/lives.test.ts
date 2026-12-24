@@ -7,10 +7,17 @@ import { register } from './register'
 const test = (name: string, run: () => Promise<void>) => kit(name, { timeoutMs: 25_000 }, run)
 const faults = async (names: number, ...acts: [number, Omit<Act, 'at'>][]) =>
   (await live({ seed: 1, names, hours: 1, acts: acts.map(([min, a]) => ({ at: min * 60_000, ...a })) }, register)).faults
+const say = (who: string, to: string, text: string, on = false) => ({ do: 'say', who, to: [to], say: text, on })
 
 test('a name is shown at work past the end of its helper, and of a second agent under it', async () => {
   const long = { do: 'long', who: 'a1', ms: 9 * 60_000 }
   expect(await faults(1, [1, { do: 'assign', who: 'a1', n: 2 }], [1.3, long], [2.5, { do: 'helper', who: 'a1', n: 1 }])).toEqual([])
   expect(await faults(1, [1, { do: 'assign', who: 'a1', n: 2 }], [1.3, long], [2.5, { do: 'second', who: 'a1', n: 1 }])).toEqual([])
   expect(await faults(1, [1, { do: 'long', who: 'boss', ms: 9 * 60_000 }], [1.1, { do: 'human' }], [2.5, { do: 'helper', who: 'boss', n: 1 }])).toEqual([])
+})
+
+test('what waits for its reader comes once when the watch connects again and gives it again', async () => {
+  // Two for the session in a long command of its own, and the daemon started anew meanwhile, as an install does.
+  expect(await faults(1, [1, { do: 'long', who: 'boss', ms: 8 * 60_000 }], [1.1, { do: 'human' }], [2, say('rasa', 'boss', 'ок')], [2.5, say('rasa', 'boss', 'смотри MR')],
+    [4, { do: 'down', ms: 20_000 }])).toEqual([])
 })

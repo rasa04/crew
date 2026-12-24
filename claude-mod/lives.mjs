@@ -12,9 +12,10 @@ const kindOf = f => f.slice(0, f.indexOf(':'))
 
 if (LIFE !== undefined) {
   const life = born(Number(LIFE), only, hours), { faults } = await live(life, register)
-  if (faults.length === 0) console.log('it does not fail')
+  const kind = KIND || faults.map(kindOf)[0]
+  if (!faults.some(f => kindOf(f) === kind)) console.log('it does not fail')
   else {
-    const short = await shorten(life, register, KIND || kindOf(faults[0]))
+    const short = await shorten(life, register, kind)
     await live(short, register, line => console.log(line))
     console.log(JSON.stringify(short.acts))
   }

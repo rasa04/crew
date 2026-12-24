@@ -183,7 +183,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       if (!e.to.includes(name) || (name === SELF && e.all)) continue // one to all the session's own name leaves to its agents
       if (e.read.has(name)) {
         // A module gone before it could tell the daemon leaves it to the next to say again: no one knew it had.
-        if (loadedAt > e.given && (loadedAt - e.given < 2 * SEC || upSince > e.given)) continue
+        if (loadedAt > e.given && loadedAt - Math.max(e.given, upSince) < MIN) continue
         fault('twice', `${name} read e${n} again, first ${((now - e.read.get(name)!) / MIN).toFixed(1)} min ago`)
         continue
       }
@@ -545,7 +545,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     globalThis.Set = RealSet
   }
   const joinTool = (name: string) => dispatch('tool.call', { tool: 'mcp__crew__join', name }, async () => {
-    if (!await asked(30 * SEC)) return { isError: true }
+    if (!await asked(30 * SEC).catch(() => false)) return { isError: true }
     if (!known.has(name)) known.set(name, { heard: pos, since: now, roleAt: now })
     return { result: {} }
   })

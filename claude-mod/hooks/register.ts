@@ -108,8 +108,8 @@ type Mod = {
   pending: Map<string, Map<string, number[]>> // line → names it woke, each with the positions it came to it at
   // Name → the events its watch gave it: up to which position, and those not handled yet. What is handled the
   // daemon is told (heed): it keeps the rest for the name's next watch, should this module go with them on its hands.
-  // at: the last position the watch now up gave.
-  events: Map<string, { last: number; at: number; open: Set<number> }>
+  // given: the last ones by position, each with its line, to know one that comes again.
+  events: Map<string, { last: number; open: Set<number>; given: Map<number, string> }>
   heeded: Map<string, number> // name → up to where its events are handled, to tell the daemon
   heeding?: Promise<void> // the telling under way
   delivered: Map<string, { at: number; names: Set<string> }>
@@ -883,20 +883,24 @@ export function place(line: string): [number, string] {
   return at === undefined ? [0, line] : [Number(at), rest]
 }
 
+// GIVEN_KEPT: how many of a name's last events are known again by their number and line, besides those not handled.
+const GIVEN_KEPT = 100
+
 function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
-  const got = m.events.get(name) ?? { last: 0, at: 0, open: new Set<number>() }
+  const got = m.events.get(name) ?? { last: 0, open: new Set<number>(), given: new Map<number, string>() }
   m.events.set(name, got)
   for (const l of lines) {
     const [at, line] = place(l)
     if (at > 0) {
-      if (at < got.at) { // within one watch: an older copy of ~/.crew was put back, and its numbers run on from there
-        got.last = 0
+      if (got.given.get(at) === line) continue // a watch that connected again gives what is not handled yet once more
+      if (at <= got.last) { // a number behind, never given: an older copy of ~/.crew was put back, and its numbers run on from there
         got.open.clear()
+        got.given.clear()
       }
-      got.at = at
-      if (at <= got.last) continue // a watch started again gives what is not handled yet once more
       got.last = at
       got.open.add(at)
+      got.given.set(at, line)
+      if (got.given.size > GIVEN_KEPT) for (const p of got.given.keys()) if (!got.open.has(p)) { got.given.delete(p); break }
     }
     const d = m.delivered.get(line)
     // A late copy for a name that never got the event is its own, except the
@@ -1047,7 +1051,6 @@ async function watchNames($: EngineInterface, m: Mod, names: string[]) {
     const multi = names.length > 1 // its lines come after their name and a tab
     let tail = '', code: number | null = 0, left = false
     said = ''
-    for (const n of names) Object.assign(m.events.get(n) ?? {}, { at: 0 })
     // A name refused goes at once; the others stay in the watch.
     const refuse = (text: string) => {
       for (const l of text.split('\n')) {
