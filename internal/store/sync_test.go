@@ -2,6 +2,8 @@ package store
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,9 +32,29 @@ func TestIngestChecksEveryEntry(t *testing.T) {
 	if _, err := b.Ingest([][]byte{lines[0], forged}, "peer"); err == nil || !strings.Contains(err.Error(), "signature") {
 		t.Fatalf("forged entry: err = %v", err)
 	}
-	escaped := bytes.Replace(lines[0], []byte(roomA.ID), []byte("../../../../../tmp/xx"), 1)
-	if _, err := b.Ingest([][]byte{escaped}, "peer"); err == nil {
-		t.Fatal("a room id that is a path got in")
+	// What its author signs itself is no better for that: a room that is a path would be a folder anywhere on this disk.
+	pub, key, _ := ed25519.GenerateKey(nil)
+	for what, change := range map[string]func(*journal.Entry){
+		"a room id that is a path":        func(e *journal.Entry) { e.Room = "../../" + roomA.ID[:26] },
+		"a room id of another length":     func(e *journal.Entry) { e.Room = roomA.ID + "00" },
+		"an author's key cut short":       func(e *journal.Entry) { e.Author = e.Author[:62] },
+		"an entry of a later format":      func(e *journal.Entry) { e.V = 2 },
+		"a body past the limit":           func(e *journal.Entry) { e.Body = json.RawMessage(`"` + strings.Repeat("x", journal.MaxBody) + `"`) },
+		"a clock no other can go on from": func(e *journal.Entry) { e.Lamport = 1 << 60 },
+		"no seq":                          func(e *journal.Entry) { e.Seq = 0 },
+	} {
+		e := journal.Entry{V: 1, Room: roomA.ID, Author: hex.EncodeToString(pub), Seq: 1, Lamport: 1, TS: time.Now().UnixMilli(), Kind: "msg", Body: json.RawMessage(`{"text":"hi"}`)}
+		change(&e)
+		line, _, err := journal.Sign(e, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, _ := b.Ingest([][]byte{line}, "peer"); n != 0 {
+			t.Errorf("%s got in", what)
+		}
+	}
+	if d, _ := os.ReadDir(filepath.Join(b.dir, "rooms")); len(d) > 1 || len(d) == 1 && d[0].Name() != roomA.ID {
+		t.Errorf("what was refused left folders: %v", d)
 	}
 	if _, err := b.Ingest([][]byte{lines[len(lines)-1]}, "peer"); err == nil {
 		t.Fatal("a gap in the feed got in")
