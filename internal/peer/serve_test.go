@@ -2,14 +2,19 @@ package peer
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -172,5 +177,81 @@ func TestGuestReachesOneRoom(t *testing.T) {
 	n.guests = nil
 	if code, _ := ask("GET", "/peer/heads", ""); code != http.StatusForbidden {
 		t.Errorf("let out, the guest still gets in: %d", code)
+	}
+}
+
+// What a guest does with the room on their side (their orchestrator puts it away) and in rooms of their own never goes
+// to its host, live or when the link is back: the host would refuse it, and the round with it, but would have read it.
+func TestGuestsOwnBusinessStaysHome(t *testing.T) {
+	hDir, gDir := t.TempDir(), t.TempDir()
+	h, g := storetest.Open(t, hDir), storetest.Open(t, gDir)
+	bot, _ := g.Join("bobbot")
+	orch, _ := g.Join("orchestrator")
+	storetest.MustPost(t, h, "", "r1", "msg", fold.MsgBody{Text: "hello"})
+	n := New(h, hDir)
+	if err := cmp.Or(h.Admit("r1", "bob", g.OwnerKey(), "bobbot", bot), n.AddGuest(Guest{Pub: g.OwnerKey(), Agent: bot, Room: "r1"}), g.Host("r1", h.OwnerKey(), "bobbot")); err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	sent := map[[2]string]int{} // room and author → entries pushed
+	inner := n.GuestHandler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/peer/push" {
+			b, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(b))
+			mu.Lock()
+			for l := range bytes.SplitSeq(b, []byte{'\n'}) {
+				sent[journal.FeedOfLine(l)]++
+			}
+			mu.Unlock()
+		}
+		inner.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	say := func(words string) {
+		storetest.MustPost(t, g, "orchestrator", "r1", "archive", fold.MuteBody{On: true})
+		storetest.MustPost(t, g, "bobbot", "mine", "msg", fold.MsgBody{Text: "of my own"})
+		storetest.MustPost(t, g, "bobbot", "r1", "msg", fold.MsgBody{Text: words})
+	}
+	for _, words := range []string{"live", "away"} { // said with the link up, and while it is down
+		ctx, cancel := context.WithCancel(t.Context())
+		p := newPeerClient(g, gDir, Dial{Addr: srv.Listener.Addr().String(), Pub: h.OwnerKey(), Room: "r1"})
+		up, over := make(chan struct{}, 1), make(chan error, 1)
+		go func() {
+			over <- p.syncOnce(ctx, func(f func(*State)) {
+				var st State
+				if f(&st); st.Connected {
+					up <- struct{}{}
+				}
+			})
+		}()
+		select {
+		case <-up:
+		case err := <-over:
+			t.Fatal(err)
+		}
+		storetest.Eventually(t, "the room", func() bool { return strings.Contains(storetest.Texts(g, "r1"), "hello") })
+		if words == "live" {
+			say(words)
+		}
+		storetest.Eventually(t, "bobbot's words", func() bool { return strings.Contains(storetest.Texts(h, "r1"), words) })
+		cancel()
+		if err := <-over; err != nil && !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: the round ended: %v", words, err)
+		}
+		if words == "live" {
+			say("away")
+		}
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	r1 := journal.RoomID("r1")
+	for f, n := range sent {
+		if f[0] != r1 || f[1] != bot && f[1] != g.OwnerKey() {
+			t.Errorf("%d entries of %.8s in %.8s went to the host (orchestrator %.8s)", n, f[1], f[0], orch)
+		}
+	}
+	if sent[[2]string{r1, bot}] == 0 {
+		t.Error("nothing of the guest's agent did")
 	}
 }
