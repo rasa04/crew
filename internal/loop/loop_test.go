@@ -1181,6 +1181,28 @@ func TestLoopStartAndStopRefuse(t *testing.T) {
 	}
 }
 
+// A loops.json that does not parse is kept beside it: the first loop started after would be written over it.
+func TestLoopsFileThatDoesNotParseIsKept(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "loops.json")
+	if err := os.WriteFile(file, []byte(`[{"name":"ci","cmd":["true"]},{"name":`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, err := open(t, t.Context(), storetest.Open(t, dir), dir)
+	if err == nil || !strings.Contains(err.Error(), ".bad") {
+		t.Fatalf("opened: %v", err)
+	}
+	if _, err := l.Start(Loop{Name: "w", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(file + ".bad"); !strings.Contains(string(b), `"ci"`) {
+		t.Fatalf("what the file held: %q", b)
+	}
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"w"`) || strings.Contains(string(b), `"ci"`) {
+		t.Fatalf("the file after a start: %q", b)
+	}
+}
+
 // A look asked for that the daemon's going down cut short is taken as it
 // comes back, as one asked for: a watcher then asks what it otherwise asks
 // less often.
