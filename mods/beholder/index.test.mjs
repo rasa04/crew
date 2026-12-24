@@ -172,9 +172,10 @@ esac
 })
 
 // harness: apply against a stand-in Beholder, with crew's stand-in at bin.
-function harness(t, bin, subagents = {}) {
+function harness(t, bin, subagents = {}, { live = {}, kept } = {}) {
   const home = process.env.DSH_HOME
   process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'crew-mod-'))
+  if (kept) saved(join(process.env.DSH_HOME, 'storages', 'crew.json')).add(...kept)
   t.after(() => { if (home === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = home })
   const hooks = {}, steered = [], logged = []
   let dispose
@@ -182,14 +183,27 @@ function harness(t, bin, subagents = {}) {
     on: (ev, fn) => { hooks[ev] = fn },
     effect: fn => { dispose = fn() },
     logger: { warn: l => logged.push(l) },
-    get: s => s === 'subagents' ? subagents : undefined,
+    get: s => ({ subagents, agents: { get: id => live[id] } })[s],
   }, { crewBin: bin })
   t.after(() => dispose())
   const boss = { id: 'boss', steer: m => steered.push(m.content[0].text) }
   const join_ = (name, agent = boss) => hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name }, agent }, { isError: false }, async () => ({ kind: 'accept' }))
   const step = async (agent = boss) => (await hooks['agent/pre-step']({ agent }, async () => ({ kind: 'enter', messages: [] }))).messages.map(m => m.content[0].text) // what the next step starts with
-  return { join: join_, step, steered, logged, dispose: () => dispose() }
+  return { join: join_, step, steered, logged, hooks, boss, dispose: () => dispose() }
 }
+
+// talker: a stand-in crew that notes every command it is given but the watches', their names and session alone, and
+// says each of lines from a watch.
+function talker(...lines) {
+  const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
+  writeFileSync(join(tmp, 'lines'), lines.map(l => l + '\n').join(''))
+  writeFileSync(bin, `#!/bin/sh
+echo "$*" >> "${tmp}/ran"
+case "$1" in watch) cat "${tmp}/lines"; exec sleep 5 ;; person) echo '{}' ;; esac
+`, { mode: 0o755 })
+  return { bin, ran: () => existsSync(join(tmp, 'ran')) ? readFileSync(join(tmp, 'ran'), 'utf8').trim().split('\n') : [] }
+}
+const watches = c => c.ran().filter(l => l.startsWith('watch'))
 
 // until: ok() within two seconds of real time, the timers under test being mocked.
 async function until(ok) {
@@ -236,6 +250,27 @@ exit 1
   // The agent, told at its join that events come here, is told they no longer do: once, and with no wake of its own.
   assert.deepEqual(await h.step(), ['Crew: boss is taken by another session on this device: its events no longer come here. If it is yours, join as boss again.'])
   assert.deepEqual([await h.step(), h.steered], [[], []])
+})
+
+test('names come back with their session after a restart, and go as it leaves them or closes', async t => {
+  const c = talker(), h = harness(t, c.bin, {}, { kept: ['boss', 'boss'] }), at = ` --session ${process.pid}`
+  const leave = (names, isError = false) => h.hooks['tools/post-execute']({ name: 'mcp__crew__leave', arguments: { names }, agent: h.boss }, { isError }, async () => ({ kind: 'accept' }))
+  h.hooks['agent/created']({ agent: { id: 'other' } })
+  h.hooks['agent/created']({ agent: h.boss })
+  await until(() => watches(c).length === 1)
+  await h.join('eva')
+  await until(() => watches(c).length === 2)
+  await leave(['boss'], true) // refused: nobody left
+  await leave('eva') // a list of one, as a model may send it, and crew takes it
+  await until(() => watches(c).length === 3)
+  await h.join('tim')
+  await until(() => watches(c).length === 4)
+  assert.deepEqual(watches(c), ['watch --for boss' + at, 'watch --for boss,eva' + at, 'watch --for boss' + at, 'watch --for boss,tim' + at])
+  assert.deepEqual(saved(join(process.env.DSH_HOME, 'storages', 'crew.json')).of('boss'), ['boss', 'tim'])
+  h.hooks['agent/disposed']({ agent: h.boss })
+  await h.join('eva', { id: 'other' })
+  await until(() => watches(c).length === 5)
+  assert.equal(watches(c)[4], 'watch --for eva' + at)
 })
 
 test('a name joined by a second session of the app is its own from then on, and the first is told', async t => {

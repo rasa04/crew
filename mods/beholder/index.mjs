@@ -296,8 +296,8 @@ export function apply(ctx, config = {}) {
     }
     // A leave: the names go, here and after a restart; none named, every one the app's crew mcp joined.
     if (exec.name === 'mcp__crew__leave' && !result.isError) {
-      const given = exec.arguments?.names
-      const gone = Array.isArray(given) && given.length > 0 ? given : [...names.keys()]
+      const given = String(exec.arguments?.names ?? '').split(/[\s,"[\]]+/).filter(Boolean) // a list, or as crew takes it too: "eva", '["eva"]'
+      const gone = given.length > 0 ? given : [...names.keys()]
       drop(gone)
       keep.drop(gone)
       listen()
