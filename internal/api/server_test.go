@@ -135,6 +135,33 @@ func TestLostKeysAreTold(t *testing.T) {
 	}
 }
 
+// What Crew finds broken while the disk is full waits until it can be written down: it is told once, and nobody would
+// tell it again.
+func TestAlarmsOutliveAFullDisk(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	s.Join("orchestrator")
+	storetest.MustPost(t, s, "orchestrator", "ops", "card", fold.CardBody{Fields: map[string]string{"responsible": "orchestrator"}})
+	platform.Alarms()
+	broken := fmt.Sprintf("loops.json is broken %d", time.Now().UnixNano()) // one text is an alarm once in a process
+	platform.Alarm("%s", broken)
+	feeds, _ := filepath.Glob(filepath.Join(dir, "rooms", journal.RoomID("ops"), "*.jsonl"))
+	mode := func(m os.FileMode) {
+		for _, f := range feeds {
+			os.Chmod(f, m)
+		}
+	}
+	mode(0o400)
+	alarmsSaid(s)
+	mode(0o600)
+	for range 2 {
+		alarmsSaid(s)
+	}
+	if text := storetest.Texts(s, "ops"); strings.Count(text, broken) != 1 {
+		t.Errorf("told: %q", text)
+	}
+}
+
 // A copy of ~/.crew put back while Crew runs, by someone who does not know it does: the daemon went on with what it
 // remembered, among the copy's files, and the next start found the feed broken.
 func TestAFolderPutBackUnderCrewIsReadAnew(t *testing.T) {

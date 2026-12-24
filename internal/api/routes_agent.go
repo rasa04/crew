@@ -297,7 +297,7 @@ func alarmsSaid(s *store.Store) {
 
 // tellOrchestrator: a message from the human's side in the room the orchestrator answers for, the pipeline's first;
 // never one of another person's, whose card says of itself what its host likes. False: there is no such room yet, or
-// nobody has joined as the orchestrator, as when its key is gone.
+// nobody has joined as the orchestrator, as when its key is gone, or the disk is full.
 func tellOrchestrator(s *store.Store, text string) bool {
 	var at string
 	for _, r := range s.Rooms() {
@@ -309,10 +309,11 @@ func tellOrchestrator(s *store.Store, text string) bool {
 		return false
 	}
 	body, _ := json.Marshal(fold.MsgBody{Text: "@orchestrator " + text, To: []string{"orchestrator"}})
-	if _, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body}); err != nil {
+	_, err := s.Post(store.PostReq{Room: at, Kind: "msg", Body: body})
+	if err != nil {
 		log.Printf("crew: telling the orchestrator: %v", err)
 	}
-	return true
+	return err == nil
 }
 
 // dropAgent: an agent out of every room and out of Crew, its name and look gone; not one at work.
