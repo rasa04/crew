@@ -1284,6 +1284,19 @@ test('a row drawn anew lets the old one go', async t => {
   assert.equal(held, false);
 });
 
+// A row kept is the node an earlier drawing made, and its buttons hold all that drawing named: a map of every room
+// there was, as it was read then. Two hundred rows kept, each from a drawing of its own, held a hundred such maps of
+// a thousand rooms: 4 MB, and more by the square of the rooms.
+test('a row kept does not hold the other rooms as they were read with it', async t => {
+  const {d, page} = await crew(t), cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => { window.old = new WeakRef(allRooms.find(r => r.name === 'two')); $('nav li[data-room=one]').was = true; });
+  for (let i = 0; i < 3; i++) { d.rooms.two.push(entry('two', 'bob', 'msg', {text: 'more'}, 0)); await page.evaluate(() => loadRooms()); }
+  assert.equal(await page.evaluate(() => $('nav li[data-room=one]').was), true); // the row of the first drawing stands
+  let held = true;
+  for (let i = 0; held && i < 20; i++) { await cdp.send('HeapProfiler.collectGarbage'); held = await page.evaluate(() => !!old.deref()); if (held) await page.waitForTimeout(100); }
+  assert.equal(held, false);
+});
+
 // A room's readings share one signal while its reader stays in it, to be cut when they leave: each reading left a
 // listener on it, three hundred an hour in a busy room, for as long as the page stood open there.
 test('a reading of the room leaves nothing on the signal the room is left by', async t => {
