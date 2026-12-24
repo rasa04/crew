@@ -1050,6 +1050,24 @@ test('the replies under a message stand in one line, whatever is left beside its
   }
 });
 
+// Safari on a Mac says a trackpad's pinch in gestures, not as the wheel; the page holds them still for itself, and the
+// opened picture did not zoom at all.
+test('a pinch in Safari zooms the opened picture, and one the other way fits it again', async t => {
+  const {d, page} = await crew(t);
+  await page.route(/\/api\/blob\//, r => r.fulfill({contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"/>'}));
+  d.say('one', 'ann', 'msg', {text: 'look', files: [{sha: 'a'.repeat(64), name: 'x.png', size: 9, type: 'image/png'}]});
+  await page.waitForFunction(() => document.querySelector('#log a.pic img')?.naturalWidth);
+  await page.locator('#log a.pic').click();
+  await page.waitForFunction(() => document.querySelector('#viewer img').naturalWidth);
+  const pinch = scale => page.evaluate(scale => {
+    const img = document.querySelector('#viewer img'), was = img.offsetWidth;
+    for (const [type, s] of [['gesturestart', 1], ['gesturechange', scale], ['gestureend', scale]]) img.dispatchEvent(Object.assign(new Event(type, {bubbles: true, cancelable: true}), {scale: s, clientX: 600, clientY: 400}));
+    return +(img.offsetWidth / was).toFixed(2);
+  }, scale);
+  assert.equal(await pinch(1.5), 1.5);
+  assert.equal(await pinch(.5), .67); // no smaller than it opened
+});
+
 // Rights that did not come were drawn as «anyone» everywhere, and one press saved them so over every rule there was.
 test('settings that did not come are not drawn as empty ones: the error is said, and the next look draws them', async t => {
   const {d, page, go} = await crew(t);

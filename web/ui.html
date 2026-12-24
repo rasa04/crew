@@ -4083,7 +4083,8 @@ function viewPic(a) {
 viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
 viewer.addEventListener('close', () => viewer.at?.blur()); // the dialog gives the focus back to the picture's link, and its ring stood round it in the feed
 // Two fingers zoom the picture about their middle, scrolling once it outgrows the window; back under the size it
-// opened at it fits again. On a touch screen as they move; on a trackpad a pinch comes as the wheel with ctrlKey.
+// opened at it fits again. On a touch screen as they move; on a trackpad a pinch comes as the wheel with ctrlKey,
+// in Safari as gestures.
 // The page itself does not zoom: the viewport, touch-action and the ctrl wheel are held.
 {
   let d0 = 0, w0 = 0, fit = 0;
@@ -4102,6 +4103,18 @@ viewer.addEventListener('close', () => viewer.at?.blur()); // the dialog gives t
     const w = img.offsetWidth * Math.exp(-e.deltaY / 100);
     if (w <= fit) { img.style.width = ''; viewer.classList.remove('full'); } else about(img, w, e.clientX, e.clientY);
   }, {passive: false});
+  viewer.addEventListener('gesturestart', () => {
+    const img = viewer.querySelector('img');
+    if (!img || d0) return;
+    w0 = img.offsetWidth;
+    if (!viewer.classList.contains('full')) fit = w0;
+  });
+  viewer.addEventListener('gesturechange', e => { // a phone's Safari sends both: the fingers have it
+    const img = viewer.querySelector('img');
+    if (!img || d0) return;
+    const w = w0 * e.scale;
+    if (w <= fit) { img.style.width = ''; viewer.classList.remove('full'); } else about(img, w, e.clientX, e.clientY);
+  });
   const two = ([a, b]) => [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
   viewer.addEventListener('touchstart', e => {
     const img = viewer.querySelector('img');
