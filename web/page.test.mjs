@@ -1206,6 +1206,48 @@ test('a name typed in the settings is saved also when another tab is picked', as
   await until(() => d.sent.some(x => x.path === '/api/people' && x.body.display === 'Boris'), 'the name saved');
 });
 
+// A field left was saved and its record drawn anew under the next one: the words typed there went with the old field.
+test('the settings drawn anew keep what is typed in them, and the keyboard where it was', async t => {
+  const {d, page, until, go} = await crew(t), held = {ann: {login: 'a@b'}};
+  const fields = [{key: 'login', label: {en: 'Login'}}, {key: 'stand', label: {en: 'Stand'}}];
+  d.people.ann.role = 'tester';
+  d.on['/api/flow'] = () => ({track: [], pipeline: [], plugins: [{name: 'p', roles: ['tester'], words: [], resources: [], skills: [], settings: [{key: 's1', role: 'tester', fields}, {key: 's2', role: 'tester', fields}]}], card: []});
+  d.on['/api/settings'] = b => b.key ? (Object.assign(held[b.name], b.fields), held) : {s1: held};
+  await page.reload();
+  await page.getByText('first words').waitFor();
+  await go('-/settings');
+  await page.locator('.setTabs button[data-k=plugins]').click();
+  const field = n => page.getByLabel('ann: ' + n), on = () => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.textContent);
+  await field('Login').fill('c@d');
+  await field('Stand').focus();
+  await page.keyboard.type('ma');
+  await until(() => held.ann.login === 'c@d', 'the first field saved');
+  await page.waitForTimeout(300);
+  await page.keyboard.type('in4');
+  assert.equal(await field('Stand').inputValue(), 'main4');
+  await page.keyboard.press('Enter');
+  await until(() => held.ann.stand === 'main4', 'the second field saved');
+  await page.locator('.tile .scomp').first().focus();
+  const was = await on();
+  d.on['/api/busy'] = () => ({busy: {}, doing: {}, ctx: {}, listening: ['ann'], seen: {}, asking: null});
+  d.event({room: 'one'});
+  await page.locator('.loadHead.chill').waitFor();
+  assert.equal(await on(), was);
+  await page.locator('.setTabs button[data-k=general]').click();
+  const name = page.locator('.meCard .lbl input');
+  await name.focus();
+  await page.keyboard.type('Bor');
+  await page.evaluate(() => loadPeople()); // an agent came in, or was named
+  await page.waitForTimeout(100);
+  await page.keyboard.type('is');
+  assert.equal(await name.inputValue(), 'Boris');
+  await page.locator('.meSex button').first().focus();
+  await page.keyboard.press('Enter');
+  await until(() => d.seen.filter(x => x === 'GET /api/people').length > 2, 'the people read again');
+  await page.waitForTimeout(200);
+  assert.equal(await on(), 'He');
+});
+
 // One failed reading of the plugins' flow left the page without the track, the pipeline and the plugins' settings till it was opened anew.
 test('the flow that did not come is asked again', async t => {
   const {d, page, until} = await crew(t);

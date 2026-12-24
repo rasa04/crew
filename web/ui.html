@@ -7119,8 +7119,9 @@ function rightsCards(got, of) {
   const redraw = async () => {
     const back = await api('/api/rights').catch(() => null);
     if (!back) return;
-    const now = rightsCards(back, of);
+    const now = rightsCards(back, of), keep = holdFocus($('#settingsPage'));
     cards.forEach((c, i) => { now[i].style.setProperty('--i', c.style.getPropertyValue('--i')); c.replaceWith(now[i]); });
+    keep();
   };
   return cards;
 }
@@ -7459,8 +7460,8 @@ async function renderSettings() {
     bar.style.setProperty('--r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? '24px' : '0px');
   };
   const show = setShow = k => {
+    const t = tabs.find(x => x[0] === k) || tabs[0], back = holdFocus(setShown === t[0] ? pane : null); // the tab drawn anew keeps the keyboard where it was
     if (pane.contains(document.activeElement)) document.activeElement.blur(); // what is typed is saved: taken out of the page with its focus, a field hears nothing of it in Safari and Firefox
-    const t = tabs.find(x => x[0] === k) || tabs[0];
     setTab = t[0];
     prefs.set('setTab', setTab);
     for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.k === setTab));
@@ -7470,17 +7471,18 @@ async function renderSettings() {
     pane.classList.toggle('enter', setShown !== setTab);
     setShown = setTab;
     pane.replaceChildren(...kids);
+    loads = load(); // as drawn, not as first looked at after: a change between the two stayed undrawn
+    back();
     place();
   };
   // The agents' load as it moves: in place while none changed its group, the tab drawn again when one did —
   // never under an open menu or question.
   let loads = '';
+  const load = () => rosterNames().map(n => n + loadOf(n)).join();
   setRedraw = () => {
     if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || toolsBox.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus')) return; // nor under a field being typed
-    const now = rosterNames().map(n => n + loadOf(n)).join();
-    if (now !== loads && loads) show(setTab);
+    if (load() !== loads) show(setTab);
     else pane.querySelectorAll('.tile[data-who]').forEach(tileLoad);
-    loads = now;
   };
   bar.append(...tabs.map(([k, title]) => {
     const b = btn('', icon(TAB_ICONS[k]), title, () => show(k));
@@ -7516,20 +7518,35 @@ function pluginCards(p, vals, rts) {
 }
 const fresh = new Set(); // agents added here with nothing saved yet, as setting/name
 function recordBox(s, m) {
-  const redraw = async () => { const got = await api('/api/settings').catch(() => null); if (got) box.replaceWith(recordBox(s, got[s.key] || {})); };
+  const redraw = async () => {
+    const got = await api('/api/settings').catch(() => null), back = holdFocus($('#settingsPage'));
+    if (got) box.replaceWith(recordBox(s, got[s.key] || {}));
+    back();
+  };
   const save = async (name, f) => { if (await post0('/api/settings', {key: s.key, name, fields: f})) { fresh.delete(`${s.key}/${name}`); redraw(); } };
   const row = (name, u = {}) => {
-    const has = Object.keys(u).length > 0;
+    let has = Object.keys(u).length > 0;
+    const line = el('div', 'rec');
     const field = f => {
       const i = el('input'), ph = say(f.label) || f.key;
       [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : '', f.secret ? '' : u[f.key] || '', 'off'];
       i.setAttribute('aria-label', `${name}: ${ph}`);
-      i.onchange = () => { if (has || i.value) save(name, {[f.key]: i.value}); };
+      // Saved where it stands: the record drawn anew took the next field from under what was being typed in it.
+      i.onchange = async () => {
+        if (!has && !i.value) return;
+        const got = await post0('/api/settings', {key: s.key, name, fields: {[f.key]: i.value}});
+        if (!got) return;
+        has = Object.keys(got[name] || {}).length > 0;
+        if (has) fresh.delete(`${s.key}/${name}`);
+        else if (!line.contains(document.activeElement)) return redraw(); // nothing left of it
+        if (f.secret) [i.value, i.placeholder] = ['', got[name]?.[f.key] ? T.secretSet : ''];
+      };
       i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
       return el('label', 'fld', el('span', '', ph), i);
     };
     const drop = btn('sdrop', '×', `${T.dropRec}: ${shown(name)}`, () => has ? sure(drop, T.dropQ(shown(name)), T.dropRecNote, T.dropRec, () => save(name, Object.fromEntries(s.fields.map(f => [f.key, ''])))) : (fresh.delete(`${s.key}/${name}`), redraw()));
-    return el('div', 'rec', agName(name, false), el('div', 'flds', ...s.fields.map(field)), drop);
+    line.append(agName(name, false), el('div', 'flds', ...s.fields.map(field)), drop);
+    return line;
   };
   const names = [...Object.keys(m).sort(), ...[...fresh].filter(k => k.startsWith(s.key + '/')).map(k => k.slice(s.key.length + 1)).filter(n => !m[n])];
   // A record for an agent of the role that has none yet, picked from a menu of them.
@@ -7569,7 +7586,9 @@ async function loadPeople() {
   $('#me').textContent = shown(me);
   $('#prefs .meAv').replaceChildren(avatar(me, 'human'));
   refresh();
-  $('#settingsPage .avatarRow')?.replaceWith(avatarPref());
+  const mine = $('#settingsPage .avatarRow'), back = holdFocus($('#settingsPage'));
+  if (!mine?.querySelector('input:focus')) mine?.replaceWith(avatarPref()); // a name being typed redraws it once saved
+  back();
 }
 const setMe = async fields => { if (await post0('/api/people', {name: me, ...fields})) loadPeople(); };
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
