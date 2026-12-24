@@ -4560,6 +4560,7 @@ function popAt(at, ...kids) {
   if (sureBox.at === at && wasOpen(sureBox)) return shut(sureBox), false; // its button pressed again shuts it
   sureBox.at = at;
   sureBox.replaceChildren(...kids);
+  byKeys(sureBox);
   sureBox.showPopover();
   placeNear(sureBox, at, true);
 }
@@ -4934,7 +4935,7 @@ function holdFocus(root) {
   if (!root?.contains(was)) return () => {};
   const key = x => x.dataset.fk || x.getAttribute('aria-label') || x.textContent, k = key(was);
   const same = () => [...root.querySelectorAll(was.localName)].filter(x => key(x) === k), at = same().indexOf(was);
-  return () => { if (!was.isConnected) (same()[at] || same()[0])?.focus({preventScroll: true}); };
+  return () => (was.isConnected ? was : same()[at] || same()[0])?.focus({preventScroll: true});
 }
 
 // btn: a button that sends no form, named for screen readers.
@@ -6636,6 +6637,25 @@ for (const box of [sureBox, pickMenu]) {
 }
 const wasOpen = box => box.openAtPress || box.matches(':popover-open');
 const shut = box => { if (box.matches(':popover-open')) box.hidePopover(); };
+// A menu, a question or a window opened by a key: the keyboard goes in, to the choice in force, goes round there by
+// Tab, in a menu by the arrows too, and on the way out back to its button, one drawn anew meanwhile as well. A
+// pointer moves no focus.
+function byKeys(box) {
+  const keys = document.activeElement.matches(':focus-visible') && !box.contains(document.activeElement);
+  box.back = keys ? holdFocus(document.body) : null;
+  return () => { if (keys) (box.querySelector('.on, .sel') || box.querySelector('button')).focus({preventScroll: true}); };
+}
+addEventListener('toggle', e => { // the browser gives it back itself, but to a button still there
+  if (e.newState === 'closed' && (document.activeElement === document.body || e.target.contains(document.activeElement))) e.target.back?.();
+}, true);
+addEventListener('keydown', e => {
+  const box = [toolsBox, pickMenu, sureBox].find(b => b.matches(':popover-open')), arrow = box === pickMenu && /^Arrow(Up|Down)$/.test(e.key);
+  if (!box || e.key !== 'Tab' && !arrow || e.metaKey || e.ctrlKey) return;
+  const all = [...box.querySelectorAll('button, input, [tabindex="0"]')].filter(x => x.checkVisibility() && !x.disabled);
+  const at = all.indexOf(document.activeElement), back = arrow ? e.key === 'ArrowUp' : e.shiftKey;
+  e.preventDefault();
+  all.at(at < 0 ? back ? -1 : 0 : (at + (back ? -1 : 1)) % all.length)?.focus();
+}, true);
 [pickMenu.id, pickMenu.popover] = ['pickMenu', 'auto'];
 document.body.append(pickMenu);
 pickMenu.addEventListener('toggle', e => {
@@ -6653,9 +6673,11 @@ function menuAt(at, title, options, now, choose, {key = at, mark = () => icon('c
     o.onclick = () => { pickMenu.hidePopover(); if (again || v !== now) choose(v); };
     return o;
   }));
+  const go = byKeys(pickMenu);
   pickMenu.showPopover();
   at.setAttribute('aria-expanded', 'true');
   placeNear(pickMenu, at, true, end);
+  go();
 }
 // pill: a setting as what it is and what it holds, its choices a click away; it pulses as a choice takes.
 function pill(label, now, options, choose, none = T.notSet) {
@@ -6764,8 +6786,10 @@ function toolsPill(k) {
     if (toolsBox.at === b && wasOpen(toolsBox)) return shut(toolsBox);
     toolsBox.at = b;
     toolsWindow(k, show);
+    const go = byKeys(toolsBox);
     toolsBox.showPopover();
     b.setAttribute('aria-expanded', 'true');
+    go();
   };
   return b;
 }
@@ -8047,20 +8071,22 @@ $('#down').onclick = () => {
 // The island's modes: an invite, a read-only link, putting the room away —
 // shown in the header itself in place of the room's name, the island growing
 // to hold them. The same button, Esc or a press elsewhere brings the name back.
-let headMode = '';
+let headMode = '', headKeys = false; // headKeys: opened by a key, which goes in and, on the way out, back to the mode's button
 function setMode(k, ...kids) {
-  const h = $('main header'), box = $('#headMode'), from = h.offsetHeight, glide = from && !still();
+  if (!headMode) headKeys = document.activeElement.matches('main > header > .icon:focus-visible');
+  const h = $('main header'), box = $('#headMode'), inside = box.contains(document.activeElement), from = h.offsetHeight, glide = from && !still();
   for (const a of h.getAnimations({subtree: true})) if (a.id === 'island') a.cancel(); // a glide cut short gives way to this one
   if (k !== 'search') endSearch();
   headMode = k;
   const was = h.querySelector(':scope > .icon.cur');
+  const keys = () => { if (headKeys) k ? box.querySelector('button')?.focus({preventScroll: true}) : inside && was?.focus({preventScroll: true}); };
   const fit = () => { // closing, the button stays the mode's until the name is back: else it would fold away while the island shrinks
     for (const [b, m] of [['#searchBtn', 'search'], ['#inviteBtn', 'invite'], ['#shareBtn', 'share'], ['#archiveBtn', 'archive']]) $(b).classList.toggle('cur', k === m);
     h.classList.toggle('mode', !!k);
     box.replaceChildren(...k ? kids.filter(Boolean) : []);
     if (!k) was?.querySelector('svg:not(.back)').animate({opacity: [0, 1], rotate: ['90deg', '0deg'], scale: [.6, 1]}, {id: 'island', duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)'}); // its own icon turns back in
   };
-  if (!glide) return fit();
+  if (!glide) return fit(), keys();
   // Closing, the island shrinks over what it held and shows the name once it is
   // its size again: the name centred in the tall island would slide with it.
   let to;
@@ -8072,6 +8098,7 @@ function setMode(k, ...kids) {
       $('main header .titles').animate({opacity: [0, 1]}, {id: 'island', duration: 160});
     };
   }
+  keys();
   // A press is felt: the island swells once and settles as it grows or shrinks (once: a tap's pulse already running is that one).
   if (!h.getAnimations().some(a => a.id === 'tap')) h.animate({scale: [1, 1.012, 1]}, {id: 'island', duration: 320, easing: 'ease-in-out'});
   h.style.overflow = 'hidden'; // what it holds shows as it grows to it
@@ -8349,11 +8376,13 @@ let threadOf = '', threadSeq = 0;
 let threadVs = []; // the open thread's entries, as last drawn
 let threadFeed = null; // its drawing, to add what comes after: {sig, ids, draw}
 let threadAnswering = null; // {id, from}: the thread's question its box answers, picked there as over the room's box
+let threadBack = null; // opened by a key from the feed: gives the keyboard back to where it was
 // openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
 async function openThread(id) {
   if (!id) return;
   const pane = $('#threadPane'), was = !pane.hidden, other = was && !threadVs.some(v => v.id === id);
   threadOf = id;
+  if (document.activeElement.matches('#log :focus-visible')) threadBack = holdFocus(log); else if (!was) threadBack = null;
   if (other) threadAnswering = null;
   if (!was) glideColumn();
   document.body.classList.add('threaded');
@@ -8406,12 +8435,14 @@ function closeThread() {
   const pane = $('#threadPane'), open = !pane.hidden && document.body.classList.contains('threaded');
   threadOf = '';
   threadAnswering = null;
+  const back = pane.contains(document.activeElement) && threadBack;
   threadBox.text.blur();
   use(mainBox);
   if (lastSt) renderPins(lastSt); // its questions come back over the room's box
   const done = () => { if (threadOf) return; pane.hidden = true; threadVs = []; }; // opened again meanwhile: it stays
   if (open) glideColumn();
   document.body.classList.remove('threaded');
+  if (back) back();
   if (!open || still()) return done();
   $('aside').animate([{opacity: 0}, {opacity: 1}], {duration: 240, easing: 'ease-out'});
   pane.animate([{opacity: 1, transform: 'none'}, {opacity: 0, transform: 'translateX(28px)'}], {duration: 180, easing: 'ease-in'}).finished.then(done, done);

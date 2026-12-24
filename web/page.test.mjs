@@ -1248,6 +1248,65 @@ test('the settings drawn anew keep what is typed in them, and the keyboard where
   assert.equal(await on(), 'He');
 });
 
+// A menu opened by a key stood open with the keyboard outside: its choices came after the whole page. A mode of the
+// header and a thread, left by Esc, sent it to the page's start.
+test('a menu, a question, a mode of the header and a thread take the keyboard in and give it back', async t => {
+  const {d, page, until} = await crew(t);
+  const on = () => page.evaluate(() => { const a = document.activeElement; return (a.closest('[popover], #headMode, #threadPane')?.id || 'page') + ': ' + (a.getAttribute('aria-label') || a.textContent.trim()); });
+  const open = async b => { await b.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(400); };
+  const sort = page.locator('.sortBtn').first();
+  await open(sort);
+  assert.equal(await on(), 'pickMenu: By time↓');
+  await page.keyboard.press('ArrowUp');
+  assert.notEqual(await on(), 'pickMenu: By time↓');
+  for (const k of ['ArrowDown', 'Shift+Tab', 'Tab']) await page.keyboard.press(k);
+  assert.equal(await on(), 'pickMenu: By time↓');
+  for (let i = 0; i < 9; i++) { await page.keyboard.press('Tab'); assert.match(await on(), /^pickMenu/); }
+  const n = d.seen.length;
+  d.say('two', 'bob', 'msg', {text: 'the list is drawn anew'}); // the button with it
+  await until(() => d.seen.length > n, 'the rooms read again');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  assert.equal(await on(), 'page: ' + await sort.getAttribute('aria-label'));
+  await open(page.locator('.person .kick').first());
+  const asked = await on();
+  assert.match(asked, /^sure/);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  assert.equal(await on(), asked);
+  d.say('one', 'bob', 'msg', {text: 'the panel is drawn anew'});
+  await page.locator('#log').getByText('the panel is drawn anew').waitFor();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  assert.match(await on(), /^page: Take out of the room: ann/);
+  for (const b of ['#searchBtn', '#inviteBtn', '#shareBtn', '#archiveBtn']) {
+    await open(page.locator(b));
+    assert.match(await on(), /^headMode/, b);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    assert.equal(await on(), 'page: ' + await page.locator(b).getAttribute('aria-label'));
+  }
+  await open(page.locator('#log .thr').last());
+  assert.match(await on(), /^threadPane/);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => document.activeElement === [...document.querySelectorAll('#log .thr')].at(-1)), true);
+});
+
+test('a menu and a mode opened by the pointer leave no ring behind them', async t => {
+  const {page} = await crew(t), rung = () => page.evaluate(() => !!document.querySelector('button:focus-visible'));
+  await page.locator('.sortBtn').first().click();
+  await page.waitForTimeout(200);
+  assert.equal(await rung(), false);
+  await page.keyboard.press('Escape');
+  await page.locator('#searchBtn').click();
+  await page.keyboard.type('word');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  assert.equal(await page.evaluate(() => !!document.querySelector('main > header button:focus-visible')), false);
+});
+
 // One failed reading of the plugins' flow left the page without the track, the pipeline and the plugins' settings till it was opened anew.
 test('the flow that did not come is asked again', async t => {
   const {d, page, until} = await crew(t);
