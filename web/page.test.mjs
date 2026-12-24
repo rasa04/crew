@@ -973,6 +973,33 @@ test('quotes in quotes stay in their bubble on a phone', async t => {
 });
 
 // A browser gives an address six connections, all its tabs together: a stream in each tab took them all.
+// As a message is sent the box folds and the message comes in the same moment, and the feed glides from where it stood.
+// It started elsewhere: a message not drawn yet counted as 90px tall, and a second one sent at once did not glide at all.
+test('the feed glides from where it stood as a message is sent, and a second one right after', async t => {
+  const {d, page, until} = await crew(t, {path: '/', reducedMotion: 'no-preference'});
+  for (let i = 0; i < 40; i++) d.rooms.one.push(entry('one', i % 2 ? 'ann' : 'me', 'msg', {text: 'line ' + i}));
+  await page.evaluate(() => go('one'));
+  await page.getByText('line 39').waitFor();
+  d.hold('/api/post'); // both still on their way
+  const send = async words => {
+    await page.keyboard.type(words);
+    await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)))); // the box is seen open, and the feed glides up for it
+    const [was, now] = await page.evaluate(async () => {
+      for (const a of log.getAnimations()) { a.pause(); a.currentTime = 100; } // caught on its way: the next goes on from here
+      const line = log.lastElementChild, top = () => line.getBoundingClientRect().top, was = top();
+      $('#composer').requestSubmit();
+      await until(() => !text.textContent && log.lastElementChild !== line);
+      for (const a of log.getAnimations()) { a.pause(); a.currentTime = 0; }
+      await new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      return [was, top()];
+      async function until(f) { while (!f()) await null; }
+    });
+    assert.ok(Math.abs(now - was) < 2, `«${words}»: the feed stood at ${was}, its glide starts at ${now}`);
+  };
+  await send('one');
+  await send('two');
+});
+
 test('eight tabs of a browser open, send and hear what comes on one stream', async t => {
   const {d, page, until} = await crew(t), tabs = [page];
   for (let i = 0; i < 7; i++) {

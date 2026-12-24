@@ -3986,11 +3986,11 @@ function feedOf(st, pane = false) {
 }
 // pending: messages sent and drawn at once, before they come back: {room, text, top, nodes}. Each stands at the
 // feed's end till the message itself comes, then gives it its place and what is left of its landing.
-let pending = [];
+let pending = [], sentN = 0;
 function showPending(body) {
   if (!feed || feed.room !== room || lastSt?.name !== room) return null;
   const ref = log.lastElementChild, y = ref?.getBoundingClientRect().top;
-  const nodes = feed.draw({id: 'local', pos: 0, kind: 'msg', from: me, ts: clockNow(), body}, lastSt.entries, true);
+  const nodes = feed.draw({id: 'local' + ++sentN, pos: 0, kind: 'msg', from: me, ts: clockNow(), body}, lastSt.entries, true);
   if (!nodes.some(n => n.matches('li.msg'))) return null;
   const p = {room, text: body.text, top: lastSt.entries.reduce((n, v) => Math.max(n, v.pos), 0), nodes, ref, y}, atEnd = stick;
   pending.push(p);
@@ -4608,7 +4608,8 @@ let dockGone = null;
 // FOLDED: a box idle and empty, folded to its island (the CSS's own words).
 const FOLDED = {main: '#composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty)', thread: '#threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty)'};
 const parks = matchMedia('(hover: hover) and (pointer: fine)'); // the box parks only where a key brings it back
-function dock() {
+// sending: morphSent glides it itself, its message come in the same moment.
+function dock(sending) {
   const box = $('#composer .box');
   const gone = parks.matches && box.matches(FOLDED.main);
   if (gone) $('#composer').style.setProperty('--boxh', box.offsetHeight + 'px'); // the height it gives back when gone
@@ -4622,18 +4623,21 @@ function dock() {
   // The box came or went: the end moves at once, and what moved glides from where it stood.
   if (toggled) {
     if (stick) endNow();
-    if (!$('#composer').classList.contains('sent')) glideFrom(ref, y); // sent, morphSent glides it: its message came in the same moment
+    if (!sending) glideFrom(ref, y);
     return;
   }
   if (h > was && stick) endNow();
 }
 // glideFrom: the feed moved at once; ref, at y a moment ago, glides from there to where it stands now,
 // drawn by the GPU, not laid out each frame. A feed short of the window has not moved: nothing glides.
+// A glide still under way ends here: y was measured in it, and the new one goes on from there.
+let gliding = null;
 function glideFrom(ref, y) {
+  gliding?.cancel();
   const d = ref?.isConnected ? y - ref.getBoundingClientRect().top : 0;
-  if (Math.abs(d) > .5 && !still()) log.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
+  if (Math.abs(d) > .5 && !still()) gliding = log.animate([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 400, easing: 'cubic-bezier(.2, .9, .25, 1)'});
 }
-new ResizeObserver(dock).observe($('#composer'));
+new ResizeObserver(() => dock()).observe($('#composer'));
 // The on-screen keyboard takes the window's foot: the page keeps to what is left above it, the box over the keys and
 // the header on top, where a phone would pan the whole page up under them instead.
 // The page fits above an on-screen keyboard: on a touch device alone. On a desktop the visual viewport is shorter than
@@ -7935,7 +7939,8 @@ function morphSent(ref, y) {
   const c = $('#composer');
   c.classList.add('sent');
   mainBox.text.blur();
-  dock(); // now, not when the composer is seen to shrink: where the bubble lands is measured after
+  li.style.contentVisibility = 'visible'; // its own height at once: not drawn yet, it stands as a guess (90px), and the glide and the frame would go to the wrong place
+  dock(true); // now, not when the composer is seen to shrink: where the bubble lands is measured after
   setTimeout(() => c.classList.remove('sent'), 420);
   const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
   const ghost = el('div', 'ghost'), how = {duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)'};
