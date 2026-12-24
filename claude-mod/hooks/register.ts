@@ -819,11 +819,7 @@ function heard($: EngineInterface, m: Mod, name: string, lines: string[]) {
     const [at, line] = place(l)
     if (at > 0) {
       if (got.given.get(at) === line) continue // a watch that connected again gives what is not handled yet once more
-      if (at <= got.last) { // a number behind, never given: an older copy of ~/.crew was put back, and its numbers run on from there
-        got.open.clear()
-        got.given.clear()
-      }
-      got.last = at
+      got.last = at // behind the last, once an older copy of ~/.crew was put back: its numbers run on from there
       got.open.add(at)
       got.given.set(at, line)
       if (got.given.size > GIVEN_KEPT) for (const p of got.given.keys()) if (!got.open.has(p)) { got.given.delete(p); break }

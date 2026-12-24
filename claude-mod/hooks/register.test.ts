@@ -192,13 +192,13 @@ test('a subagent reads its events in the order they were said, whichever name of
   on('agent.list', () => ({ value: ['ann', 'bob'].map(n => ({ id: `ag-${n}`, description: n, type: 'crew-agent-task', status: 'idle' })) }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
   on('process.spawn', async function* () {
-    yield { stream: 'stdout', text: 'ann\t9\t09:01 [r] rasa → all: stop\nbob\t8\t09:00 [r] rasa → bob: go\nbob\t9\t09:01 [r] rasa → all: stop\n' }
+    yield { stream: 'stdout', text: 'ann\t9\t09:01 [r] rasa → all: stop\nbob\t8\t09:00 [r] rasa → bob: go\nbob\t0\t09:00 [r] crew: stand is free\nbob\t9\t09:01 [r] rasa → all: stop\n' }
     await open()
     return { value: { code: 0, signal: null } }
   })
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   for (const name of ['boss', 'ann', 'bob']) await $.tool.call({ tool: 'mcp__crew__join', name })
-  await until(() => expect(sent).toEqual({ 'ag-ann': ['09:01 [r] rasa → all: stop'], 'ag-bob': ['09:00 [r] rasa: go', '09:01 [r] rasa → all: stop'] }))
+  await until(() => expect(sent).toEqual({ 'ag-ann': ['09:01 [r] rasa → all: stop'], 'ag-bob': ['09:00 [r] rasa: go', '09:00 [r] crew: stand is free', '09:01 [r] rasa → all: stop'] })) // a notice, of no position, where it came
 })
 
 test('events whose positions start over come to a session that heard later ones: an older copy of ~/.crew was put back', async ($, on) => {
@@ -240,6 +240,24 @@ test('a module reloaded with no session start listens again at its first tool ca
   await $.tool.call({ tool: 'Read', file_path: '/x' })
   await $.tool.call({ tool: 'Read', file_path: '/y' })
   await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]))
+})
+
+test('a module reloaded with no session start listens again at the first prompt too', async ($, on) => {
+  quick(on)
+  const spawned: string[][] = []
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: 's1' }))
+  on('fs.read', (_$, e) => {
+    if (e.path !== '/cfg/projects/-w-proj/s1/crew.json') throw new Error('no such file')
+    return { value: JSON.stringify({ self: 'boss', names: ['boss'] }) }
+  })
+  on('process.spawn', spawnWatch(async function* () {
+    await open()
+  }, spawned))
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  await $.prompt.submit({ text: 'how is it going?' })
+  await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'boss']]))
 })
 
 test('/resume in place listens as the names of the conversation taken up, and no more as the ones of that left', async ($, on) => {
@@ -1322,6 +1340,79 @@ test('a name another session holds leaves the shared watch; the others stay in i
   expect(again.context?.at(-1)).toContain('delivers events for boss into')
 })
 
+test('a name refused is asked for no more, and one joined again starts no second watch', async ($, on) => {
+  quick(on)
+  const spawned: string[][] = []
+  on('clock.sleep', () => ({ value: undefined })) // no wait before the next try
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.spawn', async function* (_$, e) {
+    if (e.argv[1] !== 'watch') return { value: { code: 0, signal: null } }
+    spawned.push(e.argv.slice(3))
+    if (e.argv[3] === 'boss') await open()
+    yield { stream: 'stderr', text: 'crew: held is taken by another session on this device\n' }
+    return { value: { code: 1, signal: null } }
+  })
+  for (const name of ['boss', 'boss', 'held']) {
+    await $.tool.call({ tool: 'mcp__crew__join', name })
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  await until(() => spawned.length >= 2)
+  await new Promise(resolve => setTimeout(resolve, 100))
+  expect(spawned).toEqual([['boss'], ['held']])
+})
+
+test('a name that left and joined again gets what the daemon gives it anew', async ($, on) => {
+  on('tool.call', { tool: 'mcp__crew__leave' }, () => ({ result: { content: [{ type: 'text', text: 'Left.' }] } }))
+  const { sent } = crowd(on, { 'sub-1': { events: ['7\t09:00 [T-1] rasa → sub-1: go on'] } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => sent.length === 1)
+  await $.tool.call({ tool: 'mcp__crew__leave', names: ['sub-1'] })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await until(() => sent.length === 2)
+})
+
+test('an event an agent has not taken yet is known when it comes again, however many came after it', async ($, on) => {
+  let free = () => {}
+  const slow = new Promise<void>(resolve => { free = resolve })
+  const all = Array.from({ length: 101 }, (_, i) => `${i + 1}\t09:00 [T-1] rasa → sub-1: part ${i + 1}.`).join('\n')
+  const { said, ran } = crowd(on, { 'sub-1': { slow, events: [all, all] } }) // the second time from a watch that connected again
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
+  await new Promise(resolve => setTimeout(resolve, 600))
+  free()
+  await until(() => expect(ran.filter(argv => argv[1] === 'heard').at(-1)).toEqual(['crew', 'heard', 'sub-1', '101']))
+  expect(said.join('\n').match(/part 1\./g)).toHaveLength(1)
+})
+
+test('what the daemon did not hear of the events handled is said again, the newest alone', async ($, on) => {
+  quick(on)
+  on('clock.sleep', () => ({ value: undefined }))
+  const heard: string[][] = []
+  let entered = 0, up = () => {}
+  const down = new Promise<void>(resolve => { up = resolve })
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('process.run', async (_$, e) => {
+    if (e.argv[1] !== 'heard') return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    heard.push(e.argv.slice(2))
+    if (heard.length > 1) return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    await down
+    return { value: { exitCode: 1, stdout: '', stderr: 'crew: the daemon is down' } }
+  })
+  on('process.spawn', spawnWatch(async function* () {
+    yield { stream: 'stdout', text: '7\t09:00 [r] rasa → boss: one\n' }
+    await until(() => heard.length === 1)
+    yield { stream: 'stdout', text: '8\t09:01 [r] rasa → boss: two\n' }
+    await open()
+  }))
+  on('prompt.submit', (_$, e) => { entered++; return { text: e.text } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => entered === 2)
+  await new Promise(resolve => setTimeout(resolve, 50)) // the second is handled while the first is being told
+  up()
+  await until(() => expect(heard).toEqual([['boss', '7'], ['boss', '8']]))
+})
+
 test('a name that left Crew gets no more events, and its watch goes on for the rest', async ($, on) => {
   quick(on)
   const submitted: string[] = [], spawned: string[][] = []
@@ -1827,7 +1918,7 @@ function crowd(on: On, subs: Record<string, Sub>, agents = '', role?: string) {
 
 test('an idle subagent past the mark gets a successor with its events, and the successor gets the next', async ($, on) => {
   const first = '09:00 [T-1] rasa → sub-1: go on', next = '09:01 [T-1] rasa → sub-1: and this'
-  const { sent, said, spawned, submitted, toasts } = crowd(on, { 'sub-1': { context: '150000', events: [first, next] } })
+  const { sent, said, spawned, submitted, toasts, ran } = crowd(on, { 'sub-1': { context: '150000', events: [first, next] } })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
   await $.tool.call({ tool: 'mcp__crew__join', name: 'sub-1' })
   await until(() => expect(sent).toEqual(['ag-sub-1-2']))
@@ -1837,6 +1928,7 @@ test('an idle subagent past the mark gets a successor with its events, and the s
   expect(spawned[0].prompt).toStartWith('You take over as sub-1: your predecessor under this name ran its context full. Read your journal first')
   expect(spawned[0].prompt).toContain(forSubagent([first], 'sub-1'))
   expect(submitted).toEqual([]) // the orchestrator knows nothing of it
+  expect(ran.filter(argv => argv[1] === 'heard')).toEqual([]) // an older crew's lines, of no position
   expect(toasts).toContain('sub-1 starts afresh from its journal: its context was 150k')
   expect(said).toEqual([`${forSubagent([next], 'sub-1')}${humanLine({ name: 'rasa', gender: 'he' })}`]) // with whose agent it is: a compaction forgot it
   expect((await $.prompt.submit({ text: '<task-notification>\n<task-id>ag-sub-1-2</task-id>\n<result>прогнал все тесты, отчёт в комнате</result>' })).drop).toBe('sub-1 закончил: прогнал все тесты, отчёт в комнате')
