@@ -1408,7 +1408,7 @@ test('with the browser\'s storage, locks and channels all refused the page works
     await page.getByText('first words').waitFor();
     await page.waitForTimeout(300);
     d.say('one', 'ann', 'msg', {text: 'said after'});
-    await page.getByText('said after').waitFor();
+    await page.locator('#log').getByText('said after').waitFor();
     assert.deepEqual([await page.locator('#err').textContent(), d.watches.size, page.errors], ['', 1, []], kinds.join());
   }
 });
