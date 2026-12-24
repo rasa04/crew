@@ -359,9 +359,7 @@ var tickRe = regexp.MustCompile("`([A-Za-z0-9_:-]+)`")
 // orchestratorHarness: the harness the orchestrator's session runs in, by the command of its process Crew keeps,
 // Claude Code when nothing says; and that session's config folder, "" for the default one.
 func orchestratorHarness(data string) (string, string) {
-	var o struct{ Comm, Config string }
-	b, _ := os.ReadFile(filepath.Join(data, "orchestrator.json"))
-	json.Unmarshal(b, &o)
+	o := parsed[struct{ Comm, Config string }](filepath.Join(data, "orchestrator.json"))
 	switch c := strings.ToLower(filepath.Base(o.Comm)); {
 	case strings.Contains(c, "codex"):
 		return "Codex", o.Config
@@ -415,9 +413,7 @@ func (w *walk) contexts() {
 	for _, dir := range slices.Sorted(maps.Keys(w.plugins)) { // one order every time: the page draws anew a scheme that changed
 		name, home := w.plugins[dir], filepath.Dir(dir)
 		id := "plugin:" + name
-		var v struct{ Version string }
-		b, _ := os.ReadFile(filepath.Join(home, ".claude-plugin", "plugin.json"))
-		json.Unmarshal(b, &v)
+		v := parsed[struct{ Version string }](filepath.Join(home, ".claude-plugin", "plugin.json"))
 		for _, n := range w.Nodes {
 			if n.ID != id && within(n.ID, home) {
 				w.add(Node{ID: id, Title: name, Type: "plugin", Sub: v.Version})
@@ -435,11 +431,8 @@ func (w *walk) contexts() {
 		}
 		w.tools(id, name, home)
 		for _, f := range []string{"settings.json", "settings.local.json"} { // the settings that switch it on
-			var set struct{ EnabledPlugins map[string]bool }
 			p := filepath.Join(w.root, ".claude", f)
-			b, _ := os.ReadFile(p)
-			json.Unmarshal(b, &set)
-			for key, on := range set.EnabledPlugins {
+			for key, on := range parsed[struct{ EnabledPlugins map[string]bool }](p).EnabledPlugins {
 				if on && strings.HasPrefix(key, name+"@") {
 					w.link(w.file(p, "config"), id, "enables", "")
 				}
@@ -496,9 +489,7 @@ func (w *walk) tools(id, name, home string) {
 			}, map[string]bool{})
 		}
 	}
-	var loops []struct{ Cmd []string }
-	b, _ := os.ReadFile(filepath.Join(w.l.Dir, "loops.json"))
-	json.Unmarshal(b, &loops)
+	loops := parsed[[]struct{ Cmd []string }](filepath.Join(w.l.Dir, "loops.json"))
 	cmds, _ := os.ReadDir(filepath.Join(home, "cmd"))
 	for _, c := range cmds {
 		if !c.IsDir() {
@@ -570,15 +561,9 @@ func (w *walk) crewOwn() {
 	}
 	for _, p := range m.Plugins {
 		src := filepath.Join(w.root, p.Source)
-		var v struct{ Version string }
-		var h struct{ Modules []string }
-		b, _ := os.ReadFile(filepath.Join(src, ".claude-plugin", "plugin.json"))
-		json.Unmarshal(b, &v)
-		b, _ = os.ReadFile(filepath.Join(src, "hooks", "hooks.json"))
-		json.Unmarshal(b, &h)
 		id := "plugin:" + p.Name
-		w.add(Node{ID: id, Title: w.title(src, true), Type: "mod", Sub: v.Version})
-		for _, mod := range h.Modules {
+		w.add(Node{ID: id, Title: w.title(src, true), Type: "mod", Sub: parsed[struct{ Version string }](filepath.Join(src, ".claude-plugin", "plugin.json")).Version})
+		for _, mod := range parsed[struct{ Modules []string }](filepath.Join(src, "hooks", "hooks.json")).Modules {
 			f := filepath.Join(src, "hooks", mod)
 			if fi, err := os.Stat(f); err == nil {
 				w.add(Node{ID: f, Title: w.title(f, false), Type: "command", Size: kb(fi.Size())})
@@ -592,9 +577,7 @@ func (w *walk) crewOwn() {
 	// Claude Code's user settings, read in every session, lead to the
 	// plugins drawn here that they switch on: they stand with the harnesses.
 	p := filepath.Join(w.claude, "settings.json")
-	var set struct{ EnabledPlugins map[string]bool }
-	b, _ := os.ReadFile(p)
-	json.Unmarshal(b, &set)
+	set := parsed[struct{ EnabledPlugins map[string]bool }](p)
 	for _, key := range slices.Sorted(maps.Keys(set.EnabledPlugins)) {
 		name, _, _ := strings.Cut(key, "@")
 		if id := "plugin:" + name; set.EnabledPlugins[key] && w.byID[id] != nil {
@@ -610,11 +593,9 @@ func (w *walk) crewOwn() {
 // (its project or local scope), a context plugin's roles, each to its plugin;
 // claude: the Claude Code config folder that installed them.
 func pluginAgents(root, claude string) map[string]string {
-	var inst struct {
+	inst := parsed[struct {
 		Plugins map[string][]struct{ Scope, ProjectPath, InstallPath string }
-	}
-	b, _ := os.ReadFile(filepath.Join(claude, "plugins", "installed_plugins.json"))
-	json.Unmarshal(b, &inst)
+	}](filepath.Join(claude, "plugins", "installed_plugins.json"))
 	out := map[string]string{}
 	for key, list := range inst.Plugins {
 		for _, i := range list {
@@ -645,11 +626,9 @@ func installed(root, claude string) map[string]skill {
 			put(e.Name(), filepath.Join(p, "SKILL.md"), "")
 		}
 	}
-	var inst struct {
+	inst := parsed[struct {
 		Plugins map[string][]struct{ InstallPath string }
-	}
-	b, _ := os.ReadFile(filepath.Join(claude, "plugins", "installed_plugins.json"))
-	json.Unmarshal(b, &inst)
+	}](filepath.Join(claude, "plugins", "installed_plugins.json"))
 	for _, key := range slices.Sorted(maps.Keys(inst.Plugins)) {
 		plugin, market, _ := strings.Cut(key, "@")
 		for _, i := range inst.Plugins[key] {
@@ -722,6 +701,13 @@ func (w *walk) expand(p string) string {
 		return w.home + p[1:]
 	}
 	return p
+}
+
+// parsed: what the JSON file p holds, nothing when it is not there or does not parse.
+func parsed[T any](p string) (v T) {
+	b, _ := os.ReadFile(p)
+	json.Unmarshal(b, &v)
+	return v
 }
 
 // resolved: p with its links resolved, or p.
