@@ -114,16 +114,15 @@ type Mod = {
   // notifications are dropped until the orchestrator itself writes to them.
   handed: Map<string, { name: string; to: string }>
   names: Map<string, string> // agent id → its description, the Crew name it works as
-  owners: Map<string, string> // agent id → the loop it works for (ownerOf)
   turn?: boolean // the session's own loop is in a turn
-  followed: Set<string> // agent ids shown at work ('' the session's own loop), a look due (follow)
   scan?: { at: number; read: Promise<boolean> } // the last reading of the session's subagent files
   windows: Map<string, number | undefined> // agent type → its compaction window, from its file or the page
   // A role's type (crew-editor) → the copy of its agent file registered with
   // the page's window for it, which a spawn of the role starts in its place
   // once ready: a type registered is dispatched from the next turn on.
   copies: Map<string, { agent: string; window: number; ready: boolean }>
-  beats: Map<string, { on: boolean; at: number; of?: string }> // name → what the daemon was last told of its work, and by whose transcript, once it heard
+  beats: Map<string, { on: boolean; at: number; who?: string; heard: boolean }> // name → what the daemon was last told of its work, of whose transcript, and whether it heard (report)
+  looking?: Timer // the next look at the names at work (look)
   asked: Map<string, Answer> // the words of a crew command → what it printed last (ask)
   roles: Map<string, string> // name → the role it was started in, till the daemon has one for it (personOf)
   introduced?: boolean // the session's own name and gender went in a prompt already
@@ -211,7 +210,7 @@ async function skillDeny($: EngineInterface, m: Mod, agentId: string | undefined
   return who === undefined ? undefined : `${skill} is ${who.join(', ')}'s to run, not ${name ?? 'this agent'}'s: ask @${who[0].replace(/\*$/, '')} in Crew.`
 }
 
-const BEAT_MS = 30_000 // how often a loop at work is looked at (follow)
+const BEAT_MS = 30_000 // how often a name at work is looked at (look)
 const MARK_MS = 4 * 60_000 // how often a mark that stands is renewed: `crew busy` lasts 10 minutes
 
 // nameOf: the Crew name a loop of this session works as: the session's own
@@ -226,108 +225,85 @@ async function nameOf($: EngineInterface, m: Mod, agentId: string | undefined): 
   return m.names.get(agentId)
 }
 
-// atWork: an agent takes steps, or a helper it started does. Background
-// commands alone keep it 'waiting' too, yet its turn is over: a server it left
-// up for the human ran for hours with the page saying it thinks.
-function atWork(list: { id: string; parentId?: string; status: string }[], id: string): boolean {
-  const status = list.find(x => x.id === id)?.status
-  return status === 'running' || status === 'pending' || list.some(x => x.parentId === id && atWork(list, x.id))
-}
+type Agent = { id: string; description: string; parentId?: string; status: string }
 
-// helped: whether anything a loop started still works; for the session (no
-// agentId), a helper it started under no Crew name of its own.
-async function helped($: EngineInterface, m: Mod, agentId: string | undefined): Promise<boolean> {
-  const list = await $.agent.list()
-  if (agentId === undefined) return list.some(x => x.parentId === undefined && !named(m, x) && atWork(list, x.id))
-  return list.some(x => x.parentId === agentId && atWork(list, x.id))
+// atWork: an agent takes steps, or a helper it started does; ended: the loop whose turn is just over, whatever the list
+// says yet. Background commands alone keep it 'waiting' too, yet its turn is over: a server it left up for the human ran
+// for hours with the page saying it thinks.
+function atWork(list: readonly Agent[], id: string, ended?: string): boolean {
+  const status = id === ended ? undefined : list.find(x => x.id === id)?.status
+  return status === 'running' || status === 'pending' || list.some(x => x.parentId === id && atWork(list, x.id, ended))
 }
 
 // named: an agent working under a Crew name of this session.
-function named(m: Mod, a: { id: string; description: string }): boolean {
-  return m.watching.includes(m.names.get(a.id) ?? a.description)
-}
+const named = (m: Mod, a: Agent) => m.watching.includes(m.names.get(a.id) ?? a.description)
 
-// ownerOf: the loop a loop works for. A subagent's own helpers (the audit an
-// auditor started and waits on) work for it, so their steps show it at work;
-// the nearest loop up with a Crew name of this session. The session's own
-// helpers, under no Crew name, work for the session: undefined, not kept, as
-// a name may come to the agent later.
-async function ownerOf($: EngineInterface, m: Mod, agentId: string | undefined): Promise<string | undefined> {
-  if (agentId === undefined) return undefined
-  if (!m.owners.has(agentId)) {
-    const list = await $.agent.list()
-    let a = list.find(x => x.id === agentId)
-    while (a?.parentId !== undefined && !named(m, a)) {
-      const up = a.parentId
-      a = list.find(x => x.id === up)
-    }
-    if (a !== undefined && !named(m, a)) return undefined
-    m.owners.set(agentId, a?.id ?? agentId)
+// ownerOf: the loop a loop works for. A subagent's own helpers (the audit an auditor started and waits on) work for it,
+// so their steps show it at work; the nearest loop up with a Crew name of this session. The session's own helpers, under
+// no Crew name, work for the session: undefined. One gone from the list is its own.
+function ownerOf(m: Mod, list: readonly Agent[], id: string | undefined): string | undefined {
+  let a = list.find(x => x.id === id)
+  while (a?.parentId !== undefined && !named(m, a)) {
+    const up = a.parentId
+    a = list.find(x => x.id === up)
   }
-  return m.owners.get(agentId)
+  return a === undefined || named(m, a) ? a?.id ?? id : undefined
 }
 
-// working tells the daemon whether a Crew name of this session is at work:
-// the main loop is the session's own name, a subagent the name it was
-// started under. The page shows it, and what the name does, has seen and how
-// full its context is the daemon reads from the transcript it is told of.
-// One loop's reports go one after another, in the order its steps and its
-// end came, and so do one name's, its helpers' among them: an end overtaking
-// a slow step's report left it at work for ten minutes after its turn.
+// working tells the daemon a loop took a step (on) or ended its turn, for the Crew name it works for. One loop's reports
+// go one after another, in the order its steps and its end came, and so do one name's, its helpers' among them: an end
+// overtaking a slow step's report left the name at work after its turn.
 function working($: EngineInterface, m: Mod, step: string | undefined, on: boolean): Promise<void> {
   return inTurn(m, `step ${step ?? ''}`, async () => {
-    const agentId = await ownerOf($, m, step)
-    const name = await nameOf($, m, agentId)
-    if (name !== undefined && m.watching.includes(name)) await inTurn(m, `busy ${name}`, () => report($, m, name, agentId, step, on))
+    const list = await $.agent.list(), id = ownerOf(m, list, step)
+    const name = id === undefined ? m.self : m.names.get(id) ?? list.find(x => x.id === id)?.description
+    if (name !== undefined) await inTurn(m, `busy ${name}`, () => report($, m, name, id, on, step ?? ''))
   }).catch(() => {})
 }
 
-// follow looks each beat at a loop shown at work, till the daemon heard it rests: one the mod woke shows it no steps,
-// one in a long command takes none, one that ended its turn on its helpers rests with the last of them, and a report
-// a daemon restarting did not hear is said again.
-function follow($: EngineInterface, m: Mod, id: string | undefined) {
-  const key = id ?? ''
-  if (m.followed.has(key)) return
-  m.followed.add(key)
-  const look = () => $.clock.after(BEAT_MS, () => {
-    void $.agent.list().then(async list => {
-      m.followed.delete(key)
-      await working($, m, id, id === undefined ? m.turn === true : atWork(list, id))
-    }).catch(() => m.followed.delete(key))
-  })
-  look()
-}
-
-async function report($: EngineInterface, m: Mod, name: string, agentId: string | undefined, step: string | undefined, on: boolean) {
-  // A name rests once nobody works under it: not at a helper's end, its agent ten minutes into a command of its own, nor
-  // at the end of one of two agents under it.
-  if (!on && step !== agentId && agentId === undefined && m.turn) return
-  if (!on && agentId !== undefined) {
+// report tells the daemon whether a Crew name of this session is at work: the session's own name while its loop or a
+// helper it started under no Crew name is, a subagent's while any agent under it is. The page shows it, and what the
+// name does, has seen and how full its context is the daemon reads from the transcript it is told of: who's, the loop at
+// work ('' the session's own). on: it surely works, whatever the list says yet; ended: the loop whose turn is over.
+async function report($: EngineInterface, m: Mod, name: string, who?: string, on = false, ended?: string) {
+  if (!m.watching.includes(name)) return void m.beats.delete(name)
+  const had = m.beats.get(name), mine = name === m.self
+  who ??= mine ? '' : had?.who
+  if (!on) {
     const list = await $.agent.list()
-    if (list.some(x => (x.id === agentId ? step !== agentId : x.parentId === undefined && (m.names.get(x.id) ?? x.description) === name) && atWork(list, x.id))) return
+    const under = list.filter(x => x.parentId === undefined && (mine ? !named(m, x) : (m.names.get(x.id) ?? x.description) === name)).map(x => x.id)
+    // who first: gone from the list, it works while a helper it left does.
+    const up = [who ?? '', ...under].find(id => atWork(list, id, ended))
+    on = up !== undefined || mine && m.turn === true
+    if (!mine) who = up ?? who
   }
-  // A turn that ends on helpers still at work (an audit, a search it started in the background) leaves it at work till
-  // they finish.
-  on ||= await helped($, m, agentId)
-  const had = m.beats.get(name), key = agentId ?? ''
-  if (on) follow($, m, agentId)
-  if (had !== undefined && had.on === on && age(had.at) < (had.of !== key ? BEAT_MS : on ? MARK_MS : Infinity)) return
-  const beat = { on, at: Date.now(), of: undefined as string | undefined }
-  m.beats.set(name, beat)
-  const ctx = await contextArgs($, m, agentId).catch(() => [])
-  const told = await $.process.run(['crew', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx]).then(r => r.exitCode === 0, () => false)
-  if (told && (!on || ctx.includes('--transcript'))) beat.of = key
-  else if (!told) follow($, m, agentId)
+  if (had === undefined || had.on !== on || age(had.at) >= (had.who !== who || !had.heard ? BEAT_MS : on ? MARK_MS : Infinity)) {
+    const beat = { on, at: Date.now(), who, heard: false }
+    m.beats.set(name, beat)
+    const ctx = await contextArgs($, m, who === '' ? undefined : who).catch(() => [])
+    const told = await $.process.run(['crew', 'busy', name, ...(on ? ['--for', '10m'] : ['--off']), ...ctx]).then(r => r.exitCode === 0, () => false)
+    beat.heard = told && (!on || ctx.includes('--transcript'))
+  }
+  if (on || !m.beats.get(name)?.heard) look($, m)
 }
 
-// knownContext reports a name's context as it joins, before it next works:
-// the session's own, or that of the subagent already working under it.
+// look looks each beat at the names shown at work, and at those whose last report the daemon did not hear: one the mod
+// woke shows it no steps, one in a long command takes none, one that ended its turn on its helpers rests with the last
+// of them.
+function look($: EngineInterface, m: Mod) {
+  m.looking ??= $.clock.after(BEAT_MS, () => {
+    m.looking = undefined
+    for (const [name, b] of m.beats) if (b.on || !b.heard) void inTurn(m, `busy ${name}`, () => report($, m, name)).catch(() => {})
+  })
+}
+
+// knownContext reports a name as it joins, before it next works: the session's own, or the subagent already under it. One
+// at work through a reload runs as the old module's call, whose steps this one never sees.
 async function knownContext($: EngineInterface, m: Mod, name: string) {
-  if (name === m.self) return working($, m, undefined, false)
-  const s = await subagent($, m, name)
-  if (s === undefined) return
-  m.names.set(s.id, name)
-  await working($, m, s.id, false)
+  const id = name === m.self ? undefined : (await subagent($, m, name))?.id
+  if (id === undefined && name !== m.self) return
+  if (id !== undefined) m.names.set(id, name)
+  await inTurn(m, `busy ${name}`, () => report($, m, name, id))
 }
 
 // subagent: the one working as name, the newest the main loop started under
@@ -1072,13 +1048,6 @@ async function restore($: EngineInterface, m: Mod) {
     const again = names.filter(n => !m.watching.includes(n))
     for (const name of again) listen($, m, name)
     if (again.length > 0) $.ui.toast(`listening again as ${again.join(', ')}`)
-    // A subagent at work through the reload runs as the old module's call, whose steps this one never sees: followed.
-    for (const a of await $.agent.list()) {
-      if (a.parentId === undefined && a.status === 'running' && a.description !== undefined && names.includes(a.description)) {
-        m.names.set(a.id, a.description)
-        void working($, m, a.id, true)
-      }
-    }
   } catch {
     if (m.watching.length === 0) $.ui.status('not listening in Crew: the names this session joined as were not read; join again')
   }
@@ -1109,10 +1078,11 @@ function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
   $.ui.status(`not listening for ${name}: ${said.trim().replace(/^crew: /, '').slice(0, 60) || 'join again to get its events'}`) // the engine prefixes "crew:"
   if (m.watching.includes(name)) m.watching.splice(m.watching.indexOf(name), 1)
   m.events.delete(name) // joined again, it starts from what the daemon knows handled
+  m.beats.delete(name)
 }
 
 export const register: Register = on => {
-  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), handed: new Map(), names: new Map(), owners: new Map(), followed: new Set(), beats: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], turns: new Map() }
+  const m: Mod = { watching: [], pending: new Map(), events: new Map(), heeded: new Map(), handed: new Map(), names: new Map(), beats: new Map(), windows: new Map(), copies: new Map(), asked: new Map(), roles: new Map(), offered: new Map(), got: new Map(), batch: [], warned: new Set(), retired: new Set(), cut: new Map(), freshAt: new Map(), untold: [], turns: new Map() }
 
   // A subagent the mod woke answers in Crew; its hand-back would only wake
   // the orchestrator to read what the room already holds. A subagent that
