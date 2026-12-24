@@ -1939,6 +1939,7 @@ test('/compact asked twice starts one successor, and only once the turn is over,
 
 for (const [how, answer, told] of [
   ['compacts its conversation, and is no event to it', { messages: [{ role: 'user', text: 'so far', toolUses: [] }] }, []],
+  ['that a plugin vetoed is told it with the reason', { skip: 'not now' }, ['Crew: your human asked to compact boss, and it was not done: not now. Tell them in Crew.']],
 ] as const) test(`the human's /compact to the session's own name ${how}`, async ($, on) => {
   let compacted = 0
   on('session.compact', () => { compacted++; return answer })

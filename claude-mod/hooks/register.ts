@@ -556,7 +556,8 @@ export const compactOf = (line: string) => /^\S+ \[[^\]]+\] ([^\s:]+) → [^:]+:
 // What did not come of it is thrown: the page that asked shows nothing.
 async function compactAgent($: EngineInterface, m: Mod, name: string) {
   if (name === m.self) {
-    await $.session.compact()
+    const { skip } = await $.session.compact()
+    if (skip !== undefined) throw new Error(skip)
     return
   }
   const s = await subagent($, m, name)
