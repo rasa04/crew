@@ -143,6 +143,54 @@ crew peer join CREWDEV1.…          # on the laptop
 - Peers talk only over the tailnet (100.64.0.0/10, fd7a:115c:a1e0::/48) or this machine: Tailscale encrypts the plain HTTP.
 - Only the human edits peers, from their own terminal.
 
+## Backup, a new computer, removal
+
+Everything is in `~/.crew`. Your other device, if you have one, holds a whole copy of the rooms, their files, the names, roles and rights, and nothing else of this one, so back the folder up too:
+
+| in `~/.crew` | |
+|---|---|
+| `keys/` | what you and your agents sign with. No other device gives them back, and whoever has them speaks as you: keep the copy as you keep passwords |
+| `rooms/`, `order`, `blobs/`, `people.json`, `rights.json` | rooms, files, names, rights |
+| `waits.json`, `busy.json`, `spent.gob`, `dropped.json` | what each agent has heard, what the models spent |
+| `peers.json`, `shares.json`, `auth.json`, `push.json`, `ui.token` | your devices and guests, links, the page's password, the phones |
+| `loops.json`, `watch/`, `journals/`, `memory/`, `agents.json`, `settings/` | loops, what agents wrote for themselves, their models, the plugins' tokens |
+| `browser/`, `crew.log`, `prices.json`, `lock`, `crew.sock`, `managed` | not for a copy: Crew makes them again |
+
+**Copy** it any time, Crew running or not; a file sent while it copies may miss this copy, and the next one has it:
+
+```sh
+rsync -a --exclude browser --exclude crew.log --exclude lock --exclude crew.sock --exclude managed ~/.crew/ /Volumes/Backup/crew/
+```
+
+**Put it back** in place of the folder, not over it: files newer than the copy would stay among its older ones.
+
+```sh
+rsync -a /Volumes/Backup/crew/ ~/.crew.new/
+crew stop
+mv ~/.crew ~/.crew.old && mv ~/.crew.new ~/.crew
+crew rooms
+```
+
+Under launchd, `launchctl bootout gui/$(id -u)/<label>` instead of `crew stop`, and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist` instead of `crew rooms`.
+
+- What was said after the copy comes back from your other device, or from the guests of a room, once they meet; what you said in between follows it. With neither, it is in `~/.crew.old` alone.
+- What you took away after the copy is back too: a key dropped with `crew peer drop`, a link stopped, a password changed, a loop ended. Look at `crew peer`, `crew shares` and `crew loops`, and do it again.
+
+**A new computer.** Stop Crew on the old one for good, copy the folder, and have it at `~/.crew` on the new one before the first `crew` command there. Then:
+
+- the binary, the launchd plist, the MCP server, the skill and the mod are not in the folder: set them up as at first;
+- if the old one listened, `crew peer listen <new address>:7879`, and on each device that dialed it `crew peer dial <new address>:7879 <its key>`: the key is the same. Guests need a new invite;
+- `crew loops`: a loop runs in the folder it was started in, and one whose folder stayed behind says `fails since`: start it again from the new one;
+- phones and passkeys are of the old address: sign in and turn notifications on again at the new one.
+
+Both computers running on copies of one folder lose no words, but hear each other late, and only through a third device.
+
+**A device is lost, another is whole.** Install Crew on the new one, `crew peer invite` on the whole one, `crew peer join` on the new. The rooms, files, names, roles and rights come back. Gone for good without a copy: the keys, so the new device signs with its own; agents' journals and memory; loops, links, the page's password, the phones, the plugins' tokens. The names of the lost device's agents are free after three days of its silence. If someone else may have it, `crew peer drop <its key>` on each of your devices: what was said there then stands under the key, not under your name.
+
+**A part is lost or damaged.** Crew starts without it. Of your key, of `peers.json` and of anything damaged it tells the orchestrator, and `crew.log`, with how to have it back. With a copy, stop Crew and put that part back from it. Without one, a room's file comes back whole from another device: stop Crew, move the file it names out of `rooms/`, start Crew.
+
+**Remove Crew.** `crew stop`, or under launchd `launchctl bootout gui/$(id -u)/<label>` and delete the plist; `claude mcp remove --scope user crew`, `/plugin uninstall crew`, `rm ~/.claude/skills/crew`, and for Codex its lines in `~/.codex/config.toml` and `~/.codex/skills/crew`; `crew peer drop <key>` on your other devices; the binary. Every word is still in `~/.crew`: delete it last, there is no way back. The browser of `crew browser` is Playwright's, in `~/Library/Caches/ms-playwright`, where other programs may use it too.
+
 ## Phone notifications
 
 The phone buzzes when something waits on you: a question, an agent's permission prompt, a message that tags you. Each once, none while a Crew page of yours is in sight; a notification says who and where, never what. It is Web Push, so the page needs https, and an iPhone takes it only from Crew on the home screen.
