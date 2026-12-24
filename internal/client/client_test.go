@@ -80,6 +80,52 @@ func TestAnOlderDaemonIsNamed(t *testing.T) {
 	}
 }
 
+// cutFirst closes its first connection unread, as a daemon killed with a request on its way in.
+type cutFirst struct {
+	net.Listener
+	n atomic.Int32
+}
+
+func (l *cutFirst) Accept() (net.Conn, error) {
+	for {
+		c, err := l.Listener.Accept()
+		if err != nil || l.n.Add(1) > 1 {
+			return c, err
+		}
+		time.Sleep(50 * time.Millisecond) // the request is on its way, more of it than the socket holds
+		c.Close()
+	}
+}
+
+// A daemon gone with a write half sent: the write is not sent again. Its error is the network's own, as a failed dial's
+// is, and taken for one it put the same words in the room twice.
+func TestAWriteCutHalfSentIsNotRepeated(t *testing.T) {
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var writes atomic.Int32
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/post" {
+			writes.Add(1)
+		}
+		w.Write([]byte("{}"))
+	})}
+	go srv.Serve(&cutFirst{Listener: ln})
+	defer srv.Close()
+	c := Socket(dir)
+	c.waits = true
+	err = c.Post("/api/post", map[string]string{"text": strings.Repeat("x", 1<<20)}, nil)
+	if err == nil || !strings.Contains(err.Error(), "may have been done") || writes.Load() != 0 {
+		t.Errorf("a write cut half sent: %v, sent again %d time(s)", err, writes.Load())
+	}
+}
+
 // A managed daemon that takes connections and answers none is waited for as long as one that is down, not a second more
 // for each time it was asked.
 func TestAHungDaemonIsWaitedForByTheClock(t *testing.T) {
