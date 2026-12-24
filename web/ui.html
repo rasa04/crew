@@ -393,6 +393,8 @@ body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezi
 .fld > span { color: var(--muted); font-size: calc(11.5px * var(--fs, 1)); }
 .fld input { min-width: 0; padding: 7px 10px; border-radius: 9px; background: var(--bg); font-size: calc(12.5px * var(--fs, 1)); transition: border-color .18s, box-shadow .18s; }
 .fld input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* A field whose words the daemon did not take. */
+.meCard input[aria-invalid], .fld input[aria-invalid], .rec.ag .fld:has([aria-invalid]) { border-color: var(--red); }
 .rec > .sdrop { grid-row: 1; grid-column: 2; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: calc(16px * var(--fs, 1)); }
 .rec > .sdrop:hover { background: var(--red-bg); color: var(--red); }
 .rec > .sdrop svg { width: 15px; height: 15px; }
@@ -7101,6 +7103,14 @@ const roleCards = (ns, setOf = () => null) => [...Map.groupBy(ns, n => orch(n) ?
   if (!set) card.style.flexBasis = Math.max(480, 42 + g.length * 100) + 'px'; // 100: a face's tile and its gap
   return card;
 });
+// saved: a field saved as it is left, or at Enter. One the daemon refused is marked and tried again the next time it
+// is left: the words stood there as if taken, and a second Enter, with nothing changed, asked for nothing.
+function saved(i, save) {
+  const go = async () => { i.ariaInvalid = null; if (await save() === false) i.ariaInvalid = 'true'; };
+  i.onchange = go;
+  i.onblur = () => { if (i.ariaInvalid) go(); };
+  i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+}
 // agentRec: an agent's line in its role's card: its face as in any role's, and what the role's setting holds for
 // it, a field each, saved as it is left; the page never gets a secret back, only that one is set. The arrow at
 // its end clears what is set, once something is. j: its place among the faces; none, a name with no face here.
@@ -7118,14 +7128,13 @@ function agentRec(s, n, u = {}, j) {
     const i = el('input');
     [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : '', f.secret ? '' : u[f.key] || '', 'off'];
     i.setAttribute('aria-label', `${shown(n)}: ${say(f.label) || f.key}`);
-    i.onchange = async () => {
+    saved(i, async () => {
       if (!has && !i.value) return;
       const got = await post0('/api/settings', {key: s.key, name: n, fields: {[f.key]: i.value}});
-      if (!got) return;
+      if (!got) return false;
       if (f.secret) [i.value, i.placeholder] = ['', got[n]?.[f.key] ? T.secretSet : ''];
       took(got);
-    };
-    i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+    });
     return i;
   });
   clear.hidden = !has;
@@ -7554,7 +7563,7 @@ async function renderSettings() {
   let loads = '';
   const load = () => rosterNames().map(n => n + loadOf(n)).join();
   setRedraw = () => {
-    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || toolsBox.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus')) return; // nor under a field being typed
+    if (setTab !== 'roster' && setTab !== 'plugins' || pickMenu.matches(':popover-open') || toolsBox.matches(':popover-open') || sureBox.matches(':popover-open') || pane.querySelector('.fld input:focus, [aria-invalid]')) return; // nor under a field being typed, or not saved yet
     if (load() !== loads) show(setTab);
     else pane.querySelectorAll('.tile[data-who]').forEach(tileLoad);
   };
@@ -7606,16 +7615,15 @@ function recordBox(s, m) {
       [i.type, i.placeholder, i.value, i.autocomplete] = [f.secret ? 'password' : 'text', f.secret && u[f.key] ? T.secretSet : '', f.secret ? '' : u[f.key] || '', 'off'];
       i.setAttribute('aria-label', `${name}: ${ph}`);
       // Saved where it stands: the record drawn anew took the next field from under what was being typed in it.
-      i.onchange = async () => {
+      saved(i, async () => {
         if (!has && !i.value) return;
         const got = await post0('/api/settings', {key: s.key, name, fields: {[f.key]: i.value}});
-        if (!got) return;
+        if (!got) return false;
         has = Object.keys(got[name] || {}).length > 0;
         if (has) fresh.delete(`${s.key}/${name}`);
         else if (!line.contains(document.activeElement)) return redraw(); // nothing left of it
         if (f.secret) [i.value, i.placeholder] = ['', got[name]?.[f.key] ? T.secretSet : ''];
-      };
-      i.onkeydown = e => { if (e.key === 'Enter') i.blur(); };
+      });
       return el('label', 'fld', el('span', '', ph), i);
     };
     const drop = btn('sdrop', '×', `${T.dropRec}: ${shown(name)}`, () => has ? sure(drop, T.dropQ(shown(name)), T.dropRecNote, T.dropRec, () => save(name, Object.fromEntries(s.fields.map(f => [f.key, ''])))) : (fresh.delete(`${s.key}/${name}`), redraw()));
@@ -7661,10 +7669,10 @@ async function loadPeople() {
   $('#prefs .meAv').replaceChildren(avatar(me, 'human'));
   refresh();
   const mine = $('#settingsPage .avatarRow'), back = holdFocus($('#settingsPage'));
-  if (!mine?.querySelector('input:focus')) mine?.replaceWith(avatarPref()); // a name being typed redraws it once saved
+  if (!mine?.querySelector('input:focus, [aria-invalid]')) mine?.replaceWith(avatarPref()); // a name being typed redraws it once saved
   back();
 }
-const setMe = async fields => { if (await post0('/api/people', {name: me, ...fields})) loadPeople(); };
+const setMe = async fields => { if (!(await post0('/api/people', {name: me, ...fields}))) return false; loadPeople(); };
 // How this device shows this human: a picture instead of the letter, a name instead of the handle.
 function avatarPref() {
   const input = el('input');
@@ -7683,8 +7691,7 @@ function avatarPref() {
   const name = el('input');
   [name.value, name.placeholder, name.maxLength] = [(people[me] && people[me].display) || '', me, 40];
   name.setAttribute('aria-label', T.displayName);
-  name.onchange = () => setMe({display: name.value});
-  name.onkeydown = e => { if (e.key === 'Enter') name.blur(); };
+  saved(name, () => setMe({display: name.value}));
   // she or he: the words agents use of this human and to them (Russian has them in every past verb)
   const sex = el('span', 'meSex', el('small', '', T.meSexLbl),
     seg(T.meSexLbl, (people[me] && people[me].gender) || '', [['he', T.meSex.he], ['she', T.meSex.she]], g => setMe({gender: g})));

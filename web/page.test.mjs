@@ -608,6 +608,23 @@ for (const width of [1300, 390]) test('the search goes on through a thread, its 
   assert.equal(await page.locator('#threadPane').isVisible(), width > 1100); // on a phone it would lie over the find
 });
 
+// It stood in the field as if saved, and Enter once more, with nothing changed, asked for nothing.
+test('a name the daemon refused is marked, and Enter tries it again', async t => {
+  const {d, page, until, go} = await crew(t), asked = () => d.sent.filter(x => x.path === '/api/people').map(x => x.body.display);
+  await go('-/settings');
+  const name = page.getByRole('textbox', {name: 'Name', exact: true});
+  d.on['/api/people'] = b => b.name ? [500, {error: 'disk is full'}] : d.people;
+  await name.fill('Rasul');
+  await name.press('Enter');
+  await until(() => page.evaluate(() => $('#err').textContent === 'disk is full'), 'refused');
+  assert.equal(await name.getAttribute('aria-invalid'), 'true');
+  d.on['/api/people'] = () => d.people;
+  await name.press('Enter');
+  await until(() => asked().length === 2, 'asked again');
+  await until(async () => await name.getAttribute('aria-invalid') === null, 'the mark gone');
+  assert.deepEqual(asked(), ['Rasul', 'Rasul']);
+});
+
 // The page's own copy of the rights kept what was refused, and the next click on any other rule sent it along.
 test('a right the daemon refused does not go with the next one', async t => {
   const {d, page, until, go} = await crew(t), got = {card: {}, lease: {stand: ['builder']}, skill: {}}, asked = () => d.sent.filter(x => x.path === '/api/rights').map(x => x.body);
