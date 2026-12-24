@@ -4652,11 +4652,25 @@ function paneTo(target, {block = 'center', smooth = true} = {}) {
   while (p && p !== document.body && !(p.scrollHeight > p.clientHeight && /auto|scroll/.test(getComputedStyle(p).overflowY))) p = p.parentElement;
   if (!p || p === document.body) return;
   if (p === log) endAt = 0; // a jump is a scroll of the reader's own
-  const t = target.getBoundingClientRect(), r = p.getBoundingClientRect();
-  const off = t.top - r.top, top = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height + 12 > r.height ? p.scrollTop + off + t.height + 12 - r.height : p.scrollTop)
-    : p.scrollTop + off - (r.height - t.height) / 2;
-  p.scrollTo({top: Math.max(0, top), behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto'});
+  const glide = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const go = behavior => { // whether there was any way to go
+    const t = target.getBoundingClientRect(), r = p.getBoundingClientRect();
+    const off = t.top - r.top, to = block === 'nearest' ? (off < 0 ? p.scrollTop + off : off + t.height + 12 > r.height ? p.scrollTop + off + t.height + 12 - r.height : p.scrollTop)
+      : p.scrollTop + off - (r.height - t.height) / 2, top = Math.max(0, Math.min(to, p.scrollHeight - p.clientHeight));
+    if (!target.isConnected || Math.abs(top - p.scrollTop) < 1) return false;
+    p.scrollTo({top, behavior});
+    return true;
+  };
+  landing?.abort();
+  if (!go(glide ? 'smooth' : 'auto')) return;
+  // What it runs past and comes to is a guess at its height until seen, and the place asked for stood off the screen:
+  // the jump ends with steps to the place itself, unless the reader took the scroll meanwhile.
+  const way = landing = new AbortController(), {signal} = way;
+  for (const e of ['wheel', 'touchstart', 'pointerdown']) addEventListener(e, () => way.abort(), {capture: true, passive: true, signal});
+  const land = n => requestAnimationFrame(() => { if (!signal.aborted && n && go('auto')) land(n - 1); else way.abort(); });
+  if (glide) p.addEventListener('scrollend', () => land(5), {once: true, signal}); else land(5);
 }
+let landing = null; // the last jump, till it has landed
 if (window.visualViewport && matchMedia('(pointer: coarse)').matches) {
   let was = 0;
   const vv = visualViewport, fit = () => {

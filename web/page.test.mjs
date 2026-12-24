@@ -589,6 +589,26 @@ test('the button to reply to picked words stays as other words come', async t =>
   assert.ok(await page.locator('#quoteBtn').isVisible());
 });
 
+// A message out of sight stands as a guess at its height: the way to a find ran by the guesses and ended off the screen.
+test('a jump to a find lands on it', async t => {
+  const {d, page, until, go} = await crew(t, {reducedMotion: 'no-preference'});
+  for (let i = 0; i < 120; i++) d.rooms.one.push(entry('one', i % 3 ? 'ann' : 'bob', 'msg', {text: (i === 40 || i === 60 ? 'needle ' : '') + 'many words here '.repeat(i % 2 ? 60 : 1)}));
+  await go('two', 'second words');
+  await go('one', 'many words');
+  await page.locator('#searchBtn').click();
+  const lands = async n => {
+    await until(() => page.evaluate(n => $('#headMode .findN')?.textContent === n, n), 'found ' + n);
+    await until(() => page.evaluate(async () => { const at = () => log.scrollTop, was = at(); await new Promise(ok => setTimeout(ok, 250)); return at() === was; }), 'the feed at rest');
+    const [top, mid] = await page.evaluate(() => { const r = CSS.highlights.get('findOn').values().next().value.startContainer.parentElement.getBoundingClientRect(); return [r.top + r.height / 2, log.getBoundingClientRect().top + log.clientHeight / 2]; });
+    assert.ok(Math.abs(top - mid) < 3, `${n} stands at ${top}, not at ${mid}`);
+  };
+  d.on['/api/search'] = () => [61, 41].map(i => d.rooms.one[i].id).map(id => ({id, at: id, depth: 1}));
+  await page.keyboard.type('needle');
+  await lands('1 / 2');
+  await page.keyboard.press('Enter');
+  await lands('2 / 2');
+});
+
 test('a handle with a capital is suggested by its letters', async t => {
   const {d, page} = await crew(t);
   d.people.Zed = {gender: 'he', display: 'Boris'};
