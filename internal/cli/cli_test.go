@@ -632,6 +632,34 @@ func TestWatchReaderSaysWhatIsHandled(t *testing.T) {
 	}
 }
 
+// A watch on one room hears for that room alone: saying how far it got would move its name's own listener past what
+// came in the other rooms meanwhile, and that was handed to no one.
+func TestWatchOnARoomSaysNothingOfItsName(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	d.Store.Heard(store.Filter{For: "eva"}, d.Store.Resume("eva")) // she has a place to go on from
+	from := d.Store.Resume("eva")
+	got, done := make(chan store.View, 9), make(chan error, 1)
+	go func() { done <- watchCmd(c, store.Filter{For: "eva", Room: "r"}, func(v store.View) { got <- v }) }()
+	storetest.Eventually(t, "the watch", func() bool { return len(d.Store.Listeners()) > 0 })
+	c.Write("", "other", "msg", fold.MsgBody{Text: "elsewhere", To: []string{"eva"}})
+	c.Write("", "r", "msg", fold.MsgBody{Text: "here", To: []string{"eva"}})
+	select {
+	case v := <-got:
+		if !strings.Contains(string(v.Body), "here") {
+			t.Errorf("heard %s", v.Body)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the room's watch heard nothing")
+	}
+	time.Sleep(100 * time.Millisecond) // said beside the events
+	if at := d.Store.Resume("eva"); at != from {
+		t.Errorf("her own listener would go on from %d, not %d: past the other room's word", at, from)
+	}
+	c.Post("/api/drop", map[string]any{"name": "eva"}, nil) // ends it
+	<-done
+}
+
 // One name of several whose watch failed for a passing reason listens again: the process went on for the others, so
 // nothing started it anew, and that agent alone heard nothing till its session ended.
 func TestWatchOfSeveralGoesOnForEach(t *testing.T) {
