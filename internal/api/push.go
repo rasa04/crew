@@ -442,8 +442,8 @@ func vapidJWT(key *ecdsa.PrivateKey, aud, sub string, exp time.Time) (string, er
 
 // watch pushes what the store's entries start waiting on the human: a
 // question the page counts as theirs (OpenAsks), an agent's message naming
-// them. An entry older than ten minutes — another device's, synced late —
-// is old news.
+// them; not in a room they muted. An entry older than ten minutes — another
+// device's, synced late — is old news.
 func (p *pusher) watch(ctx context.Context) {
 	s := p.store
 	pos := s.Pos()
@@ -479,18 +479,21 @@ func (p *pusher) entry(v store.View) {
 	if human(v.From) {
 		return
 	}
+	muted := func() bool {
+		return slices.ContainsFunc(s.Rooms(), func(r store.RoomInfo) bool { return r.Name == v.Room && r.Muted })
+	}
 	switch v.Kind {
 	case "ask":
 		waits := func() bool {
-			return slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a store.AskView) bool { return a.ID == v.ID })
+			return slices.ContainsFunc(s.OpenAsks(s.Owner()), func(a store.AskView) bool { return a.ID == v.ID }) && !muted()
 		}
 		if waits() {
 			p.notify("ask:"+v.ID, "ask", v.From, v.Room, waits)
 		}
 	case "msg":
 		var b fold.MsgBody
-		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.KindOf(v.From) == "agent" {
-			p.notify("msg:"+v.ID, "msg", v.From, v.Room, func() bool { return true })
+		if json.Unmarshal(v.Body, &b) == nil && slices.ContainsFunc(b.To, human) && s.KindOf(v.From) == "agent" && !muted() {
+			p.notify("msg:"+v.ID, "msg", v.From, v.Room, func() bool { return !muted() })
 		}
 	}
 }

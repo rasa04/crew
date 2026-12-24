@@ -412,6 +412,15 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" || strings.Contains(n.Body, "done") {
 		t.Fatalf("mention push %+v, %v", n, ok)
 	}
+	storetest.MustPost(t, s, "", "r1", "mute", fold.MuteBody{On: true}) // the bell off: not to be woken from here
+	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice more"})
+	storetest.MustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "and now?", To: []string{"alice"}})
+	f.none()
+	storetest.MustPost(t, s, "", "r1", "msg", fold.MsgBody{Text: "back"}) // a word of the human's there turns it on
+	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice hi"})
+	if n, ok := f.next(); !ok || n.Title != "bot пишет тебе" {
+		t.Fatalf("unmuted: %+v, %v", n, ok)
+	}
 	p.asking("bot", 42, still)
 	if n, ok := f.next(); !ok || n.Title != "bot ждёт разрешения" || n.URL != "/" {
 		t.Fatalf("permission push %+v, %v", n, ok)
