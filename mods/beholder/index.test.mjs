@@ -273,6 +273,37 @@ test('names come back with their session after a restart, and go as it leaves th
   assert.equal(watches(c)[4], 'watch --for eva' + at)
 })
 
+test('a subagent at work hears at its next step; one that ended for good, its owner', async t => {
+  const c = talker('boss\t3\t09:00 [r] kim → boss: hi', 'eva\t4\t09:01 [r] kim → eva: go', 'tim\t5\t09:02 [r] kim → tim: go')
+  const heard = [], prompted = []
+  const h = harness(t, c.bin, {
+    listChildren: async () => [{ kind: 'child', id: 'c1', label: 'eva', mode: 'one-shot' }, { kind: 'child', id: 'c2', label: 'tim', mode: 'one-shot' }],
+    prompt: async r => { prompted.push(r) },
+  }, { live: { c1: { id: 'c1', steer: m => heard.push(m.content[0].text) } } })
+  h.hooks['tools/post-execute']({ name: 'mcp__crew__join', arguments: { name: 'ann' }, agent: h.boss }, { isError: true }, async () => ({ kind: 'accept' })) // refused: not joined
+  for (const n of ['boss', 'eva', 'tim']) await h.join(n)
+  await until(() => h.steered.length > 1 && heard.length > 0)
+  assert.deepEqual([h.steered, heard, prompted], [['Crew for boss:\n09:00 [r] kim → boss: hi', 'Crew for tim:\n09:02 [r] kim → tim: go'], ['Crew → eva (answer with send; nothing to do: one word):\n09:01 [r] kim → eva: go'], []])
+  assert.ok(watches(c).every(w => !w.includes('ann')))
+})
+
+test('the agent that joined gets no role of a subagent, and is at work till it idles', async t => {
+  const c = talker(), h = harness(t, c.bin, { listChildren: async () => [] })
+  await h.join('boss')
+  assert.deepEqual(await h.step(), [])
+  const stop = await h.hooks['agent/pre-step']({ agent: h.boss }, async () => ({ kind: 'stop' }))
+  assert.deepEqual(stop, { kind: 'stop' })
+  await until(() => c.ran().includes('busy boss --for 10m'))
+  h.hooks['agent/status']({ agent: h.boss, status: 'running' })
+  await new Promise(r => setTimeout(r, 100))
+  assert.ok(!c.ran().includes('busy boss --off'))
+  h.hooks['agent/status']({ agent: h.boss, status: 'idle' })
+  h.hooks['agent/status']({ agent: h.boss, status: 'idle' })
+  await until(() => c.ran().includes('busy boss --off'))
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepEqual(c.ran().filter(l => !l.startsWith('watch')), ['busy boss --for 10m', 'busy boss --off'])
+})
+
 test('a name joined by a second session of the app is its own from then on, and the first is told', async t => {
   const tmp = mkdtempSync(join(tmpdir(), 'crew-mod-')), bin = join(tmp, 'crew')
   writeFileSync(bin, `#!/bin/sh
