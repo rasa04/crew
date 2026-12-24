@@ -45,14 +45,14 @@ func TestSecondDaemonRefused(t *testing.T) {
 // A request that falls on a bug is answered as one; a daemon that fell of one is told of by the next.
 func TestABugIsSaid(t *testing.T) {
 	platform.Alarms()
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /s/{token}/x", func(http.ResponseWriter, *http.Request) { var m map[string]int; m["a"] = 1 })
+	mux, x := http.NewServeMux(), fmt.Sprint("x", time.Now().UnixNano()) // an alarm is said once in a process, and -count runs in one
+	mux.HandleFunc("GET /s/{token}/"+x, func(http.ResponseWriter, *http.Request) { var m map[string]int; m["a"] = 1 })
 	w := httptest.NewRecorder()
-	sayPanic(mux).ServeHTTP(w, httptest.NewRequest("GET", "/s/SECRET/x", nil))
+	sayPanic(mux).ServeHTTP(w, httptest.NewRequest("GET", "/s/SECRET/"+x, nil))
 	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), `{"error":"a bug in Crew`) || !strings.Contains(w.Body.String(), "nil map") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
-	if a := strings.Join(platform.Alarms(), "\n"); !strings.Contains(a, "GET /s/{token}/x fell: assignment to entry in nil map") || strings.Contains(a, "SECRET") {
+	if a := strings.Join(platform.Alarms(), "\n"); !strings.Contains(a, "GET /s/{token}/"+x+" fell: assignment to entry in nil map") || strings.Contains(a, "SECRET") {
 		t.Errorf("the orchestrator's word: %q", a)
 	}
 	log := filepath.Join(t.TempDir(), "crew.log")
