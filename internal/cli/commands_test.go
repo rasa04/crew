@@ -211,6 +211,8 @@ func TestLoopAndShareCommands(t *testing.T) {
 	expect(t, "loop tick now runs ", "loop", "tick", "--", "echo", "other")
 	expect(t, "echo other", "loops") // its command, before its first report
 	expect(t, "usage: crew loop ROOM NAME", "loop", "r")
+	expect(t, "usage: crew loop ROOM NAME", "loop", "tick", "--every", "1m", "--", "echo", "third") // a new command takes no new pace: said, not dropped
+	expect(t, "echo other", "loops")
 	expect(t, "--every soon: a time with its unit", "loop", "r", "bad", "--every", "soon", "--", "echo", "hi")
 	expect(t, "executable file not found", "loop", "r", "bad", "--", "no-such-command-of-crew")
 	expect(t, "a line of shell goes as: -- sh -c", "loop", "r", "bad", "--", "echo hi | cat") // one word of a whole line
