@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"strings"
@@ -119,5 +120,63 @@ func TestAFeedOfTwoWaysStaysWithOne(t *testing.T) {
 	}
 	if got := texts(mac, "r"); strings.Count(got, "msg:here") != 1 || strings.Count(got, "msg:one") != 1 {
 		t.Fatalf("said here, and taken from the guest: %s", got)
+	}
+}
+
+// What comes back is news here and what is said again is not: an agent that read on past the words said since the copy,
+// and one that listens, each hear what was lost once, and the words they had once.
+func TestRejoinedWordsAreHeardOnce(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
+	mac.Join("away")
+	mac.Join("here")
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before", To: []string{"away", "here"}})
+	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"lost 1", "lost 2"} {
+		mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: s, To: []string{"away", "here"}})
+	}
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+
+	mac = openTest(t, old)
+	_, live := mac.Subscribe(Filter{For: "here"}, mac.Pos())
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new", To: []string{"away", "here"}})
+	mac.Heard(Filter{For: "away"}, mac.Pos())
+	hear := func(vs ...View) (out []string) {
+		for _, v := range vs {
+			var b fold.MsgBody
+			json.Unmarshal(v.Body, &b)
+			out = append(out, b.Text)
+			mac.Heard(Filter{For: "here"}, v.Pos)
+		}
+		return out
+	}
+	got := map[string][]string{"here": hear(<-live.C), "away": nil}
+	if _, err := mac.Ingest(allLines(pc), "pc"); err == nil {
+		t.Fatal("the ways part, and nobody is told")
+	}
+	for len(live.C) > 0 {
+		got["here"] = append(got["here"], hear(<-live.C)...)
+	}
+	mac.Unsubscribe(live)
+	for restarted := range 2 { // its watch starts again, then the daemon under it
+		for n := range got {
+			vs, sb := mac.Subscribe(Filter{For: n}, mac.Resume(n))
+			got[n] = append(got[n], hear(vs...)...)
+			mac.Heard(Filter{For: n}, mac.Pos())
+			mac.Unsubscribe(sb)
+		}
+		if restarted == 0 {
+			mac.SaveWaits()
+			mac = openTest(t, old)
+		}
+	}
+	for n, want := range map[string][]string{"away": {"lost 1", "lost 2"}, "here": {"new", "lost 1", "lost 2"}} {
+		if !slices.Equal(got[n], want) {
+			t.Errorf("%s heard %q, not %q", n, got[n], want)
+		}
 	}
 }

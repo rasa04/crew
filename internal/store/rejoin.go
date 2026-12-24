@@ -33,6 +33,8 @@ var entryID = regexp.MustCompile(`[0-9a-f]{64}`)
 // rejoin makes f's feed one again. Only this device writes it, and others hold the peer's entries already, so those
 // stand; what was said here instead is said again after them, dated as it was. It returns the entries taken back, and
 // always an error: the peer needs another round, for what is said again. lines are the peer's from f's on.
+// In the arrival order what is said again keeps its place, for a cursor past it has read it, and what came back is new
+// here and goes last: the other way round an agent that was away never heard it, and heard the rest twice.
 // ponytail: said again, an entry has another id, which later ones of its feed follow; an answer or a thread's reply to
 // it in another feed, said before this, does not.
 func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, error) {
@@ -52,7 +54,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 	}
 	var recs []*fold.Rec
 	lamport := s.lamport
-	theirs := map[string]int{}
+	theirs := map[string][]*fold.Rec{}
 	same := func(e journal.Entry) string { return fmt.Sprintf("%d %s %s", e.TS, e.Kind, e.Body) }
 	for _, b := range lines {
 		b = bytes.Clone(bytes.TrimSpace(b))
@@ -62,25 +64,25 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		}
 		l.Raw = b
 		l.Share()
-		recs = append(recs, &fold.Rec{Line: l, Room: f.room, Via: via})
-		theirs[same(l.Entry)]++
+		r := &fold.Rec{Line: l, Room: f.room, Via: via}
+		recs, theirs[same(l.Entry)] = append(recs, r), append(theirs[same(l.Entry)], r)
 		lamport, last = max(lamport, l.Lamport), journal.Head{Seq: l.Seq, ID: l.ID}
 	}
 	if len(recs) == 0 { // they parted before this entry: the peer is to bring the whole feed (HeadsFor)
 		s.doubtLocked(via, path)
 		return nil, f
 	}
-	back, was := recs[:len(recs):len(recs)], head.Recs[both:]
 	moved := maps.Clone(s.moved)
 	if moved == nil {
 		moved = map[string]string{}
 	}
-	for _, r := range was {
+	for _, r := range head.Recs[both:] {
 		if r.Raw == nil { // damaged on the disk: no words to say again
 			continue
 		}
-		if k := same(r.Entry); theirs[k] > 0 { // said again already, by this device or its twin
-			theirs[k]--
+		if k := same(r.Entry); len(theirs[k]) > 0 { // said again already, by this device or its twin
+			theirs[k][0].Pos, moved[r.ID] = r.Pos, theirs[k][0].ID
+			theirs[k] = theirs[k][1:]
 			continue
 		}
 		lamport++
@@ -94,7 +96,7 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		if err != nil {
 			return nil, err
 		}
-		recs = append(recs, &fold.Rec{Line: l, Room: f.room})
+		recs = append(recs, &fold.Rec{Line: l, Room: f.room, Pos: r.Pos})
 		moved[r.ID], last = l.ID, journal.Head{Seq: l.Seq, ID: l.ID}
 	}
 	all := append(head.Recs[:both:both], recs...)
@@ -106,16 +108,20 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 	if err := platform.WriteFile(path, b.Bytes()); err != nil {
 		return nil, err
 	}
-	for i, r := range recs { // a number keeps its place in the arrival order, as the order file has it; the new ones come last
-		if i < len(was) && was[i].Pos > 0 {
-			r.Pos = was[i].Pos
-			s.all[r.Pos-1] = r
+	var back []*fold.Rec
+	from := uint64(len(s.all)) // the entries before it stand in the order file as they did
+	for _, r := range recs {
+		if r.Pos > 0 {
+			s.all[r.Pos-1], from = r, min(from, r.Pos-1)
 			continue
 		}
-		s.all = append(s.all, r)
+		s.all, back = append(s.all, r), append(back, r)
 		r.Pos = uint64(len(s.all))
-		s.owed = fmt.Appendf(s.owed, "%s %s %d\n", f.room.ID, f.author, r.Seq)
 	}
+	for _, r := range s.all[from:] { // the later line of an entry is its place
+		s.owed = fmt.Appendf(s.owed, "%s %s %d\n", r.Room.ID, r.Author, r.Seq)
+	}
+	s.began = min(s.began, from) // a device met later has yet to be told of these (HeadsFor)
 	n, err := s.order.Write(s.owed)
 	if s.owed = s.owed[n:]; err != nil {
 		log.Printf("order: %v", err)
@@ -205,9 +211,9 @@ func (s *Store) HeadsFor(peer string) (map[string]map[string]uint64, uint64) {
 	if since := s.all[s.began:]; met || len(since) > 1000 { // a line at a time, the stream takes long over more
 		pos = uint64(len(s.all))
 	} else {
-		for _, r := range slices.Backward(since) {
+		for _, r := range since {
 			if s.keys[r.Author] != nil || r.Via != peer { // the stream brings the peer none of its own
-				out[r.Room.ID][r.Author] = r.Seq - 1
+				out[r.Room.ID][r.Author] = min(out[r.Room.ID][r.Author], r.Seq-1)
 			}
 		}
 	}
