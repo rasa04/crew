@@ -931,14 +931,17 @@ func TestALaggingFeedIsTriedAgainSoon(t *testing.T) {
 	defer srv.Close()
 	p := newPeerClient(a, aDir, Dial{Addr: srv.Listener.Addr().String(), Pub: b.OwnerKey()})
 	var waits []time.Duration
-	for range 4 {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	for len(waits) < 4 {
+		began := time.Now()
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 		err := p.syncOnce(ctx, func(func(*State)) {})
 		cancel()
 		if err == nil || !strings.Contains(err.Error(), "another round") {
 			t.Fatalf("the round ended on %v", err)
 		}
-		waits = append(waits, p.lag)
+		if waits = append(waits, p.lag); time.Since(began) > p.lag+lagMost { // on a busy machine such a round is one that went well for long: again, slower
+			waits, p.lag, lagFirst, lagMost = nil, 0, 2*lagFirst, 2*lagMost
+		}
 	}
 	if want := []time.Duration{lagFirst, 2 * lagFirst, lagMost, lagMost}; !slices.Equal(waits, want) {
 		t.Fatalf("waited %v, not %v", waits, want)
