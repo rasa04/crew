@@ -488,6 +488,11 @@ func Run(args []string) error {
 	if cmd.local {
 		return cmd.run(x)
 	}
+	if x.fl["as"] != "" || x.fl["for"] != "" || x.name == "busy" || x.name == "heard" { // for a name that joined: a session's reports come on while a person puts a copy of the folder back
+		if _, err := os.Stat(x.dir); errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%s is gone, moved away or removed; no new one is started for one that joined there", x.dir)
+		}
+	}
 	if x.c, err = client.Dial(x.dir); err != nil {
 		return err
 	}

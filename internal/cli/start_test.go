@@ -145,6 +145,9 @@ func TestAStoppedFolderIsFreeToMove(t *testing.T) {
 	if err := c.Get("/api/rooms", nil); err == nil || !strings.Contains(err.Error(), "is gone") {
 		t.Errorf("a session that knew it: %v", err)
 	}
+	for _, report := range [][]string{{"busy", "eva", "--for", "10m"}, {"busy", "eva", "--off"}, {"heard", "eva"}, {"watch", "--for", "eva"}, {"send", "r", "hi", "--as", "eva"}} { // each a process of its own
+		expect(t, "is gone", report...)
+	}
 	if _, err := os.Stat(dir); err == nil {
 		t.Error("another folder was made in its place")
 	}
