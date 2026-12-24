@@ -744,9 +744,9 @@ test('a jump to a find lands on it', async t => {
   await page.locator('#searchBtn').click();
   const lands = async n => {
     await until(() => page.evaluate(n => $('#headMode .findN')?.textContent === n, n), 'found ' + n);
-    await until(() => page.evaluate(async () => { const at = () => log.scrollTop, was = at(); await new Promise(ok => setTimeout(ok, 250)); return at() === was; }), 'the feed at rest');
-    const [top, mid] = await page.evaluate(() => { const r = CSS.highlights.get('findOn').values().next().value.startContainer.parentElement.getBoundingClientRect(); return [r.top + r.height / 2, log.getBoundingClientRect().top + log.clientHeight / 2]; });
-    assert.ok(Math.abs(top - mid) < 3, `${n} stands at ${top}, not at ${mid}`);
+    // At rest and in the middle: on a busy machine the feed is at rest before it sets off too.
+    const off = () => page.evaluate(() => { const r = CSS.highlights.get('findOn').values().next().value.startContainer.parentElement.getBoundingClientRect(), l = log.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - l.top - log.clientHeight / 2); });
+    await until(async () => await off() < 3 && (await new Promise(ok => setTimeout(ok, 250)), await off() < 3), n + ' in the middle, at rest');
   };
   d.on['/api/search'] = () => [61, 41].map(i => d.rooms.one[i].id).map(id => ({id, at: id, depth: 1}));
   await page.keyboard.type('needle');
