@@ -117,7 +117,7 @@ func line(v store.View, at string) string {
 		}
 		fmt.Fprintf(&s, ": %s", b.Text)
 	case "card":
-		fmt.Fprintf(&s, "card by %s: %s", v.From, strings.ReplaceAll(strings.TrimSpace(CardText(b.Fields)), "\n", "; "))
+		fmt.Fprintf(&s, "card by %s: %s", v.From, strings.NewReplacer(more, " ⏎ ", "\n", "; ").Replace(strings.TrimSpace(CardText(b.Fields))))
 	case "task":
 		id := b.Task
 		if id == "" {
@@ -157,24 +157,28 @@ func line(v store.View, at string) string {
 // oneLine keeps what one said on its line: past a line break, or a character that moves a terminal's cursor, its text
 // could draw a line of another's, the human's among them.
 func oneLine(s string) string {
-	return plain(strings.NewReplacer("\r\n", " ⏎ ", "\n", " ⏎ ", "\r", " ⏎ ", "\u2028", " ⏎ ", "\u2029", " ⏎ ").Replace(s))
+	return strings.ReplaceAll(plain(s), "\n", " ⏎ ")
 }
 
-// plain: s without what moves a terminal's cursor or gives it orders, its line breaks kept.
+// plain: s without what moves a terminal's cursor or gives it orders; its line breaks, of any kind, are \n.
 func plain(s string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && r != '\t' && r != '\n' {
 			return -1
 		}
 		return r
-	}, s)
+	}, strings.NewReplacer("\r\n", "\n", "\r", "\n", "\u2028", "\n", "\u2029", "\n").Replace(s))
 }
 
-// CardText: a card, a line a field: another person's room has the card its host wrote, checked by no one here.
+// more begins each further line of a card's field.
+const more = "\n    "
+
+// CardText: a card, its fields from the edge and the further lines of one under it: a list is read, and written again,
+// as the list it is, and a line in the card of another person's room, checked by no one here, passes for no one's words.
 func CardText(card map[string]string) string {
 	var s strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(card)) {
-		s.WriteString(oneLine(k+"="+card[k]) + "\n")
+		s.WriteString(strings.ReplaceAll(plain(k+"="+card[k]), "\n", more) + "\n")
 	}
 	return s.String()
 }
