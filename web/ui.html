@@ -1090,7 +1090,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
 #feed::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 2; pointer-events: none; --band: linear-gradient(#000 45%, transparent), linear-gradient(90deg, transparent, #000 var(--gut), #000 calc(100% - var(--gut)), transparent);
   background: linear-gradient(color-mix(in srgb, var(--bg) 70%, transparent), transparent); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   -webkit-mask: var(--band); -webkit-mask-composite: source-in; mask: var(--band); mask-composite: intersect; }
-#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px + var(--pinbar, 0px)) var(--gut) calc(var(--dock, 0px) + 12px);
+#log { list-style: none; margin: 0; height: 100%; overflow-y: auto; overflow-anchor: none; /* the page keeps to the end itself */ padding: calc(var(--head) + 8px + var(--pinbar, 0px)) var(--gut) calc(var(--dock, 0px) + var(--room, 0px) + 12px); /* --room: endRoom */
   scroll-padding: calc(var(--head) + 8px + var(--pinbar, 0px)) 0 calc(var(--dock, 0px) + var(--park, 0px) + 58px); /* and what Tab reaches comes clear of them too, of the folded box and of #down over it */ } /* the first message clears the header and the pinned bar, the last the composer */
 /* Only the messages in sight are laid out: a room opens in a tenth of a second, not a quarter, and a change lays out what shows.
    One first drawn as the reader scrolls back grows from its guess: the browser keeps what they read in place then (.back). */
@@ -4652,9 +4652,10 @@ function dock(sending) {
   const toggled = dockGone !== null && gone !== dockGone;
   dockGone = gone;
   const h = $('#composer').offsetHeight, was = parseFloat($('main').style.getPropertyValue('--dock')) || 0;
-  if (Math.abs(h - was) < .5) return;
+  if (Math.abs(h - was) < .5) return endRoom();
   const ref = log.lastElementChild, y = ref?.getBoundingClientRect().top;
   $('main').style.setProperty('--dock', h + 'px');
+  endRoom();
   // The box came or went: the end moves at once, and what moved glides from where it stood.
   if (toggled) {
     if (stick) endNow();
@@ -4662,6 +4663,22 @@ function dock(sending) {
     return;
   }
   if (h > was && stick) endNow();
+}
+// endRoom: folded, the box gives the feed its height back and stands in its corner, 12px under its end: over the last
+// words of whatever reaches there, one's own message always, and at the end there is no scrolling them clear. While one
+// of the last rows does, the feed keeps that room; a short one beside the box costs none.
+let room4box = 0;
+function endRoom() {
+  const box = dockGone && $('#composer .box'), last = box && log.lastElementChild;
+  let need = 0;
+  if (last) {
+    const at = x => x.getBoundingClientRect(), end = at(last).bottom, edge = at(box).right - 94; // the folded box's 86px and a little air: on its way there it is still wide
+    for (let li = last; li && !need && end - at(li).bottom < box.offsetHeight - 12; li = li.previousElementSibling) {
+      const said = li.querySelector('.bubble, .pill, .card');
+      if (said && at(said).right > edge) need = box.offsetHeight;
+    }
+  }
+  if (need !== room4box) log.style.setProperty('--room', (room4box = need) + 'px');
 }
 // glideFrom: the feed moved at once; ref, at y a moment ago, glides from there to where it stands now,
 // drawn by the GPU, not laid out each frame. A feed short of the window has not moved: nothing glides.
@@ -8165,7 +8182,7 @@ let scrolledAt = 0, feedLater; // when the reader last scrolled: the feed is not
 // measured from. A feed drawn anew is shorter until its pictures load: it stood lower than at the last scroll heard,
 // which read as the reader going back, and the pictures then grew with nothing keeping them at the end.
 let endAt = 0, endH = 0; // when that was, and how tall the feed stood then
-function endNow() { log.scrollTop = log.scrollHeight; [lastTop, endH, endAt] = [log.scrollTop, log.scrollHeight, performance.now()]; }
+function endNow() { endRoom(); log.scrollTop = log.scrollHeight; [lastTop, endH, endAt] = [log.scrollTop, log.scrollHeight, performance.now()]; }
 log.onscroll = () => {
   scrolledAt = performance.now();
   if (logKept) { logKept = false; lastTop = log.scrollTop; return; } // the page kept the talk's newest in place: no reader's scroll
@@ -8193,7 +8210,7 @@ log.onscroll = () => {
 const toEnd = () => { if (stick) endNow(); };
 let logH = log.clientHeight, logKept = false; // the talk's height as last seen: a scheme's talk, shrinking or growing, keeps its newest where it stood
 log.addEventListener('load', toEnd, true); // a picture gets its height only when it loads
-const grown = new ResizeObserver(toEnd); // and an entry only when it is first in sight: till then it stands as a guess
+const grown = new ResizeObserver(() => { endRoom(); toEnd(); }); // and an entry only when it is first in sight: till then it stands as a guess
 new MutationObserver(ms => { for (const m of ms) { for (const n of m.removedNodes) grown.unobserve(n); for (const n of m.addedNodes) grown.observe(n); } }).observe(log, {childList: true});
 new ResizeObserver(() => { const d = log.clientHeight - logH; logH = log.clientHeight; if (stick) toEnd(); else if (d && $('main').classList.contains('scheme')) { logKept = true; log.scrollTop -= d; } }).observe(log, {box: 'border-box'}); // the window resized, or a scheme's talk; not its padding, which dock() moves to the end itself
 // The way down runs past entries not drawn yet, each a guess at its height until seen: the glide ends short of the

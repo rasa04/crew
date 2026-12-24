@@ -1103,6 +1103,36 @@ test('what Tab reaches at the feed\'s side is not under the folded box, nor unde
   assert.ok(seen > 50, 'in the feed ' + seen);
 });
 
+// The box, folded, gives the feed its height back and stands in its corner: one's own message, at that side, came to rest
+// under it, and at the feed's end there was no scrolling it clear.
+test('the folded box stands over no message at the feed\'s end, and a short one beside it takes the room back', async t => {
+  const {d, page, until} = await crew(t);
+  for (let i = 0; i < 30; i++) d.say('one', 'ann', 'msg', {text: 'line ' + i});
+  await page.locator('#log').getByText('line 29').waitFor();
+  const at = () => page.evaluate(() => {
+    const r = x => x.getBoundingClientRect(), box = r(document.querySelector('#composer .box')), said = [...log.querySelectorAll(':scope > li :is(.bubble, .pill, .card)')].slice(-4).map(r);
+    return {over: said.filter(b => b.right > box.left && b.bottom > box.top).length, low: Math.round(r(log).bottom - said.at(-1).bottom), wide: box.width, end: Math.abs(log.scrollHeight - log.clientHeight - log.scrollTop) < 2};
+  });
+  const rest = async low => { await until(async () => { const g = await at(); return g.wide < 90 && Math.abs(g.low - low) < 3; }, 'the feed at rest ' + low + ' px over its foot'); return at(); };
+  await rest(30);
+  await page.keyboard.type('only with care');
+  await page.keyboard.press('Enter');
+  await page.locator('#log .mine').getByText('only with care').waitFor();
+  const {over, end} = await rest(78);
+  assert.deepEqual([over, end], [0, true], 'sent from the box');
+  d.say('one', 'bob', 'pin', {id: d.rooms.one.at(-1).id}); // a short line under it: the message is still beside the box
+  await until(async () => (await at()).over === 0 && (await at()).end, 'clear with a line under it');
+  d.say('one', 'ann', 'msg', {text: 'I will be'});
+  d.say('one', 'ann', 'msg', {text: 'and done'});
+  assert.deepEqual((({over, end}) => [over, end])(await rest(30)), [0, true], 'an agent after it');
+  await page.evaluate(() => { log.scrollTop = 200; }); // the reader is far up as one's own comes, from another device
+  d.say('one', 'me', 'msg', {text: 'from the phone'});
+  await until(() => page.evaluate(() => log.lastElementChild.textContent.includes('from the phone')), 'it');
+  await page.evaluate(() => { log.scrollTop = log.scrollHeight; });
+  assert.deepEqual((({over, end}) => [over, end])(await rest(78)), [0, true], 'scrolled down to');
+  assert.deepEqual(page.errors, []);
+});
+
 test('on a phone with large letters the switch of a link stands clear of its hours', async t => {
   const {d, page} = await crew(t);
   await page.setViewportSize({width: 360, height: 700});
@@ -1486,9 +1516,9 @@ test('what is typed in a thread or low in the settings stands over a phone\'s ke
   if (!await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) return t.skip('no touch screen in this engine');
   const keys = h => page.evaluate(h => { Object.defineProperty(visualViewport, 'height', {configurable: true, get: () => innerHeight - h}); visualViewport.dispatchEvent(new Event('resize')); }, h);
   const foot = () => page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().bottom));
-  for (let i = 1; i <= 12; i++) d.say('one', 'bob', 'msg', {text: 'answer ' + i, thread: d.rooms.one[0].id});
+  for (let i = 1; i <= 12; i++) d.say('one', 'bob', 'msg', {text: 'answer ' + i + '.', thread: d.rooms.one[0].id});
   await page.locator('#log li.msg .thr').first().tap();
-  await page.locator('#threadLog').getByText('answer 12').waitFor();
+  await page.locator('#threadLog').getByText('answer 12.').waitFor();
   await page.locator('#threadText').tap();
   await keys(320);
   assert.ok(await foot() <= 339, 'the thread: ' + await foot());
