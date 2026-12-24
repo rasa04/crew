@@ -119,6 +119,7 @@ type Mod = {
   handed: Map<string, { name: string; to: string }>
   names: Map<string, string> // agent id → its description, the Crew name it works as
   owners: Map<string, string> // agent id → the loop it works for (ownerOf)
+  turn?: boolean // the session's own loop is in a turn
   helping: Set<string> // agent ids shown at work while their helpers run, a look due (report)
   followed: Set<string> // agent ids the mod woke, looked at each beat while they run (follow)
   scan?: { at: number; read: Promise<boolean> } // the last reading of the session's subagent files
@@ -302,6 +303,13 @@ async function report($: EngineInterface, m: Mod, step: string | undefined, on: 
   const agentId = await ownerOf($, m, step)
   const name = await nameOf($, m, agentId)
   if (name === undefined || !m.watching.includes(name)) return
+  // A name rests once nobody works under it: not at a helper's end, its agent ten minutes into a command of its own, nor
+  // at the end of one of two agents under it.
+  if (!on && step !== agentId && agentId === undefined && m.turn) return
+  if (!on && agentId !== undefined) {
+    const list = await $.agent.list()
+    if (list.some(x => (x.id === agentId ? step !== agentId : x.parentId === undefined && (m.names.get(x.id) ?? x.description) === name) && atWork(list, x.id))) return
+  }
   // A turn that ends on helpers still at work (an audit, a search it started
   // in the background) leaves it at work till they finish: a loop the mod
   // woke shows the mod neither its steps nor theirs, so it looks again.
@@ -1182,10 +1190,12 @@ export const register: Register = on => {
   // shows from its handover to the end of its turn.
   // The session's own model, effort and window are its harness's, set there.
   on('turn.step', async function* ($, e, next) {
+    if (e.agentId === undefined) m.turn = true
     void working($, m, e.agentId, true).catch(() => {})
     return yield* next(e)
   })
   on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) m.turn = false
     void working($, m, e.agentId, false).catch(() => {})
     return next(e)
   })
