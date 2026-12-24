@@ -1104,6 +1104,44 @@ func TestLoopHearsWhatAnotherDeviceBringsLate(t *testing.T) {
 	waitGone(t, l)
 }
 
+// A guest let into the room by an invite does not stop the loop: a stop is the word of the loop's human and their
+// agents. A guest's tag asks for a look, as anyone's does.
+func TestLoopIsNotStoppedByAGuest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the test command is sh")
+	}
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	t.Setenv("CREW_OWNER", "bob")
+	guest, err := store.Open(t.TempDir(), store.Trust{Hosts: map[string]string{"r": s.OwnerKey()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { guest.Close() })
+	l, err := open(t, t.Context(), s, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Start(Loop{Name: "ci", Room: "r", Every: time.Hour, Cmd: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	ga, _ := guest.Join("ga")
+	if err := s.Admit("r", "bob", guest.OwnerKey(), "ga", ga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := guest.Ingest(storetest.Lines(s), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, guest, "ga", "r", "msg", fold.MsgBody{Text: "@ci stop"})
+	if _, err := s.Ingest(storetest.Lines(guest), "peer"); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Eventually(t, "the look the guest's tag asked for, the loop still there", func() bool {
+		lp := l.List()
+		return len(lp) == 1 && lp[0].Idle == 2
+	})
+}
+
 // A look asked for that the daemon's going down cut short is taken as it
 // comes back, as one asked for: a watcher then asks what it otherwise asks
 // less often.
