@@ -578,8 +578,7 @@ test('a room opened while the last one was being read further back opens at its 
   await go('two', 'line 79 of two'); // seen before: it shows at once, from what is here
   await go('one', 'line 699 of one');
   d.hold('/api/room');
-  await page.evaluate(() => { log.scrollTop = 0; });
-  await until(() => d.seen.some(x => x.includes('limit=600')), 'read further back');
+  await until(async () => { if (d.seen.some(x => x.includes('limit=600'))) return true; await page.evaluate(() => { log.scrollTop = 0; }); }, 'read further back'); // a feed still settling at its newest takes the reader back there once
   await page.evaluate(() => go('two'));
   await page.getByText('line 79 of two').waitFor();
   await page.waitForTimeout(300);
