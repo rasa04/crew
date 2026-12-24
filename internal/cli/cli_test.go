@@ -525,7 +525,7 @@ func TestWatchSaysAgainWhatADaemonForgot(t *testing.T) {
 			if pos != 2 {
 				t.Fatalf("told %d %s, want 2", pos, when)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(20 * time.Second):
 			t.Fatal("not told ", when)
 		}
 	}

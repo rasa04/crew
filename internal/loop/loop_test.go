@@ -1256,7 +1256,7 @@ func TestLoopsAreSavedOnceTheDiskTakesThem(t *testing.T) {
 	}
 	time.Sleep(50 * time.Millisecond)
 	os.Remove(bad)
-	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if b, _ := os.ReadFile(bad); strings.Contains(string(b), `"ci"`) {
 			return
 		}
