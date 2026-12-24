@@ -322,3 +322,35 @@ func TestAFeedAFullDiskKeptApartIsTriedAgain(t *testing.T) {
 	}
 	verifyFeeds(t, old)
 }
+
+// The agent came into the room after the copy was made: the entry that let it in is back last of all, and what was said to all meanwhile is still to it.
+func TestWordsToAllBeforeAMemberIsBackAreToIt(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
+	mac.Join("bot")
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
+	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	if err := mac.Enter("bot", []string{"r"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+
+	mac = openTest(t, old)
+	if err := mac.Enter("bot", []string{"r"}); err != nil {
+		t.Fatal(err)
+	}
+	at := mac.Pos()
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new", To: []string{"all"}})
+	if _, err := mac.Ingest(allLines(pc), "pc"); err == nil {
+		t.Fatal("the ways part, and nobody is told")
+	}
+	backlog, sb := mac.Subscribe(Filter{For: "bot"}, at)
+	mac.Unsubscribe(sb)
+	if len(backlog) != 1 {
+		t.Errorf("the agent hears %v, not the words said to all", backlog)
+	}
+}

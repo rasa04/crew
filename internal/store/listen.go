@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
+	"github.com/rasa04/crew/internal/journal"
 )
 
 type Filter struct {
@@ -278,8 +279,8 @@ func (s *Store) namesake(author, name, me string) bool {
 // only what came once it was in, as a watch hears it live: let into a room,
 // it was woken by the room's old words at the next restart of its watch.
 func (s *Store) oneOfAll(r *fold.Rec, me string) bool {
-	kind := s.fold.Kinds[me]
-	return r.Room.Members[me] && kind != "loop" && (kind != "agent" || r.Pos > r.Room.Came[me].Pos)
+	kind, came := s.fold.Kinds[me], r.Room.Came[me]
+	return r.Room.Members[me] && kind != "loop" && (kind != "agent" || r.Pos > came.Pos || journal.Before(&came.Entry, &r.Entry)) // the entry that let it in may be back after them (rejoin)
 }
 
 // closesAskTo tells whether r closes a question to name: an answer to it, or
