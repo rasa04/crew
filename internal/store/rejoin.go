@@ -130,7 +130,8 @@ func (s *Store) rejoin(f *forked, lines [][]byte, via string) ([]*fold.Rec, erro
 		b.Write(r.Raw)
 		b.WriteByte('\n')
 	}
-	if err := platform.WriteFile(path, b.Bytes()); err != nil {
+	if err := platform.WriteFile(path, b.Bytes()); err != nil { // a full disk: as long as the peer's, the feed would not be looked at again
+		s.doubtLocked(via, path)
 		return nil, err
 	}
 	var back []*fold.Rec

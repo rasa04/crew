@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -288,4 +289,36 @@ func TestAnEntrySaidAgainAnswersToItsOldID(t *testing.T) {
 	if vs, err := mac.Thread("r", said.ID); len(vs) != 3 {
 		t.Errorf("the thread is %d entries, not the message, its reply and its edit: %v", len(vs), err)
 	}
+}
+
+// A feed that a full disk kept from being made one again is tried once more: as long as the peer's, its heads show nothing.
+func TestAFeedAFullDiskKeptApartIsTriedAgain(t *testing.T) {
+	dir, old := t.TempDir(), t.TempDir()
+	mac, pc := openTest(t, dir), openTest(t, t.TempDir())
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "before"})
+	if err := os.CopyFS(old, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "lost"})
+	if _, err := pc.Ingest(allLines(mac), "mac"); err != nil {
+		t.Fatal(err)
+	}
+	mac = openTest(t, old)
+	mac.fold.Devices["pc"] = true
+	mustPost(t, mac, "", "r", "msg", fold.MsgBody{Text: "new"})
+	id, pub := journal.RoomID("r"), mac.fold.Owner.Pub
+	round := func() {
+		if told, _ := mac.HeadsFor("pc"); told[id][pub] < pc.Heads()[id][pub] {
+			mac.Ingest(pc.FeedAfter(id, pub, told[id][pub], 1000), "pc")
+		}
+	}
+	feeds := filepath.Join(old, "rooms", id)
+	os.Chmod(feeds, 0o500)
+	round()
+	os.Chmod(feeds, 0o700)
+	round()
+	if got := texts(mac, "r"); !strings.HasSuffix(got, "msg:before|msg:lost|msg:new") {
+		t.Fatalf("the feed stays apart: %s", got)
+	}
+	verifyFeeds(t, old)
 }
