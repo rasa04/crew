@@ -69,12 +69,13 @@ type Node struct {
 	guests  []Guest              // other people let into a room by invite, served on the share listener
 	allow   []string             // the keys of this person's other devices the listener takes
 	invites map[string]time.Time // a device's invite token -> when it runs out; a restart drops them
+	catches map[string]func()    // a key that dialed and brings its feeds now -> what ends that (store.CatchUp)
 	now     func() time.Time
 }
 
 // New gives the node of the store at dir; Start starts it.
 func New(s *store.Store, dir string) *Node {
-	return &Node{s: s, dir: dir, ctx: context.Background(), invites: map[string]time.Time{}, now: time.Now}
+	return &Node{s: s, dir: dir, ctx: context.Background(), invites: map[string]time.Time{}, catches: map[string]func(){}, now: time.Now}
 }
 
 // Start opens the peer listener and keeps a connection to every dial peer

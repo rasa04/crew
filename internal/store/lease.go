@@ -14,6 +14,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/rasa04/crew/internal/fold"
@@ -214,9 +215,36 @@ func (s *Store) queue(id *fold.Ident, roomName, res string) (names []string, err
 // waits for; not part of the fold, which also replays old entries on a rebuild.
 func (s *Store) released(r *fold.Rec) {
 	var b fold.WaitBody
-	if (r.Kind == "lease" || r.Kind == "wait") && json.Unmarshal(r.Body, &b) == nil {
-		s.settle(cmp.Or(b.Of, b.Res))
+	if (r.Kind != "lease" && r.Kind != "wait") || json.Unmarshal(r.Body, &b) != nil {
+		return
 	}
+	res := cmp.Or(b.Of, b.Res)
+	if s.coming > 0 && s.fold.Local(r.Author) == nil {
+		s.unsaid[res] = true
+		return
+	}
+	s.settle(res)
+}
+
+// CatchUp: a peer's feeds come one by one from now until caught is called. A lease let go in one may be taken again in
+// the next, so the lines they move are settled at the end, or in a minute: a turn is not much longer.
+func (s *Store) CatchUp() (caught func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.coming++
+	caught = sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.coming--; s.coming > 0 || s.closed {
+			return
+		}
+		for res := range s.unsaid {
+			s.settle(res)
+		}
+		clear(s.unsaid)
+	})
+	time.AfterFunc(time.Minute, caught)
+	return caught
 }
 
 // waits.json holds the notices nobody heard and how far each name read,

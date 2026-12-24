@@ -97,6 +97,18 @@ func peerAuth(next http.Handler, admit func(pub string) (*scope, bool)) http.Han
 	})
 }
 
+// caught ends the catching up of a peer that dialed: from its asking for the heads it brings its feeds one by one, and
+// opens its stream after them. next is that of its new round.
+func (n *Node) caught(peer string, next func()) {
+	n.mu.Lock()
+	was := n.catches[peer]
+	n.catches[peer] = next
+	n.mu.Unlock()
+	if was != nil {
+		was()
+	}
+}
+
 func (n *Node) routes() http.Handler {
 	s := n.s
 	mux := http.NewServeMux()
@@ -119,6 +131,7 @@ func (n *Node) routes() http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		n.caught(peer, s.CatchUp())
 		n.answer(w, r, b)
 	})
 	mux.HandleFunc("GET /peer/feed", func(w http.ResponseWriter, r *http.Request) {
@@ -219,6 +232,7 @@ func (n *Node) routes() http.Handler {
 	mux.HandleFunc("GET /peer/stream", func(w http.ResponseWriter, r *http.Request) {
 		after, _ := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
 		peer := r.Context().Value(peerKey{}).(string)
+		n.caught(peer, nil)
 		w.Header().Set("Content-Type", "text/event-stream")
 		rc := http.NewResponseController(w)
 		backlog, sb := s.Subscribe(store.Filter{Skip: peer}, after)

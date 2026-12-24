@@ -412,6 +412,8 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			stuck(err)
 		}
 	})
+	caught := s.CatchUp()
+	defer caught()
 	var feedErr error // the first feed that would not sync; the rest go on, and its live entries wait for another round
 	local, _ := s.HeadsFor(p.conf.Pub)
 	for room, authors := range remote.Heads {
@@ -456,6 +458,7 @@ func (p *peerClient) syncOnce(ctx context.Context, setState func(func(*State))) 
 			}
 		}
 	}
+	caught()
 	// The files the peer lacks, of the rooms this dial carries: after the pull, whose entries name them here too.
 	work.Go(func() {
 		out.one.Lock()

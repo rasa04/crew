@@ -3,6 +3,7 @@ package peer
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -1334,5 +1335,75 @@ func guestsNamed(t *testing.T, hostDials bool) {
 		case <-time.After(20 * time.Second):
 			t.Fatalf("%d of %d guests' words came", n, len(guests))
 		}
+	}
+}
+
+// Feeds come one by one: a lease let go in one and taken again in another is not free between the two, and the one here
+// who waits for it is told nothing. It is so on both sides of a dial; what stays free is told once the round is over.
+func TestALineHearsOfALeaseOnceTheRoundIsOver(t *testing.T) {
+	const n = 8 // each release comes before its take or after it as it falls: all of them after, once in 256
+	for _, dials := range []string{"the one behind", "the one ahead"} {
+		aDir, bDir := t.TempDir(), t.TempDir()
+		a, b := storetest.Open(t, aDir), storetest.Open(t, bDir)
+		lease := func(s *store.Store, as, res, op string) error {
+			body, _ := json.Marshal(fold.LeaseBody{Res: res, Op: op, TTL: 600})
+			_, err := s.Post(store.PostReq{As: as, Room: "r", Kind: "lease", Body: body})
+			return err
+		}
+		b.Join("waits")
+		for i := range n {
+			a.Join(fmt.Sprint("had", i))
+			a.Join(fmt.Sprint("has", i))
+			if err := lease(a, fmt.Sprint("had", i), fmt.Sprint("m", i), "take"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := lease(a, "had0", "free", "take"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := b.Ingest(storetest.Lines(a), "peer"); err != nil {
+			t.Fatal(err)
+		}
+		_, sb := b.Subscribe(store.Filter{For: "waits"}, b.Pos())
+		for i := range n {
+			if lease(b, "waits", fmt.Sprint("m", i), "take") == nil {
+				t.Fatal("a held lease was given")
+			}
+			if err := cmp.Or(lease(a, fmt.Sprint("had", i), fmt.Sprint("m", i), "release"), lease(a, fmt.Sprint("has", i), fmt.Sprint("m", i), "take")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if lease(b, "waits", "free", "take") == nil {
+			t.Fatal("a held lease was given")
+		}
+		if err := lease(a, "had0", "free", "release"); err != nil {
+			t.Fatal(err)
+		}
+		on, by, onDir, byDir := a, b, aDir, bDir
+		if dials == "the one ahead" {
+			on, by, onDir, byDir = b, a, bDir, aDir
+		}
+		srv := httptest.NewServer(peerAuth(New(on, onDir).routes(), func(k string) (*scope, bool) { return nil, k == by.OwnerKey() }))
+		ctx, cancel := context.WithCancel(t.Context())
+		var round sync.WaitGroup
+		p := newPeerClient(by, byDir, Dial{Addr: srv.Listener.Addr().String(), Pub: on.OwnerKey()})
+		round.Go(func() { p.syncOnce(ctx, func(func(*State)) {}) })
+		for heard := false; !heard; {
+			select {
+			case v := <-sb.C:
+				var m fold.MsgBody
+				if json.Unmarshal(v.Body, &m); v.Kind != "notice" {
+					continue
+				}
+				if heard = strings.HasPrefix(m.Text, "free is free (released by "); !heard {
+					t.Errorf("%s dials: %q", dials, m.Text)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatal("never told of the lease that stayed free")
+			}
+		}
+		cancel()
+		round.Wait()
+		srv.Close()
 	}
 }

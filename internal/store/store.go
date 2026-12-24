@@ -49,6 +49,8 @@ type Store struct {
 
 	told    map[string]told // res → whose turn this device last saw begin
 	waitT   map[string]*time.Timer
+	coming  int               // peers whose feeds come one by one now (CatchUp)
+	unsaid  map[string]bool   // res whose lines wait for their end
 	mailbox map[string][]View // notices nobody was listening for, by name, until someone subscribes
 	heard   map[string]uint64 // name → how far its watches got: the next one picks up there
 	heardAt map[string]int64  // name → when a listener last read or left: a cursor older than cursorAge is dropped
@@ -97,6 +99,7 @@ func Open(dir string, t Trust) (*Store, error) {
 		subs:    map[*Sub]struct{}{},
 		told:    map[string]told{},
 		waitT:   map[string]*time.Timer{},
+		unsaid:  map[string]bool{},
 		mailbox: map[string][]View{},
 		heard:   map[string]uint64{},
 		heardAt: map[string]int64{},
