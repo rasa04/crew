@@ -7434,6 +7434,7 @@ async function renderSettings() {
     bar.style.setProperty('--r', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1 ? '24px' : '0px');
   };
   const show = setShow = k => {
+    if (pane.contains(document.activeElement)) document.activeElement.blur(); // what is typed is saved: taken out of the page with its focus, a field hears nothing of it in Safari and Firefox
     const t = tabs.find(x => x[0] === k) || tabs[0];
     setTab = t[0];
     prefs.set('setTab', setTab);

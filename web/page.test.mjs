@@ -1068,6 +1068,14 @@ test('settings that did not come are not drawn as empty ones: the error is said,
   assert.equal(await page.locator('#err').textContent(), '');
 });
 
+test('a name typed in the settings is saved also when another tab is picked', async t => {
+  const {d, page, until, go} = await crew(t);
+  await go('-/settings');
+  await page.locator('#settingsPage input:not([type=range]):not([type=file])').first().fill('Boris');
+  await page.locator('.setTabs button').nth(1).click();
+  await until(() => d.sent.some(x => x.path === '/api/people' && x.body.display === 'Boris'), 'the name saved');
+});
+
 // One failed reading of the plugins' flow left the page without the track, the pipeline and the plugins' settings till it was opened anew.
 test('the flow that did not come is asked again', async t => {
   const {d, page, until} = await crew(t);
