@@ -93,6 +93,10 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("GET /api/wait", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
+		if err := mayListen(s, f); err != nil { // a wait answers «nothing new» to a name removed, and to a typo, for good
+			answer(w, 0, nil, err)
+			return
+		}
 		timeout := 30 * time.Second
 		if t, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && t >= 0 {
 			timeout = time.Duration(min(t, 50)) * time.Second
@@ -127,16 +131,8 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 	})))
 	mux.HandleFunc("GET /api/watch", func(w http.ResponseWriter, r *http.Request) {
 		f, after := filterOf(r, s)
-		if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
-			writeErr(w, http.StatusNotFound, err)
-			return
-		}
-		if s.Left(f.For) { // a watch its session left behind ends with it, not on the next reconnect
-			writeErr(w, http.StatusGone, fmt.Errorf("%s left Crew on this device: join again to get its events", f.For))
-			return
-		}
-		if f.Session != 0 && s.HeldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
-			writeErr(w, http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For))
+		if err := mayListen(s, f); err != nil {
+			answer(w, 0, nil, err)
 			return
 		}
 		if h := sessionOf(r); h != "" { // a device signed out, or by a password changed, hears no more
@@ -148,6 +144,20 @@ func (d *Daemon) roomRoutes(mux *http.ServeMux) {
 			}
 		})
 	})
+}
+
+// mayListen: what keeps f's listener from hearing for its name, if anything.
+func mayListen(s *store.Store, f store.Filter) error {
+	if _, err := s.CheckNames([]string{f.For}); err != nil { // a typo must not listen to nothing
+		return status{http.StatusNotFound, err}
+	}
+	if s.Left(f.For) { // a watch its session left behind ends with it, not on the next reconnect
+		return status{http.StatusGone, fmt.Errorf("%s left Crew on this device: join again to get its events", f.For)}
+	}
+	if f.Session != 0 && s.HeldElsewhere(f.For, f.Session) { // as join: two sessions must not both act on one name's events
+		return status{http.StatusConflict, fmt.Errorf("%s is taken by another session on this device", f.For)}
+	}
+	return nil
 }
 
 // posted: what the page wrote lately, by the key it sent with it. A browser whose connection broke before the answer

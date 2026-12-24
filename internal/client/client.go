@@ -244,7 +244,7 @@ func (c *Client) Write(as, room, kind string, body any) (store.View, error) {
 }
 
 func (c *Client) Wait(ctx context.Context, f store.Filter, after uint64, timeout int) ([]store.View, error) {
-	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "timeout": {strconv.Itoa(timeout)}}
+	q := url.Values{"for": {f.For}, "room": {f.Room}, "after": {strconv.FormatUint(after, 10)}, "timeout": {strconv.Itoa(timeout)}, "session": {strconv.Itoa(f.Session)}}
 	var out []store.View
 	err := c.do(ctx, http.MethodGet, "/api/wait?"+q.Encode(), nil, &out)
 	return out, err

@@ -663,6 +663,40 @@ func TestMCPRemoveHalfway(t *testing.T) {
 	}
 }
 
+// A wait of a name that no longer listens here says so, as its watch does: «nothing new» was the answer for good to an
+// agent removed, and one that had left went on getting its events.
+func TestMCPWaitOfANameThatIsNoLongerHere(t *testing.T) {
+	d, c := startTest(t)
+	m := &mcpServer{c: c}
+	wait := func(want string) {
+		t.Helper()
+		got, err := m.call(t.Context(), "wait", json.RawMessage(`{"as":"eva","timeout_seconds":1}`))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q: %q, %v", want, got, err)
+		}
+	}
+	join := func() {
+		t.Helper()
+		if _, err := m.call(t.Context(), "join", json.RawMessage(`{"name":"eva"}`)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := m.call(t.Context(), "wait", json.RawMessage(`{"as":"eva","timeout_seconds":1}`)); err != nil || got != "nothing new" {
+			t.Fatalf("joined: %q, %v", got, err)
+		}
+	}
+	join()
+	for path, body := range map[string]any{"/api/unlisten": map[string][]string{"names": {"eva"}}, "/api/drop": map[string]string{"name": "eva"}} {
+		if err := c.Post(path, body, nil); err != nil {
+			t.Fatal(err)
+		}
+		wait("eva left Crew on this device: join again")
+		join()
+	}
+	_, sb := d.Store.Subscribe(store.Filter{For: "eva", Session: os.Getppid() + 1}, d.Store.Pos())
+	wait("taken by another session")
+	d.Store.Unsubscribe(sb)
+}
+
 // A room called by its title heard nothing: the wait went by it for a name, and «nothing new» was all it said.
 func TestMCPWaitOnARoomByItsTitle(t *testing.T) {
 	_, c := startTest(t)

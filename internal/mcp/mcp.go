@@ -600,7 +600,7 @@ func (m *mcpServer) call(ctx context.Context, name string, raw json.RawMessage) 
 		m.mu.Lock()
 		after := max(w.Cursor, w.Cursors[a.Room])
 		m.mu.Unlock()
-		vs, err := m.c.Wait(ctx, store.Filter{For: me, Room: a.Room}, after, timeout) // the daemon caps it at 50 s
+		vs, err := m.c.Wait(ctx, store.Filter{For: me, Room: a.Room, Session: os.Getppid()}, after, timeout) // the daemon caps it at 50 s
 		if err != nil {
 			return "", err
 		}
