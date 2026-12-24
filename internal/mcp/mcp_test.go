@@ -44,6 +44,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
+	client.ManagedWait = 5 * time.Second // for all of them: Run's first call reads it still when the next test has begun
 	os.Exit(m.Run())
 }
 
@@ -357,9 +358,6 @@ func TestMCPRepeatsNoWriteThatReachedTheDaemon(t *testing.T) {
 	defer os.RemoveAll(dir)
 	t.Setenv("CREW_HOME", dir)
 	os.WriteFile(filepath.Join(dir, "managed"), []byte("test"), 0o600) // wait, never spawn
-	old := client.ManagedWait
-	client.ManagedWait = 3 * time.Second
-	defer func() { client.ManagedWait = old }()
 	sock := filepath.Join(dir, "crew.sock")
 	var posts atomic.Int32
 	serve := func(dieAfterPost bool) *http.Server {
