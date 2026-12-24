@@ -126,10 +126,10 @@ func TestLoopWaitsForTheRunADeadDaemonLeft(t *testing.T) {
 	go func() { left.Wait(); close(ended) }() // reaped, as init reaps it
 	t.Cleanup(func() { left.Process.Kill(); <-ended })
 	now := time.Now()
-	loops := func(name string, pid int, began time.Time) func() bool {
+	loops := func(name string, pid int, began time.Time, timeout time.Duration) func() bool {
 		dir := t.TempDir()
 		ran := filepath.Join(dir, "ran")
-		b, _ := json.Marshal([]Loop{{Name: name, Room: "r", Every: time.Hour, Timeout: time.Hour, Cmd: []string{"touch", ran},
+		b, _ := json.Marshal([]Loop{{Name: name, Room: "r", Every: time.Hour, Timeout: timeout, Cmd: []string{"touch", ran},
 			Ends: now.Add(time.Hour).UnixMilli(), Pid: pid, PidAt: began.UnixMilli()}})
 		if err := os.WriteFile(filepath.Join(dir, "loops.json"), b, 0o600); err != nil {
 			t.Fatal(err)
@@ -147,15 +147,15 @@ func TestLoopWaitsForTheRunADeadDaemonLeft(t *testing.T) {
 			}
 		}
 	}
-	other := loops("other", left.Process.Pid, now.Add(-time.Minute))
+	other := loops("other", left.Process.Pid, now.Add(-time.Minute), time.Hour)
 	soon(other, "it waits for a process that is not its run")
-	hung := loops("hung", left.Process.Pid, now.Add(-2*time.Hour))
-	soon(hung, "it waits for a run past its timeout")
-	ran := loops("w", left.Process.Pid, now)
+	hung := loops("hung", left.Process.Pid, now, 2*time.Second) // that very run: the timeout alone ends the wait
+	ran := loops("w", left.Process.Pid, now, time.Hour)
 	time.Sleep(300 * time.Millisecond)
-	if ran() {
+	if ran() || hung() {
 		t.Fatal("ran beside the run left at work")
 	}
+	soon(hung, "it waits for a run past its timeout")
 	left.Process.Kill()
 	soon(ran, "never ran once the run it waited for ended")
 }
