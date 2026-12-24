@@ -81,9 +81,13 @@ func TestShipAsksTheNewDaemonNotTheOneItStops(t *testing.T) {
 	if out, failed := w.ship(); failed {
 		t.Fatalf("the first build: %s", out)
 	}
+	os.WriteFile(filepath.Join(w.home, ".crew/crew.log"), []byte("2026/12/24 09:31:42 crew: serving\npanic: assignment to entry in nil map\n\ngoroutine 1 [running]:\nmain.main()\n\tmain.go:16 +0x74\n"), 0o600)
 	out, failed := w.ship("DIES=2", "UP=never")
 	if !failed || !strings.Contains(out, "the new daemon does not answer; the one before: mv ") {
 		t.Fatalf("a build that never started, the old daemon answering 2 s more: failed %v\n%s", failed, out)
+	}
+	if !strings.Contains(out, "\npanic: assignment to entry in nil map\n") || strings.Contains(out, "main.go:16") {
+		t.Fatalf("why it does not answer is in its log, and it says:\n%s", out)
 	}
 }
 

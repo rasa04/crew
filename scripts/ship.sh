@@ -83,7 +83,10 @@ if ((!dry)); then
     [[ -z $now || $now == "$was" ]] || break
     sleep 1
   done
-  ((i < 30)) && "$bin" rooms >/dev/null || failed "the new daemon does not answer"
+  if ((i == 30)) || ! "$bin" rooms >/dev/null; then
+    grep -E '^(panic|fatal error|SIG[A-Z]+|crew|[0-9/]{10} [0-9:]{8})' "${sock%/*}/crew.log" | tail -n 1 >&2 || true # why: not the end of a trace
+    failed "the new daemon does not answer"
+  fi
 fi
 
 if ((${#paths[@]})); then
