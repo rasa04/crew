@@ -2996,7 +2996,7 @@ async function api(path, body, asked) {
   const began = Date.now();
   try {
     // no-store: a browser holds a second reading of an address back till the first is in, to answer it from its cache
-    try { r = await fetch(BASE + path, body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
+    try { r = await fetch(BASE + path, body instanceof Blob ? {method: 'POST', body, signal} : body ? {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body), signal} : {signal, cache: 'no-store'}); }
     catch (e) { throw asked?.aborted ? e : new Error(T.offline); } // no answer at all, not "Failed to fetch"
     finally { clearTimeout(late); }
     hearClock(r, began);
@@ -7730,9 +7730,7 @@ function attach(files) {
   }
   ready();
 }
-async function upload(f) {
-  return json(await fetch(BASE + '/api/blob?name=' + encodeURIComponent(f.name || 'pasted.png'), {method: 'POST', body: f}));
-}
+const upload = f => api('/api/blob?name=' + encodeURIComponent(f.name || 'pasted.png'), f);
 const size = n => n < 1024 ? n + ' B' : n < 1 << 20 ? Math.round(n / 1024) + ' KB' : (n / (1 << 20)).toFixed(1) + ' MB';
 $('#attachBtn').setAttribute('aria-label', T.attach);
 // With a thread open, a click in a pane puts its box in use: the next key typed lands there, not in the other one.

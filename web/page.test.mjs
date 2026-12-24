@@ -159,6 +159,23 @@ test('a message whose file is still going up lands in the room it was sent from,
   assert.equal(await page.locator('#text').innerText(), '');
 });
 
+test('a file that gets no answer is said in the page\'s own words, and stays in the box', async t => {
+  const {d, page, posts} = await crew(t);
+  await page.route('**/api/blob?*', r => r.abort());
+  await page.locator('#fileInput').setInputFiles({name: 'log.txt', mimeType: 'text/plain', buffer: Buffer.from('log')});
+  await page.locator('#text').pressSequentially('the log');
+  await page.keyboard.press('Enter');
+  await page.locator('#err').getByText('Crew is not answering, reconnecting…').waitFor();
+  assert.deepEqual(posts(), []);
+  assert.equal(await page.locator('#text .file').count(), 1);
+  // Its session ended meanwhile: the page is its login, as with any word sent, and the words wait.
+  await page.unroute('**/api/blob?*');
+  d.on['/api/blob'] = () => [401, 'signed out'];
+  await page.evaluate(() => { window.old = true; });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => !window.old);
+});
+
 test('a message not taken comes back to the box, before what is typed since', async t => {
   const {d, page, until} = await crew(t);
   d.on['/api/post'] = () => [500, {error: 'disk full'}];
