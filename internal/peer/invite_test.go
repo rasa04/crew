@@ -114,14 +114,15 @@ func TestDropGuestIsOneAgentInOneRoom(t *testing.T) {
 	}
 }
 
-// Of what the inviting device says of its person's others, only keys are kept, each once, and never this device's own.
+// Of what the inviting device says of its person's others, only keys are kept, each once, and never this device's own; the devices joined before stay.
 func TestDevicesKeysAreKept(t *testing.T) {
 	a, b := listening(t, "127.0.0.1:0"), joiner(t)
 	k := strings.Repeat("c", 64)
 	if _, err := a.edit(func(c *Config) { c.Allow = []string{k, "not a key", b.s.OwnerKey()} }); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveConfig(b.dir, Config{Allow: []string{k}}); err != nil {
+	before := []Dial{{Addr: "10.0.0.9:7880", Pub: strings.Repeat("d", 64)}} // another device, joined earlier
+	if err := SaveConfig(b.dir, Config{Allow: []string{k}, Dial: before}); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -133,7 +134,7 @@ func TestDevicesKeysAreKept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if cfg, _ := LoadConfig(b.dir); !slices.Equal(cfg.Allow, []string{k}) || len(cfg.Dial) != 1 || cfg.Dial[0].Pub != a.s.OwnerKey() {
+	if cfg, _ := LoadConfig(b.dir); !slices.Equal(cfg.Allow, []string{k}) || len(cfg.Dial) != 2 || cfg.Dial[0] != before[0] || cfg.Dial[1].Pub != a.s.OwnerKey() {
 		t.Errorf("the joined device keeps %+v", cfg)
 	}
 }
