@@ -53,7 +53,11 @@ func joinCmd(c *client.Client, pos []string) error {
 }
 
 func leaveCmd(c *client.Client, pos []string) error {
-	return c.Post("/api/unlisten", map[string][]string{"names": list(pos[0])}, nil)
+	names := list(pos[0])
+	if len(names) == 0 { // a variable that is not set: nobody left, and it is not said done
+		return errors.New("name the agents to leave: crew leave eva,kay")
+	}
+	return c.Post("/api/unlisten", map[string][]string{"names": names}, nil)
 }
 
 // removeCmd: the human removes agents from Crew, as the page does.
@@ -61,7 +65,11 @@ func removeCmd(c *client.Client, pos []string) error {
 	if inAgent() {
 		return errors.New("removing an agent is the human's or the orchestrator's (its tool remove): run crew remove in a terminal of your own")
 	}
-	for _, n := range list(pos[0]) {
+	names := list(pos[0])
+	if len(names) == 0 {
+		return errors.New("name the agents to remove: crew remove eva,kay")
+	}
+	for _, n := range names {
 		if err := c.Post("/api/drop", map[string]string{"name": n}, nil); err != nil {
 			return err
 		}

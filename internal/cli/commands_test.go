@@ -102,6 +102,10 @@ func TestAgentCommands(t *testing.T) {
 	expect(t, "yes", "answer", id[1], "yes", "--as", "eva")
 	expect(t, "answer needs 2 argument(s)", "answer", id[1])
 
+	for _, none := range []string{"", " , "} { // a script's variable that is not set: done to nobody is not done
+		expect(t, "name the agents to leave", "leave", none)
+		expect(t, "name the agents to remove", "remove", none)
+	}
 	expect(t, "eva removed", "remove", "eva")
 	expect(t, "was removed from Crew", "send", "r", "@eva are you there")
 	expect(t, "no agent of this device to remove", "remove", "alice")
