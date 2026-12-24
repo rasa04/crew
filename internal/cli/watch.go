@@ -48,6 +48,12 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 		}
 		return fmt.Sprintf("%d\t%s", v.Pos, client.Line(v))
 	}
+	say := func(line string) {
+		if _, err := fmt.Println(line); err != nil { // a full disk under its output: not heard, it comes again to the next watch
+			fmt.Fprintln(os.Stderr, "crew watch:", err)
+			os.Exit(1)
+		}
+	}
 	forWhom := cmp.Or(fl["for"], as) // --as or CREW_AS names whom, as for every other command
 	names := list(forWhom)
 	if len(names) < 2 {
@@ -55,7 +61,7 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 			forWhom = names[0] // without the comma left after it
 		}
 		f.For = forWhom
-		if err := watchCmd(c, f, func(v store.View) { fmt.Println(line(v)) }); !left(err) {
+		if err := watchCmd(c, f, func(v store.View) { say(line(v)) }); !left(err) {
 			return err
 		}
 		return nil
@@ -74,7 +80,7 @@ func watchFor(c *client.Client, as string, fl map[string]string) error {
 				err := watchCmd(c, f, func(v store.View) {
 					mu.Lock()
 					defer mu.Unlock()
-					fmt.Printf("%s\t%s\n", n, line(v))
+					say(n + "\t" + line(v))
 				})
 				mu.Lock()
 				fmt.Fprintf(os.Stderr, "crew: %s: %v\n", n, err)

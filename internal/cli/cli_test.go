@@ -822,6 +822,34 @@ func TestWatchOfSeveralGoesOnForEach(t *testing.T) {
 	}
 }
 
+// A line that found no room on the disk was lost: the watch went on, and the event counted as heard.
+func TestAWatchThatCannotPrintHeardNothing(t *testing.T) {
+	d, c := startTest(t)
+	c.Post("/api/join", map[string]any{"name": "eva"}, nil)
+	from := d.Store.Resume("eva")
+	c.Write("", "r", "msg", fold.MsgBody{Text: "deploy", To: []string{"eva"}})
+	for _, names := range []string{"eva", "eva," + d.Store.Owner()} {
+		watch := exec.Command(os.Args[0], "watch", "--for", names)
+		watch.Env = append(os.Environ(), "CREW_HOME="+d.Dir)
+		full, err := os.Open(os.Args[0]) // takes no writes, as a full disk does not
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer full.Close()
+		watch.Stdout = full
+		var said strings.Builder
+		watch.Stderr = &said
+		cut := time.AfterFunc(10*time.Second, func() { watch.Process.Kill() })
+		if err := watch.Run(); watch.ProcessState.ExitCode() != 1 || !strings.Contains(said.String(), "crew watch: write") {
+			t.Errorf("%s: %v, saying %q", names, err, said.String())
+		}
+		cut.Stop()
+	}
+	if at := d.Store.Resume("eva"); at != from {
+		t.Errorf("the next watch goes on from %d, past the event, not from %d", at, from)
+	}
+}
+
 func TestWatchUnknownNameFails(t *testing.T) {
 	_, c := startTest(t)
 	done := make(chan error, 1)
