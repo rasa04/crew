@@ -1312,6 +1312,29 @@ test('a reading of the room leaves nothing on the signal the room is left by', a
   assert.equal(await page.evaluate(() => onSignal), 0);
 });
 
+// The open thread adds a reply on its end, as the feed adds a message: what stands in it stays the nodes it was. It
+// was drawn anew whole for each reply, a thread of a thousand of them forty thousand nodes at every one. A reply
+// that changes what is said before it (an edit) draws it anew, and reads as it would opened then.
+test('a reply come to the open thread leaves what stands in it', async t => {
+  const {d, page} = await crew(t), root = d.rooms.one[0].id, tl = page.locator('#threadLog');
+  d.say('one', 'ann', 'msg', {text: 'under it', thread: root});
+  await page.evaluate(id => openThread(id), root);
+  await tl.getByText('under it').waitFor();
+  await page.evaluate(() => { for (const x of $('#threadLog').children) x.was = true; });
+  const more = d.say('one', 'bob', 'msg', {text: 'and more', thread: root});
+  await tl.getByText('and more').waitFor();
+  const reads = () => page.evaluate(() => $('#threadLog').innerHTML.replace(/--(born|p):[^;"]*;?\s*/g, '')); // a face's own time apart
+  const added = await page.evaluate(() => [...$('#threadLog').children].map(x => !!x.was)), as = await reads();
+  assert.deepEqual([added.slice(0, -1).every(Boolean), added.at(-1)], [true, false]);
+  await page.evaluate(() => { $('#threadLog').dataset.key = ''; return drawThread(true); }); // drawn whole, as opened, it reads the same
+  assert.equal(await reads(), as);
+  assert.equal(await page.evaluate(() => [...$('#threadLog').children].some(x => x.was)), false);
+  await page.evaluate(() => { for (const x of $('#threadLog').children) x.was = true; });
+  d.say('one', 'bob', 'msg', {text: 'and less', edits: more.id, thread: root});
+  await tl.getByText('and less').waitFor();
+  assert.equal(await page.evaluate(() => [...$('#threadLog').children].some(x => x.was)), false);
+});
+
 // Agents answer in threads, and a reply is its root's count alone: the feed is not drawn anew for it, each message
 // stays the node it was. So is a reply whose root the page does not read: a message on the end. All of the feed made
 // again for each reply held a slow machine for most of a tenth of a second, once a second in a busy room.

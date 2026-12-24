@@ -8299,6 +8299,7 @@ function endSearch() {
 // own to reply in. It follows the room's events while open, and another room closes it.
 let threadOf = '', threadSeq = 0;
 let threadVs = []; // the open thread's entries, as last drawn
+let threadFeed = null; // its drawing, to add what comes after: {sig, ids, draw}
 let threadAnswering = null; // {id, from}: the thread's question its box answers, picked there as over the room's box
 // openThread opens a thread, or another in its place: the pane slides in, a new thread's words come up in it.
 async function openThread(id) {
@@ -8375,11 +8376,21 @@ async function drawThread(fresh) {
   if (n !== threadSeq || id !== threadOf || !vs) return;
   const list = $('#threadLog'), key = vs.map(v => v.id).join(), atEnd = fresh || list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   if (list.dataset.key === key) return;
+  // Replies come on the end of a thread standing as it was drawn, the same people in the room, the same day: they
+  // are added, as the feed adds its messages. Drawn anew for each, a long thread held a slow machine at every reply.
+  const tf = threadFeed, sig = feedSig(lastSt) + new Date().toDateString();
+  const added = !fresh && list.dataset.key && tf?.sig === sig && tf.ids.every((x, i) => x === vs[i]?.id) ? vs.slice(tf.ids.length) : [];
   list.dataset.key = key;
   threadOf = vs[0]?.id || id; // the root, whichever entry of it opened it
   threadVs = vs;
   readThread(threadOf, vs);
-  list.replaceChildren(...feedOf({...lastSt, entries: vs}, true).items);
+  if (added.length && added.every(v => v.kind === 'msg' && !v.body?.edits)) list.append(...added.flatMap(v => tf.draw(v, vs)));
+  else {
+    const {items, draw} = feedOf({...lastSt, entries: vs}, true);
+    threadFeed = {sig, draw};
+    list.replaceChildren(...items);
+  }
+  threadFeed.ids = vs.map(v => v.id);
   list.querySelector(`:scope > li[data-id="${CSS.escape(threadOf)}"]`)?.classList.add('root');
   renderThreadPins();
   if (lastSt) renderPins(lastSt); // its questions leave the room's box
