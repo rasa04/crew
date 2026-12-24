@@ -1006,6 +1006,31 @@ func TestLoopSaysTheNameOfARemovedAgent(t *testing.T) {
 	}
 }
 
+// A loop whose key a crash cut short, or a copy put back came without, speaks under a new one, as an agent does.
+func TestLoopWithNoKeySpeaks(t *testing.T) {
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	ctx, down := context.WithCancel(t.Context())
+	l, state := startTestLoop(t, s, dir, ctx)
+	storetest.Eventually(t, "the first run", func() bool { return l.List()[0].Ran > 0 })
+	down()
+	l.Wait(5 * time.Second)
+	s.Close()
+	if err := os.WriteFile(filepath.Join(dir, "keys", "ci.json"), []byte(`{"na`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(state, []byte("merged\n"), 0o600)
+	s = storetest.Open(t, dir)
+	_, sb := s.Subscribe(store.Filter{For: "alice"}, s.Pos())
+	if _, err := open(t, t.Context(), s, dir); err != nil {
+		t.Fatal(err)
+	}
+	storetest.MustPost(t, s, "", "r", "msg", fold.MsgBody{Text: "@ci check"})
+	if got := nextText(t, sb); got != "merged" {
+		t.Fatalf("said %q", got)
+	}
+}
+
 // "~ " with nothing after it (a command within it said nothing) is no news.
 func TestLoopQuietAndEmptyIsNothing(t *testing.T) {
 	dir := t.TempDir()

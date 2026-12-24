@@ -278,6 +278,9 @@ func Open(ctx context.Context, s *store.Store, dir string) (*Loops, error) {
 			platform.Alarm("loop %s is dropped: %v", lp.Name, err)
 			continue
 		}
+		if _, err := s.JoinLoop(lp.Name); err != nil { // its key was cut short by a crash, or is not in the copy put back: with none it is mute
+			log.Printf("loop %s: %v", lp.Name, err)
+		}
 		// A daemon started again keeps the loop's pace: what is not due yet waits
 		// its turn, what is overdue runs now, one after another.
 		lr := &loopRun{Loop: lp, until: re, owed: lp.Ran <= 0, wait: lp.due()}
