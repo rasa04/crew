@@ -562,3 +562,32 @@ func TestRulesWarnOfAFlowThatDoesNotRead(t *testing.T) {
 		}
 	}
 }
+
+// A config folder whose plugins are a link to another's (two config folders sharing them): a Crew plugin's role is its
+// agent's box alone. Its md stood beside it as well, the original of a link nobody made.
+func TestRulesPluginBehindALink(t *testing.T) {
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	home := resolved(t.TempDir())
+	root, cfg := filepath.Join(home, "crew"), filepath.Join(home, ".claude-cli")
+	tree(t, home, map[string]string{
+		"crew/AGENTS.md":                       "a",
+		".claude/plugins/ctx/crew-flow.json":   `{"agent":["rules/a.md"]}`,
+		".claude/plugins/ctx/rules/a.md":       "rule",
+		".claude/plugins/ctx/agents/helper.md": "helper",
+		".claude-cli/plugins":                  "->.claude/plugins",
+		".crew/orchestrator.json":              fmt.Sprintf(`{"session":7,"comm":"claude","config":%q}`, cfg),
+	})
+	tree(t, home, map[string]string{".claude/plugins/installed_plugins.json": fmt.Sprintf(`{"plugins":{"ctx@m":[{"scope":"local","projectPath":%q,"installPath":%q}]}}`, root, filepath.Join(cfg, "plugins", "ctx"))})
+	s := Build(root, home, Live{Dir: filepath.Join(home, ".crew")})
+	var got []string
+	for _, sec := range s.Sections {
+		if sec.ID == "plugins" {
+			for _, n := range sec.Nodes {
+				got = append(got, n.Title)
+			}
+		}
+	}
+	if want := []string{"helper", "ctx", "ctx/crew-flow.json"}; !slices.Equal(got, want) {
+		t.Errorf("the plugin's boxes %q, want %q", got, want)
+	}
+}

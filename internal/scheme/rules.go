@@ -600,7 +600,7 @@ func pluginAgents(root, claude string) map[string]string {
 	for key, list := range inst.Plugins {
 		for _, i := range list {
 			if i.Scope != "user" && resolved(i.ProjectPath) == root {
-				out[filepath.Join(i.InstallPath, "agents")], _, _ = strings.Cut(key, "@")
+				out[filepath.Join(resolved(i.InstallPath), "agents")], _, _ = strings.Cut(key, "@") // where it is linked from says nothing: its md would stand beside its agent as an original
 			}
 		}
 	}
