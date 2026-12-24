@@ -143,6 +143,13 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   let sid = 'S1', files = new RealMap<string, string>(), limitTill = -1, load = 0, dead = { gone: false }, hooks: Hook[] = [], sizes: { size: number }[] = [], loadedAt = 0
   const watches = new RealSet<{ kill: (code: number | null) => void }>()
   const stood = new RealMap<string, number>() // name → since when it works or rests, for the page's judge
+  let starts = 0 // till when the process started again takes no command
+  // waits: a command waits for the turn to end, and goes with the process it was typed in.
+  const waits = (a: Act) => {
+    const wait = main.busy || main.queue.length > 0 || now < starts, run = main.run
+    if (wait) at(SEC, () => { if (main.run === run) void perform(a) })
+    return wait
+  }
   const longs = new RealMap<string, number>() // name → the length of its next command, when told
   const main = { queue: [] as { text: string; in?: () => void }[], unread: [] as string[], busy: false, stopped: false, run: 0 }
   const limited = () => now < limitTill
@@ -592,10 +599,10 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       case 'down': case 'mute': if (!up) return; mute = a.do === 'mute'; setUp(false); return void at(a.ms!, () => { setUp(true); mute = false })
       case 'watchdie': { const w = [...watches]; return w[r.int(w.length)]?.kill(1) }
       case 'lag': lagTill = now + a.ms!; return
-      case 'reload': if (main.busy || main.queue.length > 0) return void at(SEC, () => { void perform(a) }) // a command waits for the turn to end
+      case 'reload': if (waits(a)) return
         plug(); return void at(200, () => { void dispatch('session.start', { source: 'reload' }, () => ({})) })
       case 'compact': return void (main.busy || dispatch('session.compact', {}, () => ({})))
-      case 'clear': if (main.busy || main.queue.length > 0) return void at(SEC, () => { void perform(a) })
+      case 'clear': if (waits(a)) return
         // Cut by the limit, and now gone from the conversation, the notices of the agents that fell on it too.
         for (const t of main.unread.splice(0)) spill(t, SELF)
         for (const x of agents) if (x.status === 'failed') for (const t of [...x.inbox, ...x.unread]) spill(t, x.name)
@@ -609,6 +616,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
         for (const x of agents) if ((atWork(x) || now - (stood.get(ownerName(x)) ?? 0) < MIN) && !files.has(`${sid}/subagents/agent-${x.id}.meta.json`)) stood.set(ownerName(x), now + 10 * MIN)
         for (const x of agents) { x.run++; if (atWork(x)) x.status = 'killed'; x.listed = false; x.dead = true }
         plug()
+        starts = now + 6 * SEC
         return void at(5 * SEC, () => { void dispatch('session.start', { source: 'resume' }, () => ({})) })
       case 'join': return void joinTool(a.who!)
       case 'leave': return void dispatch('tool.call', { tool: 'mcp__crew__leave', names: [a.who!] }, async () => {

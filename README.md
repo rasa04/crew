@@ -237,6 +237,7 @@ Go by area: `cmd/crew`, `internal/<area>`, the page embedded from `web/`. Small 
 go test -race ./...
 (cd claude-mod && claude plugin test .)
 (cd mods/beholder && node --test index.test.mjs)
+node claude-mod/lives.mjs   # 300 random days of a session against the mod, a few of which its tests live too; its head says how to repeat one
 ```
 
 Try a change on a copy of the data, never on the live daemon. The copy goes without `lock`, `crew.sock`, `peers.json`, `loops.json`, `shares.json` and the log, on a short path: a unix socket's path fits 104 bytes. The sandbox runs its own binary, so stopping it never hits the live one; `pkill -f 'crew serve'` would, and launchd leaves a daemon that exited cleanly down. A CLI call without `CREW_HOME` goes to the live daemon.
