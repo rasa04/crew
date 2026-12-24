@@ -198,7 +198,7 @@ Both computers running on copies of one folder lose no words, but hear each othe
 
 ## Phone notifications
 
-The phone buzzes when something waits on you: a question, an agent's permission prompt, a message that tags you. Each once, none while a Crew page of yours is in sight; a notification says who and where, never what. It is Web Push, so the page needs https, and an iPhone takes it only from Crew on the home screen.
+The phone buzzes when something waits on you: a question, an agent's permission prompt, a message that tags you. Each once, none while a Crew page of yours is in sight, none of a room whose bell is off; a notification says who and where, never what, and a tap opens the very message. One that did not get there is sent again for an hour, a question nobody answered also after Crew starts anew. It is Web Push, so the page needs https, and an iPhone takes it only from Crew on the home screen.
 
 1. Tailscale admin console, DNS: turn on MagicDNS and HTTPS Certificates.
 2. On the Crew machine: `tailscale serve --bg http://127.0.0.1:7878`. It prints `https://<machine>.<tailnet>.ts.net/`.
