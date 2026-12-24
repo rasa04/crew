@@ -8,6 +8,7 @@ import (
 	"net/http/httptrace"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -132,4 +133,28 @@ func TestAWriteNotSentGoesAgain(t *testing.T) {
 			t.Errorf("closed under it: %v, written %d times: %v", closed, writes, err)
 		}
 	})
+}
+
+// Codex runs its commands in a sandbox that closes the daemon's socket to them: crew started a daemon it could not, and
+// told of its log, or waited for the managed one for 20 s and said it was down.
+func TestASandboxClosesTheSocket(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("no file mode closes a socket here")
+	}
+	dir, err := os.MkdirTemp("", "crew") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	ln, err := net.Listen("unix", filepath.Join(dir, "crew.sock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	os.Chmod(filepath.Join(dir, "crew.sock"), 0)
+	os.WriteFile(filepath.Join(dir, "managed"), []byte("start it"), 0o600)
+	start := time.Now()
+	if _, err := Dial(dir); err == nil || !strings.Contains(err.Error(), "run crew outside it") || time.Since(start) > 3*time.Second {
+		t.Fatalf("%v after %s", err, time.Since(start))
+	}
 }

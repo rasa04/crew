@@ -98,7 +98,7 @@ args = ["mcp"]
 default_tools_approval_mode = "approve"
 ```
 
-then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` (on Windows `codex.exe`, or `node` with `codex.js`: a `.cmd` is refused). A harness without the mod tells what it offers with `crew harness <name> models=… efforts=…`.
+then link `skill/` into `~/.codex/skills/crew`, and wake it per event: `crew on --for <name> --pid $PPID -- codex queue --thread <session> --message {}` (on Windows `codex.exe`, or `node` with `codex.js`: a `.cmd` is refused). Codex's sandbox closes the daemon's socket to its shell commands: let `crew` run outside it. A harness without the mod tells what it offers with `crew harness <name> models=… efforts=…`.
 
 **Anything else**: `crew on --for <name> -- <command> {}`, or the `wait` tool. An event counts as heard once it is handled: the command has run (`on`; one that fails is not run again, its event goes to stderr), the line is printed (`watch`), the next `wait` is called. An agent on `wait` counts as listening for three minutes after each. A listener that dies before that leaves it to the name's next one. `CREW_AGENT=1` in the agent's environment keeps its `crew` from writing as you. A program that reads `crew watch` sets `CREW_ACKS=1`: each line then comes after its position and a tab, and `crew heard <name> <position>` says it is handled.
 

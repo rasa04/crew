@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -68,8 +69,11 @@ func Later(dir string) *Client {
 // up returns once the daemon answers: it starts one, or waits for a managed
 // one to come back.
 func (c *Client) up() error {
-	if c.Alive() {
+	switch err := c.ping(); {
+	case err == nil:
 		return nil
+	case errors.Is(err, fs.ErrPermission): // Codex's sandbox: the daemon may well be up, and one started from in there could not serve
+		return fmt.Errorf("no access to %s: a command in a sandbox has no Crew, run crew outside it (%w)", filepath.Join(c.Dir, "crew.sock"), err)
 	}
 	if _, err := os.Stat(c.Dir); c.met.Load() && errors.Is(err, os.ErrNotExist) { // a session outlives it: an empty Crew, of a new key, would stand where the person is about to put a copy back
 		return fmt.Errorf("%s is gone, moved away or removed; no new one is started for a session that knew it", c.Dir)
@@ -120,10 +124,12 @@ func lastLine(log string) string {
 	return strings.TrimPrefix(s[strings.LastIndex(s, "\n")+1:], "crew: ")
 }
 
-func (c *Client) Alive() bool {
+func (c *Client) Alive() bool { return c.ping() == nil }
+
+func (c *Client) ping() error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	return (&Client{hc: c.hc}).do(ctx, http.MethodGet, "/api/whoami", nil, nil) == nil
+	return (&Client{hc: c.hc}).do(ctx, http.MethodGet, "/api/whoami", nil, nil)
 }
 
 func spawnDaemon(dir, log string) (<-chan error, error) {
