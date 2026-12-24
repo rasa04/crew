@@ -61,6 +61,7 @@ async function crew(t, {path = '/one', now, from, ...opt} = {}) { // now: what t
       const read = req.method === 'GET' && u.pathname.startsWith('/api/') ? call() : null;
       const answer = () => {
         if (u.pathname === '/api/watch' && !d.on['/api/watch']) { res.writeHead(200, {'content-type': 'text/event-stream'}); res.write('retry: 200\n\n'); if (!res.destroyed) d.watches.add(res); return res.on('close', () => d.watches.delete(res)); }
+        if (u.pathname === '/sw.js') { res.writeHead(200, {'content-type': 'text/javascript'}); return res.end(fs.readFileSync(new URL('./sw.js', import.meta.url))); }
         if (!u.pathname.startsWith('/api/')) { res.writeHead(u.pathname.includes('.') ? 404 : 200, {'content-type': 'text/html; charset=utf-8'}); return res.end(u.pathname.includes('.') ? '' : fs.readFileSync(PAGE)); }
         let body = null;
         try { body = JSON.parse(raw); } catch {}
@@ -2182,4 +2183,35 @@ test('a subscription the daemon can no longer use, or the browser lost, is made 
   await again();
   await page.waitForTimeout(300);
   assert.deepEqual([ph.told(), await page.locator('#err').textContent(), page.errors], [[], '', []]);
+});
+
+test('a notification opens its very message: in the page that is open, what is typed kept, or in a new one', async t => {
+  if (ENGINE !== 'chromium') return t.skip('only Chromium lets a test into its worker');
+  const {d, page, until} = await crew(t);
+  for (let i = 0; i < 60; i++) d.rooms.two.push(entry('two', 'bob', 'msg', {text: `line ${i}`}, 7));
+  const [far, root] = [d.rooms.two[3], d.rooms.two[40]], reply = entry('two', 'bob', 'msg', {text: '@me said in the thread', thread: root.id}, 1);
+  d.rooms.two.push(reply);
+  await page.evaluate(async () => { await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready; });
+  await until(() => page.context().serviceWorkers().length, 'the worker');
+  const [sw] = page.context().serviceWorkers();
+  const tap = to => sw.evaluate(to => { // no notification is shown for it, and no window comes up on this machine
+    WindowClient.prototype.focus = async function () { return this; };
+    self.dispatchEvent(Object.assign(new ExtendableEvent('notificationclick'), {notification: {close() {}, data: to}}));
+  }, to);
+  const inSight = ({id}) => page.evaluate(id => { const r = document.querySelector(`#log li[data-id="${id}"]`)?.getBoundingClientRect(), l = document.querySelector('#log').getBoundingClientRect(); return !!r && r.top >= l.top && r.bottom <= l.bottom; }, id);
+  await page.locator('#text').pressSequentially('half a thought');
+  await page.evaluate(() => { window.same = true; });
+  await tap('/two?at=' + far.id);
+  await until(() => inSight(far), 'the message far up');
+  assert.deepEqual(await page.evaluate(() => [window.same, location.pathname + location.search, document.querySelector('#text').textContent]), [true, '/two', 'half a thought']);
+  await tap('/one');
+  await page.locator('#log').getByText('first words').waitFor();
+  await tap('/two?at=' + reply.id);
+  await page.locator('#threadLog').getByText('said in the thread').waitFor();
+  // No page open: the browser opens the address.
+  await page.goto(d.url + '/two?at=' + far.id);
+  await until(() => inSight(far), 'the message, as the page opens');
+  await page.goto(d.url + '/two?at=' + reply.id);
+  await page.locator('#threadLog').getByText('said in the thread').waitFor();
+  assert.deepEqual([await page.evaluate(() => location.search), page.errors], ['', []]);
 });

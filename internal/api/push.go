@@ -303,6 +303,9 @@ func (p *pusher) notify(item, what, who, room string, waits func() bool) {
 func (p *pusher) deliver(s pushSub, item, what, who, room string, still func() bool) {
 	n := p.noticeFor(s.Lang, what, who, room)
 	n.Tag = item
+	if _, id, _ := strings.Cut(item, ":"); what != "perm" { // a tap opens the very message, in its thread if it was said in one
+		n.URL += "?at=" + id
+	}
 	err := p.try(s, n)
 	for _, wait := range p.again {
 		if st := (status{}); err == nil || errors.As(err, &st) && st.code < 500 && st.code != http.StatusTooManyRequests {

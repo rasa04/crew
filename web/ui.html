@@ -5391,6 +5391,7 @@ async function loadRoom() {
   seenStates.set(name, same ? cached : st);
   if (seenStates.size > 5) seenStates.delete(seenStates.keys().next().value);
   if (name === room && !same) show(st); // another room was picked meanwhile
+  if (name === room) landAt();
 }
 const seenStates = new Map(); // room → its state when last fetched
 const roomLimit = new Map(); // room → how many entries its reader scrolled back to; 300 at first
@@ -8638,6 +8639,20 @@ document.addEventListener('keydown', e => {
   if (e.target !== mainBox.text && e.target.closest?.('input, textarea, select, [contenteditable]')) return;
   closeThread();
 });
+// showAt opens a room at an entry, as a tap on its notification does (/<room>?at=<id>): in the feed, or in the thread
+// it was said in. atDue: the entry, till its room is read.
+let atDue = SHARED ? null : {name: room, id: new URLSearchParams(location.search).get('at')};
+function showAt(name, id) {
+  atDue = {name, id};
+  go(name);
+}
+function landAt() {
+  const {name, id} = atDue || {};
+  atDue = null;
+  if (!id || name !== room) return; // its reader went elsewhere meanwhile
+  if (location.search) history.replaceState(null, '', location.pathname); // read anew, the page opens at its end
+  if (log.querySelector(`li[data-id="${CSS.escape(id)}"]`)) showEntry(id); else openThread(id, false);
+}
 function route() {
   if (SHARED && !TREE) return;
   for (const ta of document.querySelectorAll('#card textarea')) ta.onblur(); // a card field open is saved: Safari and Firefox take it out of the page with no word to it
@@ -8772,6 +8787,11 @@ api('/api/whoami').then(w => {
     document.body.classList.toggle('tree', TREE);
   } else {
     [me, myNames, myAgents] = [w.name, w.names || [], w.agents || []];
+    navigator.serviceWorker?.addEventListener('message', ({data, ports}) => { // a notification tapped (sw.js)
+      const to = new URL(data.open, location.origin);
+      ports[0].postMessage(true);
+      showAt(decodeURIComponent(to.pathname.slice(1)), to.searchParams.get('at'));
+    });
     try { const typed = sessionStorage.getItem('crew.typed'); if (typed) { mainBox.text.value = typed; ready(mainBox); sessionStorage.removeItem('crew.typed'); } } catch {}
   }
   $('#me').textContent = w.name;

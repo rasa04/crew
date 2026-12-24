@@ -252,7 +252,7 @@ func TestPushOncePerItemAndNotWhileLooking(t *testing.T) {
 	p, f := testPusher(t)
 	p.notify("ask:1", "ask", "naina", "SETTINGS-311", still)
 	n, ok := f.next()
-	if !ok || n.Title != "naina ждёт твоего ответа" || n.Body != "SETTINGS-311" || n.URL != "/SETTINGS-311" || n.Tag != "ask:1" {
+	if !ok || n.Title != "naina ждёт твоего ответа" || n.Body != "SETTINGS-311" || n.URL != "/SETTINGS-311?at=1" || n.Tag != "ask:1" {
 		t.Fatalf("push %+v, %v", n, ok)
 	}
 	p.notify("ask:1", "ask", "naina", "SETTINGS-311", still)
@@ -498,7 +498,7 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "ok", To: []string{"all"}})
 	f.none() // a message to all names nobody
 	ask := storetest.MustPost(t, s, "bot", "r1", "ask", fold.AskBody{Text: "rebuild?", To: []string{"alice"}})
-	if n, ok := f.next(); !ok || n.Title != "bot ждёт твоего ответа" || n.URL != "/r1" || n.Tag != "ask:"+ask.ID || strings.Contains(n.Title+n.Body, "rebuild") {
+	if n, ok := f.next(); !ok || n.Title != "bot ждёт твоего ответа" || n.URL != "/r1?at="+ask.ID || n.Tag != "ask:"+ask.ID || strings.Contains(n.Title+n.Body, "rebuild") {
 		t.Fatalf("ask push %+v, %v", n, ok)
 	}
 	storetest.MustPost(t, s, "bot", "r1", "msg", fold.MsgBody{Text: "@alice done"})
@@ -516,7 +516,7 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	}
 	storetest.MustPost(t, s, "", "ae6d99562ec3", "card", fold.CardBody{Fields: map[string]string{"topic": "Landing"}}) // opened by its title
 	storetest.MustPost(t, s, "bot", "ae6d99562ec3", "msg", fold.MsgBody{Text: "@alice look"})
-	if n, ok := f.next(); !ok || n.Body != "Landing" || n.URL != "/ae6d99562ec3" {
+	if n, ok := f.next(); !ok || n.Body != "Landing" || !strings.HasPrefix(n.URL, "/ae6d99562ec3?at=") {
 		t.Fatalf("a room opened by its title: %+v, %v", n, ok)
 	}
 	guest := storetest.Open(t, t.TempDir()) // another person, let into the room by an invite
@@ -534,7 +534,7 @@ func TestPushOnAsksAndMentions(t *testing.T) {
 	if _, err := s.Ingest(storetest.Lines(guest), guest.OwnerKey()); err != nil {
 		t.Fatal(err)
 	}
-	if n, ok := f.next(); !ok || n.Title != "bob пишет тебе" || n.URL != "/r1" {
+	if n, ok := f.next(); !ok || n.Title != "bob пишет тебе" || !strings.HasPrefix(n.URL, "/r1?at=") {
 		t.Fatalf("a colleague's mention: %+v, %v", n, ok)
 	}
 	p.asking("bot", 42, still)
