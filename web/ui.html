@@ -8766,7 +8766,7 @@ api('/api/whoami').then(w => {
       let v;
       try { v = JSON.parse(data); } catch {}
       if (v && v.room === room && (v.kind === 'msg' || v.kind === 'ask') && v.from !== me) $('#announce').textContent = `${shown(v.from)}: ${(v.body?.text || '').split('\n')[0]}`; // a screen reader hears what came
-      refresh(!v || v.room === room);
+      refresh(!v || v.room === room || v.body?.fields?.folder !== undefined); // a room put in a folder, or taken out, is another room's too: the one that heads it
     },
     offline: yes => document.body.classList.toggle('offline', yes),
     open: () => { // back after a restart: catch up

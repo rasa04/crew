@@ -108,6 +108,19 @@ test('the page opens a room', async t => {
   assert.deepEqual(page.errors, []);
 });
 
+// The rooms of the folder this one heads are in its docs, and what puts one there is said in that room, not in this.
+test('the docs of a room show a room put into its folder meanwhile', async t => {
+  const {d, page, until, quiet} = await crew(t);
+  await page.evaluate(() => setView('docs'));
+  await quiet();
+  const under = [];
+  d.on['/api/room'] = u => ({name: u.searchParams.get('name'), members: d.members, card: {}, leases: [], asks: [], tasks: [], pinned: [], entries: d.rooms.one, under});
+  under.push('two');
+  d.cards.two = {folder: 'one'};
+  d.say('two', 'bob', 'card', {fields: {folder: 'one'}});
+  await until(() => page.evaluate(() => /two/.test(document.querySelector('#docGraph').innerText)), 'two under one');
+});
+
 // The room's card edited in the docs, then another room picked: what was typed is the first room's.
 test('a card field left for another room is written into its own', async t => {
   const {d, page, until, posts, go} = await crew(t);
