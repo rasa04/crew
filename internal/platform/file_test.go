@@ -16,3 +16,15 @@ func TestLoadJSONTakesNullForNoFile(t *testing.T) {
 		t.Fatalf("%v, a map of nil: %v", err, m == nil)
 	}
 }
+
+// ReadJSON tells a file that is there and cannot be read from one that is not: taken for empty, what it holds was
+// written over by the next save.
+func TestReadJSONRefusesWhatItCannotRead(t *testing.T) {
+	var m map[string]int
+	if err := ReadJSON(t.TempDir(), &m); err == nil { // a folder stands for it: there, and not to be read
+		t.Error("a file that cannot be read is taken for an empty one")
+	}
+	if err := ReadJSON(filepath.Join(t.TempDir(), "none.json"), &m); err != nil {
+		t.Errorf("a missing file: %v", err)
+	}
+}
