@@ -951,7 +951,7 @@ const TRY_MS = 300
 // own and those no subagent took.
 async function flush($: EngineInterface, m: Mod) {
   m.gathering = undefined
-  cleared($, m)
+  void swapped($, m)
   // In the order they were said: each name's lines came by themselves, one name's later before another's earlier.
   let at = 0
   const lines = [...m.pending].map(l => ({ l, at: at = Math.max(...[...l[1].values()].flat()) || at })).sort((a, b) => a.at - b.at).map(x => x.l)
@@ -1149,10 +1149,19 @@ function saveNames($: EngineInterface, m: Mod) {
     .catch(e => warn($, m, 'names', `the names joined in Crew are not saved, join again after a reload or a resume: ${e}`))
 }
 
-// cleared: /clear goes on as another session and tells no one of it: with the names saved under the first alone, a
-// reload or a resume there found none, and no event reached anyone. Looked at as a prompt or an event comes.
-function cleared($: EngineInterface, m: Mod) {
-  if (m.watching.length > 0) void sessionDir($).then(dir => { if (dir !== m.savedIn) saveNames($, m) }, () => {})
+// swapped: /clear, /branch and /resume go on in this process as another session, and the module lives on. One with names
+// of its own is listened to as those; else these are saved for it too: under the first session alone, a reload or a
+// resume of the second found none, and no event reached anyone.
+async function swapped($: EngineInterface, m: Mod) {
+  const dir = await sessionDir($).catch(() => undefined)
+  if (dir === undefined || m.savedIn === undefined || dir === m.savedIn) return
+  m.savedIn = dir
+  const own = await $.fs.read(`${dir}/crew.json`).then(f => JSON.parse(String(f)) as { self?: string; names: string[] }).catch(() => undefined)
+  if (own === undefined) return void (m.watching.length > 0 && saveNames($, m))
+  for (const n of m.watching.filter(n => !own.names.includes(n))) stopListening($, m, n, 'its session was left for another')
+  m.self = undefined
+  m.restored = false
+  await restore($, m)
 }
 
 function stopListening($: EngineInterface, m: Mod, name: string, said: string) {
@@ -1170,7 +1179,7 @@ export const register: Register = on => {
   // one that ended its turn with more than a word or so, which no room got.
   on('prompt.submit', async ($, e, next) => {
     await restore($, m) // after /reload-plugins, which may start no session
-    cleared($, m)
+    await swapped($, m)
     // A turn begins: copies registered before it are dispatched now, and the
     // page's windows are looked at again for the next.
     for (const c of m.copies.values()) c.ready = true
@@ -1298,6 +1307,11 @@ export const register: Register = on => {
     await copyRoles($, m).catch(() => {}) // before the first turn, which starts the roles' agents
     await restore($, m)
     return started
+  })
+  on('session.load', async ($, e, next) => {
+    const loaded = await next(e)
+    await swapped($, m)
+    return loaded
   })
   // /reload-plugins loads the module afresh and may start no session: the
   // first prompt (above) or tool call after it listens again.

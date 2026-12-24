@@ -142,6 +142,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   const agents: Agent[] = []
   let sid = 'S1', files = new RealMap<string, string>(), limitTill = -1, load = 0, dead = { gone: false }, hooks: Hook[] = [], sizes: { size: number }[] = [], loadedAt = 0
   const watches = new RealSet<{ kill: (code: number | null) => void }>()
+  const stood = new RealMap<string, number>() // name → since when it works or rests, for the page's judge
   const longs = new RealMap<string, number>() // name → the length of its next command, when told
   const main = { queue: [] as { text: string; in?: () => void }[], unread: [] as string[], busy: false, stopped: false, run: 0 }
   const limited = () => now < limitTill
@@ -175,6 +176,8 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
 
   // read: a model has read this text as name. One event for one name is read once, and in the order it was said.
   const lastRead = new RealMap<string, number>()
+  // spill: what was handed over and not read as its conversation ended is its successor's, to find in the room.
+  const spill = (text: string, name: string) => { for (const [, n] of text.matchAll(/ e(\d+)\./g)) { const e = byN.get(n); for (const x of e?.to ?? []) if (x === name || name === SELF) e!.left.add(x) } }
   // again: a module gone before it could tell the daemon leaves the event to the next to say again: no one knew it had.
   const again = (e: Event) => loadedAt > e.given && loadedAt - Math.max(e.given, upSince) < MIN
   function read(name: string, by: string, text: string) {
@@ -300,6 +303,8 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       if (!mine()) return
       if (main.queue.length === 0) break
     }
+    // Claude Code goes on by itself with a turn the limit cut, once it is over («set to continue automatically»).
+    if (failed) at(limitTill - now + r.int(MIN), () => { if (!main.busy && main.unread.length > 0 && !main.stopped) { main.queue.push({ text: 'continue' }); void pump() } })
     if (failed) await dispatch('classic.StopFailure', { hook_event_name: 'StopFailure', error: 'rate_limit', last_assistant_message: said429(resets()) }, e => e)
     void dispatch('turn.complete', { reason: failed ? 'error' : 'answer' }, () => ({ text: '' }))
     main.busy = false
@@ -561,13 +566,13 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
   }
 
   // The page's judge: what stood for two minutes, since a moment the daemon could be told of it, is what the page shows.
-  const stood = new RealMap<string, number>()
-  const moved = (name: string) => { stood.set(name, up ? now : Infinity) }
+    const moved = (name: string) => { stood.set(name, up ? now : Infinity) }
   function judgePage() {
     for (const name of known.keys()) {
       const work = name === SELF ? main.busy || agents.some(a => a.parentId === undefined && a.type === 'Explore' && atWork(a)) : under(name).some(atWork)
       const since = Math.max(stood.get(name) ?? 0, upSince, loadedAt, known.get(name)!.since)
       if (now - since < 2 * MIN || !up || limited() || lagTill > now) continue
+      if (name === SELF && agents.some(a => a.parentId === undefined && a.type !== 'Explore' && !known.has(a.name) && atWork(a))) continue // one whose name left Crew: the session's or nobody's
       const on = (shown.get(name)?.until ?? 0) > now
       if (on !== work && !judged.has(name + work)) { judged.add(name + work); fault('page', `${name} ${work ? 'works' : 'rests'} for ${((now - since) / MIN).toFixed(0)} min and the page shows it ${on ? 'at work' : 'at rest'}`) }
     }
@@ -590,11 +595,18 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
       case 'reload': if (main.busy || main.queue.length > 0) return void at(SEC, () => { void perform(a) }) // a command waits for the turn to end
         plug(); return void at(200, () => { void dispatch('session.start', { source: 'reload' }, () => ({})) })
       case 'compact': return void (main.busy || dispatch('session.compact', {}, () => ({})))
-      case 'clear': main.run++; main.busy = false; main.unread = []; sid = `S${1 + Number(sid.slice(1))}`; void dispatch('session.end', { reason: 'clear' }, () => ({})); return void pump()
+      case 'clear': if (main.busy || main.queue.length > 0) return void at(SEC, () => { void perform(a) })
+        // Cut by the limit, and now gone from the conversation, the notices of the agents that fell on it too.
+        for (const t of main.unread.splice(0)) spill(t, SELF)
+        for (const x of agents) if (x.status === 'failed') for (const t of [...x.inbox, ...x.unread]) spill(t, x.name)
+        return void dispatch('session.load', {}, () => { sid = `S${1 + Number(sid.slice(1))}`; return { id: sid } })
       case 'resume': // the process ends, its agents with it, and is started again on the same conversation
         main.run++
         main.busy = false
         main.queue = []
+        for (const x of agents) for (const t of [...x.inbox.splice(0), ...x.unread.splice(0)]) spill(t, x.name)
+        // The files of one started before a /clear are in the folder of the session before: it shows at work till its mark runs out.
+        for (const x of agents) if ((atWork(x) || now - (stood.get(ownerName(x)) ?? 0) < MIN) && !files.has(`${sid}/subagents/agent-${x.id}.meta.json`)) stood.set(ownerName(x), now + 10 * MIN)
         for (const x of agents) { x.run++; if (atWork(x)) x.status = 'killed'; x.listed = false; x.dead = true }
         plug()
         return void at(5 * SEC, () => { void dispatch('session.start', { source: 'resume' }, () => ({})) })
@@ -628,7 +640,7 @@ export async function live(life: Life, register: (on: any) => void, log?: (line:
     for (const a of life.acts) at(5 * SEC + a.at, () => { void perform(a) })
     at(MIN, judgePage)
     // The day over, all is well again and nothing more is said: what is still unread in two hours is lost.
-    at(end, () => { say('-- the day is over'); setUp(true); limitTill = Math.min(limitTill, now); lagTill = 0; if (main.stopped) { main.stopped = false; void enter('how is it going?') } })
+    at(end, () => { say('-- the day is over'); setUp(true); lagTill = 0; if (main.stopped) { main.stopped = false; void enter('how is it going?') } })
     while (due.length > 0 && due[0].at <= end + 2 * HOUR) {
       const f = due.shift()!
       now = f.at

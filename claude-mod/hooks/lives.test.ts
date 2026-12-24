@@ -35,4 +35,5 @@ test('the session hears of neither stop when two urgent messages follow at once'
 test('a session cleared, then its plugins reloaded, still hears its events', async () => {
   expect(await faults(1, [1, { do: 'clear' }], [2, { do: 'human' }], [5, { do: 'reload' }], [6, say('rasa', 'boss', 'ок')])).toEqual([])
   expect(await faults(1, [1, { do: 'clear' }], [2, say('rasa', 'boss', 'ок')], [5, { do: 'reload' }], [6, say('rasa', 'a1', 'смотри MR')])).toEqual([])
+  expect(await faults(1, [1, { do: 'clear' }], [5, { do: 'reload' }], [6, say('rasa', 'boss', 'ок')])).toEqual([])
 })

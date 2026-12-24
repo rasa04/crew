@@ -242,6 +242,41 @@ test('a module reloaded with no session start listens again at its first tool ca
   await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'sub-1,boss']]))
 })
 
+test('/resume in place listens as the names of the conversation taken up, and no more as the ones of that left', async ($, on) => {
+  quick(on)
+  const spawned: string[][] = [], entered: string[] = []
+  const files: Record<string, string> = { '/cfg/projects/-w-proj/s2/crew.json': JSON.stringify({ self: 'eva', names: ['eva'] }) }
+  let id = 's1', left = () => {}
+  const over = new Promise<void>(resolve => { left = resolve })
+  on('tool.call', { tool: 'mcp__crew__join' }, () => ({ result: { content: [{ type: 'text', text: 'Joined.' }] } }))
+  on('env.get', (_$, e) => ({ value: e.name === 'CLAUDE_CONFIG_DIR' ? '/cfg' : undefined }))
+  on('session.root', () => ({ value: '/w/proj' }))
+  on('session.id', () => ({ value: id }))
+  on('fs.read', (_$, e) => {
+    if (files[e.path] === undefined) throw new Error('no such file')
+    return { value: files[e.path] }
+  })
+  on('fs.write', (_$, e) => { files[e.path] = e.text; return { value: undefined } })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  on('process.spawn', spawnWatch(async function* (name) {
+    if (name === 'boss') await over
+    yield { stream: 'stdout', text: `7\t09:00 [r] rasa → ${name}: go\n` }
+    await open()
+  }, spawned))
+  on('prompt.submit', (_$, e) => { entered.push(e.text); return { text: e.text } })
+  await $.tool.call({ tool: 'mcp__crew__join', name: 'boss' })
+  await until(() => expect(files['/cfg/projects/-w-proj/s1/crew.json']).toBe(JSON.stringify({ self: 'boss', names: ['boss'] })))
+  await until(() => expect(spawned).toHaveLength(1))
+  id = 's2' // the kit answers no session.load: the prompt after it sees the same
+  await $.prompt.submit({ text: 'where were we' })
+  await until(() => expect(spawned).toEqual([['crew', 'watch', '--for', 'boss'], ['crew', 'watch', '--for', 'eva']]))
+  left() // what comes for the one left waits for its own session
+  await until(() => expect(entered.join('\n')).toContain('rasa: go'))
+  await new Promise(resolve => setTimeout(resolve, 200))
+  expect(entered.join('\n')).not.toContain('boss')
+  expect(files['/cfg/projects/-w-proj/s2/crew.json']).toBe(JSON.stringify({ self: 'eva', names: ['eva'] }))
+})
+
 test('the first call after a reload is held to the rights as any other', async ($, on) => {
   quick(on)
   const files: Record<string, string> = { '/cfg/projects/-w-proj/s1/crew.json': JSON.stringify({ self: 'boss', names: ['builder', 'boss'] }) }
