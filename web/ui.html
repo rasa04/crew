@@ -88,10 +88,16 @@ body.settings :is(#pipeSec, #roomsSec) { display: none; }
 @container (max-width: 240px) { #noOrch:not([hidden]) ~ #cache { display: none; } } /* no room for both: the warning stays */
 .brand b { font-size: calc(18px * var(--fs, 1)); letter-spacing: -.01em; }
 /* The bottom: who this is, and the way into the settings. */
-#prefs { margin-top: auto; padding: 5px; } /* at the bottom, the rooms' island there or not */
-#prefsBtn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-#prefsBtn:hover, #prefsBtn:focus-visible { background: var(--hover); outline: none; }
-#prefsBtn.on { background: var(--accent-bg); }
+#prefs { margin-top: auto; } /* at the bottom, the rooms' island there or not */
+#prefsBtn { position: relative; width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px 13px; border: 0; border-radius: 17px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent; }
+#prefs:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The island answers whole, as a phone's do: it rises to the pointer, gives under the press and springs back. */
+@media (prefers-reduced-motion: no-preference) {
+  #prefs { transition: scale .75s linear(0, .064, .209, .383, .554, .703, .822, .91, .971, 1.009, 1.029, 1.038, 1.038, 1.034, 1.027, 1.021, 1.014, 1.009, 1.005, 1.002, 1, .999, .999, .999, 1); }
+  @media (hover: hover) { #prefs:hover { scale: 1.02; } } /* a touch screen's :hover sticks after a tap */
+  #prefs:has(:active) { scale: .96; transition-duration: .4s; }
+  #prefsBtn:active::after { content: ''; position: absolute; inset: -12px; } /* pressed at its edge it shrinks from under the pointer: the click is still its own */
+}
 #prefsBtn .av { width: 30px; height: 30px; font-size: calc(12px * var(--fs, 1)); flex: none; }
 #me { flex: 1; min-width: 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #prefsBtn > svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: transform .5s cubic-bezier(.3, 1.4, .5, 1), color .2s; }
@@ -99,8 +105,6 @@ body.settings :is(#pipeSec, #roomsSec) { display: none; }
 #prefsBtn .backLbl { display: none; align-items: center; gap: 10px; min-height: 30px; padding-left: 4px; font-size: calc(13px * var(--fs, 1)); font-weight: 600; }
 #prefsBtn .backLbl svg { width: 18px; height: 18px; flex: none; color: var(--muted); transition: translate .25s cubic-bezier(.2, .8, .2, 1), color .2s; }
 #prefsBtn:hover .backLbl svg { translate: -3px 0; color: var(--fg); }
-body.settings #prefsBtn { background: none; }
-body.settings #prefsBtn:hover, body.settings #prefsBtn:focus-visible { background: var(--hover); }
 body.settings #prefsBtn > :not(.backLbl) { display: none; }
 body.settings #prefsBtn .backLbl { display: flex; animation: rise .3s cubic-bezier(.2, .8, .2, 1); }
 /* Pages in place of a room (Crew's own, the settings): sections, each a
@@ -5392,7 +5396,6 @@ async function loadRoom() {
   if (lastSt?.name !== room) { $('#pinbar').hidden = true; $('main').classList.remove('pinned'); } // another room's pin is not this page's
   document.body.classList.toggle('home', room === HOME && !SHARED); // a phone shows the rooms' list then, and Crew's page at CREW
   document.body.classList.toggle('settings', settings); // the left column shows their tabs, its human's island the way back
-  $('#prefsBtn').classList.toggle('on', settings);
   $('#prefsBtn').ariaLabel = settings ? T.back : T.settings;
   $('#homePage').hidden = !home;
   if (settings || home) {
@@ -7794,6 +7797,7 @@ function avatarPref() {
 }
 $('#prefsBtn').ariaLabel = T.settings; // not the human's name twice, from the avatar and #me; no tip: the gear says it
 $('#prefsBtn').onclick = () => go(room === SETTINGS ? lastRoom : SETTINGS);
+$('#prefsBtn').addEventListener('touchstart', () => {}, {passive: true}); // Safari on a phone shows a press only where a touch is listened for
 $('.brand').onclick = () => go(room !== HOME ? HOME : phone.matches ? CREW : lastRoom); // a phone's Home is the list: Crew's page is a screen of its own
 $('.brand').onkeydown = e => { if (e.key === 'Enter') $('.brand').click(); };
 // A click elsewhere folds the details over a narrow page; Escape also the share panel,

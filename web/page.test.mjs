@@ -2374,3 +2374,20 @@ test('what was answered elsewhere is gone from this device\'s notifications once
   await until(async () => (await shown()).length < 2, 'the last one answered');
   assert.deepEqual(await shown(), ['msg:1']);
 });
+
+test('the human\'s island answers whole: it rises to the pointer, gives under a press, and a press at its very edge still opens the settings', async t => {
+  const {page} = await crew(t, {reducedMotion: 'no-preference'});
+  const isle = page.locator('#prefs'), scale = () => isle.evaluate(n => +getComputedStyle(n).scale || 1);
+  const until = (at, why) => page.waitForFunction(v => Math.abs((+getComputedStyle(document.querySelector('#prefs')).scale || 1) - v) < .001, at, {timeout: 3000}).catch(async () => assert.fail(why + ': ' + await scale()));
+  const b = await isle.boundingBox();
+  await page.mouse.move(b.x + 2, b.y + b.height / 2);
+  await until(1.02, 'under the pointer');
+  assert.equal(await page.locator('#prefsBtn').evaluate(n => getComputedStyle(n).backgroundColor), 'rgba(0, 0, 0, 0)', 'nothing lights up inside it');
+  await page.mouse.down();
+  await until(.96, 'under a press');
+  await page.mouse.up();
+  await page.waitForFunction(() => document.body.classList.contains('settings'), null, {timeout: 3000});
+  await until(1.02, 'let go');
+  await page.mouse.move(b.x + 400, 20);
+  await until(1, 'the pointer gone');
+});
