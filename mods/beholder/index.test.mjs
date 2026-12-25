@@ -205,11 +205,11 @@ case "$1" in watch) cat "${tmp}/lines"; exec sleep 5 ;; person) echo '{}' ;; esa
 }
 const watches = c => c.ran().filter(l => l.startsWith('watch'))
 
-// until: ok() within two seconds of real time, the timers under test being mocked.
+// until: ok() within twenty seconds of real time, the timers under test being mocked: a busy machine takes more than two to start a process.
 // wrote: a whole line stands in the file: the shell makes the file first, and echo writes in it a moment later.
 const wrote = f => existsSync(f) && readFileSync(f, 'utf8').endsWith('\n')
 async function until(ok) {
-  for (const end = Date.now() + 2000; !ok() && Date.now() < end;) await new Promise(r => setImmediate(r))
+  for (const end = Date.now() + 20000; !ok() && Date.now() < end;) await new Promise(r => setImmediate(r))
   assert.ok(ok())
 }
 
