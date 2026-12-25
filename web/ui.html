@@ -918,7 +918,7 @@ main header h2 .htopic { margin-left: 8px; font-size: calc(14px * var(--fs, 1));
    right column glides to its width (body.sliding, set for that moment only: a drag of an edge is not slowed), the
    feed with it; going, it fades over the details coming back. */
 @media (min-width: 1101px) {
-  #threadPane { --side: var(--isle); margin: 10px 12px 10px 10px; border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+  #threadPane { --side: var(--isle); margin: 10px 12px 10px 10px; border: 0; border-radius: 18px; }
   #threadGrip { left: -11px; }
 }
 body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 1); }
@@ -935,7 +935,7 @@ body.sliding { transition: grid-template-columns .26s cubic-bezier(.2, .9, .25, 
   #threadLog .acts .copy { opacity: 1; }
 }
 #threadForm { margin: 6px 12px 12px; }
-#threadForm .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px; background: var(--panel); position: relative; }
+#threadForm .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid transparent; border-radius: 16px; padding: 6px 6px 6px 14px; background: var(--panel); position: relative; }
 #threadForm.dropping .box { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 /* The way out of the thread is the first thing in its box, the cross at its left end; the pane has no head. */
 #threadClose { align-self: flex-end; margin-left: -8px; }
@@ -956,8 +956,8 @@ main { grid-area: feed; position: relative; display: flex; flex-direction: colum
 body { background: var(--sky), var(--bg); } /* behind the left column's islands too */
 /* The header floats over the chat as the composer does, an island of its own: messages run under it. */
 main header { position: absolute; top: 10px; left: var(--gut); right: var(--gut); z-index: 3; box-sizing: border-box; height: calc(var(--head) - 10px); padding: 0 8px 0 18px; display: flex; align-items: center; gap: 2px;
-  border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
-/* The islands are glass: what runs under them shows through, blurred, its colours lifted a little, lit along the top edge. */
+  border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); }
+/* The islands are glass: what runs under them shows through, blurred, its colours lifted a little; no line round them. */
 /* Dense enough, and blurred wide enough, that text running under it fast is a soft glow, not a flicker. */
 main header, #composer .box, #dayPill, #down, #tip, #pickMenu, #sure { background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); }
 .titles { min-width: 0; margin-right: auto; display: flex; flex-direction: column; }
@@ -1100,7 +1100,7 @@ main header .icon.cur { background: var(--hover); color: var(--fg); }
    One first drawn as the reader scrolls back grows from its guess: the browser keeps what they read in place then (.back). */
 #log > li:not(.day) { content-visibility: auto; contain-intrinsic-size: auto 90px; } /* a day's mark has no height: it would stand 90px tall until seen */
 #log.back { overflow-anchor: auto; }
-#dayPill { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; border: 1px solid var(--line); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 3px 12px; }
+#dayPill { position: absolute; top: calc(var(--head) + 8px + var(--pinbar, 0px)); left: 50%; z-index: 2; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity .3s; box-shadow: 0 2px 10px rgb(0 0 0 / .18); /* glass, as the islands */ color: var(--fg); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; border-radius: 999px; padding: 4px 13px; }
 #dayPill.on { opacity: 1; transition-duration: .1s; }
 /* A room's scheme is its ground: from under the header's island to the window's foot, wall to wall, the talk lying
    over its lower part. Its sections are tabs in the island; the zoom and what the lines and glyphs mean are a quiet
@@ -1261,7 +1261,7 @@ main.scheme #doing { right: calc(var(--gut) + 200px); } /* below the island and 
 /* The pinned bar: an island under the header's with the newest pin; a click goes to it, and the next to the one before. */
 main.pinned { --pinbar: 36px; }
 main.scheme { --pinbar: 0px; }
-#pinbar { position: absolute; top: calc(var(--head) + 4px); left: 50%; translate: -50% 0; width: min(560px, 100% - 2 * var(--gut)); z-index: 3; box-sizing: border-box; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border: 1px solid var(--line); border-radius: 11px; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 2px 10px rgb(0 0 0 / .18), inset 0 1px 0 rgb(255 255 255 / .06); cursor: pointer; font-size: calc(12.5px * var(--fs, 1)); }
+#pinbar { position: absolute; top: calc(var(--head) + 4px); left: 50%; translate: -50% 0; width: min(560px, 100% - 2 * var(--gut)); z-index: 3; box-sizing: border-box; height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 5px 0 11px; border-radius: 11px; background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4); box-shadow: 0 2px 10px rgb(0 0 0 / .18); cursor: pointer; font-size: calc(12.5px * var(--fs, 1)); }
 main.scheme #pinbar { display: none; }
 #pinbar > svg { flex: none; width: 14px; height: 14px; color: var(--accent); }
 #pinbar .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1284,7 +1284,6 @@ main.scheme #pinbar { display: none; }
 /* Waiting on the file picker: a light runs round the box's rim, the clip swings on its pin, the words shimmer. */
 @property --rim { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 #composer .box { position: relative; }
-#composer.picking .box { border-color: transparent; }
 #composer.picking .box::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
   background: conic-gradient(from var(--rim), transparent 0 55%, color-mix(in srgb, var(--accent) 35%, transparent) 72%, var(--accent) 88%, transparent 100%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: rim 1.4s linear infinite; }
@@ -1529,7 +1528,7 @@ mark.quoted { color: inherit; border-radius: 4px; -webkit-box-decoration-break: 
 .ev .head > .ic, .ev .head > b, .ev .head > .st, .ev .head > .time { flex: none; white-space: nowrap; } /* only the title gives way */
 .ev .what .res { display: inline; color: var(--muted); }
 #down { position: absolute; right: var(--gut); bottom: calc(var(--dock, 0px) + var(--park, 0px) + 12px); /* --park: over the parked box's clip too */ width: 38px; height: 38px; padding: 0; border-radius: 50%; display: grid; place-items: center;
-  border: 1px solid var(--line); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25), inset 0 1px 0 rgb(255 255 255 / .06);
+  border: 0; color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
   --spring: linear(0, .35 8%, .8 16%, 1.08 26%, 1.12 32%, 1.06 42%, .98 54%, .99 64%, 1.005 76%, 1);
   transition: opacity .2s, scale .5s var(--spring), translate .5s var(--spring), color .15s, visibility 0s; }
 /* Away from the newest it springs up from below; back there it sinks and fades; pressed, it gives. Never display: none, or nothing could play. */
@@ -1559,8 +1558,8 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
 /* The composer floats over the chat, no band of its own: messages run under it, the box rides on its shadow. */
 #composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; padding: 0 var(--gut) 18px; pointer-events: none; }
 #composer > * { pointer-events: auto; }
-#composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: 16px; padding: 6px 6px 6px 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06);
+#composer .box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid transparent; /* seen only as a file is dropped */ border-radius: 16px; padding: 6px 6px 6px 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12);
   transition: border-color .15s, transform .4s cubic-bezier(.2, .9, .25, 1), opacity .3s; }
 /* Idle and empty, the box is a small island at the feed's right foot, its paperclip and microphone alone: a key
    typed or a paste anywhere opens it to the left, and emptied it folds back; sent, it turns into its message
@@ -1586,7 +1585,7 @@ body.offline #err { display: none; } /* every failure now is that one, said on t
    thread, and to the left in the room. */
 #threadForm { position: absolute; left: 12px; right: 12px; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 2; margin: 0; pointer-events: none; }
 #threadForm > * { pointer-events: auto; }
-#threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+#threadForm .box { box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); }
 #threadLog { padding-bottom: 78px; scroll-padding-bottom: 78px; }
 body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.answering) .box:not(:focus-within):has(#text:empty), body:not(.inthread) #threadForm:not(.dropping):not(.answering) .box:not(:focus-within):has(#threadText:empty) { visibility: hidden; } /* gone at once: the other flows from its place (use) */
 @media (min-width: 1101px) { #threadForm { bottom: 12px; } #threadLog { padding-bottom: 72px; } } /* in the thread's island */
@@ -1594,7 +1593,7 @@ body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.
 @media (min-width: 1101px) and (pointer: coarse) { body.threaded:not(.noroom) #threadForm { margin-bottom: max(18px, env(safe-area-inset-bottom)); } } /* a touch screen's thread box stands whole in its pane */
 #text { transition: opacity .3s; }
 #composer.sent .box { transition: none; } /* gone at once, room and all, its frame flying on as the message */
-.ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; border: 1px solid var(--line); }
+.ghost { position: fixed; z-index: 4; pointer-events: none; box-sizing: border-box; }
 /* What the room's agents do this moment, a pill each above the box: the call each is in and for how long. */
 /* hh:mm, the seconds slide in on a pointed entry, in room kept for them. */
 .slide { display: flex; align-items: center; gap: 10px; }
@@ -1622,7 +1621,7 @@ body.threaded.inthread:not(.noroom) #composer:not(.dropping):not(.picking):not(.
   font-size: calc(12px * var(--fs, 1)); color: var(--muted); box-shadow: 0 6px 18px rgba(0, 0, 0, .22); /* no backdrop blur: redrawn each frame the rim turns, it made the feed lag */
   animation: rowIn .7s cubic-bezier(.2, .9, .3, 1.35) both; }
 #doing .row::before { content: ''; position: absolute; z-index: -2; left: 50%; top: 50%; width: calc(100% + 60px); aspect-ratio: 1; transform: translate(-50%, -50%); /* wide enough to cover the row at any turn */
-  background: conic-gradient(color-mix(in srgb, var(--green) 75%, transparent), var(--line) 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, var(--line) 75%, color-mix(in srgb, var(--green) 75%, transparent));
+  background: conic-gradient(color-mix(in srgb, var(--green) 75%, transparent), transparent 25%, color-mix(in srgb, var(--accent) 65%, transparent) 50%, transparent 75%, color-mix(in srgb, var(--green) 75%, transparent));
   animation: rowFlow 5s linear infinite; animation-delay: calc(var(--i, 0) * -1.3s); }
 #doing .row::after { content: ''; position: absolute; z-index: -1; inset: 1px; border-radius: 999px; background: color-mix(in srgb, var(--panel) 96%, transparent); }
 #doing .row.out { animation: rowOut .4s ease-in forwards; }
@@ -1733,13 +1732,13 @@ body.noroom aside { display: none; }
 aside section { padding: 14px 0; }
 @media (max-width: 1100px) { body.info main ~ aside { top: 76px; z-index: 4; border-top-left-radius: 16px; } } /* the panel comes in under the header's island, not behind it, and over the box */
 @media (max-width: 700px) { body.info #composer { visibility: hidden; } } /* on a phone the box steps away from it */
-aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } /* between sections; none above the first one shown */
+@media (max-width: 1100px) { aside section:not([hidden]) ~ section { border-top: 1px solid var(--line); } } /* between a panel's sections; none above the first one shown */
 /* Beside the feed the right column is the left one's like: no backing of its own, each of its sections an island
    over the sky, as tall as what it holds; it scrolls with no bar. In a narrow window, a drawer, it stays a panel. */
 @media (min-width: 1101px) {
   aside { --side: var(--isle); background: none; border-left: 0; padding: 10px 12px 10px 10px; gap: 10px; scrollbar-width: none; }
   aside::-webkit-scrollbar { display: none; }
-  aside section { flex: none; padding: 12px 14px; background: var(--side); border: 1px solid var(--line); border-radius: 18px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .05); }
+  aside section { flex: none; padding: 13px 15px; background: var(--side); border-radius: 18px; }
 }
 aside h3 { display: flex; align-items: center; gap: 6px; }
 aside h3 .n { font-weight: 500; letter-spacing: 0; color: var(--muted); opacity: .8; }
@@ -2000,9 +1999,9 @@ button.gnode:hover { border-color: var(--accent); background: var(--panel); }
 #backBtn { display: none; flex: none; }
 /* On a phone the settings' tabs ride over the page in an island, by the way back, as a room's header does; cut short
    with a fade where more of them scroll. */
-.setIsle { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: 56px; padding: 0 8px 0 40px; border: 1px solid var(--line); border-radius: 16px;
+.setIsle { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; height: 56px; padding: 0 8px 0 40px; border-radius: 16px;
   background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12), inset 0 1px 0 rgb(255 255 255 / .06); }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3), 0 1px 3px rgba(0, 0, 0, .12); }
 .setIsle .setTabs { flex: 1; min-width: 0; margin: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); mask: linear-gradient(to right, transparent, #000 var(--l, 0px), #000 calc(100% - var(--r, 0px)), transparent); }
 .setIsle .setTabs::-webkit-scrollbar { display: none; }
 .setIsle .setTabs button { padding: 8px 12px; }
@@ -8072,7 +8071,7 @@ function morphSent(ref, y) {
   const to = b.getBoundingClientRect(), frame = r => ({left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px'});
   const ghost = el('div', 'ghost'), how = {duration: 420, easing: 'cubic-bezier(.2, .9, .25, 1)'};
   document.body.append(ghost);
-  ghost.animate([{...frame(from), borderRadius: was.radius, background: was.bg}, {...frame(to), borderRadius: bs.borderRadius, background: bs.backgroundColor, borderColor: 'transparent'}], {...how, fill: 'forwards'}).finished.then(() => ghost.remove(), () => ghost.remove());
+  ghost.animate([{...frame(from), borderRadius: was.radius, background: was.bg}, {...frame(to), borderRadius: bs.borderRadius, background: bs.backgroundColor}], {...how, fill: 'forwards'}).finished.then(() => ghost.remove(), () => ghost.remove());
   b.animate([{opacity: 0}, {opacity: 0, offset: .55}, {opacity: 1}], how);
   glideFrom(ref, y);
 }
@@ -8556,7 +8555,7 @@ async function openThread(id, keys = true) { // keys: its box takes the keyboard
   if (!was && !still()) {
     if (matchMedia('(max-width: 1100px)').matches) pane.animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
     else {
-      pane.animate([{backgroundColor: 'transparent', borderColor: 'transparent', boxShadow: 'none'}, {}], how);
+      pane.animate([{backgroundColor: 'transparent'}, {}], how);
       $('#threadLog').animate([{opacity: 0, transform: 'translateX(28px)'}, {opacity: 1, transform: 'none'}], how);
     }
   }
